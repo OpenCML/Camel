@@ -2912,6 +2912,13 @@ PassApplyResult applyPassesDetailed(
             const GraphIdsHeld given = graphIdsHeld(*program);
             try {
                 program = pass->apply(program, os);
+            } catch (const camel::core::error::Diagnostic &) {
+                // A runtime fault is reported as a Diagnostic, which does not pass through the
+                // std::exception handler below. The run that failed left its unfinished loops'
+                // activities in the table; drop them while the table is alive, then let the
+                // diagnostic reach the caller unchanged.
+                camel::core::context::FrameActivities::clear();
+                throw;
             } catch (const DiagnosticsLimitExceededBaseException &) {
                 throw; // diagnostics already recorded; the caller dumps them
             } catch (const camel::core::ProcessExit &exit) {

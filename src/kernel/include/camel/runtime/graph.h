@@ -413,9 +413,9 @@ struct GCLoopBody {
 };
 static_assert(std::is_trivially_copyable_v<GCLoopBody>);
 
-/// How the rounds of an EACH node join into its value (the each-node cut). The design names four,
-/// and they are the four names of the repetition: which result the node's value is. An associative
-/// reduction is not among them: `reduce` is a LOOP.
+/// How the rounds of an EACH node join into its value (the each-node cut). The design names the
+/// join by which result the node's value is. An associative reduction is not among them: `reduce`
+/// is a LOOP.
 enum class EachJoin : uint8_t {
     /// Position i of the value is round i's result (`map`, `[e for x in xs]`).
     Collect = 0,
@@ -427,10 +427,15 @@ enum class EachJoin : uint8_t {
     First = 2,
     /// The value is whichever round finishes first (`race`).
     Fastest = 3,
+    /// The results of the rounds whose condition holds, in the order the rounds finish: the `each
+    /// arrived` numbering. A round whose condition does not hold runs no body and contributes
+    /// nothing. A sequential run finishes rounds in their order and a parallel run appends each
+    /// round's result as it arrives.
+    Arrived = 4,
 };
 
-/// The four words of an EACH's join, as the dumps and the plans write them: "collect", "keep",
-/// "first", "fastest". One spelling for every reader of the payload, so a label, a document and a
+/// The names of an EACH's join, as the dumps and the plans write them: "collect", "keep", "first",
+/// "fastest", "arrived". One spelling for every reader of the payload, so a label, a document and a
 /// text dump name the same join with the same word.
 inline const char *eachJoinName(EachJoin join) {
     switch (join) {
@@ -442,6 +447,8 @@ inline const char *eachJoinName(EachJoin join) {
         return "first";
     case EachJoin::Fastest:
         return "fastest";
+    case EachJoin::Arrived:
+        return "arrived";
     }
     return "collect";
 }

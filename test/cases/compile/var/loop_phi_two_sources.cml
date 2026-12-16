@@ -24,7 +24,7 @@ func main() sync {
     let states = (loop i = 0 while i < 3 do {
         total = total + i
         i + 1
-    })->stream::collect
+    })->collect
     let final = states->last
     println(final.1)
 }

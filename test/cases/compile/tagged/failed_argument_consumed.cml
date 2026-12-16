@@ -1,0 +1,29 @@
+/**
+ * A callee whose parameter declares `int!` and whose result is an ordinary value: the argument is
+ * the failure the producer `safe_div` hands back. The gate on a call asks the callee's parameters
+ * by input position (docs/design/release/internals/faults.cn.md, section 3, and
+ * `faultAmongInputs` in src/stdlib/std/exec/exec_plan.cpp): the parameter at this position
+ * declares `int!`, so the failure does not keep the call from running -- the callee consumes it.
+ * The callee is entered on every back end: it prints `the callee ran` and the call's value is the
+ * 42 it answers, not the failure the argument carried. Under std::jit the graph is compiled: the
+ * JIT's blocker holds a graph back only for a failure on an input its callee does not take.
+ */
+
+func safe_div(a: int, b: int) => int! {
+    if b == 0 then {
+        return error('DivByZero', 'the divisor is zero')
+    } else {
+        return a / b
+    }
+}
+
+func announce(x: int!) => int {
+    println('the callee ran')
+    return 42
+}
+
+func main() sync {
+    let failed = safe_div(1, 0)
+    let r = announce(failed)
+    println(format<r>('value {}'))
+}

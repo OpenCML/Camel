@@ -286,6 +286,12 @@ class ReadLog {
         reads_.summaries.push_back(SummaryRead{graph, version});
     }
 
+    /// Records that the computation is waiting for a value of the solve it runs in, rather than
+    /// knowing the value is top. A value that is still waiting is not a value of the kind and not
+    /// its top either; the caller asks again once the value it waits for has been reached.
+    void defer() { deferred_ = true; }
+    bool deferred() const { return deferred_; }
+
     /// The record so far, sorted and de-duplicated: two computations that read the same things
     /// produce the same stamp whatever order they read them in.
     Reads take();
@@ -293,6 +299,7 @@ class ReadLog {
 
   private:
     Reads reads_;
+    bool deferred_ = false;
 };
 
 /// The class of a kind of fact (core abstractions section 4; docs/design/op-semantics 10.1).
@@ -603,6 +610,27 @@ struct ProgramCallSite {
     std::vector<std::uint64_t> callees;
     bool unknown = false;
 };
+
+/// Where a node of a graph stands in the value solve this thread is running: no solve is running,
+/// the kind is not one of the solve's value kinds, the node has no value yet, its value is top, or
+/// it has a value. A computation of a value kind reads another node's answer through this instead
+/// of starting a second solve of its own.
+enum class ProgramValueState : std::uint8_t {
+    NotSolving,
+    NotInSolve,
+    Unknown,
+    Top,
+    Value,
+};
+
+/// The value the running value solve has for `node` of `graph` under `kind`, or why it has none.
+/// `value` is set only for `Value`; a top is the null value of the kind.
+ProgramValueState programValueOf(
+    KindId kind, const graph::Graph &graph, NodeId node, std::shared_ptr<const void> &value);
+
+/// Whether this thread is inside a value solve (a kind's local computation may then ask
+/// `programValueOf`).
+bool programValueSolving();
 
 /// The fixed point of the program facts, and the pin that makes its answers the ones a read
 /// inside it gets.

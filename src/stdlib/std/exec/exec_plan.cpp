@@ -9,6 +9,7 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include "camel/execute/fork_points.h"
@@ -16,7 +17,9 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
@@ -500,11 +503,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (each) {
             // An EACH: the record a LOOP uses, with no state and -- when its comprehension wrote an
             // `if` -- a condition region of its own, and the join its payload names. The rounds'
-            // results fill the node's value instead of carrying it. The two joins whose value is
-            // one round's result read the one rule that answers whether a join stops
+            // results fill the node's value instead of carrying it. `Arrived` is its own plan join:
+            // it appends the kept results by arrival, while `Position` writes each at its round's
+            // place and `Keep` appends by round order. The two joins whose value is one round's
+            // result read the one rule that answers whether a join stops
             // (`eachJoinStopsWhenFound`), so the plan keeps no second opinion about it.
             const EachJoin join = graph.eachBodyOf(ref).join;
-            loop.join           = join == EachJoin::Keep         ? ExecLoop::Join::Keep
+            loop.join           = join == EachJoin::Arrived      ? ExecLoop::Join::Arrived
+                                  : join == EachJoin::Keep       ? ExecLoop::Join::Keep
                                   : eachJoinStopsWhenFound(join) ? ExecLoop::Join::First
                                                                  : ExecLoop::Join::Position;
             // `Race` is the same one-round rule; the plan says which name the payload used so a
@@ -957,7 +963,9 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 /// clones when it is not handed storage, `array:sort_l` sorts into a clone, `:op/set_index` writes
 /// into one), so a chain of rebindings stays in place. Every other producer -- a constant, a `var`
 /// read, a port, a field read, an element read, a cast
-/// -- answers false and the update copies. A call's return (a `CALL`, or the `FUNC` of a direct
+/// -- answers false; the update then copies, unless this graph's only reader of a `var` parameter
+/// or captured value is the update, which leaves the decision to the array's own count
+/// (`planStorageReuse`). A call's return (a `CALL`, or the `FUNC` of a direct
 /// call) is not accepted either: the callee may
 /// hand back an array it holds (a constant of its own, a captured value), and the plan cannot see
 /// from here whether it made the array for this call (`return [0, 0]` hands every caller the one
@@ -1073,6 +1081,82 @@ bool nothingElseReadsIt(
     return reads == 1;
 }
 
+/// Whether `value` is a value this graph does not make but is handed: a `var` parameter or a
+/// captured value. Their storage may be named outside this graph -- the caller's name, the
+/// closure's capture -- so an update of one of them cannot be handed the storage on the proof
+/// `nothingElseReadsIt` states. It can however leave the decision to the array's own count at run
+/// time, which is true of the old value only when nothing else here observes it.
+bool externalValueThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
+    if (value == kInvalidNodeRef) {
+        return false;
+    }
+    const std::optional<PortPlacement> placement = portPlacement(graph, value);
+    if (!placement.has_value()) {
+        return false;
+    }
+    const camel::core::type::FunctionType *signature = graph.funcType();
+    switch (placement->group) {
+    case camel::graph::PortGroup::Normal:
+        return signature != nullptr && placement->index < signature->normTypesCount() &&
+               signature->normIsVarAt(placement->index);
+    case camel::graph::PortGroup::Context:
+        return signature != nullptr && placement->index < declaredWithPorts(graph) &&
+               placement->index < signature->withTypesCount() &&
+               signature->withIsVarAt(placement->index);
+    case camel::graph::PortGroup::Capture:
+        return true;
+    }
+    return false;
+}
+
+/// Whether the update `update` is the only reader of the external value `value` in this graph.
+/// The walk follows the value through GATEs and nothing else: a call, a packer, a branch merge or
+/// any other node that keeps the value is another reader, and so is a GATE that does not carry the
+/// value on. A value the program keeps is not proven to have no other holder.
+bool onlyExternalReaderIsUpdate(
+    const GCGraph &graph, const ValueUses &uses,
+    const std::vector<std::vector<gc_node_ref_t>> &users, gc_node_ref_t value,
+    gc_node_ref_t update) {
+    if (value >= uses.carried.size() || value >= users.size()) {
+        return false;
+    }
+    if (value < uses.keptByProgram.size() && uses.keptByProgram[value] != 0) {
+        return false; // the program keeps it: the caller's or closure's reference outlives this
+                      // graph
+    }
+    size_t reads = 0;
+    std::vector<gc_node_ref_t> pending{value};
+    std::unordered_set<gc_node_ref_t> seen;
+    while (!pending.empty()) {
+        const gc_node_ref_t carrier = pending.back();
+        pending.pop_back();
+        if (carrier >= users.size()) {
+            return false;
+        }
+        if (!seen.insert(carrier).second) {
+            continue;
+        }
+        for (const gc_node_ref_t user : users[carrier]) {
+            if (user == update) {
+                ++reads; // the update reads the value; exactly one such read is the proof
+                continue;
+            }
+            if (user >= uses.carried.size()) {
+                return false;
+            }
+            const std::vector<gc_node_ref_t> &carriedOn = uses.carried[user];
+            if (std::find(carriedOn.begin(), carriedOn.end(), value) == carriedOn.end()) {
+                return false; // a reader that does not carry the value on keeps it
+            }
+            if (graph.view().kindOf(user) != ViewKind::Gate) {
+                return false; // only a transparent GATE may carry the value on
+            }
+            pending.push_back(user);
+        }
+    }
+    return reads == 1;
+}
+
 /// Where a repetition's body ends, checked against the graph rather than against the plan's own
 /// ranges. A round runs `[begin, position)`: the condition's range, the test at `condEnd`, then the
 /// body, and the node at `position` ends the round and starts the next one at `begin` (`ExecLoop`).
@@ -1153,10 +1237,14 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 /// operator that has an in-place one. The plan asks two things of the value the update is given:
 /// that this graph *made* it (`valueMadeHere`) and that nothing but this update reads it
 /// (`nothingElseReadsIt`). Where both hold the storage is handed over (StorageReuse::Input)
-/// and the node runs the in-place form; where either fails, the node keeps its copying form and
-/// allocates, the safe answer (design principles 10.5, "都证明不了就拷贝"). An update that is
-/// already in its in-place form decides for itself at run time, from the array's own count, and
-/// the plan records nothing for it.
+/// and the node runs the in-place form. A value the graph did not make, but is handed as a `var`
+/// parameter or a captured value, is not handed its storage on that proof: when this update is its
+/// only reader the plan leaves the decision to the array's own count (StorageReuse::ByArrayCount),
+/// and where another reader or the program keeps it, the node keeps its copying form and allocates.
+/// That copying form is also the safe answer for every value the graph made that another reader
+/// keeps (design principles 10.5, "都证明不了就拷贝"). An update that is already in its in-place
+/// form decides for itself at run time, from the array's own count, and the plan records nothing
+/// for it.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at);
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at);
 
@@ -1224,6 +1312,10 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
+        } else if (
+            given != kInvalidNodeRef && externalValueThatMayBeHandedOn(graph, given) &&
+            onlyExternalReaderIsUpdate(graph, valueUses, users, given, at)) {
+            plan.storageReuseAt[idx] = StorageReuse::ByArrayCount;
         } else {
             plan.storageReuseAt[idx] = StorageReuse::Copy;
         }
@@ -2640,6 +2732,19 @@ const camel::core::type::Type *ExecPlan::exitTypeAt(size_t topoIndex) const {
     return directCallExitTypes[topoIndex];
 }
 
+bool ExecPlan::directCallParamIsFallibleAt(size_t topoIndex, size_t argIndex) const {
+    if (topoIndex + 1 >= directCallArgOffsets.size()) {
+        return false;
+    }
+    const uint32_t begin = directCallArgOffsets[topoIndex];
+    const uint32_t end   = directCallArgOffsets[topoIndex + 1];
+    if (argIndex >= static_cast<size_t>(end - begin)) {
+        return false;
+    }
+    const size_t at = static_cast<size_t>(begin) + argIndex;
+    return at < directCallParamFallible.size() && directCallParamFallible[at] != 0;
+}
+
 std::optional<StorageReuse> ExecPlan::storageReuseOf(gc_node_ref_t ref) const {
     const size_t index = ref < topoIndexByRef.size() ? topoIndexByRef[ref] : kNotInPlan;
     if (index == kNotInPlan || index >= storageReuseAt.size()) {
@@ -2898,11 +3003,33 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
             ASSERT(
                 plan->directCallTargetIds[idx] != kInvalidGraphId,
                 "A direct FUNC target must be materialized into runtime metadata.");
-            for (gc_node_ref_t argRef : graph.normInputsOf(ref)) {
-                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            // What each argument lands on: the callee's parameter at that position. Whether the
+            // parameter declares `T!` is the plan's answer to whether the callee sees the failure
+            // the argument carries (camel/execute/fault_inputs.h, `inputPositionTakesFailure`);
+            // read off the callee once here, as its exit type is, rather than per call.
+            const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+            const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(ref);
+            const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(ref);
+            const std::span<const gc_node_ref_t> normPorts =
+                callee != nullptr ? callee->normPorts() : std::span<const gc_node_ref_t>{};
+            const std::span<const gc_node_ref_t> withPorts =
+                callee != nullptr ? callee->withPorts() : std::span<const gc_node_ref_t>{};
+            const auto pushArgument =
+                [&](gc_node_ref_t argRef, std::span<const gc_node_ref_t> ports, size_t at) {
+                    plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+                    const GCNode *port =
+                        callee != nullptr && at < ports.size() ? callee->node(ports[at]) : nullptr;
+                    const bool fallible =
+                        port != nullptr &&
+                        camel::core::type::asFallible(
+                            const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
+                    plan->directCallParamFallible.push_back(fallible ? 1 : 0);
+                };
+            for (size_t at = 0; at < normArgs.size(); ++at) {
+                pushArgument(normArgs[at], normPorts, at);
             }
-            for (gc_node_ref_t argRef : graph.withInputsOf(ref)) {
-                plan->directCallArgSlots.push_back(dataIndexOf(graph, argRef));
+            for (size_t at = 0; at < withArgs.size(); ++at) {
+                pushArgument(withArgs[at], withPorts, at);
             }
         }
         // A call into a graph whose exit behavior turns faults into errors lands in that graph's
@@ -3150,6 +3277,114 @@ namespace camel::execute {
 // with the plan's other readers, and not in that header: every back end includes the header in its
 // hot translation unit, and the answer needs the frozen graph's record layout and the operator
 // table -- neither of which a back end's own code reads.
+//
+// The rule is the position the input arrives at, not the shape of the node's own result: a failed
+// value keeps a node from running unless the consumer reads that position as `T!`. A call asks its
+// callee's parameter there (the plan's row for a direct call, the function value's graph for a
+// call through a value), an operator asks the parameter its chosen signature names, and every
+// other node reads the value at its own type. The same rule answers the JIT's blocker scan
+// (`collectBlockers`), so which calls machine code may enter and which the gate lets through are
+// not two statements of it; which input slots can hold a failure at all is `inputMayHoldFailure`
+// below, read by the gate and by that scan alike.
+bool inputPositionTakesFailure(
+    const camel::runtime::ExecPlan &plan, const camel::core::context::Frame *frame,
+    camel::runtime::gc_node_ref_t node, bool with, size_t index) {
+    const camel::runtime::GCGraph *graph = plan.graph;
+    if (graph == nullptr || node == camel::runtime::kInvalidNodeRef ||
+        graph->node(node) == nullptr) {
+        return false;
+    }
+    const camel::graph::NodeKind kind = graph->view().kindOf(node);
+    if (kind == camel::graph::NodeKind::Func) {
+        const size_t position = node < plan.topoIndexByRef.size()
+                                    ? plan.topoIndexByRef[node]
+                                    : camel::runtime::ExecPlan::kNotInPlan;
+        if (position == camel::runtime::ExecPlan::kNotInPlan) {
+            return false;
+        }
+        const size_t normCount = graph->normInputsOf(node).size();
+        return plan.directCallParamIsFallibleAt(position, with ? normCount + index : index);
+    }
+    if (kind == camel::graph::NodeKind::Call) {
+        // The callee is the function value in the call's first `with` input; the other inputs are
+        // the arguments, norm first and then with. The callee's graph is the one its function
+        // value names, the same version a back end enters when it resolves the call.
+        if (with && index == 0) {
+            return false;
+        }
+        const std::span<const camel::runtime::gc_node_ref_t> calleeInputs =
+            graph->withInputsOf(node);
+        if (frame == nullptr || calleeInputs.empty() ||
+            calleeInputs.front() >= plan.dataIndexByRef.size()) {
+            return false;
+        }
+        const camel::runtime::gc_data_idx_t calleeSlot = plan.dataIndexByRef[calleeInputs.front()];
+        if (frame->get<slot_t>(calleeSlot) == NullSlot) {
+            return false;
+        }
+        const Function *function              = frame->get<const Function *>(calleeSlot);
+        const camel::runtime::GCGraph *callee = function != nullptr ? function->graph() : nullptr;
+        if (callee == nullptr) {
+            return false;
+        }
+        const size_t argument = with ? index - 1 : index;
+        const std::span<const camel::runtime::gc_node_ref_t> ports =
+            with ? callee->withPorts() : callee->normPorts();
+        if (argument >= ports.size()) {
+            return false;
+        }
+        const camel::runtime::GCNode *port = callee->node(ports[argument]);
+        return port != nullptr &&
+               camel::core::type::asFallible(
+                   const_cast<camel::core::type::Type *>(port->dataType())) != nullptr;
+    }
+    if (kind == camel::graph::NodeKind::Oper) {
+        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
+        if (body != nullptr) {
+            if (const camel::core::type::FunctionType *signature = body->chosenSignature()) {
+                // The named parameters of the chosen overload: the rest parameter (whose type in
+                // the signature is `void`) and anything past it are not among them.
+                const size_t named =
+                    with ? signature->withTypesCount() - (signature->hasWithRest() ? 1 : 0)
+                         : signature->normTypesCount() - (signature->hasRest() ? 1 : 0);
+                if (index < named) {
+                    const camel::core::type::Type *param =
+                        with ? signature->withTypeAt(index) : signature->normTypeAt(index);
+                    return camel::core::type::asFallible(
+                               const_cast<camel::core::type::Type *>(param)) != nullptr;
+                }
+                // A rest argument, or an argument past what the signature names: the value it
+                // hands over is a `T!` at its own type, so its position declares `T!`.
+                return true;
+            }
+        }
+        // An operator node with no chosen signature (one a rewrite wrote): its input position is
+        // the value's own type, so a failed value is at a `T!` position.
+        return true;
+    }
+    // Every other node reads its input at its own type: a failed value reaches it at a `T!`
+    // position, and it is the node that reads it (a gate forwards the value, a construct puts it
+    // in its element or field, a branch pick selects it).
+    return true;
+}
+
+bool inputMayHoldFailure(
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t input) {
+    const camel::runtime::GCGraph *graph = plan.graph;
+    if (graph == nullptr || input == camel::runtime::kInvalidNodeRef ||
+        input >= plan.dataIndexByRef.size()) {
+        return false;
+    }
+    // Only a type with a failed form can hold one: the failure is read out of the slot the
+    // producer wrote, and a slot of any other type is a value, not a tagged pair.
+    const camel::runtime::GCNode *producer = graph->node(input);
+    if (producer == nullptr) {
+        return false;
+    }
+    return camel::core::type::asFallible(
+               const_cast<camel::core::type::Type *>(producer->dataType())) != nullptr;
+}
+
 std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs(
     const camel::runtime::ExecPlan &plan, camel::core::context::Frame &frame,
     camel::runtime::gc_node_ref_t node) {
@@ -3158,67 +3393,52 @@ std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> faultAmongInputs
         node >= plan.dataIndexByRef.size()) {
         return std::nullopt;
     }
-    const camel::runtime::GCNode *self = graph->node(node);
-    if (self == nullptr) {
+    if (graph->node(node) == nullptr) {
         return std::nullopt;
     }
-    // A node hands a failure on only where its own result is of the same shape: a failed `T!` is
-    // written into a slot of a type that has a failed form. A node whose result is an ordinary
-    // value is not skipped -- it *consumes* the failed `T!` (a call whose callee matches on it, a
-    // `!!`, a `case error` arm), and running it is what turns the failure into the value the
-    // program asked for. Skipping those and writing the pair into their slot would put a `T!` in a
-    // slot declared for another type: measured, the print of that slot aborts on the type of the
-    // value it was handed.
-    const camel::core::type::Type *selfType = self->dataType();
-    if (selfType == nullptr || selfType->code() != camel::core::type::TypeCode::Tuple ||
-        !tt::as_ptr<const camel::core::type::TupleType>(
-             const_cast<camel::core::type::Type *>(selfType))
-             ->isFallible()) {
-        return std::nullopt;
-    }
-    const auto failedInput = [&](std::span<const camel::runtime::gc_node_ref_t> inputs)
-        -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
-        for (const camel::runtime::gc_node_ref_t input : inputs) {
-            const camel::runtime::GCNode *producer = graph->node(input);
-            if (producer == nullptr || input >= plan.dataIndexByRef.size()) {
-                continue;
-            }
-            // Only a type with a failed form can hold one: the failure is read out of the slot the
-            // producer wrote, and a slot of any other type is a value, not a tagged pair.
-            const camel::core::type::Type *type = producer->dataType();
-            if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
-                continue;
-            }
-            const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
-                const_cast<camel::core::type::Type *>(type));
-            if (tupleType == nullptr || !tupleType->isFallible()) {
+    // The first input that carries a failure the node does not see at its position is the one the
+    // node hands on. A failure is read out of the slot its producer wrote, under the producer's
+    // own declared type -- only a type with a failed form can hold one, and a slot of any other
+    // type is a value, not a tagged pair. An input whose position declares `T!` is the consumer's
+    // own to read: the callee of a call takes the failure at that parameter, an operator takes it
+    // at the parameter its chosen signature names, and any other node reads the value at its own
+    // type. Keeping such a node from running would hand the failure on where the program asked the
+    // node to deal with it -- and writing the pair into a slot declared for its result would put
+    // a `T!` in a slot of another type.
+    const auto failedInput =
+        [&](std::span<const camel::runtime::gc_node_ref_t> inputs,
+            bool with) -> std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> {
+        for (size_t at = 0; at < inputs.size(); ++at) {
+            const camel::runtime::gc_node_ref_t input = inputs[at];
+            if (!inputMayHoldFailure(plan, input)) {
                 continue;
             }
             const camel::runtime::gc_data_idx_t inputSlot = plan.dataIndexByRef[input];
             const slot_t value                            = frame.get<slot_t>(inputSlot);
-            if (value != NullSlot && camel::core::rtdata::isErrorValue(value)) {
-                // The first failed input in the order the node reads them is the one it hands on.
-                return std::make_pair(plan.dataIndexByRef[node], value);
+            if (value == NullSlot || !camel::core::rtdata::isErrorValue(value)) {
+                continue;
             }
+            // An operator written to see a failed input and decide for it runs: reading which arm
+            // a value is belongs to it. The declaration is asked only once a failure was found, so
+            // a node whose inputs all hold values pays for no lookup and no lock.
+            if (graph->view().kindOf(node) == camel::graph::NodeKind::Oper) {
+                const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
+                if (body != nullptr &&
+                    camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
+                    continue;
+                }
+            }
+            if (inputPositionTakesFailure(plan, &frame, node, with, at)) {
+                continue;
+            }
+            return std::make_pair(plan.dataIndexByRef[node], value);
         }
         return std::nullopt;
     };
     std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>> found =
-        failedInput(graph->normInputsOf(node));
+        failedInput(graph->normInputsOf(node), false);
     if (!found) {
-        found = failedInput(graph->withInputsOf(node));
-    }
-    if (!found) {
-        return std::nullopt;
-    }
-    // An operator written to see a failed input and decide for it runs: reading which arm a value
-    // is belongs to it. The declaration is asked only now, so a node whose inputs all hold values
-    // pays for no lookup and no lock.
-    if (self != nullptr && graph->view().kindOf(node) == camel::graph::NodeKind::Oper) {
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(node);
-        if (body != nullptr && camel::core::OperatorTable::instance().handlesFaults(body->oper)) {
-            return std::nullopt;
-        }
+        found = failedInput(graph->withInputsOf(node), true);
     }
     return found;
 }

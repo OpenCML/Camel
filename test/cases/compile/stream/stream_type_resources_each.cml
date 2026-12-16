@@ -22,5 +22,5 @@ func main() {
     touch()
     each for x in s do println(x)
     let more = mapped(s)
-    println(len(more->stream::collect))
+    println(len(more->collect))
 }

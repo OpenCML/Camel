@@ -18,6 +18,7 @@
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/stream_recipe.h"
+#include "camel/runtime/call_handoff.h"
 #include "runtime_support.h"
 #include <array>
 #include <iostream>
@@ -336,13 +337,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         }
 
         // A call asks the gate before it is entered (camel/execute/operator_call.h, `runNode`): an
-        // input that carries a failure is written into the call's slot and the rows the plan has at
-        // the call's position run for it, and the callee is never entered -- the boundary, the
-        // frame and the JIT entry of the three call instructions (label_CALL, label_FUNC,
-        // label_TAIL) are all behind this question. Answers whether the gate answered the call, and
-        // with which failure. The tail call's value is the activation's value, so its caller hands
-        // it back through `leaveActivationWith` below rather than falling through to the call's
-        // target.
+        // input that carries a failure the callee does not take at that position is written into
+        // the call's slot and the rows the plan has at the call's position run for it, and the
+        // callee is never entered -- the boundary, the frame and the JIT entry of the three call
+        // instructions (label_CALL, label_FUNC, label_TAIL) are all behind this question. Answers
+        // whether the gate answered the call, and with which failure. The tail call's value is the
+        // activation's value, so its caller hands it back through `leaveActivationWith` below
+        // rather than falling through to the call's target.
         const auto callInputFailure = [&](slot_t &failure) -> bool {
             const auto site = camel::execute::siteOfSlot(
                 *currFrame,
@@ -719,8 +720,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A call through a function value asks the gate first: its args can carry a failure, and
-        // then the callee is not entered (the failure is in the call's slot and its rows ran).
+        // A call through a function value asks the gate first: its args can carry a failure the
+        // callee's parameter at that position does not take, and then the callee is not entered
+        // (the failure is in the call's slot and its rows ran).
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             NEXT();
@@ -808,9 +810,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A direct call asks the gate first: an arg that carries a failure keeps the callee from
-        // being entered, boundary, frame and JIT included (the call's slot holds the failure and
-        // its rows ran).
+        // A direct call asks the gate first: an arg that carries a failure the callee's parameter
+        // at that position does not take keeps the callee from being entered, boundary, frame and
+        // JIT included (the call's slot holds the failure and its rows ran).
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             NEXT();
@@ -859,8 +861,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             Frame *funcFrame = acquireFrameForCall(runtimeTarget);
             // Recursive scalar functions are commonly unary after inlining/normalization. Keep that
             // arity in the bytecode hot path and fall back to the generic copier only for wider
-            // calls.
-            if (LIKELY(srcArgs.size() == 1)) {
+            // calls and for a callee that hands an array on from a var parameter or a capture.
+            if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
                 fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
             } else {
                 populateDirectCallFrame(
@@ -906,7 +908,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             push(pc, currFrame);
             Frame *funcFrame = [&]() {
                 Frame *frame = framePool_.acquire(runtimeTarget->frameLayout());
-                if (LIKELY(callSrcArgs.size() == 1)) {
+                if (LIKELY(
+                        callSrcArgs.size() == 1 &&
+                        !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
                     fastFrameSetSlot(
                         frame,
                         callDstSlots[0],
@@ -932,7 +936,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         push(pc, currFrame);
         Frame *funcFrame = [&]() {
             Frame *frame = framePool_.acquire(runtimeTarget->frameLayout());
-            if (LIKELY(callSrcArgs.size() == 1)) {
+            if (LIKELY(
+                    callSrcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
                 fastFrameSetSlot(
                     frame,
                     callDstSlots[0],
@@ -956,7 +961,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             runtimeTarget != nullptr,
             "FastVM direct FUNC target must have a materialized runtime graph.");
         Frame *funcFrame = acquireFrameForCall(runtimeTarget);
-        if (LIKELY(srcArgs.size() == 1)) {
+        if (LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTarget))) {
             fastFrameSetSlot(funcFrame, dstSlots[0], fastFrameGetSlot(currFrame, srcArgs[0]));
         } else {
             populateDirectCallFrame(
@@ -977,9 +982,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         EXEC_WHEN_DEBUG(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
-        // A tail call asks the same gate: an arg that carries a failure keeps the callee -- and
-        // the frame replacement below -- from happening, and the activation's value is the
-        // failure, handed to the caller the way label_RETN hands a value back.
+        // A tail call asks the same gate: an arg that carries a failure the callee does not take at
+        // that position keeps the callee -- and the frame replacement below -- from happening, and
+        // the activation's value is the failure, handed to the caller the way label_RETN hands a
+        // value back.
         slot_t gateFailure = NullSlot;
         if (callInputFailure(gateFailure)) {
             if (currFrame == rootActiveFrame) {
@@ -1037,15 +1043,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             GUARD(
                 runtimeTailTarget != nullptr,
                 "FastVM direct TAIL target must have a materialized runtime graph.");
+            const bool fastSingle =
+                LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTailTarget));
             slot_t tailArg0 = NullSlot;
-            if (LIKELY(srcArgs.size() == 1)) {
+            if (fastSingle) {
                 tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
             }
             framePool_.release(currFrame);
             currFrame = acquireFrameForTail(runtimeTailTarget);
-            if (LIKELY(srcArgs.size() == 1)) {
+            if (fastSingle) {
                 fastFrameSetSlot(currFrame, dstSlots[0], tailArg0);
             } else {
                 populateDirectCallFrameFromValues(
@@ -1070,8 +1078,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 "FastVM direct TAIL target '{}' must have a materialized runtime graph.",
                 tailTargetGraph->name()));
         if (getFuncExtraFn(bc) != nullptr) {
+            const bool fastSingle =
+                LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTailTarget));
             slot_t tailArg0 = NullSlot;
-            if (LIKELY(srcArgs.size() == 1)) {
+            if (fastSingle) {
                 tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
             } else {
                 captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
@@ -1079,7 +1089,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             framePool_.release(currFrame);
             Frame *newFrame = [&]() {
                 Frame *frame = framePool_._acquire(runtimeTailTarget->frameLayout());
-                if (LIKELY(srcArgs.size() == 1)) {
+                if (fastSingle) {
                     fastFrameSetSlot(frame, dstSlots[0], tailArg0);
                 } else {
                     populateDirectCallFrameFromValues(
@@ -1123,8 +1133,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
 #endif
         }
         size_t targetPc = getFuncExtraTargetPc(bc);
+        const bool fastSingle =
+            LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTailTarget));
         slot_t tailArg0 = NullSlot;
-        if (LIKELY(srcArgs.size() == 1)) {
+        if (fastSingle) {
             tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
@@ -1132,7 +1144,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         framePool_.release(currFrame);
         currFrame = [&]() {
             Frame *frame = framePool_._acquire(runtimeTailTarget->frameLayout());
-            if (LIKELY(srcArgs.size() == 1)) {
+            if (fastSingle) {
                 fastFrameSetSlot(frame, dstSlots[0], tailArg0);
             } else {
                 populateDirectCallFrameFromValues(
@@ -1153,15 +1165,17 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         GUARD(
             runtimeTailTarget != nullptr,
             "FastVM direct TAIL target must have a materialized runtime graph.");
+        const bool fastSingle =
+            LIKELY(srcArgs.size() == 1 && !camel::runtime::hasArrayHandoff(*runtimeTailTarget));
         slot_t tailArg0 = NullSlot;
-        if (LIKELY(srcArgs.size() == 1)) {
+        if (fastSingle) {
             tailArg0 = fastFrameGetSlot(currFrame, srcArgs[0]);
         } else {
             captureCallArgValues(currFrame, srcArgs, tailArgValuesScratch_);
         }
         framePool_.release(currFrame);
         currFrame = acquireFrameForTail(runtimeTailTarget);
-        if (LIKELY(srcArgs.size() == 1)) {
+        if (fastSingle) {
             fastFrameSetSlot(currFrame, dstSlots[0], tailArg0);
         } else {
             populateDirectCallFrameFromValues(

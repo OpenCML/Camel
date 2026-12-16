@@ -62,9 +62,19 @@ export const CONTEXT_KEYWORDS = [
     {
         word: 'each',
         group: 'expr',
-        zh: '不定先后的重复的头：`each` 后面紧跟 `for`（`each for x in xs if c do e`，值是各轮的值按下标排成的数组）',
-        en: 'the head of a repetition whose rounds have no order against each other: `each` directly followed by `for` (`each for x in xs if c do e`, whose value is the values of the rounds by position)',
+        zh: '不定先后的重复的头：`each` 后面紧跟 `for`，或跟 `arrived for` 按完成先后编号（`each arrived for x in xs do e`，值是各轮的值按到达排成的数组）',
+        en: 'the head of a repetition whose rounds have no order against each other: `each` directly followed by `for`, or by `arrived for` to number the rounds by the order they finish (`each arrived for x in xs do e`, whose value is the values of the rounds by arrival)',
         evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
+    },
+    {
+        word: 'arrived',
+        group: 'expr',
+        zh: '按完成编号的修饰：写在 `each` 与 `for` 之间（`each arrived for x in xs do e`），值按各轮完成的先后排；其他位置是普通名字',
+        en: 'the modifier that numbers a repetition by the order its rounds finish: written between `each` and `for` (`each arrived for x in xs do e`), with its ordinary reading everywhere else',
+        evidence: [
+            'if (atWord(0, "each") && atWord(1, "arrived") && peek(2) == TK::KwFor) {',
+            'if (atWord(0, "arrived") && peek(1) == TK::KwFor) {',
+        ],
     },
     {
         word: 'find',

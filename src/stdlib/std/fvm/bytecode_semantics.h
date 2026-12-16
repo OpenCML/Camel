@@ -134,7 +134,8 @@ inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc
         for (const data_idx_t arg : bc.wargs()) {
             captured.push_back(frame.get<slot_t>(arg));
         }
-        return reinterpret_cast<slot_t>(camel::execute::makeBoundFunction(*bindTarget, captured));
+        return camel::core::rtdata::toSlot(
+            camel::execute::makeBoundFunction(*bindTarget, captured, &frame, bc.result));
     }
     Type *type = bc.extra()->pType;
     auto *fillSlots =

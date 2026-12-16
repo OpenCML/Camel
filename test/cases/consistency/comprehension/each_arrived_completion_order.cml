@@ -1,0 +1,21 @@
+/**
+ * `each arrived` collects its kept results in the order their rounds finish. With three threads the
+ * scheduler splits these four rounds into two blocks of two -- rounds 0 and 1 in one block, rounds
+ * 2 and 3 in the other -- and each block runs its rounds in order. The blocks' rounds can finish
+ * interleaved: with delays 100, 900, 600, 200 the first round of each block finishes (100, 600),
+ * then the second round of the faster block (200), then the second round of the slower block (900),
+ * so the arrived value is [100, 600, 200, 900], not the index order [100, 900, 600, 200] and not a
+ * sorted order. This case runs on `std::prl` only; a run with fewer free workers would finish in
+ * another order.
+ */
+
+import { sleep } from time
+
+func main() sync {
+    let delays = [100, 900, 600, 200]
+    let arrived: int[] = each arrived for ms in delays do {
+        sleep(float(ms) / 1000.0)
+        ms
+    }
+    println(arrived)
+}

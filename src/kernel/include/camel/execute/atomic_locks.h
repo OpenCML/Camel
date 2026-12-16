@@ -6,7 +6,9 @@
  * given back at its exit.
  *
  * A resource is locked by its identity: an ambient resource by its name, a handle by the object it
- * names (the address `ForeignResourceObject::resource()` answers), never by the slot that holds it.
+ * names -- a `ValueKind::Ref` handle by the address of its kernel `RefBox` (what a `state::Ref`
+ * value is), a foreign handle by the address `ForeignResourceObject::resource()` answers -- never
+ * by the slot that holds it.
  * A block takes every resource it locks at its entry, in one canonical order -- ambient resources
  * by name, then handles by address -- so two blocks that lock the same resources in any written
  * order wait for each other in the same order and cannot deadlock. The guard gives them all back

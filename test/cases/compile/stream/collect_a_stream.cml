@@ -13,7 +13,7 @@
 import stream
 
 func main() sync {
-    println(stream::from_array([1, 2, 3])->stream::collect)
-    println(stream::from_array([(1, 'a'), (2, 'b')])->stream::collect)
+    println(stream::from_array([1, 2, 3])->collect)
+    println(stream::from_array([(1, 'a'), (2, 'b')])->collect)
     loop for x in stream::from_array([7, 8, 9]) do println(x)
 }

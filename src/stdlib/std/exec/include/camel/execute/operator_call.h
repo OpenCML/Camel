@@ -187,9 +187,12 @@ inline OperatorCallSite siteOfNode(
     return OperatorCallSite{plan, frame, node};
 }
 
-/// The failure `node`'s inputs carry, with the slot its own value goes in (fault_inputs.h,
-/// `faultAmongInputs`): the question is asked of the slot each input's producer wrote, so a node
-/// whose input carries a failure does not run, and the failure is what reaches the work after it.
+/// The failure `node`'s inputs carry that the node does not see at its position, with the slot its
+/// own value goes in (fault_inputs.h, `faultAmongInputs`): the question is asked of the slot each
+/// input's producer wrote, so a node with such an input does not run, and the failure is what
+/// reaches the work after it. A failed input at a position the node reads as `T!` (a call's
+/// callee's parameter, an operator's chosen signature) is the node's own to read and is not
+/// answered here.
 inline std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>>
 faultOfInputs(const OperatorCallSite &site) {
     return faultAmongInputs(site.plan, site.frame, site.node);
@@ -201,9 +204,9 @@ faultOfInputs(const OperatorCallSite &site) {
 /// back out of the frame. The rows run only when the call returns: a fault leaves the count where
 /// the call left it, which is what every back end did before there was one place.
 ///
-/// A node one of whose inputs carries a failure does not call at all: the failure is written into
-/// the node's slot and its rows run for it (faultOfInputs above), so the value that reaches the
-/// work after it is the failure and not the work's answer.
+/// A node one of whose inputs carries a failure it does not see at its position does not call at
+/// all: the failure is written into the node's slot and its rows run for it (faultOfInputs above),
+/// so the value that reaches the work after it is the failure and not the work's answer.
 ///
 /// Every node kind a back end runs as a node reaches its position through here except two: an
 /// operator, which is `callOperator` above (the same function, named for the kind), and a LOOP

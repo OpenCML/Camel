@@ -860,7 +860,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.over_a_stream_one_round_a_pull"
-desc = "`each` over a stream space: the space is a stream a repetition delivered, and the EACH reads it through the same consumption a LOOP reads a stream through -- a round starts when its element is pulled, and the pull that finds nothing ends the repetition, said where that round would have started instead of after the last round (a stop decided on the last round's own event would drop it, and the walk hands a round's value out only when that event says the repetition goes on). The program is `each for x in counting do x + 1` over `counting` = 1, 2, 3, so the elements are 2, 3, 4: one round per pull, in pull order, and `stream::collect` receives all three. The space is asked what it is, never read as an array the plan might have declared. The four back ends that consume a repetition's stream round the same way: the parallel back end opens the consumption of the recipe the repetition's node hands on, and runs the repetition's rounds from the event that ended the round it stopped after."
+desc = "`each` over a stream space: the space is a stream a repetition delivered, and the EACH reads it through the same consumption a LOOP reads a stream through -- a round starts when its element is pulled, and the pull that finds nothing ends the repetition, said where that round would have started instead of after the last round (a stop decided on the last round's own event would drop it, and the walk hands a round's value out only when that event says the repetition goes on). The program is `each for x in counting do x + 1` over `counting` = 1, 2, 3, so the elements are 2, 3, 4: one round per pull, in pull order, and `prelude::collect` receives all three. The space is asked what it is, never read as an array the plan might have declared. The four back ends that consume a repetition's stream round the same way: the parallel back end opens the consumption of the recipe the repetition's node hands on, and runs the repetition's rounds from the event that ended the round it stopped after."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_over_stream.cml"
 args = ["${case}", "${backend}"]
@@ -871,6 +871,33 @@ expect_stdout_exact = "[2, 3, 4]\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
+
+[[tests]]
+name = "each.arrived"
+desc = "`each arrived for x in xs` keeps only the results whose condition holds and numbers them by the order their rounds finish. The sequential back ends finish rounds in index order, so their array is the index order; the parallel back end may finish the rounds in another order. The program prints the sorted values and the lengths, so the set and the filtering are the same on all four back ends; an `if` that keeps exactly one round also prints the arrived array itself."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_arrived.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[1, 4, 9, 16]\n4\n[20, 40, 60]\n3\n[40]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.arrived_completion_order"
+sweep = false
+desc = "On `std::prl`, four rounds of a counted space that sleep for different times run in two blocks of two under three threads, and the arrived array is the order the rounds actually finish: the first round of each block finishes, then the second round of the faster block, then the second of the slower block, giving [100, 600, 200, 900] -- not the index order [100, 900, 600, 200] and not a sorted order. A sequential back end gives its index order (a legal arrival order) and the other back ends are not run here; this is the reading that says the parallel back end merges the block results by each round's completion, not by block order or by position."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
+args = ["--threads", "3", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[100, 600, 200, 900]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
 
 [[tests]]
 name = "find.over_string"
@@ -1342,16 +1369,17 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.linear_way_on_one_worker"
-desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
+desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. The scheduler's node-by-node walk is the one that writes it; on the single-threaded path `std::prl` runs the same bytecode as `std::fvm` (`docs/design/release/internals/prl.cn.md`) and writes no such sentence, so this entry turns the bytecode hand-off off with `bytecode=false`, the opt-out the hand-off keeps, to read the scheduler's walk. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}", "std::prl bytecode=false diag=true"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 // The side of the decision the counted entries refuse: the repetition could not be cut, and the line
-// says the pool is what took the blocks away. `--threads 1` makes it certain on every machine.
+// says the pool is what took the blocks away. The bytecode hand-off is off so the scheduler's walk
+// runs; `--threads 1` makes the pool reading certain on every machine.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/

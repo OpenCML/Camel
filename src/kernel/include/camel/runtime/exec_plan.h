@@ -170,9 +170,10 @@ struct ExecLoop {
     bool delivers = false;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
-    /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
-    /// ways an EACH joins its rounds: a rule about the result, never about the order the rounds run
-    /// in, because an EACH's rounds have no order at all (the kind's commit rule says so).
+    /// had -- nothing below asks `join` unless it is not `Loop`. `Position`, `Keep` and `Arrived`
+    /// are the ways an EACH collects its rounds: a rule about the result, never about the order the
+    /// rounds run in, because an EACH's rounds have no order at all (the kind's commit rule says
+    /// so).
     ///
     /// An EACH carries no state: `stateCount` is 0, it iterates one collection (the node's normal
     /// input), and `stateSlot` holds its value -- the array the rounds fill. `hasCond` says whether
@@ -195,6 +196,10 @@ struct ExecLoop {
         /// The same one-round rule for `race`: the first round to finish wins. Which round that is
         /// belongs to the scheduler; a sequential run's answer is the order its rounds run in.
         Fastest = 4,
+        /// The results of the kept rounds, numbered by the order their rounds finish (`each
+        /// arrived`): a sequential run's answer is the order its rounds run in, a parallel run
+        /// appends each round's result as it arrives.
+        Arrived = 5,
     };
     Join join = Join::Loop;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of
@@ -385,10 +390,24 @@ class ExecPlan {
     bool crossesFaultBoundaryAt(size_t topoIndex) const;
     bool resultIsStoredAt(size_t topoIndex) const;
     const camel::core::type::Type *exitTypeAt(size_t topoIndex) const;
+    /// Whether the direct call at topo index i takes the failure its argument `argIndex` carries
+    /// (norm, then with): the callee's parameter at that position declares `T!`. False for a node
+    /// that is not a direct call, an argument past the call's own, or a callee the plan could not
+    /// read a port of -- a failure there is not shown to be seen by the callee.
+    bool directCallParamIsFallibleAt(size_t topoIndex, size_t argIndex) const;
     /// The data slots of the arguments of the FUNC node at topo index i (norm, then with):
     /// directCallArgSlots[directCallArgOffsets[i] ..< directCallArgOffsets[i + 1]].
     std::vector<uint32_t> directCallArgOffsets;
     std::vector<gc_data_idx_t> directCallArgSlots;
+    /// Per argument of that same call, in the same order: whether the callee's parameter at
+    /// that position declares a fallible (`T!`) type -- the callee's norm ports then its with
+    /// ports. It is the one answer to "does the callee see the failure this argument carries":
+    /// a failure in an argument whose parameter declares `T!` is the callee's own to read, and
+    /// the gate before the call is not a reason to keep the callee from running
+    /// (camel/execute/fault_inputs.h, `inputPositionTakesFailure`). Read off the callee once,
+    /// when the plan is built, like the call's exit type; a call through a function value names
+    /// its callee only when it runs and has no row here.
+    std::vector<uint8_t> directCallParamFallible;
     /// What each position of `topo` stands for.
     std::vector<ExecStep> step;
     /// The branches of the graph, in the order of their heads, and per position the branch the

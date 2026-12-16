@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 91 name(s)
+**`Built-in functions`** — no import — 95 name(s)
 
 ```text
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
@@ -137,6 +137,7 @@ foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: Range) => int?
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
+scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 len: (r: Range) => int
 print: (r: Range) => void
 is_empty: (x: A) => bool when is_array::<A>()
@@ -144,6 +145,7 @@ last: (xs: T[]) => T panic
 last_or: <dflt: T> (xs: T[]) => T
 last: (s: T..) => T
 last_or: <dflt: T> (s: T..) => T
+collect: (s: T..) => T[]
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
@@ -154,6 +156,8 @@ zip: (...xs: ...A) => (...ElementOf<A>)[] panic when ...is_array::<A>()
 append: <value: T> (xs: T[]) => T[]
 map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
+map: <f: (x: T) => U> (s: T..) => U..
+filter: <pred: (x: T) => bool> (s: T..) => T..
 select: (c: bool[], a: T[], b: T[]) => T[]
 reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
@@ -432,20 +436,16 @@ zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
 ```
 
-**`stream`** — import { ... } from stream — 11 name(s)
+**`stream`** — import { ... } from stream — 7 name(s)
 
 ```text
 unfold: (state: S, step: (state: S) => (T, S)?) => T..
 empty: () => T..
 from_array: (xs: T[]) => T..
 iterate: <f: (x: T) => T> (x: T) => T..
-map: <f: (x: T) => U> (s: T..) => U..
-filter: <pred: (x: T) => bool> (s: T..) => T..
 take: <n: int> (s: T..) => T..
-scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 chunks: <k: int> (s: T..) => T[]..
 zip: (a: T.., b: U..) => (T, U)..
-collect: (s: T..) => T[]
 ```
 
 **`math`** — import { ... } from math — 52 name(s)

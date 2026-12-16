@@ -15,9 +15,9 @@ func count(n: int) => int.. {
 func main() sync {
     let s = count(2)
     if true then {
-        println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
+        println((loop acc = 0 for x in s do acc + x)->collect->last)
     } else {
-        println((loop acc = 0 for x in s do acc + x)->stream::collect->last)
+        println((loop acc = 0 for x in s do acc + x)->collect->last)
         println(nowhere_name)
     }
 }

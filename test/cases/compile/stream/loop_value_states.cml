@@ -18,9 +18,9 @@ func main() {
 
     // Three rounds: 1, 2, 3.
     let counting: int.. = loop i = 0 while i < 3 do i + 1
-    println(counting->stream::collect)
+    println(counting->collect)
 
     // No rounds: an empty sequence, whose length is zero.
     let none: int.. = loop i = 0 while i < 0 do i + 1
-    println(len(none->stream::collect))
+    println(len(none->collect))
 }

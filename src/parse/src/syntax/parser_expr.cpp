@@ -94,7 +94,11 @@ void ParserImpl::parseExpr() {
     }
     // `each`, `find` and `race` are contextual keywords too: the word opens a repetition only when
     // `for` follows it, so `find(xs)`, `xs->find<p>` and `each = 5` keep their ordinary readings.
+    // `arrived` is contextual in the same way: it belongs to `each` only when `for` follows it.
     if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {
+        return parseEachExpr();
+    }
+    if (atWord(0, "each") && atWord(1, "arrived") && peek(2) == TK::KwFor) {
         return parseEachExpr();
     }
     switch (cur_) {
@@ -1732,13 +1736,15 @@ void ParserImpl::parseLoopBody() {
     parseBlockExpr();
 }
 
-/// eachExpr : ('each' | 'find' | 'race') eachFor eachIf?
+/// eachExpr : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf?
 ///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 /// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
 /// and `race`). The head reads as `loop`'s does: `for x in xs`, then `if c`, then `do e`, over one
-/// iteration space. A space whose rounds pair several sequences by position is one tuple value,
+/// iteration space. `arrived` after `each` says the rounds are numbered by the order they finish,
+/// not by their place in the space; it is written only there and is an ordinary name elsewhere. A
+/// space whose rounds pair several sequences by position is one tuple value,
 /// and the head takes one name per sequence as a tuple pattern -- `for (x, y) in (xs, ys)` -- so
 /// the round sees the pair; the pattern is the one `match` reads (`parseEnumTuplePattern`), with no
 /// variant in front of it because what the head walks is a tuple and not a variant's fields. The
@@ -1747,10 +1753,14 @@ void ParserImpl::parseLoopBody() {
 /// so it needs `do`). `atomic` after the `do` makes the rounds indivisible (design concurrency,
 /// layer 4), and is the only place the word is written; the block after it is the body.
 /// The word is a contextual keyword (scripts/context-keywords.mjs): it opens the head only when
-/// `for` follows it.
+/// `for` follows it; `arrived` opens the arrived form only when `each` stands before it and `for`
+/// follows it.
 void ParserImpl::parseEachExpr() {
     const size_t m = mark();
     bump(); // 'each' / 'find' / 'race'
+    if (atWord(0, "arrived") && peek(1) == TK::KwFor) {
+        bump(); // 'arrived'
+    }
     bool tupleHead = false;
     {
         const size_t fm = mark();

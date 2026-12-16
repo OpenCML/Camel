@@ -97,7 +97,7 @@ CAMEL_NODE(LoopExpr, Expr)             // 'loop' loopState (',' loopState)* loop
 CAMEL_NODE(LoopState, Other)           // identDef (':' typeExpr)? '=' logicalOrExpr
 CAMEL_NODE(LoopFor, Other)             // 'for' identDef 'in' logicalOrExpr
 CAMEL_NODE(LoopWhile, Other)           // 'while' logicalOrExpr
-CAMEL_NODE(EachExpr, Expr)             // ('each' | 'find' | 'race') eachFor eachIf? ('do' blockExpr)?
+CAMEL_NODE(EachExpr, Expr)             // ('each' 'arrived'? | 'find' | 'race') eachFor eachIf? ('do' blockExpr)?
 CAMEL_NODE(EachFor, Other)             // 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 CAMEL_NODE(EachIf, Other)              // 'if' logicalOrExpr
 CAMEL_NODE(EditExpr, Expr)             // 'edit' identDef '=' logicalOrExpr blockExpr

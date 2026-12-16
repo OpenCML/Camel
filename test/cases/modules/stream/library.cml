@@ -1,6 +1,6 @@
-/// The producers, the transformations and the consumer of the stream library: every example the
-/// declarations carry, and the edges (an empty stream, a stream that ends before `take` or a
-/// segment still being filled, streams of different lengths in `zip`).
+/// The stream library's producers, take, chunks and zip, with map, filter, scan and collect from the
+/// prelude: every example the declarations carry, and the edges (an empty stream, a stream that
+/// ends before `take` or a segment still being filled, streams of different lengths in `zip`).
 import { sum } from array
 import stream
 
@@ -9,32 +9,32 @@ func main() sync {
         if n > 0 then (n, n - 1) else null
     }) do acc + x)->last)
     println((loop n = 0 for x in stream::empty::<int>() do n + 1)->last_or<0>)
-    println(stream::from_array([1, 2, 3])->stream::collect)
+    println(stream::from_array([1, 2, 3])->collect)
     println(1->stream::iterate<func (x: int) {
         x * 2
-    }>->stream::take<4>->stream::collect)
-    println(stream::from_array([1, 2, 3])->stream::map<func (x: int) {
+    }>->stream::take<4>->collect)
+    println(stream::from_array([1, 2, 3])->map<func (x: int) {
         x * 2
-    }>->stream::collect)
-    println(stream::from_array([1, 2, 3, 4])->stream::filter<func (x: int) {
+    }>->collect)
+    println(stream::from_array([1, 2, 3, 4])->filter<func (x: int) {
         x % 2 == 0
-    }>->stream::collect)
+    }>->collect)
     println(1->stream::iterate<func (x: int) {
         x + 1
-    }>->stream::take<3>->stream::collect)
-    println(stream::from_array([1, 2, 3])->stream::take<0>->stream::collect, stream::from_array([1])->stream::take<5>->stream::collect)
-    println(stream::from_array([1, 2, 3])->stream::scan<func (acc: int, x: int) {
+    }>->stream::take<3>->collect)
+    println(stream::from_array([1, 2, 3])->stream::take<0>->collect, stream::from_array([1])->stream::take<5>->collect)
+    println(stream::from_array([1, 2, 3])->scan<func (acc: int, x: int) {
         acc + x
-    }, 0>->stream::collect)
-    println(stream::from_array([1, 2, 3])->stream::chunks<2>->stream::collect)
-    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->stream::collect, stream::empty::<int>()->stream::chunks<2>->stream::collect)
-    println(stream::zip(stream::from_array([1, 2]), stream::from_array(['a', 'b', 'c']))->stream::collect)
-    println(stream::empty::<int>()->stream::collect, len(stream::empty::<int>()->stream::collect))
+    }, 0>->collect)
+    println(stream::from_array([1, 2, 3])->stream::chunks<2>->collect)
+    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->collect, stream::empty::<int>()->stream::chunks<2>->collect)
+    println(stream::zip(stream::from_array([1, 2]), stream::from_array(['a', 'b', 'c']))->collect)
+    println(stream::empty::<int>()->collect, len(stream::empty::<int>()->collect))
     // A stream is a value: a program that consumes the same one twice runs it twice, and each run
     // is over the elements from the start (the fan-out of a value, not a buffer shared by two
     // sides).
     let s = stream::from_array([1, 2, 3])
-    println(s->stream::collect, s->stream::map<func (x: int) {
+    println(s->collect, s->map<func (x: int) {
         x * 10
-    }>->stream::collect)
+    }>->collect)
 }

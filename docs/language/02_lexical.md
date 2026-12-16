@@ -103,7 +103,8 @@ let c = a + b
 | 表达式位置 | `range` | 带步长的切片：下标的一维整个写成 `range(a, b, s)`，三个实参是起点、终点与步长（`xs[range(0, n, 2)]`） |
 | 表达式位置 | `edit` | 编辑块的头：`edit` 后面跟名字、`=`，再跟被编辑的函数与块（`edit d = f { … }`，块的值是改好的函数） |
 | 表达式位置 | `view` | 读图块的头：`view` 后面跟名字、`=`，再跟被读的函数与块（`view d = f { … }`，块的值是体的值） |
-| 表达式位置 | `each` | 不定先后的重复的头：`each` 后面紧跟 `for`（`each for x in xs if c do e`，值是各轮的值按下标排成的数组） |
+| 表达式位置 | `each` | 不定先后的重复的头：`each` 后面紧跟 `for`，或跟 `arrived for` 按完成先后编号（`each arrived for x in xs do e`，值是各轮的值按到达排成的数组） |
+| 表达式位置 | `arrived` | 按完成编号的修饰：写在 `each` 与 `for` 之间（`each arrived for x in xs do e`），值按各轮完成的先后排；其他位置是普通名字 |
 | 表达式位置 | `find` | 早停的重复的头：`find` 后面紧跟 `for`（`find for x in xs if c do e`，值是下标最小的命中，类型是 `T?`） |
 | 表达式位置 | `race` | 按完成取首的重复的头：`race` 后面紧跟 `for`（`race for x in xs do e`，值是最先成功完成的一轮，类型是 `T?`） |
 

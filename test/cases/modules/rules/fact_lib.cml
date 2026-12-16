@@ -15,8 +15,8 @@
  *
  * `report` reads `depth` of the frozen graphs of the target functions (`sum`, `mixed`), which is
  * the evaluation over a published program (and stores the fact of each node under the kind
- * `user.fact.depth`), and counts products; `apply` rewrites the target with the rule. The test
- * reads the numbers before and after `apply`.
+ * `user.fact.depth`, solved across the call structure), and counts products; `apply` rewrites
+ * the target with the rule. The test reads the numbers before and after `apply`.
  */
 import { Node, Graph, nodes, op, op_name, name, graphs } from graph
 import { max } from math

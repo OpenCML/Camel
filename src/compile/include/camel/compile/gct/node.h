@@ -359,12 +359,20 @@ class Node {
     /// questions: it is the comprehension as the front end has it, and
     /// the questions it answers are the ones the shape the graph builder picks from it will ask.
     ///
-    /// The tag holds two things: bit 0 is `keep`, bits 1 and 2 are the written form
-    /// (`core::RepetitionForm`: `each`, `find`, `race` or the bracket comprehension). Only the
-    /// graph builder reads the form, and it is the one place that decides what a form lowers to.
+    /// The tag holds three things: bit 0 is `keep` (the repetition wrote an `if`); bits 1 and 2 are
+    /// the written form (`core::RepetitionForm`: `each`, `find`, `race` or the bracket
+    /// comprehension); bit 3 is `arrived` (the rounds are numbered by the order they finish). Only
+    /// the graph builder reads the form and `arrived`, and it is the one place that decides what a
+    /// form lowers to.
     bool eachKeeps() const {
         checkRepetition();
         return (tag_ & kEachKeepBit) != 0;
+    }
+    /// EACH/COMPREHENSION: whether the head wrote `arrived`, numbering the rounds by the order they
+    /// finish. Only `each` has the modifier; a comprehension and the other forms never carry it.
+    bool eachArrived() const {
+        checkRepetition();
+        return (tag_ & kEachArrivedBit) != 0;
     }
     /// EACH/COMPREHENSION: which form the program wrote.
     camel::core::RepetitionForm eachForm() const {
@@ -733,9 +741,11 @@ class Node {
     };
 
     // The meaning of the kind-specific flags is given with each accessor above.
-    /// The tag of an EACH/COMPREHENSION: bit 0 is `keep`, bits 1 and 2 the written form.
-    static constexpr uint16_t kEachKeepBit   = 1;
+    /// The tag of an EACH/COMPREHENSION: bit 0 is `keep`, bits 1 and 2 the written form, bit 3
+    /// `arrived`.
+    static constexpr uint16_t kEachKeepBit    = 1;
     static constexpr uint16_t kEachFormShift = 1;
+    static constexpr uint16_t kEachArrivedBit = 1 << 3;
 
     static constexpr uint8_t kFlagA    = 1 << 0;
     static constexpr uint8_t kFlagB    = 1 << 1;

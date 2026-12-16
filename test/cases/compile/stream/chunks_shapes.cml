@@ -7,7 +7,7 @@
 import stream
 
 func main() {
-    println(stream::from_array([1, 2, 3])->stream::chunks<2>->stream::collect)
-    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->stream::collect)
-    println(len(stream::empty::<int>()->stream::chunks<2>->stream::collect))
+    println(stream::from_array([1, 2, 3])->stream::chunks<2>->collect)
+    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->collect)
+    println(len(stream::empty::<int>()->stream::chunks<2>->collect))
 }

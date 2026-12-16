@@ -15,6 +15,7 @@
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/execute/fault_inputs.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
@@ -26,6 +27,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_set>
 
@@ -124,15 +126,36 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
         add(0, "empty", "graph bytecode span is empty");
         return found;
     }
-    // A call whose own result is a fallible value (`T!`) asks the gate before it is entered
-    // (camel/execute/operator_call.h, `runNode`): an input that carries a failure keeps the callee
-    // from being entered, and the call's value is that failure. The question lives in the
-    // interpreter and in the driver (`gotovm.cpp`, label_CALL / label_FUNC / label_TAIL) and in
-    // nothing machine code runs: a frameless self call is entered from the compiled code directly,
-    // and a framed call leaves to the driver, which makes it the way the interpreter does -- and
-    // neither asks the question. A graph that holds such a call node is therefore not compiled; it
-    // runs interpreted, where the three call instructions ask the gate. A call whose result is an
-    // ordinary value is not held back: it consumes a failed input, and the gate is not asked of it.
+    // A call is entered only for the failures its callee's parameters take: the gate asks before
+    // the callee is entered (camel/execute/operator_call.h, `runNode`), and a failure in an
+    // argument whose parameter at that position declares `T!` is the callee's own to read -- the
+    // gate does not keep the callee from running for it (camel/execute/fault_inputs.h,
+    // `inputPositionTakesFailure`). The question lives in the interpreter and in the driver
+    // (`gotovm.cpp`, label_CALL / label_FUNC / label_TAIL) and in nothing machine code runs: a
+    // frameless self call is entered from the compiled code directly, and a framed call leaves to
+    // the driver, which makes it the way the interpreter does -- and neither asks the question
+    // for the failure the callee does not take. A graph is therefore not compiled when it holds a
+    // call whose input may carry a failure the callee does not take: the interpreter is where the
+    // gate before the call is asked. For a direct call the plan read the callee's parameters off
+    // the callee (`ExecPlan::directCallParamFallible`), the answer the gate uses; a call through
+    // a function value names its callee only when it runs, so a failure on one of its inputs is
+    // not shown to be the callee's to see, and the call stays held back. Which inputs can hold a
+    // failure and which positions take one are the gate's two questions (`fault_inputs.h`,
+    // `inputMayHoldFailure`, `inputPositionTakesFailure`); the scan asks them and keeps no
+    // statement of its own.
+    const camel::runtime::ExecPlan &plan = unit.runtimeGraph->execPlan();
+    const auto holdsFailureTheCalleeDoesNotTake = [&](camel::runtime::gc_node_ref_t ref,
+                                                      bool with,
+                                                      std::span<const camel::runtime::gc_node_ref_t>
+                                                          inputs) {
+        for (size_t at = 0; at < inputs.size(); ++at) {
+            if (camel::execute::inputMayHoldFailure(plan, inputs[at]) &&
+                !camel::execute::inputPositionTakesFailure(plan, nullptr, ref, with, at)) {
+                return true;
+            }
+        }
+        return false;
+    };
     for (camel::runtime::gc_node_ref_t ref = 0; ref < unit.runtimeGraph->nodeCount(); ++ref) {
         const camel::runtime::GCNode *node = unit.runtimeGraph->node(ref);
         if (node == nullptr) {
@@ -142,23 +165,19 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
             node->kind != camel::runtime::GCNodeKind::Call) {
             continue;
         }
-        const camel::core::type::Type *type = node->dataType();
-        if (type == nullptr || type->code() != camel::core::type::TypeCode::Tuple) {
+        if (!holdsFailureTheCalleeDoesNotTake(ref, false, unit.runtimeGraph->normInputsOf(ref)) &&
+            !holdsFailureTheCalleeDoesNotTake(ref, true, unit.runtimeGraph->withInputsOf(ref))) {
             continue;
         }
-        const auto *tupleType = tt::as_ptr<const camel::core::type::TupleType>(
-            const_cast<camel::core::type::Type *>(type));
-        if (tupleType != nullptr && tupleType->isFallible()) {
-            add(0,
-                "fallible-call",
-                "graph '" + unit.runtimeGraph->name() +
-                    "' holds a call whose result is a fallible value; the gate before the call is "
-                    "asked by the interpreter");
-            if (firstOnly) {
-                return found;
-            }
-            break;
+        add(0,
+            "fallible-call",
+            "graph '" + unit.runtimeGraph->name() +
+                "' holds a call a failure can keep from running; the gate before the call is "
+                "asked by the interpreter");
+        if (firstOnly) {
+            return found;
         }
+        break;
     }
     const size_t graphEnd = unit.entryPc + unit.graphLength;
     GUARD(

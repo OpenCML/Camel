@@ -51,7 +51,7 @@
 
 ## 3. 改过 `.cml` 的车：AST 记录
 
-- `test/plans/feat/parse/golden/ast_hashes.txt` 覆盖仓库里每个 `.cml`，不缩窄。它是车道的交付物（不在 `generated-files.json` 里），合并位不替录；缺了的车到晋级的读层上就是新红，所以收件时就退回补。
+- `test/plans/feat/parse/golden/ast_hashes.txt` 覆盖仓库里每个 `.cml`，不缩窄。它现在也列在 `scripts/generated-files.json` 里（`host` 条目：`regenerate` 是 `--update --only '**/*.cml'`，`check` 是 `scripts/check-ast-hashes.mjs`）：合并位在合并树上跑生成步重录、再检查。车道仍在自己树上录好并在交回贴读数（缺了到晋级读层就是新红）；但只改生成文件或记录的提交会被 `merge-batch` 的 `noiseCommits()` 跳过整条枝（碰构建、用例或工具的车道不自己提交生成物）——录/生成物要和源或用例的改动放在同一笔提交里；若已单独成笔，合并位按源提交的 pin 合（`--lane '<枝>@<源提交 sha>'`），生成物交给合并树的生成步重算。
 - 要不要重录看"这次会不会改变编译器读到的 AST"：增删或改 `src/**/*.cml`、`test/cases/**`、`docs/tutorial/examples/**`（只改注释也算）；改名字或类型的身份、名字解析、打印的提交，连一字未改的文件也会动。
 - 车道的做法是"只读 → `-UpdateAstHashes` → 只读"，交回贴三行：
 

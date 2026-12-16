@@ -360,3 +360,17 @@ snapshot_compare = "text_exact"
 golden = "./golden/each_family.cml"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "format.each_arrived_snapshot"
+desc = "Formats `each arrived` heads with and without a condition: the `arrived` modifier between `each` and `for` is written back, so the formatted source keeps the arrival join instead of becoming an `each` by position."
+kind = "snapshot"
+tool = "camel-format"
+case = "../../../cases/format/each_arrived.cml"
+args = ["${case}"]
+expect_exit = 0
+snapshot_stream = "stdout"
+snapshot_compare = "text_exact"
+golden = "./golden/each_arrived.cml"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
