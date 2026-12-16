@@ -1,0 +1,38 @@
+/**
+ * The fault a `race` reports is the one that happened before the winner appeared, not the fault of
+ * a lower round that arrives after it. The space is 840 rounds: round 0 burns and then faults,
+ * round 421 faults at once, round 422 would answer 7, and all the other rounds hand out null.
+ *
+ * Round 421 and the would-be winner of round 422 fall in one block, and a block runs its rounds in
+ * round order, so 421's fault is before the answer 422 would give -- and, once 421 faults, 422
+ * never runs. The block width at B blocks is 840/B, which is 420, 280, 210, 168, 140, 120 or 105
+ * for B = 2..8; no block boundary falls between 421 and 422. Round 0 is in block 0; its burn only
+ * keeps the lowest round's fault from being the first finish while the block above reaches round
+ * 421. The report is 421's message, not round 0's.
+ *
+ * The scheduler line `std::prl diag=true` writes names the blocks; the entry that runs this case
+ * reads that the repetition ran in blocks with the fastest join, not how many blocks it was given.
+ */
+func burn(n: int) => int {
+    let states = loop s = 0, i = 0 while i < n do (s + i, i + 1)
+    return if len(states) == 0 then 0 else (states->last).0
+}
+
+func fault_late() => int {
+    let b = burn(1000000)
+    return fail('LowestRound', 'the lowest round faults last after ' + string(b))
+}
+
+func fault_before() => int {
+    return fail('BeforeWinner', 'the fault before the winner')
+}
+
+func the_winner() => int {
+    return 7
+}
+
+func main() sync {
+    let xs = loop i = -1 while i < 839 do i + 1
+    println(race for x in xs do
+        if x == 0 then fault_late() else if x == 421 then fault_before() else if x == 422 then the_winner() else null)
+}
