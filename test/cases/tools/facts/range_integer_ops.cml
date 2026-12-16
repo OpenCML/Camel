@@ -1,0 +1,87 @@
+// Range facts for integer arithmetic, remainders, bitwise operations, shifts, min/max and scalar
+// numeric conversions. The program is inspected, not run.
+import { abs, bit_and, bit_or, bit_xor, floor_div, floor_mod, max, min } from math
+
+func quotient(a: int) => int {
+    return a / 2
+}
+
+func remainder(a: int) => int {
+    return a % 2
+}
+
+func divide(a: int, b: int) => int {
+    return a / b
+}
+
+func floor_q(a: int) => int {
+    return floor_div(a, 2)
+}
+
+func floor_r(a: int) => int {
+    return floor_mod(a, 2)
+}
+
+func smaller(a: int, b: int) => int {
+    return min(a, b)
+}
+
+func larger(a: int, b: int) => int {
+    return max(a, b)
+}
+
+func band(a: int, b: int) => int {
+    return bit_and(a, b)
+}
+
+func bor(a: int, b: int) => int {
+    return bit_or(a, b)
+}
+
+func bxor(a: int, b: int) => int {
+    return bit_xor(a, b)
+}
+
+func left(a: int) => int {
+    return a->shl<4>
+}
+
+func right(a: int) => int {
+    return a->shr<4>
+}
+
+func wide32(x: int) => f32 {
+    return f32(x)
+}
+
+func narrow32(x: int) => i32 {
+    return i32(x)
+}
+
+func truncate(x: float) => int {
+    return int(x)
+}
+
+func absolute(x: int) => int {
+    return abs(x)
+}
+
+func main() sync {
+    println(quotient(8))
+    println(remainder(-7))
+    println(divide(6, 3))
+    println(divide(6, 0))
+    println(floor_q(-7))
+    println(floor_r(-7))
+    println(smaller(5, 3))
+    println(larger(2, 9))
+    println(band(12, 10))
+    println(bor(12, 10))
+    println(bxor(12, 10))
+    println(left(1))
+    println(right(256))
+    println(wide32(3))
+    println(narrow32(7))
+    println(truncate(2.9))
+    println(absolute(-7))
+}

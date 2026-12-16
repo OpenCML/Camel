@@ -1,0 +1,61 @@
+// Range facts for loop state bounds and branch arms narrowed by ordering conditions; the
+// conditions that are not ordering comparisons on the state leave it alone.
+func loop_to_ten(n: int) => int {
+    return (loop i = 0 while i < 10 do i + 1)->last
+}
+
+func loop_to_n(n: int) => int {
+    return (loop i = 0 while i < n do i + 1)->last
+}
+
+func loop_from_ten() => int {
+    return (loop i = 10 while i > 0 do i - 1)->last
+}
+
+func loop_for_ten() => int {
+    return (loop acc = 0 for x in [1, 2, 3] while acc < 10 do acc + 1)->last
+}
+
+func loop_for_plain() => int {
+    return (loop acc = 0 for x in [1, 2, 3] do acc + 0)->last
+}
+
+func branch_upper(x: int) => int {
+    return if x < 8 then x else 0
+}
+
+func branch_lower(x: int) => int {
+    return if x > 0 then x else 5
+}
+
+func branch_impossible(x: int) => int {
+    return if x > 5 then x else 10
+}
+
+func branch_other(n: int) => int {
+    return if n < 8 then 1 else 2
+}
+
+func loop_other(n: int) => int {
+    return (loop i = 0 while n < 5 do i + 1)->last
+}
+
+func loop_not_equal() => int {
+    return (loop i = 0 while i != 10 do i + 1)->last
+}
+
+func main() sync {
+    println(loop_to_ten(0))
+    println(loop_to_n(10))
+    println(loop_from_ten())
+    println(loop_for_ten())
+    println(loop_for_plain())
+    println(branch_upper(3))
+    println(branch_upper(8))
+    println(branch_lower(0))
+    println(branch_lower(3))
+    println(branch_impossible(3))
+    println(branch_other(1))
+    println(loop_other(1))
+    println(loop_not_equal())
+}
