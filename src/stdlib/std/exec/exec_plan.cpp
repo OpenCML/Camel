@@ -699,6 +699,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             "A loop of regions reads the results of its regions and its round.");
         loop.roundSlot      = dataIndexOf(graph, results.back());
         loop.bodyResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[0]));
+        if (loop.delivers) {
+            // The node's own slot is the delivered stream (the recipe in the frame the stream is
+            // made in); the producer keeps the round's value in the body's result slot instead,
+            // which has the round's type and is what the collector traces
+            // (`ExecLoop::roundValueSlot`).
+            loop.roundValueSlot = loop.bodyResultSlot;
+        }
         if (loop.hasCond) {
             loop.condResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[1]));
         }
