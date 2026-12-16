@@ -347,6 +347,7 @@ enum class EditKind : uint8_t {
     ParamPort,
     ExitValue,
     LowLevel,
+    Fuse,
 };
 
 std::string_view editKindName(EditKind kind);
