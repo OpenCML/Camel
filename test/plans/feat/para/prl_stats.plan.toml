@@ -1,5 +1,9 @@
 tier = "fast"
 
+# Snapshot: the exact `[taskflow] grain:` prefix and `asked=`/`taken=`/`in_place=`/`forced=` field
+# names are a diagnostic snapshot of the scheduler's account, not a semantic requirement. The
+# semantic claims are that `stats=true` prints the granularity account in a profile build (a release
+# build reports that the counters are not recorded) and that the line names all four answers.
 [[tests]]
 name = "prl.stats_on"
 kind = "behavior"
@@ -24,6 +28,9 @@ assert(input.normalized.stderr.includes('forced='), `no forced= field: ${input.n
 }
 """
 
+# Snapshot: the absence of the exact `[taskflow] grain:` diagnostic line is a snapshot of the
+# scheduler's default reporting, not a semantic requirement. The semantic claim is that without
+# `stats=true` the run does not print the granularity account.
 [[tests]]
 name = "prl.stats_off"
 kind = "behavior"

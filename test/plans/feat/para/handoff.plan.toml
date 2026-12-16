@@ -52,6 +52,11 @@ assert(Number(m[3]) > 0, 'no hosted call was made')
 }
 """
 
+# Snapshot: the exact `[taskflow] bytecode: off` wording, and the alternative sentence that names
+# the profile-only counters as absent, are a diagnostic snapshot of the hand-off report, not a
+# semantic requirement. The semantic claims are that `bytecode=false` turns the hand-off off, that
+# the run reports that or the absence of the profile-only line, and that the program's output
+# starts with the same lines the other runs print.
 [[tests]]
 name = "shapes.prl_off"
 tier = "slow"
@@ -436,6 +441,10 @@ assert(workers === 4, `${workers} worker(s), not the four the run was given`)
 }
 """
 
+# Snapshot: the exact `[taskflow] bytecode: off` wording and the scheduler's grain/refusal wording
+# are a diagnostic snapshot of the profile build's reports, not a semantic requirement. The semantic
+# claims are that `bytecode=false` turns the hand-off off while the scheduler's grain reading is
+# still recorded, and that the program prints the same two values.
 [[tests]]
 name = "grain.handoff_off"
 tier = "slow"

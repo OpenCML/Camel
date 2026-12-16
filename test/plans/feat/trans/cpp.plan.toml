@@ -86,6 +86,11 @@ expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
+# Snapshot: the exact `struct Point`, `struct Swapped`, `using Spot = Point;` declarations and the
+# `lit::<name>.<field>` literal expression shape are a snapshot of the C++ printer's naming and
+# layout, not a semantic requirement. The semantic claims are that a second declaration of the same
+# layout is an alias of the first, that a different field order is a struct of its own, and that
+# conversion copies field by field in declaration order.
 [[tests]]
 name = "named_struct_types"
 desc = "A named struct type is one C++ struct named by its declaration, and a second declaration of the same layout is another name for it (`using Spot = Point;`); a type that writes its fields in another order is a struct of its own, and converting to it copies field by field in the declaration's order. The program itself is built and run by agree_with_fvm."
@@ -644,6 +649,11 @@ expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Forei
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
+# Snapshot: the exact `lit::<name>` literal names, the `at_<n>_<n>` site names and the
+# `rt::BF16(1.0f)`/`rt::F16(0.0f)` textual shape are a snapshot of the C++ printer's naming, not a
+# semantic requirement. The semantic claims are that `ones::<bf16>` and `zeros::<f16>` each write a
+# `rt::filledArray<T>` over a literal of its own shape with a fill of the element type, and that the
+# two fills use different literals.
 [[tests]]
 name = "tensor_half"
 desc = "The two reduced-precision element types are the same array: `ones::<bf16>` and `zeros::<f16>` each write `rt::filledArray<T>` over a literal of its own shape, with the fill a value of the element type rounded once -- which is what the tensor module stores (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>` / `rt::Array<rt::F16>` and the program needs no Camel library. Before this, a tensor of either width was refused by the rule: the six element types a tensor can hold are one representation, and leaving two of them refused would have made the refusal the second representation. agree_with_fvm builds and runs the program against std::fvm byte for byte."
