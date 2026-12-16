@@ -240,7 +240,8 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // Every derivative reads only fused streams (streams note 2.10/R7). Fusion is the library pass
     // `opt::fuse` (stdlib/opt.cml), the same stage the C++ optimizer runs; the entry runs it here
     // so a function that was never put through `std::opt` still presents a fused graph to the
-    // gradient build. The pass fuses per graph, so a helper function the stream calls is reached.
+    // gradient build. The pass rewrites the program's root graph; a stream in a helper graph is
+    // left as it is, and the refusal below names it.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
     {

@@ -251,9 +251,10 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // Every derivative reads only fused streams (streams note 2.10/R7). Fusion is the library pass
     // `opt::fuse` (stdlib/opt.cml); the C++ optimizer runs the same pass as one of its stages, and
     // the entry runs it here so a function that was never put through `std::opt` still presents a
-    // fused graph to the lift. The pass fuses per graph, so a helper function the stream calls is
-    // reached too. When the pass itself fails, the unfused graph is read and the refusal in
-    // `buildJvpGraph` names the stream construct it could not fuse.
+    // fused graph to the lift. The pass rewrites the program's root graph; a stream in a helper
+    // graph is left as it is, and the refusal in `buildJvpGraph` names it. When the pass itself
+    // fails, the unfused graph is read and the refusal names the stream construct it could not
+    // fuse.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
     {

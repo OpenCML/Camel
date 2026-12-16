@@ -721,26 +721,18 @@ func same_function::<F>(a: F, b: F) => bool {
 // no iterable there. The driver only finds candidates: which of them the primitive can join, the
 // values it keeps and the producer's readers are the primitive's own contract.
 func is_fusion_candidate(n: Node) => bool {
-    if kind(n) != NodeKind::Loop then { return false }
     let ins = inputs(n)
-    return len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
+    return kind(n) == NodeKind::Loop && len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
 }
 
-// One sweep over the function's own graph. Fusion is a same-graph rewrite: the producer and the
+// One edit over the function's own graph. Fusion is a same-graph rewrite: the producer and the
 // consumer are both in the graph the candidate belongs to. The primitive answers no node for a
 // shape it does not fuse and changes nothing; a successful fuse replaces the consumer and may
 // remove a producer with no other reader, so a node later in the same list is asked only while it
-// is alive. A function with no candidate is returned as it was without opening an edit: a draft
-// that makes no change still publishes a graph version, and the edit's commit is a place the
-// effect-order check would judge pairs no fusion touched.
-func fuse_round::<F>(f: F) => F! when is_function::<F>() sync {
-    let hasCandidate = view g = f {
-        let ns = nodes(g)
-        loop found = false for i in 0 .. len(ns) do {
-            if is_fusion_candidate(ns[i]) then true else found
-        }
-    }
-    if !hasCandidate then { return f }
+// is alive. A draft that makes no change still publishes a graph version, and the edit's commit is
+// a place the effect-order check would judge pairs no fusion touched; `fuse_round` opens this edit
+// only after a read-only pre-check found a candidate.
+func fuse_edit::<F>(f: F) => F! when is_function::<F>() sync {
     let changed = ref(false)
     let g = edit d = f {
         let ns = nodes(d)
@@ -761,6 +753,15 @@ func fuse_round::<F>(f: F) => F! when is_function::<F>() sync {
         case error e => g
         case next => if read_cell(changed) then next else f
     }
+}
+
+// One round over the function's own graph. A function with no candidate is returned as it was
+// without opening an edit; only a candidate reaches `fuse_edit` and the primitive.
+func fuse_round::<F>(f: F) => F! when is_function::<F>() sync {
+    let hasCandidate = view g = f {
+        len(nodes(g)->filter<is_fusion_candidate>) > 0
+    }
+    return if hasCandidate then fuse_edit(f) else f
 }
 
 func fuse_rounds::<F>(f: F) => F! when is_function::<F>() sync {
