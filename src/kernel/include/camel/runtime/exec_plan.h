@@ -92,6 +92,31 @@ struct ExecBranch {
         0; // the run's slot: the head writes the arm taken, the merge reads it
 };
 
+/// One segment of a JOIN: the range of the plan it occupies, the slot its result is read from,
+/// and whether its exit hands out one value or a run (`GCRegionExit`). The ranges are in plan
+/// order, one after another; a segment starts only when the join reaches it.
+struct ExecJoinSegment {
+    uint32_t begin           = 0;
+    uint32_t end             = 0; // exclusive
+    gc_data_idx_t resultSlot = 0;
+    bool spread              = false;
+};
+
+/// A JOIN node and the segments it owns, as a back end runs it. The node is the value's place in
+/// the plan: a walk that meets the join writes its recipe into `slot` and skips [begin, position].
+/// A consumption runs the segments in order, one range at a time; each segment's result is one
+/// value or one run, and a run's elements are the join's elements in that segment's position.
+struct ExecJoin {
+    uint32_t position  = 0; // the topo index of the JOIN node
+    uint32_t begin     = 0; // the first segment's first topo index
+    gc_data_idx_t slot = 0;
+    uint64_t origin    = 0;
+    std::vector<ExecJoinSegment> segments;
+    /// The data slots the segments read from outside the join, in the order first read: the values
+    /// a recipe captures so a consumption can run the segments in a frame of its own.
+    std::vector<gc_data_idx_t> inputSlots;
+};
+
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
 /// frame of the graph (docs/technical/39_loops.md). In `topo` the nodes of the condition are one
 /// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
@@ -609,6 +634,9 @@ class ExecPlan {
     /// loop's first; both are empty when the graph has no such loop.
     std::vector<ExecLoop> loops;
     std::vector<gc_data_idx_t> loopSlots;
+    /// The JOIN nodes of the graph, in plan order. A join's segments are the ranges it owns; the
+    /// outer walk of a plan skips the whole join from `begin` to `position`, one construct.
+    std::vector<ExecJoin> joins;
     /// By topo index: the node is the body's tuple FILL of a loop that keeps its state as its
     /// components (ExecLoop::stateComponents). The FILL builds a tuple nothing reads — the loop
     /// takes the components themselves and makes its value tuple at its start and end — so a

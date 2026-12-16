@@ -324,6 +324,8 @@ std::string dumpJsonRuntimeGraph(
                     return "each_body";
                 case GCRegionKind::EachCond:
                     return "each_cond";
+                case GCRegionKind::JoinSegment:
+                    return "join_segment";
                 case GCRegionKind::Dead:
                     return "dead";
                 }

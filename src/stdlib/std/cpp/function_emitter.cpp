@@ -912,6 +912,7 @@ bool FunctionEmitter::lowerNode(
         refuseUncarried("a function bound to its 'with' arguments");
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         refuseUncarried("a read through a reference");
     }
     // Every arm above returns or refuses, and the refusal throws; this line is here so the

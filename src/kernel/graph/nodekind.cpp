@@ -46,6 +46,7 @@ std::optional<uint32_t> nodeKindTag(GCNodeKind kind) {
     case GCNodeKind::Gate:
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
+    case GCNodeKind::Join:
         for (uint32_t i = 0; i < std::size(kStoredKinds); ++i) {
             if (kStoredKinds[i].stored == kind) {
                 return i;

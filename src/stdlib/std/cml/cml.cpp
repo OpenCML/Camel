@@ -148,6 +148,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "each body";
     case camel::runtime::GCRegionKind::EachCond:
         return "each condition";
+    case camel::runtime::GCRegionKind::JoinSegment:
+        return "join segment";
     case camel::runtime::GCRegionKind::Inline:
         return "inline";
     case camel::runtime::GCRegionKind::Block:

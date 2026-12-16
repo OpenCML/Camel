@@ -137,6 +137,7 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
     case camel::graph::NodeKind::Gate:
         return false;
     }
@@ -273,6 +274,7 @@ bool isObservedRun(const camel::runtime::GraphTransaction &transaction, gc_node_
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
     case camel::graph::NodeKind::Gate:
         return false;
     }
@@ -488,6 +490,7 @@ bool runsForItsEffect(const camel::runtime::GraphTransaction &transaction, gc_no
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
     case camel::graph::NodeKind::Gate:
         return false;
     }

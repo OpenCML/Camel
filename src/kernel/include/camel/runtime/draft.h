@@ -1035,6 +1035,9 @@ class GraphDraft : public camel::graph::Graph {
     addEachNode(const GCEachBody &body, camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     /// What EACH node `id` is, as values. A node of another kind is a caller's bug.
     GCEachBody eachBodyOf(gc_node_ref_t id) const;
+    /// A JOIN node: no payload, no inputs of its own. The caller writes its segment regions
+    /// (`GCRegionKind::JoinSegment`) as the regions it owns, in their order.
+    gc_node_ref_t addJoinNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex = 0);
     gc_node_ref_t addOperNode(
         camel::core::type::Type *type, operator_t op, std::string_view uri,
         gc_slot_idx_t dataIndex             = 0,

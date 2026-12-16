@@ -286,7 +286,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
     auto *stream = dynamic_cast<::Stream *>(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
-    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion())) {
+    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion() && !stream->isJoin())) {
         // Neither form: the space holds no stream value at all. A construction whose own value
         // is a stream was planned to hand one over, so this value is one the plan did not make
         // for this space -- and either way the loop has nothing to read, which is said here
@@ -299,7 +299,7 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
             "",
             nullptr,
             camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-    } else if (stream->isRegion()) {
+    } else if (stream->isRegion() || stream->isJoin()) {
         // A region's elements are made by running the graph and the construct the recipe names,
         // and running a graph is a back end's work: the back end that runs this loop installs
         // the opener that starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A
@@ -418,8 +418,19 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
     }
     // A region's element is the value its producer handed out, because the elements were made and
     // there is no position to read them at.
-    while (!activity->done()) {
+    for (;;) {
+        activity = camel::core::context::FrameActivities::at(&frame, activation);
+        if (activity == nullptr || activity->done()) {
+            return false;
+        }
         activity->resume();
+        if (std::unique_ptr<camel::core::exec::StreamActivity> child = activity->handover()) {
+            // The consumption reached the stream it ends with and gave its remaining work to the
+            // child: the place holds the child from here on, so a chain of joins costs one
+            // activity, not one per join.
+            camel::core::context::FrameActivities::replace(&frame, activation, std::move(child));
+            continue;
+        }
         slot_t pulled = NullSlot;
         if (activity->delivered(pulled)) {
             out = target != nullptr ? camel::core::rtdata::materializeCallResult(pulled, target)
@@ -427,7 +438,6 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
             return true;
         }
     }
-    return false;
 }
 
 /// One pull of a space that is one stream: the element this round stands for, written into the port
@@ -614,6 +624,18 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
             "An EACH whose value is `void` starts with the null slot and nothing writes it.");
         return;
     }
+    if (loop.handsOutARun) {
+        // A round hands out a run instead of one element, so the value is built by appending the
+        // runs' elements as the rounds end (`joinEachRound`): it has no count to preallocate, as a
+        // `Keep` has none.
+        frame.set(
+            loop.stateSlot,
+            ::Array::create(
+                camel::core::mm::autoSpace(),
+                frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot),
+                0));
+        return;
+    }
     if (loop.delivers) {
         // A construct that delivers its sequence as a stream keeps no value of its own: the node's
         // slot holds one round's element at a time (joinEachRound), and a consumer reads the
@@ -692,6 +714,29 @@ inline void joinEachRound(
         // stream is made in and stays untouched here. Nothing is collected, so no position is
         // written and nothing is appended.
         frame.set(roundValueSlotOf(loop), frame.get<slot_t>(loop.bodyResultSlot));
+        return;
+    }
+    if (loop.handsOutARun) {
+        // The round handed out a run: its elements join the value where the round stands, in round
+        // order. They are appended one at a time, the way a `Keep` grows, because the number of
+        // runs -- and so of elements -- is not known before the rounds end.
+        ::Array *run = frame.get<::Array *>(loop.bodyResultSlot);
+        GUARD(run != nullptr, "A spread round's run is an array, and this round gave none.");
+        requireFirstDimension(run, loop.origin);
+        const auto *arrayType = frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot);
+        ::Array *value        = frame.get<::Array *>(loop.stateSlot);
+        if (!value->appendableInPlace()) {
+            ::Array *copy = static_cast<::Array *>(
+                value->clone(camel::core::mm::autoSpace(), arrayType, /* copyContents= */ true));
+            value = copy;
+            frame.set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
+        }
+        const size_t count = run->size();
+        for (size_t i = 0; i < count; ++i) {
+            value->appendSlot(
+                loopRoundValue(run, i, arrayType->firstDimensionElement()),
+                arrayType);
+        }
         return;
     }
     if (loop.join == camel::runtime::ExecLoop::Join::First ||

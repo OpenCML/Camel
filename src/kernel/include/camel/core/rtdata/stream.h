@@ -70,6 +70,10 @@ class Stream : public rtdata::Object {
         /// A producer's recipe: a graph and a construct in its plan, with the values captured from
         /// outside the construct.
         Region = 1,
+        /// A join's recipe: a graph and a JOIN in its plan, with the values captured from outside
+        /// its segments. It is a producer too, but its segments are not a repetition and the plan
+        /// names it in the join table.
+        Join = 2,
     };
 
     /// A stream over the sequence `source`, which is an array or a range of `count` elements laid
@@ -87,9 +91,17 @@ class Stream : public rtdata::Object {
         Tuple *captures, const type::TupleType *captureType,
         camel::core::mm::IAllocator &allocator);
 
+    /// A recipe for the join `construct` of the graph `graph` in its version `program`; the
+    /// values captured out of its segments are the tuple `captures` of `captureType`.
+    static Stream *createJoin(
+        const camel::runtime::Program *program, camel::runtime::GraphId graph, uint32_t construct,
+        Tuple *captures, const type::TupleType *captureType,
+        camel::core::mm::IAllocator &allocator);
+
     Form form() const { return form_; }
     bool isSequence() const { return form_ == Form::Sequence; }
     bool isRegion() const { return form_ == Form::Region; }
+    bool isJoin() const { return form_ == Form::Join; }
 
     /// The sequence a `Sequence` recipe holds, and its layout. Null on a `Region` recipe, which
     /// holds a graph instead of data.

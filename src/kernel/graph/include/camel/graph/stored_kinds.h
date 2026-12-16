@@ -78,6 +78,11 @@ enum class GCNodeKind : uint8_t {
     // to a shared resource in the body leaves two accesses with no order and the commit refuses it
     // (camel/runtime/resources.cpp, `orderIncomplete`).
     Each = 16,
+    // A literal that hands out a stream by joining its written pieces and its spread segments in
+    // one order: it owns the segment regions, in that order, and each segment's exit is one value
+    // or one run. Its value is the stream those segments make. The JOIN node carries no payload
+    // and no input of its own; what its segments read from outside is what the recipe captures.
+    Join = 17,
     // The place of a node a rewrite removed. A graph keeps the NodeIds of the version it came
     // from, so a removed node leaves a record with this kind and no inputs, which every
     // consumer that walks the nodes skips (GCGraph::nodes() does); ids are not reused. A
@@ -92,16 +97,17 @@ enum class GCNodeKind : uint8_t {
 /// region around it -- that also says which resources the block takes as one step
 /// (runtime/atomic_region.h).
 enum class GCRegionKind : uint8_t {
-    Root     = 0,
-    Arm      = 1,   // an arm of a PICK node (owner), `index` the arm
-    LoopCond = 2,   // the condition of a LOOP node (owner)
-    LoopBody = 3,   // the body of a LOOP node (owner)
-    Inline   = 4,   // the body of a function inlined here: inlineOf, called at callSite
-    Block    = 5,   // a block that carries tags or a decorator
-    EachBody = 6,   // the body of an EACH node (owner): one round of it
-    EachCond = 7,   // the condition of an EACH node (owner): the `if` of a comprehension
-    Atomic   = 8,   // an `atomic` block: an annotation region whose ports are the locks it takes
-    Dead     = 255, // the place of a region a rewrite removed (ids are not reused)
+    Root        = 0,
+    Arm         = 1,   // an arm of a PICK node (owner), `index` the arm
+    LoopCond    = 2,   // the condition of a LOOP node (owner)
+    LoopBody    = 3,   // the body of a LOOP node (owner)
+    Inline      = 4,   // the body of a function inlined here: inlineOf, called at callSite
+    Block       = 5,   // a block that carries tags or a decorator
+    EachBody    = 6,   // the body of an EACH node (owner): one round of it
+    EachCond    = 7,   // the condition of an EACH node (owner): the `if` of a comprehension
+    Atomic      = 8,   // an `atomic` block: an annotation region whose ports are the locks it takes
+    JoinSegment = 9,   // one segment of a JOIN node (owner); `index` is the segment's position
+    Dead        = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 
 } // namespace camel::runtime

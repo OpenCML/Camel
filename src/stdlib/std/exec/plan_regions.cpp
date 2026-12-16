@@ -711,6 +711,12 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         refuse("it has a loop");
         return;
     }
+    // A join owns its segments as one piece and runs them one pull at a time; it is evaluated by
+    // the node-by-node walk (and its producer opens the segments), not as a task graph.
+    if (!plan.joins.empty()) {
+        refuse("it has a join");
+        return;
+    }
     // An atomic block takes its locks around the nodes of its region, which one activation runs on
     // one thread: the node-by-node evaluator does that, the regions do not.
     if (hasAtomicRegion(mutableGraph)) {
@@ -902,6 +908,7 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
             case GCNodeKind::Gate:
             case GCNodeKind::Loop:
             case GCNodeKind::Each:
+            case GCNodeKind::Join:
             case GCNodeKind::Dead:
                 item.kind = ExecPlan::ExecItemKind::Leaf;
                 break;

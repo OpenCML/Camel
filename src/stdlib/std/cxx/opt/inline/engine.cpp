@@ -169,6 +169,7 @@ size_t inlinedComputeNodeCount(const GCGraph *graph, const camel::source::Source
         case camel::graph::NodeKind::Pick:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             break;
         }
         if (nodeCameFromInlineSplice(graph, graph->nodeRegion(it.ref()))) {
@@ -267,6 +268,7 @@ bool bodyNeedsOrder(
         case camel::graph::NodeKind::Port:
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Pick:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             break;
         }

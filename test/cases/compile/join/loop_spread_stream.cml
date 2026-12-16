@@ -1,0 +1,7 @@
+import stream
+
+func main() sync {
+    let s: int.. = loop i = 0 while i < 3 do i + 1
+    let r: int.. = loop for x in s do ...[x, x * 10]
+    println(r->stream::collect)
+}

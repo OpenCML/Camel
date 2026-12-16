@@ -1737,7 +1737,7 @@ void ParserImpl::parseLoopBody() {
 }
 
 /// eachExpr : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf?
-///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
+///            ('do' ('atomic' ('(' dataList ')')? blockBody | spreadOrBlockExpr))?
 /// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`
@@ -1757,6 +1757,7 @@ void ParserImpl::parseLoopBody() {
 /// follows it.
 void ParserImpl::parseEachExpr() {
     const size_t m = mark();
+    const bool isEach = atWord(0, "each");
     bump(); // 'each' / 'find' / 'race'
     if (atWord(0, "arrived") && peek(1) == TK::KwFor) {
         bump(); // 'arrived'
@@ -1794,6 +1795,10 @@ void ParserImpl::parseEachExpr() {
         // round of an `each` family body is indivisible, and the block after it is that body.
         if (cur_ == TK::KwAtomic) {
             parseEachAtomicBody();
+        } else if (isEach) {
+            // A round of an `each` may hand out a run (`...e`) the way a `loop`'s round may; the
+            // other two words of the family (`find`, `race`) do not take this form.
+            parseLoopBody();
         } else {
             parseBlockExpr();
         }

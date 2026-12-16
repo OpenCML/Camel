@@ -3025,6 +3025,30 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         reportEachRoundsWritingOutside(gct);
     }
     const EachCombiner combiner = eachJoinOf(gct);
+    // A spread written where the body's value goes asks the EACH to put the round's whole run into
+    // its value, where the round stands (design/release pick-join `join` 2). The body is a block
+    // whose value is its last statement, so only that position is a round's run; a spread elsewhere
+    // is an array literal's item or a call's rest argument and has its own position.
+    bool spreadBody                          = false;
+    const node_handle_t enclosingSpreadValue = spreadValue_;
+    if (const GCT::node_ptr_t body = gct->eachBody(); body != nullptr) {
+        const GCT::node_ptr_t bodyValue = body->type() == GCT::NodeKind::EXEC && body->size() > 0
+                                              ? body->at(body->size() - 1)
+                                              : body;
+        if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
+            if (runtime::eachJoinStopsWhenFound(combiner.join)) {
+                // `find`/`race` take no spread: their value is one round's result, not a sequence
+                // of the rounds' runs. Those forms are removed by the front end's own work; a
+                // program that reaches here is refused with the repetition's own report.
+                diags_->of(SemanticDiag::LoopStateBodySpread)
+                    .atOrigin(bodyValue->origin())
+                    .commit();
+                throw BuildAbortException();
+            }
+            spreadBody   = true;
+            spreadValue_ = nullptr;
+        }
+    }
     // The names the rounds are given. Several of them pair several sequences: the space is the
     // tuple of those sequences, and a round takes one element from each of them, the round after
     // the last one any of them has ending the repetition (design/release reference `repetition`
@@ -3471,6 +3495,31 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
     }
     Type *resultType = bodyPart->exitType();
+    // The run a spread round hands out: the body's value is the operand of its `...` (the
+    // value-position case `Builder::dispatch` answers), and its element type is the EACH's value
+    // element, not the run itself. A run that is not an array or a stream is the range/string side
+    // of the spread rules, which this layer does not build yet; saying so is the compiler saying it
+    // has no answer for a shape a program can write.
+    Type *spreadRunType        = nullptr;
+    Type *spreadRunElementType = nullptr;
+    if (spreadBody) {
+        const node_handle_t runValue = spreadValue_;
+        spreadValue_                 = enclosingSpreadValue;
+        spreadRunType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
+        if (spreadRunType != nullptr && spreadRunType->code() == TypeCode::Array) {
+            const auto *runArray = dynamic_cast<const ArrayType *>(spreadRunType);
+            spreadRunElementType = runArray != nullptr ? runArray->firstDimensionElement()
+                                                       : static_cast<Type *>(nullptr);
+        } else if (spreadRunType != nullptr && spreadRunType->code() == TypeCode::Stream) {
+            const auto *runStream = dynamic_cast<const StreamType *>(spreadRunType);
+            spreadRunElementType =
+                runStream != nullptr ? runStream->elemType() : static_cast<Type *>(nullptr);
+        } else {
+            throw std::runtime_error(
+                "a round's spread stands for a run of elements, and this round's value is not a "
+                "sequence");
+        }
+    }
     // A body that gives no value has nothing to collect, and the repetition then keeps nothing:
     // its value is `void`, and it is a walk for its effect. That is the collecting join's own rule
     // about its value -- the value is the rounds' results, and `void` when a round gives none (the
@@ -3541,11 +3590,17 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as
     // they arrive, so the sequence is a stream and its type is `T..`, not an array of them. A join
     // that answers one round's result is not a sequence, so a stream space leaves it as it is.
-    Type *valueType = keepsNothing ? static_cast<Type *>(Type::Void())
-                      : runtime::eachJoinStopsWhenFound(join)
-                          ? static_cast<Type *>(TupleType::nullable(resultType))
-                          : (streamWalk ? static_cast<Type *>(StreamType::create(resultType))
-                                        : static_cast<Type *>(ArrayType::create(resultType)));
+    Type *valueElement = spreadBody ? spreadRunElementType : resultType;
+    // A round's spread can itself be a stream, and then the EACH delivers its elements as a
+    // stream even over an array space: its value is the concatenation of the runs, in round order.
+    const bool spreadStream =
+        spreadBody && spreadRunType != nullptr && spreadRunType->code() == TypeCode::Stream;
+    Type *valueType =
+        keepsNothing ? static_cast<Type *>(Type::Void())
+        : runtime::eachJoinStopsWhenFound(join)
+            ? static_cast<Type *>(TupleType::nullable(resultType))
+            : ((streamWalk || spreadStream) ? static_cast<Type *>(StreamType::create(valueElement))
+                                            : static_cast<Type *>(ArrayType::create(valueElement)));
     // A counted tuple space walks the interval `0 .. shortest - 1`, so it is the interval form of
     // the EACH too: the round's element is the round's number, and the components are read at it in
     // the body (the port is that number). A pulled tuple space is the tuple itself, so it keeps the
@@ -3589,6 +3644,11 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     auto &draft = currGraph_->transaction().edit();
     draft.setRegionOwner(bodyPart->region, nodeIdOf(eachNode), 1);
     draft.setRegionResult(bodyPart->region, nodeIdOf(bodyPart->output));
+    if (spreadBody) {
+        // The round's exit hands out a run: the region keeps that fact (`GCRegionExit`), which the
+        // plan reads to know the EACH's value joins the runs element by element.
+        draft.setRegionExit(bodyPart->region, runtime::GCRegionExit::Spread);
+    }
     if (condPart) {
         draft.setRegionOwner(condPart->region, nodeIdOf(eachNode), 0);
         draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
@@ -4991,10 +5051,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         return true;
     };
     // The run a spread round hands out, read off the value the body built: the body's value is
-    // the operand of the `...` (the value-position case `Builder::dispatch` answers), and a run
-    // that is not an array is the stream side's -- still refused by name, because this path
-    // collects an array and nothing here reads a stream.
+    // the operand of the `...` (the value-position case `Builder::dispatch` answers). An array run
+    // is collected as the one value the rounds join; a stream run is the other delivery and the
+    // loop's value is that stream.
     Type *spreadRunType        = nullptr;
+    Type *spreadRunElementType = nullptr;
     Type *spreadValueTupleType = nullptr;
     if (spreadBody) {
         // The run is the value the `...`'s operand was built as (`spreadValue_`, kept while the
@@ -5003,42 +5064,67 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         const node_handle_t runValue = spreadValue_;
         spreadValue_                 = enclosingSpreadValue;
         Type *runType = runValue != nullptr ? valueTypeOf(nodeTypeOf(runValue)) : nullptr;
-        if (runType == nullptr || runType->code() != TypeCode::Array) {
-            // A round hands its run over as the one collected value, so the run is an array of
-            // elements here; a round that hands out a stream is the other delivery, which this
-            // path does not build (design/release `join` 5). Saying that is the compiler saying
-            // it has no answer for a shape a program can write, which is what it is until the
-            // stream side lands.
+        if (runType != nullptr &&
+            (runType->code() == TypeCode::Array || runType->code() == TypeCode::Stream)) {
+            // The round's result is the tuple the plan's layout names: the k state values first,
+            // then the one run at the collection slot the plan put at position k
+            // (`bodyCollectionResultIndex(0) = 0`). It is filled in the body's region, where the
+            // run is built, with the same type the loop's value gets below. A round's result is a
+            // tuple, never the run itself; the states are the round's next state values, read off
+            // the body's own result.
+            std::vector<Type *> componentTypes = stateTypes;
+            componentTypes.push_back(runType);
+            Type *valueTupleType       = TupleType::create(componentTypes);
+            auto &bodyDraft            = currGraph_->transaction().edit();
+            const uint32_t outerRegion = bodyDraft.insertRegion();
+            bodyDraft.setInsertRegion(bodyPart->region);
+            const slot_t empty = camel::core::rtdata::toSlot(
+                ::Tuple::create(componentTypes.size(), camel::core::mm::autoSpace()));
+            node_handle_t source =
+                bodyDraft.ref(bodyDraft.materializeStaticValue(empty, valueTupleType));
+            std::vector<node_handle_t> components;
+            if (stateTypes.size() == 1) {
+                components.push_back(bodyPart->value);
+            } else if (!stateTypes.empty()) {
+                Type *stateTupleType = TupleType::create(stateTypes);
+                for (size_t state = 0; state < stateTypes.size(); ++state) {
+                    components.push_back(addPartAccess(stateTupleType, bodyPart->value, state));
+                }
+            }
+            components.push_back(runValue);
+            node_handle_t filled = fillNodeOf(source, valueTupleType, components);
+            bodyDraft.setInsertRegion(outerRegion);
+            registerNodeOrigin(context_, filled, gct->loopBody(), "gir.loop.value");
+            bodyPart->value      = filled;
+            bodyPart->output     = filled;
+            bodyPart->type       = valueTupleType;
+            spreadRunType        = runType;
+            spreadValueTupleType = valueTupleType;
+            if (runType->code() == TypeCode::Array) {
+                const auto *runArray = static_cast<const ArrayType *>(runType);
+                spreadRunElementType = runArray != nullptr ? runArray->firstDimensionElement()
+                                                           : static_cast<Type *>(nullptr);
+            } else {
+                const auto *runStream = static_cast<const StreamType *>(runType);
+                spreadRunElementType =
+                    runStream != nullptr ? runStream->elemType() : static_cast<Type *>(nullptr);
+            }
+        } else {
             throw std::runtime_error(
-                "a round's spread stands for a run of elements, and this round's value is not one");
+                "a round's spread stands for a run of elements, and this round's value is not a "
+                "sequence");
         }
-        // The round's result is the tuple the plan's layout names -- the loop's one collected
-        // value at the position a loop of states uses for it (`bodyCollectionResultIndex(0) = 0`)
-        // -- and it is filled in the body's region, where the run is built, with the same type the
-        // loop's value gets below. A round's result is a tuple, never the run itself.
-        Type *valueTupleType       = TupleType::create({runType});
-        auto &bodyDraft            = currGraph_->transaction().edit();
-        const uint32_t outerRegion = bodyDraft.insertRegion();
-        bodyDraft.setInsertRegion(bodyPart->region);
-        const slot_t empty =
-            camel::core::rtdata::toSlot(::Tuple::create(1, camel::core::mm::autoSpace()));
-        node_handle_t source =
-            bodyDraft.ref(bodyDraft.materializeStaticValue(empty, valueTupleType));
-        std::vector<node_handle_t> components{runValue};
-        node_handle_t filled = fillNodeOf(source, valueTupleType, components);
-        bodyDraft.setInsertRegion(outerRegion);
-        registerNodeOrigin(context_, filled, gct->loopBody(), "gir.loop.value");
-        bodyPart->value      = filled;
-        bodyPart->output     = filled;
-        spreadRunType        = runType;
-        spreadValueTupleType = valueTupleType;
     }
+    const bool spreadDeliversStream =
+        spreadBody && spreadRunType != nullptr &&
+        (spreadRunType->code() == TypeCode::Stream || streamRecipeSpace || !hasIterable);
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
     // out one sequence per state, and a struct state hands out a sequence of the struct. The space
     // decides the shape that sequence takes (design/release reference `repetition` 3.3): an array
     // of the states, or -- where the space is a stream -- the stream the rounds make.
-    const bool deliversStream = !stateTypes.empty() && (streamRecipeSpace || !hasIterable);
+    const bool deliversStream =
+        spreadDeliversStream || (!stateTypes.empty() && (streamRecipeSpace || !hasIterable));
     // A `while` form has no finite space: its rounds are the repetition's own count, and it
     // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
     // A space that is a stream hands its positions on as its rounds make them, so nothing is
@@ -5099,11 +5185,15 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     }
     Type *loopValueType = splitApplied ? splitValueType : stateType;
     if (spreadBody) {
-        // `k == 0` and `s == 1`: the loop's value is the tuple of its one collection slot, the
-        // array the rounds' runs are joined into (`LoopLayout{0, 1}`). The program reads that slot
-        // itself, as the array it is -- `T[]`, not an array of the runs -- so the value type here
-        // is the tuple the plan's layout names and the visible value is its one component.
-        loopValueType = spreadValueTupleType;
+        if (spreadDeliversStream) {
+            // The run is a stream: the loop's value is that stream, as a stream space's value is.
+            loopValueType = camel::core::type::StreamType::create(spreadRunElementType);
+        } else {
+            // The loop's value is the tuple of its states and its one run slot
+            // (`LoopLayout{k, 1}`); the program reads the joined array the driver builds in that
+            // slot, so the value type here is the tuple the plan's layout names.
+            loopValueType = spreadValueTupleType;
+        }
     } else if (deliversStream) {
         loopValueType = camel::core::type::StreamType::create(stateType);
     } else if (!collected.empty()) {
@@ -5116,9 +5206,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
 
     node_handle_t loopNode = currGraph_->addRegionLoopNode(kind, loopValueType);
     if (!collected.empty() || spreadBody) {
-        // The one collection slot a spread round fills: `k == 0` and `s == 1`, so the slot is the
-        // body's per-round result itself (`bodyCollectionResultIndex(0) = 0`) and the driver joins
-        // the runs into it as the rounds end.
+        // The one collection slot a spread round fills: it sits after the k state values, so the
+        // body's per-round result is the tuple the plan's layout names and the driver reads the
+        // run out of it. A stream run is delivered as a stream, where the activity takes the run
+        // out of that slot and hands its elements on; it still needs the slot to carry the run.
         currGraph_->edit().setLoopCollectionCount(
             nodeIdOf(loopNode),
             spreadBody ? 1u : static_cast<uint32_t>(collected.size()));
@@ -5179,7 +5270,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         loopValue       = currGraph_->view().ref(node);
         registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
     } else if (spreadBody) {
-        loopValue = attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
+        // The array run's sequence is the collection slot; a stream run's value is the recipe
+        // itself, as a delivering loop's value is (`design/release streams 2.4`).
+        loopValue = spreadDeliversStream
+                        ? loopNode
+                        : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
         // outer walk hands on (design/release streams 2.4). The states are the stream's positions,

@@ -49,6 +49,7 @@ string recordShape(camel::graph::NodeKind kind) {
     case camel::graph::NodeKind::Func:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         return "Mdiamond";
     case camel::graph::NodeKind::Data:
     case camel::graph::NodeKind::Port:
@@ -70,6 +71,7 @@ string recordStyle(camel::graph::NodeKind kind) {
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Loop:
     case camel::graph::NodeKind::Each:
+    case camel::graph::NodeKind::Join:
         return "solid";
     }
     return "solid";

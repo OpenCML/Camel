@@ -229,6 +229,9 @@ class DraftGraphBuilder {
     /// have no order among them, so there is no second fact about the spelling to pass here.
     runtime::DraftNodeRef
     addRegionEachNode(runtime::EachJoin join, uint8_t spaceForm, camel::core::type::Type *type);
+    /// A JOIN node whose segment regions are regions of this graph, in the order they are owned;
+    /// its value is the stream they join, with type `type`.
+    runtime::DraftNodeRef addRegionJoinNode(camel::core::type::Type *type);
     /// A Port node that is a port of a region (the state of a loop), not a parameter of the graph.
     runtime::DraftNodeRef addRegionPortNode(camel::core::type::Type *type, std::string name);
     /// Makes the OPER node `node` call `op` instead, an overload with the same parameters and

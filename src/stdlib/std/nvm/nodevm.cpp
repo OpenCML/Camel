@@ -1099,7 +1099,7 @@ loop_start: {
             currRuntimeGraph->name(),
             walk.position,
             nodesSize));
-    for (; walk.position < nodesSize; ++walk.position) {
+    for (; walk.position < nodesSize && walk.position < walk.stopPosition; ++walk.position) {
         const size_t i                     = walk.position;
         const camel::runtime::ExecNode &en = currRecords[i];
         const gc_node_ref_t nodeRef        = en.ref;
@@ -1124,6 +1124,23 @@ loop_start: {
                     currNodes.size(),
                     currRuntimeGraph->name(),
                     nodeRef));
+                continue;
+            }
+        }
+        // A JOIN is one construct: its segments are run by the consumption a pull opens, not by
+        // this
+        // walk. What the walk hands on at its first segment is the recipe, written into the node's
+        // own slot; the join is skipped from there to the node that ends it.
+        if (!currPlan->joins.empty() && walk.stopPosition == NodeWalk::kNoPosition) [[unlikely]] {
+            if (const camel::runtime::ExecJoin *join =
+                    camel::execute::deliveringJoinAt(*currPlan, i)) {
+                camel::execute::writeJoinRecipe(
+                    *currFrame,
+                    *currPlan,
+                    *join,
+                    currProgram,
+                    currRuntimeGraph);
+                tillPos = static_cast<size_t>(join->position) + 1;
                 continue;
             }
         }
@@ -1448,6 +1465,9 @@ slot_t NodeVMSchedPass::callGraph(
 
 std::unique_ptr<camel::core::exec::StreamActivity>
 NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner) {
+    if (recipe.isJoin()) {
+        return openJoin(recipe, std::move(owner));
+    }
     GUARD(recipe.isRegion(), "A region's consumption is opened from a region recipe.");
     const camel::runtime::Program *program = recipe.program();
     GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
@@ -1575,6 +1595,189 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     };
 
     return std::make_unique<RegionWalkActivity>(std::move(owner), walk, std::move(frames));
+}
+
+std::unique_ptr<camel::core::exec::StreamActivity>
+NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPass> owner) {
+    GUARD(recipe.isJoin(), "A join's consumption is opened from a join recipe.");
+    const camel::runtime::Program *program = recipe.program();
+    GUARD(program != nullptr, "A join recipe names the program its graph is read in.");
+    auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
+    GUARD(graph != nullptr, "A join recipe names a graph its program no longer holds.");
+    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    GUARD(
+        recipe.construct() < plan.joins.size(),
+        std::format(
+            "A join recipe names the join {} of a plan that has {} of them.",
+            recipe.construct(),
+            plan.joins.size()));
+    const camel::runtime::ExecJoin *join = &plan.joins[recipe.construct()];
+
+    auto frames = std::make_unique<ActiveFrameStore>();
+    frames->registerGcTracer();
+    Frame *pooled = framePool_.acquire(graph->frameLayout());
+    camel::execute::putRecipeCapturesBack(plan, *graph, *join, recipe.captures(), *pooled);
+    Frame *held = frames->adopt(pooled);
+    framePool_.release(pooled);
+
+    /// One consumption of a join: it runs the segments in order, yields the elements of an array
+    /// segment or of a stream segment's own consumption, and hands the last stream over to the
+    /// consumer instead of keeping a frame per join in a recursive chain.
+    class JoinWalkActivity final : public camel::core::exec::StreamActivity {
+      public:
+        JoinWalkActivity(
+            std::shared_ptr<NodeVMSchedPass> owner, camel::runtime::GCGraph *graph,
+            const camel::runtime::Program *program, const camel::runtime::ExecJoin *join,
+            std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
+            : owner_(std::move(owner)), graph_(graph), program_(program), join_(join),
+              frames_(std::move(frames)), frame_(frame) {}
+
+        void resume() override {
+            hasElement_ = false;
+            finished_   = false;
+            struct Depth {
+                explicit Depth(NodeVMSchedPass &owner) : owner_(owner) {
+                    ++owner_.currRecursionDepth_;
+                }
+                ~Depth() { --owner_.currRecursionDepth_; }
+                NodeVMSchedPass &owner_;
+            } depth(*owner_);
+            for (;;) {
+                if (child_ != nullptr) {
+                    child_->resume();
+                    if (std::unique_ptr<camel::core::exec::StreamActivity> handed =
+                            child_->handover()) {
+                        child_ = std::move(handed);
+                        continue;
+                    }
+                    slot_t value = NullSlot;
+                    if (child_->delivered(value)) {
+                        element_    = value;
+                        hasElement_ = true;
+                        return;
+                    }
+                    if (!child_->done()) {
+                        continue;
+                    }
+                    child_.reset();
+                }
+                if (handoverChild_ != nullptr) {
+                    return;
+                }
+                if (array_ != nullptr) {
+                    if (arrayIndex_ < array_->size()) {
+                        element_ = camel::execute::loopRoundValue(array_, arrayIndex_, nullptr);
+                        ++arrayIndex_;
+                        hasElement_ = true;
+                        return;
+                    }
+                    array_ = nullptr;
+                }
+                if (segment_ >= join_->segments.size()) {
+                    finished_ = true;
+                    return;
+                }
+                const camel::runtime::ExecJoinSegment &segment = join_->segments[segment_];
+                if (segment.begin < segment.end) {
+                    NodeWalk walk;
+                    walk.runtimeGraph = graph_;
+                    walk.program      = program_;
+                    walk.frame        = frame_;
+                    walk.rootFrame    = frame_;
+                    walk.position     = segment.begin;
+                    walk.stopPosition = segment.end;
+                    walk.started      = true;
+                    (void)owner_->run(walk);
+                }
+                const slot_t result = frame_->get<slot_t>(segment.resultSlot);
+                const camel::core::type::Type *resultType =
+                    frame_->typeAt<camel::core::type::Type>(segment.resultSlot);
+                ++segment_;
+                if (!segment.spread) {
+                    element_    = result;
+                    hasElement_ = true;
+                    return;
+                }
+                const auto *object =
+                    camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
+                const auto *stream = dynamic_cast<const ::Stream *>(object);
+                const bool isStream =
+                    resultType != nullptr && resultType->code() == TypeCode::Stream;
+                if (isStream || stream != nullptr) {
+                    GUARD(
+                        stream != nullptr,
+                        "A JOIN segment's result has a stream type but holds no stream value.");
+                    if (stream->isSequence()) {
+                        array_ = reinterpret_cast<::Array *>(stream->sequence());
+                        camel::execute::requireFirstDimension(
+                            array_,
+                            static_cast<camel::source::origin_id_t>(join_->origin));
+                        arrayIndex_ = 0;
+                        continue;
+                    }
+                    const camel::core::exec::RegionOpener opener =
+                        camel::core::exec::regionOpener();
+                    GUARD(opener != nullptr, "A join's stream piece has no producer in this run.");
+                    std::unique_ptr<camel::core::exec::StreamActivity> opened = opener(*stream);
+                    GUARD(opened != nullptr, "A join's stream piece opened no consumption.");
+                    if (segment_ == join_->segments.size()) {
+                        // The last segment is a stream: the consumer takes the child over and this
+                        // activity ends (the chain costs one activity, not one frame per join).
+                        handoverChild_ = std::move(opened);
+                        return;
+                    }
+                    child_ = std::move(opened);
+                    continue;
+                }
+                const bool isArray = resultType != nullptr && resultType->code() == TypeCode::Array;
+                if (!isArray) {
+                    throw camel::core::error::RuntimeFault(
+                        camel::core::error::RuntimeDiag::RuntimeError,
+                        {"a JOIN segment's spread result is neither an array nor a stream"});
+                }
+                array_ = camel::core::rtdata::fromSlot<::Array *>(result);
+                camel::execute::requireFirstDimension(
+                    array_,
+                    static_cast<camel::source::origin_id_t>(join_->origin));
+                arrayIndex_ = 0;
+            }
+        }
+        bool done() const override { return finished_ && !hasElement_; }
+        bool delivered(slot_t &element) const override {
+            if (!hasElement_) {
+                return false;
+            }
+            element = element_;
+            return true;
+        }
+        std::unique_ptr<camel::core::exec::StreamActivity> handover() override {
+            return std::move(handoverChild_);
+        }
+
+      private:
+        std::shared_ptr<NodeVMSchedPass> owner_;
+        camel::runtime::GCGraph *graph_;
+        const camel::runtime::Program *program_;
+        const camel::runtime::ExecJoin *join_;
+        std::unique_ptr<ActiveFrameStore> frames_;
+        Frame *frame_;
+        std::size_t segment_    = 0;
+        ::Array *array_         = nullptr;
+        std::size_t arrayIndex_ = 0;
+        std::unique_ptr<camel::core::exec::StreamActivity> child_;
+        std::unique_ptr<camel::core::exec::StreamActivity> handoverChild_;
+        slot_t element_  = NullSlot;
+        bool hasElement_ = false;
+        bool finished_   = false;
+    };
+
+    return std::make_unique<JoinWalkActivity>(
+        std::move(owner),
+        graph,
+        program,
+        join,
+        std::move(frames),
+        held);
 }
 
 void NodeVMSchedPass::evalMarkedOperator(

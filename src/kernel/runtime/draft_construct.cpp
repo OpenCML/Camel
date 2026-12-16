@@ -446,6 +446,17 @@ gc_node_ref_t GraphDraft::addEachNode(
         });
 }
 
+gc_node_ref_t GraphDraft::addJoinNode(camel::core::type::Type *type, gc_slot_idx_t dataIndex) {
+    ++mutations_;
+    dataIndex = ensureValueSlot(*this, type, dataIndex);
+    return addNode(
+        DraftNodeInit{
+            .dataIndex = dataIndex,
+            .dataType  = type,
+            .kind      = GCNodeKind::Join,
+        });
+}
+
 gc_node_ref_t GraphDraft::addOperNode(
     camel::core::type::Type *type, operator_t op, std::string_view uri, gc_slot_idx_t dataIndex,
     camel::core::type::TypeId signature) {

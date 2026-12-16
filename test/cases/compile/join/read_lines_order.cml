@@ -1,0 +1,12 @@
+import stream
+
+func lines(name: string) => string.. {
+    return each for i in stream::from_array([1, 2]) do {
+        println(name);
+        name
+    }
+}
+
+func main() sync {
+    println([...lines("a"), ...lines("b")]->stream::collect)
+}

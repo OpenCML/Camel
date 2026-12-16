@@ -67,7 +67,7 @@ SemanticDiag::ArgumentNeedsConversion	test/cases/modules/tensor/shape_inference/
 SemanticDiag::ArgumentsMismatch	test/cases/compile/param_defaults/function_value.cml
 SemanticDiag::ArgumentsRejected	test/cases/compile/fstring/bad_spec.cml
 SemanticDiag::ArrayLiteralSpreadElementType	test/cases/compile/spread_literal/err_array_spread_element_type.cml
-SemanticDiag::ArrayLiteralSpreadNeedsJoin	test/cases/compile/spread_literal/err_array_spread_stream.cml
+SemanticDiag::ArrayLiteralSpreadNotSequence	test/cases/compile/spread_literal/err_array_spread_not_array.cml
 SemanticDiag::AssignmentTargetNotVariable	test/cases/compile/semantic/assign_to_temporary.cml
 SemanticDiag::AtomicEntryNotAResource	test/cases/effects/atomic_entry_not_resource.cml
 SemanticDiag::AtomicListedUntouched	test/cases/effects/atomic_list_untouched.cml

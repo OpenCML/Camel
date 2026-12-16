@@ -42,6 +42,7 @@ bool isDeciding(RegionKind kind) {
     case RegionKind::LoopBody:
     case RegionKind::EachBody:
     case RegionKind::EachCond:
+    case RegionKind::JoinSegment:
         return true;
     case RegionKind::Root:
     case RegionKind::Inline:

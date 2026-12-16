@@ -231,7 +231,7 @@ class SideWalker {
             shape == camel::execute::OperShape::Clone) {
             made = forwarded(ref, *node);
         } else {
-            // The ten kinds are written out and no `default:` follows: a kind added later stops
+            // The eleven kinds are written out and no `default:` follows: a kind added later stops
             // the build (`-Wswitch`), and the refusal below is reached by the kinds the fragment
             // does not read rather than by a reader that stopped naming them.
             const camel::graph::NodeKind kind = graph_.view().kindOf(ref);
@@ -252,6 +252,7 @@ class SideWalker {
             case camel::graph::NodeKind::Gate:
             case camel::graph::NodeKind::Loop:
             case camel::graph::NodeKind::Each:
+            case camel::graph::NodeKind::Join:
                 refuse(uncoveredNode(kind, *node));
                 break;
             }

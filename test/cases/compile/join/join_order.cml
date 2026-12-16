@@ -1,0 +1,19 @@
+import stream
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func later() => int {
+    println("later");
+    9
+}
+
+func main() sync {
+    let a = [1, 2];
+    let b = [4, 5];
+    println([0, ...a, 3, ...b, 6])
+    let s: int.. = count(2);
+    println([0, ...s, 9]->stream::collect)
+    println([0, ...s, later()]->stream::take<2>->stream::collect)
+}

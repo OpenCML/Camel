@@ -1986,6 +1986,10 @@ struct DraftLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return draft.regionPortsOf(region);
     }
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+        return draft.view().regionsOwnedBy(ref);
+    }
+    gc_node_ref_t regionResultOf(uint32_t region) const { return draft.region(region).result; }
 };
 
 struct FrozenLiveFace {
@@ -2045,6 +2049,13 @@ struct FrozenLiveFace {
     std::span<const gc_node_ref_t> regionPortsOf(uint32_t region) const {
         return graph.regionPorts(region);
     }
+    std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
+        return graph.view().regionsOwnedBy(ref);
+    }
+    gc_node_ref_t regionResultOf(uint32_t region) const {
+        const GCRegion *one = graph.region(region);
+        return one != nullptr ? one->result : kInvalidNodeRef;
+    }
 };
 
 template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &face) {
@@ -2102,6 +2113,22 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
                             pushRoot(port);
                         }
+                    }
+                }
+            }
+            if (kind == GCNodeKind::Join) {
+                // A JOIN has no inputs of its own: its segments are what it runs, and the value a
+                // segment exports is the only edge from it to the node that owns it. The subset
+                // encode therefore has to seed each segment's result (and its ports) from the
+                // JOIN, or the segment's nodes are outside the live set and the owner answers no
+                // result at all.
+                for (const uint32_t region : face.regionsOwnedBy(current)) {
+                    if (region == 0) {
+                        continue;
+                    }
+                    pushRoot(face.regionResultOf(region));
+                    for (gc_node_ref_t port : face.regionPortsOf(region)) {
+                        pushRoot(port);
                     }
                 }
             }

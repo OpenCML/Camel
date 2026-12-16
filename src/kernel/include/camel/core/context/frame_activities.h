@@ -31,6 +31,12 @@ class FrameActivities {
     static camel::core::exec::StreamActivity *at(const Frame *frame, std::size_t place);
     /// Drops the activity at `place`: the loop that opened it has ended.
     static void close(const Frame *frame, std::size_t place);
+    /// Gives the place to `activity`: a consumption that handed its remaining work to a child
+    /// (a JOIN's last segment is the stream it ends with) puts the child where it stood, so the
+    /// consumer keeps reading the same place and the chain does not grow a frame per handover.
+    static void replace(
+        const Frame *frame, std::size_t place,
+        std::unique_ptr<camel::core::exec::StreamActivity> activity);
     /// Drops everything this frame opened: the frame is going back to the pool, whether the run
     /// reached the end of its loops or a fault abandons them.
     static void releaseAll(const Frame *frame);

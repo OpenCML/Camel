@@ -156,6 +156,7 @@ enum class NodeKind : std::uint8_t {
     Loop = 7,
     Gate = 8,
     Each = 9,
+    Join = 10,
 };
 
 /// The four kinds of edge (section 1; design principles 3.1). One notion asked one way, over the
@@ -231,6 +232,8 @@ enum class RegionKind : std::uint8_t {
     /// inside the region of the call: it runs with the region around it, and a reader that asks
     /// which block a statement belongs to looks through it (edges.cn.md 5.7).
     Inline = 6,
+    /// One segment of a JOIN: its `RegionRecord::index` is the segment's position in the join.
+    JoinSegment = 7,
 };
 
 /**

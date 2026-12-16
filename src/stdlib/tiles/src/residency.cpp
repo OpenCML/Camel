@@ -67,6 +67,8 @@ const char *regionClassName(GCRegionKind kind) {
         return "each-body";
     case GCRegionKind::EachCond:
         return "each-cond";
+    case GCRegionKind::JoinSegment:
+        return "join-segment";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:

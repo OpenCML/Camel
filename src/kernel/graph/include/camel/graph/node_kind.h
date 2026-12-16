@@ -143,6 +143,8 @@ enum class OwnedRegions : uint8_t {
     Arms = 1,
     /// A loop's body and condition, an each's body and (when a comprehension wrote one) condition.
     BodyAndCondition = 2,
+    /// A join's segment regions, in the order the join states them.
+    Segments = 3,
 };
 
 /// How a node writes its arguments in place.
@@ -406,6 +408,23 @@ constexpr KindFacts kindFactsOf(GCNodeKind kind) {
             WritesArguments::None,
             ResourceAnswer::None,
             CarriesOrder::WithRegion};
+    case GCNodeKind::Join:
+        // A join owns its segment regions and nothing else: the walk visits what runs inside them,
+        // so it adds no line to a summary by itself. Its order is the order of its segments, which
+        // are written in the block where the literal stands.
+        return KindFacts{
+            12,
+            false,
+            true,
+            EffectContribution::None,
+            "join",
+            NodeBody::None,
+            0,
+            ContentIdentity::None,
+            OwnedRegions::Segments,
+            WritesArguments::None,
+            ResourceAnswer::None,
+            CarriesOrder::WithRegion};
     case GCNodeKind::Gate:
         // A gate hands a value on: no payload, nothing of its own to add to a summary, and no fault
         // of its own (the arm that reads it faults where it runs). It holds a place in the order
@@ -457,6 +476,7 @@ inline constexpr GCNodeKind kAllKinds[] = {
     GCNodeKind::Gate,
     GCNodeKind::Loop,
     GCNodeKind::Each,
+    GCNodeKind::Join,
     GCNodeKind::Dead,
 };
 
@@ -655,6 +675,20 @@ static_assert(
                                          ResourceAnswer::None,
                                          CarriesOrder::WithRegion});
 static_assert(
+    kindFactsOf(GCNodeKind::Join) == KindFacts{
+                                         12,
+                                         false,
+                                         true,
+                                         EffectContribution::None,
+                                         "join",
+                                         NodeBody::None,
+                                         0,
+                                         ContentIdentity::None,
+                                         OwnedRegions::Segments,
+                                         WritesArguments::None,
+                                         ResourceAnswer::None,
+                                         CarriesOrder::WithRegion});
+static_assert(
     kindFactsOf(GCNodeKind::Dead) == KindFacts{
                                          12,
                                          false,
@@ -669,7 +703,7 @@ static_assert(
                                          ResourceAnswer::None,
                                          CarriesOrder::Never});
 
-static_assert(std::size(kAllKinds) == 11);
+static_assert(std::size(kAllKinds) == 12);
 
 /// The relations between the columns, which a row-by-row pin cannot state: a body is one record or
 /// nothing; only a kind with a payload says its content is those bytes; a value is the one kind

@@ -222,6 +222,10 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
             'E',
             {{PortGroupId::Spaces, N, kPortRest}, {PortGroupId::RoundResults, C, kPortRest}},
             {{RegionKind::EachCond}, {RegionKind::EachBody}});
+    case NodeKind::Join:
+        // A join has no input of its own: every value its segments read is named by the segment
+        // regions, and what they read from outside is what the recipe captures.
+        return makeInfo(true, 'J', {}, {{RegionKind::JoinSegment, true}});
     case NodeKind::Gate:
         return makeInfo(
             false,
@@ -260,6 +264,7 @@ inline constexpr StoredKindPair kStoredKinds[] = {
     {camel::runtime::GCNodeKind::Gate, NodeKind::Gate, "GATE", "Gate"},
     {camel::runtime::GCNodeKind::Loop, NodeKind::Loop, "LOOP", "Loop"},
     {camel::runtime::GCNodeKind::Each, NodeKind::Each, "EACH", "Each"},
+    {camel::runtime::GCNodeKind::Join, NodeKind::Join, "JOIN", "Join"},
 };
 
 /// The view's kind of a stored one. A removed place (`Dead`) holds no kind and is asked about only

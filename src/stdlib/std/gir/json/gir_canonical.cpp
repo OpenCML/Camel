@@ -107,6 +107,8 @@ std::string regionKindName(GCRegionKind kind) {
         return "each_cond";
     case GCRegionKind::EachBody:
         return "each_body";
+    case GCRegionKind::JoinSegment:
+        return "join_segment";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:
@@ -1335,6 +1337,7 @@ class CanonicalDocument {
         case camel::graph::NodeKind::Bind:
         case camel::graph::NodeKind::Loop:
         case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             return nullptr;
         }
@@ -1448,6 +1451,7 @@ class CanonicalDocument {
         case camel::graph::NodeKind::Call:
         case camel::graph::NodeKind::Oper:
         case camel::graph::NodeKind::Bind:
+        case camel::graph::NodeKind::Join:
         case camel::graph::NodeKind::Gate:
             break;
         }

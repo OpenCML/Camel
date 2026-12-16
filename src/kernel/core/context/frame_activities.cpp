@@ -43,6 +43,16 @@ camel::core::exec::StreamActivity *FrameActivities::at(const Frame *frame, std::
     return it->second[place].get();
 }
 
+void FrameActivities::replace(
+    const Frame *frame, std::size_t place,
+    std::unique_ptr<camel::core::exec::StreamActivity> activity) {
+    Table &table = tables()[frame];
+    if (table.size() <= place) {
+        table.resize(place + 1);
+    }
+    table[place] = std::move(activity);
+}
+
 void FrameActivities::close(const Frame *frame, std::size_t place) {
     auto &all = tables();
     auto it   = all.find(frame);

@@ -33,6 +33,7 @@
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
+#include "nodevm.h"
 
 #include <algorithm>
 #include <array>
@@ -803,6 +804,7 @@ TaskflowExecSchedPass::LinearAction TaskflowExecSchedPass::linearActionOf(
     case GCNodeKind::Port:
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
+    case GCNodeKind::Join:
         return LinearAction::Skip;
     case GCNodeKind::Pick:
         // The head chooses the arm; the merge is an ordinary node that takes the arm's value.
@@ -1416,9 +1418,28 @@ std::unique_ptr<camel::core::exec::StreamActivity> openRegionOnTaskflow(const ::
 // ---------------------------------------------------------------------------------------------
 
 const camel::runtime::Program *
-TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream & /*os*/) {
+TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     GUARD(graph != nullptr, "Taskflow requires a non-null runtime root graph.");
+    // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
+    // with a stop at the segment's end. This scheduler has no join activity yet, so a program whose
+    // reachable graphs hold one runs on the node VM's interpreter: the same program, the same
+    // values, the same order of segments -- the join is simply pulled on the one thread that runs
+    // it. The fallback is decided before any plan or thread state is built.
+    {
+        bool hasJoin = false;
+        for (camel::runtime::GCGraph *reachable :
+             camel::runtime::collectReachableGraphs(*program, graph)) {
+            if (!reachable->execPlan().joins.empty()) {
+                hasJoin = true;
+                break;
+            }
+        }
+        if (hasJoin) {
+            NodeVMSchedPass fallback(context_);
+            return fallback.apply(program, os);
+        }
+    }
     if (camel::profile::enabled()) {
         camel::profile::setBackend("std::prl");
     }
@@ -2524,7 +2545,9 @@ void TaskflowExecSchedPass::runLinearBody(
             break;
         case GCNodeKind::Loop:
         case GCNodeKind::Each:
-            // The rounds ran at the events of the plan; the state is the value.
+        case GCNodeKind::Join:
+            // The rounds ran at the events of the plan; the state is the value. A JOIN is one
+            // construct: the walk that meets its first segment writes the recipe and skips it.
             break;
         case GCNodeKind::Oper:
             if (OperatorTable::instance().isMarked(graph->nodeBodyAs<GCOperBody>(nodeRef)->oper)) {
@@ -4089,6 +4112,7 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
     // with the value left where the node put it.
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
+    case GCNodeKind::Join:
     case GCNodeKind::Bind:
     case GCNodeKind::Dead: {
         // The body runs as a flow on the executor and this thread waits for it. What that body
@@ -4483,8 +4507,10 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
 
     case GCNodeKind::Loop:
     case GCNodeKind::Each:
-        // A loop's rounds and an each's rounds are the instructions of the plan's events, so
-        // neither runs a body of its own here.
+    case GCNodeKind::Join:
+        // A loop's rounds and an each's rounds are the instructions of the plan's events, and a
+        // join's segments are run by the consumption a pull opens, so none runs a body of its own
+        // here.
         return NullSlot;
 
     case GCNodeKind::Dead:
@@ -4576,7 +4602,9 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                 continue;
             case GCNodeKind::Loop:
             case GCNodeKind::Each:
-                // The rounds are the instructions of the plan's events, not tasks of this flow.
+            case GCNodeKind::Join:
+                // The rounds are the instructions of the plan's events, not tasks of this flow; a
+                // join's segments are run when its consumption pulls.
                 continue;
             case GCNodeKind::Dead:
                 // A node a rewrite removed is not in the flow.
