@@ -140,7 +140,7 @@ GATE/臂访问预算，不递归展开嵌套分支。已知结果不等于可删
 
 draft 中所有指向其他图的引用都是图的编号（`GraphId`）：
 
-- `FUNC` 节点负载（`GraphDraft::calleeIdOf` / `setCalleeGraph`；`LOOP` 同，`loopGraphsOf`）：负载是 draft 的 `payloadGraphs()` 表里的下标，表项是 `GraphId`；
+- `FUNC` 节点负载（`GraphDraft::calleeIdOf` / `setCalleeGraph`）：负载是 draft 的 `payloadGraphs()` 表里的下标，表项是 `GraphId`；`LOOP` 不指向别的图，`loopGraphsOf` 读的是它的形式（条件、筛选与体是同一张图的区域）；
 - 静态槽位中的函数值所持有的图（函数值是 `Function(Program, GraphId)`）；
 - draft 上登记的 `dependencies()`、`subGraphs()`、`staticGraphRefs()`。
 
