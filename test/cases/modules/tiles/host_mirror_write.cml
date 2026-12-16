@@ -1,8 +1,10 @@
+import tiles
+
 import tensor
 import { vjp } from vjp
 import { softmax_cross_entropy } from nn
 
-#gpu
+#on(tiles::gpu(0))
 with <m: f32[...]>
 func logits(x: f32[...]) => f32[...] { return x * m }
 

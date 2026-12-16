@@ -1,8 +1,10 @@
+import tiles
+
 import { reshape, sum } from tensor
 
-// Two of these are device units (`#gpu`), so the pass has real regions to classify the loop
+// Two of these are device units (`#on(tiles::gpu(0))`), so the pass has real regions to classify the loop
 // boundaries against; `conditional` is left the host's, for the reason written at its loop.
-#gpu
+#on(tiles::gpu(0))
 func effect(x: f32[3]) => f32[3] {
     let pre = x + x
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
@@ -14,14 +16,14 @@ func effect(x: f32[3]) => f32[3] {
     }
     return states->last * states->last
 }
-#gpu
+#on(tiles::gpu(0))
 func crosslane(x: f32[3]) => f32[3] {
     // The same claim; the space is `[1, 2]` and cannot be empty.
     let pre = x + x
     let states = loop s = pre for k in [1, 2] do s + f32(sum(s))
     return states->last * states->last
 }
-// Not marked: a `#gpu` scope is checked against the device operator set before anything runs, and
+// Not marked: a `#on(tiles::gpu(0))` scope is checked against the device operator set before anything runs, and
 // that set has no floating-point comparison (the run refuses this function with
 // `GpuScopeUnsupported: 'std:op/lt_d' cannot run on the device (no device implementation)`), so a
 // `while` whose condition compares f32 values cannot be a device unit in this build. The case keeps

@@ -271,7 +271,7 @@ struct RegionRecord {
     NodeRef result = kNoNode;
     /// The tag set of the region (`GCRegion::attrs`; camel/core/node_attrs.h), `attr::kNoAttrs`
     /// when it carries none. The facts a tag written on a function, a block, an arm or a loop body
-    /// puts on the region, which is where a pass reads a lexical fact from (`tiles.placement` is
+    /// puts on the region, which is where a pass reads a lexical fact from (`on` is
     /// the one a pass reads today). It is here rather than behind a query because it is a field of
     /// the record the graph stores, and a reader that walks a region's parent chain to find the
     /// nearest tagged one (`tiles/src/placement.cpp`) needs it on the record it already holds.
@@ -466,7 +466,7 @@ class GraphView {
     /// camel/core/node_attrs.h), `attr::kNoAttrs` when it carries none. Graph content: a decorator
     /// or a tag written on a scope stamps every node written there, and a rewrite that moves a node
     /// keeps its attributes, so this is the choice the node had where it was written. A pass that
-    /// reads a fact (`tiles.placement`, `train.recompute`, `tensor.kernel`) reads it here and then
+    /// reads a fact (`on`, `train.recompute`, `tensor.kernel`) reads it here and then
     /// decodes it with `attr::valueOf` -- the key is the pass's, the set is the graph's.
     virtual camel::core::attr::AttrSetId attrsOf(NodeRef ref) const = 0;
     /// The numeric permissions the program granted this node

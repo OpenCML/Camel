@@ -71,7 +71,7 @@ with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         assert 'profile not recorded' in result, result
 fault = run(device, 'tiles::compile', 'std::nvm', bad=True)
 for fragment in ['before invalid state', 'nn.adam: the state was created for a model of another shape',
-                 'RuntimeDiag::RuntimeError', CASE.name + ':12:12']:
+                 'RuntimeDiag::RuntimeError', CASE.name + ':14:12']:
     assert fragment in fault, fault
 assert 'after invalid state' not in fault and not values(fault), fault
 print('Adam tree decomposition passed on ' + ARGS[0])

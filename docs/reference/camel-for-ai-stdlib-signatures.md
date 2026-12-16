@@ -19,9 +19,10 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 95 name(s)
+**`Built-in functions`** — no import — 96 name(s)
 
 ```text
+host: Place
 std::mem::blocks: () => { allocs: int, frees: int, live: int, bytes: int }
 std::mem::collect: () => void
 int: (x: i32) => int
@@ -817,16 +818,17 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 14 name(s)
+**`tiles`** — import { ... } from tiles — 15 name(s)
 
 ```text
-upload: (value: f32[...]) => Device<f32[...]> uses var driver
-download: (value: Device<f32[...]>) => f32[...] uses var driver
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => Device<f32> uses var driver
+upload: (value: f32[...]) => f32[...]
+download: (value: f32[...]) => f32[...]
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 source: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 inspect: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses driver
 benchmark: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => string uses var driver
 regions: <fn: (a: f32, b: f32) => f32> () => string
+gpu: (i: int) => Place
 available: () => bool uses var driver
 device: () => string! uses var driver
 memory_stats: () => string! uses var driver

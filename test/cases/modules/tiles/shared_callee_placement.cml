@@ -1,8 +1,10 @@
+import tiles
+
 import tensor
 
 func inner(x: f32[2]) => f32[2] { return x + x }
 func shared(x: f32[2]) => f32[2] { return inner(x) }
-#gpu
+#on(tiles::gpu(0))
 func on_card(x: f32[2]) => f32[2] { return shared(x) }
 
 func main(card: bool) sync {

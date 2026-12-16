@@ -1044,7 +1044,7 @@ verify_script = """
 const lines = input.stdout.trim().split(/\r?\n/)
 assert(lines.length === 7 && lines.slice(0,5).every(x => Number(x) === 0), 'scalar arithmetic or gradient mismatch')
 const p = JSON.parse(lines[5]), b = JSON.parse(lines[6])
-assert(p.kernels === 1 && p.allocated_bytes === 8 && p.borrowed_bytes === 16, 'scalar chain did not fuse')
+assert(p.kernels === 1 && p.allocated_bytes === 24 && p.borrowed_bytes === 0, 'scalar chain did not fuse or its public scalar leaves were not ordinary')
 assert(b.optimized.plan.kernels === 1 && b.unfused.plan.kernels === 5, 'missing scalar fusion control')
 assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'f64 fusion changed numerical results')
 }
@@ -1071,7 +1071,7 @@ verify_script = """
 const lines = input.stdout.trim().split(/\r?\n/)
 assert(lines.length === 7 && lines.slice(0,5).every(x => Number(x) === 0), 'scalar arithmetic or gradient mismatch')
 const p = JSON.parse(lines[5]), b = JSON.parse(lines[6])
-assert(p.kernels === 1 && p.allocated_bytes === 8 && p.borrowed_bytes === 16, 'scalar chain did not fuse')
+assert(p.kernels === 1 && p.allocated_bytes === 24 && p.borrowed_bytes === 0, 'scalar chain did not fuse or its public scalar leaves were not ordinary')
 assert(b.optimized.plan.kernels === 1 && b.unfused.plan.kernels === 5, 'missing scalar fusion control')
 assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'f64 fusion changed numerical results')
 }
@@ -1098,7 +1098,7 @@ verify_script = """
 const lines = input.stdout.trim().split(/\r?\n/)
 assert(lines.length === 7 && lines.slice(0,5).every(x => Number(x) === 0), 'scalar arithmetic or gradient mismatch')
 const p = JSON.parse(lines[5]), b = JSON.parse(lines[6])
-assert(p.kernels === 1 && p.allocated_bytes === 8 && p.borrowed_bytes === 16, 'scalar chain did not fuse')
+assert(p.kernels === 1 && p.allocated_bytes === 24 && p.borrowed_bytes === 0, 'scalar chain did not fuse or its public scalar leaves were not ordinary')
 assert(b.optimized.plan.kernels === 1 && b.unfused.plan.kernels === 5, 'missing scalar fusion control')
 assert(b.correctness_before.mismatches === 0 && b.correctness_after.mismatches === 0, 'f64 fusion changed numerical results')
 }
@@ -1486,8 +1486,8 @@ expect_exit = 0
 expect_stdout_contains = ["std::nvm: async public exact bits, completed results and eager faults PASS", "std::fvm: async public exact bits, completed results and eager faults PASS", "std::jit: async public exact bits, completed results and eager faults PASS", "std::prl: async public exact bits, completed results and eager faults PASS"]
 timeout_ms = 180000
 
-# --- No host fallback inside `#gpu` (GPU design 6.1) -------------
-# A `#gpu` scope promises the device runs everything written in it and in the functions it
+# --- No host fallback inside `#on(tiles::gpu(0))` (GPU design 6.1) -------------
+# A `#on(tiles::gpu(0))` scope promises the device runs everything written in it and in the functions it
 # calls. An operator without a device program at this use is a compile-time error, never a host
 # run; the cases below pin the promise, the refusal, the host behaviour outside a scope
 # (temporary), and the shape retry that must keep working.
@@ -1520,7 +1520,7 @@ timeout_ms = 60000
 [[tests]]
 name = "scope.one_compilation_for_two_calls"
 kind = "behavior"
-desc = "The unit of device compilation is the scope, not the call: the same `#gpu` function called twice launches twice the work and compiles nothing more."
+desc = "The unit of device compilation is the scope, not the call: the same `#on(tiles::gpu(0))` function called twice launches twice the work and compiles nothing more."
 tool = "node"
 case = "../../cases/modules/tiles/scope_reuse.mjs"
 # Both readings come from `std::profile json=` of one program run twice (once called, twice
@@ -1546,7 +1546,7 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_output_contains = ["`#gpu` scope 'step'", "operator 'tensor:tanh'", "the module provides none"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'step'", "operator 'tensor:tanh'", "the module provides none"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1559,7 +1559,7 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_output_contains = ["`#gpu` scope 'product'", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'product'", "operator 'tensor:matmul'", "no device program for this shape"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1625,7 +1625,7 @@ cuda_free_device = true
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeNoDeviceProgram"
-expect_output_contains = ["`#gpu` scope 'product/tiles.region/", "operator 'tensor:matmul'", "no device program for this shape"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'product/tiles.region/", "operator 'tensor:matmul'", "no device program for this shape"]
 expect_output_not_contains = ["operator context arguments are not supported yet"]
 timeout_ms = 60000
 
@@ -1633,7 +1633,7 @@ timeout_ms = 60000
 name = "nofallback.cpu_escape_is_visible_in_the_source"
 kind = "behavior"
 case = "../../cases/gpu/nofallback/cpu_escape.cml"
-# The other side of the rule: a `#cpu` block inside the scope wins, so the operator the scope
+# The other side of the rule: a `#on(host)` block inside the scope wins, so the operator the scope
 # refuses one line up runs on the host, and the program says so.
 args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
@@ -1772,7 +1772,7 @@ args = ["${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_output_contains = ["`#gpu` scope 'step'", "'tensor:tanh'", "'tensor:matmul'"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'step'", "'tensor:tanh'", "'tensor:matmul'"]
 verify_script = """
 ({ input, assert }) => {
 const NL = String.fromCharCode(10)
@@ -1787,7 +1787,7 @@ timeout_ms = 30000
 
 # --- Compile-time derived graphs inside a scope (GPU design 2.6) ---------------------------
 # `grad`/`with_grad` are runtime operators: they build the derived graph while they run, after
-# every pass has finished, so a `#gpu` scope that asks for a gradient would hold an operator no
+# every pass has finished, so a `#on(tiles::gpu(0))` scope that asks for a gradient would hold an operator no
 # pass sees and the device has no program for. The pipeline's `std::macro` expands them at compile
 # time (docs/design/gpu/README.cn.md 2.6), so the derived graph is in the graph `tiles::compile`
 # reads, and the cases below pin the expansion, the placement the derived graph inherits, the value
@@ -1839,7 +1839,7 @@ envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::GpuScopeMacroNotExpanded"
 expect_diagnostic_code = "0x040001A9"
-expect_output_contains = ["`#gpu` scope 'step'", "operator 'autodiff:with_grad'", "is a macro operator no pass has expanded", "put the pass 'std::macro' before this one"]
+expect_output_contains = ["`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "is a macro operator no pass has expanded", "put the pass 'std::macro' before this one"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1851,7 +1851,7 @@ case = "../../cases/gpu/nofallback/grad_expand.cml"
 # operators while `broadcast_like` had no device program; the layout operators are on the
 # capability list now (`broadcast_like`, `transpose`, `permute`, `reshape`), so the pass accepts
 # the scope and the device computes the step. What proves the graph was published is the placement
-# row: `grad(loss)` as a `#gpu` body whose every node is required on the device, which it can only
+# row: `grad(loss)` as a `#on(tiles::gpu(0))` body whose every node is required on the device, which it can only
 # be if the derived graph was analysed as part of the scope (plan 2.3, 2.6). The other proof is
 # the scope's gradient agreeing with its host twin.
 args = ["--devices", "cpu", "${case}", "std::macro", "tiles::compile", "std::nvm"]
@@ -1864,7 +1864,7 @@ const lines = (input.normalized.stdout + input.normalized.stderr).split(NL).filt
 const row = lines.find((l) => l.startsWith('TILES_PLACEMENT') && l.includes('"graph":"grad(loss)"'))
 assert(row, `no placement row for grad(loss): ${JSON.stringify(lines.filter((l) => l.startsWith('TILES_PLACEMENT')).map((l) => l.slice(0, 80)))}`)
 const report = JSON.parse(row.slice('TILES_PLACEMENT '.length))
-assert(report.body === 'gpu-required' && report.body_fact === 'gpu', row)
+assert(report.body === 'gpu-required' && report.body_fact === 'tiles.gpu(0)', row)
 assert(report.gpu_required === report.nodes, row)
 assert(!lines.some((l) => l.includes('autodiff:with_grad')), 'the scope still holds the runtime operator')
 assert(!lines.some((l) => l.includes('GpuScopeUnsupported')), 'the scope was refused')
@@ -1882,14 +1882,14 @@ kind = "negative"
 case = "../../cases/gpu/nofallback/grad_dynamic.cml"
 # The function is a parameter, so no pass can build the derived graph while compiling, and the
 # scope cannot run the operator either. The refusal names the operator and the call site: the
-# error value is reported at the `with_grad(body)` call in the scope (line 34, column 14).
+# error value is reported at the `with_grad(body)` call in the scope (line 36, column 14).
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::UnhandledError"
-expect_diagnostic_line = 34
+expect_diagnostic_line = 36
 expect_diagnostic_column = 14
-expect_stderr_contains = ["GpuScopeUnsupported", "`#gpu` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
+expect_stderr_contains = ["GpuScopeUnsupported", "`#on(tiles::gpu(0))` scope 'step'", "operator 'autodiff:with_grad'", "needs a function known at compile time"]
 timeout_ms = 30000
 
 [[tests]]
@@ -1942,17 +1942,16 @@ kind = "differential"
 case = "../../cases/gpu/nofallback/grad_expand_plain.cml"
 # Adding the pass to the pipeline changes nothing, and this entry states that as a comparison
 # rather than as a second copy of the expected text: the language the rule
-# evening (`tiles-compile-resident-value-gradient`) has it that a program with no `#gpu` scope is not
+# evening (`tiles-compile-resident-value-gradient`) has it that a program with no `#on(tiles::gpu(0))` scope is not
 # touched by `tiles::compile` -- the values outside a scope stay on the host and do not become
-# resident `Device<T>` -- so its output is "identical word for word" with and without the pass
+# resident values -- so its output is "identical word for word" with and without the pass
 # (item 1), and this entry reads exactly that (item 3) by naming the twin above instead of
 # writing the text twice.
 #
 # What the pass must still not do is answer for the program: neither of its two messages may
-# appear. The refusal the resident value `Device<f32>` used to raise belongs to the rule's
-# item 2, which is owed elsewhere (a resident value has to be able to carry a gradient, so upload
-# and download get derivative rules); a program that really is compiled into a scope still meets
-# that refusal today.
+# appear. The refusal a resident scalar value raises belongs to the gradient rule: a resident
+# value has to carry a gradient, so upload and download get derivative rules; a program that is
+# compiled into a scope meets that refusal.
 args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
 envs = ["CUDA_VISIBLE_DEVICES=-1"]
 expect_exit = 0
@@ -1993,7 +1992,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "devices.ordinal_runs_on_device_zero"
-desc = "`--devices 0` names CUDA device 0 by its ordinal, and the `#gpu` scope's values are device blocks (`blocks.device` 2, `blocks.host` 0)."
+desc = "`--devices 0` names CUDA device 0 by its ordinal, and the `#on(tiles::gpu(0))` scope's values are device blocks (`blocks.device` 2, `blocks.host` 0)."
 kind = "behavior"
 case = "../../cases/modules/tiles/devices_ordinal.cml"
 args = ["--devices", "0", "${case}", "tiles::compile", "std::fvm"]
@@ -2070,7 +2069,7 @@ args = ["--devices", "0", "${case}", "tiles::compile", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 expect_stdout_contains = ["model first [10.0, 21.0, 36.0]", "model second [6.0, 16.0, 30.0]", "model repeated [10.0, 21.0, 36.0]", "empty leaf [2.0, 4.0, 6.0]", "string leaf [5.0, 7.0, 9.0]"]
-expect_output_not_contains = ["no device for a #gpu scope"]
+expect_output_not_contains = ["no device for a #on(tiles::gpu(0)) scope"]
 timeout_ms = 60000
 
 [[tests]]
@@ -2082,7 +2081,7 @@ args = ["--devices", "0", "${case}", "tiles::compile", "std::gir", "std::nvm"]
 skip_unless = ["node", "test/tools/have-cuda-device.mjs", "0"]
 expect_exit = 0
 expect_stdout_contains = ["Function(graph=step/tiles.region/", "Function(graph=precise/tiles.region/", "old { weights: ([[1.0, 2.0], [3.0, 4.0]], [8.0, 12.0, 16.0]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "next { weights: ([[1.125, 1.75], [3.5, 3.0]], [7.5, 12.25, 16.75]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "again { weights: ([[1.0625, 1.875], [3.25, 3.5]], [7.75, 12.125, 16.375]), version: -9223372036854775808, stamps: [17, -9007199254740993] }", "tensor rounding [0.0]", "f32 scalar keeps wide product true", "f64 scalar keeps low bit true"]
-expect_output_not_contains = ["no device for a #gpu scope"]
+expect_output_not_contains = ["no device for a #on(tiles::gpu(0)) scope"]
 timeout_ms = 60000
 
 [[tests]]

@@ -1,13 +1,15 @@
+import tiles
+
 import tensor
 
-func host(x: f32[2]) => f32[2] {
+func host_compute(x: f32[2]) => f32[2] {
     return x + x
 }
 
-#gpu
+#on(tiles::gpu(0))
 func device(x: f32[2]) => f32[2] {
     let y = x * x
-    #cpu
+    #on(host)
     {
         return y + y
     }
@@ -15,6 +17,6 @@ func device(x: f32[2]) => f32[2] {
 
 func main() sync {
     let x = [2.0, 3.0] as f32[2]
-    println(host(x))
+    println(host_compute(x))
     println(device(x))
 }

@@ -23,8 +23,8 @@ def run(case, passes, env=ENV, options=()):
     return subprocess.run([EXE, *GCC_CHECK, *options, str(Path(__file__).with_name(case + '.cml')), *passes],
                           cwd=ROOT, env=env, capture_output=True, text=True, timeout=90)
 
-# The boundaries case is written in the placement vocabulary: its three functions are `#gpu` units
-# (`public_pass.cml` states the same rule), so the `#gpu` scopes are checked against a device's
+# The boundaries case is written in the placement vocabulary: its three functions are `#on(tiles::gpu(0))` units
+# (`public_pass.cml` states the same rule), so the `#on(tiles::gpu(0))` scopes are checked against a device's
 # operator set and a run that names no device refuses every operator as having no implementation.
 # The CPU device is the one these checks use on purpose -- the four back ends below are the CPU
 # path, and `--devices cpu` is how the design says to run that path (`docs/design/gpu/README.cn.md`
@@ -73,7 +73,7 @@ for name in ['effect', 'crosslane']:
     assert any(n['kind'] == 'LOOP' for n in nodes), (name, nodes)
     assert sum(n.get('label') == 'tiles:exec_block' for n in nodes) >= 2, (name, nodes)
 # `conditional` stays the host's: its `while` compares f32 values and the device operator set has no
-# floating-point comparison, so the function is not a `#gpu` unit and the pass writes no block into
+# floating-point comparison, so the function is not a `#on(tiles::gpu(0))` unit and the pass writes no block into
 # its graph -- its LOOP is the host's loop, next to the two units above. That is a reading of this
 # build, not a wish: `loop_boundaries.cml` names the refusal the compiler gives when it is marked.
 nodes = graphs['conditional']['nodes']

@@ -6,7 +6,7 @@ func other() => int {
 }
 
 func main() {
-    #cpu
+    #on(host)
     {
         7
     }

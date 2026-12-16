@@ -1324,7 +1324,7 @@ Every `[[tests]]` entry may use these common fields:
   judges every functional failure in every window. A failure is one of three things, and the reading
   keeps them apart: a **red** (the code answered wrongly -- compared with the baseline and reported
   as a new red), a case the machine **refused** (CUDA out of memory, the device not there, the driver
-  saying the resource is busy, a `#gpu` scope this machine cannot run -- the case never ran), or a
+  saying the resource is busy, a `#on(tiles::gpu(0))` scope this machine cannot run -- the case never ran), or a
   case whose red was its **own timing margin** in a window the comparability line calls not
   comparable (a record written before the margin became a reading: the runner's `below the 4x margin`
   sentence in the case's own `meta.json`, and its only

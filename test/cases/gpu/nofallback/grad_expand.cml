@@ -1,5 +1,5 @@
 /**
- * A gradient written inside a `#gpu` scope: the derived graph has to exist while the passes run,
+ * A gradient written inside a `#on(tiles::gpu(0))` scope: the derived graph has to exist while the passes run,
  * or the scope holds a macro operator no pass ever sees.
  *
  * `grad`/`with_grad` are macro operators (design principles 8): the pipeline's `std::macro`
@@ -8,7 +8,7 @@
  * job is to build a graph, in a graph that is being compiled — so the pass reports the missing
  * prerequisite and names the pass that carries it (docs/design/gpu/README.cn.md 2.6):
  *
- *   `#gpu` scope 'step': operator 'autodiff:with_grad' is a macro operator no pass has
+ *   `#on(tiles::gpu(0))` scope 'step': operator 'autodiff:with_grad' is a macro operator no pass has
  *   expanded, ...; put the pass 'std::macro' before this one.
  *
  * The repair is the pipeline, not the program: `loss` is a named function, so the derived graph
@@ -17,7 +17,7 @@
  * one comes, names a tensor operator of the backward pass.
  *
  * Both the primal `loss` and the scope function `step` carry the tag, so the derived graph
- * inherits the primal's placement (plan 2.3): the report shows `grad(loss)` as a `#gpu` body.
+ * inherits the primal's placement (plan 2.3): the report shows `grad(loss)` as a `#on(tiles::gpu(0))` body.
  *
  * The values are the hand-written gradient of `loss = sum(x * p0)`: `d/dp0` is the column sum of
  * `x`, so for `x = [1..6]` it is `[5, 7, 9]`. `step` asks for it in the scope (expanded at compile
@@ -27,9 +27,11 @@
  * Red when: the missing prerequisite is not reported (the scope compiles with the macro operator
  * still in it), the expansion does not run (the scope is refused with `autodiff:with_grad`
  * instead of a tensor operator of the derived graph), the derived graph does not inherit the
- * primal's placement (the report does not show `grad(loss)` as a `#gpu` body), or the expansion
+ * primal's placement (the report does not show `grad(loss)` as a `#on(tiles::gpu(0))` body), or the expansion
  * changes the value (the run with the pass prints another gradient than the run without it).
  */
+
+import tiles
 
 import { with_grad } from autodiff
 import { abs, reshape, sum } from tensor
@@ -39,13 +41,13 @@ type M = {
     x: f32[2, 3]
 }
 
-#gpu
+#on(tiles::gpu(0))
 with <m: M>
 func loss() => f32 sync {
     return sum(m.x * m.p0)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(m: M) => f32[3] sync {
     let vg = with_grad(loss)<m>()
     return vg.1.p0

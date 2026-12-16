@@ -1,9 +1,11 @@
-/// (a) A `#gpu` scope whose operator has a device program for its static shapes: the pass
+/// (a) A `#on(tiles::gpu(0))` scope whose operator has a device program for its static shapes: the pass
 /// accepts it, the region runs on the device, and the value comes back unchanged.
+
+import tiles
 
 import { reshape, sum } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func scale(x: f32[3]) => f32[3] {
     return x * x
 }

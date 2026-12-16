@@ -558,18 +558,18 @@ const std::vector<FateRow> &fateTable() {
             "it says which collected slots are the values and which are their tangents and changes "
             "no value: the export records it in the model's metadata, and Tiles, which compiles no "
             "collecting loop, names the loop's slots rather than this mark.");
-        add("tiles.placement",
-            "cpu",
-            "#cpu (a function or block)",
+        add("on",
+            "(\"std.host\", 0)",
+            "#on(host) (a function or block)",
             carried,
             carried,
             carried,
             carried,
             "Tiles reads it to choose the device; the ONNX model records the request in its "
             "metadata and the session's execution providers decide where it runs.");
-        add("tiles.placement",
-            "gpu",
-            "#gpu (a function or block)",
+        add("on",
+            "(\"tiles.gpu\", 0)",
+            "#on(tiles::gpu(0)) (a function or block)",
             carried,
             carried,
             carried,

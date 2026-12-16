@@ -1,22 +1,24 @@
 /// One placement fact per graph, read two ways: the report's `body` and the fact it prints.
-/// A body written `#gpu` is the device unit and its fact says `gpu`; a `#cpu` body is the host
+/// A body written `#on(tiles::gpu(0))` is the device unit and its fact says `gpu`; a `#on(host)` body is the host
 /// and its fact says `cpu`; an untagged body is the host with no fact. `tiles::compile` prints
 /// the report for every graph before it decides what to outline.
+import tiles
+
 import tensor
 
-#gpu
+#on(tiles::gpu(0))
 func device_body(x: f32) => f32 {
     return x * 2.0
 }
 
 func gpu_block(x: f32) => f32 {
-    #gpu
+    #on(tiles::gpu(0))
     {
         return x * 2.0
     }
 }
 
-#cpu
+#on(host)
 func host_body(x: f32) => f32 {
     return x * 2.0
 }

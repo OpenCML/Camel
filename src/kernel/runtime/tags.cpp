@@ -17,6 +17,9 @@
 
 #include "camel/core/tags.h"
 
+#include "camel/core/data/composite/struct.h"
+#include "camel/core/data/primary.h"
+
 #include <algorithm>
 #include <deque>
 #include <map>
@@ -162,7 +165,7 @@ void declareStandardTags() {
         // replaces with `jit:exec` nodes, which run the function's machine code compiled by the
         // same entry `std::jit` uses. A standard tag, so a program writes it without an import. It
         // is a declaration fact only -- what a call to the function becomes is the pass's rewrite,
-        // not this record's -- and, like `#gpu`, a pipeline that holds no `jit::compile` warns that
+        // not this record's -- and, like `#on`, a pipeline that holds no `jit::compile` warns that
         // the label has no reader (design principles 9.4) rather than pretending the code was
         // compiled.
         Decl jit;
@@ -185,9 +188,9 @@ void declareStandardTags() {
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
         // program writes it without an import, and it is declaration-only: it says nothing about
-        // the nodes of a body, so the placement facts of `#gpu`/`#cpu` are untouched. The fact
-        // is a mark; the declaration's own flag (StructDecl::handle) is what the type predicate
-        // reads, so the two labels cannot be combined into a second meaning.
+        // the nodes of a body, so the placement facts of `#on` are untouched. The fact is a mark;
+        // the declaration's own flag (StructDecl::handle) is what the type predicate reads, so
+        // the label cannot be combined into a second meaning.
         const attr::AttrKey resourceKey = attr::registerKey(
             "resource",
             attr::KeySpec{
@@ -202,49 +205,58 @@ void declareStandardTags() {
         resource.key   = resourceKey;
         standard.push_back(declare(std::move(resource)));
 
-        // The one placement fact (design principles 13.4, docs/design/gpu/README.cn.md 2.1): a
-        // Symbol, `gpu` or `cpu`. Two labels write it, so a consumer reads one key whichever
-        // label the program wrote. The inner value wins where scopes nest; two different
-        // values on one node are refused (builder_tags.cpp).
-        const attr::AttrKey placement = attr::registerKey(
-            "tiles.placement",
+        // The place a function, block or namespace block runs on (design principles 13.4,
+        // docs/design/release/gpu/placement.cn.md): a standard tag over a compile-time `Place`
+        // value. The fact is the tuple `(kind, index)`, the two fields of `Place`; the kernel
+        // carries the generic tuple and the library that defines a place claims it. The inner
+        // value wins where scopes nest; two different values on one node are refused
+        // (`TagValueConflict`).
+        const attr::AttrKey onKey = attr::registerKey(
+            "on",
             attr::KeySpec{
-                attr::ValueKind::Symbol,
+                attr::ValueKind::Tuple,
                 attr::rules::inner(),
                 attr::rules::equalOnly(),
             });
-        const auto placementValue = [](std::string_view text) {
-            return
-                [text](std::span<const data::data_ptr_t> args) -> std::optional<attr::AttrValueId> {
-                    return args.empty() ? std::optional<attr::AttrValueId>(attr::symbol(text))
-                                        : std::nullopt;
-                };
+        const auto onValue =
+            [](std::span<const data::data_ptr_t> args) -> std::optional<attr::AttrValueId> {
+            if (args.size() != 1 || args.front() == nullptr) {
+                return std::nullopt;
+            }
+            const auto place = std::dynamic_pointer_cast<data::StructData>(args.front());
+            if (place == nullptr) {
+                return std::nullopt;
+            }
+            const auto kind  = std::dynamic_pointer_cast<data::StringData>(place->get("kind"));
+            const auto index = place->get("index");
+            if (kind == nullptr || index == nullptr) {
+                return std::nullopt;
+            }
+            int64_t at = 0;
+            if (const auto int32 = std::dynamic_pointer_cast<data::IntData>(index)) {
+                at = int32->data();
+            } else if (const auto int64 = std::dynamic_pointer_cast<data::LongData>(index)) {
+                at = int64->data();
+            } else {
+                return std::nullopt;
+            }
+            const attr::AttrValueId items[] = {attr::symbol(kind->data()), attr::integer(at)};
+            return attr::tuple(items);
         };
-        // `#gpu` (design principles 13.4): the function, block or namespace block it marks is asked
-        // to run on the device. It is a standard tag, so the placement label needs no import; the
-        // fact is on the declaration and on every node written in the scope. Written before a
-        // namespace block it holds for the functions of the block, and a fact written on a
-        // function itself overrides it (the inner value wins). The pass that reads it is
-        // `tiles::compile`, which also registers itself as its reader; a pipeline without that
-        // pass warns that the label has no reader (9.4).
-        Decl gpu;
-        gpu.name  = "gpu";
-        gpu.ident = "gpu";
-        gpu.on    = static_cast<Positions>(Func | Nodes);
-        gpu.key   = placement;
-        gpu.value = placementValue("gpu");
-        standard.push_back(declare(std::move(gpu)));
-
-        // `#cpu`: the same placement fact with the other value. It says where the code is to
-        // run, not that it must not use a device; no pass decides by it yet. Written as a
-        // nested block it overrides an enclosing `#gpu` (the inner value wins).
-        Decl cpu;
-        cpu.name  = "cpu";
-        cpu.ident = "cpu";
-        cpu.on    = static_cast<Positions>(Func | Nodes);
-        cpu.key   = placement;
-        cpu.value = placementValue("cpu");
-        standard.push_back(declare(std::move(cpu)));
+        // `#on(place)`: the function, block or namespace block it marks is asked to run at
+        // `place`. It is a standard tag, so the placement label needs no import; the fact is on
+        // the declaration and on every node written in the scope. Written before a namespace
+        // block it holds for the declarations of the block, and a fact written on a function
+        // itself overrides it (the inner value wins). `tiles::compile` claims the scopes of the
+        // places its library defines.
+        Decl placeTag;
+        placeTag.name   = "on";
+        placeTag.ident  = "on";
+        placeTag.on     = static_cast<Positions>(Func | Nodes);
+        placeTag.key    = onKey;
+        placeTag.params = {{"place", "Place"}};
+        placeTag.value  = onValue;
+        standard.push_back(declare(std::move(placeTag)));
     });
 }
 

@@ -1,7 +1,9 @@
-/// Two placement labels on one node give one attribute key two values: a conflict, not a
+/// Two placements on one node give one attribute key two values: a conflict, not a
 /// choice left to declaration order (docs/design/gpu/README.cn.md 2.1).
 
-#[gpu, cpu]
+import tiles
+
+#[on(tiles::gpu(0)), on(host)]
 func both(x: int) => int {
     return x
 }

@@ -53,7 +53,7 @@ DeviceType *DeviceType::get(Type *host) {
         }));
 }
 Type *DeviceType::hostType() const { return params_[0]; }
-std::string DeviceType::toString() const { return "Device<" + hostType()->toString() + ">"; }
+std::string DeviceType::toString() const { return "resident(" + hostType()->toString() + ")"; }
 std::string DeviceType::mangle() const { return "tiles_Device_" + hostType()->mangle(); }
 Type *DeviceType::clone(bool) const { return const_cast<DeviceType *>(this); }
 bool DeviceType::equals(Type *other) const {

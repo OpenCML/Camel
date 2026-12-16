@@ -1,4 +1,4 @@
-/// The segments a `#gpu` scope is compiled from, as the scheduler reports them (docs/design/gpu/README.cn.md
+/// The segments a `#on(tiles::gpu(0))` scope is compiled from, as the scheduler reports them (docs/design/gpu/README.cn.md
 /// 2.1-2.3, 2.5). `tiles::inspect` returns the plan of a function without a device, so the reading
 /// is available everywhere; the placement fact itself is read by `tiles::compile`, which
 /// `gpu_scope_segments` covers.
@@ -6,33 +6,34 @@
 /// `pair` is a body of three device operators: one segment holding all three. `empty` is a body
 /// whose only node is the port it returns: no segment at all, and no warning — an empty scope is
 /// not a defect (2.4, question 5). `accumulated` writes its operators in a loop: the segment is
-/// the loop's body, so what the pass writes runs once per iteration. `kept` is the `#cpu` body:
+/// the loop's body, so what the pass writes runs once per iteration. `kept` is the `#on(host)` body:
 /// the host's own nodes, one segment like any other graph's.
 ///
 /// Red when: the scope's body is not one segment, the empty scope is planned as something, or the
 /// loop's segment is hoisted out of the loop.
 
+import tiles
 import { reshape, sum } from tensor
 import { inspect } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func pair(x: f32[3]) => f32[3] {
     let y = x * 2.0
     let z = y + 3.0
     return z - 1.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func empty(x: f32[3]) => f32[3] {
     return x
 }
 
-#gpu
+#on(tiles::gpu(0))
 func accumulated(x: f32[3]) => f32[3] {
     return (loop y = x for k in [1, 2] do y + x)->last
 }
 
-#cpu
+#on(host)
 func kept(x: f32[3]) => f32[3] {
     let y = x * 2.0
     return y + 3.0

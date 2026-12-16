@@ -1,13 +1,14 @@
+import tiles
 import { softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { zeros } from tensor
 import { benchmark, download, run_preferred_resident } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func loss(x: f32[...], labels: int[]) => float {
     return softmax_cross_entropy(x, labels)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func gradient(x: f32[...], labels: int[], dy: float) => f32[...] {
     return softmax_cross_entropy_grad(x, labels, dy)
 }

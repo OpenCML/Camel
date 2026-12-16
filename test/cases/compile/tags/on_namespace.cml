@@ -1,0 +1,28 @@
+/// A place written on a namespace block holds for the functions and nested blocks it declares;
+/// an inner function or namespace block overrides it, and `host` is the explicit way out.
+import tiles
+
+#on(tiles::gpu(0))
+namespace Region {
+    func doubled(x: f32) => f32 {
+        return x * 2.0
+    }
+
+    #on(host)
+    func plus(x: f32) => f32 {
+        return x + 1.0
+    }
+
+    #on(host)
+    namespace Inner {
+        func tripled(x: f32) => f32 {
+            return x * 3.0
+        }
+    }
+}
+
+func main() {
+    println(Region::doubled(2.0))
+    println(Region::plus(3.0))
+    println(Region::Inner::tripled(4.0))
+}

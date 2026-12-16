@@ -1,0 +1,7 @@
+/// A struct argument must have the fields of the struct the parameter declares.
+export tag where(p: Place) on func
+
+#where({ kind: 1, index: 0 })
+func f() => int {
+    return 1
+}

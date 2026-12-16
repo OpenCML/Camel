@@ -1,9 +1,9 @@
 // Whether a run without `--devices` says what design principles 13.4 says it must say: when the
-// machine has no device, the host runs the `#gpu` scope and the run warns -- once for the process,
+// machine has no device, the host runs the `#on(tiles::gpu(0))` scope and the run warns -- once for the process,
 // with the reason -- instead of falling back quietly. A `--devices cpu` run selected the host on
 // purpose, so it is not a fallback and says nothing.
 //
-// The case has two `#gpu` scopes, which is what makes "once" countable: a run that warned per graph
+// The case has two `#on(tiles::gpu(0))` scopes, which is what makes "once" countable: a run that warned per graph
 // would say it twice.
 //
 // A machine that has a device is made to look like one that does not by the environment these two
@@ -21,7 +21,7 @@ const root = path.resolve(here, '../../../..')
 // The sentence a run says when it falls back: one fixed prefix, so a reader and a test can both
 // find it, and the reason after it, which is the probe's own sentence (no device, or the driver or
 // NVRTC that did not load).
-const PREFIX = 'warning: tiles: no device for a #gpu scope, so the host runs it'
+const PREFIX = 'warning: tiles: no device for a #on(tiles::gpu(0)) scope, so the host runs it'
 
 // The program's own numbers, in the order it prints them: the tagged scopes and their host twins,
 // which have to agree -- a host fallback computes the program, it does not break it.

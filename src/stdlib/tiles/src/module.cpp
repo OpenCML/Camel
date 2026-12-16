@@ -80,8 +80,8 @@ template <class F> slot_t checked(Ask ask, F &&body) {
         // A capability miss is a dispatch decision, not a fault (tiles/internal/capability.h):
         // the back end has no program for this graph, and whether a shape or the operator itself
         // is missing is what the miss says. `RuntimeError` would tell the user the runtime broke.
-        // No `#gpu` scope is claimed here: the graph may be one no tag covers, or one segment of
-        // a scope the pass has cut. A scope's own promise refused while it runs is
+        // No `#on(tiles::gpu(0))` scope is claimed here: the graph may be one no tag covers, or one
+        // segment of a scope the pass has cut. A scope's own promise refused while it runs is
         // `GpuScopeNoDeviceProgram`; the pass refuses one while it compiles, with the error value
         // `GpuScopeUnsupported`.
         core::error::throwRuntimeFault(
@@ -107,7 +107,8 @@ template <class F> slot_t checked(F &&body) {
     return checked(Ask{"tiles", std::string{}}, std::forward<F>(body));
 }
 
-/// A run that wanted a device and found none runs the `#gpu` scope on the host, and says so
+/// A run that wanted a device and found none runs the `#on(tiles::gpu(0))` scope on the host, and
+/// says so
 /// (design principles 13.4): the first time, once for the process, with the reason the probe gave
 /// -- no device, or a driver or NVRTC that did not load. A `--devices cpu` run selected the host on
 /// purpose, so nothing fell back and nothing is said; a `--devices <ordinal>` run named a device
@@ -118,7 +119,7 @@ template <class F> slot_t checked(F &&body) {
 void warnHostFallback(const std::string &reason) {
     static std::once_flag once;
     std::call_once(once, [reason] {
-        std::cerr << "warning: tiles: no device for a #gpu scope, so the host runs it"
+        std::cerr << "warning: tiles: no device for a #on(tiles::gpu(0)) scope, so the host runs it"
                   << " (reason: " << reason << ")\n";
     });
 }
@@ -364,7 +365,8 @@ slot_t wrapInputExports(
 
 slot_t runResidentPrepared(
     ArgsView &with, std::shared_ptr<const Program> program, bool queueRegion = false,
-    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {}) {
+    bool blocks = false, ArgsView *norm = nullptr, std::span<const size_t> exports = {},
+    bool hostResult = false) {
     return checked([&] {
         std::vector<size_t> inputs;
         for (const auto ordinal : exports) {
@@ -381,19 +383,25 @@ slot_t runResidentPrepared(
                                   : executeResident(std::move(program));
         core::mm::NoCollectionScope noCollection;
         auto *exitType   = static_cast<FunctionType *>(with.type(0))->exitType();
-        auto *resultType = blocks ? blockResidentType(exitType) : residentType(exitType);
+        auto *resultType =
+            hostResult ? exitType : (blocks ? blockResidentType(exitType) : residentType(exitType));
         size_t leaf      = 0;
         std::unordered_map<const DeviceValue *, slot_t> arrays;
         auto rebuild     = [&](auto &&self, Type *type) -> slot_t {
             if (asDeviceType(type))
                 return wrapDevice(values.at(leaf++));
-            if (blocks && deviceArrayType(type)) {
+            if ((blocks || hostResult) && deviceArrayType(type)) {
                 const auto &value = values.at(leaf++);
                 if (const auto found = arrays.find(value.get()); found != arrays.end())
                     return found->second;
                 const auto array = residentArrayValue(type, value);
                 arrays.emplace(value.get(), array);
                 return array;
+            }
+            if (hostResult && deviceScalarDType(type)) {
+                const auto &value = values.at(leaf++);
+                const auto data   = downloadValue(*value);
+                return hostLeafValue(type, value->shape, value->dtype, data);
             }
             if (type->code() == TypeCode::Tuple) {
                 auto *types = static_cast<TupleType *>(type);
@@ -433,6 +441,19 @@ slot_t uploadKernel(ArgsView &, ArgsView &norm, Context &) {
 }
 slot_t downloadKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] { return transferTree(norm, false); });
+}
+// The public `upload` and `download` are value-identical (`T => T`): a data block moves between
+// the host and the device, or stays where it is. Without a device there is nothing to move, so
+// they hand the value back unchanged; the internal block/retain operators keep the resident form.
+slot_t uploadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    if (selectedHostOnly() || !available())
+        return norm.slot(0);
+    return checked([&] { return transferHostTree(norm, true); });
+}
+slot_t downloadHostKernel(ArgsView &, ArgsView &norm, Context &) {
+    if (selectedHostOnly() || !available())
+        return norm.slot(0);
+    return checked([&] { return transferHostTree(norm, false); });
 }
 slot_t downloadBlockKernel(ArgsView &, ArgsView &norm, Context &) {
     return checked([&] { return transferBlockTree(norm.type(0), norm.slot(0), false, false); });
@@ -518,13 +539,20 @@ slot_t hostArgument(Type *hostType, Type *givenType, slot_t value, bool passBloc
         return td::toSlot(out);
     }
     if (!passBlocks && deviceArrayType(givenType)) {
-        if (auto *array = td::fromSlot<Array *>(value))
+        auto *array = td::fromSlot<Array *>(value);
+        if (array && array->block() && array->block()->device().device_type != core::array::kDLCPU)
+            // The public transfer surface is ordinary values whose array leaves may carry a
+            // device block. A host fallback reads the elements on the host, so the block is
+            // downloaded here rather than refused.
+            return transferBlockTree(hostType, value, false, true);
+        if (array)
             array->requireHostElements("tiles CPU fallback");
     }
     return value;
 }
 slot_t invokeResidentWrapper(
-    ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false) {
+    ArgsView &with, ArgsView &norm, Context &ctx, bool device, bool blocks = false,
+    bool hostResult = false) {
     auto *type = static_cast<FunctionType *>(with.type(0));
     core::mm::RootHandle root(core::mm::autoSpace(), "tiles.host.arguments");
     std::vector<slot_t> arguments;
@@ -558,6 +586,8 @@ slot_t invokeResidentWrapper(
     return checked([&] {
         if (blocks)
             return transferBlockTree(type->exitType(), result, true, device);
+        if (hostResult)
+            return device ? transferHostResultTree(type->exitType(), result, true) : result;
         if (device)
             return transferTree(type->exitType(), result, true);
         core::mm::NoCollectionScope noCollection;
@@ -591,7 +621,8 @@ slot_t retainPreferredKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t retainBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return retainPreferred(with, norm, ctx, true);
 }
-slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool blocks) {
+slot_t runPreferredResident(
+    ArgsView &with, ArgsView &norm, Context &ctx, bool blocks, bool hostResult = false) {
     const auto exports = blocks ? inputExports(with) : std::vector<size_t>{};
     std::shared_ptr<Program> program;
     std::string refusalOper, refusalDetail;
@@ -659,7 +690,7 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
                 return wrapInputExports(
                     with,
                     norm,
-                    invokeResidentWrapper(with, norm, ctx, true, blocks),
+                    invokeResidentWrapper(with, norm, ctx, true, blocks, hostResult),
                     exports);
         }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
@@ -683,15 +714,16 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         });
     }
     if (!program) {
-        // A `#gpu` graph is a device unit (GPU design 2.3): a run that cannot make its device
-        // program must report it, not replay the graph on the host (GPU design 6.1). Outside a
-        // `#gpu` scope the host is this operator's own contract — the device when it can serve
-        // the graph, the host otherwise — and stays.
+        // A `#on(tiles::gpu(0))` graph is a device unit (GPU design 2.3): a run that cannot make
+        // its device program must report it, not replay the graph on the host (GPU design 6.1).
+        // Outside a
+        // `#on(tiles::gpu(0))` scope the host is this operator's own contract — the device when it
+        // can serve the graph, the host otherwise — and stays.
         auto *fn = with.get<::Function *>(0);
         // The first scope of a run that wanted a device and found none: the host runs it, and the
         // run says so once (design principles 13.4). Reaching this call is what says the scope is
-        // there -- the pass writes it in place of a `#gpu` scope and leaves an untagged program
-        // alone. `--devices cpu` chose the host and never needs the warning.
+        // there -- the pass writes it in place of a `#on(tiles::gpu(0))` scope and leaves an
+        // untagged program alone. `--devices cpu` chose the host and never needs the warning.
         if (!device && ordinal)
             warnHostFallback(probeMiss);
         if (device && !runtimeShape &&
@@ -714,7 +746,7 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         return wrapInputExports(
             with,
             norm,
-            invokeResidentWrapper(with, norm, ctx, false, blocks),
+            invokeResidentWrapper(with, norm, ctx, false, blocks, hostResult),
             exports);
     }
     // Selection is complete before transfers. Transfer/compile/launch faults
@@ -737,10 +769,16 @@ slot_t runPreferredResident(ArgsView &with, ArgsView &norm, Context &ctx, bool b
         isQueuedRegion(with.get<::Function *>(0), ctx.facts()),
         blocks,
         &norm,
-        exports);
+        exports,
+        !blocks && hostResult);
 }
 slot_t runPreferredResidentKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return runPreferredResident(with, norm, ctx, false);
+}
+// The public `run_preferred_resident` gives its result as ordinary values; the internal region
+// runners (`run_preferred_resident` on a test pass and `exec_block`) keep the resident form.
+slot_t runPreferredHostKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return runPreferredResident(with, norm, ctx, false, true);
 }
 slot_t runBlockKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     return runPreferredResident(with, norm, ctx, true);
@@ -842,37 +880,32 @@ const std::vector<oper_group_ptr_t> &getOperatorGroups() {
             {{"tiles:upload",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => Device<T>",
+                  "(T: f32, i64 or bool array, supported scalar, struct or tuple) => T",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
                       auto *result = transferTreeType(norm[0], true);
-                      return result ? std::optional<Type *>(result) : std::nullopt;
+                      return result ? std::optional<Type *>(norm[0]) : std::nullopt;
                   })}}),
         OperatorGroup::create(
             "download",
             {{"tiles:download",
               DynamicFuncTypeResolver::create(
                   {{0, {}}, {1, {false}}},
-                  "(Device<T>) => T",
+                  "T => T",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
                       if (!with.empty() || norm.size() != 1)
                           return std::nullopt;
-                      auto *result = transferTreeType(norm[0], false);
-                      return result ? std::optional<Type *>(result) : std::nullopt;
+                      return std::optional<Type *>(norm[0]);
                   })}}),
         OperatorGroup::create(
             "run_preferred_resident",
             {{"tiles:run_preferred_resident",
               DynamicFuncTypeResolver::create(
                   {{1, {false}}, {1, {false}}},
-                  "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => DeviceAggregate",
+                  "<fn: (...) => NumericAggregate>(inputs: NumericAggregate) => NumericAggregate",
                   [](const type_vec_t &with, const type_vec_t &norm) -> std::optional<Type *> {
-                      auto result = resolve(with, norm, false);
-                      if (!result)
-                          return result;
-                      auto *type = residentType(*result);
-                      return type ? std::optional<Type *>(type) : std::nullopt;
+                      return resolve(with, norm, false);
                   })}}),
         OperatorGroup::create(
             "source",
@@ -936,31 +969,26 @@ class TilesModule final : public BuiltinModule {
             {&uploadKernel,
              &runCompiledDeviceKernel,
              &downloadKernel,
-             "tiles:upload",
+             "tiles:upload_resident",
              "tiles:run_compiled_device",
-             "tiles:download"},
+             "tiles:download_resident"},
             {&retainHostKernel,
              &runHostResidentKernel,
              &downloadKernel,
              "tiles:retain_host",
              "tiles:run_host_resident",
-             "tiles:download"},
+             "tiles:download_resident"},
             {&retainPreferredKernel,
              &runPreferredResidentKernel,
              &downloadKernel,
              "tiles:retain_preferred",
-             "tiles:run_preferred_resident",
-             "tiles:download"});
-        // The exported `Device` is the name a program applies its own host type to (the resident
-        // form of an `f32[3]`), so the host type of the object the name is bound to is never a
-        // value's type: it is one tensor, and the spelling's argument replaces it.
-        camel::core::type::registerNativeType(
-            "tiles",
-            "Device",
-            DeviceType::get(camel::core::type::ArrayType::openRank(
-                camel::core::type::Type::create(camel::core::type::TypeCode::Float32))));
-        // `#gpu` is a standard tag of the core (design principles 13.4); `tiles::compile` reads
-        // it and refuses a scope the device cannot run (GPU design 6.1).
+             "tiles:run_preferred_resident_internal",
+             "tiles:download_resident"});
+        // The internal resident form (`DeviceType`) is not a name a program can write: placement is
+        // a property of a data block, not a type in a signature (design principles 13.3). The
+        // resident form stays internal until the value-representation card removes it.
+        // `#on(tiles::gpu(0))` is a standard tag of the core (design principles 13.4);
+        // `tiles::compile` reads it and refuses a scope the device cannot run (GPU design 6.1).
         // `available` and `device` are declared in stdlib/tiles.cml: their
         // signatures are fixed, so the declaration is their one source and C++ exports no group
         // for them. The seven groups behind `getOperatorGroups()` compute their signature from an
@@ -1026,14 +1054,29 @@ class TilesModule final : public BuiltinModule {
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
         core::OperatorTable::instance().set("tiles:retain_block", {.pure = false});
         core::OperatorTable::instance().set("tiles:download_block", {.pure = false});
+        // The region test passes keep the resident form between their own upload, runner and
+        // download steps. These three internal URIs are that path: the public `upload`,
+        // `download` and `run_preferred_resident` hand ordinary values to a program and must
+        // not be what a test pass's generated calls reach.
+        core::OperatorTable::instance().set("tiles:upload_resident", {.pure = false});
+        core::OperatorTable::instance().set("tiles:download_resident", {.pure = false});
+        core::OperatorTable::instance().set(
+            "tiles:run_preferred_resident_internal",
+            {.pure = false, .callsGraphs = true, .readsGraphs = true});
         core::OperatorTable::instance().set(
             "tiles:exec_block",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
         // The operators that initialize a driver or compile code are never constant-folded.
+        // Moving a value between the host and the device is different: `upload` and `download`
+        // return the same value, since where a data block lives is not observable
+        // (docs/design/release/gpu/values.cn.md 3), so they are pure computations. Their result
+        // is operand 0 (`ResultAlias::Same`), the value identity the folds read: a call over a
+        // constant becomes that host constant rather than moving it
+        // (docs/design/release/gpu/values.cn.md 4).
         core::OperatorTable::instance().declare(
             "tiles",
-            {{"upload", false},
-             {"download", false},
+            {{"upload", true},
+             {"download", true},
              {"source", false},
              {"inspect", false},
              {"benchmark", false},
@@ -1068,11 +1111,15 @@ class TilesModule final : public BuiltinModule {
                 name,
                 {.pure = false, .callsGraphs = true, .readsGraphs = true});
         // What each touches (docs/design/op-semantics 8, 14.4): device memory is a foreign
-        // resource `tiles:device` (upload makes one; the compiled-scope runners read the device
-        // values among their inputs, the resident ones return new ones that may be inputs
-        // again); the driver and the device are ambient state `tiles:driver`. Every operator
-        // listed here is an effect outside the program, as its traits say; `regions` is the one
-        // that touches nothing, and its empty list below is how this table states that.
+        // resource `tiles:device` for the resident and compiled-scope operators (the compiled-scope
+        // runners read the device values among their inputs, the resident ones return new ones
+        // that may be inputs again); the driver and the device are ambient state `tiles:driver`.
+        // The public `upload` and `download` are pure value identities: moving a data block is an
+        // unobservable allocation (docs/design/release/gpu/values.cn.md 3), so they touch no
+        // resource and declare no access; their result alias is operand 0, the value identity a
+        // fold replaces a constant call with (docs/design/release/gpu/values.cn.md 4). Every other
+        // operator listed here is an effect outside the program, as its traits say; `regions` also
+        // touches nothing, and its empty entry says so.
         {
             using namespace core::sem;
             const Resource device{.cls = ResourceClass::Foreign, .name = "tiles:device"};
@@ -1086,15 +1133,20 @@ class TilesModule final : public BuiltinModule {
             core::OperatorTable::instance().declareResources(
                 "tiles",
                 {
+                    // The public `upload` and `download` are pure value identities: the data block
+                    // moves, the value and its type do not, and where a block lives is not
+                    // observable (docs/design/release/gpu/values.cn.md 3). Their entries still
+                    // have to be written: an operator this table says nothing about is the one
+                    // `accessList` reads as a write of the global resource. The result is
+                    // operand 0 (`same`), so a constant call folds to that host constant instead
+                    // of moving the constant (`OperatorTable::valueIdentity`;
+                    // docs/design/release/gpu/values.cn.md 4).
                     {"upload",
                      ResourceSpec{
-                         .accesses       = {driver(AccessMode::ReadModifyWrite)},
-                         .allocates      = device,
-                         .externalEffect = true}},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},
                     {"download",
                      ResourceSpec{
-                         .accesses       = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
-                         .externalEffect = true}},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},
                     {"retain_block",
                      ResourceSpec{
                          .accesses = {readsArray(), driver(AccessMode::ReadModifyWrite)},
@@ -1139,9 +1191,10 @@ class TilesModule final : public BuiltinModule {
                     {"device", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     // `retain_preferred` keeps a value where the run prefers to compute it: with a
                     // device it uploads (`retainPreferredKernel` falls through to `uploadKernel`,
-                    // which is the `upload` entry above -- the driver read-modify-written and a
-                    // device value made), and without one it answers the host value. The union of
-                    // the two paths is what it may do, which is what a clause states.
+                    // which read-modify-writes the driver and makes a device value; the public
+                    // `upload` above states no such resources because its move is a pure value
+                    // identity), and without one it answers the host value. The union of the two
+                    // paths is what it may do, which is what a clause states.
                     {"retain_preferred",
                      ResourceSpec{
                          .accesses       = {driver(AccessMode::ReadModifyWrite)},
@@ -1150,7 +1203,7 @@ class TilesModule final : public BuiltinModule {
                     // The three resident runners take the host aggregate as their ordinary
                     // parameter and download any resident leaf inside it before the callee sees it
                     // (`hostArgument`), so they read the device values among operand 0 and
-                    // read-modify-write the driver, exactly as `download` above. `retain_host`
+                    // read-modify-write the driver, exactly as `downloadKernel` does. `retain_host`
                     // keeps a value where the host can read it, `run_host_resident` hands back what
                     // the host ran, and both answer the resident form of the value,
                     // which is a new `tiles:device` handle. `run_preferred_resident` may make its
@@ -1170,6 +1223,23 @@ class TilesModule final : public BuiltinModule {
                          .allocates      = device,
                          .externalEffect = true}},
                     {"run_preferred_resident",
+                     ResourceSpec{
+                         .accesses = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .result   = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
+                         .allocates      = device,
+                         .externalEffect = true}},
+                    // The internal test-pass forms of the three public operators above; they
+                    // keep the resident form between generated calls and have the same touches.
+                    {"upload_resident",
+                     ResourceSpec{
+                         .accesses       = {driver(AccessMode::ReadModifyWrite)},
+                         .allocates      = device,
+                         .externalEffect = true}},
+                    {"download_resident",
+                     ResourceSpec{
+                         .accesses       = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
+                         .externalEffect = true}},
+                    {"run_preferred_resident_internal",
                      ResourceSpec{
                          .accesses = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
                          .result   = ResultAlias{.kind = ResultAlias::Kind::MayAlias, .operand = 0},
@@ -1217,13 +1287,16 @@ CAMEL_EXECUTOR_FACTORY(tiles, "tiles", [](::camel::core::context::context_ptr_t 
             {"test_compiled_call", &camel::tiles::testCompiledCall},
             {"retain_host", &camel::tiles::retainHostKernel},
             {"retain_preferred", &camel::tiles::retainPreferredKernel},
-            {"run_preferred_resident", &camel::tiles::runPreferredResidentKernel},
+            {"run_preferred_resident", &camel::tiles::runPreferredHostKernel},
+            {"run_preferred_resident_internal", &camel::tiles::runPreferredResidentKernel},
+            {"upload_resident", &camel::tiles::uploadKernel},
+            {"download_resident", &camel::tiles::downloadKernel},
             {"retain_block", &camel::tiles::retainBlockKernel},
             {"exec_block", &camel::tiles::runBlockKernel},
             {"download_block", &camel::tiles::downloadBlockKernel},
             {"run_host_resident", &camel::tiles::runHostResidentKernel},
-            {"upload", &camel::tiles::uploadKernel},
-            {"download", &camel::tiles::downloadKernel},
+            {"upload", &camel::tiles::uploadHostKernel},
+            {"download", &camel::tiles::downloadHostKernel},
             {"source", &camel::tiles::sourceKernel},
             {"inspect", &camel::tiles::inspectKernel},
             {"regions", &camel::tiles::regionsKernel},

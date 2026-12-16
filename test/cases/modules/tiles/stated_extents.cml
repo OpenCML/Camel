@@ -1,29 +1,31 @@
+import tiles
+
 import { add_stated, full, matmul_stated, shape, sum_stated, zeros_like } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func bad_sum(x: f32[...], y: f32[...]) => f32 { return sum_stated(x, shape(y)) }
 
-#gpu
+#on(tiles::gpu(0))
 func bad_add(x: f32[...], y: f32[...]) => f32[...] {
     return add_stated(x, x, shape(x), shape(y))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func bad_product(x: f32[...], y: f32[...]) => f32[...] {
     return matmul_stated(x, x, shape(y), shape(x))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func spread(x: f32[...], s: f32) => f32[...] {
     return full(shape(x), s)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func checked_sum(x: f32[...]) => f32 {
     return sum_stated(x, shape(x))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func discrete_zero(x: int[...]) => int[...] {
     return zeros_like(x)
 }

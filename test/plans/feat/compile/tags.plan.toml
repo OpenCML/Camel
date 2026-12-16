@@ -209,7 +209,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TagParameterType"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 2
-expect_output_contains = ["The parameter 'xs' of the tag 'callback' is declared 'int[]': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function."]
+expect_output_contains = ["The parameter 'xs' of the tag 'callback' is declared 'int[]': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function."]
 
 [[tests]]
 name = "func_parameter"
@@ -267,7 +267,7 @@ expect_output_contains = ["The tag 'reassociate' is declared with the name of a 
 
 [[tests]]
 name = "placement.graph"
-desc = "`#gpu` and `#cpu` write the same fact, `tiles.placement`, as a Symbol: std::gir shows it as `body_attrs` of the body region of a tagged function, as a flat `region #N` line for a tagged block (the compact view keeps its layout), and as `attrs` of the nodes written in either scope, with the inner scope winning where blocks nest."
+desc = "`#on(tiles::gpu(0))` and `#on(host)` write the same fact, `on`, as the generic tuple `(kind, index)` of `Place`: std::gir shows it as `body_attrs` of the body region of a tagged function, as a flat `region #N` line for a tagged block (the compact view keeps its layout), and as `attrs` of the nodes written in either scope, with the inner scope winning where blocks nest."
 kind = "behavior"
 case = "../../../cases/compile/tags/placement.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -282,15 +282,16 @@ const at = (name) => {
   return i
 }
 const label = (name) => lines[at(name)]
+const clean = (l) => l.replace(/\\/g, '')
 const body = (name) => {
   const i = at(name)
   const found = lines.slice(i, i + 6).find((l) => l.includes('body_attrs='))
-  return found || ''
+  return clean(found || '')
 }
-assert(body('on_device').includes('tiles.placement=\\"gpu\\"'), body('on_device'))
-assert(body('on_host').includes('tiles.placement=\\"cpu\\"'), body('on_host'))
+assert(body('on_device').includes('on=("tiles.gpu", 0)'), body('on_device'))
+assert(body('on_host').includes('on=("std.host", 0)'), body('on_host'))
 assert(!body('plain').includes('body_attrs'), body('plain'))
-// 0-based lines: 8 on_device, 13 on_host, 23 the gpu block, 26 the cpu block inside it.
+// 1-based source lines: 10 on_device, 15 on_host, 25 the gpu block, 28 the cpu block inside it.
 const attrs = (l) => { const m = l.match(/attrs="(.*)"/); return m ? m[1].replace(/\\/g, '') : '' }
 const oper = (line) => lines.filter((l) => l.includes('type="OPER"') && l.includes(`span="${line}:`))
 const value = (line, expected) => {
@@ -298,20 +299,20 @@ const value = (line, expected) => {
   assert(found.length > 0, `no OPER at line ${line}`)
   for (const l of found) assert(attrs(l) === expected, `line ${line}: ${attrs(l)}`)
 }
-value(8, 'tiles.placement="gpu"')
-value(13, 'tiles.placement="cpu"')
-value(23, 'tiles.placement="gpu"')
-value(26, 'tiles.placement="cpu"')
+value(10, 'on=("tiles.gpu", 0)')
+value(15, 'on=("std.host", 0)')
+value(25, 'on=("tiles.gpu", 0)')
+value(28, 'on=("std.host", 0)')
 // The compact view prints a tagged region's fact without drawing a cluster. The number in
 // `region #N` is the region's index in the graph's region table, and the builder hands those out
 // in allocation order: an unrelated construct written earlier in this function that allocates a
 // region of its own (an arm, a loop part) moves it while the facts and the nest stay what they
 // were. Compare the identity each line carries, not the counter beside it: which region has which
 // fact, and that the inner block's parent is the outer block's id, whatever that id is.
-const regionLines = lines.filter((l) => l.includes('region #') && l.includes('attrs='))
+const regionLines = lines.filter((l) => l.includes('region #') && l.includes('attrs=')).map(clean)
 assert(regionLines.length === 2, regionLines.join('\n'))
 const withFact = (fact) => {
-  const found = regionLines.filter((l) => l.includes(`attrs="tiles.placement=\\"${fact}\\""`))
+  const found = regionLines.filter((l) => l.includes(fact))
   assert(found.length === 1, `no single ${fact} region in: ${regionLines.join('\n')}`)
   return found[0]
 }
@@ -320,8 +321,8 @@ const idOf = (line) => {
   assert(found, `no region id in: ${line}`)
   return found[1]
 }
-const outer = withFact('gpu')
-const inner = withFact('cpu')
+const outer = withFact('on=("tiles.gpu", 0)')
+const inner = withFact('on=("std.host", 0)')
 assert(outer.includes('block'), outer)
 assert(inner.includes('block'), inner)
 assert(outer.includes('parent=0'), `the outer block is not written in the body: ${outer}`)
@@ -332,7 +333,7 @@ assert(label('main') && !lines[at('main') + 1].includes('body_attrs'), 'main has
 
 [[tests]]
 name = "placement.regions"
-desc = "std::gir_regions draws a tagged block as a Block region with `region_attrs`, and the nested block inside the outer one; the inner scope says `cpu`, the outer says `gpu`."
+desc = "std::gir_regions draws a tagged block as a Block region with `region_attrs`, and the nested block inside the outer one; the inner scope says `(\"std.host\", 0)`, the outer says `(\"tiles.gpu\", 0)`."
 kind = "behavior"
 case = "../../../cases/compile/tags/placement.cml"
 args = ["${case}", "std::gir_regions", "std::nop"]
@@ -347,7 +348,8 @@ const lines = out.split('\n')
 // the two clusters as identities: two Block regions, the inner one's cluster written inside the
 // outer one's.
 const clusterOf = (fact) => {
-  const at = lines.findIndex((l) => l.includes(`region_attrs="tiles.placement=\\"${fact}\\""`))
+  const clean = (l) => l.replace(/\\/g, '')
+  const at = lines.findIndex((l) => clean(l).includes('region_attrs') && clean(l).includes(fact))
   assert(at >= 0, `no ${fact} block region`)
   // A node in a region is drawn inside one cluster per region it is in, outermost first, each
   // opened by a line of its own: the line above a region's own fact is that region's cluster.
@@ -368,8 +370,8 @@ const clusterOf = (fact) => {
   assert(own.line.includes('label="block";'), `the ${fact} cluster is not a block: ${own.line}`)
   return { at, name: own.name, chain: chain.map((entry) => entry.name) }
 }
-const outer = clusterOf('gpu')
-const inner = clusterOf('cpu')
+const outer = clusterOf('on=("tiles.gpu", 0)')
+const inner = clusterOf('on=("std.host", 0)')
 assert(outer.at < inner.at, 'the cpu block region is not written after the gpu block region')
 assert(outer.name !== inner.name, `both blocks are drawn in one cluster: ${outer.name}`)
 assert(outer.chain.every((name, i) => inner.chain[i] === name) && inner.chain.length > outer.chain.length,
@@ -399,13 +401,14 @@ const bodyAttrs = (name) => {
   assert(body, `${name} has no body region fact`)
   return body.attrs
 }
-assert(bodyAttrs('on_device')['tiles.placement'] === 'gpu', JSON.stringify(bodyAttrs('on_device')))
-assert(bodyAttrs('on_host')['tiles.placement'] === 'cpu', JSON.stringify(bodyAttrs('on_host')))
+assert(Array.isArray(bodyAttrs('on_device')['on']) && bodyAttrs('on_device')['on'].join('|') === 'tiles.gpu|0', JSON.stringify(bodyAttrs('on_device')))
+assert(Array.isArray(bodyAttrs('on_host')['on']) && bodyAttrs('on_host')['on'].join('|') === 'std.host|0', JSON.stringify(bodyAttrs('on_host')))
 assert(!('regions' in graph('plain')) || !graph('plain').regions, 'plain has a region fact')
 const main = graph('main')
 const regions = main.regions || []
-const outer = regions.find((r) => r.attrs && r.attrs['tiles.placement'] === 'gpu')
-const inner = regions.find((r) => r.attrs && r.attrs['tiles.placement'] === 'cpu')
+const hasPlace = (attrs, kind, index) => attrs && Array.isArray(attrs['on']) && attrs['on'][0] === kind && attrs['on'][1] === index
+const outer = regions.find((r) => hasPlace(r.attrs, 'tiles.gpu', 0))
+const inner = regions.find((r) => hasPlace(r.attrs, 'std.host', 0))
 assert(outer && outer.kind === 'block', JSON.stringify(regions))
 assert(inner && inner.kind === 'block' && inner.parent === outer.id, JSON.stringify(regions))
 const nodeAt = (line) => {
@@ -413,13 +416,13 @@ const nodeAt = (line) => {
   assert(nodes.length > 0, `no attributed node at line ${line}`)
   return nodes
 }
-for (const n of nodeAt(23)) {
-  assert(n.region === outer.id, `line 23 node ${n.id} in ${n.region}`)
-  assert(n.attrs['tiles.placement'] === 'gpu', JSON.stringify(n.attrs))
+for (const n of nodeAt(25)) {
+  assert(n.region === outer.id, `line 25 node ${n.id} in ${n.region}`)
+  assert(hasPlace(n.attrs, 'tiles.gpu', 0), JSON.stringify(n.attrs))
 }
-for (const n of nodeAt(26)) {
-  assert(n.region === inner.id, `line 26 node ${n.id} in ${n.region}`)
-  assert(n.attrs['tiles.placement'] === 'cpu', JSON.stringify(n.attrs))
+for (const n of nodeAt(28)) {
+  assert(n.region === inner.id, `line 28 node ${n.id} in ${n.region}`)
+  assert(hasPlace(n.attrs, 'std.host', 0), JSON.stringify(n.attrs))
 }
 }
 """
@@ -432,9 +435,23 @@ case = "../../../cases/compile/tags/placement_conflict.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TagValueConflict"
-expect_diagnostic_line = 4
-expect_diagnostic_column = 8
-expect_output_contains = ["The tag 'cpu' gives the fact 'tiles.placement' the value \"cpu\", but the node already says \"gpu\"."]
+expect_diagnostic_line = 6
+expect_diagnostic_column = 22
+expect_output_contains = ["The tag 'on' gives the fact 'on' the value (\"std.host\", 0), but the node already says (\"tiles.gpu\", 0)."]
+
+[[tests]]
+name = "placement.namespace_block"
+desc = "A place on a namespace block holds for the functions and nested blocks it declares; an inner function or namespace block overrides it, and the host place is the explicit way out. `tiles::compile` accepts the same program and computes the ordinary values."
+kind = "behavior"
+case = "../../../cases/compile/tags/on_namespace.cml"
+args = ["--devices", "cpu", "${case}", "tiles::compile", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').filter(Boolean)
+assert(lines.slice(-3).join('|') === '4.0|4.0|12.0', JSON.stringify(lines.slice(-6)))
+}
+"""
 
 [[tests]]
 name = "independent.node"
@@ -776,4 +793,196 @@ expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 15
+
+[[tests]]
+name = "arg_constant"
+desc = "A tag argument may be a top-level constant or a pure call: `#width(base)` and `#width(doubled(4))` both store 8, and `#ratio(half)` stores the float constant. `inspect --tags` prints the facts."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_constant.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_constant::width on func<w: int>',
+  'tag_arg_constant::ratio on func<r: float>',
+  'from_constant : tag_arg_constant::width=8',
+  'from_call : tag_arg_constant::width=8',
+  'from_float_constant : tag_arg_constant::ratio=0.5',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_place.tags"
+desc = "A tag argument may be a `Place`: the prelude `host`, a top-level constant, a pure call, an anonymous struct literal written in another field order, and `tiles::gpu(0)`. Each fact is the generic tuple `(kind, index)`, in the declared field order."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_place.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_place::where on func<p: Place>',
+  'at_host : tag_arg_place::where=("std.host", 0)',
+  'at_gpu : tag_arg_place::where=("tiles.gpu", 0)',
+  'at_local : tag_arg_place::where=("local.place", 3)',
+  'at_made : tag_arg_place::where=("made.place", 4)',
+  'at_literal : tag_arg_place::where=("literal.place", 5)',
+  'at_built : tag_arg_place::where=("built.place", 6)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_place.run"
+desc = "The program with `Place` tag arguments runs to the same result in the back ends: the tags are facts, not runtime values."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_place.cml"
+args = ["-o", "${test_tmp}/tag_arg_place.txt", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = ""
+verify_script = """
+const text = fs.readFileSync(input.test_tmp + '/tag_arg_place.txt', 'utf8').trim()
+assert(text === '21', JSON.stringify(text))
+"""
+
+[[tests]]
+name = "arg_tuple"
+desc = "A tag argument may be a tuple: the literal, the top-level constant and `sum(9, 4)` (a pure call whose result is computed) each store the pair as a tuple fact."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_tuple.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_tuple::pair on func<p: (int, int)>',
+  'from_literal : tag_arg_tuple::pair=(1, 2)',
+  'from_constant : tag_arg_tuple::pair=(2, 5)',
+  'from_call : tag_arg_tuple::pair=(13, 5)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "place.values"
+desc = "`host` and `tiles::gpu(i)` are ordinary values of the prelude struct `Place`: the host kind and index and a GPU place at index 2 read back from the values themselves, not through a tag."
+kind = "positive"
+case = "../../../cases/compile/tags/place_value.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
+assert(lines.join('|') === 'std.host|0|tiles.gpu|2', JSON.stringify(lines))
+}
+"""
+
+[[tests]]
+name = "argument_impure_call"
+desc = "A call whose body prints has an effect, so it is not a compile-time value: the tag argument is refused at the tag with the existing not-constant diagnostic."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_impure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentNotConstant"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 2
+expect_output_contains = ["of the tag 'width' is not a compile-time value."]
+
+[[tests]]
+name = "argument_unknown_name"
+desc = "A name that is no top-level constant of the program is not a compile-time value: the tag argument is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_unknown.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentNotConstant"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The argument 'missing' of the tag 'width' is not a compile-time value."]
+
+[[tests]]
+name = "argument_struct_type"
+desc = "A struct argument must have the declared struct's fields with their types: a `Place` parameter refuses a struct whose `kind` is an int, at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_struct_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'where' is declared 'Place', but the argument is"]
+
+[[tests]]
+name = "argument_tuple_type"
+desc = "A tuple argument must match the declared tuple type: `(1, 'x')` for a `(int, int)` parameter is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_tuple_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'pair' is declared '(int, int)', but the argument is"]
+
+[[tests]]
+name = "argument_call_type"
+desc = "A pure call is a compile-time value, but its result must be of the parameter's declared type: an `int`-returning call for a `Place` parameter is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_call_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'where' is declared 'Place', but the argument is"]
+
+[[tests]]
+name = "arg_import"
+desc = "A tag argument may be a top-level constant of an imported module, by name or through the module: a `Place` and a tuple constant keep the same facts as a local constant or a literal."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_import.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_import::where on func<p: Place>',
+  'tag_arg_import::pair_tag on func<p: (int, int)>',
+  'at_origin : tag_arg_import::where=("imported.place", 7)',
+  'at_qualified : tag_arg_import::where=("imported.place", 7)',
+  'at_pair : tag_arg_import::pair_tag=(3, 8)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_field_tags"
+desc = "A tag on a field with a `Place` and a tuple parameter reads its arguments back through `tags` as values of their declared types."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_field_tags.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
+assert(lines.join('|') === '2|7', JSON.stringify(lines))
+}
+"""
 

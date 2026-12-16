@@ -155,6 +155,17 @@ is a test failure rather than a silent drift. The names here are the ones to kee
 the reference page is generated from them, and a position a call names is the position this file
 names (stdlib-conventions.cn.md, section 4).
 
+#### `host`
+
+```camel
+host: Place
+```
+
+The host: the place a computation runs when no library claims it, and the written host exit
+from a place a library does claim.
+
+- A value: written without parentheses, a constant where it is used.
+
 ### Memory
 
 Data blocks (design principles 10.5): the process-wide counters, read between two operations.
@@ -8191,24 +8202,27 @@ How many constants the rule `r` adds to the function.
 ## `tiles`: programs on a CUDA device
 
 Programs on a CUDA device. Where a computation runs is asked for in the source with the tag
-`#gpu`, written on a function, a block or a namespace block (design principles 13.4), and the
+`#on(tiles::gpu(0))`, written on a function, a block or a namespace block (design principles 13.4), and the
 card is chosen when the program runs, with `--devices`. The pass `tiles::compile` reads
 the tags, outlines the regions the device can run and replaces each with the operator that runs
 a device kernel, handing the rewritten graph back: it is a rewrite pass and runs nothing, and the
 scheduling pass written after it runs the program -- an operator the device cannot run inside a
-`#gpu` scope is a compile error that names the operator and the scope, never a quiet fall back
+`#on(tiles::gpu(0))` scope is a compile error that names the operator and the scope, never a quiet fall back
 to the host. An array on the device is an ordinary array
 value whose data block lives there; the host reading it (printing, writing a file, turning it
 into a host number) downloads it, and the reports of a run list every such transfer.
 
 What a program does by hand is small: ask whether a device is there (`available`, `device`), move
 a value (`upload`, `download`), and look at what would run (`source`, `inspect`, `benchmark`,
-`regions`). The device and the driver are one resource, `driver`, so every call here keeps its
-written order against the others and is never folded, merged or dropped -- `regions` excepted:
-it reads the graph of the function it is given and touches no resource, so it writes no `uses`
-clause and needs no place in that order (it is still never folded). The functions to look
-at are the `with` argument and the data is the example input, as for `map`:
-`inputs->inspect<fn>`.
+`regions`). The device and the driver are one resource, `driver`: every call other than the
+pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
+order against the others and is never folded, merged or dropped. `upload` and `download` return
+the same value, since where a data block lives is not observable
+(docs/design/release/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+other pure computation. `regions` reads the graph of the function it is given and touches no
+resource; its declaration writes no `uses` clause and needs no place in that order (it is still
+never folded). The functions to look at are the `with` argument and the data is the example
+input, as for `map`: `inputs->inspect<fn>`.
 
 The functions that compute their type from an argument (`upload`, `download`, `source`,
 `inspect`, `benchmark`, `regions`, and `run_preferred_resident`, the entry `tiles::compile` and
@@ -8217,40 +8231,45 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 #### `upload`
 
 ```camel
-upload: (value: f32[...]) => Device<f32[...]> uses var driver
+upload: (value: f32[...]) => f32[...]
 ```
 
-Uploads f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
-struct, and gives the same tree with each leaf wrapped in
-`Device<...>`. A leaf of any other type is refused when the call is compiled.
+Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
+struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
+already an ordinary value is passed through. A leaf of any other type is refused when the call
+is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
+structure, and where a data block lives is not observable (docs/design/release/gpu/values.cn.md 3).
 
-- Example (a fragment, not compiled): `host->upload` gives `a Device<f32[...]>`
+- Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
 - Why it is not compiled: `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
 
 #### `download`
 
 ```camel
-download: (value: Device<f32[...]>) => f32[...] uses var driver
+download: (value: f32[...]) => f32[...]
 ```
 
-Downloads every device leaf of the value and gives the host value it came from. A tree with a
-leaf that is not a device value is refused when the call is compiled.
+Brings the device data blocks of the value back to the host and gives the same tree back: the
+type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
+device nothing moves. The move is pure, for the same reason as `upload`: the value keeps its
+type and structure, and where a data block lives is not observable.
 
-- Example (a fragment, not compiled): `resident->download` gives `the array resident holds`
-- Why it is not compiled: `resident` is a value already on the device: the example writes the download, and a doc example has no device to take one from
+- Example (a fragment, not compiled): `resident->download` gives `the same array, its data block on the host`
+- Why it is not compiled: `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from
 
 #### `run_preferred_resident`
 
 ```camel
-run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => Device<f32> uses var driver
+run_preferred_resident: <fn: (a: f32, b: f32) => f32> (inputs: (f32, f32)) => f32 uses var driver
 ```
 
 Runs the function through the device path the pipeline prepared for it -- the device when a
-program can be made for it, the host otherwise -- and gives the resident form of its result.
-This is the operator `tiles::compile` inserts for an outlined region and the tests use; a
-program asks for the device with `#gpu`, not with this.
+program can be made for it, the host otherwise -- and gives its result as ordinary values (an
+array result keeps its data block on the device until `download` or a host read). This is the
+operator `tiles::compile` inserts for an outlined region and the tests use; a program asks for
+the device with `#on(tiles::gpu(0))`, not with this.
 
-- Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `a Device<f32>`
+- Example: `(f32(2.0), f32(3.0))->run_preferred_resident<func (a: f32, b: f32) => f32 { a + b }>` gives `an ordinary f32`
 
 #### `source`
 
@@ -8297,6 +8316,17 @@ clause, and it is not folded: the answer is an analysis of a graph the compiler 
 through.
 
 - Example: `regions<func (a: f32, b: f32) => f32 { a + b }>()`
+
+#### `gpu`
+
+```camel
+gpu: (i: int) => Place
+```
+
+The place of the CUDA device at position `i` in the run's `--devices` list, as a `Place`:
+the value a placement tag names for that device. The indexes are positions in that list, not
+CUDA ordinals; `tiles::compile` claims the `tiles.gpu` places and refuses an index other than
+0, because a run's device work all goes to the first card of the list.
 
 #### `available`
 
@@ -8368,7 +8398,7 @@ gradients. `#strict` and an explicit `tensor.kernel=canonical` select that order
 `report_calls=true` prints post-compile `TILES_CALL_TARGETS` with the IDs of a following
 `std::jgir` and the number of outlined execution blocks in each resolved callee.
 
-- Failure: error value `GpuScopeUnsupported` when a `#gpu` scope holds an operator the device cannot run (the error names the operator and the scope).
+- Failure: error value `GpuScopeUnsupported` when a `#on(tiles::gpu(0))` scope holds an operator the device cannot run (the error names the operator and the scope).
 - Example: `(func (x: int) => int { x + 1 })->compile` gives `the pass as a value in a composition; its type carries the `uses var driver` this declaration writes`
 
 #### `census`

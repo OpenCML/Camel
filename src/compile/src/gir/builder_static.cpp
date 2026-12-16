@@ -800,7 +800,12 @@ camel::core::data::data_ptr_t Builder::tagArgumentsRecord(
     camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head) {
     const camel::core::attr::Value value = camel::core::attr::value(id);
     std::vector<camel::core::attr::AttrValueId> items;
-    if (value.kind == camel::core::attr::ValueKind::Tuple) {
+    // A single composite parameter (a `Place`, a tuple) is itself a tuple in the attribute, and
+    // those tuples are the value's parts, not several arguments: only a tag with several
+    // parameters, a variadic one, or a `names` tag has an argument list stored as an outer tuple.
+    const bool oneCompositeParameter =
+        decl != nullptr && !decl->variadic && !decl->names && decl->params.size() == 1;
+    if (value.kind == camel::core::attr::ValueKind::Tuple && !oneCompositeParameter) {
         items = value.items;
     } else if (value.kind != camel::core::attr::ValueKind::Unit) {
         items.push_back(id);

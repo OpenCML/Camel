@@ -275,10 +275,17 @@ struct ResourceAccess {
 };
 
 /// How the operator's result relates to the resources its operands name.
+///
+/// For an operator whose `ResourceSpec` touches no resource (`ResourceSpec::none`), `Same` is
+/// the value identity: the result is ordinary operand `operand`'s value. The storage may be
+/// another block (a transfer between the host and the device is such an identity), and no
+/// resource is allocated or owed; a fold may replace a call over a constant by that constant,
+/// which keeps the constant on the host where constants live.
 struct ResultAlias {
     enum class Kind : uint8_t {
         Fresh,    // a new object that nothing else refers to (or a value without identity)
-        Same,     // the norm operand `operand` itself (an in-place form returns its array)
+        Same,     // the norm operand `operand` itself (an in-place form returns its array; a pure
+                  // value identity returns the operand's value)
         View,     // a window of the norm operand `operand`, given by the instance's write map
         MayAlias, // possibly the norm operand `operand`, or an object it holds; 0xFF: any operand
         Unknown,  // nothing is known: may be or share anything the operands reach

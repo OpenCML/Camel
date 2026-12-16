@@ -1,3 +1,4 @@
+import tiles
 import { grad } from autodiff
 import { inf } from math
 import { sum, zeros } from tensor
@@ -5,18 +6,18 @@ import { inspect, benchmark, run_preferred_resident, download } from tiles
 
 type Pair = { a: f32[2, 3], b: f32[3, 4] }
 
-#gpu
+#on(tiles::gpu(0))
 func product(p: Pair) => f32[2, 4] {
     return p.a @ p.b
 }
 
-#gpu
+#on(tiles::gpu(0))
 #strict
 func strict_product(p: Pair) => f32[2, 4] {
     return p.a @ p.b
 }
 
-#gpu
+#on(tiles::gpu(0))
 func empty_product(a: f32[2, 0], b: f32[0, 4]) => f32[2, 4] {
     return a @ b
 }
@@ -32,12 +33,12 @@ func strict_loss() => f32 {
     return sum(p.a @ p.b)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func pullback(p: Pair) => Pair {
     return grad(loss)<p>()
 }
 
-#gpu
+#on(tiles::gpu(0))
 func strict_pullback(p: Pair) => Pair {
     return grad(strict_loss)<p>()
 }

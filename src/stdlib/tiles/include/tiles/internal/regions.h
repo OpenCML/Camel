@@ -114,16 +114,17 @@ bool structuralOperator(core::OperId oper);
 /// (`camel/ops/operator_record.h`: `external` the reach the clause states, `ResourceSpec::none` the
 /// reading that no access is declared and nothing is allocated), not off the clause's own promise
 /// `pure`, which answers "the clause states no write" -- the operator's answer about itself, and
-/// not the question a `#gpu` scope asks. This is a placement question, not the scheduling one
+/// not the question a `#on(tiles::gpu(0))` scope asks. This is a placement question, not the
+/// scheduling one
 /// (`core.arrangeable`, `camel/facts/arrangeable.h`): whether the device can run the operator, not
 /// whether a pass may move it.
 bool touchesNothing(core::OperId oper);
-/// The reason a `#gpu` scope must refuse `id`, as the diagnostic prints it, or an empty string
-/// when it must not. `id`'s eligibility answer (`analysis.exclusions[id]`) decides: a shape or
-/// element type the back end refuses is `"no device program for this shape"`; an operator with
-/// no lowering at any shape is `"no device program for this operator"`. Unresolved types and index
-/// instances are not refusals (a run with the actual arguments may still produce a program), and
-/// neither are host effects nor the structural host code (branches, calls, loop bodies).
+/// The reason a `#on(tiles::gpu(0))` scope must refuse `id`, as the diagnostic prints it, or an
+/// empty string when it must not. `id`'s eligibility answer (`analysis.exclusions[id]`) decides: a
+/// shape or element type the back end refuses is `"no device program for this shape"`; an operator
+/// with no lowering at any shape is `"no device program for this operator"`. Unresolved types and
+/// index instances are not refusals (a run with the actual arguments may still produce a program),
+/// and neither are host effects nor the structural host code (branches, calls, loop bodies).
 const char *gpuRefusal(
     const runtime::GCGraph &graph, const SegmentAnalysis &analysis, runtime::gc_node_ref_t id);
 struct SegmentDeviceOps {
@@ -132,15 +133,16 @@ struct SegmentDeviceOps {
     bool blocks = false;
 };
 void registerRegionPass(SegmentDeviceOps preferred);
-// The pass that reads a program's operator surface and prints it grouped by whether a `#gpu`
-// scope can run it (`modules/tiles/src/census.cpp`).
+// The pass that reads a program's operator surface and prints it grouped by whether a
+// `#on(tiles::gpu(0))` scope can run it (`modules/tiles/src/census.cpp`).
 void registerCensusPass();
 // Rewrites the graphs reachable from `root`, a graph of `program`, and returns the program of
 // the rewritten graphs (`program` itself when no region was outlined, `count` is 0 then); null
 // executor produces ordinary CPU CALL nodes. Non-null executors use the supplied stable
-// operator URI and packed arguments. With `refuseGpuScopes`, everything a `#gpu` scope holds that
-// the device cannot run leaves the graphs unrewritten, and `error` receives the error value that
-// names the scope and every such operator (NullSlot when nothing was refused): a scope is
+// operator URI and packed arguments. With `refuseGpuScopes`, everything a `#on(tiles::gpu(0))`
+// scope holds that the device cannot run leaves the graphs unrewritten, and `error` receives the
+// error value that names the scope and every such operator (NullSlot when nothing was refused): a
+// scope is
 // `(f: F) => F!` (design principles 9.1), so the refusal is the pass's error value
 // (`GpuScopeUnsupported`), not a diagnostic. A scope holding a macro operator no pass expanded is
 // still a diagnostic (9.2: the repair is a pass), and `error` stays NullSlot for it.

@@ -1,13 +1,14 @@
-/// (f) The arms of a branch written in a `#gpu` scope are segments of their own (GPU design
+/// (f) The arms of a branch written in a `#on(tiles::gpu(0))` scope are segments of their own (GPU design
 /// 2.5): the scope is not refused for writing a branch, each arm's operator becomes a segment,
 /// and the segment is written inside the arm, so the arm that is not taken is not computed.
 /// `choose_host` is the same program without the tag: the device path must return what the host
 /// returns, bit for bit.
 
+import tiles
 import { reshape, sum } from tensor
 import { regions } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func choose(flag: bool, x: f32[3]) => f32[3] {
     if flag then x * 2.0 else x + 1.0
 }

@@ -1,11 +1,12 @@
-/// (g) A loop written in a `#gpu` scope is a segment too (GPU design 2.5): the LOOP node keeps
+/// (g) A loop written in a `#on(tiles::gpu(0))` scope is a segment too (GPU design 2.5): the LOOP node keeps
 /// its condition and its body, so the rounds run where the loop runs instead of falling to the
 /// host because the loop is a statement. `repeat_host` is the same program without the tag.
 
+import tiles
 import { reshape, sum } from tensor
 import { regions } from tiles
 
-#gpu
+#on(tiles::gpu(0))
 func repeat(x: f32[3]) => f32[3] sync {
 // A loop's value is the sequence of the states after its rounds, not the state it ends at
 // (`docs/design/release/reference/repetition.cn.md` 36); the old claim here was the other one.

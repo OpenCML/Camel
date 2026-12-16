@@ -1,0 +1,5 @@
+// A library module that exports places and a tuple as top-level constants, for the tag argument
+// tests that read an imported constant by name and through the module.
+
+export let origin: Place = { kind: 'imported.place', index: 7 }
+export let pair: (int, int) = (3, 8)

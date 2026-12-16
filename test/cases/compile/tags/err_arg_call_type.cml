@@ -1,0 +1,11 @@
+/// A pure call is a compile-time value, but its value must be of the kind the parameter declares.
+export tag where(p: Place) on func
+
+func count() => int {
+    return 1
+}
+
+#where(count())
+func f() => int {
+    return 1
+}

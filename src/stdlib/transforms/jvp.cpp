@@ -751,13 +751,14 @@ JvpGraph buildJvpGraphInGroup(
         "jvp_of_" + std::string(name),
         function.nameComesFromSource());
     // The lifted graph runs the source's code -- it answers the primal alongside the tangent -- so
-    // it carries the source's body tags: placement is a fact of the body region (`#gpu` written on
-    // the function, which the back end reads from region 0), and a lift of a device function is
-    // device code. This is the rule the pullback follows (`autodiff/pullback.cpp`, `Engine::build`:
-    // "A pullback carries its function's body tags, so a backward of a device function is device
-    // code"); without it the cut of a device function's lift (`split_of_jvp_of_*`) is a host graph,
-    // and `tiles::compile` then lowers the primal as a device body while its derivative is built at
-    // run time, where the pass has already turned that body into device blocks.
+    // it carries the source's body tags: placement is a fact of the body region
+    // (`#on(tiles::gpu(0))` written on the function, which the back end reads from region 0), and a
+    // lift of a device function is device code. This is the rule the pullback follows
+    // (`autodiff/pullback.cpp`, `Engine::build`: "A pullback carries its function's body tags, so a
+    // backward of a device function is device code"); without it the cut of a device function's
+    // lift (`split_of_jvp_of_*`) is a host graph, and `tiles::compile` then lowers the primal as a
+    // device body while its derivative is built at run time, where the pass has already turned that
+    // body into device blocks.
     const camel::core::attr::AttrSetId bodyTags =
         function.region(0) != nullptr ? function.region(0)->attrs : camel::core::attr::kNoAttrs;
     LiftState state(context, program, group, os, family);

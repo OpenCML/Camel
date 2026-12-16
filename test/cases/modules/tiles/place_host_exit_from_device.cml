@@ -1,0 +1,20 @@
+/// A `host` function called from a `tiles::gpu(0)` scope is the written way out: the call
+/// crosses the boundary and the host computes it, while the rest of the scope stays a device
+/// unit.
+import tiles
+import tensor
+
+#on(host)
+func helper(x: f32[3]) => f32[3] {
+    return x + 1.0
+}
+
+#on(tiles::gpu(0))
+func device(x: f32[3]) => f32[3] {
+    let y = x * 2.0
+    return helper(y)
+}
+
+func main() {
+    println(device([1.0, 2.0, 3.0] as f32[3]))
+}

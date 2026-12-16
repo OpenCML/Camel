@@ -1,17 +1,19 @@
+import tiles
+
 import { shape, sum } from tensor
 import { sqrt } from math
 
-#gpu
+#on(tiles::gpu(0))
 func static_scale(x: f32[2, 4]) => f32[2, 4] {
     return x * f32(1.0 / sqrt(float(shape(x)[1])))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func dynamic_scale(x: f32[...]) => f32[...] {
     return x * f32(1.0 / sqrt(float(shape(x)[1])))
 }
 
-#gpu
+#on(tiles::gpu(0))
 func scalar_root(x: float) => float {
     return sqrt(x)
 }

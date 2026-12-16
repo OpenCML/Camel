@@ -1,6 +1,8 @@
+import tiles
+
 import { reshape } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func advance(x: f32[3], start: int, limit: int) => (f32[3], int) {
     let states = loop value = x, round = start while round < limit do (value + value, round + 1)
     return states->last_or<(x, start)>

@@ -1,9 +1,10 @@
-/// (c) The program of `refused_shape.cml` without the `#gpu` tag: the same operator, same
+/// (c) The program of `refused_shape.cml` without the `#on(tiles::gpu(0))` tag: the same operator, same
 /// shapes, outside every device scope. The preference path still runs it on the host here; that
 /// is the behaviour this case pins, and it is temporary — the host side of the preference path
 /// is scheduled for deletion, and a device that cannot run the operator will then report it
-/// everywhere, not only inside `#gpu`.
+/// everywhere, not only inside `#on(tiles::gpu(0))`.
 
+import tiles
 import { reshape, sum } from tensor
 
 func product(a: f32[2, 3], b: f32[3]) => f32[2] {

@@ -33,7 +33,7 @@ def inputs(work):
 
 
 def annotated_model(work):
-    source = MODEL.read_text(encoding="utf8")
+    source = "import tiles\n\n" + MODEL.read_text(encoding="utf8")
     for declaration in (
         "with <m: Block>\nfunc attention(x: f32[...]) => f32[...] {",
         "with <m: Block>\nfunc forward(x: f32[...]) => f32[...] {",
@@ -42,7 +42,7 @@ def annotated_model(work):
     ):
         if source.count("\n" + declaration + "\n") != 1:
             raise ValueError(f"expected one benchmark declaration: {declaration}")
-        source = source.replace("\n" + declaration + "\n", "\n#gpu\n" + declaration + "\n")
+        source = source.replace("\n" + declaration + "\n", "\n#on(tiles::gpu(0))\n" + declaration + "\n")
     path = work / "transformer_gpu.cml"
     path.write_text(source, encoding="utf8")
     return path
@@ -125,7 +125,7 @@ def verify(camel, work):
         largest_delta = max(largest_delta, np.abs(reference).max())
     assert largest_delta > 1e-4, "the update must change the parameters"
     check_calls(work / "vendor.log")
-    print("benchmark model + four #gpu annotations: both losses and all 16 parameter updates agree")
+    print("benchmark model + four #on(tiles::gpu(0)) annotations: both losses and all 16 parameter updates agree")
 
 
 if __name__ == "__main__":

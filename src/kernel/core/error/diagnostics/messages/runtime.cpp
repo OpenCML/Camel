@@ -369,8 +369,16 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             RuntimeDiag::GpuScopeNoDeviceProgram,
             {
                 "GpuScopeNoDeviceProgram",
-                "`#gpu` scope '{0}': {1} ({2}).",
-                "The `#gpu` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#cpu` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.",
+                "`#on(tiles::gpu(0))` scope '{0}': {1} ({2}).",
+                "The `#on(tiles::gpu(0))` tag promises that the device runs everything written in the scope, including the functions it calls; an operator the device back end cannot build a program for is never replayed on the host. Change the operator, its shape or the function it is written in, put it under `#on(host)` where the scope allows that, or remove the tag; `--devices cpu` runs the whole program on the host.",
+            },
+        },
+        {
+            RuntimeDiag::PlaceUnavailable,
+            {
+                "PlaceUnavailable",
+                "`tiles::compile` cannot claim place {0} at node {1} of scope '{2}'.",
+                "`#on` names a place the library defines, or the host; this pass claims `#on(tiles::gpu(0))` scopes and the places they reach. Use `tiles::gpu(0)` for the device, `host` for the host, or move the foreign place outside the claimed scope. A place the pass cannot claim is never replayed on the host.",
             },
         },
         {
@@ -386,7 +394,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "GraphNoDeviceProgram",
                 "'{0}' has no device program for '{1}': {2}.",
-                "The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#gpu` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.",
+                "The device back end has no program for this graph, so the operator that asked for one cannot be served by it. Name a graph the device can serve, or let the host run it: outside a `#on(tiles::gpu(0))` scope a graph the device cannot serve is the host's, and `--devices cpu` runs the whole program there.",
             },
         },
         {
@@ -401,8 +409,8 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             RuntimeDiag::GpuScopeMacroNotExpanded,
             {
                 "GpuScopeMacroNotExpanded",
-                "`#gpu` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.",
-                "`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#gpu` scope.",
+                "`#on(tiles::gpu(0))` scope '{0}': {1} is a macro operator no pass has expanded, so the derived graph does not exist when the scope is compiled; put the pass '{2}' before this one.",
+                "`grad` and `with_grad` build their derived graph ahead of time (`std::macro`), and only a graph that exists while the passes run is part of the scope's unit. Write the pass before `tiles::compile`, or move the call out of the `#on(tiles::gpu(0))` scope.",
             },
         },
         {

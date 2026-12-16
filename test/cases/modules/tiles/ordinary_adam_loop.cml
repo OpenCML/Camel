@@ -1,19 +1,21 @@
+import tiles
+
 import { OptimizerState, adam, adam_state } from nn
 import { numel, sum } from tensor
 
 type Model = { weights: f32[...], version: int, stamps: i64[...] }
 
-#gpu
+#on(tiles::gpu(0))
 func initial(model: Model) => OptimizerState {
     return adam_state(model)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func step(model: Model, gradient: Model, state: OptimizerState) => (Model, OptimizerState) {
     return adam(model, gradient, state, 0.125)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func loss(model: Model) => float {
     return float(sum(model.weights))
 }

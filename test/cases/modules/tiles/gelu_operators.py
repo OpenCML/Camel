@@ -18,7 +18,7 @@ def run(camel, env, devices, *passes):
         env=env, capture_output=True, text=True, timeout=45,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    assert 'no device for a #gpu scope' not in completed.stderr, completed.stderr
+    assert 'no device for a #on(tiles::gpu(0)) scope' not in completed.stderr, completed.stderr
     return completed.stdout
 
 

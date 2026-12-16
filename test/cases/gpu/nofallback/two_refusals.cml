@@ -4,9 +4,11 @@
 /// join the device unit -- `tanh` has no device implementation in any module, and the matrix
 /// product has one that refuses this shape.
 
+import tiles
+
 import { reshape, sum, tanh } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func step(a: f32[2, 2], b: f32[2]) => f32[2] {
     helper(a, b)
 }

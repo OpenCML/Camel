@@ -41,7 +41,7 @@ def check_graph():
     for op in ('matmul', 'matmul_grad_lhs', 'matmul_grad_rhs'):
         assert re.search(fr'label="tensor:{op}"[^\n]*value_type="f32\[\.\.\.\]"', graph), op
     assert '(__tiles_input_0__: f32[...], __tiles_input_1__: f32[...]) => f32[...]' in graph
-    assert re.search(r'label="tensor:tanh"[^\n]*tiles\.placement=\\"cpu\\"', graph)
+    assert re.search(r'label="tensor:tanh"[^\n]*on=.*std\.host', graph)
     assert re.search(r'label="tiles:exec_block"[^\n]*value_type="f32\[\.\.\.\]"', graph)
 
 
@@ -68,7 +68,7 @@ def device():
         assert calls == products * library, (mode, library, calls)
         print(f'mode={mode} cuBLAS calls={calls}')
     error = run('0', 3, 'tiles::compile', 'std::nvm', status=1)
-    for detail in ('GpuScopeNoDeviceProgram', CASE.name + ':9:14', "scope 'product/tiles.region/0'",
+    for detail in ('GpuScopeNoDeviceProgram', CASE.name + ':10:14', "scope 'product/tiles.region/0'",
                    "operator 'tensor:matmul'", 'rank >= 2'):
         assert detail in error, error
     check_values(error, [])

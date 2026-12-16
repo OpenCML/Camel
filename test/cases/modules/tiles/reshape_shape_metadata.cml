@@ -1,11 +1,13 @@
+import tiles
+
 import { reshape, shape } from tensor
 
-#gpu
+#on(tiles::gpu(0))
 func matching(x: f32[...], target: f32[...]) => f32[...] {
     return reshape<shape(target)>(x) + 1.0
 }
 
-#gpu
+#on(tiles::gpu(0))
 func arbitrary(x: f32[...], extents: int[]) => f32[...] {
     return reshape<extents>(x) + 1.0
 }

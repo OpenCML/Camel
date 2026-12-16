@@ -1,0 +1,9 @@
+/// `host` and `tiles::gpu(i)` are ordinary values of the prelude struct `Place`.
+import tiles
+
+func main() sync {
+    println(host.kind)
+    println(host.index)
+    println(tiles::gpu(2).kind)
+    println(tiles::gpu(2).index)
+}

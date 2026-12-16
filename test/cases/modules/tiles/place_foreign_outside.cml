@@ -1,0 +1,26 @@
+/// A place Tiles does not define outside any scope Tiles claims is not refused: no pass claims
+/// it, so the host computes the same value. An explicit `host` exit keeps it outside too.
+import tiles
+
+let local: Place = { kind: 'local.place', index: 0 }
+
+#on(local)
+func outside(x: int) => int {
+    return x + 1
+}
+
+#on(tiles::gpu(0))
+func claimed(x: int) => int {
+    #on(host)
+    {
+        #on(local)
+        {
+            return outside(x)
+        }
+    }
+}
+
+func main() {
+    println(outside(2))
+    println(claimed(2))
+}

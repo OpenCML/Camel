@@ -1,0 +1,49 @@
+/// A tag argument may be a `Place`: the prelude `host`, a top-level constant, a pure call, a
+/// struct literal written in another field order, and `tiles::gpu(i)`.
+import tiles
+
+export tag where(p: Place) on func
+
+let local: Place = { kind: 'local.place', index: 3 }
+
+func made() => Place {
+    return { kind: 'made.place', index: 4 }
+}
+
+func built(k: string, i: int) => Place {
+    return { kind: k, index: i }
+}
+
+#where(host)
+func at_host() => int {
+    return 1
+}
+
+#where(tiles::gpu(0))
+func at_gpu() => int {
+    return 2
+}
+
+#where(local)
+func at_local() => int {
+    return 3
+}
+
+#where(made())
+func at_made() => int {
+    return 4
+}
+
+#where({ index: 5, kind: 'literal.place' })
+func at_literal() => int {
+    return 5
+}
+
+#where(built('built.place', 6))
+func at_built() => int {
+    return 6
+}
+
+func main() => int {
+    return at_host() + at_gpu() + at_local() + at_made() + at_literal() + at_built()
+}

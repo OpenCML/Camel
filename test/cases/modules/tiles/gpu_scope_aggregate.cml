@@ -1,20 +1,22 @@
+import tiles
+
 import { reshape } from tensor
 
 type Model = { pair: (f32[3], f32[3]), scale: f32[3] }
 type WithEmpty = { value: f32[3], marker: {} }
 type WithLabel = { pair: (f32[3], f32[3]), label: string }
 
-#gpu
+#on(tiles::gpu(0))
 func model_step(model: Model) => f32[3] {
     return (model.pair.0 + model.pair.1) * model.scale
 }
 
-#gpu
+#on(tiles::gpu(0))
 func empty_leaf(model: WithEmpty) => f32[3] {
     return model.value + model.value
 }
 
-#gpu
+#on(tiles::gpu(0))
 func string_leaf(model: WithLabel) => f32[3] {
     return model.pair.0 + model.pair.1
 }

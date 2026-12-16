@@ -35,13 +35,16 @@
 
 #include "builder_helpers.h"
 #include "camel/core/data/composite/struct.h"
+#include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
 #include "camel/utils/number_text.h"
+#include "gct/const_value.h"
 
 namespace camel::compile::gir {
 
@@ -50,10 +53,11 @@ using namespace camel::core::error;
 namespace {
 
 /// The kind a tag parameter declares, as far as a tag can carry it. A tag argument is a
-/// compile-time constant: an integer, a real, a boolean or a string, or, for a parameter
-/// declared as a function (a concrete function type, or a type parameter the condition selects
-/// with `is_function::<F>()`), a function of the program (carried as its graph reference).
-enum class ArgKind { Int, Float, Bool, String, Func, Other };
+/// compile-time constant: an integer, a real, a boolean, a string, a struct or a tuple of
+/// compile-time values, or, for a parameter declared as a function (a concrete function type, or
+/// a type parameter the condition selects with `is_function::<F>()`), a function of the program
+/// (carried as its graph reference).
+enum class ArgKind { Int, Float, Bool, String, Struct, Tuple, Func, Other };
 
 /// The type a tag parameter is declared with, as it is compared: letters lowercased and spaces
 /// dropped, so `Int` and `int ` are the same declaration.
@@ -96,7 +100,8 @@ bool conditionSelectsFunction(const camel::core::tag::Decl &decl, std::string_vi
            std::string::npos;
 }
 
-ArgKind kindOfDeclaredType(const camel::core::tag::Decl &decl, std::string_view type) {
+ArgKind kindOfDeclaredType(
+    const camel::core::tag::Decl &decl, std::string_view type, Type *resolved = nullptr) {
     const std::string t = foldedType(type);
     if (t == "int" || t == "int8" || t == "int16" || t == "int32" || t == "int64" || t == "i8" ||
         t == "i16" || t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "u32" ||
@@ -118,6 +123,16 @@ ArgKind kindOfDeclaredType(const camel::core::tag::Decl &decl, std::string_view 
     }
     if (namesTypeParameter(decl, type) && conditionSelectsFunction(decl, type)) {
         return ArgKind::Func;
+    }
+    // A named struct or tuple type is a tag parameter when its value is in the closed set of
+    // compile-time values: a struct whose fields are constant kinds, or a tuple of them.
+    if (resolved != nullptr && GCT::isConstValue(resolved)) {
+        if (resolved->code() == camel::core::type::TypeCode::Struct) {
+            return ArgKind::Struct;
+        }
+        if (resolved->code() == camel::core::type::TypeCode::Tuple) {
+            return ArgKind::Tuple;
+        }
     }
     // No other type a tag parameter may declare: a parameter of any other type is reported
     // where the tag is written (TagParameterType).
@@ -163,9 +178,21 @@ std::string foldedSignature(std::string_view text) {
 /// kind the fact happens to be stored in (`int8`, `bf16` and the like are `Other`: the
 /// compile-time value layer has no value of those types to make, so those fall back to the stored
 /// kind rather than inventing one).
-enum class RestoredKind { Int64, Int32, Float64, Float32, Bool, String, Func, Other };
+enum class RestoredKind {
+    Int64,
+    Int32,
+    Float64,
+    Float32,
+    Bool,
+    String,
+    Struct,
+    Tuple,
+    Func,
+    Other
+};
 
-RestoredKind restoredKindOf(const camel::core::tag::Decl &decl, std::string_view type) {
+RestoredKind restoredKindOf(
+    const camel::core::tag::Decl &decl, std::string_view type, Type *resolved = nullptr) {
     const std::string t = foldedType(type);
     if (t == "int" || t == "int64" || t == "i64" || t == "integer") {
         return RestoredKind::Int64;
@@ -185,10 +212,45 @@ RestoredKind restoredKindOf(const camel::core::tag::Decl &decl, std::string_view
     if (t == "string" || t == "str" || t == "text") {
         return RestoredKind::String;
     }
-    if (kindOfDeclaredType(decl, type) == ArgKind::Func) {
+    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Func) {
         return RestoredKind::Func;
     }
+    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Struct) {
+        return RestoredKind::Struct;
+    }
+    if (kindOfDeclaredType(decl, type, resolved) == ArgKind::Tuple) {
+        return RestoredKind::Tuple;
+    }
     return RestoredKind::Other;
+}
+
+/// The compile-time kind of a field or tuple element read from its type: the same scalar
+/// restoration a parameter's written type name gives, for a composite's parts.
+RestoredKind restoredKindOfType(Type *type) {
+    if (type == nullptr) {
+        return RestoredKind::Other;
+    }
+    using camel::core::type::TypeCode;
+    switch (type->code()) {
+    case TypeCode::Int64:
+        return RestoredKind::Int64;
+    case TypeCode::Int32:
+        return RestoredKind::Int32;
+    case TypeCode::Float64:
+        return RestoredKind::Float64;
+    case TypeCode::Float32:
+        return RestoredKind::Float32;
+    case TypeCode::Bool:
+        return RestoredKind::Bool;
+    case TypeCode::String:
+        return RestoredKind::String;
+    case TypeCode::Struct:
+        return RestoredKind::Struct;
+    case TypeCode::Tuple:
+        return RestoredKind::Tuple;
+    default:
+        return RestoredKind::Other;
+    }
 }
 
 /// The empty record: one object per build, interned by its (empty) field list, so every `{}` a
@@ -213,6 +275,10 @@ ArgKind kindOfValue(camel::core::type::TypeCode code) {
         return ArgKind::Bool;
     case TypeCode::String:
         return ArgKind::String;
+    case TypeCode::Struct:
+        return ArgKind::Struct;
+    case TypeCode::Tuple:
+        return ArgKind::Tuple;
     default:
         return ArgKind::Other;
     }
@@ -228,6 +294,10 @@ const char *kindName(ArgKind kind) {
         return "bool";
     case ArgKind::String:
         return "string";
+    case ArgKind::Struct:
+        return "struct";
+    case ArgKind::Tuple:
+        return "tuple";
     case ArgKind::Func:
         return "a function";
     default:
@@ -282,6 +352,177 @@ std::optional<camel::core::tag::TagId> Builder::tagNamed(const std::string &writ
         return entity->tagId();
     }
     return std::nullopt;
+}
+
+Type *Builder::tagTypeNamed(const std::string &written) {
+    if (written.empty()) {
+        return nullptr;
+    }
+    // A tuple type is written out (`(int, int)`) rather than named, so it is built from its
+    // elements; a parenthesized single type is that type. A named type has no outer parenthesis
+    // and is found below.
+    const auto trimmedText = [](std::string_view text) {
+        size_t first = 0;
+        size_t last  = text.size();
+        while (first < last && (text[first] == ' ' || text[first] == '\t' || text[first] == '\n' ||
+                                text[first] == '\r')) {
+            ++first;
+        }
+        while (last > first && (text[last - 1] == ' ' || text[last - 1] == '\t' ||
+                                text[last - 1] == '\n' || text[last - 1] == '\r')) {
+            --last;
+        }
+        return text.substr(first, last - first);
+    };
+    std::string text = std::string(trimmedText(written));
+    if (text.size() >= 2 && text.front() == '(') {
+        size_t depth     = 0;
+        bool closesOuter = false;
+        for (size_t i = 0; i < text.size(); ++i) {
+            if (text[i] == '(') {
+                ++depth;
+            } else if (text[i] == ')') {
+                --depth;
+                if (depth == 0) {
+                    closesOuter = i + 1 == text.size();
+                    break;
+                }
+            }
+        }
+        if (closesOuter) {
+            const std::string inside = text.substr(1, text.size() - 2);
+            std::vector<std::string> parts;
+            size_t start = 0;
+            depth        = 0;
+            for (size_t i = 0; i <= inside.size(); ++i) {
+                const char c = i < inside.size() ? inside[i] : ',';
+                if (c == '(' || c == '[' || c == '{' || c == '<') {
+                    ++depth;
+                } else if (c == ')' || c == ']' || c == '}' || c == '>') {
+                    --depth;
+                } else if (c == ',' && depth == 0) {
+                    parts.push_back(
+                        std::string(
+                            trimmedText(std::string_view(inside).substr(start, i - start))));
+                    start = i + 1;
+                }
+            }
+            if (parts.size() == 1) {
+                return tagTypeNamed(parts.front());
+            }
+            std::vector<Type *> elements;
+            elements.reserve(parts.size());
+            for (const std::string &part : parts) {
+                Type *element = tagTypeNamed(part);
+                if (element == nullptr) {
+                    return nullptr;
+                }
+                elements.push_back(element);
+            }
+            return camel::core::type::TupleType::create(std::move(elements));
+        }
+    }
+    const Reference ref(text);
+    if (const ModuleUnit *unit = currentModuleUnit(); unit != nullptr) {
+        if (const auto at = unit->typeDecls.find(ref); at != unit->typeDecls.end()) {
+            return at->second;
+        }
+    }
+    if (auto imported = importedType(ref, camel::core::module::ImportLayer::All);
+        imported.has_value()) {
+        return imported.value();
+    }
+    if (context_ != nullptr && context_->preludeModule() != nullptr) {
+        if (auto fromPrelude = context_->preludeModule()->getExportedType(ref);
+            fromPrelude.has_value()) {
+            return fromPrelude.value();
+        }
+    }
+    // The builtin scalar names are not declarations. A tuple written out names its elements
+    // with these.
+    using camel::core::type::Type;
+    if (text == "int" || text == "int64" || text == "i64" || text == "integer") {
+        return Type::Int64();
+    }
+    if (text == "int32" || text == "i32") {
+        return Type::Int32();
+    }
+    if (text == "float" || text == "float64" || text == "f64" || text == "double" ||
+        text == "real") {
+        return Type::Float64();
+    }
+    if (text == "float32" || text == "f32") {
+        return Type::Float32();
+    }
+    if (text == "bool" || text == "boolean") {
+        return Type::Bool();
+    }
+    if (text == "string" || text == "str" || text == "text") {
+        return Type::String();
+    }
+    return nullptr;
+}
+
+data_ptr_t Builder::tagTopLevelConstant(const std::string &written) {
+    if (written.empty()) {
+        return nullptr;
+    }
+    ModuleUnit *unit = currentModuleUnit();
+    if (unit != nullptr) {
+        // A top-level value of this module hides every imported one of the same name, whether or
+        // not it is constant: a `var` or an initializer that is not a compile-time value must not
+        // fall through to a constant some other module exports under the name.
+        if (const auto at = unit->values.find(written); at != unit->values.end()) {
+            TopLevelDeclaration &declaration = *at->second;
+            if (declaration.isVar || declaration.state == BuildState::Building ||
+                declaration.state == BuildState::Failed) {
+                return nullptr;
+            }
+            if (declaration.state != BuildState::Built) {
+                buildTopLevelValue(declaration);
+            }
+            if (declaration.state != BuildState::Built) {
+                return nullptr;
+            }
+            const auto node = unit->nodeScope->get(written, false);
+            if (!node.has_value()) {
+                return nullptr;
+            }
+            return constantOfNode(*node);
+        }
+        const Reference ref(written);
+        if (unit->typeDecls.contains(ref) || module_->declaredTag(written).has_value()) {
+            return nullptr;
+        }
+    }
+    // A function of this module or one of its imports is a declaration, not the value a constant
+    // parameter takes; it hides a prelude value of the same name.
+    if (const auto graphs = graphsAt(written); graphs.has_value() && !graphs.value()->empty()) {
+        return nullptr;
+    }
+    using camel::core::module::detail::EntityAccess;
+    const auto valueOfEntity = [&](const camel::core::module::entity &entity) -> data_ptr_t {
+        if (entity.isValue()) {
+            return entity.value();
+        }
+        if (EntityAccess::isNode(entity)) {
+            ExportedValue &exported = *static_cast<ExportedValue *>(EntityAccess::node(entity));
+            auto *declaration       = static_cast<TopLevelDeclaration *>(exported.declaration);
+            if (declaration != nullptr && declaration->isVar) {
+                return nullptr;
+            }
+            const node_handle_t node = exportedValueNode(exported);
+            return node != nullptr ? constantOfNode(node) : nullptr;
+        }
+        return nullptr;
+    };
+    if (auto imported = importedEntity(Reference(written)); imported.has_value()) {
+        return valueOfEntity(imported.value());
+    }
+    if (auto fromPrelude = preludeEntity(written); fromPrelude.has_value()) {
+        return valueOfEntity(fromPrelude.value());
+    }
+    return nullptr;
 }
 
 namespace {
@@ -382,9 +623,11 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
             .commit(use.name, std::to_string(decl.params.size()), std::to_string(use.args.size()));
         throw BuildAbortException();
     }
-    // The value of one constant argument, by the kind of data it is.
-    const auto valueOf =
-        [&](const camel::core::data::data_ptr_t &data) -> camel::core::attr::AttrValueId {
+    // The value of one constant argument, by the kind of data it is. A struct or a tuple is a
+    // tuple of its fields in declared order: the generic form the kernel and a pass read, with
+    // the field names and the declared type known to the tag's own reader (`Place`).
+    std::function<camel::core::attr::AttrValueId(const camel::core::data::data_ptr_t &)> valueOf;
+    valueOf = [&](const camel::core::data::data_ptr_t &data) -> camel::core::attr::AttrValueId {
         using camel::core::type::TypeCode;
         switch (data->type()->code()) {
         case TypeCode::Int32:
@@ -411,6 +654,30 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
         case TypeCode::String:
             return camel::core::attr::symbol(
                 std::static_pointer_cast<camel::core::data::StringData>(data)->data());
+        case TypeCode::Struct: {
+            const auto *type  = static_cast<const camel::core::type::StructType *>(data->type());
+            const auto fields = std::static_pointer_cast<camel::core::data::StructData>(data);
+            std::vector<camel::core::attr::AttrValueId> items;
+            items.reserve(type->size());
+            for (size_t i = 0; i < type->size(); ++i) {
+                const camel::core::data::data_ptr_t field =
+                    fields->get(std::string(type->fieldName(i)));
+                if (field == nullptr) {
+                    throw BuildAbortException();
+                }
+                items.push_back(valueOf(field));
+            }
+            return camel::core::attr::tuple(items);
+        }
+        case TypeCode::Tuple: {
+            const auto values = std::static_pointer_cast<camel::core::data::TupleData>(data);
+            std::vector<camel::core::attr::AttrValueId> items;
+            items.reserve(values->size());
+            for (const camel::core::data::data_ptr_t &item : values->raw()) {
+                items.push_back(valueOf(item));
+            }
+            return camel::core::attr::tuple(items);
+        }
         default:
             // Every kind this switch does not handle is refused by the parameter's declared
             // kind before the value is read (TagParameterType / TagArgumentType), so no
@@ -518,9 +785,101 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
             .atOrigin(use.origin)
             .commit(written, use.name, declarationText(declaration));
     };
+    // The argument as the source writes it, for a refusal that names it. A call has no single
+    // name of its own: its written text is what the writer recognizes.
+    const auto writtenArgument = [&](const GCT::node_ptr_t &arg) -> std::string {
+        if (arg == nullptr) {
+            return {};
+        }
+        if (arg->type() == GCT::NodeKind::DREF) {
+            return arg->name();
+        }
+        std::string source = sourceTextOf(arg);
+        return source.empty() ? arg->name() : source;
+    };
+    // The value of one tag argument: a literal, a top-level constant (this module's, an
+    // imported one, or one the prelude provides), or a pure call. A declaration written where a
+    // value belongs is reported as what it names (`notValue`), not as a missing constant.
+    const auto resolveArgument = [&](const GCT::node_ptr_t &arg, bool &notValue) -> data_ptr_t {
+        notValue = false;
+        if (arg == nullptr) {
+            return nullptr;
+        }
+        if (arg->type() == GCT::NodeKind::DATA) {
+            return arg->data();
+        }
+        if (arg->type() == GCT::NodeKind::DREF) {
+            const std::string &name = arg->name();
+            // A parameter, a local or a block's binding hides a top-level constant of the same
+            // name at the tag; it is not the constant the fact would carry.
+            if (declaredLocally(name)) {
+                return nullptr;
+            }
+            const ArgumentDeclaration declaration = declarationOf(name);
+            if (declaration != ArgumentDeclaration::Nothing &&
+                declaration != ArgumentDeclaration::Value) {
+                notValue = true;
+                return nullptr;
+            }
+        }
+        return tagArgumentConstant(arg);
+    };
+    // Whether a value of `data`'s type may be the argument of `param`, whose declared kind is
+    // `declared`. A scalar compares its kind; a struct or tuple compares its closed value type
+    // (a struct literal's field order is the declaration's, and its named type is the declared
+    // one; a named struct of another type is not this parameter's struct).
+    const auto argumentCompatible = [&](const camel::core::tag::TagParam &param,
+                                        ArgKind declared,
+                                        const data_ptr_t &data) -> bool {
+        Type *actualType = data != nullptr ? data->type() : nullptr;
+        if (actualType == nullptr) {
+            return false;
+        }
+        if (declared == ArgKind::Struct) {
+            Type *declaredType = tagTypeNamed(param.type);
+            if (declaredType == nullptr ||
+                declaredType->code() != camel::core::type::TypeCode::Struct ||
+                actualType->code() != camel::core::type::TypeCode::Struct) {
+                return false;
+            }
+            const auto *target = static_cast<const camel::core::type::StructType *>(declaredType);
+            const auto *source = static_cast<const camel::core::type::StructType *>(actualType);
+            if (target == source) {
+                return true;
+            }
+            return !source->named() && camel::core::type::relateStructs(target, source) !=
+                                           camel::core::type::StructRelation::None;
+        }
+        if (declared == ArgKind::Tuple) {
+            Type *declaredType = tagTypeNamed(param.type);
+            return declaredType != nullptr && declaredType->code() == actualType->code() &&
+                   (declaredType == actualType || declaredType->assignableFrom(actualType));
+        }
+        return kindOfValue(actualType->code()) == declared;
+    };
+    // A struct argument enters the declared struct type before its fact is written: the fact's
+    // fields are in the declaration's order (design principles 5.2, 5.4), whatever order the
+    // literal wrote them in or the anonymous struct kept them.
+    const auto coerceArgument = [&](const camel::core::tag::TagParam &param,
+                                    ArgKind declared,
+                                    data_ptr_t data) -> data_ptr_t {
+        if (declared != ArgKind::Struct || data == nullptr || data->type() == nullptr ||
+            data->type()->code() != camel::core::type::TypeCode::Struct) {
+            return data;
+        }
+        Type *declaredType = tagTypeNamed(param.type);
+        if (declaredType == nullptr || data->type() == declaredType) {
+            return data;
+        }
+        data_ptr_t converted = data->convertTo(declaredType);
+        return converted != nullptr ? converted : data;
+    };
+    const auto declaredKindOf = [&](const camel::core::tag::TagParam &param) {
+        return kindOfDeclaredType(decl, param.type, tagTypeNamed(param.type));
+    };
     bool takesFunction = false;
     for (const camel::core::tag::TagParam &param : decl.params) {
-        takesFunction = takesFunction || kindOfDeclaredType(decl, param.type) == ArgKind::Func;
+        takesFunction = takesFunction || declaredKindOf(param) == ArgKind::Func;
     }
     if (takesFunction) {
         // A parameter declared as a function names a function of the program (design principles
@@ -532,7 +891,7 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
         values.reserve(use.args.size());
         for (size_t i = 0; i < use.args.size(); ++i) {
             const camel::core::tag::TagParam &param = decl.params[i];
-            const ArgKind declared                  = kindOfDeclaredType(decl, param.type);
+            const ArgKind declared                  = declaredKindOf(param);
             const GCT::node_ptr_t &arg              = use.args[i];
             if (declared == ArgKind::Func) {
                 std::optional<compile_graph_ptr_t> graph;
@@ -576,13 +935,15 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
                 values.push_back(camel::core::attr::graphRef(id));
                 continue;
             }
-            if (arg == nullptr || arg->type() != GCT::NodeKind::DATA) {
-                const std::string written = arg == nullptr ? std::string{} : arg->name();
+            bool notValue   = false;
+            data_ptr_t data = resolveArgument(arg, notValue);
+            if (data == nullptr) {
+                const std::string written = writtenArgument(arg);
                 // A parameter of a constant kind takes a literal, a constant or a string. A name
                 // that is a declaration of the program is not one of those, and saying so beats
                 // telling the writer that what they wrote is not a compile-time value: a tag and a
                 // type are declarations, and a rule or a kernel is a declaration too.
-                if (declarationOf(written) != ArgumentDeclaration::Nothing) {
+                if (notValue) {
                     reportNotValue(written);
                 } else {
                     diags_->of(SemanticDiag::TagArgumentNotConstant)
@@ -597,19 +958,14 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
                     .commit(param.name, use.name, param.type);
                 throw BuildAbortException();
             }
-            const ArgKind actual = kindOfValue(arg->data()->type()->code());
-            if (actual != declared) {
+            if (!argumentCompatible(param, declared, data)) {
+                const ArgKind actual = kindOfValue(data->type()->code());
                 diags_->of(SemanticDiag::TagArgumentType)
                     .atOrigin(use.origin)
-                    .commit(
-                        param.name,
-                        use.name,
-                        param.type,
-                        writtenText(arg->data()),
-                        kindName(actual));
+                    .commit(param.name, use.name, param.type, writtenText(data), kindName(actual));
                 throw BuildAbortException();
             }
-            values.push_back(valueOf(arg->data()));
+            values.push_back(valueOf(coerceArgument(param, declared, data)));
         }
         if (values.empty()) {
             return camel::core::attr::unit();
@@ -625,7 +981,7 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
     // would otherwise be reported as an argument that is not a compile-time value -- telling the
     // writer to write what they wrote.
     for (const camel::core::tag::TagParam &param : decl.params) {
-        if (kindOfDeclaredType(decl, param.type) == ArgKind::Other) {
+        if (declaredKindOf(param) == ArgKind::Other) {
             diags_->of(SemanticDiag::TagParameterType)
                 .atOrigin(use.origin)
                 .commit(param.name, use.name, param.type);
@@ -634,14 +990,37 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
     }
     std::vector<camel::core::data::data_ptr_t> args;
     args.reserve(use.args.size());
-    for (const auto &arg : use.args) {
-        if (arg == nullptr || arg->type() != GCT::NodeKind::DATA) {
-            diags_->of(SemanticDiag::TagArgumentNotConstant)
-                .atOrigin(use.origin)
-                .commit(arg == nullptr ? std::string{} : arg->name(), use.name);
+    for (size_t i = 0; i < use.args.size(); ++i) {
+        const GCT::node_ptr_t &arg = use.args[i];
+        bool notValue              = false;
+        data_ptr_t data            = resolveArgument(arg, notValue);
+        if (data == nullptr) {
+            const std::string written = writtenArgument(arg);
+            if (notValue) {
+                reportNotValue(written);
+            } else {
+                diags_->of(SemanticDiag::TagArgumentNotConstant)
+                    .atOrigin(use.origin)
+                    .commit(written, use.name);
+            }
             throw BuildAbortException();
         }
-        args.push_back(arg->data());
+        // A parameter of a kind a tag cannot carry was refused above; a value of another kind
+        // than the one the parameter declares is refused here, before a names or value tag reads
+        // it. The declared kind is the same rule in this branch as in the function branch above.
+        if (i < decl.params.size()) {
+            const camel::core::tag::TagParam &param = decl.params[i];
+            const ArgKind declared                  = declaredKindOf(param);
+            if (!argumentCompatible(param, declared, data)) {
+                const ArgKind actual = kindOfValue(data->type()->code());
+                diags_->of(SemanticDiag::TagArgumentType)
+                    .atOrigin(use.origin)
+                    .commit(param.name, use.name, param.type, writtenText(data), kindName(actual));
+                throw BuildAbortException();
+            }
+            data = coerceArgument(param, declared, data);
+        }
+        args.push_back(data);
     }
     if (decl.names) {
         // The arguments are names, not values (`#impl(f)`): the fact is
@@ -674,21 +1053,6 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
             .commit(use.name + " arguments", use.name);
         throw BuildAbortException();
     }
-    // Each argument must be a constant of the kind its parameter declares (design principles
-    // 6.2): an `int` parameter takes an integer, a `float` one a real, `bool` a boolean and
-    // `string` a string. A parameter of a kind a tag cannot carry was refused above, not carried
-    // as something else.
-    for (size_t i = 0; i < args.size(); ++i) {
-        const camel::core::tag::TagParam &param = decl.params[i];
-        const ArgKind declared                  = kindOfDeclaredType(decl, param.type);
-        const ArgKind actual = kindOfValue(args[i]->type()->code());
-        if (actual != declared) {
-            diags_->of(SemanticDiag::TagArgumentType)
-                .atOrigin(use.origin)
-                .commit(param.name, use.name, param.type, writtenText(args[i]), kindName(actual));
-            throw BuildAbortException();
-        }
-    }
     if (args.empty()) {
         return camel::core::attr::unit();
     }
@@ -707,30 +1071,116 @@ camel::core::data::data_ptr_t Builder::tagArgumentValue(
     const camel::core::tag::Decl *decl, const std::string &qualified, size_t index,
     camel::core::attr::AttrValueId id, const GCT::node_ptr_t &head) {
     using camel::core::attr::ValueKind;
+    using camel::core::data::data_ptr_t;
     const camel::core::attr::Value value = camel::core::attr::value(id);
-    const RestoredKind declared =
-        decl != nullptr && index < decl->params.size()
-            ? restoredKindOf(*decl, decl->params[index].type)
-            : RestoredKind::Other;
-    switch (declared) {
-    case RestoredKind::Bool:
-        // The fact of a boolean argument is the 0 or 1 an integer holds (attr keeps no boolean
-        // kind): the parameter's declared type is what says the program reads it back as a bool.
-        return std::make_shared<camel::core::data::BoolData>(value.integer != 0);
-    case RestoredKind::Int64:
-        return std::make_shared<camel::core::data::LongData>(value.integer);
-    case RestoredKind::Int32:
-        return std::make_shared<camel::core::data::IntData>(static_cast<int32_t>(value.integer));
-    case RestoredKind::Float64:
-        return std::make_shared<camel::core::data::DoubleData>(value.real);
-    case RestoredKind::Float32:
-        return std::make_shared<camel::core::data::FloatData>(static_cast<float>(value.real));
-    case RestoredKind::String:
-        return std::make_shared<camel::core::data::StringData>(value.text);
-    case RestoredKind::Func:
-    case RestoredKind::Other:
-        break;
+    Type *declaredType                   = nullptr;
+    RestoredKind declared                = RestoredKind::Other;
+    if (decl != nullptr && index < decl->params.size()) {
+        declaredType = tagTypeNamed(decl->params[index].type);
+        declared     = restoredKindOf(*decl, decl->params[index].type, declaredType);
     }
+    // Restores one stored fact (a scalar, or a tuple of them for a struct or tuple argument) to
+    // the value of its declared type. A composite gets its declared struct type back, so a
+    // field read (`tags.tag.place.kind`) sees a `Place`, not a bare tuple; a value that cannot be
+    // restored falls back to the generic scalar/tuple reading below.
+    std::function<data_ptr_t(const camel::core::attr::Value &, RestoredKind, Type *)> restore;
+    restore =
+        [&](const camel::core::attr::Value &fact, RestoredKind kind, Type *type) -> data_ptr_t {
+        switch (kind) {
+        case RestoredKind::Bool:
+            // The fact of a boolean argument is the 0 or 1 an integer holds (attr keeps no
+            // boolean kind): the parameter's declared type is what says the program reads it
+            // back as a bool.
+            return std::make_shared<camel::core::data::BoolData>(fact.integer != 0);
+        case RestoredKind::Int64:
+            return std::make_shared<camel::core::data::LongData>(fact.integer);
+        case RestoredKind::Int32:
+            return std::make_shared<camel::core::data::IntData>(static_cast<int32_t>(fact.integer));
+        case RestoredKind::Float64:
+            return std::make_shared<camel::core::data::DoubleData>(fact.real);
+        case RestoredKind::Float32:
+            return std::make_shared<camel::core::data::FloatData>(static_cast<float>(fact.real));
+        case RestoredKind::String:
+            return std::make_shared<camel::core::data::StringData>(fact.text);
+        case RestoredKind::Func:
+            return nullptr;
+        case RestoredKind::Struct: {
+            if (fact.kind != ValueKind::Tuple || type == nullptr ||
+                type->code() != camel::core::type::TypeCode::Struct) {
+                return nullptr;
+            }
+            const auto *structType = static_cast<const camel::core::type::StructType *>(type);
+            if (fact.items.size() != structType->size()) {
+                return nullptr;
+            }
+            camel::core::data::StructDataFactory fields;
+            for (size_t i = 0; i < structType->size(); ++i) {
+                Type *fieldType        = structType->typeAt(i);
+                const data_ptr_t field = restore(
+                    camel::core::attr::value(fact.items[i]),
+                    restoredKindOfType(fieldType),
+                    fieldType);
+                if (field == nullptr) {
+                    return nullptr;
+                }
+                fields.add(std::string(structType->fieldName(i)), field);
+            }
+            const auto restored =
+                fields.buildAs(const_cast<camel::core::type::StructType *>(structType));
+            return restored != nullptr ? data_ptr_t(restored) : nullptr;
+        }
+        case RestoredKind::Tuple: {
+            if (fact.kind != ValueKind::Tuple || type == nullptr ||
+                type->code() != camel::core::type::TypeCode::Tuple) {
+                return nullptr;
+            }
+            const auto *tupleType = static_cast<const camel::core::type::TupleType *>(type);
+            if (fact.items.size() != tupleType->size()) {
+                return nullptr;
+            }
+            std::vector<data_ptr_t> elements;
+            elements.reserve(fact.items.size());
+            for (size_t i = 0; i < tupleType->size(); ++i) {
+                Type *elementType        = tupleType->typeAt(i);
+                const data_ptr_t element = restore(
+                    camel::core::attr::value(fact.items[i]),
+                    restoredKindOfType(elementType),
+                    elementType);
+                if (element == nullptr) {
+                    return nullptr;
+                }
+                elements.push_back(element);
+            }
+            return camel::core::data::TupleData::create(type, std::move(elements));
+        }
+        case RestoredKind::Other:
+            break;
+        }
+        // A tag this does not know, or a parameter type the compile-time value layer has no kind
+        // for: the stored kind is all there is to go by.
+        switch (fact.kind) {
+        case ValueKind::Int:
+            return std::make_shared<camel::core::data::LongData>(fact.integer);
+        case ValueKind::Float:
+            return std::make_shared<camel::core::data::DoubleData>(fact.real);
+        case ValueKind::Symbol:
+            return std::make_shared<camel::core::data::StringData>(fact.text);
+        case ValueKind::Tuple: {
+            camel::core::data::TupleDataFactory items;
+            for (const camel::core::attr::AttrValueId item : fact.items) {
+                const data_ptr_t element =
+                    restore(camel::core::attr::value(item), RestoredKind::Other, nullptr);
+                if (element == nullptr) {
+                    return nullptr;
+                }
+                items.add(element);
+            }
+            return items.build();
+        }
+        default:
+            return emptyRecord();
+        }
+    };
     if (declared == RestoredKind::Func || value.kind == ValueKind::Graph) {
         // The argument is the graph reference of a function of the program: an internal number
         // the language has no value for. Until the reading can give that function itself, the
@@ -743,18 +1193,10 @@ camel::core::data::data_ptr_t Builder::tagArgumentValue(
                                                                : std::string("?"));
         throw BuildAbortException();
     }
-    // A tag this does not know, or a parameter type the compile-time value layer has no kind
-    // for: the stored kind is all there is to go by.
-    switch (value.kind) {
-    case ValueKind::Int:
-        return std::make_shared<camel::core::data::LongData>(value.integer);
-    case ValueKind::Float:
-        return std::make_shared<camel::core::data::DoubleData>(value.real);
-    case ValueKind::Symbol:
-        return std::make_shared<camel::core::data::StringData>(value.text);
-    default:
-        return emptyRecord();
+    if (data_ptr_t restored = restore(value, declared, declaredType); restored != nullptr) {
+        return restored;
     }
+    return restore(value, RestoredKind::Other, nullptr);
 }
 
 std::optional<compile_graph_ptr_t> Builder::functionGraphNamed(const std::string &written) {
