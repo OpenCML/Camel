@@ -365,18 +365,34 @@ struct StateRead {
 /// at.
 std::optional<gc_node_ref_t> stateValueOf(
     const camel::graph::GraphView &view, const LoopView &loop, size_t j, const char *&why) {
-    const gc_node_ref_t value = loop.nextState();
+    gc_node_ref_t value = loop.nextState();
     if (!loop.valueIsTuple()) {
         return value;
     }
-    if (view.shapeOf(value) != camel::ops::OperShape::Construction) {
-        // A call that makes the tuple is a hop this reading can take: both the tuple and the
-        // state's value are made inside the callee's graph, so nothing in this graph writes the
-        // state in place. The walk stops at the call and both answers are copying, which is the
-        // agreement a state whose update is in another graph has.
+    // A call that makes the tuple -- possibly through a copy of its result -- is a hop this
+    // reading can take: both the tuple and the state's value are made inside the callee's graph,
+    // so nothing in this graph writes the state in place. The walk stops at the call and both
+    // answers are copying, which is the agreement a state whose update is in another graph has.
+    for (int hop = 0; hop < 8; ++hop) {
+        if (view.shapeOf(value) == camel::ops::OperShape::Construction) {
+            break;
+        }
         if (view.kindOf(value) == camel::graph::NodeKind::Call) {
             return value;
         }
+        if (view.kindOf(value) == camel::graph::NodeKind::Oper &&
+            view.shapeOf(value) == camel::ops::OperShape::Clone) {
+            const std::span<const gc_node_ref_t> copied =
+                view.inputs(value, camel::graph::PortGroup::Normal);
+            if (copied.size() == 1) {
+                value = copied.front();
+                continue;
+            }
+        }
+        why = "the round's result is not a construction of the state's values";
+        return std::nullopt;
+    }
+    if (view.shapeOf(value) != camel::ops::OperShape::Construction) {
         why = "the round's result is not a construction of the state's values";
         return std::nullopt;
     }

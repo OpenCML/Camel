@@ -63,7 +63,7 @@ func target(n: int) => int {
     let first = n * 3
     let second = n * 2
     let pair = loop total = 0, step = 0 while step < first do (total + second, step + 1)
-    let ended = pair->last
+    let ended = pair->last_or<(0, 0)>
     return ended.0
 }
 
@@ -78,7 +78,7 @@ func target(n: int) => int {
     let twice = n * 2
     let scale = n * 3
     let walked = loop acc = 0, at = 0 while at < scale do (acc + twice, at + 1)
-    let finished = walked->last
+    let finished = walked->last_or<(0, 0)>
     return finished.0
 }
 

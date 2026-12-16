@@ -109,7 +109,7 @@ branch 2 10
 
 [[tests]]
 name = "loop"
-desc = "A loop: the rounds run in order and each round prints once. The scheduler evaluates a graph with a loop node by node, so this case is the path where the shared function cuts no task graph and the lines must still be the reference's."
+desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler evaluates a graph with a loop node by node, so this case is the path where the shared function cuts no task graph and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
@@ -118,10 +118,10 @@ expect_stdout_exact = """loop before
 round 0 3
 round 3 1
 round 4 4
-loop after 8
+loop after [3, 4, 8]
 while 2
 while 1
-loop done 0
+loop done [1, 0]
 """
 
 [[tests]]

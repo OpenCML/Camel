@@ -10,23 +10,21 @@
 func snapshots(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = []
-    let final = (loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         acc = acc->append<i>
         seen = seen->append<acc>
-        i + 1
-    })->last_or<(0, [] as int[], [] as int[][])>
-    return final.2
+    }
+    return seen
 }
 
 func slot_writes(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = [[], [], []]
-    let final = (loop i = 0 while i < n do {
+    loop for i in 0 .. n do {
         acc = acc->append<i>
         seen[i] = acc
-        i + 1
-    })->last_or<(0, [] as int[], [[], [], []] as int[][])>
-    return final.2
+    }
+    return seen
 }
 
 func main() sync {

@@ -8,20 +8,23 @@
  */
 
 func churn(rounds: int, seed: int) => int {
-    let steps = loop total = 0 for i in 0 .. rounds do {
+    var total = 0
+    loop for i in 0 .. rounds do {
         let junk = [i, seed] as int[]
-        total + len(junk)
+        total = total + len(junk)
     }
-    return steps->last_or<0>
+    return total
 }
 
 func main(pause: int, rounds: int, grow: int) sync {
     let start = std::mem::blocks()
-    let steps = loop acc = [] as int[], total = 0 for j in 0 .. grow do {
+    var acc: int[] = []
+    var total = 0
+    loop for j in 0 .. grow do {
         let c = if j < pause then churn(rounds, j) else 0
-        (acc->append<j>, total + c)
+        acc = acc->append<j>
+        total = total + c
     }
-    let (acc, total) = steps->last_or<([] as int[], 0)>
     let now = std::mem::blocks()
     println('gc_block_adopted len={} total={} bytes={}'->format<len(acc), total, now.bytes - start.bytes>)
 }
