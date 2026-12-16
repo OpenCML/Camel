@@ -2,7 +2,7 @@ id = "linear.loop_collect"
 order = 349
 tier = "feat"
 tags = ["feat", "linear", "loops", "collect"]
-desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): a loop may produce one value per slot each round and have them collected into one array per slot, in round order, the node's value becoming (state…, arrays…). No source syntax declares slots, so the test-only passes `test::loop_collect` and `test::loop_collect_summary` give loops two slots; every native executor and the lowering to tail recursion must collect them, grow the tapes in place (linear, not quadratic) and keep the loop's value exactly what it was without slots."
+desc = "The graph-level collection slots of a LOOP node (camel/runtime/loop.h): a loop may produce one value per slot each round and have them collected into one array per slot, in round order, the node's value becoming (state…, arrays…). No source syntax declares slots, so the test-only pass `test::loop_collect` gives loops two slots; every native executor and the lowering to tail recursion must collect them, grow the tapes in place (linear, not quadratic) and keep the loop's value exactly what it was without slots."
 
 [[tests]]
 name = "loops.collect.shapes"

@@ -432,13 +432,12 @@ value computed in the arm) — every value the one the loop gives in the functio
 (also `bytecode=false`) and `std::macro`. `loops_in_arms.regions` is the commit-time check that a
 loop's condition, filter and body are regions of where the loop is (section 4).
 
-`test/plans/feat/linear/loop_collect.plan.toml` covers collection slots through two test-only
-passes (`test::loop_collect`, `test::loop_collect_summary`, named in the pipeline and gated by no
-environment variable): the four shapes and the three ways a loop runs no rounds; the same
-on `std::nvm`, `std::fvm`, `std::jit`, `std::prl`,
-with the back ends' output compared; `std::macro` on the two-value loop of `macro.cml`; a hundred
-thousand rounds of a `while` and a `for` loop with the tapes summarised by their lengths; and a
-tape that outgrows `--gc heap_limit_mb=`, which every executor reports as
+`test/plans/feat/linear/loop_collect.plan.toml` covers collection slots through one test-only
+pass (`test::loop_collect`, named in the pipeline and gated by no environment variable): the four
+shapes and the three ways a loop runs no rounds; the same on `std::nvm`, `std::fvm`, `std::jit`,
+`std::prl`, with the back ends' output compared; `std::macro` on the two-value loop of `macro.cml`;
+a hundred thousand rounds over a finite range, the loop's value still the sequence the program
+reads; and a tape that outgrows `--gc heap_limit_mb=`, which every executor reports as
 `RuntimeDiag::MemoryExhausted` at the loop's source line.
 
 `test/plans/feat/modules/autodiff.plan.toml` covers the differentiation through a loop (section
