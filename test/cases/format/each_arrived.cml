@@ -1,0 +1,5 @@
+func rounds(xs: int[], ys: int[]) => int {
+    let a = each arrived for x in xs if x > 1 do x * 2
+    let b = each arrived for (x, y) in (xs, ys) do x + y
+    return 0
+}

@@ -2432,9 +2432,18 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(AdditiveExpr)
         CAMEL_FORMAT(MultiplicativeExpr)
     case NK::EachExpr: {
-        // (each | find | race) for (x, y) in (xs, ys) (if c)? (do body)?
-        string text = context.firstToken().text();
-        bool first  = true;
+        // (each ('arrived')? | find | race) for (x, y) in (xs, ys) (if c)? (do body)?
+        const string head = context.firstToken().text();
+        string text       = head;
+        if (head == "each") {
+            // `arrived` is a contextual modifier between `each` and `for`; it is not a node, so the
+            // head's text is what carries it from the source to the formatted form.
+            const syn::TokenRef arrived = context.tok(TK::Identifier, 1);
+            if (arrived && arrived.text() == "arrived") {
+                text += " arrived";
+            }
+        }
+        bool first = true;
         for (const auto clause : context.all<cst::EachFor>()) {
             text += first ? " for " : ", ";
             if (const auto tuple = clause.get<cst::EnumTuplePattern>()) {
