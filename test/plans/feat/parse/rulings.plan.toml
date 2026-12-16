@@ -102,7 +102,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "rulings.loop_ast"
-desc = "The `do` form of a loop (design principles 3.10): `loop s = a, t = b (for x in xs)? (while c)? (if c)? do e` parses to a LoopExpr node with the names of the state and of the element, and five children: the first values, the optional sequence, the optional `while` condition, the optional `if` filter, the body (an expression after `do`, a block on the AST as the arm of an `if` is). The shapes of the rule: one state over an array, two states under a condition, a struct literal as the state and as the body, `for ... while` with an `if` as the body, and the head's `if` filter with and without `while`."
+desc = "The `do` form of a loop (design principles 3.10): `loop s = a, t = b (for x in xs)? (while c)? (if c)? do e` parses to a LoopExpr node with the names of the state and of the element: four children without `if` (the first values, the optional sequence, the optional `while` condition, the body) and five with it, the filter between the condition and the body (an expression after `do`, a block on the AST as the arm of an `if` is). The shapes of the rule: one state over an array, two states under a condition, a struct literal as the state and as the body, `for ... while` with an `if` as the body, and the head's `if` filter with and without `while`."
 kind = "behavior"
 case = "../../../cases/parse/rulings/loop_forms.cml"
 args = ["${inspect_ast}", "${case}"]

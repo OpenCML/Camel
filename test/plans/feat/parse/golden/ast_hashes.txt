@@ -42,7 +42,7 @@ eeae432ffa51bde0 ok test/cases/parse/rulings/doc_comment.cml
 5f05d458e18bc69e ok test/cases/parse/rulings/import_rename.cml
 fce8f66e9933885f ok test/cases/parse/rulings/import_rename_hides.cml
 8386ba4742bbaf21 no test/cases/parse/rulings/lambda_without_parentheses.cml
-c3a8ce2065fe81c1 ok test/cases/parse/rulings/loop_forms.cml
+2b75a0dab49cf42f ok test/cases/parse/rulings/loop_forms.cml
 c52fec6465c58bb2 no test/cases/parse/rulings/loop_is_keyword.cml
 3a1e14b153143d1c no test/cases/parse/rulings/loop_needs_clause.cml
 c3d66500d0ac01e5 ok test/cases/parse/rulings/minus.cml
@@ -2164,11 +2164,11 @@ ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 020293761299d663 ok test/cases/compile/stream/interval_own_range.cml
 ee371701d7335661 ok test/cases/compile/stream/interval_value_is_counted.cml
 7d6a6f7b06d1f7b3 ok test/cases/compile/stream/len_of_range.cml
-f7d0504b00674168 ok test/cases/compile/stream/loop_filter.cml
+c4a03436c442291a ok test/cases/compile/stream/loop_filter.cml
 2c50650f494c4fec ok test/cases/compile/stream/loop_over_interval.cml
 2220e45a2f67e431 ok test/cases/compile/stream/loop_paired_stream_space.cml
 1af11686fabbc7ce ok test/cases/compile/stream/loop_state_consumes.cml
-af68e7c93c591de5 ok test/cases/compile/stream/loop_value_stateless.cml
+45bb9ecc464147e3 ok test/cases/compile/stream/loop_value_stateless.cml
 f7efaed7c3f61dcd ok test/cases/compile/stream/loop_value_states.cml
 a5a1babe63475322 ok test/cases/compile/stream/loop_value_stream.cml
 23fbe22cd4ff58b2 ok test/cases/compile/stream/map_three_owners.cml

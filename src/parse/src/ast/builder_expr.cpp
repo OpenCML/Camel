@@ -1661,13 +1661,16 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
         *condition << any2node(visitExpr(whileClause->expr()));
     }
     // `if` filters the rounds: a separate condition from the `while` stop guard, so both can be
-    // written and the runtime knows which question each answers.
-    node_ptr_t filter = createNodeAs<OptionalLoad>("Data");
+    // written and the runtime knows which question each answers. The filter child is written only
+    // when there is an `if`: a loop that has none keeps the four children it always had, so its
+    // normalized AST -- and the AST snapshot every case records -- does not change.
+    *loopNode << sequence << condition;
     if (ifClause) {
+        node_ptr_t filter = createNodeAs<OptionalLoad>("Data");
         setNodeTokenRangeByContext(filter, ifClause);
         *filter << any2node(visitExpr(ifClause->expr()));
+        *loopNode << filter;
     }
-    *loopNode << sequence << condition << filter;
     // The expression after `do`, read as the arm of an `if` is: always a block on the AST.
     *loopNode << any2node(visitBlockExpr(context->lastChild().node()));
     return loopNode;
