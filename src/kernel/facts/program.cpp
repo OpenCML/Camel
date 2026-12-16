@@ -1010,8 +1010,29 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
     // Three changes of one value are still joined exactly; from the fourth on a kind that states a
     // widening law uses it, so a value that keeps moving around a cycle reaches a fixed point
     // instead of the round limit. A kind without a widening law keeps its plain join unchanged.
+    // The ports of a loop body or condition are not widened: their value is the loop state
+    // narrowed by the condition that selects the port, and widening it would lose that bound
+    // before the loop node could keep it. The loop node itself still widens, and the ports follow
+    // it on the next round.
     constexpr std::uint32_t kWidenAfter = 3;
     std::unordered_map<ProgramValueKey, std::uint32_t, ProgramValueKeyHash> changeCounts;
+
+    const auto widensAtNode = [&](const ProgramValueKey &key) {
+        const auto function = program.functions.find(key.graph);
+        if (function == program.functions.end() || function->second.view == nullptr) {
+            return true;
+        }
+        const graph::NodeRef ref = static_cast<graph::NodeRef>(key.node);
+        if (function->second.view->kindOf(ref) != graph::NodeKind::Port) {
+            return true;
+        }
+        const graph::RegionId region = function->second.view->regionOf(ref);
+        if (region == graph::kNoRegion) {
+            return true;
+        }
+        const graph::RegionKind kind = function->second.view->region(region).kind;
+        return kind != graph::RegionKind::LoopBody && kind != graph::RegionKind::LoopCond;
+    };
     // Set after the ascending rounds have reached a fixed point. A kind that states `narrow` then
     // takes the value its operands give at that fixed point, descending from the top a widening
     // left. A kind without `narrow` keeps its value.
@@ -1058,7 +1079,7 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
             info.join ? info.join(it->second.get(), candidate.get()) : valueTop(info);
         if (joined && info.equal && !info.equal(it->second.get(), joined.get())) {
             const std::uint32_t changes = ++changeCounts[key];
-            if (changes > kWidenAfter && info.widen) {
+            if (changes > kWidenAfter && info.widen && widensAtNode(key)) {
                 // A null result is the top, as it is for `join`; `widen` is only filled for a kind
                 // whose top is a value or whose null is the top the solver already uses.
                 joined = info.widen(it->second.get(), joined.get());

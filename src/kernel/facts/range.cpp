@@ -7,7 +7,7 @@
  *
  * The registration is an ordinary value kind: the shared solver in `program.cpp` runs the fixed
  * point across parameters, calls and pass-through nodes. This file computes a node's own value
- * from its operands (or from a while loop's initial state and body), states the lattice laws, and
+ * from its operands (or from a loop's initial state and body), states the lattice laws, and
  * widens a range that keeps moving. Nothing else has a cache or a solver of its own.
  */
 
@@ -1116,6 +1116,46 @@ Interval narrowByComparison(
 
 // ---- computing one node ------------------------------------------------------------------------
 
+/// The domain of the single state a loop carries, when its node's own value is not that state.
+///
+/// A `while` loop delivers its states as a stream and a collecting loop can carry them in a
+/// sequence beside the state; the range of the loop itself is the range of the states it hands on,
+/// read from the type of the state's initial value. A loop with several states or a non-scalar
+/// state has none, and keeps whatever its node type already decides.
+std::optional<IntervalDomain> loopStateDomain(const graph::GraphView &view, graph::NodeRef ref) {
+    const graph::LoopForm form = view.loopFormOf(ref);
+    // The collection slots beside the states carry sequences for the loop's visible value; the
+    // states themselves are still the normal inputs the loop carries, and the state port is read
+    // the same way whether or not a slot sits beside it.
+    const bool hasIterable                       = form.kind != camel::core::LoopKind::While;
+    const std::span<const graph::NodeRef> inputs = view.inputs(ref, graph::PortGroup::Normal);
+    if (inputs.size() != (hasIterable ? 2u : 1u)) {
+        return std::nullopt;
+    }
+    return intervalDomainOf(view.typeOf(inputs[hasIterable ? 1u : 0u]));
+}
+
+/// The node whose range is the loop's next state. A collecting loop packs the next state beside the
+/// sequence it appends in a fill of the tuple the loop hands on: the template is the first input
+/// and the state is the first field. A loop with no collection result gives the next state
+/// directly.
+graph::NodeRef loopBodyState(
+    const graph::GraphView &view, graph::NodeRef bodyResult, const graph::LoopForm &form) {
+    if (form.collectionCount == 0) {
+        return bodyResult;
+    }
+    if (bodyResult == graph::kNoNode ||
+        view.shapeOf(bodyResult) != camel::ops::OperShape::Construction) {
+        return graph::kNoNode;
+    }
+    const std::span<const graph::NodeRef> fields =
+        view.inputs(bodyResult, graph::PortGroup::Normal);
+    if (fields.size() < 2) {
+        return graph::kNoNode;
+    }
+    return fields[1];
+}
+
 std::optional<Interval>
 computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log) {
     if (anchors.size() != 1 || anchors[0].graph == nullptr || anchors[0].node == kWholeGraph ||
@@ -1134,15 +1174,23 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
     const TypeCode code       = view->typeOf(ref) ? view->typeOf(ref)->code() : TypeCode::Other;
     const RangeType rangeType = rangeTypeOf(view->typeOf(ref));
     log.node(anchors[0].node);
-    if (rangeType == RangeType::None) {
-        return std::nullopt;
-    }
-    if (rangeType == RangeType::Numeric) {
-        return Interval::all();
-    }
-    const std::optional<IntervalDomain> domain = intervalDomainOf(view->typeOf(ref));
+    // A loop's own value is the state it hands on (a stream of the states for a `while`, or the
+    // sequence the collecting form makes), so its range is the range of that state even where the
+    // value's type is a stream or a sequence. The node keeps its one anchor; this reads the state
+    // type from the initial value instead of from the delivered sequence.
+    std::optional<IntervalDomain> domain =
+        view->kindOf(ref) == graph::NodeKind::Loop ? loopStateDomain(*view, ref) : std::nullopt;
     if (!domain) {
-        return Interval::all();
+        if (rangeType == RangeType::None) {
+            return std::nullopt;
+        }
+        if (rangeType == RangeType::Numeric) {
+            return Interval::all();
+        }
+        domain = intervalDomainOf(view->typeOf(ref));
+        if (!domain) {
+            return Interval::all();
+        }
     }
 
     const auto readValue = [&](graph::NodeRef source, Interval &out) {
@@ -1347,9 +1395,6 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
     }
     case graph::NodeKind::Loop: {
         const graph::LoopForm form = view->loopFormOf(ref);
-        if (form.collectionCount != 0) {
-            return Interval::all();
-        }
         const bool hasIterable                       = form.kind != LoopKind::While;
         const std::span<const graph::NodeRef> inputs = view->inputs(ref, graph::PortGroup::Normal);
         if (inputs.size() != (hasIterable ? 2u : 1u)) {
@@ -1367,6 +1412,10 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         if (bodyResult == graph::kNoNode || !view->contains(bodyResult)) {
             return Interval::all();
         }
+        const graph::NodeRef stateResult = loopBodyState(*view, bodyResult, form);
+        if (stateResult == graph::kNoNode || !view->contains(stateResult)) {
+            return Interval::all();
+        }
         Interval initial;
         if (const int state = readValue(inputs[stateIndex], initial); state == 0) {
             log.defer();
@@ -1375,7 +1424,7 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return Interval::all();
         }
         Interval body;
-        if (const int state = readValue(bodyResult, body); state == 0) {
+        if (const int state = readValue(stateResult, body); state == 0) {
             log.defer();
             return std::nullopt;
         } else if (state < 0) {
@@ -1395,8 +1444,7 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return Interval::all();
         }
         const graph::LoopForm form = view->loopFormOf(region.owner);
-        if (form.collectionCount != 0 ||
-            (region.kind == graph::RegionKind::LoopCond && form.kind == LoopKind::For)) {
+        if (region.kind == graph::RegionKind::LoopCond && form.kind == LoopKind::For) {
             return Interval::all();
         }
         const bool hasIterable = form.kind != LoopKind::While;
