@@ -8,6 +8,7 @@
 #include "camel/core/mm/poison.h"
 #include "camel/core/mm/root_handle.h"
 #include "camel/core/mm/value_size.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/string.h"
@@ -15,7 +16,6 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/profile/allocation.h"
-#include "camel/rt/make.h"
 
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
