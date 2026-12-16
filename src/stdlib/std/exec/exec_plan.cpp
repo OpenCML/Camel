@@ -9,6 +9,7 @@
 #include "camel/runtime/exec_plan_store.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator.h"
+#include "camel/runtime/resources.h"
 #include "camel/runtime/storage_reuse.h"
 
 #include "camel/execute/fork_points.h"
@@ -17,6 +18,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/ref.h"
@@ -957,7 +959,9 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept;
 /// clones when it is not handed storage, `array:sort_l` sorts into a clone, `:op/set_index` writes
 /// into one), so a chain of rebindings stays in place. Every other producer -- a constant, a `var`
 /// read, a port, a field read, an element read, a cast
-/// -- answers false and the update copies. A call's return (a `CALL`, or the `FUNC` of a direct
+/// -- answers false; the update then copies, unless this graph's only reader of a `var` parameter
+/// or captured value is the update, which leaves the decision to the array's own count
+/// (`planStorageReuse`). A call's return (a `CALL`, or the `FUNC` of a direct
 /// call) is not accepted either: the callee may
 /// hand back an array it holds (a constant of its own, a captured value), and the plan cannot see
 /// from here whether it made the array for this call (`return [0, 0]` hands every caller the one
@@ -1073,6 +1077,82 @@ bool nothingElseReadsIt(
     return reads == 1;
 }
 
+/// Whether `value` is a value this graph does not make but is handed: a `var` parameter or a
+/// captured value. Their storage may be named outside this graph -- the caller's name, the
+/// closure's capture -- so an update of one of them cannot be handed the storage on the proof
+/// `nothingElseReadsIt` states. It can however leave the decision to the array's own count at run
+/// time, which is true of the old value only when nothing else here observes it.
+bool externalValueThatMayBeHandedOn(const GCGraph &graph, gc_node_ref_t value) {
+    if (value == kInvalidNodeRef) {
+        return false;
+    }
+    const std::optional<PortPlacement> placement = portPlacement(graph, value);
+    if (!placement.has_value()) {
+        return false;
+    }
+    const camel::core::type::FunctionType *signature = graph.funcType();
+    switch (placement->group) {
+    case camel::graph::PortGroup::Normal:
+        return signature != nullptr && placement->index < signature->normTypesCount() &&
+               signature->normIsVarAt(placement->index);
+    case camel::graph::PortGroup::Context:
+        return signature != nullptr && placement->index < declaredWithPorts(graph) &&
+               placement->index < signature->withTypesCount() &&
+               signature->withIsVarAt(placement->index);
+    case camel::graph::PortGroup::Capture:
+        return true;
+    }
+    return false;
+}
+
+/// Whether the update `update` is the only reader of the external value `value` in this graph.
+/// The walk follows the value through GATEs and nothing else: a call, a packer, a branch merge or
+/// any other node that keeps the value is another reader, and so is a GATE that does not carry the
+/// value on. A value the program keeps is not proven to have no other holder.
+bool onlyExternalReaderIsUpdate(
+    const GCGraph &graph, const ValueUses &uses,
+    const std::vector<std::vector<gc_node_ref_t>> &users, gc_node_ref_t value,
+    gc_node_ref_t update) {
+    if (value >= uses.carried.size() || value >= users.size()) {
+        return false;
+    }
+    if (value < uses.keptByProgram.size() && uses.keptByProgram[value] != 0) {
+        return false; // the program keeps it: the caller's or closure's reference outlives this
+                      // graph
+    }
+    size_t reads = 0;
+    std::vector<gc_node_ref_t> pending{value};
+    std::unordered_set<gc_node_ref_t> seen;
+    while (!pending.empty()) {
+        const gc_node_ref_t carrier = pending.back();
+        pending.pop_back();
+        if (carrier >= users.size()) {
+            return false;
+        }
+        if (!seen.insert(carrier).second) {
+            continue;
+        }
+        for (const gc_node_ref_t user : users[carrier]) {
+            if (user == update) {
+                ++reads; // the update reads the value; exactly one such read is the proof
+                continue;
+            }
+            if (user >= uses.carried.size()) {
+                return false;
+            }
+            const std::vector<gc_node_ref_t> &carriedOn = uses.carried[user];
+            if (std::find(carriedOn.begin(), carriedOn.end(), value) == carriedOn.end()) {
+                return false; // a reader that does not carry the value on keeps it
+            }
+            if (graph.view().kindOf(user) != ViewKind::Gate) {
+                return false; // only a transparent GATE may carry the value on
+            }
+            pending.push_back(user);
+        }
+    }
+    return reads == 1;
+}
+
 /// Where a repetition's body ends, checked against the graph rather than against the plan's own
 /// ranges. A round runs `[begin, position)`: the condition's range, the test at `condEnd`, then the
 /// body, and the node at `position` ends the round and starts the next one at `begin` (`ExecLoop`).
@@ -1153,10 +1233,14 @@ void checkLoopBodyRanges(const GCGraph &graph, const ExecPlan &plan) {
 /// operator that has an in-place one. The plan asks two things of the value the update is given:
 /// that this graph *made* it (`valueMadeHere`) and that nothing but this update reads it
 /// (`nothingElseReadsIt`). Where both hold the storage is handed over (StorageReuse::Input)
-/// and the node runs the in-place form; where either fails, the node keeps its copying form and
-/// allocates, the safe answer (design principles 10.5, "都证明不了就拷贝"). An update that is
-/// already in its in-place form decides for itself at run time, from the array's own count, and
-/// the plan records nothing for it.
+/// and the node runs the in-place form. A value the graph did not make, but is handed as a `var`
+/// parameter or a captured value, is not handed its storage on that proof: when this update is its
+/// only reader the plan leaves the decision to the array's own count (StorageReuse::ByArrayCount),
+/// and where another reader or the program keeps it, the node keeps its copying form and allocates.
+/// That copying form is also the safe answer for every value the graph made that another reader
+/// keeps (design principles 10.5, "都证明不了就拷贝"). An update that is already in its in-place
+/// form decides for itself at run time, from the array's own count, and the plan records nothing
+/// for it.
 bool forwardsItsValue(const View &graph, gc_node_ref_t at);
 std::vector<gc_node_ref_t> dataPredecessorsReadAsValues(const GCGraph &graph, gc_node_ref_t at);
 
@@ -1224,6 +1308,10 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
         if (given != kInvalidNodeRef && valueMadeHere(graph, table, given) &&
             nothingElseReadsIt(valueUses, carriersOf, users, given, at)) {
             plan.storageReuseAt[idx] = StorageReuse::Input;
+        } else if (
+            given != kInvalidNodeRef && externalValueThatMayBeHandedOn(graph, given) &&
+            onlyExternalReaderIsUpdate(graph, valueUses, users, given, at)) {
+            plan.storageReuseAt[idx] = StorageReuse::ByArrayCount;
         } else {
             plan.storageReuseAt[idx] = StorageReuse::Copy;
         }

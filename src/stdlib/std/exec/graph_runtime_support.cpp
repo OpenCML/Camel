@@ -13,11 +13,13 @@
 
 #include "camel/core/context/context.h"
 #include "camel/graph/graph_view.h"
+#include "camel/runtime/call_handoff.h"
 #include "camel/runtime/control_regions.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/region_roots.h"
 
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
@@ -1334,13 +1336,18 @@ const BindTarget *internBindTarget(const BindTarget &target) {
     return it->second.get();
 }
 
-Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> values) {
+Function *makeBoundFunction(
+    const BindTarget &target, std::span<const slot_t> values,
+    camel::core::context::Frame *rootFrame, camel::runtime::gc_data_idx_t rootSlot) {
     auto *function = Function::create(
         target.program,
         target.graph,
         target.closureType,
         camel::core::mm::autoSpace());
     GUARD(function != nullptr, "a bind's function value is null.");
+    if (rootFrame != nullptr && rootSlot != 0) {
+        rootFrame->set(rootSlot, camel::core::rtdata::toSlot(function));
+    }
     if (!values.empty()) {
         Tuple *closure = function->tuple();
         GUARD(closure != nullptr, "a bind's closure storage is null.");
@@ -1348,6 +1355,22 @@ Function *makeBoundFunction(const BindTarget &target, std::span<const slot_t> va
         for (size_t k = 0; k < values.size(); ++k) {
             CAMEL_ASSERT_NOT_VIEW(values[k], tupleType->typeAt(k), "a closure capture");
             closure->set<slot_t>(k, values[k], tupleType);
+        }
+        if (rootFrame != nullptr && rootSlot != 0) {
+            for (size_t k = 0; k < values.size(); ++k) {
+                const auto declared = tupleType->typeAt(k)->code();
+                if (declared != camel::core::type::TypeCode::Array) {
+                    continue;
+                }
+                const slot_t value  = closure->get<slot_t>(k);
+                const slot_t shared = camel::core::rtdata::shareArrayForSecondName(
+                    declared,
+                    value,
+                    camel::core::mm::autoSpace());
+                if (shared != value) {
+                    closure->set<slot_t>(k, shared, tupleType);
+                }
+            }
         }
     }
     return function;
@@ -1419,6 +1442,7 @@ void fillFrameForDirectInvoke(
         for (size_t i = 0; i < bind.slots.size(); ++i) {
             dest->set(bind.slots[i].second, bound[i]);
         }
+        camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
         return;
     }
 
@@ -1510,6 +1534,7 @@ void fillFrameForDirectInvoke(
     for (size_t i = 0; i < stagedCount; ++i) {
         dest->set(staged[i].first, staged[i].second);
     }
+    camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
     // The edge is known: it can answer the next call. One entry gives way; the others hold the
     // call nodes a body runs.
     bind.caller = callerGraph;
@@ -1643,6 +1668,9 @@ void fillFrameFromStagedIndirectCall(Frame *dest, const StagedIndirectCall &stag
     }
     for (const auto &[slot, value] : staged.writes) {
         dest->set(slot, value);
+    }
+    if (const auto *targetGraph = dest->graph()) {
+        camel::runtime::shareCallArgumentsForSecondName(*targetGraph, dest);
     }
 }
 

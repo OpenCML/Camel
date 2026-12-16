@@ -16,6 +16,7 @@
 #include "camel/runtime/node_operator.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/fill.h"
 #include "camel/core/rtdata/func.h"
@@ -186,10 +187,12 @@ slot_t runBind(
         camel::core::mm::autoSpace());
     GUARD(function != nullptr, "a bind's function value is null.");
     const auto captures = node.withInputs();
+    Tuple *closure                                = nullptr;
+    const camel::core::type::TupleType *tupleType = nullptr;
     if (!captures.empty()) {
-        Tuple *closure = function->tuple();
+        closure = function->tuple();
         GUARD(closure != nullptr, "a bind's closure storage is null.");
-        const auto *tupleType = function->tupleType();
+        tupleType = function->tupleType();
         for (size_t k = 0; k < captures.size(); ++k) {
             const slot_t value = frame.get<slot_t>(slotOf(graph, captures[k]));
             CAMEL_ASSERT_NOT_VIEW(value, tupleType->typeAt(k), "a closure capture");
@@ -197,6 +200,22 @@ slot_t runBind(
         }
     }
     frame.set(node.node->dataIndex, function);
+    if (!captures.empty()) {
+        for (size_t k = 0; k < captures.size(); ++k) {
+            const auto declared = tupleType->typeAt(k)->code();
+            if (declared != camel::core::type::TypeCode::Array) {
+                continue;
+            }
+            const slot_t value  = closure->get<slot_t>(k);
+            const slot_t shared = camel::core::rtdata::shareArrayForSecondName(
+                declared,
+                value,
+                camel::core::mm::autoSpace());
+            if (shared != value) {
+                closure->set<slot_t>(k, shared, tupleType);
+            }
+        }
+    }
     return camel::core::rtdata::toSlot(function);
 }
 
