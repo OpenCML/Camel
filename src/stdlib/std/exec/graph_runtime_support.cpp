@@ -269,6 +269,32 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     {
         std::vector<gc_node_ref_t> fromExit{startRef};
         reachBack(fromExit, used);
+        // A LOOP's `if` filter is read by the plan off its region, not through a With input, so
+        // the walk from the exit does not reach it; yet only the rounds the filter keeps reach the
+        // loop's value, so it is part of what the exit depends on. Seed such a result when its
+        // owner is used, and repeat because a filter's value may read a loop the next seed reaches.
+        for (bool grew = true; grew;) {
+            grew = false;
+            std::vector<gc_node_ref_t> filterSeeds;
+            for (uint32_t r = 1; r < graph->regionCount(); ++r) {
+                const camel::runtime::GCRegion *region = graph->region(r);
+                if (region == nullptr || region->kind != camel::runtime::GCRegionKind::LoopFilter ||
+                    region->result == camel::runtime::kInvalidNodeRef ||
+                    !graph->containsNodeRef(region->result) || used[region->result]) {
+                    continue;
+                }
+                const gc_node_ref_t owner = region->owner;
+                if (owner == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(owner) ||
+                    !used[owner]) {
+                    continue;
+                }
+                filterSeeds.push_back(region->result);
+            }
+            if (!filterSeeds.empty()) {
+                reachBack(filterSeeds, used);
+                grew = true;
+            }
+        }
         live = used;
         // The writes a region owes are not seeded here: they reach the region's exit by the sync
         // edge laid when the graph was built (`Builder::layRegionWriteEdges`),
@@ -616,7 +642,13 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // LOOP node, which ends a round.
         if (const auto *node = graph->node(index);
             node && node->kind == camel::runtime::GCNodeKind::Loop) {
-            const auto parts  = regions.loopPartsOf(index);
+            const auto loopParts = regions.loopPartsOf(index);
+            // A loop is laid out as the condition, the filter and the body: the filter sits
+            // between the condition and the body, and is part of the loop's range.
+            const std::array<uint32_t, 3> parts{
+                loopParts[0],
+                regions.loopFilterOf(index),
+                loopParts[1]};
             const auto inLoop = [&](gc_node_ref_t input) {
                 const uint32_t control = regions.controlOf(input);
                 for (uint32_t part : parts) {
