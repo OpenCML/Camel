@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <optional>
 #include <queue>
 #include <string>
 #include <utility>
@@ -683,18 +684,24 @@ bool chainContiguousOrder(
     // wait for it. Counting the head as waiting would hold an arm's own value before the head,
     // where the arm has not run. The condition and the values the cases compare with are read at
     // the head, and they still wait for it.
-    const camel::runtime::ControlRegions regions(graph);
+    // The branch table names the heads; a plan that carries no branch table has none to read and
+    // no tree of regions to ask, so the tree is made only once a head is found.
+    std::optional<camel::runtime::ControlRegions> regions;
     std::vector<std::vector<uint32_t>> waitsFor(plan.topo.size());
     std::vector<std::vector<uint32_t>> waitsOn(plan.topo.size());
     for (size_t at = 0; at < plan.topo.size(); ++at) {
+        const camel::runtime::ExecBranch *atBranch = plan.branchAtStep(at);
         const camel::runtime::ExecBranch *head =
-            plan.step[at] == camel::runtime::ExecStep::BranchHead ? plan.branchAtStep(at) : nullptr;
+            atBranch != nullptr && atBranch->head == at ? atBranch : nullptr;
+        if (head != nullptr && !regions.has_value()) {
+            regions.emplace(graph);
+        }
         for (const camel::execute::ExecutionPredecessor &predecessor :
              camel::execute::executionPredecessorsOf(graph, plan.topo[at])) {
             if (predecessor.node >= blocks) {
                 continue;
             }
-            if (head != nullptr && regions.inBranch(predecessor.node, head->pick)) {
+            if (head != nullptr && regions->inBranch(predecessor.node, head->pick)) {
                 continue;
             }
             const uint32_t slot = plan.topoIndexByRef[predecessor.node];
