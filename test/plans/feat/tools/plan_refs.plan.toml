@@ -85,9 +85,10 @@ verify_script = '''
   const out = input.normalized.stdout
   const said = input.normalized.output.replace(/\n/g, ' | ')
   assert(input.exit_code === 0, 'the program ran: exit=' + input.exit_code + ' ' + said)
-  const lines = out.split('\n').filter(l => l.startsWith('PLAN_REFS '))
-  assert(lines.length > 0, 'the pass printed the table: ' + said)
-  const summaries = lines.filter(l => l.includes(' produced ') && l.includes(' balanced '))
+  const lines = out.split('\n')
+  const refs = lines.filter(l => l.startsWith('PLAN_REFS '))
+  assert(refs.length > 0, 'the pass printed the table: ' + said)
+  const summaries = refs.filter(l => l.includes(' produced ') && l.includes(' balanced '))
   assert(summaries.length > 0, 'a graph has a summary line: ' + said)
   assert(summaries.every(l => l.endsWith(' balanced yes')),
     'every graph balances: ' + summaries.join(' | '))
@@ -100,8 +101,9 @@ verify_script = '''
   // value live. Eleven values, four copies, fifteen references back at their last uses, nothing kept.
   assert(/ produced 11 copies 4 give-backs 15 kept 0 /.test(main),
     'the main graph counts eleven values, four of them read more than once: ' + main)
-  // The capture's producing reference comes back at the BIND and nowhere else on `main`.
-  const bindAt = Number([...lines].find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])
+  // One of the box's references comes back at the BIND that captures it; the closure holds its own
+  // count, and the later reads give their own references back.
+  const bindAt = Number(refs.find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])
   const captureRow = lines.find(l =>
     l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' give ') && / give value 1 x1$/.test(l))
   assert(Number.isFinite(bindAt) && captureRow !== undefined,
