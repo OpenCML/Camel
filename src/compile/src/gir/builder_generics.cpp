@@ -1891,8 +1891,30 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // the range answers with its own (design principles 5.4), as the conversion does once the
     // callee is known (`coerceTo`). Every other actual type is what the argument writes.
     const auto bindingActualAt = [&](size_t i) -> Type * {
-        Type *actual = actualAt(i);
-        return rangeEntersArray(patternAt(i), actual) ? rangeArrayType() : actual;
+        Type *actual  = actualAt(i);
+        Type *pattern = patternAt(i);
+        if (rangeEntersArray(pattern, actual)) {
+            return rangeArrayType();
+        }
+        // An array argument in a stream position (`collect([1, 2])` with `s: T..`) is the pure
+        // stream of the array's element type while the position's variables are bound, as an
+        // ordinary call reads it: `T` binds the element the array has, and a concrete element is
+        // checked when the argument is held to it. The insertion itself is made by the graph
+        // builder once the instance is known (`coerceTo`).
+        if (i >= withCount && pattern != nullptr && actual != nullptr &&
+            pattern->code() == TypeCode::Stream && actual->code() == TypeCode::Array) {
+            const auto *stream = tt::as_ptr<StreamType>(pattern);
+            const auto *array  = tt::as_ptr<ArrayType>(actual);
+            if (stream != nullptr && array != nullptr) {
+                if (isUntypedArrayType(actual)) {
+                    return pattern;
+                }
+                camel::core::sem::ResourceSignature pure;
+                pure.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
+                return StreamType::create(array->elemType(), pure);
+            }
+        }
+        return actual;
     };
     // The variables the arguments bound so far: a parameter is described as this call made it, and
     // a report is made after the binding pass that found it, so the table is read where it stands.
@@ -2171,6 +2193,36 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 inputAt(i).node = entered;
                 typeAt(i)       = wanted;
                 continue;
+            }
+        }
+        // An array in a stream position of a generic instance enters as the pure stream it is
+        // read as (`collect([1, 2])` with `T` bound to the element): the position's variable was
+        // bound from the array's element above, and the concrete element the instance fixed is
+        // held to that element here. The insertion is the one every argument enters through
+        // (`coerceTo`).
+        if (i >= withCount && wanted->code() == TypeCode::Stream && actualAt(i) != nullptr &&
+            actualAt(i)->code() == TypeCode::Array) {
+            const auto *stream = tt::as_ptr<StreamType>(wanted);
+            Type *element      = stream != nullptr ? stream->elemType() : nullptr;
+            bool fits          = false;
+            if (element != nullptr && !containsTypeVar(element)) {
+                if (isUntypedArrayType(actualAt(i))) {
+                    fits = true;
+                } else if (
+                    const auto *array = tt::as_ptr<ArrayType>(actualAt(i)); array != nullptr) {
+                    fits = element->assignableFrom(array->elemType()) ||
+                           compositeLiteralEntersIn(
+                               inputAt(i).node,
+                               ArrayType::create(element),
+                               inputAt(i).expr);
+                }
+            }
+            if (fits) {
+                if (node_handle_t entered = checkValue(inputAt(i).node, wanted, inputAt(i).expr)) {
+                    inputAt(i).node = entered;
+                    typeAt(i)       = wanted;
+                    continue;
+                }
             }
         }
         // A literal enters the parameter's type as every literal does (design principles

@@ -618,8 +618,16 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
     // `T!` and a type written with a type variable (decided when the generic function is
     // instantiated) are left to the CAST, and so is a function type, which a literal cannot
     // have. A type written as `typeof e` is left to the CAST too: it is inferred in the graph
-    // builder, and until then it is not a type a literal could be converted to.
-    if (value->type() == NodeKind::DATA && asTagged(type) == nullptr && !containsTypeVar(type)) {
+    // builder, and until then it is not a type a literal could be converted to. An array literal
+    // declared as a stream (`let s: T.. = [...]`) is left to the CAST as well: an array enters a
+    // stream position by the front end's insertion (the graph builder writes the node an explicit
+    // `stream` call builds), not by a conversion of the literal's data, which would refuse it here.
+    const bool arrayInStreamPosition =
+        value->type() == NodeKind::DATA && type != nullptr && type->code() == TypeCode::Stream &&
+        value->data() != nullptr && value->data()->type() != nullptr &&
+        value->data()->type()->code() == TypeCode::Array;
+    if (value->type() == NodeKind::DATA && asTagged(type) == nullptr && !containsTypeVar(type) &&
+        !arrayInStreamPosition) {
         // The value the literal was written as, exactly (design principles 5.1): `let x: f32 =
         // 0.1` is the f32 nearest to one tenth, not the same double rounded twice, and `let x:
         // float = 1` is 1.0 (an integer literal takes the float type its context asks for).

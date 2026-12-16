@@ -1,0 +1,36 @@
+// An array in a stream position is that array as the stream the position reads (design principles
+// 5.4; design/release streams 3): a `return` under `int..`, an arm of an `if`, a declaration's
+// annotation, an argument of a stream function and the argument of a generic stream function all
+// take an array where the position states a stream. A stream value is still read by its type; the
+// insertion is the position's, and an array overload still answers an array argument.
+
+func lastOf(s: int..) => int {
+    return s->collect->last
+}
+
+func fromReturn() => int.. {
+    return [1, 2]
+}
+
+func choose(flag: bool) => int.. {
+    return if flag then [3, 4] else [5]
+}
+
+func main() sync {
+    // The declared result of a return and the arms of an if are stream positions.
+    println(fromReturn()->collect)
+    println(choose(true)->collect)
+    println(choose(false)->collect)
+    // A declaration's annotation gives the empty and non-empty array its element type.
+    let literal: int.. = [6, 7]
+    println(literal->collect)
+    let empty: int.. = []
+    println(empty->collect)
+    let xs: int[] = [8, 9]
+    let fromArray: int.. = xs
+    println(fromArray->collect)
+    // A stream-only parameter takes the array as the stream it is read as, for a concrete
+    // element and for the element a generic function binds.
+    println(lastOf([10, 11, 12]))
+    println(collect([13, 14]))
+}
