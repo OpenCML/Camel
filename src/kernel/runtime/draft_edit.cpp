@@ -50,6 +50,8 @@ std::string_view editKindName(EditKind kind) {
         return "exit_value";
     case EditKind::LowLevel:
         return "low_level";
+    case EditKind::Fuse:
+        return "fuse";
     }
     return "low_level";
 }
@@ -171,18 +173,22 @@ EditTier GraphDraft::editTier() const {
     //   `outline`:          it takes accesses out of the body rather than putting them in, so it
     //                       cannot leave the body reaching past its type; the pairs it leaves are
     //                       read by the order question.
-    //   `inline`:           a splice writes a callee's accesses into a region, which is exactly what
-    //                       both questions are about; the record keeps the kind and the commit's own
-    //                       reading narrows it to the callees that carry an access.
+    //   `inline`:           a splice writes a callee's accesses into a region, which is exactly
+    //   what
+    //                       both questions are about; the record keeps the kind and the commit's
+    //                       own reading narrows it to the callees that carry an access.
+    //   `fuse`:            a fusion writes the producer's and consumer's accesses into one region,
+    //                       as `inline` does; both questions are its own.
     //   `low_level`:        the last row, which owes all six.
     //
-    // Which kinds a record can name: every one of the nine. `replace`, `erase`, `eval`, `order`,
-    // `inline`, `outline` and a parameter port are opened by the graph module's operators; a kind
-    // that arrives as the last row widens this reading and never narrows it, because the last row
-    // asks both questions.
-    tier.effects = editedWith(EditKind::Inline) || editedWith(EditKind::LowLevel);
+    // Which kinds a record can name: every one of them. `replace`, `erase`, `eval`, `order`,
+    // `inline`, `outline`, `fuse` and a parameter port are opened by the graph module's operators;
+    // a kind that arrives as the last row widens this reading and never narrows it, because the
+    // last row asks both questions.
+    tier.effects = editedWith(EditKind::Inline) || editedWith(EditKind::LowLevel) ||
+                   editedWith(EditKind::Fuse);
     tier.order   = editedWith(EditKind::Inline) || editedWith(EditKind::Outline) ||
-                   editedWith(EditKind::LowLevel);
+                   editedWith(EditKind::LowLevel) || editedWith(EditKind::Fuse);
     return tier;
 }
 

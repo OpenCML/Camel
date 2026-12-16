@@ -1,0 +1,14 @@
+// A stream-delivering loop and the effect-only for loop that ranges over it become one loop: the
+// producer's effect and the consumer's effect run in that order once per round, and the output is
+// the same before and after optimization.
+
+func main() => int sync {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    loop for x in p do sync {
+        println(`c${x}`)
+    }
+    return 0
+}

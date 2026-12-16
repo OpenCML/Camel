@@ -1,0 +1,17 @@
+// A producer read by two effect-only for loops is fused into each consumer; each fused copy runs
+// the producer's rounds again, so both consumers see the same stream and the producer's effects
+// happen once per copy.
+
+func main() => int sync {
+    let p: int.. = loop i = 0 while i < 2 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    loop for x in p do sync {
+        println(`a${x}`)
+    }
+    loop for x in p do sync {
+        println(`b${x}`)
+    }
+    return 0
+}

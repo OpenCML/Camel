@@ -3,13 +3,14 @@
 
 /**
  * The optimization passes of the standard library written in Camel: `opt::fold`, `opt::cse`, `opt::inline`,
- * `opt::dce`, `opt::algebra` and `opt::saturate`. A pass is a function from a function to a function of the same type,
+ * `opt::dce`, `opt::algebra`, `opt::saturate` and `opt::fuse`. A pass is a function from a function to a function of the same type,
  * `(f: F) => F!`, so it applies to one function, `loss->opt::fold->opt::cse`, and the pipeline
- * names it by its module: `camel prog.cml opt::fold std::nvm`. They are the meaning of the C++
- * passes of the same names, `std::cxx::fold`, `std::cxx::cse`, `std::cxx::inline` and `std::cxx::dce` (the names those
+ * names it by its module: `camel prog.cml opt::fold std::nvm`. The passes other than `fuse` are the
+ * meaning of the C++ passes of the same names, `std::cxx::fold`, `std::cxx::cse`, `std::cxx::inline` and `std::cxx::dce` (the names those
  * passes had before they were separated from this module, `std::opt::fold` and the rest, are gone
  * with the separation: they are not aliases, and a pipeline that writes one is refused), which run
- * by default; neither set is deleted before the two have been compared
+ * by default; `fuse` has no separate C++ implementation: the C++ `std::opt` runs this library pass
+ * as one stage of its round, and `std::cxx::fuse` is not a pass. Neither set is deleted before the two have been compared
  * (docs/roadmap.cn.md section 0, P; design principles 10.4). That comparison is a run, not a
  * reading: the same program is folded, or swept for repeated expressions, by each implementation,
  * `std::jgir canonical=true` reads both graphs, and the two documents have to be equal byte for
@@ -30,7 +31,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, constant, id, replace, erase, eval, inline_call } from graph
+import { Node, Graph, NodeKind, graphs, nodes, nodes_before_edits, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, reads_written_slot, ungated, reaches as reaches_node, control_regions, attributes_merge, merge_attributes, declaration_tags, is_constant, constant_bytes, type_of, type_name, permissions, constant, id, replace, erase, eval, inline_call, alive, fuse as fuse_loop } from graph
 import { Rule, rewrite as rewrite_rules, saturate as saturate_rules } from rewrite
 import { algebra as algebra_laws, distribution, optimizer_rules, simplify } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -713,8 +714,84 @@ func same_function::<F>(a: F, b: F) => bool {
     }
 }
 
-/// One round of the pipeline's stages in the order the C++ pass runs them: inline, fold, cse,
-/// algebra, dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`).
+// ---- loop fusion ----
+
+// Whether the node is a for loop whose iteration space is a loop: the consumer `graph::fuse`
+// takes. The iteration space of a for loop is its first Norm input; a loop of another kind has
+// no iterable there. The driver only finds candidates: which of them the primitive can join, the
+// values it keeps and the producer's readers are the primitive's own contract.
+func is_fusion_candidate(n: Node) => bool {
+    let ins = inputs(n)
+    return kind(n) == NodeKind::Loop && len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
+}
+
+// One edit over the graphs the function reaches. Fusion is a same-graph rewrite: the producer and
+// the consumer are both in the graph the candidate belongs to; a pass over a function's root
+// reaches the main graph through `graphs`, which is where the loops a pass is asked to fuse live.
+// The primitive answers no node for a shape it does not fuse and changes nothing; a successful
+// fuse replaces the consumer and may remove a producer with no other reader, so a node later in
+// the same list is asked only while it is alive. A draft that makes no change still publishes a
+// graph version, and the edit's commit is a place the effect-order check would judge pairs no
+// fusion touched; `fuse_round` opens this edit only after a read-only pre-check found a candidate.
+func fuse_edit::<F>(f: F) => F! when is_function::<F>() sync {
+    let changed = ref(false)
+    let g = edit d = f {
+        let gs = graphs(d)
+        loop for gi in 0 .. len(gs) do {
+            let ns = nodes(gs[gi])
+            loop for i in 0 .. len(ns) do {
+                let n = ns[i]
+                if alive(n) then {
+                    if is_fusion_candidate(n) then {
+                        let made = fuse_loop(n)
+                        write_cell(changed, match made {
+                            case null => read_cell(changed)
+                            case hit => true
+                        })
+                    }
+                }
+            }
+        }
+    }
+    return match g {
+        case error e => g
+        case next => if read_cell(changed) then next else f
+    }
+}
+
+// One round over the graphs the function reaches. A function with no candidate is returned as it
+// was without opening an edit; only a candidate reaches `fuse_edit` and the primitive.
+func fuse_round::<F>(f: F) => F! when is_function::<F>() sync {
+    let hasCandidate = view g = f {
+        len(all_nodes(graphs(g))->filter<is_fusion_candidate>) > 0
+    }
+    return if hasCandidate then fuse_edit(f) else f
+}
+
+func fuse_rounds::<F>(f: F) => F! when is_function::<F>() sync {
+    let next = fuse_round(f)
+    return match next {
+        case error e => next
+        case g => if same_function(g, f) then g else fuse_rounds(g)
+    }
+}
+
+/// Fuses a stream-delivering loop into the `for` loop that ranges over it, until no consumer of
+/// a loop is left that the primitive recognizes. The consumer's effects become the producer's
+/// rounds and the consumer's place becomes the fused loop; a producer read by another consumer
+/// stays, and one read by nothing is taken out (`graph::fuse`). `EACH`, a producer or consumer
+/// with no loop form, and a stateful producer whose consumer value is read are left as they are
+/// here; a shape the primitive refuses with a fault stops the pass with that fault.
+/// @fails fault `InvalidArgument` when a candidate is not a for loop or its draft is over
+/// @example-fragment f is a function with a for loop over a stream-delivering loop
+/// @example f->fuse
+#macro
+export func fuse::<F>(f: F) => F! when is_function::<F>() {
+    return fuse_rounds(f)
+}
+
+/// One round of the pipeline's stages in the order the C++ pass runs them: inline, fuse, fold,
+/// cse, algebra, dce (`std/cxx/opt/generic/generic.cpp`, the round at `simplifyGraph`).
 /// The algebraic stage runs the caller's `rules` **together with** the standard set, never in place
 /// of it: `concat(optimizer_rules(), rules)` puts the standard laws first and the extra ones after,
 /// which is the order `rewrite` reads a set in -- a rule that matches earlier wins, so a standard law
@@ -722,7 +799,7 @@ func same_function::<F>(a: F, b: F) => bool {
 /// round. A caller who wants its own laws and nothing else writes `f->rewrite<rules>`, not this.
 func optimize_round::<F>(f: F, growth_budget: int, constant_budget: int, safe_fp: bool, rules: Rule[]) => F! when is_function::<F>() {
     let laws = concat(optimizer_rules(), rules)
-    return f->inline<growth_budget: growth_budget> -> fold<constant_budget: constant_budget> -> cse -> rewrite_rules<rules: laws, strict: safe_fp> -> dce
+    return f->inline<growth_budget: growth_budget> -> fuse -> fold<constant_budget: constant_budget> -> cse -> rewrite_rules<rules: laws, strict: safe_fp> -> dce
 }
 
 func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: int, safe_fp: bool, max_rounds: int, rules: Rule[]) => F! when is_function::<F>() {
@@ -734,8 +811,8 @@ func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: i
 }
 
 /// The standard optimization pipeline, as a function a program names (`f->opt::optimize`) and the
-/// pipeline runs (`camel prog.cml opt::optimize`): the stages of this module -- inline, fold, cse,
-/// algebra, dce -- in the order the C++ pass runs them inside one of its rounds, repeated until a
+/// pipeline runs (`camel prog.cml opt::optimize`): the stages of this module -- inline, fuse, fold,
+/// cse, algebra, dce -- in the order the C++ pass runs them inside one of its rounds, repeated until a
 /// round leaves the function as it was or `max_rounds` rounds have run. A stage with nothing to
 /// change hands back the function it was given, so "as it was" is the same function and not a
 /// comparison of text. The parameters are the C++ pass's, with its defaults: `growth_budget` is the

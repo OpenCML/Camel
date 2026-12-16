@@ -8,6 +8,7 @@ inspect_ast = ["inspect", "--ast"]
 inspect_gir = ["inspect", "--gir"]
 
 run_nvm = ["std::nvm"]
+run_opt_nvm = ["std::opt", "std::nvm"]
 run_fvm = ["std::fvm"]
 run_jit = ["std::jit"]
 # A dump pass hands the graph on, so a run that names only one ends without an empty graph and the

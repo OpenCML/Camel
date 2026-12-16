@@ -262,6 +262,7 @@ class GraphModule final : public BuiltinModule {
                 {"inline", false},
                 {"inline_call", false},
                 {"outline", false},
+                {"fuse", false},
                 {"add_param", false},
                 {"graph_of", true},
                 // The read beside the edits: whether a call is of the graph being edited, the
@@ -308,6 +309,7 @@ class GraphModule final : public BuiltinModule {
                     {"inline", drafts({0})},
                     {"inline_call", drafts({0})},
                     {"outline", drafts({0})},
+                    {"fuse", drafts({0})},
                     {"add_param", drafts({0})},
                     {"add_constant", drafts({0})},
                     {"commit", drafts({0})},

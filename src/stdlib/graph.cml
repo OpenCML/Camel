@@ -604,6 +604,25 @@ export func callee_is_self(at: Node) => bool
 /// @example outline(ns)
 export func outline(ns: Node[]) => Node
 
+/// Fuses the for-loop `consumer` with the stream-delivering loop that is its iteration space: the
+/// consumer's effects become the producer's rounds, and the node that takes the consumer's place is
+/// the fused loop. The consumer is gone afterwards; the producer is gone when no other node reads its
+/// value and the graph does not name it, and stays for its other readers (each fused copy carries the
+/// producer's rounds on its own).
+///
+/// The operator recognises the shapes whose value it can keep exactly. A producer with no loop state
+/// fuses with a consumer that iterates it and hands on a value: the fused loop carries the consumer's
+/// state and hands on the consumer's value. A producer with state fuses with a consumer that has no
+/// state, no collected value and no value reader -- a loop written for its effects: the fused loop
+/// carries the producer's state as a plain loop value (no one reads it), and each round runs the
+/// producer's body before the consumer's. A stateful producer with a consumer whose value is read
+/// needs a state the producer's value does not hand out, and is not fused. Any shape the operator
+/// does not recognise answers no node and changes nothing.
+/// @fails fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over
+/// @example-fragment c is a for loop over a stream loop of the surrounding draft
+/// @example fuse(c)
+export func fuse(consumer: Node) => Node?
+
 /// Adds a parameter to the draft's graph and gives the port node it is: a node of that graph's own
 /// body, of the same type as `like`, whose value is what a caller passes. A parameter is two
 /// statements about one thing -- this node, which the body computes with, and the entry of the
