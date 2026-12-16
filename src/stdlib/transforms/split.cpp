@@ -2632,6 +2632,20 @@ SplitGraph cutBranchGraph(
         // The condition of the branch may itself be a branch (a `||` is one) that no half before it
         // has made a residual of: the forward half builds it as it builds any branch it meets.
         forward.branchHook      = forwardBranchHook(draft, forward, function, program);
+        if (!addWithPorts(forward, function->view())) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " (a `with` parameter of the source has no type)\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
+            return built;
+        }
+        if (!addCapturePorts(forward, function)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " (the closure of the source does not name its captured values)\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward));
+            return built;
+        }
         const size_t valueCount = sourcePorts.size() / 2;
         for (size_t i = 0; i < valueCount; ++i) {
             Type *type               = function->funcType()->normTypeAt(i);
