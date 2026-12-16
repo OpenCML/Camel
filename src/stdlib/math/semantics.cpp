@@ -123,11 +123,15 @@ bounded(TypeCode compute, float ulp, SpecialValues specials, std::string algorit
 
 /// Declares the semantics of `uri`. A rejected declaration is a defect of this module, so the
 /// exception names the module (as the tensor module does when its declarations are refused).
-void declare(std::string_view uri, NumericSemantics numeric) {
+void declare(
+    std::string_view uri, NumericSemantics numeric, RangeTransfer range = RangeTransfer::None) {
     try {
         OperatorTable::instance().declareSemantics(
             uri,
-            OperatorSemantics{.key = OperatorKey::of(uri), .numeric = std::move(numeric)});
+            OperatorSemantics{
+                .key     = OperatorKey::of(uri),
+                .numeric = std::move(numeric),
+                .range   = range});
     } catch (const std::invalid_argument &e) {
         throw std::logic_error("module math: " + std::string(e.what()));
     }
@@ -258,7 +262,8 @@ void declareElementaryFunctions() {
         // abs: the sign cleared, exact.
         declare(
             std::string("math:abs") + type.suffix,
-            exactFloat(type.code, "|x|: the sign cleared; NaN gives NaN, -0 gives +0"));
+            exactFloat(type.code, "|x|: the sign cleared; NaN gives NaN, -0 gives +0"),
+            RangeTransfer::Abs);
         // round, ceil, floor and trunc return an integer-valued float: no rounding error.
         declare(
             std::string("math:round") + type.suffix,
@@ -288,12 +293,14 @@ void declareElementaryFunctions() {
         "math:abs_i",
         exactInteger(
             "|x|: the sign cleared; the smallest integer is its own absolute value, because the "
-            "negation wraps, as it does in `-x`"));
+            "negation wraps, as it does in `-x`"),
+        RangeTransfer::Abs);
     declare(
         "math:abs_l",
         exactInteger(
             "|x|: the sign cleared; the smallest integer is its own absolute value, because the "
-            "negation wraps, as it does in `-x`"));
+            "negation wraps, as it does in `-x`"),
+        RangeTransfer::Abs);
     declare("math:min_i", exactInteger("the smaller of two integers (equal values are the same)"));
     declare("math:min_l", exactInteger("the smaller of two integers (equal values are the same)"));
     declare("math:max_i", exactInteger("the larger of two integers (equal values are the same)"));

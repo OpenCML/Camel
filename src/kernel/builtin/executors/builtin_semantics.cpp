@@ -133,7 +133,26 @@ void declareProductLaw(std::string_view suffix, TypeCode element) {
         OperatorSemantics{
             .key    = OperatorKey::of(uri),
             .binary = BinaryAlgebra{.laws = {law}},
+            .range  = RangeTransfer::Mul,
         });
+}
+
+/// The range transfer the built-in arithmetic operator named `name` declares. The operator table
+/// owns this answer; a range reader never asks the URI.
+RangeTransfer rangeTransferOf(const std::string &name) {
+    if (name == "add") {
+        return RangeTransfer::Add;
+    }
+    if (name == "sub") {
+        return RangeTransfer::Sub;
+    }
+    if (name == "mul") {
+        return RangeTransfer::Mul;
+    }
+    if (name == "neg") {
+        return RangeTransfer::Neg;
+    }
+    return RangeTransfer::None;
 }
 
 /// Declares `:op/<name>_<suffix>` with the given numeric semantics and faults.
@@ -150,6 +169,7 @@ void declare(
             .key     = OperatorKey::of(uri),
             .numeric = std::move(numeric),
             .binary  = binaryLaws(name, t),
+            .range   = rangeTransferOf(name),
             .faults  = std::move(faults),
         });
 }

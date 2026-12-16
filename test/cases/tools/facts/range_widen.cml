@@ -1,0 +1,16 @@
+// Two functions called from more than one place: one parameter is called with 3 and 5 and takes
+// the hull [3, 5], and one is called only with 7 and stays at [7, 7]. Both call sites are outside
+// the callee, so the values are plain joins and no widening is needed.
+func stable(n: int) => int {
+    return n
+}
+
+func only_one(n: int) => int {
+    return n
+}
+
+func main() sync {
+    println(stable(3))
+    println(stable(5))
+    println(only_one(7))
+}
