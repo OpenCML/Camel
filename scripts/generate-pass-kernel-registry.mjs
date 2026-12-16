@@ -32,7 +32,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { ROOT, MACRO, allTables } from './lib/registration-tables.mjs'
+import { ROOT, MACRO, allTables, guardsByLine, guardOf } from './lib/registration-tables.mjs'
 
 const TABLES = allTables()
 
@@ -45,6 +45,11 @@ function sources(dir, out) {
     return out
 }
 
+// A registration may be written under a preprocessor condition. The one condition a table carries
+// is `#ifndef NDEBUG`: a kernel written there is a debug build's kernel, so its declaration and
+// call are emitted under the same condition. Any other condition is refused: the table is compiled
+// on its own, and an unconditional call to a kernel the sources left out would be an undefined
+// reference, while dropping the condition would register what the source excludes.
 /** The kernels one table carries, in name order: the tree's own order stays out of the file. */
 function collect(table) {
     const kernels = []
@@ -52,9 +57,20 @@ function collect(table) {
         const rel = path.relative(ROOT, file).split(path.sep).join('/')
         if (rel.includes('pass_kernels.')) continue
         const text = fs.readFileSync(file, 'utf8')
+        const guards = guardsByLine(text)
         MACRO.lastIndex = 0
         let match
-        while ((match = MACRO.exec(text)) !== null) kernels.push({ name: match[1], file: rel })
+        while ((match = MACRO.exec(text)) !== null) {
+            const line = text.slice(0, match.index).split('\n').length - 1
+            const guard = guardOf(guards[line] ?? [])
+            if (guard === 'other') {
+                throw new Error(
+                    `'${rel}' writes a kernel under a preprocessor condition this table cannot carry: ` +
+                        match[0].split('\n')[0]
+                )
+            }
+            kernels.push({ name: match[1], file: rel, guarded: guard })
+        }
     }
     return kernels.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 }
@@ -78,11 +94,25 @@ function banner(table) {
 `
 }
 
+/** A declaration or call the source wrote under a guard, emitted under the same one. */
+const guarded = (line, guard) =>
+    guard === 'debug-off'
+        ? `#ifndef NDEBUG\n${line}\n#endif`
+        : guard === 'debug-on'
+          ? `#ifdef NDEBUG\n${line}\n#endif`
+          : line
+
 function files(table, kernels) {
     const include = path
         .relative(path.dirname(table.source), table.header)
         .split(path.sep)
         .join('/')
+    // A kernel the sources write under `#ifndef NDEBUG` is a debug build's kernel: the count is
+    // what the table holds and a release build registers one fewer, as the registration tables say
+    // of their guarded entries.
+    const countNote = kernels.some((k) => k.guarded !== null)
+        ? `\n/// A kernel the source writes under \`#ifndef NDEBUG\` is in a debug build only, so a release\n/// build registers one fewer than this counts.`
+        : ''
 
     const header = `${banner(table)}
 #pragma once
@@ -92,11 +122,11 @@ function files(table, kernels) {
 namespace camel::pass_kernels {
 
 // The registration function each macro of this table defines.
-${kernels.map((k) => `void camelRegisterPass_${k.name}(); // ${k.file}`).join('\n')}
+${kernels.map((k) => guarded(`void camelRegisterPass_${k.name}(); // ${k.file}`, k.guarded)).join('\n')}
 
 namespace ${table.id} {
 
-/// The number of kernels this table carries.
+/// The number of kernels this table carries.${countNote}
 constexpr std::size_t kernelCount() { return ${kernels.length}; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
@@ -114,7 +144,7 @@ std::size_t installAll();
 namespace camel::pass_kernels::${table.id} {
 
 std::size_t installAll() {
-${kernels.map((k) => `    camelRegisterPass_${k.name}();`).join('\n')}
+${kernels.map((k) => guarded(`    camelRegisterPass_${k.name}();`, k.guarded)).join('\n')}
     return kernelCount();
 }
 
