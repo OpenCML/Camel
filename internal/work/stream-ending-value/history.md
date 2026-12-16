@@ -26,3 +26,7 @@
   - **第一步范围**：只放行同函数里看得见的终值，跨函数先诊断。
 - 施工清单（task-41；`D:\Temp\stream-ending-value\construction-list.md`）据此更新：终值 = loop 最终状态（`ExecLoop::stateSlot`）；`StreamActivity::endedWith` 读在 pull 到空后、活动关闭前；nvm/fvm/prl 三后端 activity 读，jit 不编流图；`followed_by` 起点从 JOIN ① 的“多输出端口 + 数据边”接；`chunks`/`segments` 按 C2 形状（`chunks` 库现在 `stream.cml` 的 `(T[],T[])` 状态 loop 写法要改）。**待**：1412 批 1–3 落尖、JOIN ① 落尖；之后从当时尖重开（task-57 已备、待派）。
 - 另：S9 的测试程序落点由决策者改定——**不建 `test/cases/perf/load/`**，按 cases-layout 放对应特性目录（如 `test/cases/modules/load/`）；S9 机器仍为安静工作站、Linux 无安静测量机写“缺”。
+## 2026-12-16T21:35+08:00 协调者：D-1216-54 三口径；task-91 完成，等 JOIN ①
+
+- `D-1216-54`（taken）三口径写进 task-91 清单：① 结束值不是被诊断的附带——它是 stream 类型的一部分，空结束值即 `()`，`followed_by<f>` 的 `f` 收到 `()`，类型不匹配是普通类型错；② 每个 tuple-space 计数分量的结束值同规（count/array/literal 源以 `()` 结束；tuple 保持原分量数、该槽为 `()`；不删分量、不特殊化）；③ `followed_by` 不是 native with 函数，按 `streams-core-spec.cn.md` Q11 是核心算子、在 GIR 里降为 JOIN：JOIN 为上一段结束值开一个输出口、下一段经普通数据边读它；`f` 是普通函数值参数，无需 with 先例。
+- task-91 结论：产品批现在不开（JOIN 未落：`stored_kinds.h` 无 Join、GCT `types.h` 无 JOIN；`chunks`/`segments` 归 task-52；`followed_by` 在 prelude 归 task-52/fold；终值碰 `loop_frame.h`/`taskflow.cpp` 归 task-64 S3a）；第一步“同函数可见终值”并入 (iii)，II1 并入 (iii)；task-57 不拆、1 Release；`join.cn.md:69` 的“带边段除外”句子在 `ffda` 已有（S3a 清单记录陈旧）。清单 `D:\Temp\stream-ending-value\task-91-construction-list.md` 已按 D-1216-54 更新；等 fold 落尖后开 task-52。
