@@ -1945,7 +1945,7 @@ void Builder::checkInferredResources() {
             writtenInPlace.insert(body);
         }
     }
-    for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
         const auto measured = inferredResources_.find(graph.get());
         if (measured == inferredResources_.end()) {
             continue;
@@ -1993,8 +1993,8 @@ void Builder::checkInferredResources() {
     const auto isHere = [&](DraftGraphBuilder *graph) {
         return graph != nullptr &&
                std::any_of(
-                   unit_->builtBodies.begin(),
-                   unit_->builtBodies.end(),
+                   currentUnit()->builtBodies.begin(),
+                   currentUnit()->builtBodies.end(),
                    [&](const compile_graph_ptr_t &body) { return body.get() == graph; });
     };
     for (size_t index = 0; index < resourceConflicts_.size(); ++index) {

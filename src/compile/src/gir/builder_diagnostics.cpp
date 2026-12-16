@@ -1014,10 +1014,10 @@ void Builder::reportResourceConflict(
 }
 
 void Builder::reportDroppedEffectsOfBodies() {
-    for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
         reportDroppedEffects(graph, true);
     }
-    unit_->builtBodies.clear();
+    currentUnit()->builtBodies.clear();
     // Every body of this unit has been reported: what a `fail` left behind is answered, and the
     // entries of a graph nothing reports (a body of a library that was not built here) are not
     // this unit's to keep.
@@ -1182,8 +1182,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id)) {
             continue;
         }
-        if (graph == program_->rootGraph_ &&
-            !(id < program_->rootNodeOwners_.size() && program_->rootNodeOwners_[id] == unit_)) {
+        if (graph == program_->rootGraph_ && !(id < program_->rootNodeOwners_.size() &&
+                                               program_->rootNodeOwners_[id] == currentUnit())) {
             continue; // another module's top-level write, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1263,8 +1263,8 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         if (!draft.alive(id) || needed.contains(id)) {
             continue;
         }
-        if (graph == program_->rootGraph_ &&
-            !(id < program_->rootNodeOwners_.size() && program_->rootNodeOwners_[id] == unit_)) {
+        if (graph == program_->rootGraph_ && !(id < program_->rootNodeOwners_.size() &&
+                                               program_->rootNodeOwners_[id] == currentUnit())) {
             continue; // another module's top-level `fail`, reported by that module's own pass
         }
         node_handle_t node = draft.ref(id);
@@ -1311,7 +1311,7 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
             continue;
         }
         if (ownedByUnit && id < program_->rootNodeOwners_.size() &&
-            program_->rootNodeOwners_[id] != unit_) {
+            program_->rootNodeOwners_[id] != currentUnit()) {
             // Another module's top-level value: its own pass over the root graph reports it.
             continue;
         }
@@ -1545,8 +1545,8 @@ void Builder::reportEffectfulConditions() {
     // A rule of a module's top level is a value of the root graph, and one written inside a
     // function is in that function's graph; the bodies of the module are still here (the dropped
     // effects of the same step clear them). The root graph holds the top levels of every module,
-    // so a rule reported from it is the one `unit_` wrote (`program_->rootNodeOwners_`).
-    std::vector<compile_graph_ptr_t> roots = unit_->builtBodies;
+    // so a rule reported from it is the one `currentUnit()` wrote (`program_->rootNodeOwners_`).
+    std::vector<compile_graph_ptr_t> roots = currentUnit()->builtBodies;
     roots.push_back(program_->rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
@@ -1669,8 +1669,8 @@ void Builder::reportEffectInRuleInstance(
 }
 
 camel::core::error::Diagnostics *Builder::userSink() {
-    if (speculative_ != nullptr) {
-        if (camel::core::error::Diagnostics *held = speculative_->sinkForTheProgram();
+    if (speculative() != nullptr) {
+        if (camel::core::error::Diagnostics *held = speculative()->sinkForTheProgram();
             held != nullptr) {
             return held;
         }
@@ -1727,12 +1727,12 @@ void Builder::reportUnusedFallibleValues() {
     if (context_ && module_ && context_->mainModule() == module_) {
         if (auto mains = graphsAt("main");
             mains.has_value() && !mains.value()->empty() &&
-            inferredExitGraphs_.contains(unitGraphKeyOf(mains.value()->front()))) {
+            inferredExitGraphs().contains(unitGraphKeyOf(mains.value()->front()))) {
             undeclaredMain = mains.value()->front().get();
         }
     }
 
-    for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
         auto &draft = graph->transaction().edit();
         if (draft.exitNode() == runtime::kInvalidNodeRef) {
             continue; // the body did not build (an error was reported)
@@ -1847,11 +1847,11 @@ void Builder::reportUnusedWaits() {
     if (context_ && module_ && context_->mainModule() == module_) {
         if (auto mains = graphsAt("main");
             mains.has_value() && !mains.value()->empty() &&
-            inferredExitGraphs_.contains(unitGraphKeyOf(mains.value()->front()))) {
+            inferredExitGraphs().contains(unitGraphKeyOf(mains.value()->front()))) {
             undeclaredMain = mains.value()->front().get();
         }
     }
-    for (const compile_graph_ptr_t &graph : unit_->builtBodies) {
+    for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
         auto &draft = graph->transaction().edit();
         if (draft.exitNode() == runtime::kInvalidNodeRef) {
             continue; // the body did not build (an error was reported)
@@ -1958,7 +1958,7 @@ Builder::BodyKey Builder::bodyKeyOf(const DraftGraphBuilder *graph) const {
     const auto owner = program_->rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
     return BodyKey{
         false,
-        owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_,
+        owner != program_->rootSubGraphOwners_.end() ? owner->second : currentUnit(),
         camel::runtime::toValue(graph->graphId())};
 }
 
@@ -2768,7 +2768,7 @@ void Builder::checkDeclaredReturn(
 // ---- A body that does not compile for the types it was tried with ----
 
 Builder::SpeculativeInstantiation::SpeculativeInstantiation(Builder &builder)
-    : self_(builder), previous_(builder.speculative_), outer_(builder.diags_) {
+    : self_(builder), previous_(builder.speculative()), outer_(builder.diags_) {
     // The sink of the bodies answers for the module the search happens in: the same name and the
     // same file, so a diagnostic kept from it reads as one the builder would have made. The sink is
     // not swapped in here: only a body build writes to it (`BodyDiagnostics`), so a verdict the
@@ -2790,13 +2790,13 @@ Builder::SpeculativeInstantiation::SpeculativeInstantiation(Builder &builder)
         outer_->moduleName(),
         outer_->modulePath(),
         outer_->sourceContext());
-    self_.speculative_ = this;
+    self_.speculativeSlot() = this;
 }
 
 Builder::SpeculativeInstantiation::~SpeculativeInstantiation() {
     settled_ = true;
-    if (self_.speculative_ == this) {
-        self_.speculative_ = previous_;
+    if (self_.speculative() == this) {
+        self_.speculativeSlot() = previous_;
     }
     if (self_.diags_ == inner_) {
         // A body that is still open when the scope ends: nothing kept it, so nothing is reported.
@@ -2806,8 +2806,8 @@ Builder::SpeculativeInstantiation::~SpeculativeInstantiation() {
 
 void Builder::SpeculativeInstantiation::close() {
     settled_ = true;
-    if (self_.speculative_ == this) {
-        self_.speculative_ = previous_;
+    if (self_.speculative() == this) {
+        self_.speculativeSlot() = previous_;
     }
     if (self_.diags_ == inner_) {
         self_.diags_ = outer_;
@@ -2851,7 +2851,7 @@ void Builder::SpeculativeInstantiation::attach() {
 }
 
 Builder::BodyDiagnostics::BodyDiagnostics(Builder &builder)
-    : self_(builder), scope_(builder.speculative_) {
+    : self_(builder), scope_(builder.speculative()) {
     if (scope_ != nullptr) {
         outer_       = self_.diags_;
         self_.diags_ = scope_->inner_;

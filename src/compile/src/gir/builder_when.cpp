@@ -914,7 +914,7 @@ class Builder::ConditionContext {
   public:
     ConditionContext(
         Builder &builder, const generic_template_ptr_t &declaring, const ModuleUnit *contextUnit)
-        : self_(builder), module_(builder.module_), unit_(builder.unit_),
+        : self_(builder), module_(builder.module_), unitState_(builder.unitState_),
           nodeScope_(builder.nodeScope_), graphScope_(builder.graphScope_),
           decoratedScope_(builder.decoratedScope_), templateScope_(builder.templateScope_),
           namespacePath_(builder.namespacePath_), usingFrames_(builder.usingFrames_) {
@@ -930,12 +930,12 @@ class Builder::ConditionContext {
         if (target == nullptr && declaring == nullptr) {
             return;
         }
-        if (target == builder.unit_ && declaring == nullptr) {
+        if (target == builder.currentUnit() && declaring == nullptr) {
             return;
         }
         if (target != nullptr) {
             self_.module_         = target->module;
-            self_.unit_           = target;
+            self_.unitState_      = &self_.unitStateOf(*target);
             self_.nodeScope_      = target->nodeScope;
             self_.graphScope_     = target->graphScope;
             self_.decoratedScope_ = target->decoratedScope;
@@ -943,7 +943,7 @@ class Builder::ConditionContext {
         } else {
             // Known only through its template (a module this builder did not declare, if any).
             self_.module_        = declaring->module;
-            self_.unit_          = nullptr;
+            self_.unitState_     = nullptr;
             self_.templateScope_ = declaring->templateScope;
         }
         if (declaring != nullptr) {
@@ -966,7 +966,7 @@ class Builder::ConditionContext {
             return;
         }
         self_.module_         = module_;
-        self_.unit_           = unit_;
+        self_.unitState_      = unitState_;
         self_.nodeScope_      = nodeScope_;
         self_.graphScope_     = graphScope_;
         self_.decoratedScope_ = decoratedScope_;
@@ -981,7 +981,7 @@ class Builder::ConditionContext {
   private:
     Builder &self_;
     camel::core::module::module_ptr_t module_;
-    ModuleUnit *unit_;
+    UnitState *unitState_;
     node_scope_ptr_t nodeScope_;
     graph_scope_ptr_t graphScope_;
     decorated_scope_ptr_t decoratedScope_;

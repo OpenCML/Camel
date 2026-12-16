@@ -40,6 +40,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 
 #include "camel/compile/gir/reachable.h"
 #include "camel/compile/gir/rule_templates.h"
@@ -50,6 +51,7 @@
 #include <format>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -66,11 +68,12 @@ namespace camel::compile::gir {
 class Builder::UnitContext {
   public:
     UnitContext(Builder &builder, ModuleUnit &unit)
-        : self_(builder), unit_(builder.unit_), module_(builder.module_), diags_(builder.diags_),
-          tree_(builder.tree_), graph_(builder.currGraph_), nodeScope_(builder.nodeScope_),
-          graphScope_(builder.graphScope_), decoratedScope_(builder.decoratedScope_),
-          templateScope_(builder.templateScope_), bindings_(builder.typeBindings_),
-          depth_(builder.instantiationDepth_), synced_(builder.synced_), varied_(builder.varied_),
+        : self_(builder), state_(builder.unitState_), module_(builder.module_),
+          diags_(builder.diags_), tree_(builder.tree_), graph_(builder.currGraph_),
+          nodeScope_(builder.nodeScope_), graphScope_(builder.graphScope_),
+          decoratedScope_(builder.decoratedScope_), templateScope_(builder.templateScope_),
+          bindings_(builder.typeBindings_), depth_(builder.instantiationDepth_),
+          synced_(builder.synced_), varied_(builder.varied_),
           declaresVariable_(builder.declaresVariable_),
           calleeAllowed_(builder.genericCalleeAllowed_), lastSynced_(builder.lastSyncedNode_),
           refOrigin_(builder.refOrigin_), namespacePath_(builder.namespacePath_),
@@ -78,7 +81,7 @@ class Builder::UnitContext {
         builder.enterUnitTopLevel(unit);
     }
     ~UnitContext() {
-        self_.unit_                 = unit_;
+        self_.unitState_            = state_;
         self_.module_               = module_;
         self_.diags_                = diags_;
         self_.tree_                 = tree_;
@@ -103,7 +106,7 @@ class Builder::UnitContext {
 
   private:
     Builder &self_;
-    ModuleUnit *unit_;
+    UnitState *state_;
     module_ptr_t module_;
     diagnostics_ptr_t diags_;
     GCT::Tree *tree_;
@@ -230,8 +233,17 @@ Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit
     enterUnitTopLevel(unit);
 }
 
+Builder::UnitState &Builder::unitStateOf(ModuleUnit &unit) {
+    auto &slot = unitStates_[&unit];
+    if (!slot) {
+        slot       = std::make_unique<UnitState>();
+        slot->unit = &unit;
+    }
+    return *slot;
+}
+
 void Builder::enterUnitTopLevel(ModuleUnit &unit) {
-    unit_                 = &unit;
+    unitState_            = &unitStateOf(unit);
     module_               = unit.module;
     diags_                = unit.diags;
     tree_                 = unit.tree;
@@ -277,7 +289,7 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
     if (sourceContext == nullptr) {
         for (std::size_t id = firstNode; id < count; ++id) {
             if (program_->rootNodeOwners_[id] == nullptr) {
-                program_->rootNodeOwners_[id] = unit_;
+                program_->rootNodeOwners_[id] = currentUnit();
             }
         }
         return;
@@ -293,7 +305,7 @@ void Builder::claimRootNodesFromSource(size_t firstNode) {
         if (program_->rootNodeOwners_[id] != nullptr) {
             continue;
         }
-        const ModuleUnit *owner = unit_;
+        const ModuleUnit *owner = currentUnit();
         if (view.contains(static_cast<camel::graph::NodeRef>(id))) {
             const auto origin = static_cast<camel::source::origin_id_t>(
                 view.originOf(static_cast<camel::graph::NodeRef>(id)));
@@ -322,7 +334,7 @@ void Builder::claimRootNodes(size_t firstNode) {
     }
     for (size_t id = firstNode; id < count; ++id) {
         if (program_->rootNodeOwners_[id] == nullptr) {
-            program_->rootNodeOwners_[id] = unit_;
+            program_->rootNodeOwners_[id] = currentUnit();
         }
     }
 }
@@ -353,9 +365,9 @@ Builder::SegmentOutline Builder::segmentOutline() const {
         }
     };
     outline.ownerOf[static_cast<std::uint32_t>(
-        camel::runtime::toValue(program_->rootGraph_->graphId()))] = unit_;
+        camel::runtime::toValue(program_->rootGraph_->graphId()))] = currentUnit();
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        claim(graph, unit_);
+        claim(graph, currentUnit());
     }
     return outline;
 }
@@ -516,7 +528,7 @@ Builder::UnitOwnership Builder::unitOwnership() const {
         }
     };
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
-        scan(graph, unit_);
+        scan(graph, currentUnit());
     }
     UnitOwnership ownership;
     ownership.nodes                      = static_cast<std::uint32_t>(nodeCount);
@@ -623,7 +635,7 @@ void Builder::reportProgramReferences() const {
     for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
-            found != program_->rootSubGraphOwners_.end() ? found->second : unit_;
+            found != program_->rootSubGraphOwners_.end() ? found->second : currentUnit();
         ownerOfGraphId[graph->graphId()] = owner;
         if (owner != nullptr) {
             ++segmentGraphs[owner];
@@ -654,7 +666,7 @@ void Builder::reportProgramReferences() const {
     for (const compile_graph_ptr_t &graph : program_->programGraphs_) {
         const auto found = program_->rootSubGraphOwners_.find(graph.get());
         const ModuleUnit *owner =
-            found != program_->rootSubGraphOwners_.end() ? found->second : unit_;
+            found != program_->rootSubGraphOwners_.end() ? found->second : currentUnit();
         const camel::graph::DraftGraphAdapter view(graph->view());
         for (const camel::graph::NodeRef ref : view.nodes()) {
             if (view.kindOf(ref) != camel::graph::NodeKind::Func) {
@@ -1092,7 +1104,7 @@ bool Builder::buildProgram() {
     if (entryIt == program_->units_.end()) {
         return false;
     }
-    const bool built = buildFrom(*entryIt->second, true);
+    const bool built = buildUnits(*entryIt->second, true);
     // The reading of what the guards of a `match type` cost: how many predicates ran, how many
     // were answered from the cache by (function, type arguments), and how many pairs that is.
     logPredicateCounts();
@@ -1118,7 +1130,8 @@ std::uint32_t Builder::unitIndexOf(const DraftGraphBuilder *graph) const {
         return kNoUnitIndex;
     }
     const auto owner = program_->rootSubGraphOwners_.find(const_cast<DraftGraphBuilder *>(graph));
-    return unitIndexOf(owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_);
+    return unitIndexOf(
+        owner != program_->rootSubGraphOwners_.end() ? owner->second : currentUnit());
 }
 
 camel::source::origin_id_t Builder::graphOriginOf(const DraftGraphBuilder *graph) const {
@@ -1151,7 +1164,7 @@ Builder::UnitGraphKey Builder::unitGraphKeyOf(const compile_graph_ptr_t &graph) 
     // is left.
     const auto owner = program_->rootSubGraphOwners_.find(graph.get());
     return UnitGraphKey{
-        owner != program_->rootSubGraphOwners_.end() ? owner->second : unit_,
+        owner != program_->rootSubGraphOwners_.end() ? owner->second : currentUnit(),
         static_cast<uint32_t>(camel::runtime::toValue(graph->graphId()))};
 }
 
@@ -1286,7 +1299,7 @@ bool Builder::buildLibrary(const module_ptr_t &module) {
     if (it == program_->units_.end()) {
         return false;
     }
-    const bool built = buildFrom(*it->second, false);
+    const bool built = buildUnits(*it->second, false);
     logPredicateCounts();
     return built;
 }
@@ -1308,7 +1321,7 @@ bool Builder::buildLibraryEntry(
             expected = nullptr;
         }
     } clearEntryFunction{libraryEntryFunction_, libraryEntryExpected_};
-    return buildFrom(*it->second, true);
+    return buildUnits(*it->second, true);
 }
 
 // ---- The units' graphs become one program ----
@@ -1504,8 +1517,264 @@ bool Builder::pruneToTheProgram() {
     return true;
 }
 
+bool Builder::buildFrom(ModuleUnit &unit) {
+    // The time report names each unit's build and keeps the outer `gir` line as the program's
+    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
+    // records phases without counting and keeps the table it had.
+    std::unique_ptr<camel::utils::phase::Scope> girPhase;
+    if (camel::utils::phase::counting()) {
+        girPhase = std::make_unique<camel::utils::phase::Scope>(
+            "gir",
+            unit.module != nullptr ? unit.module->name() : std::string());
+    }
+    // The unit's own state is in force for its whole build: its tree, diagnostics and scopes, the
+    // graphs whose building it dropped or whose exit type it inferred, and the speculative scope
+    // of its diagnostics.
+    UnitContext context(*this, unit);
+    const auto inError = [](const ModuleUnit *u) {
+        return u->failed || (u->diags && u->diags->hasErrors());
+    };
+    // A module that imports a module in error is not built: its errors would only follow
+    // from the other one's. It is told so at the import, as when the imported module
+    // could not be loaded.
+    bool blocked = false;
+    for (const auto &site : unit.module->importSites()) {
+        const auto imported = program_->units_.find(site.mod.get());
+        if (imported == program_->units_.end() || imported->second.get() == &unit ||
+            !inError(imported->second.get())) {
+            continue;
+        }
+        auto diag = unit.diags->of(SemanticDiag::ImportedModuleHasErrors);
+        if (site.origin != camel::source::kInvalidOriginId) {
+            diag.atOrigin(site.origin);
+        } else {
+            diag.at(TokenRange{site.tokenStart, site.tokenEnd});
+        }
+        diag.commit(site.mod->name(), site.mod->path());
+        blocked = true;
+    }
+    if (blocked) {
+        unit.failed = true;
+        return false;
+    }
+    try {
+        buildModuleBody(unit);
+    } catch (const camel::core::mm::MemoryExhausted &e) {
+        // A memory space is at its limit: reported like any other limit the program runs
+        // into, at the function that was being compiled (buildFuncBody says which). The
+        // spaces are the program's, not the compiler's -- `docs/cli.cn.md` names the graph,
+        // permanent, meta and auto spaces under RuntimeDiag::MemoryExhausted -- and the
+        // compiler fills them while building the program, so a run-time fault is met (and
+        // reported) here. The name is the runtime's on purpose; the stage line below says
+        // which compile step was filling the space.
+        camel::core::error::setPipelineStage("compile");
+        auto diag = unit.diags->of(RuntimeDiag::MemoryExhausted);
+        if (e.origin() != camel::source::kInvalidOriginId) {
+            diag.atOrigin(e.origin());
+        }
+        diag.commit(std::string(), std::string(e.what()));
+        camel::core::error::setPipelineStage("");
+    }
+    unit.failed = inError(&unit);
+    // A transform finds a rule for a primitive by the head of the rule's left side, and the
+    // family it asks is a module that marks a type it declares with `#ruleset`
+    // (`declarationIsARuleSet`). The heads were read while the module's declarations
+    // were read (a rule's `__lhs` has no body at that stage, so nothing here could read them);
+    // they are filed here, where the module and its diagnostics are in hand: one index per
+    // module that wrote rules, read from the module's own pool. A second rule under one head is
+    // refused rather than chosen by order -- in a family, and only there: a module that
+    // declares no family keeps its rules as values a transform may be handed (`rewrite`,
+    // `saturate`), two laws of one head written there are two writings whose choice is the
+    // engine's, and no index is asked which of them applies. The pool is read and not emptied,
+    // so a module built a second time in this process files the same rules again rather than
+    // none.
+    std::vector<camel::core::RuleObject> rules;
+    bool family = false;
+    if (!unit.failed && unit.module) {
+        // The module's name is the name its diagnostics carry: a module's diagnostics are made
+        // with the module's own name and nothing renames them afterwards, so the pool the
+        // reader filed its heads in is this module's.
+        rules = camel::core::ruleHeads(unit.module->name());
+        // The mark a module writes to say that these rules are one rule set: `#ruleset` on a
+        // type it declares (`stdlib/rewrite.cml`). The fact was read where the type was
+        // declared, whose tags are the facts just attached (`declarationIsARuleSet`, set on
+        // the unit there): reading it here would have to resolve the tag name, and that
+        // enters the imports of a module this step is still compiling. Nothing here reads the
+        // module's name or the shape of a type, so a module that declares an empty nominal
+        // struct without the mark declares no rule set and keeps its rules as values a
+        // transform may be handed.
+        family = unit.declaresRuleSet;
+    }
+    if (!rules.empty()) {
+        const std::string ruleset = unit.module->name();
+        // What each rule's left side names, resolved here: this is the phase where the
+        // module's names are in scope and its operator groups exist, and the answer is a fact
+        // about the declaration, not about an instance. The head is a token or a callee as the
+        // declaration wrote it (`parse/ast/rule_head.cpp`); the token names one of the
+        // language's overloadable forms (`overloadableOperatorGroup`, the table the compiler's
+        // own `+`/`-`/`*` come from) and the callee names an entity of the module. An entity
+        // that is an operator group names every operator the spelling can mean: `*` is the
+        // group `__mul__`, whose rules are `mul_d`, `mul_f`, `mul_i32`, and a generic rule is
+        // one law over them all. An entity that is a function names no operator -- the rule
+        // states its left side with a function of the ruleset, and the index has nothing to
+        // file it under, which the reading of the index reports.
+        const auto groupNamed = [&](const std::string &name) -> oper_group_ptr_t {
+            // The answer a call of that name gets, asked of the same table a call's target is
+            // read from: the program's exports for this module (its own declarations and the
+            // names its imports bring, `ProgramExports::exportedEntity`), and then the built-in
+            // module, which is where the language's own operators are declared.
+            if (const auto entity =
+                    program_->exports_->exportedEntity(*unit.module, Reference(name));
+                entity.has_value() && entity->isOperGroup()) {
+                return entity->operGroup();
+            }
+            // A name the module imports by name stands for the exporting module's own
+            // declaration: the sources its `import { name } from ...` bind, each asked for
+            // the name it exports under.
+            for (const auto &source : unit.module->namedImportSourcesOf(Reference(name))) {
+                if (source == nullptr) {
+                    continue;
+                }
+                if (const auto entity =
+                        program_->exports_->exportedEntity(*source, Reference(name));
+                    entity.has_value() && entity->isOperGroup()) {
+                    return entity->operGroup();
+                }
+            }
+            if (const auto builtins = context_->importModule(""); builtins != nullptr) {
+                if (const auto entity = builtins->getNativeEntity(Reference(name));
+                    entity.has_value() && entity->isOperGroup()) {
+                    return entity->operGroup();
+                }
+            }
+            return nullptr;
+        };
+        // A head that is not a name (`a.b`, an empty one) names no entity, and the rule is
+        // refused where its left side is read; asking the exports for it would be a question
+        // no table can answer.
+        const auto isReferenceName = [](const std::string &name) {
+            if (name.empty() ||
+                !(std::isalpha(static_cast<unsigned char>(name.front())) || name.front() == '_')) {
+                return false;
+            }
+            for (const char c : name) {
+                if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        for (camel::core::RuleObject &rule : rules) {
+            std::string groupName = rule.head;
+            bool token            = false;
+            if (const auto byToken =
+                    camel::core::overloadableOperatorGroup(rule.head, rule.arity)) {
+                groupName = std::string(*byToken);
+                token     = true;
+            } else if (!isReferenceName(rule.head)) {
+                // Not a token and not a name: the left side is refused where it is read,
+                // and no entity table has an answer for it.
+                continue;
+            }
+            const oper_group_ptr_t group = groupNamed(groupName);
+            if (group != nullptr) {
+                for (const auto &entry : group->resolvers()) {
+                    if (entry.second == nullptr) {
+                        continue;
+                    }
+                    rule.lhsOperatorUris.push_back(entry.first);
+                }
+                if (!token) {
+                    // The left side is written as a call, and the name it wrote is the word a
+                    // node answers by when the operator's URI ends in it (`tensor:add` is
+                    // `add`; `forward.cpp#ruleKeyOf`). A token names no such word.
+                    rule.lhsOperatorUris.push_back(rule.head);
+                }
+                continue;
+            }
+            // The name resolved to no group, but a declaration of the name may say which
+            // operator it belongs to: `#op('std:op/idx_arr')` on `index_into_axis` makes that
+            // function the operator whose own spelling is a bracket form a rule's left side
+            // cannot be written with, so a call named `index_into_axis` at three operands is
+            // that operator. The name, its operand count and the operator are the declaration's
+            // own statement, kept where declarations are kept; this is the one place that
+            // reading is used, and the count is the law's own -- not the operator's fewest.
+            if (const auto named =
+                    camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
+                named.has_value()) {
+                rule.lhsOperatorUris.push_back(*named);
+            }
+            // A head the tables place nothing for is filed under the name it was written with:
+            // that is the key the operators whose law states them as a function are answered by
+            // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
+            rule.lhsOperatorUris.push_back(rule.head);
+        }
+        // The key is the operator and how many operands it was given, not the token alone:
+        // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
+        // token, so a key without the count files two rules as one and refuses the second.
+        //
+        // Filing is the same act as refusing a duplicate: `indexRule` answers the rule already
+        // under that key when it is a different one, so the index cannot hold two rules for one
+        // primitive and the table the transform will ask is the table built here -- one place,
+        // not a table built to be thrown away.
+        for (camel::core::RuleObject &rule : rules) {
+            // What the declaration *compiled to*, filed with it: the types of its parameters
+            // and its condition's signature, read off the sides the maker registered for this
+            // very rule a moment ago. A rule's parameter types are types -- the text the
+            // declaration was written with is not one, and an index that compared texts would
+            // call two spellings of one type two laws and two types spelled alike one law
+            // (`include/camel/core/rule_index.h`). The parse-time collection could not answer
+            // this: a syntactically read declaration has no types.
+            std::vector<const camel::core::type::Type *> parameterTypes;
+            // The condition's signature is compiled here and deliberately not stored: a rule's
+            // applicability condition belongs to the rule value the transform carries and the
+            // match reads, and this type is transitional. It held a field for it that nothing
+            // read; a written-but-unread field claims a reader that does not exist.
+            const camel::core::type::FunctionType *conditionSignature = nullptr;
+            if (camel::compile::gir::compiledRuleTypes(
+                    *context_,
+                    rule.name,
+                    parameterTypes,
+                    conditionSignature)) {
+                rule.parameterTypes = std::move(parameterTypes);
+            }
+            if (!rule.shape.empty()) {
+                auto diag = unit.diags->of(SemanticDiag::RuleLeftIsNotAnOperator);
+                diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
+                diag.commit(rule.name, rule.shape);
+                continue;
+            }
+            // A family whose transform reads a rule's callee name and calls that function with
+            // the batch never calls the rule's right side itself, so nothing binds the names
+            // its left side's pattern writes. A rule that reads one of them is a rule no such
+            // transform can use -- and the place to say so is here, where the rule is written,
+            // not the call that would have used it:
+            // the outer arrow is not called, so nothing may depend on it.
+            if (familyCallsOnlyItsCallee(*unit.module) && !rule.outerUses.empty()) {
+                auto diag = unit.diags->of(SemanticDiag::RuleRightUsesOuterVariable);
+                diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
+                diag.commit(rule.name, rule.outerUses);
+                continue;
+            }
+            // Filing is everyone's: the index is also what a reader lists a program's rules
+            // with (`std::rulesets`), so a module that declares no family is filed like any
+            // other. Refusing a second law of one head is the family's alone -- there, and only
+            // there, an index is asked which of the two applies, and the answer has to be that
+            // it cannot be both.
+            const std::string first = camel::core::indexRule(ruleset, rule);
+            if (family && !first.empty()) {
+                auto diag = unit.diags->of(SemanticDiag::DuplicateRuleForOperator);
+                diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
+                diag.commit(first, rule.name, rule.head, std::to_string(rule.arity));
+                continue;
+            }
+        }
+        unit.failed = inError(&unit);
+    }
+    return !inError(&unit);
+}
 
-bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
+bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // From here on this builder answers the `match type` cases whose guards decide them, and those
     // whose case names a tag: the type layer asks for the answer while it selects a case, and only
     // a build can read a predicate or a declaration's facts (typevar.h `typeCaseGuardEvaluator`,
@@ -1538,243 +1807,7 @@ bool Builder::buildFrom(ModuleUnit &entry, bool callEntry) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
     for (ModuleUnit *unit : order) {
-        // A module that imports a module in error is not built: its errors would only follow
-        // from the other one's. It is told so at the import, as when the imported module
-        // could not be loaded.
-        bool blocked = false;
-        for (const auto &site : unit->module->importSites()) {
-            const auto imported = program_->units_.find(site.mod.get());
-            if (imported == program_->units_.end() || imported->second.get() == unit ||
-                !inError(imported->second.get())) {
-                continue;
-            }
-            auto diag = unit->diags->of(SemanticDiag::ImportedModuleHasErrors);
-            if (site.origin != camel::source::kInvalidOriginId) {
-                diag.atOrigin(site.origin);
-            } else {
-                diag.at(TokenRange{site.tokenStart, site.tokenEnd});
-            }
-            diag.commit(site.mod->name(), site.mod->path());
-            blocked = true;
-        }
-        if (blocked) {
-            unit->failed = true;
-            continue;
-        }
-        try {
-            buildModuleBody(*unit);
-        } catch (const camel::core::mm::MemoryExhausted &e) {
-            // A memory space is at its limit: reported like any other limit the program runs
-            // into, at the function that was being compiled (buildFuncBody says which). The
-            // spaces are the program's, not the compiler's -- `docs/cli.cn.md` names the graph,
-            // permanent, meta and auto spaces under RuntimeDiag::MemoryExhausted -- and the
-            // compiler fills them while building the program, so a run-time fault is met (and
-            // reported) here. The name is the runtime's on purpose; the stage line below says
-            // which compile step was filling the space.
-            camel::core::error::setPipelineStage("compile");
-            auto diag = unit->diags->of(RuntimeDiag::MemoryExhausted);
-            if (e.origin() != camel::source::kInvalidOriginId) {
-                diag.atOrigin(e.origin());
-            }
-            diag.commit(std::string(), std::string(e.what()));
-            camel::core::error::setPipelineStage("");
-        }
-        unit->failed = inError(unit);
-        // A transform finds a rule for a primitive by the head of the rule's left side, and the
-        // family it asks is a module that marks a type it declares with `#ruleset`
-        // (`declarationIsARuleSet`). The heads were read while the module's declarations
-        // were read (a rule's `__lhs` has no body at that stage, so nothing here could read them);
-        // they are filed here, where the module and its diagnostics are in hand: one index per
-        // module that wrote rules, read from the module's own pool. A second rule under one head is
-        // refused rather than chosen by order -- in a family, and only there: a module that
-        // declares no family keeps its rules as values a transform may be handed (`rewrite`,
-        // `saturate`), two laws of one head written there are two writings whose choice is the
-        // engine's, and no index is asked which of them applies. The pool is read and not emptied,
-        // so a module built a second time in this process files the same rules again rather than
-        // none.
-        std::vector<camel::core::RuleObject> rules;
-        bool family = false;
-        if (!unit->failed && unit->module) {
-            // The module's name is the name its diagnostics carry: a module's diagnostics are made
-            // with the module's own name and nothing renames them afterwards, so the pool the
-            // reader filed its heads in is this module's.
-            rules = camel::core::ruleHeads(unit->module->name());
-            // The mark a module writes to say that these rules are one rule set: `#ruleset` on a
-            // type it declares (`stdlib/rewrite.cml`). The fact was read where the type was
-            // declared, whose tags are the facts just attached (`declarationIsARuleSet`, set on
-            // the unit there): reading it here would have to resolve the tag name, and that
-            // enters the imports of a module this step is still compiling. Nothing here reads the
-            // module's name or the shape of a type, so a module that declares an empty nominal
-            // struct without the mark declares no rule set and keeps its rules as values a
-            // transform may be handed.
-            family = unit->declaresRuleSet;
-        }
-        if (!rules.empty()) {
-            const std::string ruleset = unit->module->name();
-            // What each rule's left side names, resolved here: this is the phase where the
-            // module's names are in scope and its operator groups exist, and the answer is a fact
-            // about the declaration, not about an instance. The head is a token or a callee as the
-            // declaration wrote it (`parse/ast/rule_head.cpp`); the token names one of the
-            // language's overloadable forms (`overloadableOperatorGroup`, the table the compiler's
-            // own `+`/`-`/`*` come from) and the callee names an entity of the module. An entity
-            // that is an operator group names every operator the spelling can mean: `*` is the
-            // group `__mul__`, whose rules are `mul_d`, `mul_f`, `mul_i32`, and a generic rule is
-            // one law over them all. An entity that is a function names no operator -- the rule
-            // states its left side with a function of the ruleset, and the index has nothing to
-            // file it under, which the reading of the index reports.
-            const auto groupNamed = [&](const std::string &name) -> oper_group_ptr_t {
-                // The answer a call of that name gets, asked of the same table a call's target is
-                // read from: the program's exports for this module (its own declarations and the
-                // names its imports bring, `ProgramExports::exportedEntity`), and then the built-in
-                // module, which is where the language's own operators are declared.
-                if (const auto entity =
-                        program_->exports_->exportedEntity(*unit->module, Reference(name));
-                    entity.has_value() && entity->isOperGroup()) {
-                    return entity->operGroup();
-                }
-                // A name the module imports by name stands for the exporting module's own
-                // declaration: the sources its `import { name } from ...` bind, each asked for
-                // the name it exports under.
-                for (const auto &source : unit->module->namedImportSourcesOf(Reference(name))) {
-                    if (source == nullptr) {
-                        continue;
-                    }
-                    if (const auto entity =
-                            program_->exports_->exportedEntity(*source, Reference(name));
-                        entity.has_value() && entity->isOperGroup()) {
-                        return entity->operGroup();
-                    }
-                }
-                if (const auto builtins = context_->importModule(""); builtins != nullptr) {
-                    if (const auto entity = builtins->getNativeEntity(Reference(name));
-                        entity.has_value() && entity->isOperGroup()) {
-                        return entity->operGroup();
-                    }
-                }
-                return nullptr;
-            };
-            // A head that is not a name (`a.b`, an empty one) names no entity, and the rule is
-            // refused where its left side is read; asking the exports for it would be a question
-            // no table can answer.
-            const auto isReferenceName = [](const std::string &name) {
-                if (name.empty() || !(std::isalpha(static_cast<unsigned char>(name.front())) ||
-                                      name.front() == '_')) {
-                    return false;
-                }
-                for (const char c : name) {
-                    if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
-                        return false;
-                    }
-                }
-                return true;
-            };
-            for (camel::core::RuleObject &rule : rules) {
-                std::string groupName = rule.head;
-                bool token            = false;
-                if (const auto byToken =
-                        camel::core::overloadableOperatorGroup(rule.head, rule.arity)) {
-                    groupName = std::string(*byToken);
-                    token     = true;
-                } else if (!isReferenceName(rule.head)) {
-                    // Not a token and not a name: the left side is refused where it is read,
-                    // and no entity table has an answer for it.
-                    continue;
-                }
-                const oper_group_ptr_t group = groupNamed(groupName);
-                if (group != nullptr) {
-                    for (const auto &entry : group->resolvers()) {
-                        if (entry.second == nullptr) {
-                            continue;
-                        }
-                        rule.lhsOperatorUris.push_back(entry.first);
-                    }
-                    if (!token) {
-                        // The left side is written as a call, and the name it wrote is the word a
-                        // node answers by when the operator's URI ends in it (`tensor:add` is
-                        // `add`; `forward.cpp#ruleKeyOf`). A token names no such word.
-                        rule.lhsOperatorUris.push_back(rule.head);
-                    }
-                    continue;
-                }
-                // The name resolved to no group, but a declaration of the name may say which
-                // operator it belongs to: `#op('std:op/idx_arr')` on `index_into_axis` makes that
-                // function the operator whose own spelling is a bracket form a rule's left side
-                // cannot be written with, so a call named `index_into_axis` at three operands is
-                // that operator. The name, its operand count and the operator are the declaration's
-                // own statement, kept where declarations are kept; this is the one place that
-                // reading is used, and the count is the law's own -- not the operator's fewest.
-                if (const auto named =
-                        camel::core::OperatorTable::instance().uriOfCallForm(rule.head, rule.arity);
-                    named.has_value()) {
-                    rule.lhsOperatorUris.push_back(*named);
-                }
-                // A head the tables place nothing for is filed under the name it was written with:
-                // that is the key the operators whose law states them as a function are answered by
-                // (`forward.cpp`'s rows), and a law no operator is about keeps its written name.
-                rule.lhsOperatorUris.push_back(rule.head);
-            }
-            // The key is the operator and how many operands it was given, not the token alone:
-            // `-x` and `x - w` are two primitives (`__neg__` and `__sub__`) that write the same
-            // token, so a key without the count files two rules as one and refuses the second.
-            //
-            // Filing is the same act as refusing a duplicate: `indexRule` answers the rule already
-            // under that key when it is a different one, so the index cannot hold two rules for one
-            // primitive and the table the transform will ask is the table built here -- one place,
-            // not a table built to be thrown away.
-            for (camel::core::RuleObject &rule : rules) {
-                // What the declaration *compiled to*, filed with it: the types of its parameters
-                // and its condition's signature, read off the sides the maker registered for this
-                // very rule a moment ago. A rule's parameter types are types -- the text the
-                // declaration was written with is not one, and an index that compared texts would
-                // call two spellings of one type two laws and two types spelled alike one law
-                // (`include/camel/core/rule_index.h`). The parse-time collection could not answer
-                // this: a syntactically read declaration has no types.
-                std::vector<const camel::core::type::Type *> parameterTypes;
-                // The condition's signature is compiled here and deliberately not stored: a rule's
-                // applicability condition belongs to the rule value the transform carries and the
-                // match reads, and this type is transitional. It held a field for it that nothing
-                // read; a written-but-unread field claims a reader that does not exist.
-                const camel::core::type::FunctionType *conditionSignature = nullptr;
-                if (camel::compile::gir::compiledRuleTypes(
-                        *context_,
-                        rule.name,
-                        parameterTypes,
-                        conditionSignature)) {
-                    rule.parameterTypes = std::move(parameterTypes);
-                }
-                if (!rule.shape.empty()) {
-                    auto diag = unit->diags->of(SemanticDiag::RuleLeftIsNotAnOperator);
-                    diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
-                    diag.commit(rule.name, rule.shape);
-                    continue;
-                }
-                // A family whose transform reads a rule's callee name and calls that function with
-                // the batch never calls the rule's right side itself, so nothing binds the names
-                // its left side's pattern writes. A rule that reads one of them is a rule no such
-                // transform can use -- and the place to say so is here, where the rule is written,
-                // not the call that would have used it:
-                // the outer arrow is not called, so nothing may depend on it.
-                if (familyCallsOnlyItsCallee(*unit->module) && !rule.outerUses.empty()) {
-                    auto diag = unit->diags->of(SemanticDiag::RuleRightUsesOuterVariable);
-                    diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
-                    diag.commit(rule.name, rule.outerUses);
-                    continue;
-                }
-                // Filing is everyone's: the index is also what a reader lists a program's rules
-                // with (`std::rulesets`), so a module that declares no family is filed like any
-                // other. Refusing a second law of one head is the family's alone -- there, and only
-                // there, an index is asked which of the two applies, and the answer has to be that
-                // it cannot be both.
-                const std::string first = camel::core::indexRule(ruleset, rule);
-                if (family && !first.empty()) {
-                    auto diag = unit->diags->of(SemanticDiag::DuplicateRuleForOperator);
-                    diag.at(TokenRange{rule.tokenStart, rule.tokenEnd});
-                    diag.commit(first, rule.name, rule.head, std::to_string(rule.arity));
-                    continue;
-                }
-            }
-            unit->failed = inError(unit);
-        }
+        buildFrom(*unit);
     }
     bool ok = std::none_of(order.begin(), order.end(), inError);
 

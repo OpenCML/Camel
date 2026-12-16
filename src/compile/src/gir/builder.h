@@ -281,6 +281,7 @@ class Builder {
     // module asks for it.
     struct PendingIgnoredWrite;
     struct ModuleUnit;
+    class SpeculativeInstantiation;
 
     /// Records that `unit` has just been given a graph, and with it the first id it was handed:
     /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).
@@ -379,8 +380,6 @@ class Builder {
         std::unordered_set<std::string> sourceNames;
         bool sourceNamesRead = false;
     };
-    // The module being built.
-    ModuleUnit *unit_ = nullptr;
     /// The name of a graph inside its own unit: the unit that built it, and the id it holds there.
     ///
     /// A graph id comes from one counter per context (`context.graphIds()`), so two units' numbers
@@ -402,6 +401,50 @@ class Builder {
             return a ^ (b + static_cast<std::size_t>(0x9e3779b9U) + (a << 6) + (a >> 2));
         }
     };
+    /// What the build of one unit keeps apart from the program: the unit itself, the graphs whose
+    /// building was dropped, the graphs whose exit type was inferred and the speculative scope in
+    /// force, if any, for the diagnostics of a body. One builder holds one of these per unit and
+    /// `unitState_` names the one in force, so a unit's build never lends the state of the unit
+    /// that asked for it. A builder per unit (the next step) moves this container to the program
+    /// the unit builders share.
+    struct UnitState {
+        ModuleUnit *unit = nullptr;
+        std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs;
+        std::unordered_set<UnitGraphKey, UnitGraphKeyHash> inferredExitGraphs;
+        /// The speculative scope in force, if any: the only thing it changes is what a *body build*
+        /// reports (`BodyDiagnostics`) and how a body that does not compile is answered
+        /// (`instantiateGeneric` returns nullptr instead of aborting). Every other diagnostic goes
+        /// to the module's own sink, scope or no scope.
+        SpeculativeInstantiation *speculative = nullptr;
+    };
+    UnitState *unitState_ = nullptr;
+    /// One state per unit, made on first use and alive as long as this builder.
+    std::unordered_map<const ModuleUnit *, std::unique_ptr<UnitState>> unitStates_;
+    /// The unit whose state is in force, or null outside a unit's build.
+    ModuleUnit *currentUnit() const { return unitState_ != nullptr ? unitState_->unit : nullptr; }
+    /// The graphs of the unit in force whose building was dropped.
+    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> &droppedGraphs() {
+        return unitState_->droppedGraphs;
+    }
+    const std::unordered_set<UnitGraphKey, UnitGraphKeyHash> &droppedGraphs() const {
+        return unitState_->droppedGraphs;
+    }
+    /// The graphs of the unit in force whose exit type was inferred.
+    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> &inferredExitGraphs() {
+        return unitState_->inferredExitGraphs;
+    }
+    const std::unordered_set<UnitGraphKey, UnitGraphKeyHash> &inferredExitGraphs() const {
+        return unitState_->inferredExitGraphs;
+    }
+    /// The speculative scope in force for the unit in force, if any.
+    SpeculativeInstantiation *speculative() const {
+        return unitState_ != nullptr ? unitState_->speculative : nullptr;
+    }
+    /// The slot that holds the speculative scope of the unit in force; only a scope opened while
+    /// that unit is being built writes it.
+    SpeculativeInstantiation *&speculativeSlot() { return unitState_->speculative; }
+    /// The state of `unit`, made on first use.
+    UnitState &unitStateOf(ModuleUnit &unit);
     /// The key of a graph: the unit that owns it (every graph has one: `rootSubGraphOwners_`) and
     /// the id it was built with.
     UnitGraphKey unitGraphKeyOf(const compile_graph_ptr_t &graph) const;
@@ -536,9 +579,14 @@ class Builder {
     class UnitContext;
     friend class UnitContext;
     // Steps two and three from `entry` (buildProgram, buildLibrary): every module it imports,
-    // directly or not, then it; the call of `main` only when `callEntry`.
-    bool buildFrom(ModuleUnit &entry, bool callEntry);
-    // Step two for one module: its top-level declarations in the order they are written.
+    // directly or not, then it; the call of `main` only when `callEntry`. The outer walk: it
+    // builds each unit through `buildFrom` and then links the units into the program.
+    bool buildUnits(ModuleUnit &entry, bool callEntry);
+    // Step two for one module: its top-level declarations in the order they are written, and the
+    // rule heads the build left for the index. Only this unit is built, with the unit's own
+    // state in force for as long as the build runs.
+    bool buildFrom(ModuleUnit &unit);
+    // The declarations of one module in the order they are written, without the rule filing.
     void buildModuleBody(ModuleUnit &unit);
     // Builds the top-level value declaration `declaration` unless it is built: in its own
     // module's top level, wherever the builder is. A value already being built depends on
@@ -685,13 +733,6 @@ class Builder {
     ProgramState *program_ = nullptr;
     camel::core::module::module_ptr_t module_;
     camel::core::error::diagnostics_ptr_t diags_;
-    /// The speculative scope in force, if any: the only thing it changes is what a *body build*
-    /// reports (`BodyDiagnostics`) and how a body that does not compile is answered
-    /// (`instantiateGeneric` returns nullptr instead of aborting). Every other diagnostic goes to
-    /// `diags_` wherever it is made, scope or no scope.
-    class SpeculativeInstantiation;
-    SpeculativeInstantiation *speculative_ = nullptr;
-
     /// The modules the headed blocks whose bodies are being built read (design 15.1), innermost
     /// last: a name layer of those bodies only, pushed for a body and popped after it, so a name
     /// outside the body is not read from it (see `name_layers.h`, row `BlockHead`).
@@ -804,10 +845,6 @@ class Builder {
     /// lambda written in the body of a `#macro` function is part of that function and is evaluated
     /// with it (`std::macro`), so it takes the `macro` fact of the declaration it is written in.
     camel::core::attr::AttrSetId enclosingDeclaration_ = camel::core::attr::kNoAttrs;
-    /// Their graphs, by `UnitGraphKey`: a graph is dropped after it is built and its address is
-    /// reused, its id is not (camel/core/graph_id.h) -- and the unit is part of the name,
-    /// because a compile per unit names each unit's graphs from that unit's own counter.
-    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs_;
     // Inside a `var` declaration: the names it binds are variables.
     bool declaresVariable_ = false;
 
@@ -4290,11 +4327,6 @@ class Builder {
     BodyKey bodyKeyOf(const DraftGraphBuilder *graph) const;
     /// The graph of each function written in place (a lambda), by its construction node.
     std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
-    /// Function graphs whose return type is not declared but taken from their body, by
-    /// `UnitGraphKey`: the graph is built and dropped long before this question is asked, so its
-    /// address says nothing, and its id alone does not say which unit's graph it is.
-    std::unordered_set<UnitGraphKey, UnitGraphKeyHash> inferredExitGraphs_;
-
     /// Binds `node` to a fresh name no program can write, so that arms can capture it.
     std::string bindTemporary(node_handle_t node);
     /// The call `oper(<name>)` of one of the built-in operators over tagged values, by the id of
