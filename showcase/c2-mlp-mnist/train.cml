@@ -131,7 +131,7 @@ func main(
     // epoch reshuffles, and the PyTorch counterpart walks the same order.
     let started = now()
     let loss_with_grad = with_grad(loss)
-    let (trained, state, final_step, losses) = loop m = model, opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
+    let (trained, state, final_step, losses) = (loop m = model, opt = initial_state(model), step = 0, losses = [] as float[] while step < steps do {
         let offset = (step / batches) * rows + (step % batches) * batch
         let chosen = slice(order, 0, offset, offset + batch)
         let x = take(train_x, chosen)
@@ -139,7 +139,7 @@ func main(
         let (value, gradient) = loss_with_grad<m>(x, y)
         let next = update_model(m, gradient, opt, lr)
         (next.0, next.1, step + 1, losses->append<value>)
-    }
+    })->last_or<(model, initial_state(model), 0, [] as float[])>
     let elapsed = now() - started
     report(losses, steps, log_every)
     

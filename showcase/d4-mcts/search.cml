@@ -46,15 +46,15 @@ let LINES: int[][] = [
 
 // The player whose line is complete, or 0 when neither has one.
 func winner(board: int[]) => int {
-    return loop found = 0 for line in LINES while found == 0 do {
+    return (loop found = 0 for line in LINES while found == 0 do {
         let mark = board[line[0]]
         if mark != 0 && mark == board[line[1]] && mark == board[line[2]] then mark else 0
-    }
+    })->last
 }
 
 // True when every place is taken.
 func full(board: int[]) => bool {
-    return loop taken = true for mark in board while taken do mark != 0
+    return (loop taken = true for mark in board while taken do mark != 0)->last
 }
 
 // The empty places, in ascending order.  Expansion takes them in this order and a tie between
@@ -110,14 +110,14 @@ func next_key(key: int) => int {
 
 // The empty place that completes a line for `mark`, or -1 when there is none.
 func completing_move(board: int[], mark: int) => int {
-    return loop found = -1 for line in LINES while found < 0 do {
+    return (loop found = -1 for line in LINES while found < 0 do {
         let first = board[line[0]]
         let second = board[line[1]]
         let third = board[line[2]]
         if first == mark && second == mark && third == 0 then line[2]
         else if first == mark && third == mark && second == 0 then line[1]
         else if second == mark && third == mark && first == 0 then line[0] else -1
-    }
+    })->last
 }
 
 // One move of the light policy for the player to move.
@@ -133,10 +133,10 @@ func policy_move(state: State, draw: int) => int {
 // is returned from `player`'s point of view.  Nothing here reads the tree, so a playout is a
 // pure function of the position, the key and the player.
 func playout(state: State, key: int, player: int) => float {
-    let (final, last) = loop current = state, draw = key while winner(current.board) == 0 && !full(current.board) do {
+    let (final, last) = (loop current = state, draw = key while winner(current.board) == 0 && !full(current.board) do {
         let place = policy_move(current, draw)
         (apply_move(current, place), next_key(draw))
-    }
+    })->last_or<(state, key)>
     return result_for(final.board, player)
 }
 
@@ -216,9 +216,9 @@ func score_of(node: Node, index: int, player: int) => float {
 // The child to descend into: the highest score, with ties going to the earliest child, so the
 // choice does not depend on anything but the tree.
 func best_child(node: Node, player: int) => int {
-    let (best, examined) = loop best = 0, index = 1 while index < len(node.children) do {
+    let (best, examined) = (loop best = 0, index = 1 while index < len(node.children) do {
         if score_of(node, index, player) > score_of(node, best, player) then (index, index + 1) else (best, index + 1)
-    }
+    })->last_or<(0, 1)>
     return best
 }
 
@@ -250,10 +250,10 @@ func visit(node: Node, player: int) => (Node, float) {
 // The whole search: `playouts` playouts from the root.  The root counts them like any other
 // node, so a search that examined nothing is visible in the output and in the exit code.
 func search(root: Node, playouts: int, player: int) => Node {
-    let (tree, done) = loop tree = root, round = 0 while round < playouts do {
+    let (tree, done) = (loop tree = root, round = 0 while round < playouts do {
         let (grown, played) = visit(tree, player)
         (grown, round + 1)
-    }
+    })->last_or<(root, 0)>
     return tree
 }
 
@@ -261,18 +261,18 @@ func search(root: Node, playouts: int, player: int) => Node {
 // The mean is the number the search itself maximized at the root, so the move it reports and the
 // value it reports it with are the same decision seen twice.
 func best_move(node: Node) => int {
-    let (chosen, examined) = loop chosen = 0, index = 1 while index < len(node.children) do {
+    let (chosen, examined) = (loop chosen = 0, index = 1 while index < len(node.children) do {
         let here = node.children[index]
         let best = node.children[chosen]
         if here.score / float(here.visits) > best.score / float(best.visits) then (index, index + 1) else (chosen, index + 1)
-    }
+    })->last_or<(0, 1)>
     return node.moves[chosen]
 }
 
 // The number of nodes in the tree, the root included: part of what the search reports, because
 // it says how much of the tree the playouts actually built.
 func node_count(node: Node) => int {
-    return loop total = 1 for child in node.children do total + node_count(child)
+    return (loop total = 1 for child in node.children do total + node_count(child))->last_or<1>
 }
 
 // == entry ==
@@ -332,10 +332,9 @@ func main(seed: int, playouts: int, position: string) sync {
     }
     
     `d4 search root_visits=${tree.visits} nodes=${node_count(tree)} children=${len(tree.children)} best=${best_move(tree)}`->println
-    let _ = loop index = 0 while index < len(tree.children) do sync {
+    loop for index in 0 .. len(tree.children) do sync {
         let child = tree.children[index]
         let mean = child.score / float(child.visits)
         `d4 child place=${child.place} visits=${child.visits} score=${child.score:.6f} mean=${mean:.6f}`->println
-        index + 1
     }
 }
