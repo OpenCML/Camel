@@ -288,9 +288,12 @@ bool giveBackCountNow(Object *value) noexcept {
         if (!value->dropCount()) {
             return false;
         }
-        // A Ref handle's count is the plan's resource count: the last give-back is the release
-        // point, and the box goes then rather than waiting for a collection.
-        value->release();
+        // In the marking modes the collector owns the box's lifetime: a give-back ends the plan's
+        // hold, not the frame's, so releasing here would free a box a frame still points at. Count
+        // mode has no tracing and is the mode that frees on zero.
+        if (releaseValuesAtZero()) {
+            value->release();
+        }
         return true;
     }
     ForeignResourceControlBlock *control = countedBlockOf(value);
