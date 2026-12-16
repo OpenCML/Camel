@@ -18,8 +18,10 @@
  */
 
 #include "camel/runtime/exec_plan_store.h"
+#include "camel/core/context/frame.h"
 #include "camel/core/frame_layout.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/storage_reuse.h"
@@ -239,3 +241,36 @@ PlanBuildReport planBuildReport() {
 }
 
 } // namespace camel::runtime
+
+namespace camel::core::context {
+
+/// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
+/// them (`frameHeldSlots`); a slot a final give-back emptied is skipped. The plan is already built
+/// for every frame that can be running; a frame with no plan yet holds nothing this step knows
+/// about. Defining this here rather than in frame.cpp keeps the plan's types out of the core layer.
+void Frame::releaseHeldCounts() noexcept {
+    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
+        layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+        return;
+    }
+    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
+    const size_t slots                   = dynamicAreaType_->size();
+    for (const camel::runtime::gc_data_idx_t slot : plan.frameHeldSlots()) {
+        if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
+            continue;
+        }
+        const slot_t value = dynamicArea_[static_cast<size_t>(slot)];
+        if (value == ::NullSlot || value == ::DeadSlot ||
+            value == camel::core::mm::kDebugUninitializedSlot) {
+            dynamicArea_[static_cast<size_t>(slot)] = ::NullSlot;
+            continue;
+        }
+        auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
+        dynamicArea_[static_cast<size_t>(slot)] = ::NullSlot;
+        if (object != nullptr) {
+            camel::core::rtdata::giveBackTracedCount(object);
+        }
+    }
+}
+
+} // namespace camel::core::context

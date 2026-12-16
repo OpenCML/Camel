@@ -4,8 +4,6 @@
 #include "camel/core/context/frame.h"
 
 #include "camel/core/error/runtime.h"
-#include "camel/core/rtdata/foreign.h"
-#include "camel/runtime/exec_plan.h"
 
 #include <format>
 #include <ostream>
@@ -37,34 +35,6 @@ void Frame::printSlotsTo(std::ostream &os) const {
         os << "  [" << i << "] ";
         rtdata::printSlotSafe(os, s, t);
         os << "\n";
-    }
-}
-
-/// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
-/// them (`frameHeldSlots`); a slot a final give-back emptied is skipped. The plan is already built
-/// for every frame that can be running; a frame with no plan yet holds nothing this step knows
-/// about.
-void Frame::releaseHeldCounts() noexcept {
-    if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
-        layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
-        return;
-    }
-    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
-    const size_t slots                   = dynamicAreaType_->size();
-    for (const camel::runtime::gc_data_idx_t slot : plan.frameHeldSlots()) {
-        if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
-            continue;
-        }
-        const slot_t value = dynamicArea_[static_cast<size_t>(slot)];
-        if (value == NullSlot || value == DeadSlot || value == mm::kDebugUninitializedSlot) {
-            dynamicArea_[static_cast<size_t>(slot)] = NullSlot;
-            continue;
-        }
-        auto *object                            = rtdata::fromSlot<rtdata::Object *>(value);
-        dynamicArea_[static_cast<size_t>(slot)] = NullSlot;
-        if (object != nullptr) {
-            camel::core::rtdata::giveBackTracedCount(object);
-        }
     }
 }
 
