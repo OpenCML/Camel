@@ -241,10 +241,13 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // `opt::fuse` (stdlib/opt.cml), the same stage the C++ optimizer runs; the entry runs it here
     // so a function that was never put through `std::opt` still presents a fused graph to the
     // gradient build. The pass rewrites the program's root graph; a stream in a helper graph is
-    // left as it is, and the refusal below names it.
+    // left as it is, and the refusal below names it. A function with no stream construct has
+    // nothing fusion can join, and running the pass would load the library modules it imports:
+    // their tensor tangent space names `tensor:zeros_like` and `tensor:row_add_at`, which is not
+    // the array gradient's shape, so that case skips the stage.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
-    {
+    if (camel::runtime::firstStreamConstruct(*graph).found()) {
         std::ostringstream sink;
         GradFusionCaller caller(ctx.shared_from_this());
         const PassRunResult fused =

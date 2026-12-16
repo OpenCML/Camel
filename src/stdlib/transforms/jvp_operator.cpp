@@ -32,6 +32,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/execute/pass/base.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/stream_constructs.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -254,10 +255,12 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // fused graph to the lift. The pass rewrites the program's root graph; a stream in a helper
     // graph is left as it is, and the refusal in `buildJvpGraph` names it. When the pass itself
     // fails, the unfused graph is read and the refusal names the stream construct it could not
-    // fuse.
+    // fuse. A function with no stream construct has nothing fusion can join, and running the pass
+    // would load the library modules it imports, whose tensor tangent space changes the gradient
+    // operators, so that case skips it.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
-    {
+    if (camel::runtime::firstStreamConstruct(*graph).found()) {
         std::ostringstream sink;
         JvpFusionCaller caller(ctx.shared_from_this());
         const PassRunResult fused =
