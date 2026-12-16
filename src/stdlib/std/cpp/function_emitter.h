@@ -199,7 +199,8 @@ class FunctionEmitter {
     void lowerAccess(Frame &frame, gc_node_ref_t ref);
     /// COPY: a copy of a value is that value, and every holder of a shared array sees it unchanged.
     void lowerCopyValue(Frame &frame, gc_node_ref_t ref);
-    void lowerCallValue(Frame &frame, gc_node_ref_t ref, Block &out);
+    bool lowerCallValue(
+        Frame &frame, gc_node_ref_t ref, Block &out, bool isTailResult, const Tail &tail);
     void lowerCast(Frame &frame, gc_node_ref_t ref, Block &out);
     /// `fail('Kind', message)` (:op/fail): the value of type `never`, under the report the
     /// program's own kind names (design principles 3.9); false for any other operator.
@@ -218,6 +219,10 @@ class FunctionEmitter {
     /// The count of open calls a call at `ref` passes: `rt::call(depth, site)`, which checks
     /// the limit, or `depth` for a call of the entry.
     std::string callDepth(const GCGraph *graph, gc_node_ref_t ref);
+    /// Whether the graph is the program's entry activation. Its calls keep their own activation
+    /// and are not tail-replaced: the entry graph's call of `main` is the call the recursion limit
+    /// excuses, and the entry graph itself is not a call of the program (design principles 3.9).
+    bool isEntryGraph(const GCGraph *graph) const;
 
     /// Names the value of `ref`: a statement `const T name = expr;` (or `expr;` when nothing
     /// uses it), or the expression itself when it may be moved to its one use. The C++ type is the
