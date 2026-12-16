@@ -163,7 +163,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `TagNotAPermission` | The tag '{0}' grants no numeric permission. |
 | `NondeterministicImplementationNotGranted` | The call of '{0}' reaches the operator '{1}', which is declared '{2}', and this code grants no '{2}' permission: '{1}' has no definite implementation to take. |
 | `RuleTagNotRequires` | A rule may be preceded only by '#requires(...)', not by the tag '{0}'. |
-| `TagParameterType` | The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function. |
+| `TagParameterType` | The parameter '{0}' of the tag '{1}' is declared '{2}': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function. |
 | `TagShadowsPermission` | The tag '{0}' is declared with the name of a tag of the language. |
 | `TagFieldNameAmbiguous` | Two tags on this field are written '{0}': '{1}' and '{2}'. |
 | `TagFunctionArgumentNotReadable` | The tag '{0}' takes a function for its parameter '{1}', and a 'static' head cannot give a function value yet. |

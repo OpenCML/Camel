@@ -1,0 +1,26 @@
+// A tag argument may be a top-level constant of an imported module, by name or through the
+// module; a Place and a tuple keep the same facts as a local constant or a literal.
+import { origin, pair } from place_source
+import place_source
+
+tag where(p: Place) on func
+tag pair_tag(p: (int, int)) on func
+
+#where(origin)
+func at_origin() => int {
+    return 0
+}
+
+#where(place_source::origin)
+func at_qualified() => int {
+    return 0
+}
+
+#pair_tag(pair)
+func at_pair() => int {
+    return 0
+}
+
+func main() => int {
+    return 31
+}

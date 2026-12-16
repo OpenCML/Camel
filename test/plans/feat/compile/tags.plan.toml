@@ -209,7 +209,7 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::TagParameterType"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 2
-expect_output_contains = ["The parameter 'xs' of the tag 'callback' is declared 'int[]': a tag parameter is an int, a float, a bool, a string, a concrete function type, or a type parameter the condition selects with is_function."]
+expect_output_contains = ["The parameter 'xs' of the tag 'callback' is declared 'int[]': a tag parameter is an int, a float, a bool, a string, a struct or tuple type of compile-time values, a concrete function type, or a type parameter the condition selects with is_function."]
 
 [[tests]]
 name = "func_parameter"
@@ -776,4 +776,196 @@ expect_exit = 1
 expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
 expect_diagnostic_line = 2
 expect_diagnostic_column = 15
+
+[[tests]]
+name = "arg_constant"
+desc = "A tag argument may be a top-level constant or a pure call: `#width(base)` and `#width(doubled(4))` both store 8, and `#ratio(half)` stores the float constant. `inspect --tags` prints the facts."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_constant.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_constant::width on func<w: int>',
+  'tag_arg_constant::ratio on func<r: float>',
+  'from_constant : tag_arg_constant::width=8',
+  'from_call : tag_arg_constant::width=8',
+  'from_float_constant : tag_arg_constant::ratio=0.5',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_place.tags"
+desc = "A tag argument may be a `Place`: the prelude `host`, a top-level constant, a pure call, an anonymous struct literal written in another field order, and `tiles::gpu(0)`. Each fact is the generic tuple `(kind, index)`, in the declared field order."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_place.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_place::where on func<p: Place>',
+  'at_host : tag_arg_place::where=("std.host", 0)',
+  'at_gpu : tag_arg_place::where=("tiles.gpu", 0)',
+  'at_local : tag_arg_place::where=("local.place", 3)',
+  'at_made : tag_arg_place::where=("made.place", 4)',
+  'at_literal : tag_arg_place::where=("literal.place", 5)',
+  'at_built : tag_arg_place::where=("built.place", 6)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_place.run"
+desc = "The program with `Place` tag arguments runs to the same result in the back ends: the tags are facts, not runtime values."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_place.cml"
+args = ["-o", "${test_tmp}/tag_arg_place.txt", "${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = ""
+verify_script = """
+const text = fs.readFileSync(input.test_tmp + '/tag_arg_place.txt', 'utf8').trim()
+assert(text === '21', JSON.stringify(text))
+"""
+
+[[tests]]
+name = "arg_tuple"
+desc = "A tag argument may be a tuple: the literal, the top-level constant and `sum(9, 4)` (a pure call whose result is computed) each store the pair as a tuple fact."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_tuple.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_tuple::pair on func<p: (int, int)>',
+  'from_literal : tag_arg_tuple::pair=(1, 2)',
+  'from_constant : tag_arg_tuple::pair=(2, 5)',
+  'from_call : tag_arg_tuple::pair=(13, 5)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "place.values"
+desc = "`host` and `tiles::gpu(i)` are ordinary values of the prelude struct `Place`: the host kind and index and a GPU place at index 2 read back from the values themselves, not through a tag."
+kind = "positive"
+case = "../../../cases/compile/tags/place_value.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
+assert(lines.join('|') === 'std.host|0|tiles.gpu|2', JSON.stringify(lines))
+}
+"""
+
+[[tests]]
+name = "argument_impure_call"
+desc = "A call whose body prints has an effect, so it is not a compile-time value: the tag argument is refused at the tag with the existing not-constant diagnostic."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_impure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentNotConstant"
+expect_diagnostic_line = 9
+expect_diagnostic_column = 2
+expect_output_contains = ["of the tag 'width' is not a compile-time value."]
+
+[[tests]]
+name = "argument_unknown_name"
+desc = "A name that is no top-level constant of the program is not a compile-time value: the tag argument is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_unknown.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentNotConstant"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The argument 'missing' of the tag 'width' is not a compile-time value."]
+
+[[tests]]
+name = "argument_struct_type"
+desc = "A struct argument must have the declared struct's fields with their types: a `Place` parameter refuses a struct whose `kind` is an int, at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_struct_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'where' is declared 'Place', but the argument is"]
+
+[[tests]]
+name = "argument_tuple_type"
+desc = "A tuple argument must match the declared tuple type: `(1, 'x')` for a `(int, int)` parameter is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_tuple_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'pair' is declared '(int, int)', but the argument is"]
+
+[[tests]]
+name = "argument_call_type"
+desc = "A pure call is a compile-time value, but its result must be of the parameter's declared type: an `int`-returning call for a `Place` parameter is refused at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_arg_call_type.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagArgumentType"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 2
+expect_output_contains = ["The parameter 'p' of the tag 'where' is declared 'Place', but the argument is"]
+
+[[tests]]
+name = "arg_import"
+desc = "A tag argument may be a top-level constant of an imported module, by name or through the module: a `Place` and a tuple constant keep the same facts as a local constant or a literal."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_import.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'tag_arg_import::where on func<p: Place>',
+  'tag_arg_import::pair_tag on func<p: (int, int)>',
+  'at_origin : tag_arg_import::where=("imported.place", 7)',
+  'at_qualified : tag_arg_import::where=("imported.place", 7)',
+  'at_pair : tag_arg_import::pair_tag=(3, 8)',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+}
+"""
+
+[[tests]]
+name = "arg_field_tags"
+desc = "A tag on a field with a `Place` and a tuple parameter reads its arguments back through `tags` as values of their declared types."
+kind = "behavior"
+case = "../../../cases/compile/tags/tag_arg_field_tags.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split('\n').map((l) => l.trim())
+assert(lines.join('|') === '2|7', JSON.stringify(lines))
+}
+"""
 

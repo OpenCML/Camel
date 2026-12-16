@@ -33,6 +33,14 @@ import { is_function } from types
 /// holds: the resident form of an `f32[3]` array is that array, held there.
 export type Device<T>
 
+/// The place of the CUDA device at position `i` in the run's `--devices` list, as a `Place`:
+/// the value a placement tag names for that device. The indexes are positions in that list, not
+/// CUDA ordinals; `tiles::compile` claims the `tiles.gpu` places and refuses an index other than
+/// 0, because a run's device work all goes to the first card of the list.
+export func gpu(i: int) => Place {
+    return { kind: 'tiles.gpu', index: i }
+}
+
 /// The CUDA driver and the devices behind it, as one resource: every use of the device is a use
 /// of this.
 export resource driver

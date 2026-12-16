@@ -155,6 +155,17 @@ is a test failure rather than a silent drift. The names here are the ones to kee
 the reference page is generated from them, and a position a call names is the position this file
 names (stdlib-conventions.cn.md, section 4).
 
+#### `host`
+
+```camel
+host: Place
+```
+
+The host: the place a computation runs when no library claims it, and the written host exit
+from a place a library does claim.
+
+- A value: written without parentheses, a constant where it is used.
+
 ### Memory
 
 Data blocks (design principles 10.5): the process-wide counters, read between two operations.
@@ -8297,6 +8308,17 @@ clause, and it is not folded: the answer is an analysis of a graph the compiler 
 through.
 
 - Example: `regions<func (a: f32, b: f32) => f32 { a + b }>()`
+
+#### `gpu`
+
+```camel
+gpu: (i: int) => Place
+```
+
+The place of the CUDA device at position `i` in the run's `--devices` list, as a `Place`:
+the value a placement tag names for that device. The indexes are positions in that list, not
+CUDA ordinals; `tiles::compile` claims the `tiles.gpu` places and refuses an index other than
+0, because a run's device work all goes to the first card of the list.
 
 #### `available`
 

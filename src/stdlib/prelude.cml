@@ -38,6 +38,15 @@ func is_compact_array::<A>() => bool {
 /// makes one, and a `T!` that failed holds one. The module provides the type.
 export type Error
 
+/// Where a computation runs (design principles 5.4 and 13.4): the module-defined place kind and
+/// the index of that place in the run. The standard library defines the host place below; a
+/// library that defines a place (`tiles::gpu(i)`) makes a value of this struct.
+export type Place = { kind: string, index: int }
+
+/// The host: the place a computation runs when no library claims it, and the written host exit
+/// from a place a library does claim.
+export let host: Place = { kind: 'std.host', index: 0 }
+
 // ---- memory ----
 //
 // Data blocks (design principles 10.5): the process-wide counters, read between two operations.

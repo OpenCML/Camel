@@ -1,0 +1,12 @@
+/// A call with an effect is not a compile-time value: the tag argument is refused.
+export tag width(w: int) on func
+
+func noisy() => int {
+    println('noise')
+    return 4
+}
+
+#width(noisy())
+func f() => int {
+    return 1
+}

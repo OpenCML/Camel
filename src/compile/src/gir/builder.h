@@ -2070,6 +2070,13 @@ class Builder {
     /// not a compile-time value or that the tag cannot carry.
     camel::core::attr::AttrValueId
     tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use);
+    /// Resolves a tag parameter's written type name in the module that declares the tag: a
+    /// top-level struct or tuple type of this module, an imported one, or one the prelude
+    /// provides. Null for the scalar and function forms the caller handles itself.
+    Type *tagTypeNamed(const std::string &written);
+    /// The value of a top-level constant named by a tag argument: this module's own, one its
+    /// imports bring, or one the prelude provides. Null when the name is not a constant value.
+    data_ptr_t tagTopLevelConstant(const std::string &written);
     /// The `#impl(f)` use written on `gct`, when it has one: the kernel's name as written and
     /// where the tag is. The tag is a declaration fact (`on func`); a use anywhere else is
     /// reported by tagFactsOf like any other misplaced tag.
@@ -2523,7 +2530,9 @@ class Builder {
         const GCT::node_ptr_t &call, GCT::node_ptr_t callee,
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst);
+        const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst,
+        bool allowComposite                                                = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
     // ---- evaluateCallAtBuildTime, in the steps it is made of ----
     /// The callee of a call, once its `with` applications are taken off.
     struct FoldRequest {
@@ -2535,6 +2544,11 @@ class Builder {
         const camel::core::type::type_bindings_t *vars = nullptr;
         size_t depth                                   = 0;
         bool buildFirst                                = false;
+        /// A tag argument may be a composite compile-time value (a struct or a tuple), and may
+        /// read the top-level constants named by `dataResolver`. Both are off for the ordinary
+        /// folds a `when` condition and an extent call make.
+        bool allowComposite                                                = false;
+        const std::function<data_ptr_t(const std::string &)> *dataResolver = nullptr;
     };
     /// What a call names, ready to be read: the body, the signature with the types bound, and
     /// where the declaration's own `when` is answered.
@@ -2565,7 +2579,7 @@ class Builder {
     bool foldCheckCondition(
         const FoldTarget &target, const std::unordered_map<std::string, data_ptr_t> &withValues,
         FoldedCall &result);
-    bool foldCheckResultType(const FoldTarget &target, FoldedCall &result);
+    bool foldCheckResultType(const FoldTarget &target, FoldedCall &result, bool allowComposite);
     void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
     /// The functions whose body reported errors when it was built for a fold: not folded again.
     std::unordered_set<const DraftGraphBuilder *> brokenBodies_;
@@ -2575,10 +2589,17 @@ class Builder {
         const GCT::node_ptr_t &call, const GCT::node_ptr_t &callee,
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
-        const camel::core::type::type_bindings_t &vars, size_t depth);
+        const camel::core::type::type_bindings_t &vars, size_t depth, bool allowComposite = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
     /// The value of an expression the compiler can compute at build time. Throws when it cannot
     /// (the evaluator's failure type is internal to builder_when.cpp).
-    data_ptr_t compileTimeExpression(const GCT::node_ptr_t &expression);
+    data_ptr_t compileTimeExpression(
+        const GCT::node_ptr_t &expression, bool allowComposite = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
+    /// The value of a tag argument written as an expression: the closed set of compile-time
+    /// values (a struct or a tuple included) plus the top-level constants a tag argument may
+    /// name. Null when the expression is not such a value.
+    data_ptr_t tagArgumentConstant(const GCT::node_ptr_t &expression);
     /// The value of a call written in an extent (`conv_out(n, k, s, p)`) with the names it reads
     /// bound to `values`: the call is run at build time like any folded call. Nothing when the
     /// build-time evaluation refuses it.
