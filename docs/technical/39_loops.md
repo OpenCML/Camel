@@ -20,23 +20,31 @@ Grammar (`parse/src/syntax/parser_expr.cpp`, `parseLoop`; the generated block of
 `docs/language/08_top_level_and_grammar.md`):
 
 ```
-loopExpr  : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr
-loopState : identDef '=' logicalOrExpr
-loopFor   : 'for' identDef 'in' logicalOrExpr
+loopExpr  : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
+         | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
+loopState : identDef (':' typeExpr)? '=' logicalOrExpr
+loopFor   : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 loopWhile : 'while' logicalOrExpr
+loopIf    : 'if' logicalOrExpr
+loopBody  : spreadValue | blockExpr
 ```
 
 A comma after a first value continues the head only when a name and `=` follow, so a loop can
-be an argument (`f(loop a = 0 for x in xs do a + x, 5)`). `do` is followed by a `blockExpr`,
-the same production as after `then`. A head without `for` and without `while` is a syntax error
-(the narrow reading of an open question: such a loop could only end through a fault).
+be an argument (`f(loop a = 0 for x in xs do a + x, 5)`). `do` is followed by a `loopBody`: a
+`blockExpr`, the same production as after `then`, or a spread `...e` (the body hands on its
+elements, section 6). A head opens with `for` (the state may be omitted) or with a state, and
+writes at least one of `for`, `while`, `if`; a head with no state and no `for` is a syntax error
+(`parseLoop`).
 
 The AST node is `LoopExprLoad` (names of the state and of the element; children: the first
-values, the sequence, the condition, the body as a block). The GCT node is `LOOP`
+values, the sequence, the optional condition, the optional filter and the body as a block; a
+loop without `if` has four children, one with `if` five, the filter after the condition and before
+the body). The GCT node is `LOOP`
 (`compile/include/camel/compile/gct/node.h`): tag `camel::core::LoopKind` (`While`, `For`, `ForWhile`,
 `kernel/include/camel/core/loop_kind.h`), the names in its payload, children: the k first values, the
-sequence (For, ForWhile), an `EXEC` holding the condition (While, ForWhile), the `EXEC` of the
-body. Both `EXEC`s carry the numeric permissions in force where the loop is written.
+sequence (For, ForWhile), an `EXEC` holding the condition (While, ForWhile), an `EXEC` holding the
+filter (when the head has `if`) and the `EXEC` of the body. The condition, filter and body `EXEC`s
+carry the numeric permissions in force where the loop is written.
 
 ## 2. The graph
 
@@ -59,8 +67,9 @@ body. Both `EXEC`s carry the numeric permissions in force where the loop is writ
    is evaluated where it is read, in place, so `LoopView::externalInputs` leaves it out by default
    (`constants = false`). A value that is merely loop-invariant -- a parameter, a module value
    read through a capture port -- is not constant and is an external input.
-3. Each part is a block (`sync` if written so, `return` ends the block with the next state).
-   The condition must be a `bool` (`LoopConditionNotBool`); the body must give the state
+3. Each part is a region (`sync` if written so, `return` ends the body's block with the next
+   state). The condition and the filter must be `bool` (`LoopConditionNotBool`,
+   `ConditionNotBool`); the body must give the state
    (`LoopBodyTypeMismatch`), a value that enters it (an `int` for an `int?`) gets the CAST at the
    body's exit.
 4. The LOOP node is added with Norm inputs (the array, the first values) and With inputs the
@@ -136,14 +145,18 @@ array's row count from `core.loopDomain` (`docs/technical/40_graph_facts.md`, th
 ## 3. Consumers: `camel/runtime/loop.h`
 
 `LoopView` gives what op-semantics 11.1 lists: the form, k, the state types, the iterable, the
-first values, the values the two regions read from outside, the region ids and their nodes,
-the ports of the state, the element and the captures in each region, the next state and (for
-a tuple FILL) its components, and the effect summaries (`effectSummaryOf`, computed from the
-nodes). Graphs are `GCGraph *`, nodes NodeIds, types `Type *` (the design's GraphId and
-TypeId as this runtime spells them).
+first values, the values the condition and body regions read from outside, their region ids and
+nodes, the ports of the state and the element in each, the next state and (for a tuple FILL) its
+components, and the effect summaries (`effectSummaryOf`, computed from the nodes). Its region
+accessors are `condRegion()` and `bodyRegion()`; the filter is a control region of the graph too,
+reached through `ControlRegions::loopFilterOf` (section 2), not through `LoopView`. Graphs are
+`GCGraph *`, nodes NodeIds, types `Type *` (the design's GraphId and TypeId as this runtime spells
+them).
 
-Passes treat the node as opaque: it carries ordering, the inliner's call graph and effect
-analysis look into its two regions, and nothing turns it into graphs in the shared program.
+Passes treat the node as opaque: it carries ordering; the inliner's call graph and effect analysis
+look into its condition and body regions, and nothing turns it into graphs in the shared program.
+The filter is a control region of the graph too; a reader that needs it asks
+`ControlRegions::loopFilterOf` (section 2).
 
 ### 3.1 Collection slots
 
@@ -194,8 +207,9 @@ the round, adds each capture's gradient, and decrements `i`. The first round the
 capture's gradient zero. A body whose pullback reads no residual still collects one constant `1` per
 round, so that the reverse pass knows how many rounds ran; that slot is not one of its inputs.
 `LoopView` (`camel/runtime/loop.h`) is how the rewrite reads a decoded loop and writes the two
-it builds: the same class and the same accessors a consumer reads, over the draft instead of the
-decoded graph.
+loops it builds: the same class and the same accessors a consumer reads, over the draft instead of
+the decoded graph. A loop with an `if` filter is refused (`jvp.cpp` 3715-3719), so it never reaches
+this rewrite.
 
 An array has a tangent of its own: the array of its elements' tangents (design principles 9.9). A
 captured array that depends on a differentiated parameter therefore carries a gradient, and the
@@ -211,22 +225,23 @@ contribution would be dropped without a sign of it.
 
 | Consumer | How it runs a LOOP |
 |---|---|
-| `std::nvm` | natively, in the frame of the function: the plan lays the nodes of the condition, the filter (when present), those of the body and the LOOP node out as one range (`ExecLoop`), and the interpreter starts, tests and ends rounds at the positions the plan names (`ExecLoopEvent`); the state is in the node's slot |
-| `std::fvm`, `std::jit` | natively, as bytecode: the plan's events are three instructions, `LBEG` (the loop starts), `LTST` (the condition has run: stop, or bind the body's ports) and `LEND` (the body has run: the next state, and a backward jump to the start of a round), run by the same functions as NodeVM's (`loopBegin`, `loopTest`, `loopEnd`). A graph with a loop is compiled as framed code (`07_jit_architecture.md`, 17.9): the three instructions call those functions on the frame and jump on what they return, and `LEND` polls the round safepoint as the interpreter does, so the rounds stay interruptible at the same position |
+| `std::nvm` | natively, in the frame of the function: the plan lays the nodes of the condition, the filter (when present), those of the body and the LOOP node out as one range (`ExecLoop`), and the interpreter starts, tests, filters and ends rounds at the positions the plan names (`ExecLoopEvent`); the state is in the node's slot |
+| `std::fvm` | natively, as bytecode: the plan's events are `LBEG` (the loop starts), `LTST` (the condition has run: stop, or bind the body's ports; a loop with an `if` filter has an additional `LTST` marked `kLoopFilter`, which runs only the filter after the head test and jumps to the same `LEND` when it refuses: `src/stdlib/std/fvm/compile.cpp` 404-418) and `LEND` (the body has run: the next state, and a backward jump to the start of a round). The interpreter runs these events through `loopBegin`, `loopTest`, `loopFilter` and `loopEnd` (`camel/execute/loop_frame.h`); `gotovm.cpp` 578-580 dispatches the marked `LTST` to `loopFilter`, and `LEND` polls the round safepoint |
+| `std::jit` | the same bytecode and events. A loop without an `if` filter is compiled as framed code (`07_jit_architecture.md`, 17.9): its rounds are lowered natively, or through the three helpers when the shape does not allow native lowering, and `LEND` polls the round safepoint. The native round lowering does not take a loop with an `if` filter (`x64_backend.cpp` 404-405: "the loop has an if filter") |
 | `std::macro` evaluator | natively, in the frame of the function (`stepLoops`), at most 1,000,000 rounds |
 | `std::prl` | a graph with a loop is evaluated node by node, with the same events as NodeVM's (`stepLoops`), or, when it is serial, run as bytecode |
-| `std::cpp` | a `for (;;)` of its own: the state in variables, the condition and the body in the loop, the next components computed before any variable is assigned (`FunctionEmitter::lowerLoop`) |
-| ONNX export | one ONNX `Loop` whose condition and body are one subgraph (`Evaluator::evalLoopNode`, `src/stdlib/onnx/exporter.cpp`): the state is what the Loop carries, the sequence its trip count. A loop that collects a value every round is that Loop's scan outputs, one row a round, the collected array's first dimension being the trip count when the export knows it (`modules.onnx_loop_collect`). A `while` that collects is refused, naming the graph: how many values it collects is decided while it runs, and the collected array's length would have to be a dimension the model states (`loop_collect_while_refused`) |
-| autodiff | differentiated through a synthesized reverse loop (section 3.2); the forward loop collects the tape |
+| `std::cpp` | a `for (;;)` of its own: the state in variables, the condition and the body in the loop, the next components computed before any variable is assigned (`FunctionEmitter::lowerLoop`); a loop with an `if` filter is refused (`stdlib/std/cpp/function_emitter.cpp` 1680-1681) |
+| ONNX export | one ONNX `Loop` whose condition and body are one subgraph (`Evaluator::evalLoopNode`, `src/stdlib/onnx/exporter.cpp`): the state is what the Loop carries, the sequence its trip count. A loop that collects a value every round is that Loop's scan outputs, one row a round, the collected array's first dimension being the trip count when the export knows it (`modules.onnx_loop_collect`). A loop with an `if` filter is refused (`stdlib/onnx/exporter.cpp` 2998-2999). A `while` that collects is refused, naming the graph: how many values it collects is decided while it runs, and the collected array's length would have to be a dimension the model states (`loop_collect_while_refused`) |
+| autodiff | differentiated through a synthesized reverse loop (section 3.2); the forward loop collects the tape; a loop with an `if` filter is refused (`stdlib/transforms/jvp.cpp` 3715-3719) |
 | debugger | the condition, the filter and the body are regions of the graph of their function: part of its frame, with the names of their ports |
 
 **The range of a loop.** The plan (`ExecPlan`, `lib/std/exec/exec_plan.cpp`) lays a loop out as one
 piece: what its regions read from outside, the first values of the state, the nodes of the
 condition, the filter (when present), those of the body, then the LOOP node
 (`computeExecutionOrder`). `ExecLoop` records the positions, the data slots a round reads and writes and the slot of the round counter; the events
-at a position (`ExecLoopEvent`: `Begin`, `Test`, `End`) are run by the functions of
-`camel/execute/loop_frame.h` (`loopBegin`, `loopTest`, `loopEnd`, and `stepLoops` for an
-interpreter that walks the nodes). A nested loop starts again in every round of the loop around
+at a position (`ExecLoopEvent`: `Begin`, `Test`, `Filter`, `End`) are run by the functions of
+`camel/execute/loop_frame.h` (`loopBegin`, `loopTest`, `loopFilter`, `loopEnd`, and `stepLoops` for
+an interpreter that walks the nodes). A nested loop starts again in every round of the loop around
 it; going back to the start of a round does not start or test the loops around it.
 
 **A loop of several values keeps its components, not a tuple per round.** A body that ends in the
@@ -251,7 +266,8 @@ as before.
 range: its condition, its filter (when present), its body and the LOOP node. The arm's entry in
 the plan is the **first** node of the range, not the first node of it that does something: a loop's first position is the
 first node of its regions, which is usually a port of the body, and the `Begin`/`Test` events of
-the first round sit at that position. An entry chosen past it would skip the events, so the first
+the first round sit at that position (a filtered loop's `Filter` event sits at the start of its
+body, later in the range). An entry chosen past it would skip the events, so the first
 round would run with unbound ports and the loop would lose it (a bug since fixed). Every back end
 that jumps to an arm entry — NodeVM, FastVM/JIT, Taskflow, the macro evaluator — starts at the
 range's first node, so a loop in an arm gives the value of the same loop in the function body.
@@ -263,12 +279,13 @@ is, and the commit refuses a graph where they are not (`17_graph_rewrite_api_con
 function value it receives instead of calling it (Tiles' `run_preferred_resident`, `source`,
 `inspect`, `benchmark`; `onnx:export_model`; `autodiff:grad`, `with_grad`) declares
 `OperatorTraits::readsGraphs`. It sees a function's LOOP and its regions (`modules.tiles`
-`loop_structure_*`), and the ONNX export reads the LOOP as an ONNX `Loop` (`linear.loops`
-`loops.onnx_exported_prl`: the export sees the same LOOP whichever back end schedules the
-program). autodiff differentiates a function's own LOOP node instead of
-refusing it: the forward loop collects each round's residuals in its collection slots and the
-reverse pass is a loop over those arrays (section 3.2, `linear.loops`
-`loops.grad_through_loop_fvm`).
+`loop_structure_*`); Tiles' region extraction refuses a loop with an `if` filter
+(`src/stdlib/tiles/src/region_extract.cpp` 257-259), and the ONNX export reads the LOOP as an ONNX
+`Loop` (`linear.loops` `loops.onnx_exported_prl`: the export sees the same LOOP whichever back end
+schedules the program). autodiff differentiates a function's own LOOP node instead of refusing it:
+the forward loop collects each round's residuals in its collection slots and the reverse pass is a
+loop over those arrays (section 3.2, `linear.loops` `loops.grad_through_loop_fvm`); a loop with an
+`if` filter is refused (`jvp.cpp` 3715-3719), because the lift copies the condition and body only.
 
 **Recursion limit.** A round runs the condition, the filter and the body one level deep and
 returns before the next round; no number of rounds takes depth (`--max-recursion-depth 3` runs a
@@ -340,10 +357,10 @@ move in the interpreter and one helper call in compiled code. A compiled graph t
 or `LMOD` runs that bytecode in the helper that the other runtime constructs use
 (`jitHelperBytecode`, and `collectRuntimeConstructs` keeps such a graph framed for it).
 
-A merged change (`48345984`) makes the JIT compile a loop of regions: `LBEG`,
-`LTST` and `LEND` run the interpreters' own `loop_frame.h` functions on the frame through helpers
-(`07_jit_architecture.md`, 17.9), and a graph with a loop is compiled at its first call under the
-default threshold (14.1). The same measurement on the merged tree (median of five interleaved runs,
+A merged change (`48345984`) makes the JIT compile a loop of regions without an `if` filter:
+`LBEG`, `LTST` and `LEND` run the interpreters' own `loop_frame.h` functions on the frame through
+helpers (`07_jit_architecture.md`, 17.9), and a graph with a loop is compiled at its first call
+under the default threshold (14.1). The same measurement on the merged tree (median of five interleaved runs,
 whole-process CPU time, load average 60 to 75):
 
 | | `std::nvm` | `std::fvm` | `std::jit` | tail recursion, `std::fvm` | tail recursion, `std::jit` |
@@ -403,10 +420,12 @@ What is left, and why the earlier targets are not met yet:
   step, not item 2.
 
 Next steps, in the order they are worth measuring: a superinstruction for the round (the condition,
-the test and the body of a loop whose regions are straight-line bytecode run by one instruction —
-the interpreter's remaining 16 ns a round, of which two dispatches and one back jump are the part
-this removes); the native lowering of the common loop shape (LTST/LEND inline, state in registers);
-the k values of the state passed as arguments to a compiled loop body; autodiff on the regions.
+the test, the filter when present and the body of a loop whose regions are straight-line bytecode
+run by one instruction — the interpreter's remaining 16 ns a round, of which two dispatches and one
+back jump are the part this removes); the native lowering of the common loop shape (LTST/LEND
+inline, state in registers; a loop with an `if` filter is not lowered natively today,
+`x64_backend.cpp` 404-405); the k values of the state passed as arguments to a compiled loop body;
+autodiff through a loop with an `if` filter.
 
 ## 6. Tests
 
@@ -416,11 +435,10 @@ refusals, and the iterables: `loops.iterate_string`, `loops.iterate_map`, `loops
 `loops.iterate_empty`, the `.macro` forms, `loops.err_not_iterable`,
 `loops.err_tensor_rank0` and `loops.fault_tensor_rank0`), `parse.rulings` (syntax, AST, GCT, graph), `tools.debugger`
 `debugger.loop_frames`, four loop programs in `test/tools/cppexec/expect.txt` (one of them over a
-string), and progen's `loop` feature (all forms, sync bodies with effects).
-
-refusals), `parse.rulings` (syntax, AST, GCT, graph), `tools.debugger` `debugger.loop_frames`,
-three loop programs in `test/tools/cppexec/expect.txt`, and progen's `loop` feature (all forms,
-sync bodies with effects).
+string), and progen's `loop` feature (all forms, sync bodies with effects). The filter of a loop
+head has its own plan and format round trip: `test/plans/feat/compile/loop_filter.plan.toml`
+(`compile.loop_filter`: an array and a stream, with and without a state and with `while`, on NVM,
+FVM, JIT and PRL) and `format.loop_filter_round_trip`.
 
 `test/plans/feat/linear/loops_in_arms.plan.toml` is the matrix of a loop written in a branch arm
 (section 4): the whole `then` and `else` arm, a `while`, two values of state, statements after the

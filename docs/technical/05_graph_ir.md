@@ -78,14 +78,14 @@
 | OPER   | 原子算子；负载是算子表里的 `OperId` 与调度器解析出的实现（`GCOperBody`） |
 | GATE   | **纯传值节点**：至少一条 `Norm` 入边，等待是同步前驱，值原样放行（无私有数据；见 §4.1） |
 | DREF   | 临时解引用节点（图构造用，通常不加入图） |
-| LOOP   | 循环节点：条件与体是这张图的两个区域，端口是初始状态、各区域的结果与轮次计数；值与收集槽的读法见 `kernel/include/camel/runtime/loop.h` |
+| LOOP   | 循环节点：条件、筛选与体是这张图的控制区域（条件与筛选有则建、体总有；`LoopCond`、`LoopFilter`、`LoopBody`），端口是初始状态、各区域的结果与轮次计数；值与收集槽的读法见 `kernel/include/camel/runtime/loop.h` |
 | DEAD   | 改写删掉的节点留下的位置（无输入；遍历节点的消费者跳过它，编号不复用） |
 
 `SYNC` 曾是一个节点种类（旧编号 12），已从模型里删除：`GCNodeKind` 里那个编号空着（`graph.h#GCNodeKind`），`sync` 块里语句的先后改由**同步边**表达（§3、§4.5）。`CAST`（旧编号 2）与 `COPY`（旧编号 3）同样已删除，编号不复用：转换是 `:op/cast` 的调用、拷贝是 `:op/copy` 的调用，都由 `OPER` 节点承载（§4.3）。`LOOP` 是 15、`DEAD` 是 255（同文件）。
 
 除上表一行摘要外，**§4.1–§4.9** 按类型补充**角色、典型 `Norm`/`With`/`Ctrl` 连边约定**及与调度后端的关系；命名与 `GCNodeKind`（`graph.h#GCNodeKind`）一致，编译期的节点是 `DraftNodeRef` 句柄，不再有节点子类（`compile/include/camel/compile/gir/nodes.h` 今天只是一个弃用转发头）。
 
-`LOOP` 与 `DEAD` 在上表里有行、§4 里没有专节：`LOOP` 的端口与区域语义见 `docs/design/graph-model/README.cn.md` 3.5 的 `LOOP` 卡片与 `kernel/include/camel/runtime/loop.h`；`DEAD` 没有语义，只表示"这个位置曾有一个节点"。
+`LOOP` 与 `DEAD` 在上表里有行、§4 里没有专节：`LOOP` 的端口与区域语义见 `docs/technical/39_loops.md` 与 `kernel/include/camel/runtime/loop.h`；`DEAD` 没有语义，只表示"这个位置曾有一个节点"。
 
 ### 4.1 `GATE`：纯传值节点
 

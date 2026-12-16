@@ -95,8 +95,8 @@ shape, to which nothing of ours is added.
 A loop node is the one node whose empty `accesses` is a statement rather than an absence: its
 condition, filter and body are regions of the same graph
 (`src/kernel/runtime/resources.cpp#Resolver::loop`), so the nodes inside them are walked like any
-other and they say what the loop touches. A loop node that also aggregated its own body would state
-one effect fact twice, which is forbidden; making it aggregate is a change to
+other and they say what the loop touches. A loop node that also aggregated its own regions would
+state one effect fact twice, which is forbidden; making it aggregate is a change to
 `resourcesOf`, and with it to what the fact layer reads — another card, not this document's shape.
 
 ## Canonical documents (version 2)
