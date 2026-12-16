@@ -83,11 +83,12 @@ class Formatter {
         }
         return nodes;
     }
-    /// The items of a namespace: its child nodes but the name.
+    /// The items of a namespace: its child nodes but the name and the tags of its own front
+    /// matter, which are written before the block.
     static std::vector<syn::Node> itemsOf(syn::Node space) {
         std::vector<syn::Node> nodes;
         for (const syn::Node node : space.nodes()) {
-            if (!node.is(NK::IdentRef)) {
+            if (!node.is(NK::IdentRef) && !node.is(NK::TagUse)) {
                 nodes.push_back(node);
             }
         }
