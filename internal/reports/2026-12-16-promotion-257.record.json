@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 254,
-  "tip": "bd4cedd8e6a88910a23857f7f03a9d4f6ef8c340",
+  "promotion": 257,
+  "tip": "bd548983a8b38a34401e04775eb6878b3f85bd20",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/bcdump.h (fvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 18 more changed)",
-    "note": "1158 entries of the fast layer declare more than one back end (3908 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1158,
-    "copies": 3908,
+    "why": "all (because src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/fork_points.cpp (exec), src/stdlib/std/exec/graph_runtime_support.cpp (exec) and 3 more changed)",
+    "note": "1160 entries of the fast layer declare more than one back end (3914 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1160,
+    "copies": 3914,
     "names": [
       "fvm",
       "inline_fvm",
@@ -405,6 +405,7 @@
       "test/plans/feat/para/handoff.plan.toml",
       "test/plans/feat/para/plan_chains.plan.toml",
       "test/plans/feat/para/plan_counts.plan.toml",
+      "test/plans/feat/para/plan_fork_writes.plan.toml",
       "test/plans/feat/para/prl_handoff_functional.plan.toml",
       "test/plans/feat/para/prl_stats.plan.toml",
       "test/plans/feat/para/work_pool.plan.toml",
@@ -489,16 +490,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 461,
-    "hash": "bb882d692396a8bc011949752913e67f4fc74117140dc3cc08cadcea9268dba7"
+    "count": 462,
+    "hash": "64acc51df6bbbd5fde846624c97f5ac283c9957b90759895757784ce9ff0746c"
   },
   "jobs": 8,
-  "measured_at": "2026-12-15T17:43:58.346Z",
+  "measured_at": "2026-12-16T07:18:46.428Z",
   "readings": {
-    "total": 8447,
-    "pass": 8154,
-    "fail": 222,
-    "red": 222,
+    "total": 8458,
+    "pass": 8170,
+    "fail": 217,
+    "red": 217,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -512,18 +513,15 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-15-promotion-253-reds.tsv",
+    "against": "2026-12-16-promotion-255-reds.tsv",
     "baseline_note": null,
-    "new_reds": 2,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "compile.stream stream.arm_error_keeps_its_diagnosis",
-      "modules.stdlib_registry registry.no_env_switches"
-    ],
-    "vanished_reds": 0,
+    "unattributed_reds": [],
+    "vanished_reds": 1,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
@@ -531,7 +529,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-16-promotion-254-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-16-promotion-257-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -542,48 +540,23 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-16-promotion-254-reds.tsv",
-  "red_table_rows": 222,
-  "durations_file": "internal/reports/2026-12-16-promotion-254-durations.tsv",
-  "durations_on": "record/promotion-254-bd4cedd8e6a8",
-  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-254-reds.tsv",
-  "new_red_names": [
-    "compile.stream stream.arm_error_keeps_its_diagnosis",
-    "modules.stdlib_registry registry.no_env_switches"
+  "renamed_cases": [
+    "consistency.comprehension/each.race_reports_the_earlier_round.fvm.nvm -> consistency.comprehension/each.race_reports_a_fault_before_the_winner.fvm.nvm",
+    "consistency.comprehension/each.race_reports_the_earlier_round.nvm -> consistency.comprehension/each.race_reports_a_fault_before_the_winner.nvm"
   ],
-  "merges_in_range": [
-    "bd4cedd8e6 generated files checked and regenerated on the merged tree",
-    "ad5ae37248 Merge lane/C-1216-4-race-winner-rules into integration",
-    "bf7edd0c53 generated files checked and regenerated on the merged tree",
-    "89c2f042f3 Merge lane/C-1210-1456-the-crash-of-a-filtered-stream into integration",
-    "e4d12d13c5 Bring the night's reading pages and work items up to the tip",
-    "9553ae90c1 Merge lane/release-0-3-0-prl-single-path-p3-emitter into integration",
-    "a3be51eba3 generated files checked and regenerated on the merged tree",
-    "7680941137 Merge lane/C-1210-1454-contiguous-order-places-elided-nodes into integration",
-    "f45dd81821 generated files checked and regenerated on the merged tree",
-    "93a5246370 Merge lane/C-1210-1460-a-stream-does-not-sit-in-a-value-position into integration",
-    "7479b64bbb generated files checked and regenerated on the merged tree",
-    "5f22b1fc34 Merge lane/release-0-3-0-s1b2-prefix-types-removed into integration",
-    "15496a5dde Merge the evening's report pages, the emptied card table and the release item's records",
-    "507c0dd196 Merge record/promotion-253-bfc1b8ba2857 into integration"
-  ],
-  "cards_read_at": "de12d7b431d8f27728a5cbc6add30dde5eeba903",
+  "red_table": "internal/reports/2026-12-16-promotion-257-reds.tsv",
+  "red_table_rows": 217,
+  "durations_file": "internal/reports/2026-12-16-promotion-257-durations.tsv",
+  "durations_on": "record/promotion-257-bd548983a8b3",
+  "next_promotion_compares_against": "internal/reports/2026-12-16-promotion-257-reds.tsv",
+  "cards_read_at": "bd548983a8b38a34401e04775eb6878b3f85bd20",
   "cards_at_publish": {
-    "read_at": "de12d7b431d8f27728a5cbc6add30dde5eeba903",
-    "known_by_card": [
-      {
-        "case": "compile.stream stream.arm_error_keeps_its_diagnosis",
-        "card": "C-1216-19"
-      },
-      {
-        "case": "modules.stdlib_registry registry.no_env_switches",
-        "card": "C-1216-18"
-      }
-    ],
+    "read_at": "bd548983a8b38a34401e04775eb6878b3f85bd20",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "bfc1b8ba28578330e97b8773fb44c2e74a82a3f5",
-  "pushed_develop_sha": "bd4cedd8e6a88910a23857f7f03a9d4f6ef8c340",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "68692b4223f732e219db9bc774fa2ceace49dae5",
+  "pushed_develop_sha": "bd548983a8b38a34401e04775eb6878b3f85bd20",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
