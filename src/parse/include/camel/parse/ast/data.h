@@ -191,9 +191,15 @@ class ReservedExprLoad : public DataLoad {
     void setPipe(bool pipe) { pipe_ = pipe; }
     bool pipe() const { return pipe_; }
 
+    /// A call written after `static`: the call is expanded where the right side or the body is
+    /// built, not called. See the static-call production in the parser.
+    void setStaticCall(bool staticCall) { staticCall_ = staticCall; }
+    bool staticCall() const { return staticCall_; }
+
   private:
     ReservedDataOp op_;
     bool pipe_                                       = false;
+    bool staticCall_                                 = false;
     camel::source::origin_id_t positionalAfterNamed_ = camel::source::kInvalidOriginId;
 };
 

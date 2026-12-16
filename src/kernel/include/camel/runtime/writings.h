@@ -175,10 +175,14 @@ struct PatternAccess {
 };
 
 struct Pattern {
-    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment };
+    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment, Call };
     Kind kind                = Kind::Var;
     uint32_t var             = 0;
     bool constOnly           = false;
+    /// Call (a right side, or a left side that matches a call): `args[0]` is the callee pattern,
+    /// a function value; the rest are its arguments. `staticCall` says the call is expanded when
+    /// the right side is built.
+    bool staticCall          = false;
     camel::core::OperId oper = camel::core::kNoOper;
     // Constant: the bits and the type; Var, Op, Compute: the type of the value (null: any type).
     // `value` is mutable because the patterns of a rule are compiled once and a collection during
@@ -206,6 +210,7 @@ patOp(camel::core::OperId oper, std::vector<Pattern> args, camel::core::type::Ty
 Pattern patCompute(
     camel::core::type::Type *type, std::function<slot_t(std::span<const slot_t>)> compute,
     std::vector<Pattern> args);
+Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall = false);
 
 class DraftWritings;
 
@@ -490,6 +495,15 @@ class DraftWritings : private WritingObserver {
     gc_node_ref_t lookupOrAdd(
         const DraftNodeInit &init, std::span<const gc_node_ref_t> norm,
         std::span<const gc_node_ref_t> with = {});
+    /// The expansion a `static` call on a right side performs, when the caller can give one: the
+    /// graph and session it needs are the caller's, not the writings'. It returns the expanded
+    /// value, or `kInvalidNodeRef` to keep the call as written (a callee with no visible body, or
+    /// an operator the expansion cannot fold). A caller with no expander leaves every `static`
+    /// call as a call.
+    using StaticCallExpander = std::function<gc_node_ref_t(gc_node_ref_t)>;
+    void setStaticCallExpander(StaticCallExpander expander) {
+        staticCallExpander_ = std::move(expander);
+    }
     /// Applies the rules to the writings, adding writings, until nothing new is found or the
     /// budget is used up. The same rules, graph and budget give the same writings.
     ///
@@ -681,6 +695,7 @@ class DraftWritings : private WritingObserver {
     bool matchEffects_ = false;
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
+    StaticCallExpander staticCallExpander_;
     DeletionProtection protection_;
     bool ordered_; // operand positions are preserved at every pattern node
     WritingStore store_;

@@ -67,6 +67,11 @@ struct DraftWritings::Index {
     /// rule span the call was handed, in that span's order, so a bucket hands the driver the same
     /// candidate sequence it had when it walked the whole set.
     std::unordered_map<camel::core::OperId, std::vector<uint32_t>> byRoot;
+    /// Rules whose left side is rooted at a call, in the set's own order. A call root has no
+    /// operator to look up, and a rule root of this shape is tried at every call root the draft
+    /// holds (the greedy driver). Saturation leaves call roots out: a call writes an effect and a
+    /// saturation keeps alternatives standing.
+    std::vector<uint32_t> callRules;
     // 0 unknown, 1 takes part, 2 does not.
     std::vector<uint8_t> takes;
     // 0 unknown, 1 not written in place, 2 written.

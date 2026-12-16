@@ -219,6 +219,7 @@ staticForExpr      : 'static' staticForHeader 'do' blockExpr
 staticForHeader    : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr)
 staticLoopExpr     : 'static' 'loop' loopState (',' loopState)* staticLoopHeader 'do' blockExpr
+staticCallExpr     : 'static' annoExpr
 staticLoopHeader   : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr | dataExpr)
 typeCasePattern    : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fallible' | 'map'

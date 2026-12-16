@@ -106,7 +106,8 @@ bool rootedOperator(const GraphDraft &draft, gc_node_ref_t node) {
         return false;
     }
     const auto *h = draft.header(node);
-    return h != nullptr && h->kind == GCNodeKind::Oper;
+    return h != nullptr && (h->kind == GCNodeKind::Oper || h->kind == GCNodeKind::Call ||
+                            h->kind == GCNodeKind::Func);
 }
 
 } // namespace
@@ -124,7 +125,9 @@ void DraftWritings::appendRootCandidates(size_t from) {
             continue;
         }
         roots.order.push_back(node);
-        roots.byOper[rootOperatorOf(draft_, node)].push_back(node);
+        if (draft_.header(node)->kind == GCNodeKind::Oper) {
+            roots.byOper[rootOperatorOf(draft_, node)].push_back(node);
+        }
     }
 }
 
@@ -160,7 +163,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 NodeKey key;
                 key.kind             = static_cast<uint8_t>(GCNodeKind::Data);
                 key.perms            = h->permissions;
-                key.region           = draft_.nodeRegion(node);
+                key.region           = controlRegionOf(draft_, node);
                 const auto slotIndex = static_cast<size_t>(-h->dataIndex);
                 const slot_t value   = draft_.staticSlots()[slotIndex];
                 const Type *keyType  = h->dataType;
@@ -266,11 +269,14 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         // a rule below, as it always has), so it has no bucket: it named no operator to be found
         // by.
         ix.byRoot.clear();
+        ix.callRules.clear();
         for (size_t at = 0; at < rules.size(); ++at) {
             const Pattern &lhs = rules[at].lhs;
             const Pattern &root = lhs.kind == Pattern::Kind::Segment ? lhs.args[0] : lhs;
             if (root.kind == Pattern::Kind::Op) {
                 ix.byRoot[root.oper].push_back(static_cast<uint32_t>(at));
+            } else if (root.kind == Pattern::Kind::Call) {
+                ix.callRules.push_back(static_cast<uint32_t>(at));
             }
         }
 
@@ -704,16 +710,32 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 // root, so a node whose operator no rule names has nothing to answer: it is not
                 // visited. The bucket keeps the set's order, so the first rule that matches here
                 // is the one that matched when every rule was tried.
-                const auto bucket = ix.byRoot.find(rootOperatorOf(draft_, node));
-                if (bucket == ix.byRoot.end()) {
-                    continue;
+                const auto *head = draft_.header(node);
+                // A call root has no operator to look up: every call rule is a candidate there.
+                // An operator root looks its rules up in the bucket its operator names.
+                const std::vector<uint32_t> *bucket = nullptr;
+                if (head->kind == GCNodeKind::Call || head->kind == GCNodeKind::Func) {
+                    if (ix.callRules.empty()) {
+                        continue;
+                    }
+                    bucket = &ix.callRules;
+                } else {
+                    const auto found = ix.byRoot.find(rootOperatorOf(draft_, node));
+                    if (found == ix.byRoot.end()) {
+                        continue;
+                    }
+                    bucket = &found->second;
                 }
                 // A statement-block rule names an access at its root (its value is a read, say);
                 // such a rule is rooted at the operator that has the effect, so the node takes
-                // part in the match even though a value law's root may not (principle 9.11).
-                if (!takesPart(node)) {
+                // part in the match even though a value law's root may not (principle 9.11). A
+                // call root is an effect of its own (the call happens), and a rule that names it
+                // is the reason the node is visited; its values take part in the match as the
+                // call's operands.
+                if (head->kind != GCNodeKind::Call && head->kind != GCNodeKind::Func &&
+                    !takesPart(node)) {
                     bool statementRoot = false;
-                    for (uint32_t ruleAt : bucket->second) {
+                    for (uint32_t ruleAt : *bucket) {
                         statementRoot =
                             statementRoot || rules[ruleAt].lhs.kind == Pattern::Kind::Segment;
                     }
@@ -722,12 +744,11 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     }
                 }
                 ++stats.visited;
-                const auto *head                               = draft_.header(node);
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 matchPerms_                                    = head->permissions;
                 RootPlan entry;
                 entry.node = node;
-                for (uint32_t ruleAt : bucket->second) {
+                for (uint32_t ruleAt : *bucket) {
                     const Rule &rule = rules[ruleAt];
                     if ((rule.needs & ~context) != 0) {
                         continue;

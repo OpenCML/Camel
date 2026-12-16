@@ -1,0 +1,22 @@
+/**
+ * A right side that writes a call without `static` builds a new call; it does not expand it.
+ *
+ * `wrap` matches `h(x) + 0` with the call term nested under the operator and replaces it with
+ * `h(x + 1)`, an ordinary call to the function parameter's callee. `expand` then matches that
+ * new call and its `static h(x)` right side inlines it. Two rewrites are the reading: one for
+ * `wrap` building the call, one for `expand` expanding it.
+ */
+
+import { Rule, Run, run } from rewrite
+
+rule wrap(h: (y: int) => int, x: int) { h(x) + 0 => h(x + 1) }
+
+rule expand(h: (y: int) => int, x: int) { h(x) => static h(x) }
+
+export func measure::<F>(p: F) => F! sync {
+    let rules: Rule[] = [wrap, expand]
+    return p->run<rules>->func (r: Run<F>) sync {
+        println('rewrites', r.rewrites)
+        return r.result
+    }
+}

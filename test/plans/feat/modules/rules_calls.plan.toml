@@ -1,0 +1,38 @@
+id = "modules.rules_calls"
+order = 399
+tier = "fast"
+tags = ["feat", "modules", "rules", "rewrite", "calls"]
+desc = "Calls in rules: a function parameter is bound as the callee value of a call pattern, a right side writes an ordinary call without expanding it, and a `static` call expands where the right side is built, keeping the order of an effectful callee's statements."
+
+[[tests]]
+name = "rules.static_call_expands_a_direct_call"
+desc = "`h(x) => static h(x)` on `target(5)`: the callee is bound from the direct call and the call is inlined, so one rewrite removes it and the result is `6`."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_call_target.cml"
+args = ["${case}", "static_call::measure_static", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 1\n6\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.static_call_keeps_effect_order"
+desc = "Two effectful direct calls in a sync block: both are inlined, and the inlined statements print in the order the block wrote the calls (`one 1`, `two 2`, then `6`)."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_call_order_target.cml"
+args = ["${case}", "static_call::measure_order", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 2\none 1\ntwo 2\n6\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.ordinary_call_is_built_then_static_call_expands_it"
+desc = "`h(x) + 0 => h(x + 1)` matches a call below its operator and builds an ordinary call; the second rule then expands that call with `static h(x)`. Two rewrites, result `12`."
+kind = "behavior"
+case = "../../../cases/modules/rules/ordinary_call_target.cml"
+args = ["${case}", "ordinary_call::measure", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 2\n12\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

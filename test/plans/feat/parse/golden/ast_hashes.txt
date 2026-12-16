@@ -4413,6 +4413,8 @@ cf8c134bf911cebf ok test/cases/modules/rules/multiset_target.cml
 f0e44fc05e1d53fb ok test/cases/modules/rules/no_value.cml
 a0fac398f0244f6b ok test/cases/modules/rules/node_of.cml
 eb03015684ec91f3 no test/cases/modules/rules/node_of_misuse.cml
+79008ffdf8b7153c no test/cases/modules/rules/ordinary_call.cml
+1e9d7cbfa2b49f6b ok test/cases/modules/rules/ordinary_call_target.cml
 a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 5ce1c835bb95683d ok test/cases/modules/rules/parts_order.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
@@ -4434,6 +4436,9 @@ e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 53b92c5c3490c334 ok test/cases/modules/rules/schedule_target.cml
 42079c808ce4fbdc ok test/cases/modules/rules/schedulers.cml
 154c955201414573 ok test/cases/modules/rules/simplify.cml
+320237666f9e60de no test/cases/modules/rules/static_call.cml
+5448d15283172482 ok test/cases/modules/rules/static_call_order_target.cml
+415e02a0ca49c0ea ok test/cases/modules/rules/static_call_target.cml
 9ba729729d527136 ok test/cases/modules/rules/strict_target.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml

@@ -1393,8 +1393,7 @@ void GraphDraft::appendInputEntry(gc_node_ref_t userId, DraftEdgeSlot slot, gc_n
     slotCountRef(h, slot)++;
 }
 
-uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
-    uint32_t region = draft.nodeRegion(id);
+uint32_t controlRegionOfRegion(const GraphDraft &draft, uint32_t region) {
     while (region != 0) {
         const GCRegion &enclosing = draft.region(region);
         // The kinds are the payload side's one reading (`isControlRegionKind`), not a list kept
@@ -1407,6 +1406,10 @@ uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
         region = enclosing.parent;
     }
     return 0;
+}
+
+uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {
+    return controlRegionOfRegion(draft, draft.nodeRegion(id));
 }
 
 /// The region a node's code is written in, with the region a splice gave the code it moved (Inline)

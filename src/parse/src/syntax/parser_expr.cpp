@@ -66,6 +66,7 @@ bool ParserImpl::startsExpr(TK kind) const {
     case TK::KwMatch:
     case TK::KwLoop:
     case TK::KwSync:
+    case TK::KwStatic:
         return true;
     default:
         return false;
@@ -701,6 +702,13 @@ void ParserImpl::parsePrimary() {
         // A named dimension is only meaningful in a `const` type argument (`const [constas n]`).
         if (constData_) {
             return parseConstasData();
+        }
+        break;
+    case TK::KwStatic:
+        // `static loop` is an expression of its own and `static for` a statement; every other
+        // `static` starts a call whose invocation is expanded when the surrounding code is built.
+        if (peek(1) != TK::KwLoop) {
+            return parseStaticCallExpr();
         }
         break;
     case TK::Integer:
@@ -1396,6 +1404,30 @@ void ParserImpl::parseStaticLoop() {
         parseBlockExpr();
     }
     close(m, NK::StaticLoopExpr);
+}
+
+/// staticCallExpr : 'static' annoExpr
+/// `static h(x)` expands the call when the code around it is built. Only a call can be expanded;
+/// the production keeps the mark and the AST builder hands it to the call's node.
+void ParserImpl::parseStaticCallExpr() {
+    const size_t m = mark();
+    bump(); // static
+    parseAnno();
+    bool call = false;
+    if (!panic_ && !stack_.empty()) {
+        const uint32_t word = stack_.back();
+        if ((word & Tree::kTokenBit) == 0) {
+            const NodeData &node = tree_.nodes_[word];
+            if (node.kind == NK::AnnoExpr && node.childCount > 0) {
+                const uint32_t last = tree_.children_[node.firstChild + node.childCount - 1];
+                call = (last & Tree::kTokenBit) == 0 && tree_.nodes_[last].kind == NK::ParentArgues;
+            }
+        }
+    }
+    if (!call && !panic_) {
+        unexpected({SyntaxError::Expression});
+    }
+    close(m, NK::StaticCallExpr);
 }
 
 /// staticLoopHeader : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'

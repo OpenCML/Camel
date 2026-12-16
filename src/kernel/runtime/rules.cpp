@@ -152,7 +152,7 @@ class SideReader {
         Pattern value   = term(valueNode);
         value.accesses  = accessesOf(valueNode);
         if (statements.empty()) {
-            if (!right_ && value.kind != Pattern::Kind::Op) {
+            if (!right_ && value.kind != Pattern::Kind::Op && value.kind != Pattern::Kind::Call) {
                 fail("is not an operator applied to something, so it would match every value");
             }
             return value;
@@ -166,7 +166,8 @@ class SideReader {
             shape.accesses = accessesOf(statement);
             block.statements.push_back(std::move(shape));
         }
-        if (!right_ && block.args[0].kind != Pattern::Kind::Op) {
+        if (!right_ && block.args[0].kind != Pattern::Kind::Op &&
+            block.args[0].kind != Pattern::Kind::Call) {
             fail("is not an operator applied to something, so it would match every value");
         }
         return block;
@@ -365,6 +366,24 @@ class SideReader {
             }
             return patOp(body->oper, std::move(args), node->dataType());
         }
+        case camel::graph::NodeKind::Call: {
+            // A call through a function value: `with` holds the callee, `norm` the arguments. The
+            // callee is a value, not an operator, and the pattern binds it as one; a function
+            // parameter is matched by whatever the target call's callee is (a function value, a
+            // direct function, or an operator application), never by constant equality.
+            const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
+            if (arguments.with.size() != 1) {
+                fail("has a call with a context argument");
+            }
+            Pattern callee = term(arguments.with[0]);
+            callee.type    = nullptr;
+            std::vector<Pattern> args;
+            args.push_back(std::move(callee));
+            for (gc_node_ref_t in : arguments.norm) {
+                args.push_back(term(in));
+            }
+            return patCall(std::move(args), node->dataType(), node->hasFlag(kGCNodeFlagStaticCall));
+        }
         default:
             fail("has a term that is not an operator, a constant or a parameter");
         }
@@ -427,6 +446,16 @@ bool samePattern(const Pattern &a, const Pattern &b) {
         return a.value == b.value && a.type == b.type;
     case Pattern::Kind::Op:
         if (a.oper != b.oper || a.args.size() != b.args.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < a.args.size(); ++i) {
+            if (!samePattern(a.args[i], b.args[i])) {
+                return false;
+            }
+        }
+        return true;
+    case Pattern::Kind::Call:
+        if (a.staticCall != b.staticCall || a.args.size() != b.args.size()) {
             return false;
         }
         for (size_t i = 0; i < a.args.size(); ++i) {

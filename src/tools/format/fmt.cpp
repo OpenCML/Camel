@@ -1622,6 +1622,15 @@ any Formatter::visitStaticLoopExpr(cst::StaticLoopExpr context) {
 }
 
 /*
+staticCallExpr
+    : STATIC annoExpr
+    ;
+*/
+any Formatter::visitStaticCallExpr(cst::StaticCallExpr context) {
+    return string("static ") + any_cast<string>(visitExpr(context->expr()));
+}
+
+/*
 editExpr   : 'edit' identDef '=' logicalOrExpr stmtBlock ;
 viewExpr   : 'view' identDef '=' logicalOrExpr stmtBlock ;
 A block over a function: the head binds the name the body reads the graph by, and the block after
@@ -2418,6 +2427,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(MatchTypeExpr)
         CAMEL_FORMAT(StaticForExpr)
         CAMEL_FORMAT(StaticLoopExpr)
+        CAMEL_FORMAT(StaticCallExpr)
         CAMEL_FORMAT(EditExpr)
         CAMEL_FORMAT(ViewExpr)
         CAMEL_FORMAT(TryExpr)

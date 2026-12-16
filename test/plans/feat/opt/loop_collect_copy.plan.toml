@@ -105,7 +105,8 @@ timeout_ms = 30000
 # merges. The three entries below read the same two arrays in three pipelines. The reading is green
 # before and after this change: the two copies already answer `is_written_slot` (their values are
 # what the rounds append to in place), and both sweeps refuse to merge a value that may be written
-# in place -- `opt.cml#mergeable_operation`, `std/cxx/opt/generic.cpp#cseDraft`. The entries lock
+# in place -- `opt.cml#cse` through the congruence shape test (`src/kernel/runtime/writings.cpp#DraftWritings::shapeOf`),
+# and `std/cxx/opt/generic.cpp#cseDraft`. The entries lock
 # that judgement on the one operator whose result exists to be written, so a sweep that grew a merge
 # for it would be red here rather than in a number sixty lines away.
 
@@ -122,7 +123,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "loop_collect_copy.two_loops_lang_cse"
-desc = "`opt::cse` over the same program: the two private copies stay two nodes (`mergeable_operation` refuses a value that may be written in place), so the two lists are still three elements each."
+desc = "`opt::cse` over the same program: the two private copies stay two nodes (the congruence shape test refuses a value that may be written in place), so the two lists are still three elements each."
 kind = "behavior"
 case = "../../../cases/opt/loop_collect/loop_collect_two_loops.cml"
 args = ["${case}", "opt::cse", "std::nvm"]

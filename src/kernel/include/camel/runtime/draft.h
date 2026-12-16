@@ -1855,6 +1855,10 @@ addParameterPort(GraphDraft &draft, camel::core::type::Type *type, uint64_t orig
 /// (camel/runtime/control_regions.h).
 uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id);
 
+/// The control region that encloses `region`: `region` itself when it is one, the innermost control
+/// region around it otherwise, and 0 for the graph's own frame.
+uint32_t controlRegionOfRegion(const GraphDraft &draft, uint32_t region);
+
 /// True when two nodes are statements of one `sync` block: the chain of a block joins its own
 /// statements (docs/design/effects/edges.cn.md 4.6), and the code a splice moved into a block is a
 /// statement of it (section 5.7), so the region that annotates the moved code (Inline) is looked

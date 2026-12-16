@@ -71,7 +71,7 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
     }
     const Pattern &rootPattern =
         rule.lhs.kind == Pattern::Kind::Segment ? rule.lhs.args[0] : rule.lhs;
-    if (rootPattern.kind != Pattern::Kind::Op) {
+    if (rootPattern.kind != Pattern::Kind::Op && rootPattern.kind != Pattern::Kind::Call) {
         miss.kind   = RuleMiss::Kind::Match;
         miss.detail = "the rule's left side is not an operator pattern, so it matches no node";
         return miss;
@@ -111,6 +111,10 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                const std::string &where,
                Binds &state) -> std::optional<std::string> {
         switch (p.kind) {
+        case Pattern::Kind::Call:
+            return std::format(
+                "{} is a call, and this diagnostic does not read a call pattern",
+                where);
         case Pattern::Kind::Compute:
             return std::format(
                 "{} is a computed constant, which only a right side may write",

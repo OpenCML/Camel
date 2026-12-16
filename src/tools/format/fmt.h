@@ -764,6 +764,8 @@ class Formatter {
 
     std::any visitStaticLoopExpr(cst::StaticLoopExpr context);
 
+    std::any visitStaticCallExpr(cst::StaticCallExpr context);
+
     /// The names of a `static for` / `static loop` head, in the order written and comma-separated.
     /// How many a head writes follows the element it walks: the
     /// element of `fields T` is the triple (name, type, tags), every other element is one thing,
