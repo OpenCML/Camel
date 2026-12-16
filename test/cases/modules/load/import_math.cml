@@ -1,0 +1,9 @@
+/**
+ * Imports `math` and calls one operator, so the cost belongs to loading the module.
+ */
+
+import math
+
+func main() sync {
+    println(math::abs(-3))
+}

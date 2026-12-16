@@ -1,0 +1,11 @@
+/**
+ * Recursive Fibonacci: a program that exercises calls and returns and holds a little memory.
+ */
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func main() sync {
+    println(fib(30))
+}

@@ -1,0 +1,5 @@
+/**
+ * A program that does nothing: the smallest program for a process start-up reading.
+ */
+
+func main() {}
