@@ -130,6 +130,8 @@ const char *regionKindName(runtime::GCRegionKind kind) {
         return "loop_cond";
     case GCRegionKind::LoopBody:
         return "loop_body";
+    case GCRegionKind::LoopFilter:
+        return "loop_filter";
     case GCRegionKind::Inline:
         return "inline";
     case GCRegionKind::Block:

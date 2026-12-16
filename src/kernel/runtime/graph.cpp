@@ -639,7 +639,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
              region          = graph->region(region)->parent) {
             const GCRegionKind kind = graph->region(region)->kind;
             if (kind != GCRegionKind::Arm && kind != GCRegionKind::LoopCond &&
-                kind != GCRegionKind::LoopBody) {
+                kind != GCRegionKind::LoopBody && kind != GCRegionKind::LoopFilter) {
                 continue;
             }
             throw std::runtime_error(
@@ -2013,7 +2013,9 @@ struct DraftLiveFace {
     std::vector<uint32_t> regionsOwnedBy(gc_node_ref_t ref) const {
         return draft.view().regionsOwnedBy(ref);
     }
-    gc_node_ref_t regionResultOf(uint32_t region) const { return draft.region(region).result; }
+    gc_node_ref_t regionResultOf(uint32_t region) const {
+        return region < draft.regionCount() ? draft.region(region).result : kInvalidNodeRef;
+    }
 };
 
 struct FrozenLiveFace {
@@ -2077,6 +2079,9 @@ struct FrozenLiveFace {
         return graph.view().regionsOwnedBy(ref);
     }
     gc_node_ref_t regionResultOf(uint32_t region) const {
+        if (region >= graph.regionCount()) {
+            return kInvalidNodeRef;
+        }
         const GCRegion *one = graph.region(region);
         return one != nullptr ? one->result : kInvalidNodeRef;
     }
@@ -2114,12 +2119,18 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
             }
             const GCNodeKind kind = face.kindOf(current);
             if (kind == GCNodeKind::Loop) {
-                // The ports of its regions are part of it, whether the code reads them or not.
-                for (auto part : {GCRegionKind::LoopCond, GCRegionKind::LoopBody}) {
+                // The ports of its regions are part of it, whether the code reads them or not, and
+                // so is each region's result. The body's and condition's results are With inputs of
+                // the node, but the filter's is not: the plan reads it off the filter region, so
+                // without this root the filter's nodes are dropped from the runtime graph and the
+                // region is left naming a node it does not have.
+                for (auto part :
+                     {GCRegionKind::LoopCond, GCRegionKind::LoopFilter, GCRegionKind::LoopBody}) {
                     if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
                             pushRoot(port);
                         }
+                        pushRoot(face.regionResultOf(region));
                     }
                 }
             }

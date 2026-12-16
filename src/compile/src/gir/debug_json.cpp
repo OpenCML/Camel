@@ -108,6 +108,11 @@ json nodeToJson(const DraftGraphBuilder *graph, draft_node_ref_t nodeId) {
         if (const uint32_t cond = draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopCond); cond != 0) {
             j["loopCondRegion"] = cond;
         }
+        if (const uint32_t filter =
+                draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopFilter);
+            filter != 0) {
+            j["loopFilterRegion"] = filter;
+        }
         j["loopBodyRegion"] = draft.loopRegionOf(nodeId, camel::runtime::GCRegionKind::LoopBody);
     }
     if (auto *sourceContext = sourceContextForGraph(graph)) {

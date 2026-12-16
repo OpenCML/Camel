@@ -555,8 +555,9 @@ inline constexpr uint32_t kNodeChunkNodes = 1u << kNodeChunkShift;
 /// `isControl` (src/kernel/facts/control_regions.cpp), which reads `graph::RegionKind`.
 constexpr bool isControlRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-           kind == GCRegionKind::LoopBody || kind == GCRegionKind::EachBody ||
-           kind == GCRegionKind::EachCond || kind == GCRegionKind::JoinSegment;
+           kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter ||
+           kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond ||
+           kind == GCRegionKind::JoinSegment;
 }
 
 /// Whether `kind` is one of the two regions a repetition carries a round through: the condition a
@@ -565,7 +566,8 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
 /// rather than listing the four region kinds a second time.
 constexpr bool isRepetitionRegionKind(GCRegionKind kind) {
     return kind == GCRegionKind::LoopCond || kind == GCRegionKind::LoopBody ||
-           kind == GCRegionKind::EachBody || kind == GCRegionKind::EachCond;
+           kind == GCRegionKind::LoopFilter || kind == GCRegionKind::EachBody ||
+           kind == GCRegionKind::EachCond;
 }
 
 /// Whether a node takes the regions it owns with it when it leaves the graph -- a PICK's arms, a

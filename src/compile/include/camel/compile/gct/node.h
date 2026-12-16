@@ -287,16 +287,27 @@ class Node {
         return *payload_.names->items[index];
     }
 
-    /// LOOP: `loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? do b` (design principles
-    /// 3.10). The children, in order: the k first values a1 ... ak; with `for`, the
-    /// sequence xs; with `while`, an EXEC holding the condition c; last, the EXEC of the body b.
-    /// A head that writes the type of its states (`loop s: int[] = []`) adds one TYPE child for
-    /// each state after the body, in the order the states are written.
-    /// The first values and the sequence are evaluated once, where the loop is; the condition
-    /// sees the state names, the body the state names and the element.
+    /// LOOP: `loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? (if f)? do b` (design
+    /// principles 3.10). The children, in order: the k first values a1 ... ak; with `for`, the
+    /// sequence xs; with `while`, an EXEC holding the condition c; with `if`, an EXEC holding the
+    /// filter f; last, the EXEC of the body b. A head that writes the type of its states
+    /// (`loop s: int[] = []`) adds one TYPE child for each state after the body, in the order the
+    /// states are written. The first values and the sequence are evaluated once, where the loop
+    /// is; the condition sees the state names, the filter sees the state names and the element,
+    /// and the body sees both. The filter is not a stop guard: a round it refuses runs no body,
+    /// leaves the state unchanged and hands out no value.
     camel::core::LoopKind loopKind() const {
         check(NodeKind::LOOP);
         return static_cast<camel::core::LoopKind>(tag_);
+    }
+    /// LOOP: whether the head wrote an `if` filter.
+    bool loopHasFilter() const {
+        check(NodeKind::LOOP);
+        return (flags_ & kFlagA) != 0;
+    }
+    void setLoopFilter() {
+        check(NodeKind::LOOP);
+        flags_ |= kFlagA;
     }
     /// LOOP: the number of names of the state (k).
     size_t loopStateCount() const {
@@ -330,7 +341,8 @@ class Node {
     size_t loopStateTypeCount() const {
         check(NodeKind::LOOP);
         const size_t base = loopStateCount() + (camel::core::loopHasIterable(loopKind()) ? 1 : 0) +
-                            (camel::core::loopHasCondition(loopKind()) ? 1 : 0) + 1;
+                            (camel::core::loopHasCondition(loopKind()) ? 1 : 0) +
+                            (loopHasFilter() ? 1 : 0) + 1;
         return size() > base ? size() - base : 0;
     }
     /// LOOP: the TYPE child written for the j-th state of the head: `loop s: int[] = []`. A head
@@ -341,8 +353,13 @@ class Node {
         return j < written ? at(size() - written + j) : nullptr;
     }
     node_ptr_t loopCondition() const {
-        return camel::core::loopHasCondition(loopKind()) ? at(size() - 2 - loopStateTypeCount())
-                                                         : nullptr;
+        return camel::core::loopHasCondition(loopKind())
+                   ? at(size() - 2 - loopStateTypeCount() - (loopHasFilter() ? 1 : 0))
+                   : nullptr;
+    }
+    node_ptr_t loopFilter() const {
+        check(NodeKind::LOOP);
+        return loopHasFilter() ? at(size() - 2 - loopStateTypeCount()) : nullptr;
     }
     node_ptr_t loopBody() const {
         check(NodeKind::LOOP);

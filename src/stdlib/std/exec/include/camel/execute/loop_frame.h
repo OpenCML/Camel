@@ -699,6 +699,10 @@ eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecL
 /// condition makes one every round. Asked where a repetition delivers its rounds as a stream: the
 /// pull that ends the walk reads this before handing the round's value out.
 inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.hasFilter &&
+        !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot))) {
+        return false;
+    }
     return !loop.hasCond ||
            camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
 }
@@ -1148,7 +1152,27 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
         frame,
         loop,
         tupleSpace ? first + 1 + loop.cursorCount : first + (loop.iterates ? 1 : 0));
+    if (loop.hasFilter) {
+        // The filter's ports follow the body's in the table and have the same element shape: the
+        // element (or the round number and stream components of a paired space), then the state.
+        // Copy the element ports the body just bound instead of binding them again; for a space
+        // that is a stream that would pull a second element.
+        const size_t elementPorts = tupleSpace ? 1 + loop.cursorCount : (loop.iterates ? 1 : 0);
+        for (size_t i = 0; i < elementPorts; ++i) {
+            frame.set(
+                loop.slots[loop.filterPortsOffset + i],
+                frame.get<slot_t>(loop.slots[first + i]));
+        }
+        detail::bindLoopState(frame, loop, loop.filterPortsOffset + elementPorts);
+    }
     return false;
+}
+
+/// The filter has run: true when the round's filter refused it, so the interpreter jumps to the
+/// event that ends the round. A refused round runs no body, keeps the state and hands out nothing;
+/// `loopEnd` reads the same result and advances the round without changing any of them.
+inline bool loopFilter(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    return !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot));
 }
 
 /// A run that is unwinding abandons every loop it was still inside of. Each frame the pool holds
@@ -1264,6 +1288,22 @@ inline bool loopEnd(
         detail::bindEachRound(frame, loop, static_cast<size_t>(round + 1), 0, loop.condPortCount);
         return true;
     }
+    if (loop.hasFilter &&
+        (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) &&
+        !fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot))) {
+        // The filter refused this round: no body, no state hand-over, no collected or delivered
+        // value, and no position is left for it. The round still advances, and the next one starts
+        // at `begin` (the while condition reads the state the round before left).
+        frame.set(loop.roundSlot, toSlot(round + 1));
+        roundDone(loop, static_cast<size_t>(round + 1));
+        if (camel::profile::enabledInline()) [[unlikely]] {
+            camel::profile::loopRound(loop.origin);
+        }
+        if (loop.hasCond) {
+            detail::bindLoopState(frame, loop, loop.stateCount);
+        }
+        return true;
+    }
     if (!loop.stateComponents) {
         detail::LoopFrameHost host{frame, loop};
         if (loop.collectionCount == 0) [[likely]] {
@@ -1333,9 +1373,9 @@ inline size_t stepLoops(
     const uint32_t resumedHere = resumed;
     resumed                    = kNoLoop;
     for (const uint32_t code : plan.loopEventsAt(at)) {
-        const uint32_t index                 = code / 3;
+        const uint32_t index                 = camel::runtime::execLoopIndexOf(code);
         const camel::runtime::ExecLoop &loop = plan.loops[index];
-        const auto event                     = static_cast<ExecLoopEvent>(code % 3);
+        const auto event                     = camel::runtime::execLoopEventOf(code);
         // The guard of an EACH with a condition (ExecLoop::guard) tests the round the repetition
         // resumes at: a round after the first is found missing where the one before it ends
         // (loopEnd) when the space is counted, and the ports a condition reads are bound there. A
@@ -1360,6 +1400,11 @@ inline size_t stepLoops(
             break;
         case ExecLoopEvent::Test:
             if (loopTest(frame, loop) && loop.position != at) {
+                return loop.position;
+            }
+            break;
+        case ExecLoopEvent::Filter:
+            if (loopFilter(frame, loop) && loop.position != at) {
                 return loop.position;
             }
             break;

@@ -47,7 +47,7 @@ constexpr uint32_t kMaxPairRegions = 512;
 
 bool isControlRegion(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-           kind == GCRegionKind::LoopBody;
+           kind == GCRegionKind::LoopFilter || kind == GCRegionKind::LoopBody;
 }
 
 /// The answer the debugger computed for itself before `core.controlRegions` existed: the region

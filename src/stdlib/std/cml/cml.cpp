@@ -144,6 +144,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "loop condition";
     case camel::runtime::GCRegionKind::LoopBody:
         return "loop body";
+    case camel::runtime::GCRegionKind::LoopFilter:
+        return "loop filter";
     case camel::runtime::GCRegionKind::EachBody:
         return "each body";
     case camel::runtime::GCRegionKind::EachCond:
@@ -869,6 +871,13 @@ class CmlPrinter {
             // (block_form.cpp, canonical.cpp), and so does this validation: naming it would say the
             // source holds a region it cannot.
             case camel::runtime::GCRegionKind::Dead:
+                break;
+            // A loop's `if` filter is a region of its own and this printer has no source form for
+            // it; a graph that has one is refused here rather than written back without the filter.
+            case camel::runtime::GCRegionKind::LoopFilter:
+                fail(
+                    camel::runtime::kInvalidNodeRef,
+                    "a 'loop filter' region, which the CML printer does not write as source");
                 break;
             default:
                 fail(
@@ -2786,6 +2795,7 @@ class CmlPrinter {
         while (around != 0 && graph_->region(around)->kind != camel::runtime::GCRegionKind::Arm &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopCond &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopFilter &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::EachBody &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond) {
             around = graph_->region(around)->parent;

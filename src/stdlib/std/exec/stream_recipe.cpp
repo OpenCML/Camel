@@ -201,11 +201,10 @@ RecipeCaptures recipeCaptureSlots(
 const camel::runtime::ExecLoop *
 deliveringLoopAt(const camel::runtime::ExecPlan &plan, std::size_t at) {
     for (const uint32_t code : plan.loopEventsAt(at)) {
-        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) !=
-            camel::runtime::ExecLoopEvent::Begin) {
+        if (camel::runtime::execLoopEventOf(code) != camel::runtime::ExecLoopEvent::Begin) {
             continue;
         }
-        const camel::runtime::ExecLoop &loop = plan.loops[code / 3];
+        const camel::runtime::ExecLoop &loop = plan.loops[camel::runtime::execLoopIndexOf(code)];
         if (loop.delivers) {
             return &loop;
         }

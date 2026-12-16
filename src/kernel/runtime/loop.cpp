@@ -427,6 +427,12 @@ void validateRuntimeLoopInterface(
     }
     Type *valueType     = graph->node(node)->dataType();
     const size_t s      = graph->loopCollectionCountOf(node);
+    // A head of no state hands out what its body gives (design/release reference `repetition` 3.1):
+    // where it delivers a stream, that value is the stream's element, not a state -- there is no
+    // state at all. The builder writes the value type as `StreamType(body)`; the body check below
+    // uses the same reading instead of comparing the body's value with the empty tuple.
+    const bool deliversBodyValue =
+        s == 0 && k == 0 && valueType != nullptr && valueType->code() == TypeCode::Stream;
     Type *expected      = nullptr;
     Type *expectedValue = nullptr;
     std::vector<Type *> collectedTypes;
@@ -572,8 +578,8 @@ void validateRuntimeLoopInterface(
         }
         expectedValue = TupleType::create(std::move(valueTypes));
     }
-    if (bodyExit == nullptr ||
-        (s == 0 ? !expected->assignableFrom(bodyExit) : !expected->equals(bodyExit))) {
+    if (!deliversBodyValue && (bodyExit == nullptr || (s == 0 ? !expected->assignableFrom(bodyExit)
+                                                              : !expected->equals(bodyExit)))) {
         loopFails(
             graph,
             node,
@@ -592,7 +598,9 @@ void validateRuntimeLoopInterface(
         // for a flag beside it. A round that hands out a run (`...`) is the one exception to
         // "delivering means nothing is collected": its body carries the run in the one slot after
         // the states, so the layout is still present, but the node's value is the stream of that
-        // run's elements, not the slot's tuple.
+        // run's elements, not the slot's tuple. A head of no state has no state to hand on: the
+        // stream's element is the value its body gives, which the builder read while it still
+        // stood as the body's result.
         Type *element        = static_cast<const StreamType *>(valueType)->elemType();
         const bool streamRun = s == 1 && handsOutARun;
         if (s != 0 && !streamRun) {
@@ -602,14 +610,20 @@ void validateRuntimeLoopInterface(
                 "it collects values into arrays and hands out a stream, and a repetition's own "
                 "value is one or the other");
         }
-        if (element == nullptr || (!streamRun && !element->equals(expectedValue))) {
+        const bool elementAgrees =
+            element != nullptr &&
+            (deliversBodyValue ? (bodyExit != nullptr && bodyExit->code() != TypeCode::Void &&
+                                  element->assignableFrom(bodyExit))
+                               : (streamRun || element->equals(expectedValue)));
+        if (!elementAgrees) {
             loopFails(
                 graph,
                 node,
                 std::format(
-                    "its value is a stream of '{}', the state is '{}'",
+                    "its value is a stream of '{}', {}",
                     typeText(element),
-                    typeText(expectedValue)));
+                    deliversBodyValue ? std::format("the body gives '{}'", typeText(bodyExit))
+                                      : std::format("the state is '{}'", typeText(expectedValue))));
         }
     } else if (valueType == nullptr || !valueType->equals(expectedValue)) {
         loopFails(

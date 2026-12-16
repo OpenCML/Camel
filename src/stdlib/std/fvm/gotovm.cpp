@@ -575,7 +575,10 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        if (camel::execute::loopTest(*currFrame, *bc->loopPayload())) {
+        const bool refused = (bc->flags & BytecodeHeader::kLoopFilter) != 0
+                                 ? camel::execute::loopFilter(*currFrame, *bc->loopPayload())
+                                 : camel::execute::loopTest(*currFrame, *bc->loopPayload());
+        if (refused) {
             pc = getJumpTargetPc(bc);
             JUMP();
         }

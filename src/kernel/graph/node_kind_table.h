@@ -130,7 +130,9 @@ struct NodeKindInfo {
     uint8_t groupCount = 0;
     std::array<PortGroupDecl, kMaxPortGroups> groups{};
     uint8_t regionCount = 0;
-    std::array<RegionOwned, 2> regions{};
+    // A LOOP owns a condition, a filter and a body; an EACH a condition and a body; a PICK its
+    // arms.
+    std::array<RegionOwned, 3> regions{};
 
     /// The declared groups, in run order.
     constexpr std::span<const PortGroupDecl> declared() const {
@@ -215,7 +217,7 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::BodyResult, C, 1},
              {PortGroupId::CondResult, C, 1, PortPresence::IfCondition},
              {PortGroupId::RoundPort, C, 1}},
-            {{RegionKind::LoopCond}, {RegionKind::LoopBody}});
+            {{RegionKind::LoopCond}, {RegionKind::LoopFilter}, {RegionKind::LoopBody}});
     case NodeKind::Each:
         return makeInfo(
             true,

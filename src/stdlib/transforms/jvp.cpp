@@ -3698,6 +3698,12 @@ std::optional<bool> JvpLift::liftLoop(
     // it is `Tuple(state…, array…)` (`LoopView`), and only the state part is lifted.
     // `liftedLoopValueType` answers both cases, and the body's result is written by the
     // same rule, so the node's type and what its region yields say the same thing.
+    if (function.loopRegionOf(ref, rt::GCRegionKind::LoopFilter) != 0) {
+        // The filter is a region of its own; this lift copies the condition and the body and would
+        // lift neither the filter's ports nor its nodes. Refused rather than lifted wrongly.
+        complete = false;
+        return std::nullopt;
+    }
     const rt::GCLoopBody *read = nodeBodyOrNull<rt::GCLoopBody>(function, ref);
     rt::GCLoopBody body{};
     if (read != nullptr) {

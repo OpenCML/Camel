@@ -78,6 +78,12 @@ class ControlRegions {
         const auto it = tree_->loops.find(loop);
         return it == tree_->loops.end() ? std::array<uint32_t, 2>{0, 0} : it->second;
     }
+    /// The LoopFilter region of `loop`, 0 where it has none: the `if` whose result decides whether
+    /// a round runs its body.
+    uint32_t loopFilterOf(gc_node_ref_t loop) const {
+        const auto it = tree_->loopFilters.find(loop);
+        return it == tree_->loopFilters.end() ? 0 : it->second;
+    }
     /// The EachBody region of the EACH node `each`; 0 where it has none.
     uint32_t eachBodyOf(gc_node_ref_t each) const {
         const auto it = tree_->eaches.find(each);

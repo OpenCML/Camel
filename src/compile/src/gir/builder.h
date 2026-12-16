@@ -3770,7 +3770,7 @@ class Builder {
     /// of the block, like a call.
     void attachLoopParts(
         node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-        const GCT::node_ptr_t &gct);
+        const GCT::node_ptr_t &gct, const arm_ptr_t &filterPart = nullptr);
     /// One part of the state a loop's struct state was split into (design principles 10.5): a leaf
     /// is a state of the loop, and an aggregate is rebuilt from its children where a round's value
     /// is one struct. `steps` are the part's indices from the state the loop declared, which is the
@@ -3806,11 +3806,16 @@ class Builder {
     /// included, which is why the tree is given and not the type alone. Only the caller knows what
     /// the program reads the loop as, so both are the caller's to give: the slot holds the round's
     /// value, and the parts alone would not be it.
+    ///
+    /// `noStateType` and `noStateValue` are the body's value for a head that declares no state: the
+    /// positions it hands out are that value, and they make the one collection whose element it is.
+    /// Null either way means the loop has no position to collect.
     std::vector<Type *> collectLoopAppends(
         const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
         const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
         size_t forceStates = 0, const SplitPart *rowRoot = nullptr,
-        std::vector<bool> *sequenceFlags = nullptr);
+        std::vector<bool> *sequenceFlags = nullptr, Type *noStateType = nullptr,
+        node_handle_t noStateValue = nullptr);
     /// Rewrites an empty-array state's `void[]` type once the body's append has told us the
     /// element type it appends (design principles 5.1: `loop losses = [] for ...` infers from
     /// the value appended), in the ports of the condition (when given) and of the body. Returns

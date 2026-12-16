@@ -1,7 +1,8 @@
-// The four shapes of the `do` form of a loop (design principles 3.10): one state over an array,
-// two states under a condition (the value is the sequence of their tuples, and `->last` takes the
-// tuple of the last round), a struct as the state (`{` after `do` is read as after `then`), and
-// `for ... while` with an `if` as the body.
+// The shapes of the `do` form of a loop (design principles 3.10): one state over an array, two
+// states under a condition (the value is the sequence of their tuples, and `->last` takes the
+// tuple of the last round), a struct as the state (`{` after `do` is read as after `then`),
+// `for ... while` with an `if` as the body, and the head's own `if` filter, with and without
+// `while`, as a separate clause before `do`.
 func main() sync {
     let n = 4
     let xs = [1, 2, 3]
@@ -11,5 +12,7 @@ func main() sync {
     let p = loop p = { x: 0 } for d in ds do { x: p.x + d }
     let p_last = p->last
     let found = loop hit = -1 for x in xs while hit < 0 do if x > 9 then x else hit
-    println(total, i, acc, p_last.x, found)
+    let picked = loop sum = 0 for x in xs if x > 1 do sum + x
+    let gated = loop count = 0 for x in xs while count < 5 if x > 0 do count + x
+    println(total, i, acc, p_last.x, found, picked, gated)
 }

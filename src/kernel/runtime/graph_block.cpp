@@ -1194,8 +1194,10 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         if (reserved != 0) {
             fail("a region has a non-zero reserved field");
         }
+        // `LoopFilter` is the last kind the region enum adds before the `Dead` sentinel; this
+        // bound follows the largest kind the build knows, so a kind added after it moves it too.
         if (kind != static_cast<std::uint8_t>(GCRegionKind::Dead) &&
-            kind > static_cast<std::uint8_t>(GCRegionKind::Atomic)) {
+            kind > static_cast<std::uint8_t>(GCRegionKind::LoopFilter)) {
             fail("the REGX section names a region kind this build does not know");
         }
         if (exit > static_cast<std::uint8_t>(GCRegionExit::Spread)) {

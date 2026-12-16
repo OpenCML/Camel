@@ -334,7 +334,7 @@ std::vector<uint32_t> controlChainOf(const GraphDraft &draft, const std::vector<
          region = regions[region].parent) {
         const GCRegionKind kind = regions[region].kind;
         if (kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-            kind == GCRegionKind::LoopBody) {
+            kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter) {
             chain.push_back(region);
         }
     }

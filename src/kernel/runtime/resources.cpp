@@ -2531,6 +2531,7 @@ uint32_t judgedRegionOf(const GCGraph &graph, uint32_t region) {
         case GCRegionKind::Arm:
         case GCRegionKind::LoopCond:
         case GCRegionKind::LoopBody:
+        case GCRegionKind::LoopFilter:
         case GCRegionKind::EachBody:
         case GCRegionKind::EachCond:
             return at;
