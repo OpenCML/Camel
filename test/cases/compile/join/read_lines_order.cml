@@ -8,5 +8,5 @@ func lines(name: string) => string.. {
 }
 
 func main() sync {
-    println([...lines("a"), ...lines("b")]->stream::collect)
+    println([...lines("a"), ...lines("b")]->collect)
 }

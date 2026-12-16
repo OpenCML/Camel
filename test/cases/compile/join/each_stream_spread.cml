@@ -5,7 +5,7 @@ import stream
 // a stream run are delivered element by element; a condition that skips a round contributes nothing.
 func main() sync {
     let s: int.. = [1, 2, 3, 4]->stream
-    println((each for x in s do ...[x, x * 10])->stream::collect)
-    println((each for x in s if x > 2 do ...[x, x * 10])->stream::collect)
-    println((each for x in s do ...([x, x * 10]->stream))->stream::collect)
+    println((each for x in s do ...[x, x * 10])->collect)
+    println((each for x in s if x > 2 do ...[x, x * 10])->collect)
+    println((each for x in s do ...([x, x * 10]->stream))->collect)
 }

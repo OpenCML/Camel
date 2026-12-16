@@ -14,6 +14,6 @@ func main() sync {
     let b = [4, 5];
     println([0, ...a, 3, ...b, 6])
     let s: int.. = count(2);
-    println([0, ...s, 9]->stream::collect)
-    println([0, ...s, later()]->stream::take<2>->stream::collect)
+    println([0, ...s, 9]->collect)
+    println([0, ...s, later()]->stream::take<2>->collect)
 }

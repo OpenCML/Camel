@@ -6,5 +6,5 @@ func count(n: int) => int.. {
 
 func main() sync {
     let s: int.. = count(2);
-    println([0, ...s, 9]->stream::collect)
+    println([0, ...s, 9]->collect)
 }

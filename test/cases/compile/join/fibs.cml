@@ -5,5 +5,5 @@ func fibs(a: int, b: int) => int.. {
 }
 
 func main() sync {
-    println(fibs(1, 1)->stream::take<8>->stream::collect)
+    println(fibs(1, 1)->stream::take<8>->collect)
 }
