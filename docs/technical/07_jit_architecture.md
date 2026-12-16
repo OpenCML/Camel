@@ -479,7 +479,7 @@ extra 字段布局如下：
 | FUNC | 无帧：NativeJitFuncCall；有帧：`ExitToDriver(Call)` | 无帧代码里只可能是自调用，详见第 5 节；有帧代码见 17.3 |
 | TAIL | 写形参槽 + `JmpRel32(entry)`；有帧代码里目标是别的图时 `ExitToDriver(Tail)` | 详见 5.3 与 17.3 |
 | OPER / CAST / COPY / FILL / ACCS | `CallHelper` | 只出现在有帧代码里，见 17.2 |
-| LBEG / LTST / LEND | `CallHelper`，LTST/LEND 之后 `VMovFromRax + VTest + JneRel32` | 循环的三个事件，只出现在有帧代码里：辅助函数在帧上跑 `loopBegin`/`loopTest`/`loopEnd`，返回 1 时跳向 `getJumpTargetPc`（LTST 跳向 LEND、LEND 跳回一轮的开头），见 17.11 |
+| LBEG / LTST / LEND | `CallHelper`，LTST/LEND 之后 `VMovFromRax + VTest + JneRel32` | 循环的事件，只出现在有帧代码里：辅助函数在帧上跑 `loopBegin`/`loopTest`/`loopFilter`/`loopEnd`，返回 1 时跳向 `getJumpTargetPc`（LTST 跳向 LEND、LEND 跳回一轮的开头），筛选 `LTST` 调 `loopFilter`，见 17.11 |
 | CALL / SCHD | `ExitToDriver(Interp)` | 只出现在有帧代码里，见 17.3 |
 | PICK（match）/ JOIN（多于两臂） | `CallHelper` + 比较链 | 只出现在有帧代码里，见 17.2 |
 
@@ -716,7 +716,7 @@ JIT 代码没有展开信息，C++ 异常穿不过它的栈帧。但编译出的
 | `OPER` | `jitHelperOper` | 用 `FrameArgsView` 调用算子，结果写进结果槽 |
 | `CAST` / `COPY` / `ACCS` / `FILL`，多于两臂的 `JOIN` | `jitHelperBytecode` | 在帧上执行这条字节码 |
 | 带 case 值的 `PICK`（match） | `jitHelperBranchArm` | `selectBranchArm` 选出臂，下标写进结果槽并返回；代码用比较链跳到 `PICK` 后面跳转表的那一项 |
-| `LBEG` / `LTST` / `LEND` | `jitHelperLoopBegin` / `jitHelperLoopTest` / `jitHelperLoopEnd` | 在帧上跑循环的三个事件（`loop_frame.h`），返回 1 时跳向 `getJumpTargetPc`，见 17.9 |
+| `LBEG` / `LTST` / `LEND` | `jitHelperLoopBegin` / `jitHelperLoopTest` / `jitHelperLoopFilter` / `jitHelperLoopEnd` | 在帧上跑循环的事件（`loop_frame.h`）；`LTST` 按 `BytecodeHeader::kLoopFilter` 选择 `loopTest` 还是 `loopFilter`。返回 1 时跳向 `getJumpTargetPc`，见 17.9 |
 
 SysV 下的序列是 `push rdi; mov rsi, r13; mov edx, pc; mov rax, helper; call rax; pop rdi; cmp dword [r13+16], 0; jne .fault_exit`。body 入口处 RSP 模 16 余 8，`push rdi` 之后调用点对齐。
 
@@ -847,21 +847,22 @@ python3 test/tools/jitcov/jitcov.py --progen 1-300              # 随机程序
 - 有帧图之间的原生调用与解释器一侧热度记账的精简（见 17.6）；算子的原生下降（整数取模、数组长度与下标等仍经辅助函数）。
 - `CALL` 与 `SCHD` 由驱动循环按解释器的方式嵌套执行，深度受机器栈限制，与 `std::fvm` 相同。
 - 为 JIT 代码注册展开信息（16.5）。
-- 循环事件的原生下降（17.9）：`LBEG`/`LTST`/`LEND` 仍是每轮两次辅助函数调用，代价还要再降；带 `if` 筛选的循环没有原生回合下降（`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`）。
+- 循环事件的原生下降（17.9）：`LBEG`/`LTST`/`LEND` 仍是每轮两次辅助函数调用（有 `if` 筛选时多一次筛选 `LTST` 的辅助函数调用），代价还要再降；带 `if` 筛选的循环没有原生回合下降（`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`）。
 
 ### 17.9 循环：`LBEG` / `LTST` / `LEND`
 
-循环是图里的区域（`39_loops.md` 第 4 节）：执行计划把条件、筛选（有 `if` 时）、循环体和 `LOOP` 节点排成一段，发出 `LBEG`（一轮开始）、`LTST`（条件跑完：停止，或绑定循环体的端口；有 `if` 筛选时另有带筛选标记的 `LTST`，见 `src/stdlib/std/fvm/compile.cpp`）和 `LEND`（循环体跑完：取下一轮的状态，并跳回一轮的开头）。编译出的代码不把这些规则重写一遍——状态的元组与解包、端口的绑定、每轮收集的追加、紧凑元素视图的元素物化都只在 `camel/execute/loop_frame.h` 里有一份——而是经辅助函数在帧上执行：
+循环是图里的区域（`39_loops.md` 第 4 节）：执行计划把条件、筛选（有 `if` 时）、循环体和 `LOOP` 节点排成一段，发出 `LBEG`（一轮开始）、`LTST`（条件跑完：停止，或绑定循环体的端口；有 `if` 筛选时另有带筛选标记的 `LTST`，见 `src/stdlib/std/fvm/compile.cpp`）和 `LEND`（循环体跑完：取下一轮的状态，并跳回一轮的开头）。编译出的代码不把这些规则重写一遍——状态的元组与解包、端口的绑定、每轮收集的追加、紧凑元素视图的元素物化都只在 `camel/execute/loop_frame.h` 里有一份——而是经辅助函数在帧上执行；`LTST` 按 `BytecodeHeader::kLoopFilter` 选择条件测试还是筛选测试：
 
 | 字节码 | 辅助函数 | 之后 |
 |---|---|---|
 | `LBEG` | `jitHelperLoopBegin` → `loopBegin` | 无跳转 |
-| `LTST` | `jitHelperLoopTest` → `loopTest` | 返回 1：`JneRel32(getJumpTargetPc)`，跳到它的 `LEND`；否则落到循环体的第一条 |
+| `LTST`（未标记） | `jitHelperLoopTest` → `loopTest` | 返回 1：`JneRel32(getJumpTargetPc)`，跳到它的 `LEND`；否则落到循环体的第一条 |
+| `LTST`（`kLoopFilter`） | `jitHelperLoopFilter` → `loopFilter` | 返回 1（筛选拒绝了这一轮）：`JneRel32(getJumpTargetPc)`，跳到它的 `LEND`，不跑循环体；否则落到循环体的第一条 |
 | `LEND` | `jitHelperLoopEnd` → `loopEnd` | 返回 1（还有一轮）：`JneRel32(getJumpTargetPc)`，跳回一轮的开头；否则落到循环之后 |
 
-表里的 `LTST` 是不带筛选的那一个。带 `if` 筛选的循环还发出一个带 `kLoopFilter` 标记的 `LTST`（`src/stdlib/std/fvm/compile.cpp#compileRuntimeGraph`）：它只问筛选，拒绝时跳到同一个 `LEND`；解释器在 `src/stdlib/std/fvm/gotovm.cpp#FastVMSchedPass::callBorrowed` 按这个标记调用 `loopFilter`。JIT 没有这个事件的辅助函数，也不把带筛选的循环的回合原生下降：`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf` 记下的原因是 `the loop has an if filter`。
+表里的 `LTST` 是不带筛选的那一个。带 `if` 筛选的循环还发出一个带 `kLoopFilter` 标记的 `LTST`（`src/stdlib/std/fvm/compile.cpp#compileRuntimeGraph`）：它只问筛选，拒绝时跳到同一个 `LEND`。解释器在 `src/stdlib/std/fvm/gotovm.cpp#FastVMSchedPass::callBorrowed` 按这个标记调用 `loopFilter`；JIT 对这个事件同样走辅助函数：`jitHelperLoopFilter` 在帧上调用 `loopFilter`（`loop_frame.h`），拒绝时跳到它的 `LEND`，不跑循环体。`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf` 仍记下 `the loop has an if filter`，带筛选的循环的回合不原生下降。
 
-与解释器（`gotovm.cpp`）里这三条字节码逐句相同（对没有 `if` 筛选的循环）。含循环的图因此是有帧代码（`collectRuntimeConstructs` 的 `LOOP`）。两个跳转都是一轮的边界：目标是 `blockStarts` 的一项（`slotCache` 在这里清空），事件之后也清空缓存，寄存器分配还不允许值跨过 `CallHelper`，所以每一轮都从帧重新读写状态。
+解释器（`gotovm.cpp`）在同一处按同一标记分派到同样的 `loopTest` / `loopFilter`，所以两边共用 `loop_frame.h` 的规则，不是各写一遍。含循环的图因此是有帧代码（`collectRuntimeConstructs` 的 `LOOP`）。两个跳转都是一轮的边界：目标是 `blockStarts` 的一项（`slotCache` 在这里清空），事件之后也清空缓存，寄存器分配还不允许值跨过 `CallHelper`，所以每一轮都从帧重新读写状态。
 
 `LEND` 在轮次边界上轮询 `fastVmCallBoundarySafepoint()`（`loopRoundSafepoint`），位置与 FastVM 相同：解释的轮次与编译的轮次到达同样多的安全点（在 `--gc-stress safepoint=1` 下两者给出相同的回收次数与移动对象数），会收集的循环的 `MemoryExhausted` 也仍报在循环的位置。17.4 的"机器栈上没有编译出的代码"在这一处是有意的例外：轮询发生在辅助函数里，`LEND` 已经进入 C++，寄存器里没有值（辅助函数调用是分配的屏障）。
 

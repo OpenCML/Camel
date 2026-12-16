@@ -87,14 +87,17 @@ extern "C" slot_t jitHelperSqrt(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc);
 // PICK with case values (match): the index of the arm taken, also stored in the result slot.
 extern "C" slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc);
-// The three events of a loop of regions (camel/execute/loop_frame.h), on the frame of the
-// activation exactly as the interpreters run them: LBEG starts a loop (its first state),
-// LTST returns 1 when the round's condition stops the loop (or the iterable is exhausted) and
-// otherwise binds the ports of the body, LEND returns 1 when another round follows (taking the
-// body's result as the state and polled at the round safepoint). A loop's rounds stay
-// interruptible at the safepoint FastVM has: LEND polls it, as the interpreter does.
+// The events of a loop of regions (camel/execute/loop_frame.h), on the frame of the activation
+// exactly as the interpreters run them: LBEG starts a loop (its first state), LTST returns 1 when
+// the round's condition stops the loop (or the iterable is exhausted) and otherwise binds the
+// ports of the body; at an LTST marked with BytecodeHeader::kLoopFilter, jitHelperLoopFilter
+// returns 1 when the filter refuses the round and the body does not run; LEND returns 1 when
+// another round follows (taking the body's result as the state and polled at the round
+// safepoint). A loop's rounds stay interruptible at the safepoint FastVM has: LEND polls it, as
+// the interpreter does.
 extern "C" slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc);
+extern "C" slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperLoopEnd(slot_t *slots, void *ctx, size_t pc);
 
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)

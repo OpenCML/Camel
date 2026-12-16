@@ -34,7 +34,7 @@ expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 
 [[tests]]
 name = "loop_filter.jit"
-desc = "The same readings on the JIT back end; a filtered loop falls back to the interpreter."
+desc = "The same readings on the JIT back end; the graph's stream loops keep it on the interpreter."
 kind = "behavior"
 case = "../../../cases/compile/stream/loop_filter.cml"
 args = ["${case}", "${backend}"]

@@ -845,9 +845,10 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const uint64_t helperSqrt       = reinterpret_cast<uint64_t>(&jitHelperSqrt);
     const uint64_t helperBytecode  = reinterpret_cast<uint64_t>(&jitHelperBytecode);
     const uint64_t helperBranchArm = reinterpret_cast<uint64_t>(&jitHelperBranchArm);
-    const uint64_t helperLoopBegin = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
-    const uint64_t helperLoopTest  = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
-    const uint64_t helperLoopEnd   = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
+    const uint64_t helperLoopBegin  = reinterpret_cast<uint64_t>(&jitHelperLoopBegin);
+    const uint64_t helperLoopTest   = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
+    const uint64_t helperLoopFilter = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
+    const uint64_t helperLoopEnd    = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
     // Owns the parameter blocks the NativeJitFuncCall MIRs point to, until encoding is done.
     std::vector<std::unique_ptr<NativeJitCallParams>> callParams;
 
@@ -1748,7 +1749,12 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             const camel::runtime::ExecLoop *loop = bc.extra()->loop;
             const LoopRound *round               = nativeRound(loop);
             if (round == nullptr) {
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperLoopTest);
+                // A marked LTST is the loop's if-test: a refused round jumps to LEND without a
+                // body, as the interpreter's marked LTST does.
+                const bool filterTest = (bc.flags & BytecodeHeader::kLoopFilter) != 0;
+                build.emitCallHelper(
+                    static_cast<uint32_t>(pc),
+                    filterTest ? helperLoopFilter : helperLoopTest);
                 x64::VRegId vStop = nextVReg++;
                 build.emitVMovFromRax(vStop);
                 build.emitVTest(vStop);
