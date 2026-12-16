@@ -632,16 +632,19 @@ export const RULES = [
         level: 'wake',
         hold: 3,
         cooldown: 10,
-        check: ({ m, target, backlogOpen, now, lanes, limits }) => {
-            if (!target || target.status !== 'idle' || backlogOpen === 0) return null
+        // The work it is pointed at is the item table (internal/work), the one unit of work: the backlog's
+        // rows are cards in tables of several shapes, and a count read from them named cards closed weeks
+        // ago as open.
+        check: ({ target, now, lanes, items, limits }) => {
+            if (!target || target.status !== 'idle' || !readable(items)) return null
             if (readable(lanes) && lanes.slots && lanes.slots.dev.running > 0) return null
+            const active = items.rows.filter((row) => row.stage === '设计' || row.stage === '开发')
+            if (active.length === 0) return null
             const minutes = target.since ? Math.round((now - target.since) / 60_000) : null
-            const rows = m.backlog instanceof Map ? [...m.backlog.entries()] : []
-            const open = rows.filter(([, row]) => !row.done && !row.doing && !row.blocked).map(([id]) => id).slice(0, 8)
-            const doing = rows.filter(([, row]) => row.doing).map(([id]) => id).slice(0, 8)
+            const ids = active.map((row) => row.id)
             return {
                 key: 'idle',
-                text: `协调者会话空闲${minutes !== null ? ` ${minutes} 分钟` : ''}，backlog 还有 ${backlogOpen} 条没做完。现在开工：先看在做的（${doing.join('、') || '无'}）有没有停着的车道，再从待做的（${open.join('、') || '无'}）补派，开发槽补满（${limits.devSlots} 条）；催合并、跑闸门。不等人。`,
+                text: `协调者会话空闲${minutes !== null ? ` ${minutes} 分钟` : ''}，没有车道在跑，设计、开发中的事项 ${ids.length} 件：${ids.join('、')}。读各事项的判据与 backlog 里它的卡，补派车道（开发槽 ${limits.devSlots} 条）；催合并、跑闸门。不等人。`,
             }
         },
     },
