@@ -92,11 +92,13 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
     close(m, NK::RuleDecl);
 }
 
-/// ruleBody : dataExpr ('=>' | '<=>') dataExpr
-/// `=>` replaces the pattern by the right side; `<=>` says both sides are the same value.
+/// ruleBody : blockExpr ('=>' | '<=>') blockExpr
+/// `=>` replaces the pattern by the right side; `<=>` says both sides are the same value. A side
+/// may be a statement block (`{ set(r, v); get(r) }`), which the engine matches as a segment
+/// (design principles 9.11); a block of one expression is an expression rule, as before.
 void ParserImpl::parseRuleBody() {
     const size_t m = mark();
-    parseExpr();
+    parseBlockExpr();
     if (!panic_) {
         if (cur_ == TK::FatArrow || cur_ == TK::Equiv) {
             bump();
@@ -105,7 +107,7 @@ void ParserImpl::parseRuleBody() {
         }
     }
     if (!panic_) {
-        parseExpr();
+        parseBlockExpr();
     }
     close(m, NK::RuleBody);
 }

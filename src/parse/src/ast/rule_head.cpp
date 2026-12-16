@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cctype>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace camel::parse::ast {
@@ -47,6 +48,46 @@ uint32_t argumentCountOf(syntax::Node argues) {
     return count;
 }
 
+/// The expression a block hands on: its last statement when that is an expression (a block hands
+/// on the expression its own last statement is), and none when the block ends in a declaration,
+/// a `return` or nothing. A side written as `{ s1; s2; e }` is answered by `e`, the value whose
+/// operator the rule is filed under; the statements before it are the pattern the engine reads.
+syntax::Node valueOfBlock(syntax::Node block) {
+    for (;;) {
+        if (!block || std::string_view(syntax::nodeKindName(block->kind())) != "StmtBlock") {
+            return block;
+        }
+        syntax::Node list;
+        for (size_t index = 0; index < block->childCount() && !list; ++index) {
+            const syntax::Child child = block->child(index);
+            if (child->isNode() &&
+                std::string_view(syntax::nodeKindName(child->node()->kind())) == "StmtList") {
+                list = child->node();
+            }
+        }
+        if (!list) {
+            return {};
+        }
+        syntax::Node last;
+        for (size_t index = 0; index < list->childCount(); ++index) {
+            const syntax::Child child = list->child(index);
+            if (child->isNode()) {
+                last = child->node();
+            }
+        }
+        if (!last) {
+            return {};
+        }
+        if (last->isExpr()) {
+            return last;
+        }
+        if (std::string_view(syntax::nodeKindName(last->kind())) != "StmtBlock") {
+            return {};
+        }
+        block = last;
+    }
+}
+
 } // namespace
 
 std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity) {
@@ -55,6 +96,15 @@ std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity) {
     if (!left) {
         shape = "nothing";
         return {};
+    }
+    // A block side is filed under the head of the expression it hands on (`{ set(r, v); get(r) }`
+    // is a `get` rule): the value is what the match replaces and the pattern's root.
+    if (std::string_view(syntax::nodeKindName(left->kind())) == "StmtBlock") {
+        left = valueOfBlock(left);
+        if (!left) {
+            shape = "statementblock";
+            return {};
+        }
     }
     // Down through the layers that hold one expression: the expression grammar has a level per
     // precedence, so `x + w` reaches the operator only after the single-child layers above it
@@ -213,6 +263,11 @@ void collectNames(syntax::Node node, std::vector<std::string> &names) {
 } // namespace
 
 std::string rightCalleeOf(syntax::Node right) {
+    // A block right side calls the function its value calls; the statements before the value are
+    // the order of the block, not the function a family transform would hand the batch to.
+    if (right && std::string_view(syntax::nodeKindName(right->kind())) == "StmtBlock") {
+        right = valueOfBlock(right);
+    }
     return firstCallIn(right);
 }
 

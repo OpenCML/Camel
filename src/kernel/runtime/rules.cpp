@@ -150,9 +150,12 @@ class SideReader {
             // The arguments in kernel order: an operator that takes its with-arguments after the
             // ordinary ones (`softmax<axis>(x)`) is the pattern `softmax(x, axis)`.
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
-            if (!arguments.with.empty() ||
-                !graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty()) {
-                fail("has an operator with a context argument or an order dependency");
+            // A statement of a `sync` block has a sync predecessor by construction, and a rule
+            // side written as a block names its statements as operators; the reader takes that
+            // chain as the block's writing order (principle 9.11), so it is not an order the rule
+            // layer has to refuse here.
+            if (!arguments.with.empty()) {
+                fail("has an operator with a context argument");
             }
             const auto *body = graph_.nodeBodyAs<GCOperBody>(ref);
             std::vector<Pattern> args;

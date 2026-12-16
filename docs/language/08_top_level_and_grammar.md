@@ -270,7 +270,7 @@ enumVariant        : identDef ('(' typeList? ','? ')' | '{' (enumField (',' enum
 enumField          : identDef ':' typeExpr
 ruleDecl           : frontMatter? ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams?
                      parentParams whenClause? '{' ruleBody '}'
-ruleBody           : dataExpr ('=>' | '<=>') dataExpr
+ruleBody           : blockExpr ('=>' | '<=>') blockExpr
 factDecl           : frontMatter? ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams?
                      parentParams? ':' typeExpr factBody factClause*
 factBody           : 'match' logicalOrExpr '{' factCase* '}'

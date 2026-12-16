@@ -42,7 +42,7 @@ CAMEL_NODE(UsesEntry, Other)           // 'var'? identRef: one resource of a cla
 CAMEL_NODE(WhenClause, Other)          // 'when' logicalOrExpr: a declaration's applicability condition (design principles 4.4)
 CAMEL_NODE(OperatorName, Other)        // IDENTIFIER (OPERATOR | '[' ']'): the name `operator`, read so only after 'func' (provisional notation)
 CAMEL_NODE(RuleDecl, Other)            // ('with' angledParams)? 'export'? IDENTIFIER identDef parentParams whenClause? '{' ruleBody '}'
-CAMEL_NODE(RuleBody, Other)            // dataExpr ('=>' | '<=>') dataExpr
+CAMEL_NODE(RuleBody, Other)            // blockExpr ('=>' | '<=>') blockExpr
 CAMEL_NODE(FactDecl, Other)            // ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams? parentParams? ':' typeExpr factBody factClause*
 CAMEL_NODE(FactBody, Other)            // 'match' logicalOrExpr '{' factCase* '}'
 CAMEL_NODE(FactCase, Other)            // 'case' factPattern '=>' dataExpr
