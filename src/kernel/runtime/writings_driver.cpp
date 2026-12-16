@@ -693,6 +693,27 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             // the previous round's changes could have reached (`pending`, ascending). The first
             // round's list is the candidate table the index keeps.
             const std::vector<gc_node_ref_t> &roots = stats.rounds == 1 ? ix.roots.order : pending;
+            // The roots this round tries, with the operator roots before the call roots. A law
+            // over an expression reads the call under it before the call's own rule replaces the
+            // call with the callee's body: `h(x) + 0 => h(x + 1)` has to see the `h(x)` its left
+            // side names, not a call the `h(x) => static h(x)` rule has already expanded. Within
+            // each kind the table's ascending order is kept.
+            std::vector<gc_node_ref_t> orderedRoots;
+            orderedRoots.reserve(roots.size());
+            for (const gc_node_ref_t node : roots) {
+                if (draft_.alive(node) && draft_.header(node)->kind == GCNodeKind::Oper) {
+                    orderedRoots.push_back(node);
+                }
+            }
+            for (const gc_node_ref_t node : roots) {
+                if (!draft_.alive(node)) {
+                    continue;
+                }
+                const GCNodeKind kind = draft_.header(node)->kind;
+                if (kind == GCNodeKind::Call || kind == GCNodeKind::Func) {
+                    orderedRoots.push_back(node);
+                }
+            }
             // The collection pass: every match this round will consider is found before any is
             // applied (rewrite design, one round). A root contributes the matches of every rule
             // that names its operator, in the bucket's order, so that the apply pass can try them
@@ -702,7 +723,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 std::vector<RootMatch> matches;
             };
             std::vector<RootPlan> plan;
-            for (const gc_node_ref_t node : roots) {
+            for (const gc_node_ref_t node : orderedRoots) {
                 if (!draft_.alive(node)) {
                     continue;
                 }
@@ -1343,6 +1364,28 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     break;
                 }
             }
+            // The static calls this round's right sides built are expanded now, after every
+            // application has put its replacement at the call site's place: the callee's
+            // statements join the chain that ran through the call. Expanding while the right side
+            // was still being built had no chain to join, which left the effects of two calls in
+            // one block unordered.
+            if (!staticCalls_.empty()) {
+                std::vector<gc_node_ref_t> calls;
+                calls.swap(staticCalls_);
+                for (const gc_node_ref_t call : calls) {
+                    if (!draft_.alive(call)) {
+                        continue;
+                    }
+                    const auto *header = draft_.header(call);
+                    if (header == nullptr || header->kind == GCNodeKind::Dead) {
+                        continue;
+                    }
+                    const gc_node_ref_t expanded = staticCallExpander_(call);
+                    if (expanded != kInvalidNodeRef) {
+                        markDirty(expanded);
+                    }
+                }
+            }
             // The nodes this round made join the table at the end, where walking every slot would
             // have reached them: their ids are larger than every id it holds.
             appendRootCandidates(slots);
@@ -1523,14 +1566,17 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 abandonApplication(mark);
                 continue;
             }
-            // The writings of one value share a region: extraction may put any writing of a class
-            // in the place of any other, and a node of an arm cannot stand for a value read outside
-            // the arm. A right side that is a node of another region -- a bound variable from an
-            // enclosing region, as `x + 1 => x` with `x` outside the arm of `&&` -- is therefore
-            // no writing of this value, and the equivalence is not recorded. The one-way rewrite
-            // still makes the replacement: reading an enclosing value inside an arm is a plain
-            // edge.
-            if (made != match.root && draft_.nodeRegion(made) != draft_.nodeRegion(match.root)) {
+            // The writings of one value share a control region: extraction may put any writing of a
+            // class in the place of any other, and a node of an arm cannot stand for a value read
+            // outside the arm. A right side that is a node of another control region -- a bound
+            // variable from an enclosing region, as `x + 1 => x` with `x` outside the arm of `&&`
+            // -- is therefore no writing of this value, and the equivalence is not recorded. A
+            // region that only annotates where a node came from (Inline, Block) is looked through,
+            // so it does not separate values (core.controlRegions, design principles 7.5). The
+            // one-way rewrite still makes the replacement: reading an enclosing value inside an
+            // arm is a plain edge.
+            if (made != match.root &&
+                controlRegionOf(draft_, made) != controlRegionOf(draft_, match.root)) {
                 abandonApplication(mark);
                 continue;
             }

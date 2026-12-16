@@ -443,8 +443,9 @@ const Program *extractWritings(
 /// alone in its class. A control input does not keep a node out: it orders the computation, it
 /// does not make the value different (design principles 3.3, 3.4), and extraction gives the
 /// writing that stays the control inputs of every writing of its value. Two nodes are congruent
-/// only in the same region and with the same numeric permissions (design principles 7.5,
-/// op-semantics 6.4).
+/// only in the same control region, the one `core.controlRegions` names (regions that only
+/// annotate where a node came from do not separate values), and with the same numeric permissions
+/// (design principles 7.5, op-semantics 6.4).
 class DraftWritings : private WritingObserver {
   public:
     /// The writings of `draft`. A caller that has no transaction to offer hands the draft alone,
@@ -500,6 +501,12 @@ class DraftWritings : private WritingObserver {
     /// value, or `kInvalidNodeRef` to keep the call as written (a callee with no visible body, or
     /// an operator the expansion cannot fold). A caller with no expander leaves every `static`
     /// call as a call.
+    ///
+    /// A rewrite calls the expander at the end of the round, on the calls the round built, after
+    /// each call node has taken the place of the node the rule replaced: an inline splice writes
+    /// the callee's statements into the chain around the call, and that place is known only once
+    /// the replacement is in place. A right side built outside a rewrite (a saturation) still
+    /// expands as it is built.
     using StaticCallExpander = std::function<gc_node_ref_t(gc_node_ref_t)>;
     void setStaticCallExpander(StaticCallExpander expander) {
         staticCallExpander_ = std::move(expander);
@@ -696,6 +703,9 @@ class DraftWritings : private WritingObserver {
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
     StaticCallExpander staticCallExpander_;
+    /// The `static` call nodes a rewrite's right sides built this round; the round expands them
+    /// once every application has placed its nodes (a saturation expands as it builds).
+    std::vector<gc_node_ref_t> staticCalls_;
     DeletionProtection protection_;
     bool ordered_; // operand positions are preserved at every pattern node
     WritingStore store_;

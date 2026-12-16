@@ -30,10 +30,12 @@ namespace camel::runtime {
 
 class ControlRegions {
   public:
-    /// The tree of a frozen graph, which is a fact of it: built once, and the same tree for every
-    /// reader of that graph. The view it reads through is the graph's own (`Graph::view()`), which
-    /// the graph keeps for as long as it lives.
-    explicit ControlRegions(const GCGraph &graph);
+    /// The tree of a graph, which is a fact of it: built once, and the same tree for every reader
+    /// of that graph. A draft is a graph too (`GraphDraft` derives from `graph::Graph`), so the
+    /// rewriting side asks the same fact of the graph it edits, not a tree of its own. The view it
+    /// reads through is the graph's own (`Graph::view()`), which the graph keeps for as long as it
+    /// lives.
+    explicit ControlRegions(const camel::graph::Graph &graph);
 
     /// Some branch, loop or EACH of the graph has a region.
     bool any() const {
@@ -41,9 +43,10 @@ class ControlRegions {
                !tree_->eachConds.empty() || !tree_->joinSegments.empty();
     }
     /// The innermost control region around `node`; 0 when it is in none.
-    uint32_t controlOf(gc_node_ref_t node) const {
-        const uint32_t r = view_->regionOf(node);
-        return r == 0 || r >= tree_->enclosing.size() ? 0 : tree_->enclosing[r];
+    uint32_t controlOf(gc_node_ref_t node) const { return controlOfRegion(view_->regionOf(node)); }
+    /// The innermost control region around `region`, which may itself be one; 0 for none.
+    uint32_t controlOfRegion(uint32_t region) const {
+        return region == 0 || region >= tree_->enclosing.size() ? 0 : tree_->enclosing[region];
     }
     /// The control region around the control region `control`; 0 for none.
     uint32_t parentControl(uint32_t control) const {

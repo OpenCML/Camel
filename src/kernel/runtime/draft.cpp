@@ -13,6 +13,7 @@
 
 #include "camel/runtime/draft.h"
 #include "camel/facts/arrangeable.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/draft_writes.h"
 #include "graph/chain_place.h"
 #include "runtime/graph_build.h"
@@ -1394,18 +1395,10 @@ void GraphDraft::appendInputEntry(gc_node_ref_t userId, DraftEdgeSlot slot, gc_n
 }
 
 uint32_t controlRegionOfRegion(const GraphDraft &draft, uint32_t region) {
-    while (region != 0) {
-        const GCRegion &enclosing = draft.region(region);
-        // The kinds are the payload side's one reading (`isControlRegionKind`), not a list kept
-        // here: a draft that named fewer kinds answered "the block around an EACH's body" for code
-        // the body holds, and the code moved out of one body was placed in the block the graph
-        // validator does not allow to read it.
-        if (isControlRegionKind(enclosing.kind)) {
-            return region;
-        }
-        region = enclosing.parent;
-    }
-    return 0;
+    // The answer is the graph's `core.controlRegions` fact, not a walk kept here: the validator,
+    // the writer and the CSE key have to read the same control region of the same graph.
+    const ControlRegions regions(draft);
+    return regions.controlOfRegion(region);
 }
 
 uint32_t controlRegionOf(const GraphDraft &draft, gc_node_ref_t id) {

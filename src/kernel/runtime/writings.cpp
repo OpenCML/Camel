@@ -365,11 +365,16 @@ NodeKey makeKey(
         break;
     }
     key.typeId = canonicalTypeIdOf(keyType);
+    // The C++ CSE key states the value behind the gates its inputs read (`mergeKeyOf` in
+    // std/cxx/opt/generic/rewrite.h, with `ungated`): a gate orders a value and changes nothing
+    // else, so two computations whose inputs are gated differently are the same computation. The
+    // engine's key reads a class, not the input itself, so it asks `ungated` before the class
+    // lookup; the class of the value behind the gate is the same class the C++ key names.
     for (gc_node_ref_t in : norm) {
-        key.norm.push_back(canonOf(in));
+        key.norm.push_back(canonOf(ungated(draft, in)));
     }
     for (gc_node_ref_t in : with) {
-        key.with.push_back(canonOf(in));
+        key.with.push_back(canonOf(ungated(draft, in)));
     }
     return key;
 }
@@ -579,10 +584,10 @@ bool DraftWritings::assertEqualDeferred(
     // is the relation `equals` uses. Comparing the objects would refuse two writings whose types
     // were built in different places, which is what a rewrite does every time it re-encodes.
     if (ha == nullptr || hb == nullptr || !sameType(ha->dataType, hb->dataType) ||
-        draft_.nodeRegion(a) != draft_.nodeRegion(b) || ha->permissions != hb->permissions ||
-        (perms & ~contextOf(a)) != 0) {
+        controlRegionOf(draft_, a) != controlRegionOf(draft_, b) ||
+        ha->permissions != hb->permissions || (perms & ~contextOf(a)) != 0) {
         throw std::logic_error(
-            "Two writings of a value have the same type, region and permissions, and the "
+            "Two writings of a value have the same type, control region and permissions, and the "
             "permissions the equivalence needs.");
     }
     return store_.merge(a, b, perms, rule, 0, this);
