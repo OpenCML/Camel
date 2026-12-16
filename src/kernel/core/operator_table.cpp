@@ -398,6 +398,16 @@ bool OperatorTable::freshResult(std::string_view uri) const {
     return id && freshResult(*id);
 }
 
+bool OperatorTable::valueIdentity(OperId id) const {
+    const sem::OperatorSemantics *facts = record(id);
+    if (facts == nullptr || !facts->resources) {
+        return false;
+    }
+    const sem::ResourceSpec &spec = *facts->resources;
+    return facts->effect() == sem::Effect::Pure && spec.none() &&
+           spec.result.kind == sem::ResultAlias::Kind::Same && spec.result.operand == 0;
+}
+
 bool OperatorTable::writesForTheRegion(OperId id) const {
     const sem::OperatorSemantics *facts = record(id);
     // An operator nobody declared writes the global resource (design principles 3.3), which is

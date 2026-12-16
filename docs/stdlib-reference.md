@@ -8214,12 +8214,15 @@ into a host number) downloads it, and the reports of a run list every such trans
 
 What a program does by hand is small: ask whether a device is there (`available`, `device`), move
 a value (`upload`, `download`), and look at what would run (`source`, `inspect`, `benchmark`,
-`regions`). The device and the driver are one resource, `driver`, so every call here keeps its
-written order against the others and is never folded, merged or dropped -- `regions` excepted:
-it reads the graph of the function it is given and touches no resource, so it writes no `uses`
-clause and needs no place in that order (it is still never folded). The functions to look
-at are the `with` argument and the data is the example input, as for `map`:
-`inputs->inspect<fn>`.
+`regions`). The device and the driver are one resource, `driver`: every call other than the
+pure value identities `upload` and `download` and the graph-reading `regions` keeps its written
+order against the others and is never folded, merged or dropped. `upload` and `download` return
+the same value, since where a data block lives is not observable
+(docs/design/release/gpu/values.cn.md 3), so their calls may be dropped, merged or moved like any
+other pure computation. `regions` reads the graph of the function it is given and touches no
+resource; its declaration writes no `uses` clause and needs no place in that order (it is still
+never folded). The functions to look at are the `with` argument and the data is the example
+input, as for `map`: `inputs->inspect<fn>`.
 
 The functions that compute their type from an argument (`upload`, `download`, `source`,
 `inspect`, `benchmark`, `regions`, and `run_preferred_resident`, the entry `tiles::compile` and
@@ -8228,13 +8231,14 @@ the tests use) are in `lib/tiles/signatures/tiles.cml`.
 #### `upload`
 
 ```camel
-upload: (value: f32[...]) => f32[...] uses var driver
+upload: (value: f32[...]) => f32[...]
 ```
 
 Moves f32, i64 or bool arrays and supported scalar values, alone or inside a tuple or a
 struct, to the device and gives the same tree back: the type is unchanged, and a leaf that is
 already an ordinary value is passed through. A leaf of any other type is refused when the call
-is compiled, and without a device nothing moves.
+is compiled, and without a device nothing moves. The move is pure: the value keeps its type and
+structure, and where a data block lives is not observable (docs/design/release/gpu/values.cn.md 3).
 
 - Example (a fragment, not compiled): `host->upload` gives `the same host array, its data block on the device`
 - Why it is not compiled: `host` is a host tensor the caller has: the example writes the move, and a doc example has no device to move a value to
@@ -8242,12 +8246,13 @@ is compiled, and without a device nothing moves.
 #### `download`
 
 ```camel
-download: (value: f32[...]) => f32[...] uses var driver
+download: (value: f32[...]) => f32[...]
 ```
 
 Brings the device data blocks of the value back to the host and gives the same tree back: the
 type is unchanged, and a leaf that is already an ordinary value is passed through. Without a
-device nothing moves.
+device nothing moves. The move is pure, for the same reason as `upload`: the value keeps its
+type and structure, and where a data block lives is not observable.
 
 - Example (a fragment, not compiled): `resident->download` gives `the same array, its data block on the host`
 - Why it is not compiled: `resident` is a host value the example writes: the example writes the download, and a doc example has no device to take one from

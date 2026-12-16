@@ -1067,10 +1067,16 @@ class TilesModule final : public BuiltinModule {
             "tiles:exec_block",
             {.pure = false, .callsGraphs = true, .readsGraphs = true});
         // The operators that initialize a driver or compile code are never constant-folded.
+        // Moving a value between the host and the device is different: `upload` and `download`
+        // return the same value, since where a data block lives is not observable
+        // (docs/design/release/gpu/values.cn.md 3), so they are pure computations. Their result
+        // is operand 0 (`ResultAlias::Same`), the value identity the folds read: a call over a
+        // constant becomes that host constant rather than moving it
+        // (docs/design/release/gpu/values.cn.md 4).
         core::OperatorTable::instance().declare(
             "tiles",
-            {{"upload", false},
-             {"download", false},
+            {{"upload", true},
+             {"download", true},
              {"source", false},
              {"inspect", false},
              {"benchmark", false},
@@ -1105,11 +1111,15 @@ class TilesModule final : public BuiltinModule {
                 name,
                 {.pure = false, .callsGraphs = true, .readsGraphs = true});
         // What each touches (docs/design/op-semantics 8, 14.4): device memory is a foreign
-        // resource `tiles:device` (upload makes one; the compiled-scope runners read the device
-        // values among their inputs, the resident ones return new ones that may be inputs
-        // again); the driver and the device are ambient state `tiles:driver`. Every operator
-        // listed here is an effect outside the program, as its traits say; `regions` is the one
-        // that touches nothing, and its empty list below is how this table states that.
+        // resource `tiles:device` for the resident and compiled-scope operators (the compiled-scope
+        // runners read the device values among their inputs, the resident ones return new ones
+        // that may be inputs again); the driver and the device are ambient state `tiles:driver`.
+        // The public `upload` and `download` are pure value identities: moving a data block is an
+        // unobservable allocation (docs/design/release/gpu/values.cn.md 3), so they touch no
+        // resource and declare no access; their result alias is operand 0, the value identity a
+        // fold replaces a constant call with (docs/design/release/gpu/values.cn.md 4). Every other
+        // operator listed here is an effect outside the program, as its traits say; `regions` also
+        // touches nothing, and its empty entry says so.
         {
             using namespace core::sem;
             const Resource device{.cls = ResourceClass::Foreign, .name = "tiles:device"};
@@ -1123,15 +1133,20 @@ class TilesModule final : public BuiltinModule {
             core::OperatorTable::instance().declareResources(
                 "tiles",
                 {
+                    // The public `upload` and `download` are pure value identities: the data block
+                    // moves, the value and its type do not, and where a block lives is not
+                    // observable (docs/design/release/gpu/values.cn.md 3). Their entries still
+                    // have to be written: an operator this table says nothing about is the one
+                    // `accessList` reads as a write of the global resource. The result is
+                    // operand 0 (`same`), so a constant call folds to that host constant instead
+                    // of moving the constant (`OperatorTable::valueIdentity`;
+                    // docs/design/release/gpu/values.cn.md 4).
                     {"upload",
                      ResourceSpec{
-                         .accesses       = {driver(AccessMode::ReadModifyWrite)},
-                         .allocates      = device,
-                         .externalEffect = true}},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},
                     {"download",
                      ResourceSpec{
-                         .accesses       = {readsDevice(), driver(AccessMode::ReadModifyWrite)},
-                         .externalEffect = true}},
+                         .result = ResultAlias{.kind = ResultAlias::Kind::Same, .operand = 0}}},
                     {"retain_block",
                      ResourceSpec{
                          .accesses = {readsArray(), driver(AccessMode::ReadModifyWrite)},
@@ -1176,9 +1191,10 @@ class TilesModule final : public BuiltinModule {
                     {"device", externalAmbient("tiles:driver", AccessMode::ReadModifyWrite)},
                     // `retain_preferred` keeps a value where the run prefers to compute it: with a
                     // device it uploads (`retainPreferredKernel` falls through to `uploadKernel`,
-                    // which is the `upload` entry above -- the driver read-modify-written and a
-                    // device value made), and without one it answers the host value. The union of
-                    // the two paths is what it may do, which is what a clause states.
+                    // which read-modify-writes the driver and makes a device value; the public
+                    // `upload` above states no such resources because its move is a pure value
+                    // identity), and without one it answers the host value. The union of the two
+                    // paths is what it may do, which is what a clause states.
                     {"retain_preferred",
                      ResourceSpec{
                          .accesses       = {driver(AccessMode::ReadModifyWrite)},
@@ -1187,7 +1203,7 @@ class TilesModule final : public BuiltinModule {
                     // The three resident runners take the host aggregate as their ordinary
                     // parameter and download any resident leaf inside it before the callee sees it
                     // (`hostArgument`), so they read the device values among operand 0 and
-                    // read-modify-write the driver, exactly as `download` above. `retain_host`
+                    // read-modify-write the driver, exactly as `downloadKernel` does. `retain_host`
                     // keeps a value where the host can read it, `run_host_resident` hands back what
                     // the host ran, and both answer the resident form of the value,
                     // which is a new `tiles:device` handle. `run_preferred_resident` may make its

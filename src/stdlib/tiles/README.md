@@ -267,9 +267,11 @@ This is not a persistent semantic fingerprint or a cache of graph compilation.
   on the device (f32, i64 or bool storage; static dtype/shape refinements are
   retained); `download` brings them back to the host. Leaves that are already
   ordinary values pass through, and both are the identity when the run has no device.
-  Both transfers complete before returning; repeated downloads preserve the device
-  value. Empty tensors are supported. Scalar transfers preserve f32, f64 and i64
-  bits.
+  Both are pure calculations: a move keeps the value and its type, and where a data block
+  lives is not observable (docs/design/release/gpu/values.cn.md 3), so calls may be merged or
+  dropped like any other pure computation. Both transfers complete before returning;
+  repeated downloads preserve the device value. Empty tensors are supported. Scalar
+  transfers preserve f32, f64 and i64 bits.
   Device storage is owned through Camel's foreign-resource control blocks; that
   ownership ends with finalization or end-of-run cleanup, while the physical
   native block may remain cached in its backend's pool until a trim or the

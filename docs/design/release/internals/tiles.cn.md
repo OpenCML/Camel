@@ -36,7 +36,7 @@
 
 ## 5. 观察与登记
 
-- `module.cpp` 登记模块导出的算子：`available`、`device`、`memory_stats`、`synchronize`、`upload`、`download`、`regions`、`source`、`inspect`、`benchmark`，与遍用的内部算子（`run_compiled`、`run_preferred_resident`、`retain_*`、`exec_block`、`download_block` 等）。设备与驱动是一个资源 `driver`，所以每次调用保持写出的次序、不被折叠、合并或丢弃；`regions` 只读图、不碰资源。依赖一个具体函数类型的算子（`upload`、`download`、`source`、`inspect`、`benchmark`、`regions`）的签名记在 `signatures/tiles.cml`，由 C++ 计算。
+- `module.cpp` 登记模块导出的算子：`available`、`device`、`memory_stats`、`synchronize`、`upload`、`download`、`regions`、`source`、`inspect`、`benchmark`，与遍用的内部算子（`run_compiled`、`run_preferred_resident`、`retain_*`、`exec_block`、`download_block` 等）。设备与驱动是资源，所以除公开的 `upload`、`download`（值上的恒等，不声明资源，结果就是第 0 个操作数，常量的调用折成那个主机常量而不搬常量；`docs/design/release/gpu/values.cn.md` 3、4）与只读图的 `regions` 外，其余算子每次调用保持写出的次序、不被折叠、合并或丢弃。依赖一个具体函数类型的算子（`upload`、`download`、`source`、`inspect`、`benchmark`、`regions`）的签名记在 `signatures/tiles.cml`，由 C++ 计算。
 - **`census.cpp`** 列出程序用到的算子哪些在设备目标上有实现、哪些没有。一个算子在目标上有没有实现挂在算子记录上，不是 tiles 里按名字的表。
 
 ## 6. 检验

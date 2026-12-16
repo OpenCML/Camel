@@ -512,31 +512,44 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         slots.push_back(value->first);
         types.push_back(value->second);
     }
-    operator_t kernel = body->op;
-    if (kernel == nullptr) {
-        const auto found = ctx.execMgr().find(std::string(body->uri()));
-        if (!found) {
-            return NullSlot;
-        }
-        kernel = *found;
-    }
-    // The kernel of an operator reads its operands by the operator's declared signature: the two
-    // argument views are as the scheduler builds them, with the node's own result type.
+    // A pure operator that is its ordinary operand 0's value and touches no resource
+    // (`OperatorTable::valueIdentity`, the public `tiles:upload` and `tiles:download`) is a value
+    // identity. A constant's value lives on the host and is not moved
+    // (docs/design/release/gpu/values.cn.md 4), so the result is that constant rather than a
+    // moved block: the fold replaces the call by the constant itself. Only a call over constants
+    // is evaluated here; a call over a changing value stays where it is to move that value.
     StaticArgsView with({}, {});
-    StaticArgsView normal(std::move(slots), std::move(types));
-    normal.setResultType(header->dataType);
     slot_t result = NullSlot;
-    try {
-        result = kernel(with, normal, ctx);
-    } catch (const camel::core::error::RuntimeFault &fault) {
-        raisePassWarning(
-            ctx,
-            camel::core::error::RuntimeDiag::ConstantExpressionFaults,
-            draft.nodeOrigin(ref),
-            fault.what());
-        return NullSlot;
-    } catch (...) {
-        return NullSlot; // the failure is reported when the program runs, as the C++ fold leaves it
+    if (slots.size() == 1 && types[0] != nullptr && header->dataType != nullptr &&
+        types[0]->equals(header->dataType) &&
+        camel::core::OperatorTable::instance().valueIdentity(body->oper)) {
+        result = slots[0];
+    } else {
+        operator_t kernel = body->op;
+        if (kernel == nullptr) {
+            const auto found = ctx.execMgr().find(std::string(body->uri()));
+            if (!found) {
+                return NullSlot;
+            }
+            kernel = *found;
+        }
+        // The kernel of an operator reads its operands by the operator's declared signature: the
+        // two argument views are as the scheduler builds them, with the node's own result type.
+        StaticArgsView normal(std::move(slots), std::move(types));
+        normal.setResultType(header->dataType);
+        try {
+            result = kernel(with, normal, ctx);
+        } catch (const camel::core::error::RuntimeFault &fault) {
+            raisePassWarning(
+                ctx,
+                camel::core::error::RuntimeDiag::ConstantExpressionFaults,
+                draft.nodeOrigin(ref),
+                fault.what());
+            return NullSlot;
+        } catch (...) {
+            return NullSlot; // the failure is reported when the program runs, as the C++ fold
+                             // leaves it
+        }
     }
     // The draft is a copy of a graph of the program it was opened on; a handle that named a graph
     // of another program would be no node of this draft (the node walk refused it already, and this

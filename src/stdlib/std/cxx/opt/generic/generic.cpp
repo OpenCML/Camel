@@ -1721,6 +1721,33 @@ size_t foldDraft(
             if (!isPureOper(transaction, id)) {
                 continue;
             }
+            // A pure operator that is its ordinary operand 0's value and touches no resource
+            // (`OperatorTable::valueIdentity`: the public `tiles:upload` and `tiles:download`)
+            // is a value identity. A constant's value lives on the host and is not moved
+            // (docs/design/release/gpu/values.cn.md 4), so a call over a constant becomes that
+            // constant itself; running it would move the constant and leave the graph carrying
+            // a device value as a constant. Only a constant operand is replaced: a call over a
+            // changing value stays where it is, to move that value at the boundary it names.
+            {
+                const auto *foldBody =
+                    reinterpret_cast<const GCOperBody *>(draft.payloadOf(id).data());
+                const auto normInputs = draft.normInputsOf(id);
+                if (foldBody != nullptr && foldBody->oper != camel::core::kNoOper &&
+                    camel::core::OperatorTable::instance().valueIdentity(foldBody->oper) &&
+                    normInputs.size() == 1 && draft.withInputsOf(id).empty() &&
+                    isFoldable(transaction, id)) {
+                    const auto operand = staticValueOf(transaction, normInputs.front());
+                    const auto *out    = draft.header(id);
+                    if (operand && operand->second && out && out->dataType &&
+                        operand->second->equals(out->dataType) &&
+                        fitsConstantBudget(operand->first, operand->second, constantBudget)) {
+                        replaceFoldResult(transaction, id, normInputs.front());
+                        ++folded;
+                        changed = true;
+                        continue;
+                    }
+                }
+            }
             // An operator whose result is its holder's own storage, which the program may write
             // (`OperatorTable::freshResult`; `:struct/copy_arr` is the private copy a loop state
             // starts from), is not evaluated: a constant in its place is one value every run of the
