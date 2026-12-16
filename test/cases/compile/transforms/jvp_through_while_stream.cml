@@ -1,0 +1,24 @@
+// `jvp` through a while-form `loop` that hands its rounds on as a stream. The producer and the
+// for loop that reads its value are a shape the fusion primitive does not reduce (the consumer
+// carries a state value); the stream is still in the graph when the forward transform reads it,
+// so the transform must refuse and name the construct instead of copying the stream loop into its
+// lift. The program does not print a value.
+
+import { jvp } from transforms
+
+func through_while_stream(x: float) => float {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    let total = loop acc = 0 for y in p do sync {
+        println(`c${y}`)
+        acc + y
+    }
+    return x * x + float(total->last)
+}
+
+func main() sync {
+    let (value, tangent) = jvp(through_while_stream)(2.0, 1.0)
+    println(`[jvp] ${value} ${tangent}`)
+}

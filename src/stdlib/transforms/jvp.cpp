@@ -4,6 +4,7 @@
 #include "jvp.h"
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/stream_constructs.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -808,6 +809,19 @@ JvpGraph buildJvpGraph(
     bool movingCaptures) {
     if (function == nullptr || program == nullptr) {
         return JvpGraph{};
+    }
+    // Differentiation reads only fused streams (streams note 2.10/R7): a stream still delivered by
+    // its own construct, or a loop/EACH whose iteration space is a stream, is refused by name
+    // before the walk reaches a primitive it has no rule for. Fusion runs at the transform entry
+    // (`transforms.cml`, `opt::fuse`); what reaches here is what it left.
+    if (const auto stream = camel::runtime::firstStreamConstruct(*function); stream.found()) {
+        WalkStop stop;
+        stop.origin    = function->nodeOrigin(stream.node);
+        stop.construct = stream.construct;
+        stop.why       = "the stream is not fused: fusion left its delivering construct or its "
+                         "stream iteration space in the graph, and the derivative reads only "
+                         "fused streams (streams note 2.10/R7)";
+        return JvpGraph{camel::runtime::ProgramHold{}, nullptr, stop};
     }
     const std::string_view name = function->name();
     FunctionType *signature     = jvpSignature(function->funcType());
