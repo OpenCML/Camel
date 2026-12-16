@@ -201,9 +201,10 @@ func main(reps: int) => int sync {{
     {lets}
     let g = grad(body)
     let start = now()
-    let (i, last) = loop i = 0, last = w0 while i < reps do {{
+    let states = loop i = 0, last = w0 while i < reps do {{
         return (i + 1, {probe["call"]})
     }}
+    let (i, last) = states->last
     let elapsed = now() - start
     `probe name={probe["name"]} reps=${{reps}} check=${{sum(f64(last)):.9f}}`->println
     `probe elapsed name={probe["name"]} reps=${{reps}} ms=${{elapsed * 1000.0:.6f}}`->println

@@ -57,7 +57,10 @@ for g in graphs.values():
             # the document carries the regions and no `condition`/`body` graph slot.
             assert n["loop"]["bodyRegion"] != 0
             assert "condition" not in n["loop"] and "body" not in n["loop"]
-            assert n["outputType"] in ("int", "(int, int)")
+            # A loop's value is the sequence of the states after its rounds: an eager `for` over a
+            # finite space hands out an array, a `while` a stream, and a multi-state loop a
+            # sequence of tuples.
+            assert n["outputType"] in ("int[]", "int..", "(int, int).."), f"loop output type {n['outputType']}"
         if n.get("callee") is not None:
             assert n["callee"] in graphs
         if "source" in n:

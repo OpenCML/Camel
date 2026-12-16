@@ -33,5 +33,5 @@ for export in ("rgir", "gir", "argir", "agir"):
     loops = subprocess.run([EXE, str(ROOT / "test/cases/linear/loops/captures.cml"), "std::" + export], capture_output=True, text=True, env=env, cwd=ROOT)
     assert loops.returncode == 0, loops.stderr
     loop_rows = [dict(re.findall(r'(\w+)="([^"]*)"', line)) for line in loops.stdout.splitlines()]
-    assert {row["value_type"] for row in loop_rows if row.get("type") == "LOOP"} == {"int", "(int, int)"}, export
+    assert {row["value_type"] for row in loop_rows if row.get("type") == "LOOP"} == {"int[]", "int..", "(int, int).."}, export
 print("port/fill metadata: PASS")

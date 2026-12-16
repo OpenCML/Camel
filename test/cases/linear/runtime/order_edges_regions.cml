@@ -48,6 +48,7 @@ func main() => int sync {
         println(k)
         k + 1
     }
+    let lastK = n->last
     
-    return x + b + y + d + z + n
+    return x + b + y + d + z + lastK
 }
