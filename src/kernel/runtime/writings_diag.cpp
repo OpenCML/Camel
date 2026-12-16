@@ -256,14 +256,14 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
     if (rule.lhs.kind == Pattern::Kind::Segment && !rule.lhs.statements.empty()) {
         miss.kind           = RuleMiss::Kind::Match;
         const size_t needed = rule.lhs.statements.size();
-        if (!draft_.syncInputsOf(node).empty()) {
+        if (draft_.hasWaits(node)) {
             // The value's place on a sync chain: the segment has to be the run of statements
             // immediately before it. How many are there names the failure when the chain is too
             // short; otherwise a statement in the run is not the block's statement in that place.
             gc_node_ref_t at = node;
             size_t before    = 0;
             while (before < needed) {
-                const auto preds = draft_.syncInputsOf(at);
+                const auto preds = draft_.waitInputsOf(at);
                 if (preds.size() != 1) {
                     break;
                 }

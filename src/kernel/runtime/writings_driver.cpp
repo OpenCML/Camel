@@ -351,7 +351,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             for (gc_node_ref_t user : draft_.normUsersOf(value)) {
                 const DraftNodeHeader *header = draft_.header(user);
                 if (header != nullptr && header->kind == GCNodeKind::Gate &&
-                    !draft_.syncInputsOf(user).empty()) {
+                    draft_.hasWaits(user)) {
                     if (gate != kInvalidNodeRef) {
                         return kInvalidNodeRef;
                     }
@@ -453,11 +453,11 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 return true;
             }
             const size_t count     = lhs.statements.size();
-            const bool rootOnChain = !draft_.syncInputsOf(root).empty();
+            const bool rootOnChain = draft_.hasWaits(root);
             if (rootOnChain) {
                 // The run immediately before the value's place, read backwards from the value.
                 gc_node_ref_t cursor    = root;
-                const auto initialWaits = draft_.syncInputsOf(cursor);
+                const auto initialWaits = draft_.waitInputsOf(cursor);
                 std::vector<gc_node_ref_t> waits(initialWaits.begin(), initialWaits.end());
                 std::vector<gc_node_ref_t> matched(count);
                 std::vector<gc_node_ref_t> bind = baseBind;
@@ -487,7 +487,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     bind       = std::move(trialBind);
                     bound      = std::move(trialBound);
                     matched[i] = target;
-                    const auto nextWaits = draft_.syncInputsOf(target);
+                    const auto nextWaits = draft_.waitInputsOf(target);
                     waits.assign(nextWaits.begin(), nextWaits.end());
                 }
                 chosenSegment = std::move(matched);
@@ -939,7 +939,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     // Where the left side's block stood. A statement block's value is the end of
                     // its chain: when the value is itself a statement the root is the chain's tail;
                     // when the value is pure the block's value gate names the chain's tail.
-                    const bool rootOnChain = statementRule && !draft_.syncInputsOf(node).empty();
+                    const bool rootOnChain = statementRule && draft_.hasWaits(node);
                     const gc_node_ref_t valueGate =
                         statementRule && !rootOnChain ? valueGateOf(node) : kInvalidNodeRef;
                     const bool syncTarget = rootOnChain || valueGate != kInvalidNodeRef;
@@ -975,7 +975,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                             first = valueGate;
                         }
                         if (first != kInvalidNodeRef) {
-                            const auto preds = draft_.syncInputsOf(first);
+                            const auto preds = draft_.waitInputsOf(first);
                             if (preds.size() > 1) {
                                 abandonApplication(mark);
                                 continue;
@@ -989,7 +989,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     std::vector<gc_node_ref_t> boundarySuccs;
                     if (statementRule && !syncTarget) {
                         for (gc_node_ref_t member : targetRun) {
-                            for (gc_node_ref_t pred : draft_.orderInputsOf(member)) {
+                            for (gc_node_ref_t pred : draft_.orderedAfterOf(member)) {
                                 if (std::find(targetRun.begin(), targetRun.end(), pred) ==
                                         targetRun.end() &&
                                     std::find(boundaryPreds.begin(), boundaryPreds.end(), pred) ==
@@ -1079,7 +1079,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                                     for (gc_node_ref_t user : draft_.normUsersOf(made)) {
                                         const DraftNodeHeader *header = draft_.header(user);
                                         if (header != nullptr && header->kind == GCNodeKind::Gate &&
-                                            user >= before && !draft_.syncInputsOf(user).empty()) {
+                                            user >= before && draft_.hasWaits(user)) {
                                             chainEnd = user;
                                             break;
                                         }
