@@ -18,6 +18,8 @@
 //    body writes the value the variable already has, so what this program returns does not depend
 //    on when the read of the cell runs (the cell is shared with the loop; the read's data edge is
 //    the cell's, so its timing is the graph's business, not this program's).
+import stream
+
 func main() => int sync {
     var x = 1
     let a = x
@@ -43,12 +45,13 @@ func main() => int sync {
     
     var z = 5
     let d = z
-    let n = loop k = 0 while k < 2 do sync {
+    let states = (loop k = 0 while k < 2 do sync {
         z = 5
         println(k)
         k + 1
-    }
-    let lastK = n->last
+    })->stream::collect
+    let final = states->last
+    let lastK = final.0
     
     return x + b + y + d + z + lastK
 }

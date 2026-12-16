@@ -37,7 +37,7 @@ assert(claimed.length === 14 && claimed[0] === 'COPIES' && claimed[2] === 'updat
   'the summary states its counts: ' + summary)
 assert(claimed[3] === '2' && claimed[5] === '1' && claimed[11] === '1' && claimed[13] === '0',
   'the two appends are decided apart, one in place and one copied: ' + summary)
-const rows = out.filter((l) => l.startsWith('LOOPSTATE snapshot_state.cml:13:5 '))
+const rows = out.filter((l) => l.startsWith('LOOPSTATE snapshot_state.cml:13:18 '))
 assert(rows.length === 3, 'the loop the case writes has three state values: ' + rows.join(' | '))
 const inPlace = rows.filter((l) => l.includes(' plan=in-place '))
 assert(inPlace.length === 1, 'one state is answered in place: ' + rows.join(' | '))

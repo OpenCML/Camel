@@ -4,18 +4,19 @@
  * (docs/technical/06_runtime_and_execution.md), so this case is the path where the shared
  * predecessor function cuts no task graph at all; the lines must still be the same as NodeVM's.
  */
+import stream
+
 func main() sync {
     println('loop before')
-    let states = loop i = 0 for x in [3, 1, 4] do sync {
+    let last = loop i = 0 for x in [3, 1, 4] do sync {
         println('round', i, x)
         i + x
     }
-    let last = states->last
     println('loop after', last)
-    let downStates = loop k = 2 while k > 0 do sync {
+    let downStates = (loop k = 2 while k > 0 do sync {
         println('while', k)
         k - 1
-    }
+    })->stream::collect
     let down = downStates->last
     println('loop done', down)
 }

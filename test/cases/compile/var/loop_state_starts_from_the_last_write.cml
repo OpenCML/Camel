@@ -16,8 +16,6 @@
  * before a loop whose condition reads it, then writes `true`, and all 99 cells of the matrix lost the
  * ten lines the loop prints.
  */
-import stream
-
 func main() sync {
     var on = false
     on = true
@@ -25,12 +23,12 @@ func main() sync {
         on = (if on then true else false)
         println('on {}'->format<c>)
         (s, c + 1)
-    })->stream::collect
+    })->last_or<(0, 0)>
     var off = true
     off = false
     let second = (loop s = 0, c = 0 while ((c < 2) && off) do sync {
         off = (if off then true else false)
         println('off {}'->format<c>)
         (s, c + 1)
-    })->stream::collect
+    })->last_or<(0, 0)>
 }

@@ -370,6 +370,13 @@ std::optional<gc_node_ref_t> stateValueOf(
         return value;
     }
     if (view.shapeOf(value) != camel::ops::OperShape::Construction) {
+        // A call that makes the tuple is a hop this reading can take: both the tuple and the
+        // state's value are made inside the callee's graph, so nothing in this graph writes the
+        // state in place. The walk stops at the call and both answers are copying, which is the
+        // agreement a state whose update is in another graph has.
+        if (view.kindOf(value) == camel::graph::NodeKind::Call) {
+            return value;
+        }
         why = "the round's result is not a construction of the state's values";
         return std::nullopt;
     }

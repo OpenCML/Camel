@@ -11,6 +11,8 @@
  *
  * Written as the loop's own state the same program is
  * `let (_, total) = loop i = 0, acc = total while i < 3 do (i + 1, acc + i)`.
+ * The loop hands out the sequence of its states; the reader takes the last
+ * state from that sequence.
  *
  * Run: camel test/cases/compile/var/loop_phi_two_sources.cml std::nvm
  */
@@ -19,9 +21,10 @@ import stream
 func main() sync {
     var total = 5
     total = total * 2
-    let _ = (loop i = 0 while i < 3 do {
+    let states = (loop i = 0 while i < 3 do {
         total = total + i
         i + 1
     })->stream::collect
-    println(total)
+    let final = states->last
+    println(final.1)
 }

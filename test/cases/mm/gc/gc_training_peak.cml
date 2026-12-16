@@ -27,12 +27,13 @@ func main(steps: int, batch: int, width: int) sync {
     let w = zeros::<f32>([width, 4])
     let loss_grad = grad(loss)
     let start = std::mem::blocks()
-    let (iLeft, wf, peak, low, released, total) = loop i = steps, wf = w, peak = 0, low = 1000000000000, released = 0, total = 0.0 while i > 0 do {
+    let states = loop i = steps, wf = w, peak = 0, low = 1000000000000, released = 0, total = 0.0 while i > 0 do {
         let g = loss_grad<wf>(X, labels)
         let next = sgd(wf, g, 0.5)
         let now = std::mem::blocks()
         let bytes = now.bytes
         (i - 1, next, if bytes > peak then bytes else peak, if bytes < low then bytes else low, now.frees - start.frees, total + loss<wf>(X, labels))
     }
+    let (iLeft, wf, peak, low, released, total) = states->last_or<(steps, w, 0, 1000000000000, 0, 0.0)>
     println('gc_training_peak base={} peak={} low={} released={} loss={}'->format<start.bytes, peak, low, released, total / float(steps)>)
 }

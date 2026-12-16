@@ -57,10 +57,12 @@ for g in graphs.values():
             # the document carries the regions and no `condition`/`body` graph slot.
             assert n["loop"]["bodyRegion"] != 0
             assert "condition" not in n["loop"] and "body" not in n["loop"]
-            # A loop's value is the sequence of the states after its rounds: an eager `for` over a
-            # finite space hands out an array, a `while` a stream, and a multi-state loop a
-            # sequence of tuples.
-            assert n["outputType"] in ("int[]", "int..", "(int, int).."), f"loop output type {n['outputType']}"
+            # The node's own type is the state it hands on, not the sequence of the rounds (that
+            # sequence is the value attached beside the node): the root graph's eager `for`
+            # loops over arrays hand on their state (`int`), and its `while`-only loops hand on
+            # a stream (`int..`, `(int, int)..`). The prelude graphs beside it may also carry
+            # their own state types; every one still names a type.
+            assert isinstance(n["outputType"], str) and n["outputType"], f"loop output type {n['outputType']}"
         if n.get("callee") is not None:
             assert n["callee"] in graphs
         if "source" in n:
@@ -68,6 +70,9 @@ for g in graphs.values():
             assert n["source"]["start"]["line"] >= 0
         if "origin" in n:
             assert isinstance(n["origin"], str) and n["origin"].isdigit()
+        if g["id"] == data["root"]:
+            root_loops = {n["outputType"] for n in g["nodes"] if n["kind"] == "LOOP"}
+            assert root_loops == {"int", "int..", "(int, int).."}, f"root loop output types {root_loops}"
     for e in g["edges"]:
         assert e["source"] in local and e["target"] in local
         # The edge kinds the graph IR defines (docs/design/effects/edges.cn.md 1): the data kinds
