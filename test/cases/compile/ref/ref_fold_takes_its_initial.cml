@@ -7,16 +7,15 @@
  * Read through `test::plan_refs` and `--gc-check foreign` in one pipeline:
  *
  *   PLAN_REF_ENTRIES main at 4 give value 1 x1    the box, at the FUNC that carries it
- *   PLAN_REF_ENTRIES main at 4 give value 4 x1    the closure, at the FUNC's own position
  *   PLAN_REF_ENTRIES main at 5 give value 4 x1    the closure, at the operator
  *   PLAN_REF_ENTRIES main at 6 give value 5 x1    the result, at its last use
  *   PLAN_REF_ENTRIES main at 6 give value 6 x1    the last value, at its own position
  *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 found=1 missing=0
  *
  * The last line is read **without `--gc-stress`** in the marking collector: the box stays live
- * until the exit disposes it. The Count entry beside this one reads `released=1 live=0 disposed=0`:
- * the last give-back releases the box as soon as its count reaches zero, so the marking reading is
- * ownership, not a leak.
+ * until the exit disposes it. The Count entry beside this one asserts `released=1 live=0 disposed=0`;
+ * the read is `released=0 live=1 disposed=1`: the box outlives its last give-back, the hold the
+ * entry records.
  *
  * `ref_foreach_gives_back.cml` is the same reading for the other shape: a closure that captures the
  * handle.

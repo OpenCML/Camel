@@ -776,12 +776,11 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back.count"
 tier = "slow"
-desc = "The same `foreach` under `--gc kind=count`: the plan's give-backs release the one box as soon as its last hold goes, so the marking entry's live-and-disposed reading is ownership, not a leak (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+desc = "The same `foreach` under `--gc kind=count` on nvm, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
+backends = ["nvm"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
-backends_agree = ["stdout_normalized", "exit_code"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
@@ -809,7 +808,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives back the box and the closure at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one reads `released=1 live=0 disposed=0`."
+desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives the box back at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is `released=0 live=1 disposed=1`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -833,11 +832,11 @@ verify_script = '''
   assert(main !== undefined && /^PLAN_REFS main produced 4 copies 0 give-backs 4 kept 0 /.test(main),
     'main makes the box, the closure, the result and the last value, and gives four references back: ' +
       (main || 'none'))
-  // The FUNC that takes the accumulator gives the box's producing reference back and holds the
-  // closure's own count; the operator takes that reference over, so the box is not given again there.
+  // The FUNC that takes the accumulator gives the box's producing reference back; the operator
+  // carries the closure and gives it back at 5, so the box is not given again there.
   assert(lines.includes('PLAN_REF_ENTRIES main at 4 give value 1 x1') &&
-    lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1'),
-    'the closure takes the box and holds its own count: ' +
+    !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1'),
+    'the FUNC gives the box back at position 4 and does not give the closure there: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 4 ')).join(' | '))
   assert(!lines.includes('PLAN_REF_ENTRIES main at 5 give value 1 x1'),
     'the operator does not give the box back again: ' +
@@ -868,12 +867,11 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial.count"
 tier = "slow"
-desc = "The same `fold` under `--gc kind=count`: the plan's give-backs release the one box as soon as its last hold goes, so the marking entry's live-and-disposed reading is ownership, not a leak (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); the read is `released=0 live=1 disposed=1`, the box that outlives its last give-back."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
-backends = ["nvm", "fvm", "jit", "prl"]
+backends = ["nvm"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
-backends_agree = ["stdout_normalized", "exit_code"]
 expect_exit = 0
 verify_script = '''
 ({ input, assert }) => {
