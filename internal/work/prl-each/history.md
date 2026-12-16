@@ -97,3 +97,8 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 ## 2026-12-10T14:52+08:00 lane-misc：读数
 
 `node scripts/work.mjs` 报 "lane/prl-call-safepoint" 不见：本仓无同名 branch、无含该名字的 tag、远端也没有，改不成现存名；账上保留名字，等你判（存档删还是留着当记录）。
+
+## 2026-12-16T21:35+08:00 协调者：task-86 预算与修后复验
+
+- task-86（`lane/release-0-3-0-prl-single-path-p3-rest`）：换底到落点 `ec3faa1eef` 后 1 笔 `7bf7bbc444`（含 TOML 正则修正与 `compile.cpp` EACH body 用 `loopRegionOf(..., EachBody)` 取原子区）；预算：Profile 编译失败算 1、补批 1 次（只跑 `runtime_graph_appended`/`commit_made_no_append`）；Release 1 次编译失败 + 1 次成功 = 2 已用尽，**批第 3 次补充 Release**（记我账）复验 `feat/para` fast。
+- `feat/para/plan_counts` 的 `asks_stay_flat.tiny/.large` 红不是本枝（`StreamInValuePosition`，`plan_counts.cml:13`；`4a8b40ce3c`/`dc58e34b58` 不在 259/daily-all 树）→ 开 `C-1216-61`，260 带卡发布（后由 1412 批 3 侧认领）。

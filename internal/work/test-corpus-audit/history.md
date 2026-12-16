@@ -38,3 +38,8 @@
 - **`D-1216-43` 第 3 条**：批 C（② 102 条实现细节 pin / 39 计划）**不等决策者逐条裁**：按 `D-1216-35` 规则由车道判——钉语义性质的保留；被测对象就是打印器/统计遍/调度诊断的标"快照"（不钉精确数值/文本，改钉性质或标快照）；判不准的逐条列交决策者；不改产品语义、不删测试、不改期望绕红。**task-69** 归 `lane-prl-each`（task-63 清单交回后），树 `stream-value`，枝 `lane/test-corpus-audit-c-pins`；第一份交回 = 102 条逐条分类表 + 不确定清单 + 改动面/笔数/构建账，我回照做后按波次改。
 - **批 D**（⑥ 重复 6 组/13 文件）：等 1412 批 3（benchmarks 63）落尖，认；`lane-prl-each` task-63 先交只读清单（d-prep 枝）。
 - **`C-1210-1074`** 20 行/12 族并进 loop-stream-delivery 批 2（不重开旧卡），不归批 D。
+
+## 2026-12-16T21:35+08:00 协调者：task-87 完成、task-73 交回处理
+
+- task-87（批 E，`lane-moved-witness`）完成：A=185、B=42（test 40 + src 2，34 文件）、C=0、D=62、E=27、A+B=227；交回件抄 `internal/reports/task87/`（`task87-by-file.tsv`/`task87-classification.tsv`/`task87-1412-overlap-files.tsv`/`task87-handback.md`）；B 段迁移另批（`C-1216-60`）。
+- task-73：rebase 到落点 `ec3faa1eef` 时源冲突（G6 删的重复用例被 1412 改过；coverage-table）——裁“照此解”：`git rm` 重复用例（1412 的 `last`→`last_or` 已落在 canonical 与 `direct_arms`，不丢内容）→ 继续；coverage 按合并树重算并入 benchmark 提交。交回 `0560169c10`：2453 rows/9996 files/8487 cases/578 planFiles，`--check` `d62e94aa…` 过；`moved-entries 8325→8325` 0 变；AST `-NoBuild` 拒（exit 4）→ 批 1 次 Release（记我账）重录 AST + 跑 `comprehension`/`parse.frontend`；进批 69。

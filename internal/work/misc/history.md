@@ -598,3 +598,9 @@ eset --soft <原基> 把两笔压成一笔，消息按两笔的意图重写（**
 ## 2026-12-16T15:37+08:00 协调者：安排
 
 - `D-1216-25` 后半：`internal/backlog.md` 里 **12-07 之前、状态非完成**的卡逐张判——已落地→标完成（12-07 前完成行超 7 天，判完按 `internal/README.md` 留存删行）；被取代→标作废并写取代者（留行）；真没做→挪进对应事项（`internal/work/<事项>/worklist-from-backlog.md` + history `## 时刻 协调者：安排` 提要）；判不准→不动标 `待核（原因）`。派 `lane-moved-witness`（`task-34`，树 `backlog-triage`，枝 `docsgen/backlog-triage`，基 `a757c66ff9`，**零构建**）；交回处理前后各状态张数。`release-0-3-0`/`misc` 的 history 提要与 item.toml 由协调者落。等待交回。
+## 2026-12-16T21:35+08:00 协调者：task-94（C-1202-95）、task-92/93 派工与批 68 落点后的顺序
+
+- `D-1216-53` ①：`C-1202-95` 开为 **task-94**（`lane-misc`，树 `exec-unify`）。清单已批：只恢复 `planStorageReuse` 的 `ByArrayCount`（`var` 形参/捕获值的“本图内唯一读者”；纯 peek 不放行），运行期仍问 `Array::writableInPlace()`；不复活 cell/`VarGet`/`VarPeek`；不碰 V3 的 `planRefRows`/`packed`/`refPackedTotal`；只碰 `exec_plan.cpp` 两处 hunk + `new_values.plan.toml` 读数；不改 `.cml` 不重录 AST；预算 1 Release（`-NoBuild` 被拒即用）；验收=落批当天整树（`D-1216-30`）。
+- 顺序：批 68 落点 `ec3faa1eef` 后，`lane-misc` 先 task-73（rebase/重算/1 Release 录 AST+两计划 → 批 69），再切 `lane/release-0-3-0-by-array-count` 做 task-94。
+- `C-1216-10` → task-92（`lane-moved-witness`，`lane/release-0-3-0-loop-layout-state-count`，基 `ec3faa1eef`，`1c8a4c9574`）：根修共享形状读法（含 offsets），`buildLoopTables` 去覆盖；`test::loop_inputs` 加 `plan_state`/`plan_layout_state`；既有 `camel inspect --loop-state` 断言；1 次 Release。**不跑整层 fast**（重申铁律 27）。
+- `C-1216-20` → task-93（`lane-moved-witness`，只读判定 4 处 `.family`；0 构建/0 改动）。

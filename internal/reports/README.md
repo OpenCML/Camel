@@ -5,11 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：11 页（`<日期>-<主题>.cn.md`）
+## 索引：12 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-16 | [`2026-12-16-daily-all-new-reds-triage.cn`](2026-12-16-daily-all-new-reds-triage.cn.md) — 2026-12-16 daily-all 101 条新红按族归类：查已有卡/来源、给开卡清单 |
+| 2026-12-16 | [`2026-12-16-evening-coordinator.cn`](2026-12-16-evening-coordinator.cn.md) — 2026-12-16 晚间协调者报点（北京时间 22:00 落笔；覆盖 10:00 之后的这一段） |
 | 2026-12-16 | [`2026-12-16-load-readings-baseline.cn`](2026-12-16-load-readings-baseline.cn.md) — S9 装载读数与基线：当前 CLI 与 standalone（Windows 工作站） |
 | 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
 | 2026-12-15 | [`2026-12-15-evening-coordinator.cn`](2026-12-15-evening-coordinator.cn.md) — 2026-12-15 晚间协调者报点（北京时间 22:55 落笔；覆盖 10:00 之后的这一段） |

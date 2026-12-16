@@ -42,3 +42,9 @@
 
 - **`D-1216-43` 第 1 条**：`C-1210-1074` 的 20 行/12 族旧 loop 主张**不重开旧卡、并入批 2**（同一主题、判据同批；回执逐条点名转绿/仍红）；车道已确认入批。
 - 批 2 首轮 Tier all 读数 283 红：125 与 258 同名同因仍红、98 新 fast、60 slow；`unfold`×3、`walk_state`×2、`cml.print_var_read_before_write` 6 条转绿；新红主要来自批 2 迁移的语法/默认态错误、未迁移旧 while 取值/丢弃循环（random、nn、jit_rounds、captures、macro 等）与嵌套 while 流取外层状态的值错误（triangle 得 0、jit_direct_call 60×/单次）；车道正按语义逐类清并核对 12 族，预计 1 次 Release 重建 + 点名计划复读后交回批 2 读数与逐条回执。批 3 在批 2 后；fold 族在批 1–3 后。
+
+## 2026-12-16T21:35+08:00 协调者：1412 批 1+2 落批 68；批 3 开工
+
+- 批 68（`ec3faa1eef`，21:11:57，4 条：1412/⑤/乙59/task-85）落：1412 批 1+2（10 笔，`93147cd191`，143 文件 +610/−509）进 integration（`is-ancestor` rc=0）。
+- 8th Release 补读（`20261216_202959_55224_o2gm`，尖 `93147cd191`，`-Backends all -Tier all`，67 点名计划）：total 3873/pass 3555/fail 271/skip 42/skip-by-build 40/known 4/NC 1/timeout 1/signals 13/re-run 1；`.prl` 全绿（`compile.rulesets` 93/93、`vmap_transform_agrees…prl` 7ebd fail→pass、`vmap*.prl` 全过、无 SIGABRT）；daily-all 62→60 fail；old 13 全红（3 SIGSEGV `simplify.*`、6 SIGABRT 等）；13 signals = 6 SIGSEGV + 7 SIGABRT；`native.random_declaration_import` 超时 24000 ms、`random.basic` NC（load）。**8th Release 超预算记我账**。
+- 批 3 开工：换底到落点 `ec3faa1eef`，按原清单（13 slow 红含 3 SIGSEGV、`last/last_or`、GC/VM CALL、`mem_blocks`、`discrete_loop_state`、GC major=0、`gc_block_adopted`、benchmarks 63 等）；先交零构建清单；`compile.rulesets` 的 `.prl` 现已绿（vmap 崩溃另有根因，见 `C-1216-59` task-89）。
