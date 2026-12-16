@@ -871,7 +871,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.arm_error_keeps_its_diagnosis"
-desc = "A stream read in each arm of a branch: each arm that a path reaches runs the value on its own. An arm given up over a mistake in it reports that mistake, and nothing about the stream hides it."
+desc = "A stream read in each arm of a branch: each arm that a path reaches runs it on its own. An arm given up over a mistake in it reports that mistake, and nothing about the stream hides it."
 kind = "behavior"
 case = "../../../cases/compile/stream/arm_error_keeps_its_diagnosis.cml"
 args = ["${case}"]
