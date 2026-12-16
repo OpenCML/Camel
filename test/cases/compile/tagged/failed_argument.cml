@@ -1,8 +1,12 @@
 /**
- * A call whose input carries a failure does not run: the plan's gate asks about every node's inputs
- * before the node executes (docs/design/release/internals/faults.cn.md, section 3), and a call is
- * no exception -- the callee is never entered. The callee would print and answer a value of its
- * own; the call's result is the failure the argument carried and the callee's print never appears.
+ * A call whose input carries a failure reaches its callee when the callee's parameter at that
+ * position declares `T!`: `announce`'s `x` is `int!`, so the failure is `announce`'s own to read
+ * (docs/design/release/internals/faults.cn.md, section 3, and `faultAmongInputs` in
+ * src/stdlib/std/exec/exec_plan.cpp). The gate on a call asks the callee's parameters by input
+ * position, not the shape of the call's own result, so the callee is entered: it prints `the
+ * callee ran`, answers the 42 it returns, and the match below reads that value. A callee whose
+ * parameter at the failed input's position is an ordinary type is never entered -- the type
+ * checker gives such a parameter no failed value to take.
  */
 
 func safe_div(a: int, b: int) => int! {
