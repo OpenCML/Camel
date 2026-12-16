@@ -20,8 +20,10 @@
 #pragma once
 
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/graph.h"
+#include "camel/utils/brpred.h"
 
 #include <cstdint>
 
@@ -52,13 +54,46 @@ enum class NodeOutcome : uint8_t { Continue, TailCall, Yielded };
 /// The action of a plan position. The branch positions are answered from the step; every other
 /// position is answered from the node's view kind and its plan shape. A PICK that is not a branch
 /// position, and a kind the back end has no arm for, are `Unsupported`; the policy names them.
-NodeAction nodeActionOf(
+/// The classification is defined here, not in a translation unit of its own, so a back end's walk
+/// does not pay a call for every node it runs.
+CAMEL_ALWAYS_INLINE NodeAction nodeActionOf(
     const camel::runtime::GCGraph &graph, const camel::runtime::ExecNode &node,
-    camel::runtime::ExecStep step);
+    camel::runtime::ExecStep step) {
+    if (step == camel::runtime::ExecStep::BranchHead) {
+        return NodeAction::BranchHead;
+    }
+    if (step == camel::runtime::ExecStep::BranchMerge) {
+        return NodeAction::BranchMerge;
+    }
+
+    switch (graph.view().kindOf(node.ref)) {
+    case camel::graph::NodeKind::Bind:
+        return NodeAction::Bind;
+    case camel::graph::NodeKind::Call:
+        return NodeAction::Call;
+    case camel::graph::NodeKind::Func:
+        return NodeAction::Func;
+    case camel::graph::NodeKind::Oper:
+        return node.shape != camel::ops::OperShape::None ? NodeAction::Shaped : NodeAction::Oper;
+    case camel::graph::NodeKind::Loop:
+        return NodeAction::Loop;
+    case camel::graph::NodeKind::Each:
+        return NodeAction::Each;
+    case camel::graph::NodeKind::Data:
+    case camel::graph::NodeKind::Port:
+    case camel::graph::NodeKind::Gate:
+        return NodeAction::Value;
+    case camel::graph::NodeKind::Pick:
+        break;
+    }
+    return NodeAction::Unsupported;
+}
 
 /// Runs `policy`'s arm for `action`. The switch is over the action, not over the node kind: both
 /// clients call this one and keep no kind switch of their own. A value only returns `Continue`.
-template <typename Policy> NodeOutcome dispatchNode(NodeAction action, Policy &policy) {
+/// The dispatch is inline with the classification so the walk keeps its per-node shape.
+template <typename Policy>
+CAMEL_ALWAYS_INLINE NodeOutcome dispatchNode(NodeAction action, Policy &policy) {
     switch (action) {
     case NodeAction::Bind:
         return policy.onBind();

@@ -540,12 +540,12 @@ struct NodeVMSchedPass::NodePolicy {
 
     slot_t yielded() const { return yieldedElement; }
 
-    NodeOutcome onBind() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBind() {
         camel::execute::runBind(*walk.program, *walk.runtimeGraph, en, *walk.frame);
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onShaped() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onShaped() {
         // The shaped fast path writes the node's slot itself, so it has to hand its value to the
         // count's rows the way every other operator does: a member read is a further holder of
         // what it read, and the plan holds it at this node's position
@@ -557,7 +557,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onBranchHead() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBranchHead() {
         const camel::runtime::ExecPlan *currPlan = walk.plan;
         Frame *currFrame                         = walk.frame;
         size_t &tillPos                          = walk.tillPos;
@@ -591,7 +591,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onBranchMerge() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBranchMerge() {
         const camel::runtime::ExecPlan *currPlan = walk.plan;
         Frame *currFrame                         = walk.frame;
         const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
@@ -614,7 +614,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onCall() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onCall() {
         Frame *&currFrame                                    = walk.frame;
         Frame *&tailLow                                      = walk.tailLow;
         Frame *&tailHigh                                     = walk.tailHigh;
@@ -735,7 +735,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onFunc() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onFunc() {
         Frame *&currFrame                                    = walk.frame;
         Frame *&tailLow                                      = walk.tailLow;
         Frame *&tailHigh                                     = walk.tailHigh;
@@ -877,7 +877,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onOper() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onOper() {
         Frame *&currFrame                          = walk.frame;
         camel::runtime::GCGraph *&currRuntimeGraph = walk.runtimeGraph;
         const camel::runtime::ExecPlan *&currPlan  = walk.plan;
@@ -957,7 +957,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onLoop() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onLoop() {
         // Every loop the builders make is a region of its graph: its rounds ran at the events of
         // the plan and the state is its value. A loop of the old graph form (a condition graph and
         // a body graph, run a call per round) is not executed; the plans above prove no such loop
@@ -969,7 +969,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onEach() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onEach() {
         // An EACH of regions runs the way a LOOP does, one plan event a round: its rounds have run
         // before this position, and the value they fill -- the array the results are collected
         // into, or the elements their verdicts kept -- is in the node's own slot, which the plan's
@@ -982,7 +982,7 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onUnsupported() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onUnsupported() {
         GUARD(
             false,
             std::format(

@@ -1207,17 +1207,17 @@ struct MacroEvaluator::NodePolicy {
     uint32_t runtimeNodeIndex;
     size_t at;
 
-    NodeOutcome onBind() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBind() {
         camel::execute::runBind(*owner.program_, runtimeGraph, runtimeNodeIndex, frame);
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onShaped() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onShaped() {
         (void)camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onBranchHead() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBranchHead() {
         const camel::runtime::ExecBranch &branch = *runtimeGraph.execPlan().branchAtStep(at);
         const size_t jumpIdx =
             camel::execute::selectRuntimeBranchArm(&runtimeGraph, runtimeNodeIndex, &frame);
@@ -1225,13 +1225,13 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onBranchMerge() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onBranchMerge() {
         const camel::runtime::ExecBranch &branch = *runtimeGraph.execPlan().branchAtStep(at);
         (void)camel::execute::mergeRuntimeBranch(runtimeGraph, branch, *node, frame);
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onCall() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onCall() {
         const auto withInputs = runtimeGraph.withInputsOf(runtimeNodeIndex);
         GUARD(!withInputs.empty(), "Runtime CALL node must expose a callee input.");
         const auto *calleeRecord = runtimeGraph.node(withInputs.front());
@@ -1273,7 +1273,7 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onFunc() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onFunc() {
         auto *calleeRuntimeGraph = owner.program_->calleeOf(runtimeGraph, runtimeNodeIndex);
         GUARD(
             calleeRuntimeGraph != nullptr,
@@ -1298,7 +1298,7 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onOper() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onOper() {
         const auto *body = runtimeGraph.nodeBodyAs<GCOperBody>(runtimeNodeIndex);
         operator_t op    = body->op;
         const std::string planned(plannedOperatorUri(runtimeGraph, runtimeNodeIndex));
@@ -1345,17 +1345,17 @@ struct MacroEvaluator::NodePolicy {
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onLoop() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onLoop() {
         // The rounds ran at the events of the plan; the state is the value.
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onEach() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onEach() {
         // The rounds ran at the events of the plan; an EACH's value is what its rounds gave.
         return NodeOutcome::Continue;
     }
 
-    NodeOutcome onUnsupported() {
+    CAMEL_ALWAYS_INLINE NodeOutcome onUnsupported() {
         throw MacroExecutionError(
             std::format(
                 "Unsupported runtime node kind {} in macro execution.",
