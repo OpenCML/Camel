@@ -734,13 +734,13 @@ bool FunctionEmitter::lowerNode(
             // A named function used as a value is kept too: a call spells the function type of
             // the position, and a `void` one drops the result the function gives.
             frame.closures[ref] = {function, {}};
-        } else {
-            text = program_.values.constant(g->staticArea()->get<slot_t>(-node->dataIndex), type);
-        }
-        if (!text && onlyTemplate(g, ref)) {
-            // The template of constructions (FILL): they read its constant elements themselves.
+        } else if (onlyTemplate(g, ref)) {
+            // The template of constructions (FILL): they read its constant elements themselves, so
+            // the template's own constant is never named by the generated code and is not hoisted.
             frame.values[ref] = CppValue{"", false};
             return false;
+        } else {
+            text = program_.values.constant(g->staticArea()->get<slot_t>(-node->dataIndex), type);
         }
         if (!text) {
             // A function used as a value is reported where it is used (its constant carries
