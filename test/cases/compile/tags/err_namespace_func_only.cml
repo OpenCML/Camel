@@ -1,0 +1,7 @@
+/// A type-only tag on a namespace block that declares only a function is reported at the tag.
+tag tonly on type
+
+#tonly
+namespace OnlyFunc {
+    func value() => int { return 1 }
+}

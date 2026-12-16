@@ -71,6 +71,19 @@ struct TagUse {
     std::string name;
     std::vector<node_ptr_t> args;
     origin_id_t origin = camel::source::kInvalidOriginId;
+    /// True when the use was inherited from a namespace block instead of written here.
+    bool inherited = false;
+    /// The namespace-tag scope the use came from; 0 for a use written on the declaration.
+    uint32_t scope = 0;
+};
+
+/// The tags one namespace block writes before itself, and the declaration kinds that block
+/// contains. The GIR builder resolves the tags against those kinds: a use is applied to the
+/// functions and types of the block that can take it, and refused at the tag when none can.
+struct NamespaceTagScope {
+    std::vector<TagUse> uses;
+    bool hasFunc = false;
+    bool hasType = false;
 };
 
 /// One entry of the list written after `atomic` (design concurrency, layer 4): a resource the
@@ -113,6 +126,13 @@ class Tree {
     void addFieldTagUses(const Node *decl, size_t field, std::vector<TagUse> uses);
     /// The fields of `decl` that have tag uses, by field index; nullptr when none has.
     const std::map<size_t, std::vector<TagUse>> *fieldTagUsesOf(const Node *decl) const;
+    /// Registers one tag use of the namespace-tag scope `scope`.
+    void addNamespaceTagUse(uint32_t scope, TagUse use);
+    /// Records that the scope contains a function (or a type) declaration.
+    void markNamespaceTagScope(uint32_t scope, bool func, bool type);
+    /// The namespace-tag scopes of the module, in the order their blocks open; nullptr when
+    /// none is tagged.
+    const std::map<uint32_t, NamespaceTagScope> *namespaceTagScopes() const;
 
     // ---- The module a headed block's body reads (design 15.1) --------------------------------
     /// The module the body of function node `func` reads because its block's head named it, and
@@ -484,6 +504,7 @@ class Tree {
     std::unordered_map<const Node *, std::vector<Reference>> usings_;
     std::unordered_map<const Node *, std::vector<std::string>> namespaces_;
     std::unordered_map<const Node *, std::vector<TagUse>> tagUses_;
+    std::map<uint32_t, NamespaceTagScope> namespaceTagScopes_;
     std::unordered_map<const Node *, std::vector<AtomicLock>> atomicLocks_;
     // The DREFs the compiler made for an operator it knows by id (makeDRef(OperId, name)),
     // and that id: a DREF's payload is its name, so the id is kept beside the node.

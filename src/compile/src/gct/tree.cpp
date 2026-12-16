@@ -105,6 +105,26 @@ const std::vector<TagUse> *Tree::tagUsesOf(const Node *node) const {
     return it == tagUses_.end() ? nullptr : &it->second;
 }
 
+void Tree::addNamespaceTagUse(uint32_t scope, TagUse use) {
+    if (scope == 0) {
+        return;
+    }
+    namespaceTagScopes_[scope].uses.push_back(std::move(use));
+}
+
+void Tree::markNamespaceTagScope(uint32_t scope, bool func, bool type) {
+    if (scope == 0) {
+        return;
+    }
+    NamespaceTagScope &entry = namespaceTagScopes_[scope];
+    entry.hasFunc            = entry.hasFunc || func;
+    entry.hasType            = entry.hasType || type;
+}
+
+const std::map<uint32_t, NamespaceTagScope> *Tree::namespaceTagScopes() const {
+    return namespaceTagScopes_.empty() ? nullptr : &namespaceTagScopes_;
+}
+
 void Tree::setBlockHeadModule(
     const Node *func, std::shared_ptr<camel::core::module::Module> module) {
     if (module == nullptr) {

@@ -3700,6 +3700,42 @@
           "plan": "test/plans/feat/consistency/comprehension.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "new": "compile.tags/namespace_tags.declarations",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "A tag written on a namespace block holds for every function and type written in it, including nested blocks, and a declaration's own tag or an inner block's wins. There is no earlier entry for namespace-block tags, so this is a new reading."
+        },
+        {
+          "new": "compile.tags/namespace_tags.nodes",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "An `on nodes` tag written on a namespace block holds for the nodes of the functions written in the block and in nested blocks; a function's own tag wins. The namespace-block form is new, so there is no earlier entry for it."
+        },
+        {
+          "new": "compile.tags/namespace_empty",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "A tag on a namespace block that declares nothing is reported at the tag, with the note that the block has no declaration able to take it. The empty-block diagnostic is new."
+        },
+        {
+          "new": "compile.tags/namespace_type_only",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "A function-only tag on a namespace block that declares only a type has no declaration able to take it and is reported at the tag. The namespace-block position is new."
+        },
+        {
+          "new": "compile.tags/namespace_func_only",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "A type-only tag on a namespace block that declares only a function has no declaration able to take it and is reported at the tag. The namespace-block position is new."
+        },
+        {
+          "new": "compile.tags/module_position_removed",
+          "plan": "test/plans/feat/compile/tags.plan.toml",
+          "added": true,
+          "why": "`module` is no longer a position a tag may be declared for, and the parser refuses the word where the `on` list is read. The removal takes this new negative with it."
         }
       ]
 }

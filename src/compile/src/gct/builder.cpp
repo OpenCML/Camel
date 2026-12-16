@@ -185,11 +185,10 @@ node_ptr_t Builder::visitModule(const AST::node_ptr_t &ast) {
 
     node_ptr_t root = makeExec();
 
-    // The tags written before `module` (`#gpu module m`, design principles 13.4) are kept beside
-    // the module node, like the tags of a function beside the function; the GIR builder reads
-    // them for each top-level function of this module. A module that writes none has no such
-    // child at all.
-    attachTagUses(root, ast);
+    // The tags of the namespace blocks of the module are kept beside the module node, with the
+    // block each belongs to. The GIR builder resolves them against the declarations the blocks
+    // contain; a module whose namespaces write no tag has no such child at all.
+    attachNamespaceTagScopes(ast);
 
     // The namespaces the module declares, and the `using namespace` of its top level, which
     // apply to the whole module whatever their position (design principles 10.2).
@@ -1583,6 +1582,23 @@ Builder::resourceSignatureOf(const AST::node_ptr_t &funcTypeAst, const FunctionT
     return signature;
 }
 
+GCT::TagUse Builder::tagUseOf(const AST::node_ptr_t &useAst) {
+    GCT::TagUse use;
+    const auto tagUse = useAst->loadAs<AST::TagUseLoad>();
+    use.name          = tagUse->name().toString();
+    use.origin        = useAst->load()->origin();
+    for (size_t a = 0; a < useAst->size(); ++a) {
+        // The uses are attached as a list of `Data` lists (one per use); the arguments are
+        // compile-time values, lowered like any other expression. The GIR builder keeps the
+        // constant ones and reports the others.
+        const AST::node_ptr_t &dataList = useAst->at(a);
+        for (const auto &argument : *dataList) {
+            use.args.push_back(visitData(argument));
+        }
+    }
+    return use;
+}
+
 std::vector<GCT::TagUse> Builder::tagUsesOf(const AST::node_ptr_t &ast) {
     std::vector<GCT::TagUse> uses;
     if (ast == nullptr) {
@@ -1604,23 +1620,18 @@ std::vector<GCT::TagUse> Builder::tagUsesOf(const AST::node_ptr_t &ast) {
             }
             continue;
         }
-        if (child->type() != AST::LoadType::Repeated ||
-            child->loadAs<AST::RepeatedLoad>()->nodeName() != "TagUse") {
+        if (child->type() != AST::LoadType::Repeated) {
+            continue;
+        }
+        const std::string &name = child->loadAs<AST::RepeatedLoad>()->nodeName();
+        const bool inherited    = name == "InheritedTagUse";
+        if (name != "TagUse" && !inherited) {
             continue;
         }
         for (const auto &useAst : *child) {
-            GCT::TagUse use;
-            use.name   = useAst->loadAs<AST::TagUseLoad>()->name().toString();
-            use.origin = useAst->load()->origin();
-            for (size_t a = 0; a < useAst->size(); ++a) {
-                // The uses are attached as a list of `Data` lists (one per use); the arguments
-                // are compile-time values, lowered like any other expression. The GIR builder
-                // keeps the constant ones and reports the others.
-                const AST::node_ptr_t &dataList = useAst->at(a);
-                for (const auto &argument : *dataList) {
-                    use.args.push_back(visitData(argument));
-                }
-            }
+            GCT::TagUse use = tagUseOf(useAst);
+            use.inherited   = inherited;
+            use.scope       = useAst->loadAs<AST::TagUseLoad>()->scope();
             uses.push_back(std::move(use));
         }
     }
@@ -1631,7 +1642,39 @@ void Builder::attachTagUses(const GCT::node_ptr_t &gct, const AST::node_ptr_t &a
     if (gct == nullptr) {
         return;
     }
-    tree_->addTagUses(gct, tagUsesOf(ast));
+    const std::vector<GCT::TagUse> uses = tagUsesOf(ast);
+    bool func                           = false;
+    bool type                           = false;
+    if (ast != nullptr && ast->type() == AST::LoadType::Stmt) {
+        const AST::StmtType stmtType = ast->loadAs<AST::StmtLoad>()->stmtType();
+        func                         = stmtType == AST::StmtType::Func;
+        type                         = stmtType == AST::StmtType::Type;
+    }
+    for (const GCT::TagUse &use : uses) {
+        if (use.inherited && use.scope != 0) {
+            tree_->markNamespaceTagScope(use.scope, func, type);
+        }
+    }
+    tree_->addTagUses(gct, uses);
+}
+
+void Builder::attachNamespaceTagScopes(const AST::node_ptr_t &ast) {
+    if (ast == nullptr) {
+        return;
+    }
+    for (size_t i = 0; i < ast->size(); ++i) {
+        const auto &child = ast->at(i);
+        if (child->type() != AST::LoadType::Repeated ||
+            child->loadAs<AST::RepeatedLoad>()->nodeName() != "NamespaceTagUse") {
+            continue;
+        }
+        for (const auto &useAst : *child) {
+            GCT::TagUse use = tagUseOf(useAst);
+            use.inherited   = true;
+            use.scope       = useAst->loadAs<AST::TagUseLoad>()->scope();
+            tree_->addNamespaceTagUse(use.scope, std::move(use));
+        }
+    }
 }
 
 node_ptr_t Builder::visitFuncDecl(const AST::node_ptr_t &ast) {

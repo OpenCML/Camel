@@ -1,0 +1,29 @@
+/// Tags written on a namespace block hold for the functions and types written in it, and for
+/// the ones written in nested namespace blocks; a tag of a declaration wins over a tag of the
+/// block (design principles 6.2).
+
+tag layer(k: int) on func
+tag shape(k: int) on type
+tag both(k: int) on func, type
+
+#layer(1)
+#shape(2)
+namespace Outer {
+    #layer(3)
+    func marked() => int { return 10 }
+
+    #both(4)
+    type Pair = { left: int, right: int }
+
+    #layer(5)
+    namespace Inner {
+        func nested() => int { return 20 }
+        type Triple = { a: int, b: int, c: int }
+    }
+
+    func plain() => int { return 30 }
+}
+
+func main() => int {
+    return Outer::marked() + Outer::plain() + Outer::Inner::nested()
+}

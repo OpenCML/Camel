@@ -220,17 +220,17 @@ void declareStandardTags() {
                                         : std::nullopt;
                 };
         };
-        // `#gpu` (design principles 13.4): the function, block or module it marks is asked to run
-        // on the device. It is a standard tag, so the placement label needs no import; the fact is
-        // on the declaration and on every node written in the scope. Written before `module` it is
-        // the whole module's placement and reaches each of its top-level functions, which a fact
-        // written on the function itself overrides (the inner value wins). The pass that reads it
-        // is `tiles::compile`, which also registers itself as its reader; a pipeline without that
+        // `#gpu` (design principles 13.4): the function, block or namespace block it marks is asked
+        // to run on the device. It is a standard tag, so the placement label needs no import; the
+        // fact is on the declaration and on every node written in the scope. Written before a
+        // namespace block it holds for the functions of the block, and a fact written on a
+        // function itself overrides it (the inner value wins). The pass that reads it is
+        // `tiles::compile`, which also registers itself as its reader; a pipeline without that
         // pass warns that the label has no reader (9.4).
         Decl gpu;
         gpu.name  = "gpu";
         gpu.ident = "gpu";
-        gpu.on    = static_cast<Positions>(Func | Nodes | Module);
+        gpu.on    = static_cast<Positions>(Func | Nodes);
         gpu.key   = placement;
         gpu.value = placementValue("gpu");
         standard.push_back(declare(std::move(gpu)));
@@ -241,7 +241,7 @@ void declareStandardTags() {
         Decl cpu;
         cpu.name  = "cpu";
         cpu.ident = "cpu";
-        cpu.on    = static_cast<Positions>(Func | Nodes | Module);
+        cpu.on    = static_cast<Positions>(Func | Nodes);
         cpu.key   = placement;
         cpu.value = placementValue("cpu");
         standard.push_back(declare(std::move(cpu)));
@@ -334,8 +334,6 @@ std::string_view positionName(Position position) {
         return "field";
     case Nodes:
         return "nodes";
-    case Module:
-        return "module";
     case Param:
         return "param";
     default:
@@ -355,9 +353,6 @@ std::optional<Position> positionFromName(std::string_view name) {
     }
     if (name == "nodes") {
         return Nodes;
-    }
-    if (name == "module") {
-        return Module;
     }
     if (name == "param") {
         return Param;

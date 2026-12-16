@@ -11,6 +11,8 @@
 #include "builder_types.h"
 #include "name_layers.h"
 
+#include <map>
+#include <set>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -1998,16 +2000,32 @@ class Builder {
     /// Nodes). Resolved once per node and remembered. Reports a use that is wrong and throws
     /// BuildAbortException.
     TagFacts tagFactsOf(const GCT::node_ptr_t &gct, camel::core::tag::Position at);
-    /// The facts a tag written before `module` (`#gpu module m`, design principles 13.4) gives a
-    /// function declared at the top level of that module; empty for anything else. Read through
-    /// tagFactsOf, never directly: only there is the inner value made to win.
-    TagFacts moduleTagFactsOf(const GCT::node_ptr_t &gct);
+    /// What one namespace-tag scope gives the functions and the types written in it. A tag the
+    /// declarations of the block cannot take is reported at the tag.
+    struct NamespaceScopeFacts {
+        TagFacts func;
+        TagFacts type;
+    };
+    /// Resolves the tag uses of `scope` and records its facts, once.
+    void ensureNamespaceScope(const GCT::Tree *tree, uint32_t scope);
+    /// Resolves every namespace-tag scope of the module, so a hintless block still reaches its
+    /// tag diagnostic.
+    void validateNamespaceScopes();
+    /// Which declaration kinds of a namespace block a tag use can be applied to.
+    void tagUseKinds(
+        const GCT::TagUse &use, std::unordered_set<camel::core::tag::TagId> &seen, bool &func,
+        bool &type);
+    /// Reports a namespace-block tag that no declaration of the block can take, at the tag.
+    void reportNamespaceTagNotAtPosition(const GCT::TagUse &use, bool emptyBlock);
     /// The facts of a list of uses (the tags of a block, of a field), each written at `at`.
-    TagFacts tagFactsOfList(const std::vector<GCT::TagUse> &uses, camel::core::tag::Position at);
+    /// `positionLabel` names the written position in the error; empty means `at`'s own name.
+    TagFacts tagFactsOfList(
+        const std::vector<GCT::TagUse> &uses, camel::core::tag::Position at,
+        std::string_view positionLabel = {});
     /// Adds the facts of one use, expanding an alias group to its members.
     void addTagFacts(
         const GCT::TagUse &use, camel::core::tag::Position at, TagFacts &facts,
-        std::unordered_set<camel::core::tag::TagId> &seen);
+        std::unordered_set<camel::core::tag::TagId> &seen, std::string_view positionLabel = {});
     /// The tag the written name names here: declared by this module, then imported by name or
     /// through a module prefix. nullopt when there is none.
     std::optional<camel::core::tag::TagId> tagNamed(const std::string &written);
@@ -2170,6 +2188,10 @@ class Builder {
     /// in the module with the declaration.
     void recordFieldTags(const GCT::node_ptr_t &decl);
     std::unordered_map<const GCT::Node *, TagFacts> tagFacts_;
+    /// The facts of each tagged namespace block, by its tree and the id its tag uses carry;
+    /// computed once. The id is unique only within one module's tree.
+    std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> namespaceScopeFacts_;
+    std::set<std::pair<const GCT::Tree *, uint32_t>> namespaceScopeDone_;
     /// The graph a `func`-valued tag argument names (design principles 6.2): a function of this
     /// block or module, a decorated function, or one an import brings. nullopt when the name
     /// does not name exactly one function (overloads, an operator group, a value, a name that is

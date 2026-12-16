@@ -292,10 +292,16 @@ class Builder {
         std::vector<AmbientEntry> &out, std::vector<std::string> &active, std::string *failed,
         const AST::node_ptr_t &where);
     /// The tag uses written before `ast`, lowered: the `RepeatedLoad("TagUse")` child of a
-    /// function, type or block declaration, and the one of each of its fields.
+    /// function, type or block declaration, plus the `RepeatedLoad("InheritedTagUse")` child
+    /// tags inherited from enclosing namespace blocks carry.
     std::vector<GCT::TagUse> tagUsesOf(const AST::node_ptr_t &ast);
+    /// One tag use node lowered: its name, arguments and origin.
+    GCT::TagUse tagUseOf(const AST::node_ptr_t &useAst);
     /// Attaches the tag uses of `ast` (if it has any) to the node they are written on.
     void attachTagUses(const GCT::node_ptr_t &gct, const AST::node_ptr_t &ast);
+    /// Registers the namespace-tag scopes of the module from the root's
+    /// `RepeatedLoad("NamespaceTagUse")` child.
+    void attachNamespaceTagScopes(const AST::node_ptr_t &ast);
     /// `func operator <symbol>(...)` (design principles 4.3): reports, and aborts, an operator
     /// that cannot be overloaded (OperatorNotOverloadable) and a declaration that does not fit
     /// its operator: the number of parameters, a with-parameter or a var parameter

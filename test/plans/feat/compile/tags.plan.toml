@@ -678,3 +678,102 @@ args = ["${case}", "std::gir", "std::nop"]
 expect_exit = 0
 timeout_ms = 60000
 
+[[tests]]
+name = "namespace_tags.declarations"
+desc = "A tag written on a namespace block belongs to the functions and types declared in the block and in nested blocks; a tag of a declaration wins over the block's, and a tag of an inner block wins over an outer block's. The point of the block's tags is the declaration's fact: `camel inspect --tags` prints `namespace_tags::layer=3` for a function with its own tag, `=1` for one that inherits the outer block's, `=5` for one that inherits an inner block's, and the type-only tag reaches only the types (`Shape`, `Triple`)."
+kind = "behavior"
+case = "../../../cases/compile/tags/namespace_tags.cml"
+args = ["inspect", "--tags", "${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+for (const line of [
+  'namespace_tags::layer on func<k: int>',
+  'namespace_tags::shape on type<k: int>',
+  'namespace_tags::both on func, type<k: int>',
+  'Outer::marked : namespace_tags::layer=3',
+  'Outer::plain : namespace_tags::layer=1',
+  'Outer::Inner::nested : namespace_tags::layer=5',
+  'Outer::Pair : namespace_tags::both=4, namespace_tags::shape=2',
+  'Outer::Inner::Triple : namespace_tags::shape=2',
+]) {
+  assert(out.includes(line), `missing '${line}' in:\\n${out}`)
+}
+// The function-only tag does not reach the types, and the type-only tag does not reach the
+// functions.
+assert(!out.includes('Outer::Pair : namespace_tags::layer'), `the layer tag reached a type:\\n${out}`)
+assert(!out.includes('Outer::plain : namespace_tags::shape'), `the shape tag reached a function:\\n${out}`)
+}
+"""
+
+[[tests]]
+name = "namespace_tags.nodes"
+desc = "A tag of `on nodes` written on a namespace block holds for the nodes of the functions declared in the block and in nested blocks; a tag of a function wins over the block's. `std::gir` shows `namespace_nodes::scale=2` on the body of `twice`, `namespace_nodes::plain, namespace_nodes::scale=2` on the body of `plus`, and `namespace_nodes::scale=5` on the body of `overridden` (spans are 0-based lines)."
+kind = "behavior"
+case = "../../../cases/compile/tags/namespace_nodes.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const nodes = input.normalized.stdout.split('\n').filter((l) => l.includes('type="OPER"'))
+const attrs = (l) => { const m = l.match(/attrs="([^"]*)"/); return m ? m[1] : '' }
+const at = (line) => nodes.filter((l) => l.includes(`span="${line}:`))
+const only = (line, value) => {
+  const found = at(line)
+  assert(found.length > 0, `no OPER at line ${line}`)
+  for (const l of found) assert(attrs(l) === value, `line ${line}: attrs="${attrs(l)}", expected "${value}": ${l}`)
+}
+only(9, 'namespace_nodes::scale=2')       // twice: the outer block's scale
+only(15, 'namespace_nodes::plain, namespace_nodes::scale=2') // plus: the inner block's plain on top of the outer scale
+only(21, 'namespace_nodes::scale=5')      // overridden: the function's own scale wins
+}
+"""
+
+[[tests]]
+name = "namespace_empty"
+desc = "A tag written on a namespace block that declares nothing is reported at the tag: the tag's declaration allows functions, but the block has no function that can take it."
+kind = "negative"
+case = "../../../cases/compile/tags/err_namespace_empty.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagNotAtPosition"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The tag 'fonly' may not be written at a namespace block: it is declared for func."]
+
+[[tests]]
+name = "namespace_type_only"
+desc = "A function-only tag on a namespace block that declares only a type is reported at the tag; the type-only tag's position is not a position the block's declarations can take."
+kind = "negative"
+case = "../../../cases/compile/tags/err_namespace_type_only.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagNotAtPosition"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The tag 'fonly' may not be written at a namespace block: it is declared for func."]
+
+[[tests]]
+name = "namespace_func_only"
+desc = "A type-only tag on a namespace block that declares only a function is reported at the tag."
+kind = "negative"
+case = "../../../cases/compile/tags/err_namespace_func_only.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TagNotAtPosition"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 2
+expect_output_contains = ["The tag 'tonly' may not be written at a namespace block: it is declared for type."]
+
+[[tests]]
+name = "module_position_removed"
+desc = "`module` is no longer a position a tag declaration can list: the tag's `on` list reads only the five declaration kinds, and the parser refuses the word there."
+kind = "negative"
+case = "../../../cases/compile/tags/err_module_position.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+expect_diagnostic_line = 2
+expect_diagnostic_column = 15
+

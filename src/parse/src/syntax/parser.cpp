@@ -736,13 +736,18 @@ void ParserImpl::parseUsingNamespaceDecl() {
     close(m, NK::UsingNamespaceDecl);
 }
 
-/// namespaceDecl : 'namespace' identRef '{' SEP? (namespaceItem SEP?)* '}'
+/// namespaceDecl : frontMatter? 'namespace' identRef '{' SEP? (namespaceItem SEP?)* '}'
 /// namespaceItem : namespaceDecl | importDecl | exportDecl | usingNamespaceDecl | funcDecl
 ///               | typeDecl | dataDecl | resourceDecl
 void ParserImpl::parseNamespaceDecl() {
-    Depth depth(*this);
     const size_t m = mark();
-    bump();
+    parseFrontMatter();
+    parseNamespaceDeclRest(m);
+}
+
+void ParserImpl::parseNamespaceDeclRest(size_t m) {
+    Depth depth(*this);
+    expect(TK::KwNamespace);
     parseIdentRef(NK::IdentRef);
     if (!expect(TK::LBrace) || depth.tooDeep()) {
         return close(m, NK::NamespaceDecl);
@@ -794,8 +799,8 @@ void ParserImpl::parseFuncAnno() {
 }
 
 /// A statement that starts with annotations or tag uses: a function declaration, a type
-/// declaration, a rule declaration (`#requires(...) rule f(...)`), a fact declaration
-/// (`#requires(...) fact f(...)`), or an annotated/tagged block
+/// declaration, a namespace declaration, a rule declaration (`#requires(...) rule f(...)`), a
+/// fact declaration (`#requires(...) fact f(...)`), or an annotated/tagged block
 /// (blockStmt's second form; an `@name(args)` annotation, the removed spelling of the numeric
 /// permission annotation; `#tag { ... }` on
 /// a block, 6.2). They are read first; a block follows when the next token is '{' or `sync {`, a
@@ -806,6 +811,9 @@ void ParserImpl::parseFuncAnno() {
 void ParserImpl::parseAnnotatedStmt() {
     const size_t m = mark();
     parseFrontMatter();
+    if (cur_ == TK::KwNamespace) {
+        return parseNamespaceDeclRest(m);
+    }
     if (cur_ == TK::KwExport && atRuleDecl(1)) {
         return parseRuleDeclRest(m);
     }

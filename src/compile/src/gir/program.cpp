@@ -834,6 +834,12 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
             unit.exportList = expt;
             exportDeclarations(expt, false);
         }
+        // A namespace block whose tags no declaration there can take reports at the tag, even
+        // when no declaration of the block reached tagFactsOf (an empty or non-function block).
+        try {
+            validateNamespaceScopes();
+        } catch (const BuildAbortException &) {
+        }
     } catch (const BuildAbortException &) {
         // Reported where it was raised.
     } catch (Diagnostic &d) {
