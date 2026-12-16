@@ -1207,21 +1207,45 @@ Status Store::probe(KindId kind, std::span<const Anchor> anchors, std::uint64_t 
     }
     if (scopeOwns(info)) {
         const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
-        if (const auto state = pinnedStateFor(*this, identity); state && state->covers(identity)) {
-            return state->values.contains(ProgramValueKey{kind, identity, anchors[0].node})
-                       ? Status::Valid
-                       : Status::Absent;
+        std::lock_guard lock(mutex_);
+        // What a read would find: the stored entry, validated against the snapshot of the scope
+        // that stored it. A value present only in some other solved scope is not the stored fact;
+        // the entry and the scope that owns it both have to stand for a read to be Valid.
+        const auto bucket = entries_.find(Key{kind, identity, anchors[0].node});
+        if (bucket == entries_.end()) {
+            return Status::Absent;
         }
-        ProgramScope defaultScope = beginProgramScope(*anchors[0].graph);
-        if (defaultScope) {
-            if (const auto state = pinnedStateFor(*this, identity);
-                state && state->covers(identity)) {
-                return state->values.contains(ProgramValueKey{kind, identity, anchors[0].node})
-                           ? Status::Valid
-                           : Status::Absent;
+        auto it =
+            std::find_if(bucket->second.begin(), bucket->second.end(), [&](const Entry &candidate) {
+                return sameAnchors(candidate.anchors, anchors);
+            });
+        if (it == bucket->second.end()) {
+            return Status::Absent;
+        }
+        Entry &entry = *it;
+        std::shared_ptr<ProgramState> state;
+        if (const auto pinned = pinnedStateFor(*this, identity);
+            pinned && pinned->root == entry.programRoot) {
+            state = pinned;
+        } else if (const auto found = programs_.find(entry.programRoot); found != programs_.end()) {
+            state = found->second;
+        }
+        if (state && !state->dead && state->root == entry.programRoot && state->fresh(graphs_) &&
+            state->readsHold(entry.reads)) {
+            const auto snapshot =
+                state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
+            if (snapshot != state->values.end() && snapshot->second == entry.value) {
+                return Status::Valid;
             }
         }
-        return Status::Absent;
+        // A read of a stored value that no longer stands drops it, as a read of any other kind
+        // does; a value that is only in some solved scope is not the stored fact.
+        clearSlotsOfLocked(kind, entry);
+        bucket->second.erase(it);
+        if (bucket->second.empty()) {
+            entries_.erase(bucket);
+        }
+        return Status::Stale;
     }
     std::lock_guard lock(mutex_);
     Status status;
@@ -1237,6 +1261,41 @@ std::optional<bool> Store::verify(KindId kind, std::span<const Anchor> anchors) 
     checkAnchors(info, anchors, graphs_);
     if (info.cls != Class::Derived) {
         return std::nullopt; // (i) is read, not stored; (iii) is checked by its target's owner
+    }
+    if (info.dependence == Dependence::CallStructure) {
+        const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
+        std::lock_guard lock(mutex_);
+        Entry *entry = nullptr;
+        if (const auto bucket = entries_.find(Key{kind, identity, anchors[0].node});
+            bucket != entries_.end()) {
+            for (Entry &candidate : bucket->second) {
+                if (sameAnchors(candidate.anchors, anchors)) {
+                    entry = &candidate;
+                    break;
+                }
+            }
+        }
+        if (entry == nullptr) {
+            return std::nullopt;
+        }
+        // The fresh computation of a value that joins across calls is the snapshot the call
+        // structure and the summaries settle; a stored answer stands if it is that snapshot.
+        std::shared_ptr<ProgramState> state;
+        if (const auto pinned = pinnedStateFor(*this, identity);
+            pinned && pinned->root == entry->programRoot) {
+            state = pinned;
+        } else if (const auto it = programs_.find(entry->programRoot); it != programs_.end()) {
+            state = it->second;
+        }
+        if (!state || state->dead || state->root != entry->programRoot || !state->fresh(graphs_) ||
+            !state->readsHold(entry->reads)) {
+            return std::nullopt;
+        }
+        const auto snapshot = state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
+        if (snapshot == state->values.end()) {
+            return std::nullopt;
+        }
+        return snapshot->second == entry->value;
     }
     std::shared_ptr<const void> stored;
     {

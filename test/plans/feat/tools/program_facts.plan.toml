@@ -3,8 +3,9 @@ order = 919
 tier = "fast"
 tags = ["feat", "tools", "facts", "kernel"]
 
-# Program-level facts: what functions a function-typed value may be and how many callers a
-# function has. One fixed point computes both; a parameter takes the join of the actuals of the
+# Program-level facts: what functions a function-typed value may be, how many callers a function
+# has, and what shape or constant value a node holds. One fixed point computes the first two and
+# the call structure the value facts join over: a parameter takes the join of the actuals of the
 # call sites that pass it, a call's result the join of the exits of the functions it may run, and
 # a function value that leaves the program makes the callers of what it names unknown.
 
@@ -40,7 +41,7 @@ const callOf = (graph) => {
   assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
   return found[0].value
 }
-assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the root graph: ${callOf('__root__')}`)
+assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the entry graph: ${callOf('__root__')}`)
 assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
 assert(callOf('apply') === 'sites=2 exact=yes recursive=no', `apply: ${callOf('apply')}`)
 assert(callOf('pick') === 'sites=1 exact=yes recursive=no', `pick: ${callOf('pick')}`)
@@ -48,7 +49,7 @@ assert(callOf('twice') === 'sites=2 exact=yes recursive=no', `twice: ${callOf('t
 assert(callOf('quad') === 'sites=2 exact=yes recursive=no', `quad: ${callOf('quad')}`)
 
 const targetSizes = (graph) => byGraph('core.targets', graph).map(f => sizes(f.value)).sort((a, b) => a - b)
-assert(JSON.stringify(targetSizes('__root__')) === JSON.stringify([1]), `root targets: ${targetSizes('__root__')}`)
+assert(JSON.stringify(targetSizes('__root__')) === JSON.stringify([1]), `entry targets: ${targetSizes('__root__')}`)
 assert(JSON.stringify(targetSizes('main')) === JSON.stringify([1, 1, 1, 1, 2]), `main targets: ${targetSizes('main')}`)
 assert(JSON.stringify(targetSizes('apply')) === JSON.stringify([2]), `apply targets: ${targetSizes('apply')}`)
 assert(JSON.stringify(targetSizes('pick')) === JSON.stringify([1, 1, 2]), `pick targets: ${targetSizes('pick')}`)
@@ -102,7 +103,7 @@ const callOf = (graph) => {
   assert(found.length === 1, `expected one call fact for ${graph}, got ${found.length}`)
   return found[0].value
 }
-assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the root graph: ${callOf('__root__')}`)
+assert(callOf('__root__') === 'sites=0 exact=no recursive=no', `the entry graph: ${callOf('__root__')}`)
 assert(callOf('main') === 'sites=1 exact=yes recursive=no', `main: ${callOf('main')}`)
 assert(callOf('twice') === 'sites=1 exact=no recursive=no',
   `twice has one visible call and leaves the program through the exit, so its callers are not all known: ${callOf('twice')}`)
@@ -171,6 +172,67 @@ verify_script = """
 const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
 assert(facts.length > 0, 'no shape fact at all')
 assert(facts.every(f => f.kind === 'core.shape'), `another kind was printed: ${[...new Set(facts.map(f => f.kind))].join(' ')}`)
+}
+"""
+timeout_ms = 20000
+[[tests]]
+name = "program_facts.constant_value"
+desc = "The value facts of values that are constants: a call result carries the constant its callee exits with (`produce`, `value_of`, `consume`), a parameter takes the join of its actuals (`value_of` has 7, `mixed` has none because its two call sites disagree), a branch over two equal literals carries 5 through its gate, and an operator result is unknown: `doubled` has its parameter at 9 and no fact on `a + a`. No constant is folded across an operator."
+kind = "behavior"
+case = "../../../cases/tools/facts/value_facts.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const constants = facts.filter(f => f.kind === 'core.constant')
+const values = (graph) => constants.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(constants.length > 0, 'no core.constant fact at all')
+assert(values('produce').length >= 1 && values('produce').every(v => v === '7'),
+  `produce constants: ${values('produce')}`)
+assert(values('value_of').length >= 1 && values('value_of').every(v => v === '7'),
+  `value_of parameters: ${values('value_of')}`)
+assert(values('consume').length >= 2 && values('consume').every(v => v === '7'),
+  `consume call results: ${values('consume')}`)
+assert(values('main').includes('7'), `main call result: ${values('main')}`)
+assert(values('mixed').length === 0, `mixed parameters should join 1 and 2 to the top: ${values('mixed')}`)
+assert(values('doubled').length === 1 && values('doubled')[0] === '9',
+  `doubled should have only its parameter at 9, not a folded operator: ${values('doubled')}`)
+assert(values('choose_const').includes('5'), `choose_const gate: ${values('choose_const')}`)
+assert(values('main').includes('5'), `main call result through the gate: ${values('main')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.shape_value"
+desc = "The value facts of values that are shapes: a parameter and a call result take the join of the actuals and the callee exits (`keep_shape`, `pass_shape`, `either_shape`, `pass_either`), the join keeps the larger extent (`grow` at [2, 4]) and turns a rank disagreement into the top (`rank_mix`), and a branch result read through the gate keeps [2, 3] rather than its open type."
+kind = "behavior"
+case = "../../../cases/tools/facts/value_facts.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const shapes = facts.filter(f => f.kind === 'core.shape')
+const values = (graph) => shapes.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(shapes.length > 0, 'no core.shape fact at all')
+const keep = values('keep_shape')
+assert(keep.length >= 1 && keep.every(v => v === 'f32 [2, 3]'), `keep_shape: ${keep}`)
+const pass = values('pass_shape')
+assert(pass.length >= 2 && pass.every(v => v === 'f32 [2, 3]'),
+  `pass_shape parameters and call results: ${pass}`)
+assert(values('either_shape').filter(v => v === 'f32 [2, 3]').length >= 2,
+  `either_shape parameters: ${values('either_shape')}`)
+const through = values('pass_either')
+assert(through.length >= 3 && through.every(v => v === 'f32 [2, 3]'),
+  `pass_either through the gate: ${through}`)
+const grow = values('grow')
+assert(grow.length >= 1 && grow.every(v => v === 'f32 [2, 4]'), `grow: ${grow}`)
+assert(values('rank_mix').includes('? [rank ?]'), `rank_mix: ${values('rank_mix')}`)
+assert(values('main').includes('f32 [2, 3]'), `main call results: ${values('main')}`)
 }
 """
 timeout_ms = 20000

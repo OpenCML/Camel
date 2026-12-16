@@ -57,6 +57,10 @@ struct ProgramState {
     /// The snapshot: the program facts of the scope, by kind, graph and node, holding the same
     /// values the store's entries hold.
     std::unordered_map<ProgramValueKey, std::shared_ptr<const void>, ProgramValueKeyHash> values;
+    /// What each value fact in the snapshot reports reading: the node its local computation read,
+    /// beside the call structure and summaries of its function. The store's entries hold the same
+    /// reads, so a value read outside the scope is stamped with what it was derived from.
+    std::unordered_map<ProgramValueKey, Reads, ProgramValueKeyHash> valueReads;
     /// The targets facts by function identity and node, for `ProgramScope::targetsOf`.
     std::unordered_map<std::uint64_t, std::unordered_map<NodeId, Targets>> targets;
     /// The calls fact of each function in the scope, for `ProgramScope::callsOf`.

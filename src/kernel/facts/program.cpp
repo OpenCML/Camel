@@ -740,6 +740,527 @@ Marks buildMarks(const Program &program) {
     return marks;
 }
 
+// ---- value facts across calls -----------------------------------------------------------------
+
+/// The values of a kind that joins across calls (shape and constant): a parameter is the join of
+/// the actuals its call sites pass, a call result is the join of the callees' exits, and a
+/// constant also passes through the nodes that carry a value unchanged. Nothing that computes is
+/// folded: an operator result is unknown.
+struct ValueJoin {
+    bool has = false;
+    std::shared_ptr<const void> value;
+};
+
+std::shared_ptr<const void> valueTop(const KindInfo &info) {
+    return info.top ? info.top() : std::shared_ptr<const void>();
+}
+
+void joinValue(const KindInfo &info, ValueJoin &into, const std::shared_ptr<const void> &value) {
+    if (!into.has) {
+        into.has   = true;
+        into.value = value;
+        return;
+    }
+    if (!into.value || !value) {
+        into.value = valueTop(info);
+        return;
+    }
+    into.value = info.join ? info.join(into.value.get(), value.get()) : valueTop(info);
+}
+
+/// The nodes a value passes through unchanged for the value kinds: a gate and a branch's arms
+/// carry the value, and a clone or a region boundary re-types the same value. A conversion is not
+/// here: it changes the value a constant spells or the dtype a shape names.
+std::vector<graph::NodeRef> passThroughSources(const graph::GraphView &view, graph::NodeRef ref) {
+    switch (view.kindOf(ref)) {
+    case graph::NodeKind::Gate: {
+        const std::span<const graph::NodeRef> inputs = view.inputs(ref, graph::PortGroup::Normal);
+        return {inputs.begin(), inputs.end()};
+    }
+    case graph::NodeKind::Pick: {
+        const std::span<const graph::NodeRef> arms = view.armResultsOf(ref);
+        return {arms.begin(), arms.end()};
+    }
+    case graph::NodeKind::Oper: {
+        const camel::ops::OperShape shape = view.shapeOf(ref);
+        if (shape == camel::ops::OperShape::Clone || shape == camel::ops::OperShape::Entering ||
+            shape == camel::ops::OperShape::Refining) {
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            return {inputs.begin(), inputs.end()};
+        }
+        return {};
+    }
+    default: {
+        if (view.branchOf(ref) != graph::kNoNode) {
+            const std::span<const graph::NodeRef> arms = view.armResultsOf(ref);
+            return {arms.begin(), arms.end()};
+        }
+        return {};
+    }
+    }
+}
+
+void solveValues(Program &program, const GraphAccess &graphs, ProgramState &state) {
+    const KindId shape           = shapeKind();
+    const KindId constant        = constantKind();
+    const KindInfo &shapeInfo    = kindInfo(shape);
+    const KindInfo &constantInfo = kindInfo(constant);
+
+    struct FunctionValues {
+        std::unordered_map<NodeId, std::size_t> params;
+        std::unordered_map<NodeId, const Site *> sites;
+    };
+    std::unordered_map<std::uint64_t, FunctionValues> functions;
+    std::unordered_map<std::uint64_t, std::vector<const Site *>> sitesByCallee;
+    for (const auto &[identity, function] : program.functions) {
+        if (function.view == nullptr) {
+            continue;
+        }
+        FunctionValues info;
+        const auto ports = function.view->ports(graph::PortGroup::Normal);
+        for (std::size_t i = 0; i < ports.size(); ++i) {
+            info.params.emplace(static_cast<NodeId>(ports[i]), i);
+        }
+        functions.emplace(identity, std::move(info));
+    }
+    for (const Site &site : program.sites) {
+        if (const auto it = functions.find(site.caller); it != functions.end()) {
+            it->second.sites.emplace(static_cast<NodeId>(site.node), &site);
+        }
+        for (const std::uint64_t callee : site.callees) {
+            if (program.functions.contains(callee)) {
+                sitesByCallee[callee].push_back(&site);
+            }
+        }
+    }
+
+    std::unordered_map<ProgramValueKey, std::shared_ptr<const void>, ProgramValueKeyHash> values;
+    std::unordered_map<ProgramValueKey, Reads, ProgramValueKeyHash> localReads;
+    std::unordered_map<ProgramValueKey, std::shared_ptr<const void>, ProgramValueKeyHash>
+        localShape;
+    std::unordered_map<ProgramValueKey, std::shared_ptr<const void>, ProgramValueKeyHash>
+        localConstant;
+
+    const auto keyOf = [](KindId kind, std::uint64_t graph, graph::NodeRef ref) {
+        return ProgramValueKey{kind, graph, static_cast<NodeId>(ref)};
+    };
+
+    // The local computation of every node: the type's shape and the DATA node's constant. A
+    // parameter and a call result keep the local answer for the fallback of a cycle and as the
+    // domain question (is this value of the kind at all), but they start at the bottom so the
+    // cross-call join is what refines them.
+    for (const auto &[identity, function] : program.functions) {
+        if (function.view == nullptr) {
+            continue;
+        }
+        for (const graph::NodeRef ref : function.nodes) {
+            for (const KindId kind : {shape, constant}) {
+                const KindInfo &info = kind == shape ? shapeInfo : constantInfo;
+                ReadLog log;
+                const Anchor anchor{function.graph, static_cast<NodeId>(ref)};
+                std::shared_ptr<const void> value =
+                    info.compute ? info.compute(std::span<const Anchor>(&anchor, 1), graphs, log)
+                                 : nullptr;
+                const ProgramValueKey key = keyOf(kind, identity, ref);
+                if (value) {
+                    if (kind == shape) {
+                        localShape.emplace(key, value);
+                    } else {
+                        localConstant.emplace(key, value);
+                    }
+                    localReads.emplace(key, log.take());
+                }
+            }
+        }
+    }
+
+    const auto isParameter = [&](std::uint64_t identity, NodeId node) {
+        const auto fn = functions.find(identity);
+        return fn != functions.end() && fn->second.params.contains(node);
+    };
+    const auto isCallResult = [&](const Function &function, NodeId node) {
+        const graph::NodeKind kind = function.view->kindOf(static_cast<graph::NodeRef>(node));
+        return kind == graph::NodeKind::Call || kind == graph::NodeKind::Func;
+    };
+
+    // Initial values. A non-constant node is at the top of the flat constant law (it is a value
+    // whose constant is not known, not a value still waiting to be reached); a pass-through, a
+    // parameter and a call result start at the bottom and are filled by the rounds. Shape facts
+    // exist only where the node's type has a shape.
+    for (const auto &[identity, function] : program.functions) {
+        if (function.view == nullptr) {
+            continue;
+        }
+        for (const graph::NodeRef ref : function.nodes) {
+            const ProgramValueKey shapeKey = keyOf(shape, identity, ref);
+            if (const auto local = localShape.find(shapeKey); local != localShape.end()) {
+                if (!isParameter(identity, shapeKey.node) &&
+                    !isCallResult(function, shapeKey.node)) {
+                    values.emplace(shapeKey, local->second);
+                }
+                continue;
+            }
+            const ProgramValueKey constantKey = keyOf(constant, identity, ref);
+            if (const auto local = localConstant.find(constantKey); local != localConstant.end()) {
+                values.emplace(constantKey, local->second);
+                continue;
+            }
+            if (isParameter(identity, constantKey.node) ||
+                isCallResult(function, constantKey.node) ||
+                !passThroughSources(*function.view, ref).empty()) {
+                continue;
+            }
+            values.emplace(constantKey, nullptr);
+        }
+    }
+
+    const auto apply = [&](const ProgramValueKey &key,
+                           bool present,
+                           const std::shared_ptr<const void> &candidate,
+                           bool &changed) {
+        if (!present) {
+            return;
+        }
+        const KindInfo &info = kindInfo(key.kind);
+        auto it              = values.find(key);
+        if (it == values.end()) {
+            values.emplace(key, candidate);
+            changed = true;
+            return;
+        }
+        if (!it->second) {
+            return; // already at the top
+        }
+        if (!candidate) {
+            it->second = nullptr;
+            changed    = true;
+            return;
+        }
+        if (!info.equal(it->second.get(), candidate.get())) {
+            it->second = candidate;
+            changed    = true;
+        }
+    };
+
+    const auto joinPrevious = [&](const ProgramValueKey &key,
+                                  bool present,
+                                  const std::shared_ptr<const void> &candidate) {
+        if (!present) {
+            return std::pair<bool, std::shared_ptr<const void>>{false, nullptr};
+        }
+        const KindInfo &info = kindInfo(key.kind);
+        const auto it        = values.find(key);
+        if (it == values.end()) {
+            return std::pair<bool, std::shared_ptr<const void>>{true, candidate};
+        }
+        if (!it->second) {
+            return std::pair<bool, std::shared_ptr<const void>>{true, nullptr};
+        }
+        if (!candidate) {
+            return std::pair<bool, std::shared_ptr<const void>>{true, nullptr};
+        }
+        return std::pair<bool, std::shared_ptr<const void>>{
+            true,
+            info.join ? info.join(it->second.get(), candidate.get()) : valueTop(info)};
+    };
+
+    const auto runRounds = [&]() {
+        for (int round = 0; round < 10000; ++round) {
+            bool changed = false;
+            for (const auto &[identity, function] : program.functions) {
+                if (function.view == nullptr) {
+                    continue;
+                }
+                const FunctionValues &fnInfo = functions.at(identity);
+                for (const graph::NodeRef ref : function.nodes) {
+                    const NodeId node                 = static_cast<NodeId>(ref);
+                    const ProgramValueKey shapeKey    = keyOf(shape, identity, ref);
+                    const ProgramValueKey constantKey = keyOf(constant, identity, ref);
+
+                    // ---- shape: a parameter joins its actuals, a call result joins its exits ----
+                    if (localShape.contains(shapeKey)) {
+                        const bool parameter  = fnInfo.params.contains(node);
+                        const bool callResult = isCallResult(function, node);
+                        if (parameter) {
+                            const std::size_t index = fnInfo.params.at(node);
+                            bool present            = false;
+                            std::shared_ptr<const void> candidate;
+                            const bool unknown = function.external || function.forceTop ||
+                                                 function.unknownCalled || program.globalUnknown;
+                            const auto sites   = sitesByCallee.find(identity);
+                            if (unknown || sites == sitesByCallee.end() || sites->second.empty()) {
+                                present   = true;
+                                candidate = valueTop(shapeInfo);
+                            } else {
+                                ValueJoin acc;
+                                for (const Site *site : sites->second) {
+                                    if (site->unknown) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    const auto caller = program.functions.find(site->caller);
+                                    if (caller == program.functions.end() ||
+                                        caller->second.view == nullptr) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    const auto actuals = caller->second.view->inputs(
+                                        site->node,
+                                        graph::PortGroup::Normal);
+                                    if (index >= actuals.size()) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    const ProgramValueKey actualKey =
+                                        keyOf(shape, site->caller, actuals[index]);
+                                    if (!localShape.contains(actualKey)) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    if (const auto it = values.find(actualKey);
+                                        it != values.end()) {
+                                        joinValue(shapeInfo, acc, it->second);
+                                    }
+                                }
+                                present   = acc.has;
+                                candidate = acc.value;
+                            }
+                            if (present) {
+                                const auto next = joinPrevious(shapeKey, true, candidate);
+                                apply(shapeKey, next.first, next.second, changed);
+                            }
+                        } else if (callResult) {
+                            bool present = false;
+                            std::shared_ptr<const void> candidate;
+                            const auto site = fnInfo.sites.find(node);
+                            if (site == fnInfo.sites.end() || site->second == nullptr ||
+                                site->second->unknown || site->second->callees.empty()) {
+                                present   = true;
+                                candidate = valueTop(shapeInfo);
+                            } else {
+                                ValueJoin acc;
+                                for (const std::uint64_t callee : site->second->callees) {
+                                    const auto calleeFn = program.functions.find(callee);
+                                    if (calleeFn == program.functions.end() ||
+                                        calleeFn->second.view == nullptr) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    const graph::GraphView &calleeView = *calleeFn->second.view;
+                                    const graph::NodeRef exit          = calleeView.exit();
+                                    if (exit == graph::kNoNode || !calleeView.contains(exit)) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                        continue;
+                                    }
+                                    const std::vector<graph::NodeRef> sources =
+                                        passThroughSources(calleeView, exit);
+                                    if (!sources.empty()) {
+                                        ValueJoin gate;
+                                        for (const graph::NodeRef source : sources) {
+                                            const ProgramValueKey sourceKey =
+                                                keyOf(shape, callee, source);
+                                            if (!localShape.contains(sourceKey)) {
+                                                joinValue(shapeInfo, gate, valueTop(shapeInfo));
+                                            } else if (
+                                                const auto it = values.find(sourceKey);
+                                                it != values.end()) {
+                                                joinValue(shapeInfo, gate, it->second);
+                                            }
+                                        }
+                                        if (gate.has) {
+                                            joinValue(shapeInfo, acc, gate.value);
+                                        }
+                                        continue;
+                                    }
+                                    const ProgramValueKey exitKey = keyOf(shape, callee, exit);
+                                    if (!localShape.contains(exitKey)) {
+                                        joinValue(shapeInfo, acc, valueTop(shapeInfo));
+                                    } else if (
+                                        const auto it = values.find(exitKey); it != values.end()) {
+                                        joinValue(shapeInfo, acc, it->second);
+                                    }
+                                }
+                                present   = acc.has;
+                                candidate = acc.value;
+                            }
+                            if (present) {
+                                const auto next = joinPrevious(shapeKey, true, candidate);
+                                apply(shapeKey, next.first, next.second, changed);
+                            }
+                        }
+                        continue;
+                    }
+
+                    // ---- constant: the same boundaries, plus the pass-through nodes ----
+                    const bool parameter  = fnInfo.params.contains(node);
+                    const bool callResult = isCallResult(function, node);
+                    if (parameter) {
+                        const std::size_t index = fnInfo.params.at(node);
+                        bool present            = false;
+                        std::shared_ptr<const void> candidate;
+                        const bool unknown = function.external || function.forceTop ||
+                                             function.unknownCalled || program.globalUnknown;
+                        const auto sites   = sitesByCallee.find(identity);
+                        if (unknown || sites == sitesByCallee.end() || sites->second.empty()) {
+                            present   = true;
+                            candidate = valueTop(constantInfo);
+                        } else {
+                            ValueJoin acc;
+                            for (const Site *site : sites->second) {
+                                if (site->unknown) {
+                                    joinValue(constantInfo, acc, valueTop(constantInfo));
+                                    continue;
+                                }
+                                const auto caller = program.functions.find(site->caller);
+                                if (caller == program.functions.end() ||
+                                    caller->second.view == nullptr) {
+                                    joinValue(constantInfo, acc, valueTop(constantInfo));
+                                    continue;
+                                }
+                                const auto actuals = caller->second.view->inputs(
+                                    site->node,
+                                    graph::PortGroup::Normal);
+                                if (index >= actuals.size()) {
+                                    joinValue(constantInfo, acc, valueTop(constantInfo));
+                                    continue;
+                                }
+                                const ProgramValueKey actualKey =
+                                    keyOf(constant, site->caller, actuals[index]);
+                                if (const auto it = values.find(actualKey); it != values.end()) {
+                                    joinValue(constantInfo, acc, it->second);
+                                }
+                            }
+                            present   = acc.has;
+                            candidate = acc.value;
+                        }
+                        if (present) {
+                            const auto next = joinPrevious(constantKey, true, candidate);
+                            apply(constantKey, next.first, next.second, changed);
+                        }
+                    } else if (callResult) {
+                        bool present = false;
+                        std::shared_ptr<const void> candidate;
+                        const auto site = fnInfo.sites.find(node);
+                        if (site == fnInfo.sites.end() || site->second == nullptr ||
+                            site->second->unknown || site->second->callees.empty()) {
+                            present   = true;
+                            candidate = valueTop(constantInfo);
+                        } else {
+                            ValueJoin acc;
+                            for (const std::uint64_t callee : site->second->callees) {
+                                const auto calleeFn = program.functions.find(callee);
+                                if (calleeFn == program.functions.end() ||
+                                    calleeFn->second.view == nullptr) {
+                                    joinValue(constantInfo, acc, valueTop(constantInfo));
+                                    continue;
+                                }
+                                const graph::NodeRef exit = calleeFn->second.view->exit();
+                                if (exit == graph::kNoNode ||
+                                    !calleeFn->second.view->contains(exit)) {
+                                    joinValue(constantInfo, acc, valueTop(constantInfo));
+                                    continue;
+                                }
+                                const ProgramValueKey exitKey = keyOf(constant, callee, exit);
+                                if (const auto it = values.find(exitKey); it != values.end()) {
+                                    joinValue(constantInfo, acc, it->second);
+                                }
+                            }
+                            present   = acc.has;
+                            candidate = acc.value;
+                        }
+                        if (present) {
+                            const auto next = joinPrevious(constantKey, true, candidate);
+                            apply(constantKey, next.first, next.second, changed);
+                        }
+                    } else {
+                        const std::vector<graph::NodeRef> sources =
+                            passThroughSources(*function.view, ref);
+                        if (!sources.empty()) {
+                            ValueJoin acc;
+                            for (const graph::NodeRef source : sources) {
+                                const ProgramValueKey sourceKey = keyOf(constant, identity, source);
+                                if (const auto it = values.find(sourceKey); it != values.end()) {
+                                    joinValue(constantInfo, acc, it->second);
+                                }
+                            }
+                            if (acc.has) {
+                                const auto next = joinPrevious(constantKey, true, acc.value);
+                                apply(constantKey, next.first, next.second, changed);
+                            }
+                        }
+                    }
+                }
+            }
+            if (!changed) {
+                return;
+            }
+        }
+    };
+
+    runRounds();
+
+    // A parameter or a call result whose sources all stayed at the bottom is still a value of the
+    // kind: the shape falls back to its own type, so a cycle with no entry keeps the answer its
+    // type gives instead of losing the fact. The fallback can reach the other values of the
+    // cycle, so the rounds run again until they settle.
+    bool added = false;
+    for (const auto &[key, local] : localShape) {
+        const auto function = program.functions.find(key.graph);
+        if (function == program.functions.end() || function->second.view == nullptr) {
+            continue;
+        }
+        if (!isParameter(key.graph, key.node) && !isCallResult(function->second, key.node)) {
+            continue;
+        }
+        if (!values.contains(key)) {
+            values.emplace(key, local);
+            added = true;
+        }
+    }
+    if (added) {
+        runRounds();
+    }
+
+    // Keep the answers, not the solver's bottom/top markers: a constant at the top is absence.
+    for (const auto &[key, value] : values) {
+        if (key.kind == constant && !value) {
+            continue;
+        }
+        state.values[key] = value;
+        Reads reads       = state.functionReads.at(key.graph);
+        if (const auto local = localReads.find(key); local != localReads.end()) {
+            reads.nodes.insert(
+                reads.nodes.end(),
+                local->second.nodes.begin(),
+                local->second.nodes.end());
+            reads.regions.insert(
+                reads.regions.end(),
+                local->second.regions.begin(),
+                local->second.regions.end());
+            reads.names.insert(
+                reads.names.end(),
+                local->second.names.begin(),
+                local->second.names.end());
+            reads.records.insert(
+                reads.records.end(),
+                local->second.records.begin(),
+                local->second.records.end());
+            reads.uncovered = reads.uncovered || local->second.uncovered;
+        }
+        if (key.node != kWholeGraph) {
+            reads.nodes.push_back(key.node);
+        }
+        std::sort(reads.nodes.begin(), reads.nodes.end());
+        reads.nodes.erase(std::unique(reads.nodes.begin(), reads.nodes.end()), reads.nodes.end());
+        std::sort(reads.regions.begin(), reads.regions.end());
+        reads.regions.erase(
+            std::unique(reads.regions.begin(), reads.regions.end()),
+            reads.regions.end());
+        state.valueReads[key] = std::move(reads);
+    }
+}
+
 std::shared_ptr<ProgramState> buildState(
     Program &program, const GraphAccess &graphs, std::uint64_t root, KindId targetsKindId,
     KindId callsKindId) {
@@ -881,6 +1402,10 @@ std::shared_ptr<ProgramState> buildState(
                 site.callees,
                 site.unknown});
     }
+
+    // The value facts of the scope (shape and constant) are solved once the call structure stands:
+    // their joins read the sites and function values the rounds above settled.
+    solveValues(program, graphs, *state);
     return state;
 }
 
@@ -975,8 +1500,9 @@ ProgramScope Store::beginProgramScope(
         // reached) must not be answered from the old scope.
         for (auto it = entries_.begin(); it != entries_.end();) {
             const KindInfo &info = kindInfo(it->first.kind);
+            const bool scoped    = info.program || info.dependence == Dependence::CallStructure;
             const bool oldRoot =
-                info.program && !it->second.empty() && it->second[0].programRoot == state->root;
+                scoped && !it->second.empty() && it->second[0].programRoot == state->root;
             if (!oldRoot) {
                 ++it;
                 continue;
@@ -1001,7 +1527,10 @@ ProgramScope Store::beginProgramScope(
             entry.anchors      = {anchor};
             entry.value        = value;
             entry.versions     = {VersionMark{key.graph, revision}};
-            entry.reads        = state->functionReads.at(key.graph);
+            const auto valueReads = state->valueReads.find(key);
+            entry.reads           = valueReads != state->valueReads.end()
+                                        ? valueReads->second
+                                        : state->functionReads.at(key.graph);
             entry.epoch        = 0;
             entry.target       = 0;
             entry.programRoot  = state->root;

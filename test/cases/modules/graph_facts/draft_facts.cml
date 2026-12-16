@@ -2,11 +2,15 @@
 //
 // Every query the graph module answers through the fact system is asked twice here, once on a
 // node of the published graph and once on the node the draft copied it from: the permissions, the
-// tags, the region and the shape. The draft's answers must be the published answers, one for one,
-// in the same order -- a draft is a copy, and nothing was edited, so nothing may read differently.
+// tags, the region and the shape. The draft's permissions, tags and region are the published
+// answers, one for one, in the same order -- a draft copies those columns.
+//
+// A shape is the one query that joins across calls: the published graph answers from the program
+// scope, and a parameter with no visible call site has the top shape (printed `-`), while the
+// draft has no call sites to read and prints the local type it copied. The other nodes agree.
 //
 // The comparison is made by the plan's verify script, which pairs each `published <query>` line
-// with the `draft <query>` line under it and refuses a pair that differs.
+// with the `draft <query>` line under it and reads the shape pairs as the rule above says.
 
 import { Node, RegionKind, nodes, permissions, tags, region_of, region_kind, shape_text } from graph
 import { reshape } from tensor

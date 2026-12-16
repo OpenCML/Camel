@@ -733,6 +733,7 @@ int runCommand(int argc, char *argv[]) {
                         // the per-graph pass covers only the moved kinds the command names.
                         const std::vector<camel::facts::KindId> moved{
                             camel::facts::shapeKind(),
+                            camel::facts::constantKind(),
                             camel::facts::instanceKind(),
                             camel::facts::reorderKind(),
                             camel::facts::permissionsKind(),
@@ -746,15 +747,18 @@ int runCommand(int argc, char *argv[]) {
                                 movedWanted.push_back(kind);
                             }
                         }
-                        // A program kind answers one fixed point over the calls the program
-                        // reaches: the scope is opened for the command and held while the facts
-                        // are asked, so every kind printed sees the same solved program.
+                        // A program kind, or a value kind that joins across calls, answers one
+                        // fixed point over the calls the program reaches: the scope is opened for
+                        // the command and held while the facts are asked, so every kind printed
+                        // sees the same solved program.
                         std::optional<camel::facts::ProgramScope> scope;
                         if (allKinds) {
                             scope.emplace(store->beginProgramScope(*root));
                         } else {
                             for (const camel::facts::KindId kind : wantedFacts) {
-                                if (camel::facts::kindInfo(kind).program) {
+                                const camel::facts::KindInfo &info = camel::facts::kindInfo(kind);
+                                if (info.program ||
+                                    info.dependence == camel::facts::Dependence::CallStructure) {
                                     scope.emplace(store->beginProgramScope(*root));
                                     break;
                                 }

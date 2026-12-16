@@ -26,18 +26,109 @@
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/registration.h"
 
+#include "camel/core/rtdata/base.h"
+#include "camel/graph/graph_view.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/operator_instance.h"
 
+#include <algorithm>
 #include <charconv>
 #include <optional>
 #include <span>
+#include <sstream>
 
 namespace camel::facts {
 
 using camel::runtime::fact::NodeInstance;
 using camel::runtime::fact::Reorder;
 using camel::runtime::fact::TensorShape;
+
+namespace {
+
+bool shapeIsTop(const TensorShape &shape) { return !shape.dtype && !shape.dims; }
+
+/// The join of two shapes: the precision a caller with two alternatives may assume. A known
+/// extent joins by the larger one, an unknown extent knocks the dimension out, and a different
+/// dtype or rank -- or either side at the top -- makes the whole value the top. `top` is a shape
+/// with neither dtype nor dims (the text `? [rank ?]`).
+std::optional<TensorShape> joinShape(const TensorShape &left, const TensorShape &right) {
+    if (shapeIsTop(left) || shapeIsTop(right) || !left.dtype || !right.dtype ||
+        left.dtype != right.dtype || !left.dims || !right.dims ||
+        left.dims->size() != right.dims->size()) {
+        return TensorShape{};
+    }
+    TensorShape out;
+    out.dtype = left.dtype;
+    out.dims.emplace(left.dims->size());
+    for (size_t i = 0; i < left.dims->size(); ++i) {
+        const auto &a = (*left.dims)[i];
+        const auto &b = (*right.dims)[i];
+        if (a && b) {
+            (*out.dims)[i] = std::max(*a, *b);
+        }
+    }
+    return out;
+}
+
+/// The meet of two equivalent writings: the most precise shape both agree on. A different dtype
+/// or rank, or two known extents of one dimension that disagree, has no common shape (bottom).
+std::optional<TensorShape> meetShape(const TensorShape &left, const TensorShape &right) {
+    if (shapeIsTop(left)) {
+        return right;
+    }
+    if (shapeIsTop(right)) {
+        return left;
+    }
+    if (left.dtype && right.dtype && left.dtype != right.dtype) {
+        return std::nullopt;
+    }
+    TensorShape out;
+    out.dtype = left.dtype ? left.dtype : right.dtype;
+    if (left.dims && right.dims) {
+        if (left.dims->size() != right.dims->size()) {
+            return std::nullopt;
+        }
+        out.dims.emplace(left.dims->size());
+        for (size_t i = 0; i < left.dims->size(); ++i) {
+            const auto &a = (*left.dims)[i];
+            const auto &b = (*right.dims)[i];
+            if (a && b && a != b) {
+                return std::nullopt;
+            }
+            (*out.dims)[i] = a ? a : b;
+        }
+    } else if (left.dims) {
+        out.dims = left.dims;
+    } else if (right.dims) {
+        out.dims = right.dims;
+    }
+    return out;
+}
+
+/// Whether a constant of this type has a stable text form. Function and reference values name
+/// code or a place and are not constants of the value path (targets answers functions); the
+/// compile-time-only codes never stand on a node. The rest print deterministically.
+bool constantTypeIsPortable(const camel::core::type::Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case camel::core::type::TypeCode::Void:
+    case camel::core::type::TypeCode::Function:
+    case camel::core::type::TypeCode::Ref:
+    case camel::core::type::TypeCode::TypeVar:
+    case camel::core::type::TypeCode::TypeFunc:
+    case camel::core::type::TypeCode::EnumHole:
+    case camel::core::type::TypeCode::Never:
+    case camel::core::type::TypeCode::Stream:
+    case camel::core::type::TypeCode::Other:
+        return false;
+    default:
+        return true;
+    }
+}
+
+} // namespace
 
 CAMEL_FACT_KIND(
     camel::facts, shapeKind,
@@ -50,10 +141,11 @@ CAMEL_FACT_KIND(
         .cls = Class::Derived,
         // One node: a shape is asked of the value one node produces.
         .scope = Scope::Node,
-        // Reported: the computation says which node it read, so a change elsewhere in the graph
-        // does not invalidate the answer. The runtime kind it replaces said `Dependency::Node`,
-        // which was the coarse version of the same claim.
-        .dependence = Dependence::Reported,
+        // The value a parameter or a call result has is the join of the facts at the call sites or
+        // the callee exits, which the call structure and the functions it reaches decide; every
+        // other node still answers from its own type. The computation reports the node it read,
+        // and the program scope stamps the call structure and summaries beside it.
+        .dependence = Dependence::CallStructure,
         // Adding nodes or edges cannot change the shape a node's type states.
         .monotone = false,
         .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
@@ -76,11 +168,14 @@ CAMEL_FACT_KIND(
             log.node(anchors[0].node);
             return camel::runtime::fact::shapeOfType(view->typeOf(ref));
         },
-        // No merge, and the reason: a shape is about one value, and there is no shape of a union of
-        // two values. A caller that wants the shapes of several nodes asks for each of them.
-        // Stating it here is what makes this a cache of a per-node answer rather than a half-stated
-        // analysis (design principles red line 4).
-        .merge = {},
+        // A shape states the value laws instead of a merge: two alternatives join to the most a
+        // caller may assume (a larger extent, an unknown dimension, or the top), and two equivalent
+        // writings agree on the meet. The top is the shape whose dtype and rank are both unknown.
+        .join = [](const TensorShape &left,
+                   const TensorShape &right) { return joinShape(left, right); },
+        .meet = [](const TensorShape &left,
+                   const TensorShape &right) { return meetShape(left, right); },
+        .top  = [] { return std::optional<TensorShape>(TensorShape{}); },
         // The text the kind prints; `camel inspect --facts` shows this line.
         .print = [](const TensorShape &shape) { return camel::runtime::fact::toString(shape); },
         // No anchorsIn override: the default for a Node kind is every node of the view, and every
@@ -95,6 +190,72 @@ CAMEL_FACT_KIND(
                 return std::optional<std::string>(camel::runtime::fact::encodeShape(shape));
             },
         .decode = camel::runtime::fact::decodeShape,
+    }));
+
+CAMEL_FACT_KIND(
+    camel::facts, constantKind,
+    ::camel::facts::registerKind<ConstantValue>(::camel::facts::Kind<ConstantValue>{
+        .key     = "core.constant",
+        .owner   = "core",
+        .version = 1,
+        // Derived: the text of a constant the graph's DATA node holds. A parameter and a call
+        // result take the join of the actuals and the exits the call structure names, so the
+        // stored answer has to hold the call structure and the summaries it was solved with.
+        .cls        = Class::Derived,
+        .scope      = Scope::Node,
+        .dependence = Dependence::CallStructure,
+        // Adding nodes or edges does not change the constant a node holds; a new call site that
+        // passes another value moves the join, which is the call structure's stamp.
+        .monotone = false,
+        .compute  = [](std::span<const Anchor> anchors, const GraphAccess &graphs,
+                       ReadLog &log) -> std::optional<ConstantValue> {
+            if (anchors.size() != 1 || anchors[0].graph == nullptr ||
+                anchors[0].node == kWholeGraph || !graphs.view) {
+                return std::nullopt;
+            }
+            const graph::GraphView *view = graphs.view(*anchors[0].graph);
+            if (view == nullptr) {
+                return std::nullopt;
+            }
+            const auto ref = static_cast<graph::NodeRef>(anchors[0].node);
+            if (!view->contains(ref) || view->kindOf(ref) != graph::NodeKind::Data) {
+                return std::nullopt;
+            }
+            const std::optional<::slot_t> constant = view->constantOf(ref);
+            if (!constant) {
+                return std::nullopt;
+            }
+            const camel::core::type::Type *type = view->typeOf(ref);
+            if (!constantTypeIsPortable(type)) {
+                return std::nullopt;
+            }
+            // The node's own record and its static value are what the text is read from; a change
+            // to either is the anchored graph's revision, and the value a parameter or a call
+            // result holds is stamped by the call structure the program scope keeps.
+            log.node(anchors[0].node);
+            std::ostringstream out;
+            camel::core::rtdata::printSlot(
+                out,
+                *constant,
+                const_cast<camel::core::type::Type *>(type));
+            return ConstantValue{out.str()};
+        },
+        // Two constants are the same constant when their texts are equal; different texts are
+        // alternatives we cannot compare, and the top is the absence of a constant (no value, or
+        // a value that is not a constant).
+        .join = [](const ConstantValue &left,
+                   const ConstantValue &right) -> std::optional<ConstantValue> {
+            return left == right ? std::optional<ConstantValue>(left) : std::nullopt;
+        },
+        .meet = [](const ConstantValue &left,
+                   const ConstantValue &right) -> std::optional<ConstantValue> {
+            return left == right ? std::optional<ConstantValue>(left) : std::nullopt;
+        },
+        .top   = [] { return std::optional<ConstantValue>(); },
+        .print = [](const ConstantValue &constant) { return constant.text; },
+        // No encode/decode: a constant fact is a solved value of this program's call structure,
+        // not a portable answer another process can read back from the graph alone.
+        .anchorsIn = {},
     }));
 
 CAMEL_FACT_KIND(

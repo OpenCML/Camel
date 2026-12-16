@@ -26,6 +26,10 @@ namespace camel::facts {
 } // namespace camel::facts
 
 namespace camel::facts {
+::camel::facts::KindId constantKind(); // src/kernel/facts/core_kinds.cpp
+} // namespace camel::facts
+
+namespace camel::facts {
 ::camel::facts::KindId permissionsKind(); // src/kernel/facts/core_kinds.cpp
 } // namespace camel::facts
 
@@ -52,7 +56,7 @@ namespace camel::facts {
 namespace camel::registrations::kernel {
 
 /// The number of fact kinds this table carries.
-constexpr ::std::size_t factKindCount() { return 8; }
+constexpr ::std::size_t factKindCount() { return 9; }
 
 /// Registers every fact kind this table carries, in the order the macros are written, and returns how
 /// many that was. Called from camel_install_kernel_analysis(); nothing here registers while the library loads.
@@ -61,6 +65,7 @@ constexpr ::std::size_t factKindCount() { return 8; }
 inline ::std::size_t installFactKinds() {
     ::camel::facts::controlRegionKind();
     ::camel::facts::shapeKind();
+    ::camel::facts::constantKind();
     ::camel::facts::permissionsKind();
     ::camel::facts::instanceKind();
     ::camel::facts::reorderKind();
