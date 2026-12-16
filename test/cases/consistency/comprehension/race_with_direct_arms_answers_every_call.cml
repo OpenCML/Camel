@@ -15,7 +15,7 @@ func double(n: int) => int {
 }
 
 func run() => int? panic {
-    return race for x in [0, 1] do if x == 0 then spin(1500000) else double(493)
+    return (each arrived for x in [0, 1]->stream do if x == 0 then spin(1500000) else double(493))->first
 }
 
 func main() sync {

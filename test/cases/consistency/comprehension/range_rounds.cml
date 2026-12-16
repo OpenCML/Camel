@@ -17,6 +17,6 @@ func main() sync {
     println(loop s = 0 for i in 0 .. 4 do s + i)
     println(each for x in 0 .. 4 do note(x))
     println(each for x in r do note(x))
-    println(find for x in 0 .. 10 if x > 3)
+    println((each for x in (0 .. 10)->stream if x > 3 do x)->first)
     println(each for x in 0 .. 6 if x % 2 == 0 do note(x))
 }

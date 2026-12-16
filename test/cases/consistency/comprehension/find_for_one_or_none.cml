@@ -1,6 +1,5 @@
-// `find for` is one EACH that stops at the first round whose condition holds: the value is that
-// round's element, and null when no round's condition holds.
+// The first kept round of an `each` over a stream answers, and null when no round's condition holds.
 func main() sync {
-    println(find for x in [3, 9, 2, 12] if x > 4)
-    println(find for x in [3, 9, 2, 12] if x > 100)
+    println((each for x in [3, 9, 2, 12]->stream if x > 4 do x)->first)
+    println((each for x in [3, 9, 2, 12]->stream if x > 100 do x)->first)
 }
