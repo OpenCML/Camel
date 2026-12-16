@@ -5302,7 +5302,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     // first, as the pack is the signature's and not the program's.
     bool returnChecked = false;
     if (activeStaticBody_ == nullptr && activeRestBody_ == nullptr && activeArm() == nullptr &&
-        currentBlock_ == functionBody_ && !droppedGraphs_.contains(unitGraphKeyOf(currGraph_))) {
+        currentBlock_ == functionBody_ && !droppedGraphs().contains(unitGraphKeyOf(currGraph_))) {
         checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
         returnChecked = true;
         resNode       = packVarResults(currGraph_, resNode, gct);
@@ -5381,7 +5381,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
         if (!returnChecked) {
             checkDeclaredReturn(currGraph_, nodeTypeOf(resNode), gct->origin(), gct->at(0));
         }
-        if (!droppedGraphs_.contains(unitGraphKeyOf(currGraph_))) {
+        if (!droppedGraphs().contains(unitGraphKeyOf(currGraph_))) {
             setGraphReturnFromResult(
                 currGraph_,
                 nodeIdOf(outputAnchor),

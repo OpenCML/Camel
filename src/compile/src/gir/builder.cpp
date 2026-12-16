@@ -216,12 +216,12 @@ void Builder::registerBuiltBody(const compile_graph_ptr_t &graph) {
     GUARD(graph != nullptr, "A built body is a graph.");
     // A body is registered where it finishes, and a pass over the built bodies would judge a graph
     // registered twice twice: one graph is one body, once.
-    for (const compile_graph_ptr_t &known : unit_->builtBodies) {
+    for (const compile_graph_ptr_t &known : currentUnit()->builtBodies) {
         if (known.get() == graph.get()) {
             return;
         }
     }
-    unit_->builtBodies.push_back(graph);
+    currentUnit()->builtBodies.push_back(graph);
     rehomeOrderEdges(graph);
 }
 
@@ -377,8 +377,8 @@ compile_graph_ptr_t Builder::enterScope(
             "",
             parameterOrigins);
         if (atRoot) {
-            program_->rootSubGraphOwners_[currGraph_.get()] = unit_;
-            noteUnitBuilt(unit_);
+            program_->rootSubGraphOwners_[currGraph_.get()] = currentUnit();
+            noteUnitBuilt(currentUnit());
         }
     } else {
         // The functions of one name declared in one block are overloads, one graph each. A
@@ -405,8 +405,8 @@ compile_graph_ptr_t Builder::enterScope(
                 parameterOrigins);
             insertGraph(name, found);
             if (currGraph_ == program_->rootGraph_) {
-                program_->rootSubGraphOwners_[found.get()] = unit_;
-                noteUnitBuilt(unit_);
+                program_->rootSubGraphOwners_[found.get()] = currentUnit();
+                noteUnitBuilt(currentUnit());
             }
         }
         currGraph_ = found;
@@ -510,7 +510,7 @@ void Builder::rejectRedeclaredFunction(
                                 bindings,
                                 {},
                                 nullptr,
-                                unit_);
+                                currentUnit());
                         },
                         [&](const camel::core::type::type_bindings_t &bindings) {
                             return evaluateWhenCondition(
@@ -519,7 +519,7 @@ void Builder::rejectRedeclaredFunction(
                                 bindings,
                                 {},
                                 other,
-                                unit_);
+                                currentUnit());
                         },
                         overlappingType);
                     if (separation == ConditionSeparation::Disjoint) {
@@ -631,7 +631,7 @@ void Builder::rejectRedeclaredFunction(
                                 bindings,
                                 {},
                                 nullptr,
-                                unit_);
+                                currentUnit());
                         },
                         [&](const camel::core::type::type_bindings_t &bindings) {
                             return evaluateWhenCondition(
@@ -640,7 +640,7 @@ void Builder::rejectRedeclaredFunction(
                                 bindings,
                                 {},
                                 nullptr,
-                                unit_);
+                                currentUnit());
                         },
                         overlappingType);
                     if (separation == ConditionSeparation::Disjoint) {
@@ -1023,7 +1023,7 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
 /// something else of the same name (`export_model`: the operator takes the function and an example,
 /// the pass takes the function), and then the operator is the declaration that writes `#op`.
 bool Builder::declarationHasOperator(const GCT::node_ptr_t &gct) {
-    std::string uri   = unit_->module->name() + ":" + gct->name();
+    std::string uri   = currentUnit()->module->name() + ":" + gct->name();
     const auto tagged = nativeOperatorUri(gct);
     if (tagged.has_value()) {
         uri = *tagged;
@@ -1044,8 +1044,8 @@ bool Builder::declarationHasOperator(const GCT::node_ptr_t &gct) {
             count(node->at(i));
         }
     };
-    if (unit_->tree != nullptr && unit_->tree->root() != nullptr) {
-        count(unit_->tree->root());
+    if (currentUnit()->tree != nullptr && currentUnit()->tree->root() != nullptr) {
+        count(currentUnit()->tree->root());
     }
     return same <= 1;
 }
@@ -1062,8 +1062,8 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
             // and that is where a pass that a program may call becomes an entity of the module --
             // when its declaration is the name the module answers under, which is a question about
             // the whole module rather than about this declaration alone.
-            unit_->passDeclarations.insert(gct->name());
-            unit_->passDeclarationNodes[gct->name()] = gct;
+            currentUnit()->passDeclarations.insert(gct->name());
+            currentUnit()->passDeclarationNodes[gct->name()] = gct;
             // A declaration that names the operator it stands for (`#op`) is a declaration like any
             // other, and an operator nothing implements is refused below, where it is written --
             // that the name may also be used as a pass does not decide whether it is checked.
@@ -1087,7 +1087,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
     GCT::node_ptr_t typeNode = gct->at(0);
     Type *type               = typeNode->dataType();
     if (!gct->isFunc()) {
-        unit_->typeDecls[Reference(gct->name())] = type;
+        currentUnit()->typeDecls[Reference(gct->name())] = type;
         // The tags written before the declaration (`#tag type P = ...`) belong to it, and so do
         // those written on the fields of the struct it writes (design principles 6.2). They are
         // read from C++ with tag::ofDeclaration / tag::ofField.
@@ -1096,7 +1096,8 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
         // A type this declaration writes marked `#ruleset` is the rule set its rules are filed
         // in (`declarationIsARuleSet`), and the flag is kept for the index step of this module,
         // which cannot read the mark itself.
-        unit_->declaresRuleSet = unit_->declaresRuleSet || declarationIsARuleSet(tags.declaration);
+        currentUnit()->declaresRuleSet =
+            currentUnit()->declaresRuleSet || declarationIsARuleSet(tags.declaration);
         recordFieldTags(gct);
         LEAVE("DECL");
         return nullptr;
@@ -1945,7 +1946,7 @@ void Builder::buildFuncBody(
             }
         }
         if (!funcType->hasExitType()) {
-            inferredExitGraphs_.insert(unitGraphKeyOf(graph)); // the body sets it from now on
+            inferredExitGraphs().insert(unitGraphKeyOf(graph)); // the body sets it from now on
         }
         // The values of the instance's `constas` parameters: the body reads them as static
         // values, much as a `static for` reads its round's `n` (design principles 5.4). They
@@ -1970,7 +1971,7 @@ void Builder::buildFuncBody(
         const bool dropped =
             !isTryBody(gct) && droppedBodies_.contains(gct->at(1)) && !gct->at(1)->synced();
         if (dropped) {
-            droppedGraphs_.insert(unitGraphKeyOf(graph));
+            droppedGraphs().insert(unitGraphKeyOf(graph));
         }
         node_handle_t bodyResult = visitBodyNode(gct->at(1));
         // A body whose value was dropped declares none, so there is no declared type to hold its
@@ -1984,7 +1985,7 @@ void Builder::buildFuncBody(
             graph->edit().setRegionAttrs(0, bodyTags.nodes);
         }
         // A body declared `: void` drops the value of its last statement.
-        if (!inferredExitGraphs_.contains(unitGraphKeyOf(graph)) &&
+        if (!inferredExitGraphs().contains(unitGraphKeyOf(graph)) &&
             isVoidGraphExitType(funcType->exitType())) {
             rejectDiscardedValue(bodyKeyOf(graph.get()));
         }
@@ -2125,7 +2126,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
     if (gct->atomic()) {
         AtomicBlock atomic;
         atomic.graph = currGraph_;
-        atomic.unit  = unit_;
+        atomic.unit  = currentUnit();
         if (const auto *locks = GCT::Tree::of(gct)->atomicLocksOf(gct)) {
             atomic.written = *locks;
             for (const GCT::AtomicLock &lock : *locks) {

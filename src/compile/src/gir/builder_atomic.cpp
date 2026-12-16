@@ -39,13 +39,13 @@ namespace camel::compile::gir {
 
 void Builder::checkAtomicBlocks() {
     for (AtomicBlock &block : atomicBlocks_) {
-        if (block.unit != unit_ || block.region == 0) {
+        if (block.unit != currentUnit() || block.region == 0) {
             continue;
         }
         // A body that did not build is not one this check can read; its error is reported already.
         const bool built = std::any_of(
-            unit_->builtBodies.begin(),
-            unit_->builtBodies.end(),
+            currentUnit()->builtBodies.begin(),
+            currentUnit()->builtBodies.end(),
             [&](const compile_graph_ptr_t &body) { return body == block.graph; });
         if (!built) {
             continue;

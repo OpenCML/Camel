@@ -497,7 +497,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // The URI's prefix is the module's name: one module, one name, and it is the one its file
     // gives it (design principles 10.1), so a declaration in it stands for an operator of the
     // module it is written in (rule 4).
-    std::string uri = unit_->module->name() + ":" + name;
+    std::string uri = currentUnit()->module->name() + ":" + name;
     if (auto tagged = nativeOperatorUri(gct); tagged.has_value()) {
         uri = std::move(*tagged);
     }
@@ -571,13 +571,14 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // comparison needs no operator. A declaration whose URI names nothing loaded is refused below
     // and makes no group, but it is still written down here.
     if (funcType != nullptr) {
-        unit_->nativeOperatorSignatures.emplace(name, funcType);
+        currentUnit()->nativeOperatorSignatures.emplace(name, funcType);
     }
     // The prelude's declaration file declares the built-in operators, whose rules the core
     // computes: the declaration gives each rule it names the parameter types every call is held
     // to, and declares nothing of its own. The URI is exact on both sides: a rule of the group is
     // claimed by the declaration that names it, and nothing else.
-    if (context_->preludeModule() != nullptr && unit_->module == context_->preludeModule()) {
+    if (context_->preludeModule() != nullptr &&
+        currentUnit()->module == context_->preludeModule()) {
         bool claimed = false;
         auto rules   = program_->builtinRulesByName_.find(name);
         if (rules == program_->builtinRulesByName_.end()) {
@@ -613,7 +614,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         }
         if (claimed) {
             // Nothing is exported: the name is the built-in operator's own.
-            unit_->operatorOnlyNames.insert(name);
+            currentUnit()->operatorOnlyNames.insert(name);
             return;
         }
     }
@@ -745,9 +746,9 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         const std::string protocol = uri.substr(0, uri.find(':'));
         const bool declaresForCore = camel::core::isCoreOperatorUri(uri) &&
                                      context_->preludeModule() != nullptr &&
-                                     unit_->module == context_->preludeModule();
-        if (!protocol.empty() && !declaresForCore && protocol != unit_->module->name()) {
-            const auto protocols = unit_->module->operatorProtocols();
+                                     currentUnit()->module == context_->preludeModule();
+        if (!protocol.empty() && !declaresForCore && protocol != currentUnit()->module->name()) {
+            const auto protocols = currentUnit()->module->operatorProtocols();
             if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
                 diags_->of(SemanticDiag::NativeDeclarationForeignOperator)
                     .atOrigin(gct->origin())
@@ -807,9 +808,9 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         program_->declaredWhenAnswers_.emplace(key, answer);
         return answer;
     };
-    const auto sameName = unit_->nativeOperatorIndex.find(name);
-    if (sameName != unit_->nativeOperatorIndex.end()) {
-        auto &group = unit_->nativeOperators[sameName->second];
+    const auto sameName = currentUnit()->nativeOperatorIndex.find(name);
+    if (sameName != currentUnit()->nativeOperatorIndex.end()) {
+        auto &group = currentUnit()->nativeOperators[sameName->second];
         for (const auto &[otherUri, other] : group.rules) {
             if (sameParameters(other->fixedSignature(), resolver->fixedSignature())) {
                 diags_->of(SemanticDiag::Redeclaration).atOrigin(gct->origin()).commit(name);
@@ -830,7 +831,8 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
             }();
             const ModuleUnit *otherUnit = [&]() -> const ModuleUnit * {
                 const auto found = program_->nativeRuleConditions_.find(other.get());
-                return found == program_->nativeRuleConditions_.end() ? unit_ : found->second.unit;
+                return found == program_->nativeRuleConditions_.end() ? currentUnit()
+                                                                      : found->second.unit;
             }();
             if (ownWhen != nullptr && otherWhen != nullptr) {
                 SpeculativeInstantiation quiet(*this);
@@ -839,7 +841,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
                     ownWhen->condition,
                     otherWhen->condition,
                     [&](const camel::core::type::type_bindings_t &bindings) {
-                        return ask(ownWhen->condition, funcType, unit_, bindings);
+                        return ask(ownWhen->condition, funcType, currentUnit(), bindings);
                     },
                     [&](const camel::core::type::type_bindings_t &bindings) {
                         return ask(
@@ -886,13 +888,13 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         // rule applies, and the `#impl` machinery reads it as the arms of a kernel -- the
         // instances of the function this rule is the executor of (declaredRuleApplies). A pass
         // declaration is not an operator and is read before this point, so it never reaches here.
-        program_->nativeRuleConditions_[resolver.get()] = NativeRuleCondition{*when, unit_};
+        program_->nativeRuleConditions_[resolver.get()] = NativeRuleCondition{*when, currentUnit()};
     }
-    if (sameName == unit_->nativeOperatorIndex.end()) {
-        unit_->nativeOperatorIndex.emplace(name, unit_->nativeOperators.size());
-        unit_->nativeOperators.push_back({name, gct->origin(), {}});
+    if (sameName == currentUnit()->nativeOperatorIndex.end()) {
+        currentUnit()->nativeOperatorIndex.emplace(name, currentUnit()->nativeOperators.size());
+        currentUnit()->nativeOperators.push_back({name, gct->origin(), {}});
     }
-    unit_->nativeOperators[unit_->nativeOperatorIndex.at(name)].rules.emplace_back(
+    currentUnit()->nativeOperators[currentUnit()->nativeOperatorIndex.at(name)].rules.emplace_back(
         uri,
         std::move(resolver));
 }
@@ -904,7 +906,7 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
             exported.insert(Reference(exportList->exportName(i)).toString());
         }
     }
-    for (auto &group : unit_->nativeOperators) {
+    for (auto &group : currentUnit()->nativeOperators) {
         if (group.rules.empty()) {
             continue;
         }
@@ -916,7 +918,8 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
         // it marked private and the reference checker verifies its signature and its purity
         // against this registration, so a kernel nobody exported does not escape them.
         const bool isExported = exported.contains(group.name);
-        if (context_->preludeModule() != nullptr && unit_->module == context_->preludeModule()) {
+        if (context_->preludeModule() != nullptr &&
+            currentUnit()->module == context_->preludeModule()) {
             // The rules of the prelude join the built-in group of their name, which every module
             // already holds.
             const auto builtins = context_->importModule("");
@@ -931,13 +934,13 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
                 entity->operGroup()->addRule(ruleUri, std::move(rule));
             }
             // The name is the built-in group's own: the module exports nothing under it.
-            unit_->operatorOnlyNames.insert(group.name);
+            currentUnit()->operatorOnlyNames.insert(group.name);
             group.rules.clear();
             continue;
         }
         std::optional<camel::core::module::entity> existing;
         if (isExported) {
-            existing = unit_->module->getNativeEntity(ref);
+            existing = currentUnit()->module->getNativeEntity(ref);
             if (existing.has_value() && !existing->isOperGroup()) {
                 // The C++ module exports something else under this name (a constant, a tag):
                 // the declaration cannot also be that name.
@@ -952,9 +955,9 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
             return a.second->fixedSignature() != nullptr && b.second->fixedSignature() == nullptr;
         });
         const oper_group_ptr_t ops = OperatorGroup::create(group.name, std::move(group.rules));
-        unit_->nativeOperatorGroups[group.name] = ops;
+        currentUnit()->nativeOperatorGroups[group.name] = ops;
         if (!isExported) {
-            unit_->module->declarePrivateEntity(ref, ops);
+            currentUnit()->module->declarePrivateEntity(ref, ops);
             group.rules.clear();
             continue;
         }
@@ -962,9 +965,9 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
             // The C++ module exports an operator group of this name too: the declaration is the
             // module's signature for it, so it replaces the group instead of being a second
             // entity beside it (design principles 6.4).
-            unit_->module->replaceEntity(ref, ops);
+            currentUnit()->module->replaceEntity(ref, ops);
         } else {
-            unit_->module->exportEntity(ref, ops);
+            currentUnit()->module->exportEntity(ref, ops);
         }
         group.rules.clear();
     }
@@ -1277,7 +1280,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
     // The name of the kernel as a name of this module: a program may write it qualified with
     // the module it is declared in (`impl_demo::add_kernel`), which means the same name here.
     const auto localName = [&](const std::string &written) {
-        const std::string prefix = unit_->module->name();
+        const std::string prefix = currentUnit()->module->name();
         if (!prefix.empty()) {
             const std::string scope = prefix + "::";
             if (written.starts_with(scope)) {
@@ -1339,16 +1342,16 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 genericTemplate = declaredTemplate.value();
             }
             const std::string kernelName = localName(tag->kernel);
-            const auto declared          = unit_->nativeOperatorGroups.find(kernelName);
-            if (declared == unit_->nativeOperatorGroups.end()) {
+            const auto declared          = currentUnit()->nativeOperatorGroups.find(kernelName);
+            if (declared == currentUnit()->nativeOperatorGroups.end()) {
                 // The kernel's own declaration is still written down when its `#op` names an
                 // operator no loaded module implements (`NativeDeclarationNotLoaded`): the group
                 // is never made, but the rule the declaration wrote, and so its signature, is
                 // here. The signature comparison reads the two written signatures and needs
                 // nothing of the operator, so a mismatch is reported before the cascade, which
                 // goes on to say why the name is no kernel.
-                const auto written = unit_->nativeOperatorSignatures.find(kernelName);
-                if (written != unit_->nativeOperatorSignatures.end()) {
+                const auto written = currentUnit()->nativeOperatorSignatures.find(kernelName);
+                if (written != currentUnit()->nativeOperatorSignatures.end()) {
                     FunctionType *fixed = written->second;
                     if (fixed != nullptr && !sameSignature(funcType, fixed)) {
                         diags_->of(SemanticDiag::ImplSignatureMismatch)
@@ -1421,7 +1424,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                 // What the kernel's declaration grants is asked where the declaration wrote it:
                 // every instance that adopts a rule of this kernel calls an implementation that
                 // says the same of itself (design principles 10.5, contract 6).
-                adopted.declaringModule = unit_->module;
+                adopted.declaringModule = currentUnit()->module;
                 // The template this very declaration made: a name with several generic
                 // declarations (`abs` for the reals and for each complex width) has a group, and
                 // the kernel belongs to the one that wrote the tag.
@@ -1513,7 +1516,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
             // declaration is the one place a module says its implementation's result may change
             // with the schedule, and a call of this function is a call of that implementation. The
             // check reads the permission there, not a copy of the answer here.
-            record.declaringModule = unit_->module;
+            record.declaringModule = currentUnit()->module;
             // A call of the function is a call of this kernel, so a message about the call says
             // the name the function is declared under, never the kernel's own (design principles
             // 10.4: the kernel is private to the module that writes it).
@@ -1557,7 +1560,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
     // Whether a top-level function of this name carries decorators: its exported form is the
     // decorated function, which exists once its body is built (the second call).
     const auto isDecorated = [&](const std::string &name) {
-        for (const auto &declaration : unit_->declarations) {
+        for (const auto &declaration : currentUnit()->declarations) {
             if (declaration->graph == nullptr || declaration->names.front() != name) {
                 continue;
             }
@@ -1571,7 +1574,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
     for (size_t i = 0; i < gct->exportCount(); ++i) {
         const Reference ref(gct->exportName(i));
         const std::string name = ref.toString();
-        if (unit_->passDeclarations.contains(name)) {
+        if (currentUnit()->passDeclarations.contains(name)) {
             // A pass is a function transform (design principles 9.1), so a pass a program may call
             // is a value of the module: `f->std::opt` names it and a call applies it through the
             // kernel the command line's word reaches. It becomes a name the module answers for when
@@ -1598,23 +1601,24 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             // The declaration this name was written as is what the entity is made from, and this
             // list walks the module, so it is the name's recorded declaration and not this node
             // (the module's) whose type and resources are read.
-            const std::string passUri = unit_->module->name() + ":" + name;
+            const std::string passUri = currentUnit()->module->name() + ":" + name;
             const bool callable =
                 context_ != nullptr && context_->execMgr().findWithoutImport(passUri).has_value();
             const bool nameIsThePass =
                 !graphsAt(name).has_value() && !templateScope_->get(name).has_value();
-            const auto declaration = unit_->passDeclarationNodes.find(name);
+            const auto declaration = currentUnit()->passDeclarationNodes.find(name);
             // A pass is a value through the operator its module registered for a call of it, and
             // that entry is the general pass call, which declares no resources of its own: what the
             // declaration states (`uses var driver`) is therefore what the operator's type carries,
             // and `declareNativeOperator` publishes it from the declaration (design principles 9.3,
             // `f->tiles::compile`). So a pass that states its resources is a value like any other,
             // and taking the name is not refused.
-            if (callable && nameIsThePass && declaration != unit_->passDeclarationNodes.end() &&
-                !unit_->passOperatorDeclarations.contains(name) &&
+            if (callable && nameIsThePass &&
+                declaration != currentUnit()->passDeclarationNodes.end() &&
+                !currentUnit()->passOperatorDeclarations.contains(name) &&
                 !module_->getNativeEntity(ref).has_value()) {
                 declareNativeOperator(declaration->second);
-                unit_->passOperatorDeclarations.insert(name);
+                currentUnit()->passOperatorDeclarations.insert(name);
                 // The module's operators were exported before this list was walked (`program.cpp`
                 // exports them first, then the declarations), so the rule recorded just now is
                 // exported here, where it was made: the list's own pass, and the one the export
@@ -1625,7 +1629,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
             // read; this list has nothing further to say under the name.
             continue;
         }
-        if (unit_->operatorOnlyNames.contains(name) && !graphsAt(name).has_value() &&
+        if (currentUnit()->operatorOnlyNames.contains(name) && !graphsAt(name).has_value() &&
             !templateScope_->get(name).has_value()) {
             // A name whose rules are the built-in operator's own, and nothing else of the module's
             // (the prelude's `#op` declarations): the module exports no entity under it. A name it
@@ -1678,7 +1682,8 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                 camel::core::module::detail::EntityAccess::makeTag(*declared));
             continue;
         }
-        if (auto optType = unit_->typeDecls.find(ref); optType != unit_->typeDecls.end()) {
+        if (auto optType = currentUnit()->typeDecls.find(ref);
+            optType != currentUnit()->typeDecls.end()) {
             // A type declaration is the module's own and was exported when its construction tree
             // was built (GCT, Module::exportType); it means the same in every program, so the
             // program's table does not name it again.
@@ -1695,7 +1700,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                 continue;
             }
         }
-        if (auto value = unit_->values.find(name); value != unit_->values.end()) {
+        if (auto value = currentUnit()->values.find(name); value != currentUnit()->values.end()) {
             TopLevelDeclaration &declaration = *value->second;
             // A value of the top level is a node of the root graph, which every module of the
             // program builds into: the importing module captures that very node, made when
@@ -1707,7 +1712,7 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeNode(exported.get()));
-            unit_->exportedValues.push_back(std::move(exported));
+            currentUnit()->exportedValues.push_back(std::move(exported));
             continue;
         }
         if (auto optGraph = graphsAt(name); optGraph.has_value()) {

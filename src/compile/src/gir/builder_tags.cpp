@@ -469,11 +469,12 @@ Builder::tagValueOf(const camel::core::tag::Decl &decl, const GCT::TagUse &use) 
             return ArgumentDeclaration::Tag;
         }
         const Reference ref(written);
-        if (unit_->typeDecls.contains(ref) ||
+        if (currentUnit()->typeDecls.contains(ref) ||
             importedType(ref, camel::core::module::ImportLayer::All).has_value()) {
             return ArgumentDeclaration::Type;
         }
-        if (const auto it = unit_->values.find(written); it != unit_->values.end()) {
+        if (const auto it = currentUnit()->values.find(written);
+            it != currentUnit()->values.end()) {
             const GCT::node_ptr_t &declaration = it->second == nullptr ? nullptr : it->second->gct;
             // A `rule` with `with` parameters never arrives here as a FUNC: a use of its name as a
             // value becomes the call `name()` (`ruleBindingValueOf`, builder_expr.cpp), so a tag

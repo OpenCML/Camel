@@ -2874,7 +2874,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 // Built once and it did not compile for these types. Outside a scope that is the
                 // program's error as much as it was the first time; inside one the answer is "no
                 // instance", and nothing is reported that was not reported before.
-                if (speculative_ != nullptr) {
+                if (speculative() != nullptr) {
                     return nullptr;
                 }
                 throw BuildAbortException();
@@ -3134,11 +3134,11 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             // it is answered by who needed it. Where the template was declared is a fact of the
             // source, not of the graph -- and it is what the program keeps its graphs by, so it is
             // recorded beside the owner.
-            program_->rootSubGraphOwners_[graph.get()] = unit_;
-            noteUnitBuilt(unit_);
+            program_->rootSubGraphOwners_[graph.get()] = currentUnit();
+            noteUnitBuilt(currentUnit());
             const auto declarer                        = program_->units_.find(tmpl->module.get());
             program_->rootSubGraphDeclarers_[graph.get()] =
-                declarer != program_->units_.end() ? declarer->second.get() : unit_;
+                declarer != program_->units_.end() ? declarer->second.get() : currentUnit();
             program_->genericInstanceGraphs_.insert(graph.get());
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
@@ -3213,7 +3213,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // position necessarily wants: inside a scope the attempt is answered with "no instance" and
         // what the body said stays in the scope's sink (`SpeculativeInstantiation`). Outside one
         // the diagnostic stands and the build aborts, as it always did.
-        if (speculative_ != nullptr) {
+        if (speculative() != nullptr) {
             return nullptr;
         }
         throw;
@@ -3226,7 +3226,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     // instance is unusable all the same.
     if (diags_->count(Severity::Error) > errorsBefore) {
         markFailed();
-        if (speculative_ != nullptr) {
+        if (speculative() != nullptr) {
             return nullptr;
         }
         throw BuildAbortException();
@@ -3272,7 +3272,7 @@ Type *Builder::inferTypeOf(const GCT::node_ptr_t &expression) {
         {},
         false);
     scratch->setOuterGraph(currGraph_);
-    std::erase_if(unit_->builtBodies, [&](const compile_graph_ptr_t &known) {
+    std::erase_if(currentUnit()->builtBodies, [&](const compile_graph_ptr_t &known) {
         return known.get() == scratch.get();
     });
 
