@@ -1429,48 +1429,79 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
     if (value == nullptr) {
         return;
     }
-    const runtime::GCNodeKind kind = nodeKindOf(value);
-    if (kind == runtime::GCNodeKind::Pick) {
-        // A branch join is the type layer's answer about two resources, not a resource variable
-        // bound at one instantiation; this cut leaves such a return open.
-        return;
-    }
-    Type *valueType = nodeTypeOf(value);
-    if (valueType == nullptr || valueType->code() != TypeCode::Stream) {
-        return;
-    }
-    const auto *valueStream = tt::as_ptr<StreamType>(valueType);
-    sem::ResourceSignature resources;
-    bool resolved = false;
-    if (valueStream->resources().mode == sem::ResourceSignature::Mode::Concrete) {
-        // The value already names the resources its pull reaches: a stream parameter the call
-        // adopted, or the result of a call whose own exit was resolved.
-        resources = valueStream->resources();
-        resolved  = true;
-    } else if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop) {
-        // Pulling a returned repetition runs the regions it owns, so its stream reaches what its
-        // input pull reaches (the node itself) and what those regions do. Other statements of the
-        // function are outside this producer and are not part of the stream.
-        const bool outer           = measuredThroughOpenCallee_;
-        measuredThroughOpenCallee_ = false;
-        const auto measured =
-            footprintOf(graph.get(), nodeIdOf(value), nullptr, nullptr, nodeIdOf(value));
-        const bool throughOpenCallee = measuredThroughOpenCallee_;
-        measuredThroughOpenCallee_   = outer;
-        if (!throughOpenCallee && measured.has_value() && measured->params.empty() &&
-            measured->captures.empty() && measured->anyOf.empty() &&
-            !measured->allocates.has_value()) {
+    // The resources of the stream a value produces: a concrete stream already names them. A
+    // repetition's stream reaches what pulling it runs -- the node and the regions it owns. A
+    // branch's stream joins what every arm produces, whichever arm the selector takes, and a
+    // nested branch is read the same way. A value whose producer cannot be measured keeps the open
+    // signature.
+    const auto &draft = graph->transaction().graph();
+    const auto resourcesOfStream =
+        [&](auto &&self, node_handle_t node) -> std::optional<sem::ResourceSignature> {
+        if (node == nullptr) {
+            return std::nullopt;
+        }
+        node       = behindSyncGate(node);
+        Type *type = nodeTypeOf(node);
+        if (type == nullptr || type->code() != TypeCode::Stream) {
+            return std::nullopt;
+        }
+        const auto *stream = tt::as_ptr<StreamType>(type);
+        if (stream->resources().mode == sem::ResourceSignature::Mode::Concrete) {
+            // The value already names the resources its pull reaches: a stream parameter the call
+            // adopted, or the result of a call whose own exit was resolved.
+            return stream->resources();
+        }
+        const runtime::GCNodeKind kind = nodeKindOf(node);
+        if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop) {
+            // Pulling a returned repetition runs the regions it owns, so its stream reaches what
+            // its input pull reaches (the node itself) and what those regions do. Other statements
+            // of the function are outside this producer and are not part of the stream.
+            const bool outer           = measuredThroughOpenCallee_;
+            measuredThroughOpenCallee_ = false;
+            const auto measured =
+                footprintOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+            const bool throughOpenCallee = measuredThroughOpenCallee_;
+            measuredThroughOpenCallee_   = outer;
+            if (throughOpenCallee || !measured.has_value() || !measured->params.empty() ||
+                !measured->captures.empty() || !measured->anyOf.empty() ||
+                measured->allocates.has_value()) {
+                return std::nullopt;
+            }
+            sem::ResourceSignature resources;
             resources.mode     = sem::ResourceSignature::Mode::Concrete;
             resources.ambient  = measured->ambient;
             resources.external = measured->external;
             resources.spelling = measured->spelling;
             sem::ambientCarriesExternal(resources);
-            resolved = true;
+            return resources;
         }
-    }
+        if (kind == runtime::GCNodeKind::Pick) {
+            const auto inputs   = draft.normInputsOf(nodeIdOf(node));
+            const auto armCount = draft.armCountOf(nodeIdOf(node));
+            if (armCount == 0 || inputs.size() < armCount) {
+                return std::nullopt;
+            }
+            std::optional<sem::ResourceSignature> united;
+            for (size_t i = inputs.size() - armCount; i < inputs.size(); ++i) {
+                auto arm = self(self, view.ref(inputs[i]));
+                if (!arm) {
+                    return std::nullopt;
+                }
+                if (united) {
+                    *united = sem::both(*united, *arm);
+                } else {
+                    united = *arm;
+                }
+            }
+            return united;
+        }
+        return std::nullopt;
+    };
+    auto resolved = resourcesOfStream(resourcesOfStream, value);
     if (!resolved) {
         return;
     }
+    const sem::ResourceSignature resources = *resolved;
     StreamType *filled = StreamType::create(open->elemType(), resources);
     graph->setExitType(filled);
     const auto retypeOpenStream = [&](runtime::gc_node_ref_t id) {

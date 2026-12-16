@@ -3151,8 +3151,9 @@ class Builder {
     // its resource variable is resolved from the value it returns, not from what defining the
     // function reaches. A returned stream parameter or already concrete stream carries its own
     // resources; a returned `each`/`loop` stream is measured at that node and in the regions it
-    // owns, because pulling it runs those operations. A return through a branch join, or through a
-    // value whose own type is still open, keeps the open signature.
+    // owns, because pulling it runs those operations. A returned branch joins the resources of
+    // every arm, recursively through nested joins, because the selector does not narrow what the
+    // chosen arm may reach. A value whose own type is still open keeps the open signature.
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
