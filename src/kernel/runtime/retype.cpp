@@ -138,7 +138,8 @@ Type *applyTo(Type *type, const GraphTypeSubstitution &types) {
     case TypeCode::Stream: {
         auto *stream = static_cast<StreamType *>(type);
         Type *mapped = types.apply(stream->elemType());
-        return mapped == stream->elemType() ? type : StreamType::create(mapped);
+        return mapped == stream->elemType() ? type
+                                            : StreamType::create(mapped, stream->resources());
     }
     case TypeCode::Function:
         return rebuildFunctionType(static_cast<FunctionType *>(type), types);

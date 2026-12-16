@@ -12,33 +12,85 @@
 #include "camel/utils/assert.h"
 
 #include <span>
+#include <vector>
 
 namespace camel::core::type {
 
-StreamType *StreamType::make(Type *elemType) {
+namespace {
+
+// The resource signature's share of the intern key is its components, in the same order the
+// function type uses: mode, parameter uses, captures, ambient uses, classes, result, allocation and
+// the external bit. The spelling is not in the key: two signatures that differ only in how a
+// printer writes them are one type, as they are for a function type. Parameter names are kept in
+// the key because they print, and `equals` ignores them (text.cpp: sameTypeWith).
+void appendResourceKey(std::vector<uintptr_t> &key, const sem::ResourceSignature &resources) {
+    key.push_back(static_cast<uintptr_t>(resources.mode));
+    key.push_back(resources.params.size());
+    for (const auto &use : resources.params) {
+        key.push_back(use.index);
+        key.push_back(static_cast<uintptr_t>(use.cls));
+        key.push_back(static_cast<uintptr_t>(use.mode));
+        key.push_back(internSymbol(use.name));
+    }
+    key.push_back(resources.captures.size());
+    for (uint8_t capture : resources.captures) {
+        key.push_back(capture);
+    }
+    key.push_back(resources.ambient.size());
+    for (const auto &use : resources.ambient) {
+        key.push_back(internSymbol(use.name));
+        key.push_back(static_cast<uintptr_t>(use.mode));
+    }
+    key.push_back(resources.anyOf.size());
+    for (sem::ResourceClass cls : resources.anyOf) {
+        key.push_back(static_cast<uintptr_t>(cls));
+    }
+    key.push_back(static_cast<uintptr_t>(resources.result.kind));
+    key.push_back(resources.result.operand);
+    key.push_back(resources.allocates ? 1 : 0);
+    if (resources.allocates) {
+        key.push_back(static_cast<uintptr_t>(resources.allocates->cls));
+        key.push_back(internSymbol(resources.allocates->name));
+    }
+    key.push_back(resources.external ? 1 : 0);
+}
+
+} // namespace
+
+StreamType *StreamType::make(Type *elemType, const sem::ResourceSignature &resources) {
     if (elemType == nullptr) {
         elemType = Type::Void();
     }
-    // The element type is the whole key: `int..` written once and `int..` reached through a
-    // `type` alias, a generic instantiation or a graph are one object, which is what makes
-    // equality, overload selection and `#impl` signature agreement agree with each other.
-    Type *plainElement       = TypeTable::instance().canonical(elemType);
-    const uintptr_t words[1] = {typeKeyWord(elemType)};
-    const uintptr_t plain[1] = {typeKeyWord(plainElement)};
-    const auto createObject  = [&](Type *element) -> Type * {
+    // The element type and the resource signature are the whole key: `int..` written once and
+    // `int..` reached through a `type` alias, a generic instantiation or a graph are one object,
+    // which is what makes equality, overload selection and `#impl` signature agreement agree with
+    // each other. Two streams that differ only in the resources a pull reaches are two types.
+    Type *plainElement = TypeTable::instance().canonical(elemType);
+    std::vector<uintptr_t> words;
+    words.push_back(typeKeyWord(elemType));
+    appendResourceKey(words, resources);
+    std::vector<uintptr_t> plain;
+    plain.push_back(typeKeyWord(plainElement));
+    appendResourceKey(plain, resources);
+    const auto createObject = [&](Type *element) -> Type * {
         void *mem = allocTypeStorage<StreamType>(TypeStorageKind::Stream);
-        return new (mem) StreamType(element);
+        return new (mem) StreamType(element, resources);
     };
     Type *type = TypeTable::instance().intern(
-        TypeTable::Shape::Stream, std::span<const uintptr_t>(words, 1),
+        TypeTable::Shape::Stream,
+        std::span<const uintptr_t>(words.data(), words.size()),
         [&]() -> Type * { return createObject(elemType); },
         TypeTable::Canonical{
-            std::span<const uintptr_t>(plain, 1),
+            std::span<const uintptr_t>(plain.data(), plain.size()),
             [&]() -> Type * { return createObject(plainElement); }});
     return static_cast<StreamType *>(type);
 }
 
-StreamType *StreamType::create(Type *elemType) { return make(elemType); }
+StreamType *StreamType::create(Type *elemType) { return make(elemType, sem::ResourceSignature{}); }
+
+StreamType *StreamType::create(Type *elemType, const sem::ResourceSignature &resources) {
+    return make(elemType, resources);
+}
 
 // A stream is never written as a literal, so resolve() is reached only by a type that stands
 // where an element was still unknown (`Ref`). There is no element list to join: the type is
@@ -59,7 +111,7 @@ Type *StreamType::clone(bool deep /* = false */) const {
     if (!deep) {
         return const_cast<StreamType *>(this);
     }
-    return create(elemType_->clone(true));
+    return create(elemType_->clone(true), resources_);
 }
 
 bool StreamType::equals(Type *other) const { return typeEquals(this, other); }
@@ -70,27 +122,38 @@ Type *StreamType::unify(Type *other) const {
     if (other == nullptr || other->code() != TypeCode::Stream) {
         return nullptr;
     }
-    Type *joined = elemType_->unify(static_cast<const StreamType *>(other)->elemType_);
-    return joined == nullptr ? nullptr : create(joined);
+    const auto *rhs = static_cast<const StreamType *>(other);
+    if (!(resources_ == rhs->resources_)) {
+        return nullptr;
+    }
+    Type *joined = elemType_->unify(rhs->elemType_);
+    return joined == nullptr ? nullptr : create(joined, resources_);
 }
 
-Type *StreamType::widened() const { return create(elemType_->widened()); }
+Type *StreamType::widened() const { return create(elemType_->widened(), resources_); }
 
 // A stream's value is a recipe (`camel/core/rtdata/stream.h`): the construct that makes the
-// elements, or the elements already made. A value enters a stream position only by being a
-// stream of the same element type -- the array and the `Range` that may also stand there are
-// front end insertion nodes of the language's own, not conversions of this type -- so nothing
-// here has a case for a function value: `T..` is not a function, and the step function an
-// earlier encoding had no longer enters it (design/release streams 3).
+// elements, or the elements already made. A value enters a stream position only as a stream of the
+// same element type -- the array and the `Range` that may also stand there are front end insertion
+// nodes of the language's own, not conversions of this type -- so nothing here has a case for a
+// function value: `T..` is not a function, and the step function an earlier encoding had no longer
+// enters it (design/release streams 3). The resources stand in the same relation as a function
+// type's clause: an open target (`T..`) takes a stream that names resources, a `uses S` target
+// takes any stream, and a `pure` target takes one that writes nothing. Those are the rules a call
+// uses for a value whose type writes `uses S`, and a stream handed to such a position carries its
+// producer's resource along with it.
 bool StreamType::castEntersFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return false;
     }
-    return equals(sourceType) || sourceType->code() == TypeCode::Never;
+    if (equals(sourceType) || sourceType->code() == TypeCode::Never) {
+        return true;
+    }
+    return assignableFrom(sourceType);
 }
 
-// Only a stream of the same element type becomes a stream, and what is handed on is the same
-// recipe: nothing is converted, so nothing can move or fail.
+// A stream of the same element type and compatible resources becomes a stream, and what is handed
+// on is the same recipe: nothing is converted, so nothing can move or fail.
 CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
     if (sourceType == nullptr) {
         return CastSafety::Forbidden;
@@ -98,14 +161,30 @@ CastSafety StreamType::castSafetyFrom(Type *sourceType) const {
     return assignableFrom(sourceType) ? CastSafety::Safe : CastSafety::Forbidden;
 }
 
-// `T..` accepts `T..` and nothing else: the element types are the same, and there is no
-// covariance on the element. A stream is a recipe (see the class comment), so no value of
-// another type enters a stream position by conversion.
+// `T..` accepts `T..` with the same element type and nothing else: there is no covariance on the
+// element. The resources follow the function type's direction (design effects plan 2.2, design
+// principles 3.3): an open position takes any source; a position that writes `uses S` asks for at
+// least S and takes a source that names more; a `pure` position takes only a source that writes
+// nothing. A stream is a recipe (see the class comment), so no value of another type enters a
+// stream position by conversion.
 bool StreamType::assignableFrom(Type *sourceType) const {
-    if (sourceType == nullptr) {
+    if (this == sourceType) {
+        return true;
+    }
+    if (sourceType == nullptr || sourceType->code() != TypeCode::Stream) {
         return false;
     }
-    return typeEquals(this, sourceType);
+    const auto *other = static_cast<const StreamType *>(sourceType);
+    if (!elemType_->equals(other->elemType_)) {
+        return false;
+    }
+    if (other->resources_.mode == sem::ResourceSignature::Mode::Generic) {
+        return true;
+    }
+    if (resources_.mode != sem::ResourceSignature::Mode::Generic && !resources_.pure()) {
+        return true;
+    }
+    return sem::covers(resources_, other->resources_);
 }
 
 } // namespace camel::core::type

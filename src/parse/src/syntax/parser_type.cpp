@@ -54,11 +54,18 @@ bool ParserImpl::typeStartsAt(uint32_t n) const {
     }
 }
 
-/// typeExpr : '...' typeExpr | arrayType ('?' | '!' | '..')*
-/// A mark is `?` (may be null), `!` (may have failed) or `...` (the type is a stream). The marks
+/// typeExpr : '...' typeExpr | arrayType ('?' | '!' | '..' resourceClause?)*
+/// A mark is `?` (may be null), `!` (may have failed) or `..` (the type is a stream). The marks
 /// are read left to right and each one wraps what is written before it, with no special case
 /// `T?..` is `(T?)..`, the stream of a nullable `T`, and
 /// `T..?` is the possibly absent stream. `T..` and `T[...]` are therefore two types.
+///
+/// A resource clause after `..` belongs to the stream that mark just made: `T.. uses fs` is the
+/// stream of `T` whose pull reaches `fs` (`T..` is the open stream). The clause is attached to the
+/// innermost stream standing before it, so `T.. uses fs..` is a stream of streams whose inner one
+/// names `fs`; a stream returned by a function type takes the function's clause, so a returned
+/// stream with a clause of its own is written between parentheses when the function writes one
+/// too (`() => (T.. uses fs) uses fs`).
 ///
 /// A dimension written after a stream mark applies to the stream: `T..[3]` is an array of three
 /// streams (the builder of the array reports that a stream is linear and cannot be an element —
@@ -102,6 +109,10 @@ void ParserImpl::parseType() {
             bump();
             any    = true;
             stream = true;
+            if (atWord(0, "uses") || atWord(0, "pure") || atWord(0, "panic") ||
+                atWord(0, "spelling")) {
+                parseResourceClause();
+            }
             continue;
         }
         if (stream && cur_ == TK::LBracket) {

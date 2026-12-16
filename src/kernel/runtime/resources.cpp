@@ -18,10 +18,13 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics/messages/runtime.h"
+#include "camel/core/loop_kind.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/atomic_region.h"
 #include "camel/runtime/draft.h"
@@ -324,6 +327,24 @@ class FootprintWalk {
     bool recursed_ = false;
 };
 
+/// The streams among the components of an iteration space: a stream, or the stream members of a
+/// tuple the space is made of. An array, a range or a scalar carries no stream.
+template <typename F> void forEachStreamInSpace(core::type::Type *type, F &&f) {
+    if (type == nullptr) {
+        return;
+    }
+    if (type->code() == core::type::TypeCode::Stream) {
+        f(static_cast<core::type::StreamType *>(type));
+        return;
+    }
+    if (type->code() == core::type::TypeCode::Tuple) {
+        auto *tuple = static_cast<core::type::TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            forEachStreamInSpace(tuple->typeAt(i), f);
+        }
+    }
+}
+
 /// Resolves the resources of nodes. The footprints of the graphs a node runs come from
 /// `footprint`: the walk under way while a footprint is being collected, the cached fixpoint
 /// otherwise.
@@ -353,6 +374,9 @@ class Resolver {
     NodeResources oper(const GCGraph &graph, gc_node_ref_t ref) const;
     NodeResources call(const GCGraph &graph, gc_node_ref_t ref) const;
     NodeResources loop(const GCGraph &graph, gc_node_ref_t ref) const;
+    /// A consumer of a stream (a LOOP with an iterable form, an EACH, a pull): the stream's
+    /// resources are what the pull reaches, added to the node's own accesses.
+    NodeResources streamConsumer(const GCGraph &graph, gc_node_ref_t ref) const;
 
     /// The resources of an operator that runs a function the program hands it
     /// (`sem::ResourceSpec::functionOperand`): the clause of the function value that arrives in the
@@ -637,11 +661,13 @@ NodeResources Resolver::accessesOf(const GCGraph &graph, gc_node_ref_t ref) cons
     case camel::graph::NodeKind::Bind:
     case camel::graph::NodeKind::Pick:
     case camel::graph::NodeKind::Gate:
-    case camel::graph::NodeKind::Each:
         // A copy is a new object nobody else refers to, and no other kind reaches a resource
         // through this node: the answer is the same one, so it is asked once (the copy is a
         // `Clone` by its shape, `camel/runtime/oper_shape.h`).
         return NodeResources{};
+    case camel::graph::NodeKind::Each:
+        // `each` is a consumer: its space is a stream, and the pull is the node's own access.
+        return streamConsumer(graph, ref);
     }
 }
 
@@ -1065,11 +1091,65 @@ NodeResources Resolver::fromSignature(
     return r;
 }
 
-NodeResources Resolver::loop(const GCGraph &, gc_node_ref_t) const {
-    // The condition and the body are regions of the same graph: the walk visits their nodes like
-    // any other, so the loop node itself only says that its result is anything.
+NodeResources Resolver::streamConsumer(const GCGraph &graph, gc_node_ref_t ref) const {
     NodeResources r;
-    r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
+    const camel::graph::NodeKind kind = graph.view().kindOf(ref);
+    bool iterates                     = kind == camel::graph::NodeKind::Each;
+    if (kind == camel::graph::NodeKind::Loop) {
+        iterates = camel::core::loopHasIterable(graph.view().loopFormOf(ref).kind);
+    }
+    if (!iterates) {
+        return r;
+    }
+    const auto norm = graph.normInputsOf(ref);
+    if (norm.empty()) {
+        return r;
+    }
+    const GCNode *space    = graph.node(norm.front());
+    core::type::Type *type = space != nullptr ? space->dataType() : nullptr;
+    // The producer runs in the round this consumer's pull starts, not among the consumer's nodes.
+    // Its resources are therefore the consumer node's: what the stream type names (`T.. uses fs`),
+    // or the conservative reading of an open `T..` (what the pull reaches may be any resource).
+    forEachStreamInSpace(type, [&](const core::type::StreamType *stream) {
+        const sem::ResourceSignature &sig = stream->resources();
+        if (sig.mode == sem::ResourceSignature::Mode::Generic || !sig.params.empty() ||
+            !sig.captures.empty()) {
+            r.accesses.push_back(
+                NodeAccess{
+                    .resource = {},
+                    .mode     = AccessMode::ReadModifyWrite,
+                    .region   = sem::ResourceRegion{.kind = sem::ResourceRegion::Kind::Unknown},
+                    .anyValue = true,
+                });
+            r.external = true;
+            r.declared = false;
+            return;
+        }
+        for (const auto &use : sig.ambient) {
+            r.accesses.push_back(
+                NodeAccess{
+                    .resource  = {.cls = ResourceClass::Ambient, .name = use.name},
+                    .mode      = use.mode,
+                    .modifiers = use.modifiers,
+                });
+        }
+        for (ResourceClass cls : sig.anyOf) {
+            r.accesses.push_back(NodeAccess{.resource = {.cls = cls}, .anyValue = true});
+        }
+        if (sig.allocates) {
+            r.allocates = sig.allocates;
+        }
+        r.external = r.external || sig.external;
+    });
+    return r;
+}
+
+NodeResources Resolver::loop(const GCGraph &graph, gc_node_ref_t ref) const {
+    // The condition and the body are regions of the same graph: the walk visits their nodes like
+    // any other. The loop node itself says that its result is anything, and, when it iterates a
+    // stream, that its pull reaches the stream's resources.
+    NodeResources r = streamConsumer(graph, ref);
+    r.result        = ResultAlias{.kind = ResultAlias::Kind::Unknown};
     return r;
 }
 

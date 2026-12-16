@@ -135,6 +135,11 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         return !at->site.clause->pure();
     }
     case runtime::GCNodeKind::Loop: {
+        // A loop whose space is a stream pulls it: the pull is the loop's own effect, beside what
+        // its condition and body write.
+        if (iterableStreamTouchesResource(graph->transaction().graph(), nodeIdOf(node))) {
+            return true;
+        }
         // Each round runs the condition and the body, regions of the graph.
         const auto &draft = graph->transaction().graph();
         for (auto part : {runtime::GCRegionKind::LoopCond, runtime::GCRegionKind::LoopBody}) {
@@ -189,6 +194,10 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
             work.insert(work.end(), draft.syncInputsOf(id).begin(), draft.syncInputsOf(id).end());
         }
         return false;
+    }
+    case runtime::GCNodeKind::Each: {
+        // `each` is a consumer: its space is a stream, and pulling it is the node's own effect.
+        return iterableStreamTouchesResource(graph->transaction().graph(), nodeIdOf(node));
     }
     default:
         return false;

@@ -1,0 +1,26 @@
+// `each` over a stream is a consumer too: its iteration space is the stream, and the resources of
+// the space's type are in the node's footprint. The stream it returns names the same resources, so
+// the generic `collect` that pulls the result fills its open stream parameter from the argument
+// (`T..` becomes `int.. uses fs`) and its conversion is an effect on the same resource.
+
+import stream
+
+func lines(n: int) => int.. uses fs {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func mapped(s: int.. uses fs) => int.. uses fs {
+    return each for x in s do x + 1
+}
+
+func touch() => int uses var fs {
+    return 1
+}
+
+func main() {
+    let s = lines(3)
+    touch()
+    each for x in s do println(x)
+    let more = mapped(s)
+    println(len(more->stream::collect))
+}

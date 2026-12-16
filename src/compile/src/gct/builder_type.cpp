@@ -152,9 +152,11 @@ StreamType : Type type ;
 Type *Builder::visitStreamType(const AST::node_ptr_t &ast) {
     ENTER("StreamType");
     GUARD(ast->type() == AST::LoadType::Type, "Expected TypeLoad type for StreamType");
-    Type *elemType = visitType(ast->atAs<AST::TypeLoad>(0));
+    Type *elemType                         = visitType(ast->atAs<AST::TypeLoad>(0));
+    StreamType *plain                      = StreamType::create(elemType);
+    const sem::ResourceSignature resources = streamResourceSignatureOf(ast, plain);
     LEAVE("StreamType");
-    return StreamType::create(elemType);
+    return StreamType::create(elemType, resources);
 }
 
 /*

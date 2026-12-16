@@ -1425,3 +1425,198 @@ expect_stdout_exact = "[]\n[]\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "stream.type_resources"
+desc = "A stream type carries the resource its producer reaches: `type Lines = int.. uses fs` names a stream whose pull reads `fs`, `lines` returns it, and the same stream is consumed in a `loop` and passed to a parameter that asks for `int.. uses fs`. The four consumers print the same elements in order; recording the resource on the stream type changes what the consumers reach, not what the program prints."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.type_resources_printed"
+desc = "The resource clause is part of a stream type's spelling and identity: `std::jgir` prints `(n: int) => (int.. uses fs) pure` for `lines`, `(n: int) => (int..) pure` for the open `plain`, `(n: int) => (int.. pure) pure` for the stream that promises no write, and `(s: (int.. uses fs)) => int uses var console, fs` for `consume`. The clause stays visible in every position of a function signature, and the producer's own signature stays `pure`: the stream's resource is what its pull reaches, not what defining it does."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const signature = (name) => {
+    const graph = doc.graphs.find((g) => g.name === name)
+    assert(graph, `${name} is missing from ${doc.graphs.map((g) => g.name).join(', ')}`)
+    return graph.signature
+}
+assert(signature('lines') === '(n: int) => (int.. uses fs) pure', `lines is ${signature('lines')}`)
+assert(signature('plain') === '(n: int) => (int..) pure', `plain is ${signature('plain')}`)
+assert(signature('quiet') === '(n: int) => (int.. pure) pure', `quiet is ${signature('quiet')}`)
+assert(signature('touch') === '() => int uses var fs', `touch is ${signature('touch')}`)
+assert(
+    signature('consume') === '(s: (int.. uses fs)) => int uses var console, fs',
+    `consume is ${signature('consume')}`,
+)
+assert(signature('main') === '() => int uses var console, var fs', `main is ${signature('main')}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.type_resources_footprint"
+desc = "Where a stream is pulled, the consumer node reaches the stream's resource: the `loop` over `s` is `read ambient fs; result unknown; external`, `consume`'s loop is the same, and the calls of `consume` carry `read ambient fs` beside their `write ambient console`. The producer `lines` touches nothing itself. In the non-sync block the write `touch` and the loop are ordered by that conflict (`RESOURCES order main <touch> <loop> resource ordered by control`), and no node or footprint of the consumers still says `unknown (any)` or `conservative`."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
+const loop = matches(/^RESOURCES node main (\d+) LOOP: read ambient fs; result unknown; external$/)
+assert(loop.length === 1, `expected one loop consumer in main reading fs, got ${loop.map((m) => m[0]).join(' | ')}`)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
+assert(
+    lines.includes(`RESOURCES order main ${touch[0][1]} ${loop[0][1]} resource ordered by control`),
+    `the write and the loop are not ordered: ${lines.filter((l) => l.startsWith('RESOURCES order main ')).join(' | ')}`,
+)
+assert(lines.includes('RESOURCES footprint lines none'), 'the producer itself touches nothing')
+assert(
+    matches(/^RESOURCES node consume \d+ LOOP: read ambient fs; result unknown; external$/).length === 1,
+    'the loop in consume does not read the stream resource',
+)
+assert(
+    lines.includes('RESOURCES footprint consume write ambient console; read ambient fs; external'),
+    `consume footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint consume '))}`,
+)
+const calls = matches(/^RESOURCES node main (\d+) FUNC consume: write ambient console; read ambient fs; result unknown; external$/)
+assert(calls.length === 3, `expected three calls of consume in main, got ${calls.map((m) => m[0]).join(' | ')}`)
+for (const call of calls) {
+    assert(
+        lines.includes(`RESOURCES order main ${touch[0][1]} ${call[1]} resource ordered by control`),
+        `the write and consume call ${call[1]} are not ordered`,
+    )
+}
+assert(
+    lines.includes('RESOURCES footprint main rmw ambient fs; write ambient console; external'),
+    `main footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint main '))}`,
+)
+const consumerLines = lines.filter((l) => /^RESOURCES (node|footprint) (main|consume) /.test(l))
+assert(
+    !consumerLines.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
+    `a consumer still carries an unnamed or conservative access: ${consumerLines.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
+)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.type_resources_each"
+desc = "An `each` is a consumer as well: `each for x in s` reads the stream's resource at the each node, `mapped` returns a stream whose type carries the same resource, and `stream::collect` reads it when it collects. With `touch` writing `fs` before the each and the collection after it, the program runs to completion and prints the stream's elements followed by its length at the position the program wrote."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources_each.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.type_resources_each_printed"
+desc = "The resource follows a stream through a generic instance: `mapped` is `(s: (int.. uses fs)) => (int.. uses fs) uses fs`, the instance of `stream::collect` is `(s: (int.. uses fs)) => int[] uses fs` and its name itself carries `T.. uses fs`, and `main` names `var fs` beside `var console` because the each pulls the stream. The element type stays `int`; the resource is part of the stream type's identity, so the instance is the one for a stream that reads `fs`."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources_each.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const signature = (name) => {
+    const graph = doc.graphs.find((g) => g.name === name)
+    assert(graph, `${name} is missing from ${doc.graphs.map((g) => g.name).join(', ')}`)
+    return graph.signature
+}
+assert(signature('lines') === '(n: int) => (int.. uses fs) pure', `lines is ${signature('lines')}`)
+assert(signature('mapped') === '(s: (int.. uses fs)) => (int.. uses fs) uses fs', `mapped is ${signature('mapped')}`)
+assert(signature('touch') === '() => int uses var fs', `touch is ${signature('touch')}`)
+assert(signature('main') === '() => void uses var console, var fs', `main is ${signature('main')}`)
+const collect = doc.graphs.find((g) => g.name.startsWith('stream::collect'))
+assert(collect, `no collect instance: ${doc.graphs.map((g) => g.name).join(', ')}`)
+assert(collect.name === 'stream::collect<int, T.. uses fs>', `collect instance is ${collect.name}`)
+assert(collect.signature === '(s: (int.. uses fs)) => int[] uses fs', `collect is ${collect.signature}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.type_resources_each_footprint"
+desc = "The each node is where its stream's resource is reached: `main`'s each is `read ambient fs`, and the each nodes of `mapped` and `stream::collect` are the same. Their footprints carry `read ambient fs` and not `unknown (any)`; `main`'s footprint carries the write of `touch` and the console writes. In the non-sync block the write `touch` and `main`'s each receive the order edge the conflict gives (`RESOURCES order main <touch> <each> resource ordered by control`), so the pull follows the write."
+kind = "behavior"
+case = "../../../cases/compile/stream/stream_type_resources_each.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const matches = (re) => lines.map((l) => l.match(re)).filter(Boolean)
+const each = matches(/^RESOURCES node main (\d+) EACH: read ambient fs; external$/)
+assert(each.length === 1, `expected one each consumer in main reading fs, got ${each.map((m) => m[0]).join(' | ')}`)
+const touch = matches(/^RESOURCES node main (\d+) FUNC touch: rmw ambient fs; external$/)
+assert(touch.length === 1, `expected one write of fs in main, got ${touch.map((m) => m[0]).join(' | ')}`)
+assert(
+    lines.includes(`RESOURCES order main ${touch[0][1]} ${each[0][1]} resource ordered by control`),
+    `the write and the each are not ordered: ${lines.filter((l) => l.startsWith('RESOURCES order main ')).join(' | ')}`,
+)
+assert(
+    matches(/^RESOURCES node mapped \d+ EACH: read ambient fs; external$/).length === 1,
+    `mapped's each is ${lines.filter((l) => l.startsWith('RESOURCES node mapped ')).join(' | ')}`,
+)
+assert(
+    lines.includes('RESOURCES footprint mapped read ambient fs; external'),
+    `mapped footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint mapped '))}`,
+)
+assert(
+    matches(/^RESOURCES node stream::collect<int, T\.\. uses fs> \d+ EACH: read ambient fs; external$/).length === 1,
+    `collect's each is ${lines.filter((l) => l.startsWith('RESOURCES node stream::collect')).join(' | ')}`,
+)
+assert(
+    lines.includes('RESOURCES footprint stream::collect<int, T.. uses fs> read ambient fs; external'),
+    `collect footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint stream::collect'))}`,
+)
+assert(
+    lines.includes('RESOURCES footprint main rmw ambient fs; write ambient console; result fresh; external'),
+    `main footprint is ${lines.find((l) => l.startsWith('RESOURCES footprint main '))}`,
+)
+assert(lines.includes('RESOURCES footprint lines none'), 'the producer itself touches nothing')
+const consumerLines = lines.filter((l) => /^RESOURCES (node|footprint) (main|mapped|stream::collect)/.test(l))
+assert(
+    !consumerLines.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
+    `a consumer still carries an unnamed or conservative access: ${consumerLines.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
+)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.type_resources_pure_refuses_writer"
+desc = "A stream whose producer writes `fs` does not enter a position that asks for `int.. pure`: like a function type's clause, `pure` promises no write, and the call is refused at the argument with the signature it failed to match. A stream that only reads `fs` would fit the same position, because a read is a dependency, not a write."
+kind = "negative"
+case = "../../../cases/compile/stream/err_stream_type_resources_pure.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_diagnostic_code = "0x0300000F"
+expect_output_contains = ["err_stream_type_resources_pure.cml:13:", "argument types: <> (int.. uses var fs)", "applyPure: (s: int.. pure) => int pure"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

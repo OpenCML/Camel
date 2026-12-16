@@ -93,9 +93,11 @@ TextItem typeItem(const Type *type) {
     return item;
 }
 
-/// Whether the text of a function type ends in a `uses` clause, of its own or of the function it
-/// returns. The clause reads on through a comma and an identifier, so a type that ends in one is
-/// written between parentheses wherever something can follow it in the same list.
+/// Whether the text of a type ends in a `uses` clause, of its own or of the function it returns.
+/// The clause reads on through a comma and an identifier, so a type that ends in one is written
+/// between parentheses wherever something can follow it in the same list. A stream ends in its own
+/// clause (`T.. uses fs`); its element is parenthesized when it needs it, so an element's clause
+/// never stands at the end of the stream's text.
 bool endsInUses(const Type *type) {
     while (type != nullptr && type->code() == TypeCode::Function) {
         const auto *fn                    = static_cast<const FunctionType *>(type);
@@ -107,6 +109,11 @@ bool endsInUses(const Type *type) {
             return false;
         }
         type = fn->exitType();
+    }
+    if (type != nullptr && type->code() == TypeCode::Stream) {
+        const auto *stream                = static_cast<const StreamType *>(type);
+        const sem::ResourceSignature &sig = stream->resources();
+        return sig.mode != sem::ResourceSignature::Mode::Generic && !sig.pure();
     }
     return false;
 }
@@ -270,10 +277,11 @@ std::vector<TextItem> structParts(const StructType *record, bool mangle) {
     return parts;
 }
 
-/// The resource clause of a function type, as written: "pure" or "uses s, var fs". `mangle` writes
-/// the stable encoding that takes part in the mangled name instead.
-std::string resourceClause(const FunctionType *fn, bool mangle) {
-    const sem::ResourceSignature &sig = fn->resources();
+/// The resource clause of a type, as written: "pure" or "uses s, var fs". `fn` supplies the
+/// parameter names a function type carries; a stream passes nullptr and its entries print by index
+/// (`#0`), which is how a parameter that is not a named position prints. `mangle` writes the stable
+/// encoding that takes part in the mangled name instead.
+std::string resourceClause(const sem::ResourceSignature &sig, const FunctionType *fn, bool mangle) {
     if (sig.mode == sem::ResourceSignature::Mode::Generic) {
         return {};
     }
@@ -352,7 +360,8 @@ std::string resourceClause(const FunctionType *fn, bool mangle) {
             // reads and is not printed.
             continue;
         }
-        std::string name = fn->hasArgNames() && use.index < fn->withTypesCount() + fn->normTypesCount()
+        std::string name = fn != nullptr && fn->hasArgNames() &&
+                                   use.index < fn->withTypesCount() + fn->normTypesCount()
                                ? std::string(fn->argNameAt(use.index))
                                : std::format("#{}", use.index);
         if (repeated(use.index)) {
@@ -373,6 +382,10 @@ std::string resourceClause(const FunctionType *fn, bool mangle) {
         add(false, std::format("capture {}", capture));
     }
     return out;
+}
+
+std::string resourceClause(const FunctionType *fn, bool mangle) {
+    return resourceClause(fn->resources(), fn, mangle);
 }
 
 std::vector<TextItem> functionParts(const FunctionType *fn, bool mangle) {
@@ -478,8 +491,12 @@ std::vector<TextItem> functionParts(const FunctionType *fn, bool mangle) {
     }
     parts.push_back(literal(") => "));
     const std::string resources = resourceClause(fn, false);
-    if (fn->hasExitType() && !resources.empty() && fn->exitType()->code() == TypeCode::Function) {
-        // The clause after a returned function type would be read as the returned type's.
+    if (fn->hasExitType() && !resources.empty() &&
+        (fn->exitType()->code() == TypeCode::Function ||
+         fn->exitType()->code() == TypeCode::Stream)) {
+        // The clause after a returned function type would be read as the returned type's; the
+        // same holds for a returned stream: `=> int.. uses fs` reads as the stream's clause, so a
+        // function whose own clause is `uses fs` must write its returned `int..` in parentheses.
         parts.push_back(literal("("));
         parts.push_back(typeItem(fn->exitType()));
         parts.push_back(literal(")"));
@@ -581,16 +598,38 @@ std::vector<TextItem> typeParts(const Type *type, bool mangle) {
     case TypeCode::Stream: {
         const auto *stream = static_cast<const StreamType *>(type);
         if (mangle) {
-            return {literal("Stream_"), typeItem(stream->elemType())};
+            std::vector<TextItem> parts;
+            parts.push_back(literal("Stream_"));
+            parts.push_back(typeItem(stream->elemType()));
+            const std::string resources = resourceClause(stream->resources(), nullptr, true);
+            if (!resources.empty()) {
+                parts.push_back(literal(resources));
+            }
+            return parts;
         }
         // One spelling, `T..`, wherever the type is printed. The element of a stream can also
         // be a function type, and `(x: int) => int..` would read as an interval inside the
         // result: the element that reaches past the suffix is parenthesized, as the payload of
-        // a tagged tuple is.
-        if (stream->elemType() != nullptr && stream->elemType()->code() == TypeCode::Function) {
-            return {literal("("), typeItem(stream->elemType()), literal(")..")};
+        // a tagged tuple is. An element stream with a clause of its own is parenthesized too, so
+        // its clause stays with it rather than reading as the outer stream's.
+        std::vector<TextItem> parts;
+        const bool parens =
+            stream->elemType() != nullptr &&
+            (stream->elemType()->code() == TypeCode::Function ||
+             stream->elemType()->code() == TypeCode::Stream || endsInUses(stream->elemType()));
+        if (parens) {
+            parts.push_back(literal("("));
+            parts.push_back(typeItem(stream->elemType()));
+            parts.push_back(literal(")"));
+        } else {
+            parts.push_back(typeItem(stream->elemType()));
         }
-        return {typeItem(stream->elemType()), literal("..")};
+        parts.push_back(literal(".."));
+        const std::string resources = resourceClause(stream->resources(), nullptr, false);
+        if (!resources.empty()) {
+            parts.push_back(literal(" " + resources));
+        }
+        return parts;
     }
     case TypeCode::Struct:
         return structParts(static_cast<const StructType *>(type), mangle);
@@ -706,12 +745,15 @@ bool sameTypeWith(const Type *a, const Type *b, ResourceMatch resources) {
             break;
         }
         case TypeCode::Stream: {
-            // `T..` is one type per element type: the element decides, and nothing else is
-            // part of it (`T..` and `T[..]` are different
-            // types, and the suffix is read left to right).
+            // `T..` is one type per element type and resource signature: the element and what
+            // pulling it reaches decide (`T..` and `T[..]` are different types, and the suffix
+            // is read left to right).
             const auto *lhs = static_cast<const StreamType *>(left);
             const auto *rhs = static_cast<const StreamType *>(right);
             pending.emplace_back(lhs->elemType(), rhs->elemType());
+            if (!resources(lhs->resources(), rhs->resources())) {
+                return false;
+            }
             break;
         }
         case TypeCode::Struct: {

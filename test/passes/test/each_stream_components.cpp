@@ -9,6 +9,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/stream.h"
@@ -74,9 +75,13 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
     auto *const elementType = camel::core::type::Type::Int32();
     auto *const indexType   = camel::core::type::Type::Int64();
     // The space is written as two sequences, so the node's normal input is a tuple of two streams
-    // and a round pulls one element of each (`for (x, y) in (a, b)`).
+    // and a round pulls one element of each (`for (x, y) in (a, b)`). The elements already exist and
+    // a pull only moves the position: the sequences reach no resource, so their types say `pure`
+    // rather than leaving the resource open.
+    camel::core::sem::ResourceSignature pureStream;
+    pureStream.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
     auto *const spaceType = TupleType::create(
-        {StreamType::create(elementType), StreamType::create(elementType)});
+        {StreamType::create(elementType, pureStream), StreamType::create(elementType, pureStream)});
 
     struct Case {
         const char *name;

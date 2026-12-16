@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/composite.h"
 
 namespace camel::core::type {
@@ -20,10 +21,16 @@ namespace camel::core::type {
  * them, so a stream cannot be the element of an array, a map or a set, and the builder that builds
  * the container says so (SemanticDiag::StreamInContainer).
  *
- * Interned: one element type gives one object, so `T..` is one type however it is reached —
- * written as a suffix, named by a `type` alias, instantiated from a generic signature, or read
- * back from a graph. Equality, overload selection, `#impl` signature agreement and every
- * printed form follow from that one object.
+ * The types a stream's consumption reaches are part of its type, the way a function type's clause
+ * is (design/release streams 4; design principles 3.3): `T.. uses fs` is the stream of `T` whose
+ * producer reads or writes `fs` while a consumer pulls it, and a consumer's footprint includes that
+ * resource. The clause is the type's own, not a term the consumer adds at the call: `T..` is an
+ * open position and `T.. uses fs` names what pulling it reaches.
+ *
+ * Interned: one element type and one resource signature give one object, so `T..` is one type
+ * however it is reached — written as a suffix, named by a `type` alias, instantiated from a generic
+ * signature, or read back from a graph. Equality, overload selection, `#impl` signature agreement
+ * and every printed form follow from that one object.
  *
  * A stream is a value, and it is a recipe and nothing else. What a value of `T..` holds is the
  * construct that makes the elements (`RegionStream`) or the elements already made
@@ -43,12 +50,21 @@ class StreamType : public CompositeType {
     StreamType(const StreamType &)            = delete;
     StreamType &operator=(const StreamType &) = delete;
 
-    /// `T..`: one interned object per element type.
+    /// `T..`: one interned object per element type and resource signature.
     static StreamType *create(Type *elemType);
+    static StreamType *create(Type *elemType, const sem::ResourceSignature &resources);
 
     /// The type of one element of the stream.
     Type *elemType() const { return elemType_; }
 
+    /// The resources pulling this stream reaches (`T.. uses fs`); an empty Generic signature is
+    /// the open `T..`, whose consumers are conservative about what the pull reaches.
+    const sem::ResourceSignature &resources() const { return resources_; }
+    /// The same stream with the resources a position fixes (the instantiation of a `T..` position
+    /// by a stream whose own type names them).
+    StreamType *withResources(const sem::ResourceSignature &resources) const {
+        return create(elemType_, resources);
+    }
 
     virtual Type *resolve(const type_vec_t &typeList) const override;
     virtual bool resolved() const override;
@@ -68,12 +84,14 @@ class StreamType : public CompositeType {
 
   private:
     // Private constructor: called by create.
-    explicit StreamType(Type *elemType) : CompositeType(TypeCode::Stream), elemType_(elemType) {}
+    StreamType(Type *elemType, const sem::ResourceSignature &resources)
+        : CompositeType(TypeCode::Stream), elemType_(elemType), resources_(resources) {}
 
     /// Interned construction.
-    static StreamType *make(Type *elemType);
+    static StreamType *make(Type *elemType, const sem::ResourceSignature &resources);
 
     Type *elemType_ = nullptr;
+    sem::ResourceSignature resources_;
 };
 
 } // namespace camel::core::type

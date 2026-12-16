@@ -3029,6 +3029,12 @@ class Builder {
     bool reachOfCall(
         DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
         draft_node_ref_t id) const;
+    /// A LOOP with an iterable form or an EACH consumes the stream its space is made of: the
+    /// stream type's resources are the consumer node's footprint, and pulling the stream is the
+    /// access (the producer runs in the consumer's round, not among the consumer's nodes).
+    bool reachOfIterable(
+        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+        draft_node_ref_t id) const;
     // The key of the resource a handle value names (design effects plan 3.2): the value itself,
     // read through the nodes that only name the same value again (a GATE, a COPY, and a result the
     // operator says is the operand it was handed). Two uses with one key reach one resource; two

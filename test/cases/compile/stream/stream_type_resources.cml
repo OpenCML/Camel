@@ -1,0 +1,41 @@
+// A stream type names the resources pulling it reaches: `int.. uses fs` is a stream whose consumer
+// reads `fs`. The producer's own declaration is pure, so making the stream touches nothing; the
+// resource belongs to the consumer, through the type the value carries.
+//
+// The assignments follow the direction a function clause follows: an open `T..` and a `T.. pure`
+// value both enter an `int.. uses fs` position, while a value whose type writes `fs` does not enter
+// a `pure` position. The signature printing locks where the clause is read: a returned stream that
+// names resources is parenthesized when the function itself writes a clause, or `=> int.. uses fs`
+// would be read as the stream's clause rather than the function's.
+
+type Lines = int.. uses fs
+
+func lines(n: int) => Lines {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func plain(n: int) => int.. {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func quiet(n: int) => int.. pure {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func touch() => int uses var fs {
+    return 1
+}
+
+func consume(s: int.. uses fs) => int {
+    loop for x in s do println(x)
+    return 0
+}
+
+func main() {
+    let s = lines(3)
+    touch()
+    loop for x in s do println(x)
+    consume(s)
+    consume(plain(3))
+    consume(quiet(3))
+}
