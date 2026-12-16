@@ -26,6 +26,12 @@
             "type": "bool"
         },
         {
+            "name": "CAMEL_COMPONENT_SHARED",
+            "description": "Build the core as camel-kernel, camel-std and camel-compiler shared libraries (the component shape) instead of one libcamel (the full-host shape). The build script's -Env CAMEL_COMPONENT_SHARED=ON names it for one build without writing the value here",
+            "default": "OFF",
+            "type": "bool"
+        },
+        {
             "name": "CAMEL_SANITIZE",
             "description": "Instrument every target with a sanitizer: OFF (none), thread (ThreadSanitizer) or address (AddressSanitizer). A build script's --sanitize names it for one build through the environment, and that build never writes the value here",
             "default": "OFF",

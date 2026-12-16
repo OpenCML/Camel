@@ -1,0 +1,11 @@
+; Manual exports of the kernel. One symbol per line; the generator checks each against what the
+; kernel defines in the configuration being linked.
+;
+;   camel::core::rtdata::printSlotCapped
+;       The frame log's capped printer. Its inline caller is Frame::get in
+;       include/camel/core/context/frame.h, inside EXEC_WHEN_DEBUG, so a Release object names it
+;       only if something else does; the frame log in src/kernel/runtime/writings.cpp calls it
+;       inside the library, which names no import. Listed so the exported surface is the same in
+;       both configurations and does not hinge on an inline call site.
+EXPORTS
+    ?printSlotCapped@rtdata@core@camel@@YAXAEAV?$basic_ostream@DU?$char_traits@D@std@@@std@@_KPEAVType@type@23@1@Z

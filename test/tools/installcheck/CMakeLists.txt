@@ -5,4 +5,4 @@ include(${PROJECT_SOURCE_DIR}/src/tools/libcamel_tool.cmake)
 
 camel_add_tool_objects(camel-installcheck_objects main.cpp)
 add_executable(camel-installcheck $<TARGET_OBJECTS:camel-installcheck_objects>)
-target_link_libcamel(camel-installcheck)
+target_link_libcamel(camel-installcheck COMPILER)

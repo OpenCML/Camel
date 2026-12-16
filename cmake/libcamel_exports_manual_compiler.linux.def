@@ -1,0 +1,5 @@
+# Manual exports of the compiler on ELF systems. One symbol per line; the generator checks each
+# against what the compiler defines in the configuration being linked. The reason is in
+# libcamel_exports_manual_compiler.def.
+EXPORTS
+    camel_install_compiler

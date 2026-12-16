@@ -18,15 +18,23 @@ export const libName = isWindows
         ? 'libcamel.dylib'
         : 'libcamel.so'
 
-// The library each component of `cmake/components.json` builds, under the target name it is built as
-// (`libcamel_<name>`, cmake/component-libs.cmake), in the table's order. Read from the table, as the
-// build reads it, so that the two cannot list different libraries.
+// The library each component of `cmake/components.json` builds in the component shape
+// (`camel-kernel`, `camel-std`, `camel-compiler`; cmake/components.cmake), in the table's order.
+// Read from the table, as the build reads it, so that the two cannot list different libraries.
 export const componentLibNames = JSON.parse(
     fs.readFileSync(path.join(BASEDIR, 'cmake', 'components.json'), 'utf8'),
 ).components.map(({ name }) => {
-    const base = `libcamel_${name}`
+    const base = `camel-${name}`
     return isWindows ? `${base}.dll` : process.platform === 'darwin' ? `${base}.dylib` : `${base}.so`
 })
+
+// The static archive of each component, built in both shapes. Unix `libcamel-<name>.a`, Windows
+// `camel-<name>-static.lib`; the Windows name keeps the archive apart from a DLL's import library.
+export const componentStaticLibNames = JSON.parse(
+    fs.readFileSync(path.join(BASEDIR, 'cmake', 'components.json'), 'utf8'),
+).components.map(({ name }) =>
+    isWindows ? `camel-${name}-static.lib` : `libcamel-${name}.a`,
+)
 
 const colors = {
     reset: '\x1b[0m',
@@ -597,9 +605,11 @@ export function copyBuildArtifacts(config) {
     ].find((dir) => fs.existsSync(dir)) ?? path.join(BASEDIR, 'build', 'src', 'tools', 'camel-cli', config)
     const stdlibDir = path.join(BASEDIR, 'stdlib')
 
-    // The build directory the exe is placed beside is where the core libraries were linked. On Unix
-    // the single library is gone and a component library is what sits there.
-    const libSrc = findBuiltLibcamel(config) || findBuiltSharedLibrary(componentLibNames[0], config)
+    // The build directory the exe is placed beside is where the core libraries were linked: one
+    // `libcamel` in the full-host shape, the three component libraries in the component shape.
+    const libSrc = componentSharedEnabled()
+        ? componentLibNames.map((name) => findBuiltSharedLibrary(name, config)).find(Boolean) || ''
+        : findBuiltLibcamel(config)
     if (fs.existsSync(libSrc)) {
         const libSrcDir = path.dirname(libSrc)
         // 把exe复制到libSrc的同级目录以便调试
@@ -613,7 +623,9 @@ export function copyBuildArtifacts(config) {
             }
         }
     } else {
-        logWarn(`Built ${libName} not found under build/ for ${config}`)
+        logWarn(
+        `Built ${componentSharedEnabled() ? componentLibNames.join(', ') : libName} not found under build/ for ${config}`,
+    )
     }
 
     //  源码树不是安装：`.cmo` 不再复制进 `stdlib/`。模块查找会看可执行文件旁与
@@ -872,6 +884,34 @@ export function envFlagOn(value) {
 }
 
 /**
+ * The environment's answer to the component-shape question, as the build stamp records it: `1` only
+ * when `CAMEL_COMPONENT_SHARED` names an on value, and `0` when it is absent or names anything else.
+ * An absent variable is not an answer -- the tree's option decides then -- so this is not the same
+ * question as `componentSharedEnabled`, which resolves the shape the build will make.
+ */
+export function componentSharedEnvOverride(env = process.env) {
+    return typeof env.CAMEL_COMPONENT_SHARED === 'string' && /^(1|true|yes|on)$/i.test(env.CAMEL_COMPONENT_SHARED)
+        ? '1'
+        : '0'
+}
+
+/**
+ * Whether this tree builds the component shape (`camel-kernel`/`camel-std`/`camel-compiler`). The
+ * environment's `CAMEL_COMPONENT_SHARED` wins for one build, with the same four spellings in any
+ * case that the top-level CMakeLists.txt reads; otherwise the effective `cmake/options.json` value
+ * (with `.camel-opts.json` on top) decides, because that is the `-D` the configure receives. The
+ * build scripts pass the environment through to the configure; `collect-out` and `findBuilt*` need
+ * the same answer to look for the products the build made.
+ */
+export function componentSharedEnabled(env = process.env, root = BASEDIR) {
+    if (Object.prototype.hasOwnProperty.call(env, 'CAMEL_COMPONENT_SHARED')) {
+        return componentSharedEnvOverride(env) === '1'
+    }
+    const option = effectiveCmakeOptions(root).find((entry) => entry.name === 'CAMEL_COMPONENT_SHARED')
+    return option !== undefined && /^(1|true|yes|on)$/i.test(option.value)
+}
+
+/**
  * The sanitizer a build is instrumented with, as a name: `off` for an ordinary build, `thread` for
  * ThreadSanitizer, `address` for AddressSanitizer. The name is what one build asks for and is never
  * written into the tree's settings: a build script's `--sanitize <value>` reaches the configure
@@ -999,7 +1039,11 @@ export function buildOptions(root = BASEDIR) {
         CAMEL_SANITIZE: sanitizerName(process.env.CAMEL_SANITIZE),
         // `--stack-trace`: a diagnostic build is a different build, so it is recorded rather than
         // left implicit. It carries `1` or `0` like the flag above it.
-        CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE) ? '1' : '0'
+        CAMEL_STACK_TRACE: envFlagOn(process.env.CAMEL_STACK_TRACE) ? '1' : '0',
+        // The component shape (`camel-kernel`/`camel-std`/`camel-compiler`) is a different
+        // install from the full-host shape: same sources, different libraries. It is named for
+        // one build through the environment, never written into the tree's options.
+        CAMEL_COMPONENT_SHARED: componentSharedEnvOverride(process.env)
     }
     if (env.CAMEL_TARGET_ARCH !== 'native') {
         overrides.push(`CAMEL_TARGET_ARCH=${env.CAMEL_TARGET_ARCH}`)
@@ -1012,6 +1056,9 @@ export function buildOptions(root = BASEDIR) {
     }
     if (env.CAMEL_STACK_TRACE !== '0') {
         overrides.push('CAMEL_STACK_TRACE=1')
+    }
+    if (env.CAMEL_COMPONENT_SHARED !== '0') {
+        overrides.push('CAMEL_COMPONENT_SHARED=1')
     }
     const platform = `${process.platform}/${process.arch}`
     const compilerFlags = getCmakeClangFlags()

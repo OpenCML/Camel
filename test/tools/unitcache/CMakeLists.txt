@@ -4,4 +4,4 @@ include(${PROJECT_SOURCE_DIR}/src/tools/libcamel_tool.cmake)
 
 camel_add_tool_objects(camel-unitcache_objects main.cpp)
 add_executable(camel-unitcache $<TARGET_OBJECTS:camel-unitcache_objects>)
-target_link_libcamel(camel-unitcache)
+target_link_libcamel(camel-unitcache COMPILER)

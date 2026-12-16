@@ -24,7 +24,7 @@ add_executable(tiles-plan-check $<TARGET_OBJECTS:tiles-plan-check_objects>)
 camel_register_export_scan_target(tiles-plan-check_objects)
 target_compile_features(tiles-plan-check_objects PRIVATE cxx_std_23)
 target_include_directories(tiles-plan-check_objects PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CAMEL_LAYOUT_TRANSITIONAL_ROOTS} ${CMAKE_SOURCE_DIR}/third_party)
-target_link_libraries(tiles-plan-check PRIVATE libcamel fmt::fmt)
+target_link_libraries(tiles-plan-check PRIVATE camel-host fmt::fmt)
 
 # The check executables the plans run, written down by the build itself.
 #
@@ -55,7 +55,7 @@ if(CAMEL_TILES_CUDA)
   target_compile_features(tiles-async-check_objects PRIVATE cxx_std_23)
   target_include_directories(tiles-async-check_objects PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CAMEL_LAYOUT_TRANSITIONAL_ROOTS} ${CMAKE_SOURCE_DIR}/third_party)
   target_link_libraries(tiles-async-check_objects PRIVATE nlohmann_json::nlohmann_json)
-  target_link_libraries(tiles-async-check PRIVATE libcamel fmt::fmt nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
+  target_link_libraries(tiles-async-check PRIVATE camel-host fmt::fmt nlohmann_json::nlohmann_json ${CMAKE_DL_LIBS})
   # The lease test builds the module's device code without libcamel; `--devices` is read from
   # the core's selection, so that one translation unit comes along (it depends on nothing else).
   # kernel expression construction names index expressions, so index_expr.cpp is one of the files

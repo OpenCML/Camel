@@ -1,0 +1,5 @@
+# Manual exports of std on ELF systems. One symbol per line; the generator checks each against
+# what std defines in the configuration being linked. The Windows spelling and the reason are in
+# libcamel_exports_manual_std.def.
+EXPORTS
+    _ZN5camel10standalone6bridge4callESt17basic_string_viewIcSt11char_traitsIcEERKSt6vectorINS1_5ValueESaIS7_EESB_NS7_4KindEl
