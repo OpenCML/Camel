@@ -303,6 +303,49 @@ bool giveBackCountNow(Object *value) noexcept {
     return control->releaseCountNow();
 }
 
+bool retainTracedCount(Object *value) noexcept {
+    if (value == nullptr) {
+        return false;
+    }
+    if (value->kind() == ValueKind::Foreign) {
+        // A handle whose module declares a count keeps it in its control block, beside the wrapper
+        // value; a handle that declares none is left to the collector's tracing.
+        ForeignResourceControlBlock *control = countedBlockOf(value);
+        if (control == nullptr) {
+            return false;
+        }
+        control->retainHolder();
+        return true;
+    }
+    // Every traced value -- a Ref box, an array, a tuple, a string, an object of a declared type --
+    // is counted with the holder count in its header (design: value representation, section 1.4).
+    value->retainCount();
+    return true;
+}
+
+bool giveBackTracedCount(Object *value) noexcept {
+    if (value == nullptr) {
+        return false;
+    }
+    if (value->kind() == ValueKind::Foreign) {
+        ForeignResourceControlBlock *control = countedBlockOf(value);
+        if (control == nullptr) {
+            return false;
+        }
+        return control->releaseCountNow();
+    }
+    if (!value->dropCount()) {
+        return false;
+    }
+    // In the marking modes the collector owns the value's lifetime: a give-back ends the plan's
+    // hold, not the frame's, so releasing here would free a value a frame still points at. Count
+    // mode has no tracing and is the mode that frees on zero.
+    if (releaseValuesAtZero()) {
+        value->release();
+    }
+    return true;
+}
+
 namespace {
 
 // The anchor's own counters. Atomic: a scheduler that runs nodes on several threads asks from all

@@ -151,6 +151,15 @@ class Object {
     bool countIsZero() const noexcept { return count_ == 0; }
     bool countIsShared() const noexcept { return count_ < 0; }
 
+    /// Whether this object is a frame whose slots hold the producer reference the plan's count
+    /// gives back at a value's last use (design: value representation, section 1.4). The bit lives
+    /// in the object header's spare flag and changes no size; a frame without it keeps the count
+    /// behaviour it had before holding counts (fvm, JIT and prl until their own step).
+    bool holdsCountsInFrame() const noexcept { return (flags_ & kFlagFrameHoldsCounts) != 0; }
+    void markHoldsCountsInFrame() noexcept {
+        flags_ = static_cast<uint8_t>(flags_ | kFlagFrameHoldsCounts);
+    }
+
     /// One holder more.
     void retainCount() noexcept {
         const int32_t now = count_;
@@ -309,6 +318,9 @@ class Object {
         kFlagRefsReleased = 0x04,
         /// finalize has run for this value (see `finalizeOnce`).
         kFlagFinalized = 0x08,
+        /// The object is a frame whose slots hold the plan's producer reference until that row
+        /// returns it (`holdsCountsInFrame`).
+        kFlagFrameHoldsCounts = 0x10,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is

@@ -62,6 +62,20 @@ class Frame : public rtdata::Object {
     // `planOf` (camel/execute/operator_call.h) is the reader.
     const camel::runtime::FrameLayout *frameLayout() const { return layout_; }
 
+    /// Whether this frame's slots hold the producer references the plan's count gives back at each
+    /// value's last use (design: value representation, section 1.4). Set by the frame pools of the
+    /// node VM, the macro evaluator and the stream core's active-frame store; fvm, JIT and prl
+    /// frames keep it unset until their own step.
+    bool holdsCounts() const noexcept { return holdsCountsInFrame(); }
+    void markHoldsCounts() noexcept { markHoldsCountsInFrame(); }
+
+    /// Gives back the references this frame still holds in the slots the plan names: a value whose
+    /// last-use row has not run (a fault, an abandoned activation). A slot the plan already
+    /// released is empty and is skipped; a slot that was never the frame's (an argument, a closure)
+    /// is not named by the plan and is not touched. Defined in frame.cpp because only that unit
+    /// reads the frame's execution plan.
+    void releaseHeldCounts() noexcept;
+
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one
     // call per instruction if the layout lookup is out of line. They read the frame's own record
@@ -354,7 +368,7 @@ static_assert(Frame::dynamicAreaOffset() == sizeof(void *) * 4);
 
 class FramePool {
   public:
-    FramePool(size_t totalSize) {
+    explicit FramePool(size_t totalSize, bool holdsCounts = false) : holdsCounts_(holdsCounts) {
         base_ = reinterpret_cast<std::byte *>(std::malloc(totalSize));
         if (!base_)
             throw std::bad_alloc();
@@ -366,6 +380,10 @@ class FramePool {
 
     ~FramePool() {
         unregisterGcTracer();
+        if (holdsCounts_) {
+            foreach ([this](Frame *frame) { frame->releaseHeldCounts(); })
+                ;
+        }
         std::free(base_);
     }
 
@@ -468,6 +486,9 @@ class FramePool {
             layout->runtimeDataType);
         if (UNLIKELY(layout->runtimeDataType->refCount() != 0)) {
             clearGcSlots(frame);
+        }
+        if (holdsCounts_) {
+            frame->markHoldsCounts();
         }
 
         EXEC_WHEN_DEBUG({
@@ -623,6 +644,10 @@ class FramePool {
             }
             if (isolationFloor_ == nullptr || cursor >= isolationFloor_) {
                 fn(frame);
+                // The rows for the loops that were open have run above (they read the values
+                // out of the frame); what the frame still holds is a reference whose last-use
+                // row the fault kept from running. Give it back after the rows, once.
+                frame->releaseHeldCounts();
             }
             cursor += frame->layout_->frameSize;
         }
@@ -673,6 +698,7 @@ class FramePool {
     std::byte *base_;
     std::byte *top_;
     std::byte *end_;
+    bool holdsCounts_        = false;
     bool gcTracerRegistered_ = false;
 #ifndef NDEBUG
     std::vector<Frame *> frames_;
@@ -709,6 +735,7 @@ class ActiveFrameStore {
         // It is not in any arena, so the store is the only thing that can free it.
         for (Frame *frame : frames_) {
             camel::core::context::FrameActivities::releaseAll(frame);
+            frame->releaseHeldCounts();
             frame->~Frame();
             std::free(frame);
         }
@@ -806,6 +833,7 @@ class ActiveFrameStore {
             "Releasing a suspended-activation frame this store does not hold.");
         frames_.erase(found);
         camel::core::context::FrameActivities::releaseAll(frame);
+        frame->releaseHeldCounts();
         frame->~Frame();
         std::free(frame);
     }

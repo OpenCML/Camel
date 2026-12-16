@@ -715,7 +715,7 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back"
 tier = "slow"
-desc = "A `foreach` whose element function captures a reference: `r`'s last use is the operator's position, so the plan lays its give-back row there (`PLAN_REF_MARKED main at 4 node 4 gives 3` and three `PLAN_REF_ENTRIES main at 4 give` rows, read in that graph only: the element function's own graph has rows at the same number, the captured handle among them packed). Read without `--gc-stress`, all four back ends release the one box the program made while it ran (`created=1 counted=1 released=1 live=0 disposed=0`); std::fvm and std::jit read `released=0 live=1 disposed=1` before the operator call site was one function."
+desc = "A `foreach` whose element function captures a reference: the BIND that builds the closure is the captured handle's last use, so the plan gives the handle's producing reference back there and the closure holds its own count; the operator's position gives back the closure and the array, with no packed or marked operator row. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one reads `released=1 live=0 disposed=0`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -731,23 +731,65 @@ verify_script = '''
   const first = lines.indexOf('2')
   assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '2\n3\n4',
     'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
-  // The plan: the marked operator's position, and the rows laid there, name the same count.
-  const marked = lines.filter(l => /^PLAN_REF_MARKED \S+ at \d+ node \d+ gives \d+$/.test(l))
-  const carrying = marked.filter(l => !l.endsWith(' gives 0'))
-  assert(carrying.length === 1,
-    'one marked operator has a reference coming back at its position: ' + (marked.join(' | ') || 'none'))
-  const position = Number(carrying[0].match(/ at (\d+) /)[1])
-  const gives = Number(carrying[0].match(/ gives (\d+)$/)[1])
-  assert(gives === 3,
-    'the table gives back three references at the operator: ' + carrying[0])
-  const graph = carrying[0].split(' ')[1]
-  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + position + ' give '))
-  assert(rows.length === gives,
-    'the rows at the operator are the ones the table counts: gives=' + gives + ' rows=' + rows.length +
-    ' ' + rows.join(' | '))
-  assert(rows.some(l => / give value \d+ x1 packed$/.test(l)),
-    'the captured handle comes back packed, when the closure that packed it dies: ' + rows.join(' | '))
-  // The run: the one box the program made was released while it ran, with no stress to settle it.
+  // The plan: no value has a packed reference row, and no operator carries a marked give-back.
+  const marked = lines.filter(l => l.startsWith('PLAN_REF_MARKED '))
+  assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
+    'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
+  const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
+  assert(main !== undefined && /^PLAN_REFS main produced 3 copies 0 give-backs 3 kept 0 /.test(main),
+    'main makes the box, the closure and the array, and gives each producing reference back: ' +
+      (main || 'none'))
+  // The captured handle's producing reference comes back at the BIND, before the operator: the
+  // closure keeps its own count on it, so no reference is deferred to the closure's death.
+  const bind = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind BIND /.test(l))
+  const bindAt = Number(bind?.match(/ at (\d+) /)?.[1])
+  const bindValue = Number(bind?.match(/ value (\d+) kind BIND /)?.[1])
+  const capture = lines.includes('PLAN_REF_ENTRIES main at ' + bindAt + ' give value 1 x1')
+  assert(Number.isFinite(bindAt) && capture,
+    'the captured handle comes back where the closure captures it: the BIND at ' + bindAt +
+      ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
+  // The operator's position gives the closure and the array back; the box is not given again there.
+  const fn = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind FUNC /.test(l))
+  const fnAt = Number(fn?.match(/ at (\d+) /)?.[1])
+  const fnValue = Number(fn?.match(/ value (\d+) kind FUNC /)?.[1])
+  const atFn = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' give '))
+  assert(Number.isFinite(fnAt) && atFn.length === 2 &&
+    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' give value ' + bindValue + ' x1') &&
+    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' give value ' + fnValue + ' x1'),
+    'the operator gives back the closure and the array, not the box: ' + atFn.join(' | '))
+  // The run: the marking collector keeps the one box live until the exit disposes it.
+  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 1 && counts.counted === 1,
+    'the one box the program made was counted: ' + line)
+  assert(counts.released === 0 && counts.live === 1,
+    'the marking collector keeps the box live until the exit: ' + line)
+  assert(counts.disposed === 1,
+    'the exit disposes the box the marking collector kept: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
+}
+'''
+
+[[tests]]
+name = "ref.foreach_gives_back.count"
+tier = "slow"
+desc = "The same `foreach` under `--gc kind=count` on nvm, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
+backends = ["nvm"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  const first = lines.indexOf('2')
+  assert(first >= 0 && lines.slice(first, first + 3).join('\n') === '2\n3\n4',
+    'the program ran: ' + JSON.stringify(out) + ' exit=' + input.exit_code + ' output=' + said)
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
   const counts = Object.fromEntries(
@@ -755,16 +797,18 @@ verify_script = '''
   assert(counts.created === 1 && counts.counted === 1,
     'the one box the program made was counted: ' + line)
   assert(counts.released === 1 && counts.live === 0,
-    'it was released while the program ran, without --gc-stress: ' + line)
+    'the last give-back releases the box in count mode: ' + line)
   assert(counts.disposed === 0,
     'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
 }
 '''
 
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, so the plan's give-back row at the operator's position (`PLAN_REF_MARKED main at 5 node 4 gives 1`, one `PLAN_REF_ENTRIES main at 5 give` row) must not release what the node's own value took over. Read without `--gc-stress`, all four back ends print the box's content and release it while they run (`released=1 live=0`); std::nvm and std::prl answered `state.get: the value is not a reference` when the row was run as well."
+desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives the box back at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is `released=0 live=1 disposed=1`."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -781,19 +825,63 @@ verify_script = '''
   assert(first >= 0 && lines[first] === '1',
     'the program ran and printed the box: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
     ' output=' + said)
-  const marked = lines.filter(l => /^PLAN_REF_MARKED \S+ at \d+ node \d+ gives \d+$/.test(l))
-  const carrying = marked.filter(l => !l.endsWith(' gives 0'))
-  assert(carrying.length === 1,
-    'one marked operator has a reference coming back at its position: ' + (marked.join(' | ') || 'none'))
-  const position = Number(carrying[0].match(/ at (\d+) /)[1])
-  const gives = Number(carrying[0].match(/ gives (\d+)$/)[1])
-  assert(gives === 1,
-    'the table gives back one reference at the operator, the accumulator: ' + carrying[0])
-  const graph = carrying[0].split(' ')[1]
-  const rows = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES ' + graph + ' at ' + position + ' give '))
-  assert(rows.length === gives,
-    'the row at the operator is the one the table counts: gives=' + gives + ' rows=' + rows.length +
-    ' ' + rows.join(' | '))
+  const marked = lines.filter(l => l.startsWith('PLAN_REF_MARKED '))
+  assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
+    'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
+  const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
+  assert(main !== undefined && /^PLAN_REFS main produced 4 copies 0 give-backs 4 kept 0 /.test(main),
+    'main makes the box, the closure, the result and the last value, and gives four references back: ' +
+      (main || 'none'))
+  // The FUNC that takes the accumulator gives the box's producing reference back; the operator
+  // carries the closure and gives it back at 5, so the box is not given again there.
+  assert(lines.includes('PLAN_REF_ENTRIES main at 4 give value 1 x1') &&
+    !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1'),
+    'the FUNC gives the box back at position 4 and does not give the closure there: ' +
+      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 4 ')).join(' | '))
+  assert(!lines.includes('PLAN_REF_ENTRIES main at 5 give value 1 x1'),
+    'the operator does not give the box back again: ' +
+      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
+  assert(lines.includes('PLAN_REF_ENTRIES main at 5 give value 4 x1'),
+    'the operator gives the closure back: ' +
+      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
+  assert(lines.includes('PLAN_REF_ENTRIES main at 6 give value 5 x1') &&
+    lines.includes('PLAN_REF_ENTRIES main at 6 give value 6 x1'),
+    'the result and the last value give their references back: ' +
+      lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 6 ')).join(' | '))
+  // The run: the marking collector keeps the one box live until the exit disposes it.
+  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 1 && counts.counted === 1,
+    'the one box the program made was counted: ' + line)
+  assert(counts.released === 0 && counts.live === 1,
+    'the marking collector keeps the box live until the exit: ' + line)
+  assert(counts.disposed === 1,
+    'the exit disposes the box the marking collector kept: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
+}
+'''
+
+[[tests]]
+name = "ref.fold_takes_its_initial.count"
+tier = "slow"
+desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); the read is `released=0 live=1 disposed=1`, the box that outlives its last give-back."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
+backends = ["nvm"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  const first = lines.indexOf('1')
+  assert(first >= 0 && lines[first] === '1',
+    'the program ran and printed the box: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
+    ' output=' + said)
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
   const counts = Object.fromEntries(
@@ -801,9 +889,11 @@ verify_script = '''
   assert(counts.created === 1 && counts.counted === 1,
     'the one box the program made was counted: ' + line)
   assert(counts.released === 1 && counts.live === 0,
-    'it was released while the program ran, without --gc-stress: ' + line)
+    'the last give-back releases the box in count mode: ' + line)
   assert(counts.disposed === 0,
     'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
 }
 '''
 # ---- a box an array holds, read through an element ----
