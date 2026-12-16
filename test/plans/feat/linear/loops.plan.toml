@@ -1016,15 +1016,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "loops.err_space_several_sequences"
-desc = "A `loop` whose space is several sequences at once: `(xs, ys)` is one iteration space, taken by position, and an `each` walks it today -- a `loop` has no path that pulls the components together, so the shape is refused by name rather than built as one of its components."
-kind = "negative"
-case = "../../../cases/linear/loops/err_space_several_sequences.cml"
-args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LoopSpaceHasNoPullPath"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 8000
+name = "loops.space_several_sequences"
+desc = "A `loop` whose space is several sequences at once: `(xs, ys)` is one iteration space, taken by position, and a round takes one element of every component -- so the head's names read the components' elements at the round's position, and the rounds end when the shorter component does. `[1, 2, 3]` and `[30, 40]` run two rounds, and the value is the run of the states after each round (repetition 2.1, `scan`): 31 after the first, 73 after the second, so `[31, 73]`."
+kind = "behavior"
+case = "../../../cases/linear/loops/space_several_sequences.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[31, 73]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
 [[tests]]
 name = "loops.while_var_round_value"
 desc = "The `while` form's value is the sequence of the states after the rounds (repetition 2.1): the body's value is the next state, and a `var` the body writes is its own next value, so the sequence is the head state `i` -- `[1, 2, 3]` -- while `acc` and `s` carry through the assignment. The body has to let `i` advance (`i + 1`); a body handing the state's own value leaves `i` where it was."

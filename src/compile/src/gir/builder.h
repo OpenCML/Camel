@@ -3567,6 +3567,16 @@ class Builder {
     Type *iterableElements(
         node_handle_t &iterable, Type *type, const GCT::node_ptr_t &expr, node_handle_t &streamed,
         const char *originLabel);
+    /// One read per counted component of a space written as several sequences, from the component's
+    /// own value and the round's position, and the shortest of the components' counts -- the
+    /// positions the components share. A stream component has no read and no count (`reads` keeps a
+    /// null at its place) and the rounds of a space holding one end when a stream does. False means
+    /// a component is read by none of the forms a round reads, and the caller reports it in its own
+    /// words, because a `for` and an `each` name the space differently.
+    bool tupleComponentCounts(
+        node_handle_t space, const camel::core::type::TupleType *spaceTuple,
+        const GCT::node_ptr_t &expr, const char *label,
+        std::vector<std::function<node_handle_t(node_handle_t)>> &reads, node_handle_t &count);
     /// The LOOP a comprehension is built as: the arms are built once as the regions their ports and
     /// reports need, their regions end and the nodes they made go to the region around them (a
     /// region's kind cannot change once it is made), and the rounds run in the rounds' order, in

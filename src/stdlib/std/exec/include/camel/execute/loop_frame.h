@@ -454,8 +454,9 @@ pullEachElement(camel::core::context::Frame &frame, const camel::runtime::ExecLo
 /// plan's upper bound is reached (`ExecLoop::spaceCap`, the shortest counted component), or a
 /// stream has nothing left. `hasSpaceCap` says whether there is a bound at all -- a space of
 /// streams only has none, and its rounds end when one of them does ("任一边结束就结束").
-CAMEL_ALWAYS_INLINE bool pullEveryComponent(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+CAMEL_ALWAYS_INLINE bool pullTupleRound(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round,
+    uint32_t streamPortBase) {
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
     // The bound first: no stream is pulled for a round a counted component has already ended.
     if (loop.hasSpaceCap) {
@@ -464,16 +465,16 @@ CAMEL_ALWAYS_INLINE bool pullEveryComponent(
             return false;
         }
     }
-    // The body's ports: the round's number, its index when the body declares one, then one per
-    // stream component. Their count is the plan's (`ExecLoop::bodyPortCount`), and a port past the
-    // segment is a slot of another one, so the count is checked before a port is read.
-    if (2u + loop.cursorCount > loop.bodyPortCount) {
+    // The body's ports: the round's number, then the stream components' -- one per stream, in the
+    // order the space states them -- and, for an EACH, the round's index between them. Their count
+    // is the plan's (`ExecLoop::bodyPortCount`), and a port past the segment is a slot of another
+    // one, so the count is checked before a port is read.
+    if (streamPortBase + loop.cursorCount > loop.bodyPortCount) {
         throw camel::core::error::RuntimeFault(
             camel::core::error::RuntimeDiag::RuntimeError,
             {"a repetition planned over several sequences has " + std::to_string(loop.cursorCount) +
              " stream components and a body of " + std::to_string(loop.bodyPortCount) +
-             " ports: the round's number, its index and one per stream component are what it "
-             "binds"},
+             " ports: the round's number and one per stream component are what it binds"},
             "",
             nullptr,
             camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
@@ -484,8 +485,9 @@ CAMEL_ALWAYS_INLINE bool pullEveryComponent(
         frame.set(loop.indexPortSlot, roundValue);
     }
     for (uint32_t component = 0; component < loop.cursorCount; ++component) {
-        const camel::runtime::gc_data_idx_t port = loop.slots[loop.bodyPortsOffset + 2 + component];
-        slot_t value                             = NullSlot;
+        const camel::runtime::gc_data_idx_t port =
+            loop.slots[loop.bodyPortsOffset + streamPortBase + component];
+        slot_t value = NullSlot;
         if (!pullOneStreamElement(
                 frame,
                 loop,
@@ -497,6 +499,14 @@ CAMEL_ALWAYS_INLINE bool pullEveryComponent(
         frame.set(port, value);
     }
     return true;
+}
+
+/// The same round, walked by an EACH: its body's ports are the round's number, the round's index
+/// and then one per stream component, so its streams begin at the second port after the number
+/// (`pullTupleRound`).
+CAMEL_ALWAYS_INLINE bool pullEveryComponent(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, size_t round) {
+    return pullTupleRound(frame, loop, round, 2);
 }
 
 /// One element of the space, however the space is written: the pull of the one stream it is, or the
@@ -814,6 +824,15 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     const size_t k     = loop.stateCount;
     const bool each    = loop.join != camel::runtime::ExecLoop::Join::Loop;
     const size_t first = each ? loop.condPortCount : k + (loop.hasCond ? k : 0);
+    // A space written as several sequences, one of them a stream, walked by a LOOP: the round's
+    // ports are the round's number and one per stream component (`pullTupleRound`), because those
+    // are the parts of the space only the run can make -- the counted components are read by the
+    // body's region at that number (design repetition 2.1). A LOOP has no index port, so its
+    // streams begin at the second port of the body's segment, and its state begins after them.
+    const bool tupleSpace =
+        !each && loop.iterates && loop.cursorSlot != UINT32_MAX &&
+        dynamic_cast<const camel::core::type::TupleType *>(
+            frame.typeAt<camel::core::type::Type>(loop.iterableSlot)) != nullptr;
     if (loop.hasCond && !each) {
         stop = !fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
     }
@@ -834,6 +853,15 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                     }
                 }
                 element = frame.get<slot_t>(loop.slots[loop.bodyPortsOffset]);
+            } else if (tupleSpace) {
+                // The space is several sequences, one of them a stream: the round's number goes
+                // into the body's first port and every stream component is pulled into a port of
+                // its own, so the region reads the counted components at the number and the body
+                // reads the pulled ones where this wrote them. The round ends when the bound is
+                // reached or when a stream has nothing left.
+                if (!detail::pullTupleRound(frame, loop, static_cast<size_t>(round), 1)) {
+                    stop = true;
+                }
             } else {
                 // The space is a stream: one pull through the activity this loop opened, and one
                 // pull is one element or the end. A sequence's element is read where the index
@@ -947,7 +975,9 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
             // about the round's number -- or about a component of a space written as several
             // sequences -- reads this round and not the one before it.
             detail::bindEachRound(frame, loop, static_cast<size_t>(round), 0, loop.condPortCount);
-        } else {
+        } else if (!tupleSpace) {
+            // A space of several sequences pulled its components into the round's ports already
+            // (`pullTupleRound`), so the round's element port is not written a second time.
             frame.set(loop.slots[first], element);
         }
         if (loop.indexPortSlot != 0) {
@@ -957,7 +987,12 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
             frame.set(loop.indexPortSlot, toSlot(static_cast<int64_t>(round)));
         }
     }
-    detail::bindLoopState(frame, loop, first + (loop.iterates ? 1 : 0));
+    // A space of several sequences has already given the round its ports -- the number and the
+    // pulled components -- and the state begins after them.
+    detail::bindLoopState(
+        frame,
+        loop,
+        tupleSpace ? first + 1 + loop.cursorCount : first + (loop.iterates ? 1 : 0));
     return false;
 }
 

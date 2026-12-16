@@ -292,7 +292,41 @@ void validateRuntimeLoopInterface(
     if (norm.size() < iterableAt) {
         loopFails(graph, node, "it has no state");
     }
-    const size_t k = norm.size() - iterableAt;
+    // A space written as several sequences, one of them a stream: the builder links the shortest
+    // counted component -- the rounds' upper bound -- right after the space, so the state begins
+    // one value later. Which the body's ports say: the round's number, one port per stream
+    // component, then one per state. A space of counted sequences only is the interval form and
+    // takes no bound.
+    uint32_t streamFields = 0;
+    if (iterableAt == 1) {
+        Type *space = graph->node(norm.front())->dataType();
+        if (space != nullptr && space->code() == TypeCode::Tuple &&
+            graph->loopIterableFormOf(node) != camel::core::LoopIterableForm::Interval) {
+            const auto *spaceTuple = static_cast<const TupleType *>(space);
+            for (size_t field = 0; field < spaceTuple->size(); ++field) {
+                Type *fieldType = spaceTuple->typeAt(field);
+                if (fieldType != nullptr && fieldType->code() == TypeCode::Stream) {
+                    ++streamFields;
+                }
+            }
+        }
+    }
+    size_t k        = norm.size() - iterableAt;
+    size_t capExtra = 0;
+    if (streamFields > 0) {
+        const size_t ports = graph->regionPorts(bodyRegion).size();
+        if (ports >= 1 + streamFields) {
+            const size_t fromPorts = ports - 1 - streamFields;
+            if (k == fromPorts + 1 || k == fromPorts) {
+                capExtra = k - fromPorts;
+                k        = fromPorts;
+            }
+        }
+    }
+    // The body's ports for a space of several sequences: the round's number, one per stream
+    // component, then the state's; every other space's body takes the element and the state.
+    const size_t bodyPortCount = streamFields > 0 ? 1 + streamFields + k : iterableAt + k;
+    const size_t statePortBase = streamFields > 0 ? 1 + streamFields : iterableAt;
     const size_t m = graph->withInputsOf(node).size();
 
     // The ports of the two parts: the element (body) and the k values of the state, as the ports
@@ -312,14 +346,14 @@ void validateRuntimeLoopInterface(
     if (m != (condRegion != 0 ? 3u : 2u)) {
         loopFails(graph, node, "a loop has the results of its parts and its round as With inputs");
     }
-    if (bodyPorts().size() != iterableAt + k) {
+    if (bodyPorts().size() != bodyPortCount) {
         loopFails(
             graph,
             node,
             std::format(
                 "its body takes {} values, the node passes {}",
                 bodyPorts().size(),
-                iterableAt + k));
+                bodyPortCount));
     }
     if (condRegion != 0 && condPorts().size() != k) {
         loopFails(
@@ -334,8 +368,8 @@ void validateRuntimeLoopInterface(
     const bool hasCondPart = condRegion != 0;
     std::vector<Type *> stateTypes;
     for (size_t j = 0; j < k; ++j) {
-        stateTypes.push_back(bodyType(bodyPorts()[iterableAt + j]));
-        Type *initial = graph->node(norm[iterableAt + j])->dataType();
+        stateTypes.push_back(bodyType(bodyPorts()[statePortBase + j]));
+        Type *initial = graph->node(norm[iterableAt + capExtra + j])->dataType();
         if (stateTypes[j] && initial && !stateTypes[j]->assignableFrom(initial)) {
             loopFails(
                 graph,
@@ -512,8 +546,10 @@ void validateRuntimeLoopInterface(
         // already has its elements, so a round reads one by position and the element type is the
         // one the stream's type states (`exec_plan.h`, `ExecLoop::cursorSlot`).
         const bool streamIterable = sequence != nullptr && sequence->code() == TypeCode::Stream;
-        const char *spaceName =
-            intervalIterable ? "an interval" : (streamIterable ? "a stream" : "an array");
+        const char *spaceName     = intervalIterable   ? "an interval"
+                                    : streamFields > 0 ? "several sequences"
+                                    : streamIterable   ? "a stream"
+                                                       : "an array";
         Type *element = nullptr;
         if (intervalIterable) {
             // The sequence is the pair of the interval's two bounds, not an array of its
@@ -531,6 +567,12 @@ void validateRuntimeLoopInterface(
                         "it iterates an interval written as a '{}', not as its two integers",
                         typeText(sequence)));
             }
+            element = Type::Int64();
+        } else if (streamFields > 0) {
+            // A space of several sequences, one of them a stream: the run writes the round's number
+            // into the body's first port and pulls one element per stream component into the ports
+            // after it, so the first port is the number -- the position the region reads the
+            // counted components at -- and not an element of any one component.
             element = Type::Int64();
         } else {
             if (sequence == nullptr || (!streamIterable && sequence->code() != TypeCode::Array)) {

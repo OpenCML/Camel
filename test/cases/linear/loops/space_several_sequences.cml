@@ -1,0 +1,12 @@
+// A `for` whose space is several sequences at once is one iteration space (design repetition 2.1):
+// a round takes one element of every component, by position, and the rounds end when any component
+// does. `(xs, ys)` here holds three and two elements, so the loop runs two rounds, and the head's two
+// names read the two components' elements at that round's position: 1 + 30 after the first, then
+// 2 + 40 on top of it after the second. The value of a `loop` is the run of the states after each
+// round (design repetition 2.1, `scan`), so the two states are `[31, 73]`.
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = [30, 40]
+    let states = loop acc = 0 for (x, y) in (xs, ys) do acc + x + y
+    println(states)
+}
