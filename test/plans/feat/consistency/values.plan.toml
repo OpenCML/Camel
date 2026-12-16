@@ -185,6 +185,20 @@ case = "../../../cases/consistency/values/tail_mutual.cml"
 golden = "golden/tail_mutual.txt"
 
 [[tests]]
+name = "value.tail_value"
+desc = "Tail recursion through a function value, 1000000 rounds: the function's own value in a let, a value read from an array, a closure over a `var` function value that calls itself through it, and a function value passed on as a parameter."
+case = "../../../cases/consistency/values/tail_value.cml"
+golden = "golden/tail_value.txt"
+
+[[tests]]
+name = "value.tail_value_jit0"
+desc = "The same million-round function-value tail recursion with std::jit asked to compile at the first call (hot_threshold=0); the native stack and frame pool stay constant."
+case = "../../../cases/consistency/values/tail_value.cml"
+golden = "golden/tail_value.txt"
+args = ["${case}", "std::jit hot_threshold=0"]
+backends = ["jit"]
+
+[[tests]]
 name = "value.sync_body_order"
 desc = "a sync body orders a call that writes its var parameter between the uses of the variable."
 case = "../../../cases/consistency/values/sync_body_order.cml"

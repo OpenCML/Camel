@@ -3200,6 +3200,7 @@ f08258a678a5350d ok test/cases/consistency/values/structs_tuples.cml
 a21bcae0fbe4614b ok test/cases/consistency/values/tagged_values.cml
 55b771fb29ef7c0a ok test/cases/consistency/values/tail_deep.cml
 4c93fe73cfd50eb1 ok test/cases/consistency/values/tail_mutual.cml
+8a6b7b3f8585d659 ok test/cases/consistency/values/tail_value.cml
 57f072492bbc6420 ok test/cases/consistency/values/with_params.cml
 4b7cc034ac8afa18 ok test/cases/effects/a_wait_statement_is_kept.cml
 7061717bb2950bd5 ok test/cases/effects/atomic_block.cml
