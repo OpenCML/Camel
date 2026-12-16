@@ -1184,6 +1184,8 @@ Rules buildRules() {
                              SiteTable::valueMark(0),
                              SiteTable::valueMark(1))}));
             }
+            // The constant target shape is consumed here: the extents written below are the result
+            // type's, and the `with` value is never named. See `translationOnlyWith` on the rule.
             std::string words;
             std::string shape;
             int64_t count = 1;
@@ -1210,6 +1212,7 @@ Rules buildRules() {
                 site);
         },
         false,
+        {0},
     };
     // `tensor:mean` of the whole value (modules/tensor/ops/reduction_ops.cpp, meanAllKernel): the
     // sum divided by the number of elements, the sum in the accumulation `sum` uses and the

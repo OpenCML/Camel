@@ -167,6 +167,112 @@ camel::core::OperId operatorId(const GCGraph *graph, gc_node_ref_t ref) {
     return graph->nodeBodyAs<GCOperBody>(ref)->oper;
 }
 
+namespace {
+
+/// The rule a node's operator runs under and whether the node names an operator in the table, as
+/// `lowerOperator` resolves them: the plan's form when the node names one, else the URI it was
+/// written with. The DATA arm asks the rule whether a constant is consumed at translation.
+struct OperatorRuleLookup {
+    bool namesAnOperator     = false;
+    const OperatorRule *rule = nullptr;
+};
+
+OperatorRuleLookup operatorRuleOf(const GCGraph *graph, gc_node_ref_t ref) {
+    const auto *body           = graph->nodeBodyAs<GCOperBody>(ref);
+    const bool namesAnOperator = body != nullptr && body->oper != camel::core::kNoOper &&
+                                 body->oper < camel::core::OperatorTable::instance().size() &&
+                                 body->uri().data() != nullptr;
+    const std::string running =
+        namesAnOperator ? graph->execPlan().operatorUriFor(ref) : operatorUri(graph, ref);
+    return {namesAnOperator, findOperatorRule(running)};
+}
+
+/// Whether every use of `ref` is consumed while the program is translated and the generated code
+/// never names the value: an access key or a struct subscript's name, a fail's kind, or a constant
+/// `with` argument a rule declares as consumed at translation (a reshape's target shape). Such a
+/// DATA node is not hoisted. A node that is the function's result or has any other use keeps its
+/// constant.
+bool onlyTranslationTime(const GCGraph *graph, gc_node_ref_t ref) {
+    using camel::graph::PortGroup;
+    const auto &view = graph->view();
+    if (resultOf(graph) == ref) {
+        return false;
+    }
+    bool sawUser = false;
+    for (const PortGroup group : {PortGroup::Normal, PortGroup::Context}) {
+        for (const gc_node_ref_t user : view.users(ref, group)) {
+            if (view.kindOf(user) != camel::graph::NodeKind::Oper) {
+                return false;
+            }
+            sawUser                = true;
+            const auto occurrences = [&](PortGroup inputGroup) {
+                std::vector<size_t> at;
+                const auto inputs = view.inputs(user, inputGroup);
+                for (size_t i = 0; i < inputs.size(); ++i) {
+                    if (inputs[i] == ref) {
+                        at.push_back(i);
+                    }
+                }
+                return at;
+            };
+            const auto normAt = occurrences(PortGroup::Normal);
+            const auto withAt = occurrences(PortGroup::Context);
+            if (camel::runtime::shapeOfOperator(operatorId(graph, user)) ==
+                camel::execute::OperShape::Access) {
+                const auto withInputs = view.inputs(user, PortGroup::Context);
+                if (withInputs.size() != 1 || withInputs.front() != ref || !normAt.empty()) {
+                    return false;
+                }
+                continue;
+            }
+            if (operatorId(graph, user) == camel::core::constructedOperators().fail) {
+                if (normAt.size() != 1 || normAt.front() != 0 || !withAt.empty()) {
+                    return false;
+                }
+                continue;
+            }
+            const auto normInputs = view.inputs(user, PortGroup::Normal);
+            if (normAt.size() == 1 && normAt.front() == 1 && normInputs.size() == 2 &&
+                camel::core::OperatorTable::instance().subscriptFormOf(operatorId(graph, user)) ==
+                    camel::ops::SubscriptForm::Index) {
+                const auto *first     = graph->node(normInputs[0]);
+                const Type *firstType = first == nullptr ? nullptr : first->dataType();
+                if (firstType != nullptr &&
+                    firstType->code() == camel::core::type::TypeCode::Struct &&
+                    firstType != camel::core::type::errorType()) {
+                    if (!withAt.empty()) {
+                        return false;
+                    }
+                    continue;
+                }
+            }
+            if (withAt.empty() || !normAt.empty()) {
+                return false;
+            }
+            const OperatorRule *rule = operatorRuleOf(graph, user).rule;
+            if (rule != nullptr && !rule->translationOnlyWith.empty()) {
+                bool all = true;
+                for (const size_t index : withAt) {
+                    if (std::find(
+                            rule->translationOnlyWith.begin(),
+                            rule->translationOnlyWith.end(),
+                            index) == rule->translationOnlyWith.end()) {
+                        all = false;
+                        break;
+                    }
+                }
+                if (all) {
+                    continue;
+                }
+            }
+            return false;
+        }
+    }
+    return sawUser;
+}
+
+} // namespace
+
 // ---- Construction and the signature ----
 
 FunctionEmitter::FunctionEmitter(
@@ -739,6 +845,11 @@ bool FunctionEmitter::lowerNode(
             // the template's own constant is never named by the generated code and is not hoisted.
             frame.values[ref] = CppValue{"", false};
             return false;
+        } else if (onlyTranslationTime(g, ref)) {
+            // Its users read it while translating (a field name, a fail's kind, a constant target
+            // shape), so the generated code never names it and it is not hoisted.
+            frame.values[ref] = CppValue{"", false};
+            return false;
         } else {
             text = program_.values.constant(g->staticArea()->get<slot_t>(-node->dataIndex), type);
         }
@@ -1080,16 +1191,10 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     // call (`ExecPlan::operatorUriFor`) and the verdict to hand the runtime entry. They read the
     // same `storageReuseAt`, so the call and the reading cannot name different answers for one
     // node.
-    const auto *operatorBody = g->nodeBodyAs<GCOperBody>(ref);
-    const bool namesAnOperator =
-        operatorBody != nullptr && operatorBody->oper != camel::core::kNoOper &&
-        operatorBody->oper < camel::core::OperatorTable::instance().size() &&
-        operatorBody->uri().data() != nullptr;
-    const std::string running =
-        namesAnOperator ? g->execPlan().operatorUriFor(ref) : std::string(uri);
+    const OperatorRuleLookup lookup = operatorRuleOf(g, ref);
     const std::optional<camel::runtime::UpdateVerdict> reuse =
-        namesAnOperator ? updateVerdictOf(g->execPlan(), ref) : std::nullopt;
-    const OperatorRule *rule = findOperatorRule(running);
+        lookup.namesAnOperator ? updateVerdictOf(g->execPlan(), ref) : std::nullopt;
+    const OperatorRule *rule = lookup.rule;
     // `std::mem::blocks()` reads the runtime's own block space, which is an introspection of this
     // runtime: a program std::cpp writes has no block space of the runtime at all, so on this
     // target the counters are not available. That is a boundary of the target, not a translation

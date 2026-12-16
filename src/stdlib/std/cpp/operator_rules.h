@@ -88,6 +88,10 @@ struct OperatorRule {
     /// Its result depends on its arguments only, it has no effect and cannot fault: the
     /// expression may be moved to its one use (and need not be a statement of its own).
     bool inlinable = false;
+    /// Indices of the `with` arguments that a rule consumes at translation time and does not
+    /// write into the generated expression: a constant target shape taken from the result type is
+    /// one. A DATA node used only at these arguments is not hoisted.
+    std::vector<size_t> translationOnlyWith;
 };
 
 /// The rule for the operator `uri`, or null when it has no standalone translation.
