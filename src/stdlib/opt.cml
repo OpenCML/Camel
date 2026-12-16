@@ -725,26 +725,30 @@ func is_fusion_candidate(n: Node) => bool {
     return kind(n) == NodeKind::Loop && len(ins) > 0 && kind(ins[0]) == NodeKind::Loop
 }
 
-// One edit over the function's own graph. Fusion is a same-graph rewrite: the producer and the
-// consumer are both in the graph the candidate belongs to. The primitive answers no node for a
-// shape it does not fuse and changes nothing; a successful fuse replaces the consumer and may
-// remove a producer with no other reader, so a node later in the same list is asked only while it
-// is alive. A draft that makes no change still publishes a graph version, and the edit's commit is
-// a place the effect-order check would judge pairs no fusion touched; `fuse_round` opens this edit
-// only after a read-only pre-check found a candidate.
+// One edit over the graphs the function reaches. Fusion is a same-graph rewrite: the producer and
+// the consumer are both in the graph the candidate belongs to; a pass over a function's root
+// reaches the main graph through `graphs`, which is where the loops a pass is asked to fuse live.
+// The primitive answers no node for a shape it does not fuse and changes nothing; a successful
+// fuse replaces the consumer and may remove a producer with no other reader, so a node later in
+// the same list is asked only while it is alive. A draft that makes no change still publishes a
+// graph version, and the edit's commit is a place the effect-order check would judge pairs no
+// fusion touched; `fuse_round` opens this edit only after a read-only pre-check found a candidate.
 func fuse_edit::<F>(f: F) => F! when is_function::<F>() sync {
     let changed = ref(false)
     let g = edit d = f {
-        let ns = nodes(d)
-        loop for i in 0 .. len(ns) do {
-            let n = ns[i]
-            if alive(n) then {
-                if is_fusion_candidate(n) then {
-                    let made = fuse_loop(n)
-                    write_cell(changed, match made {
-                        case null => read_cell(changed)
-                        case hit => true
-                    })
+        let gs = graphs(d)
+        loop for gi in 0 .. len(gs) do {
+            let ns = nodes(gs[gi])
+            loop for i in 0 .. len(ns) do {
+                let n = ns[i]
+                if alive(n) then {
+                    if is_fusion_candidate(n) then {
+                        let made = fuse_loop(n)
+                        write_cell(changed, match made {
+                            case null => read_cell(changed)
+                            case hit => true
+                        })
+                    }
                 }
             }
         }
@@ -755,11 +759,11 @@ func fuse_edit::<F>(f: F) => F! when is_function::<F>() sync {
     }
 }
 
-// One round over the function's own graph. A function with no candidate is returned as it was
-// without opening an edit; only a candidate reaches `fuse_edit` and the primitive.
+// One round over the graphs the function reaches. A function with no candidate is returned as it
+// was without opening an edit; only a candidate reaches `fuse_edit` and the primitive.
 func fuse_round::<F>(f: F) => F! when is_function::<F>() sync {
     let hasCandidate = view g = f {
-        len(nodes(g)->filter<is_fusion_candidate>) > 0
+        len(all_nodes(graphs(g))->filter<is_fusion_candidate>) > 0
     }
     return if hasCandidate then fuse_edit(f) else f
 }

@@ -42,6 +42,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/node_operator_view.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/stream_constructs.h"
 
 #include <algorithm>
 #include <deque>
@@ -2309,8 +2310,18 @@ const camel::runtime::Program *simplifyGraph(
         // no second implementation of it. It runs after inlining has put a stream producer and its
         // consumer in one graph and before folding, so the rest of the round reads the fused graph;
         // its change joins the counts below that decide whether the round reached a fixed point.
+        // A program with no stream construct has nothing fusion can join: the pass is not run, so
+        // it neither opens `view`/`edit` over ordinary loops nor loads the library modules whose
+        // tensor tangent space would change the operators a gradient is built with.
         size_t fused = 0;
-        {
+        bool hasStreamConstruct = false;
+        for (const camel::runtime::GCGraph *graph : program->graphs()) {
+            if (camel::runtime::firstStreamConstruct(*graph).found()) {
+                hasStreamConstruct = true;
+                break;
+            }
+        }
+        if (hasStreamConstruct) {
             const PassRunResult fusion =
                 applyRegisteredPass(program, "opt::fuse", context, os, caller);
             if (fusion.program == nullptr) {
