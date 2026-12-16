@@ -2543,6 +2543,13 @@ Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
     // LOOP `visitEachNode` builds for it.
     const camel::core::RepetitionForm form = gct->eachForm();
     EachCombiner combiner{runtime::EachJoin::Collect};
+    // `arrived` is the one `each` modifier that changes how the kept results are numbered: by the
+    // order the rounds finish instead of by their place in the space. An `if` still filters, so the
+    // arrived join and the keep flag are independent.
+    if (form == camel::core::RepetitionForm::Each && gct->eachArrived()) {
+        combiner.join = runtime::EachJoin::Arrived;
+        return combiner;
+    }
     switch (form) {
     case camel::core::RepetitionForm::Each:
     case camel::core::RepetitionForm::Comprehension:
@@ -3519,15 +3526,16 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     }
 
     // The value is the rounds' results: one per round (by position), or one per round whose
-    // condition holds, in the rounds' order (keep). The join comes from the combiner, the one place
-    // this builder decides it; nothing below names a second source for the same fact.
+    // condition holds, in the rounds' order (keep) or in the order the rounds finish (arrived). The
+    // join comes from the combiner, the one place this builder decides it; nothing below names a
+    // second source for the same fact.
     const runtime::EachJoin join = combiner.join;
     // A join whose value is one round's result is a `T?`, not an array of them (W8): the value is
     // the null slot when nothing was kept and an ordinary one-slot tuple otherwise
     // (docs/technical/29_nullable_and_fallible_values.md:65-81), and a reader of the graph tells
-    // the two shapes apart from the node's type alone. Only `collect` and `keep` reach this builder
-    // in this tree -- `find`/`race` need the front end that writes them -- so the branch is the
-    // shape the rule asks for, waiting on the join that uses it.
+    // the two shapes apart from the node's type alone. Only `collect`, `keep` and `arrived` reach
+    // this builder in this tree -- `find`/`race` need the front end that writes them -- so the
+    // branch is the shape the rule asks for, waiting on the join that uses it.
     //
     // Delivery follows the space (design principles 5.4;
     // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as

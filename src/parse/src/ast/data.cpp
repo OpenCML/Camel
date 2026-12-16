@@ -312,8 +312,9 @@ const std::string LoopExprLoad::toString() const {
 }
 
 const std::string EachExprLoad::toString() const {
-    std::string result =
-        std::string("EachExpr: ") + camel::core::repetitionFormName(form_) + " for ";
+    std::string result = std::string("EachExpr: ") +
+                         (arrived_ ? "each arrived" : camel::core::repetitionFormName(form_)) +
+                         " for ";
     for (size_t i = 0; i < names_.size(); ++i) {
         result += (i ? ", " : "") + names_[i].toString();
     }

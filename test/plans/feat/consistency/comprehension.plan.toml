@@ -873,6 +873,33 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 60000
 
 [[tests]]
+name = "each.arrived"
+desc = "`each arrived for x in xs` keeps only the results whose condition holds and numbers them by the order their rounds finish. The sequential back ends finish rounds in index order, so their array is the index order; the parallel back end may finish the rounds in another order. The program prints the sorted values and the lengths, so the set and the filtering are the same on all four back ends; an `if` that keeps exactly one round also prints the arrived array itself."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_arrived.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "[1, 4, 9, 16]\n4\n[20, 40, 60]\n3\n[40]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "each.arrived_completion_order"
+sweep = false
+desc = "On `std::prl`, four rounds of a counted space that sleep for different times run in two blocks of two under three threads, and the arrived array is the order the rounds actually finish: the first round of each block finishes, then the second round of the faster block, then the second of the slower block, giving [100, 600, 200, 900] -- not the index order [100, 900, 600, 200] and not a sorted order. A sequential back end gives its index order (a legal arrival order) and the other back ends are not run here; this is the reading that says the parallel back end merges the block results by each round's completion, not by block order or by position."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/each_arrived_completion_order.cml"
+args = ["--threads", "3", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "[100, 600, 200, 900]\n"
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+[[tests]]
 name = "find.over_string"
 desc = "`find for c in s` walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
 kind = "behavior"

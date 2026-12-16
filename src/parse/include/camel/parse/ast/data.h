@@ -428,6 +428,7 @@ class LoopExprLoad : public DataLoad {
 /// A repetition whose rounds have no order against each other (design repetition). The load holds
 /// what the program wrote that is not an expression:
 ///   form()     which of `each`, `find`, `race` opened it;
+///   arrived()  whether `each` wrote `arrived` and numbers the rounds by the order they finish;
 ///   names()    the loop variables, the head pattern's leaves in the order written (n >= 1).
 /// The node has three children, always in this order:
 ///   [0] Repeated Data SPACE: the iteration space, one value evaluated once, outside the scope of
@@ -439,10 +440,12 @@ class LoopExprLoad : public DataLoad {
 ///                     one name itself (the parser refuses that for a tuple head).
 class EachExprLoad : public DataLoad {
   public:
-    EachExprLoad(camel::core::RepetitionForm form, std::vector<Reference> names)
-        : DataLoad(DataType::EachExpr), form_(form), names_(std::move(names)) {}
+    EachExprLoad(
+        camel::core::RepetitionForm form, std::vector<Reference> names, bool arrived = false)
+        : DataLoad(DataType::EachExpr), form_(form), names_(std::move(names)), arrived_(arrived) {}
 
     camel::core::RepetitionForm form() const { return form_; }
+    bool arrived() const { return arrived_; }
     const std::vector<Reference> &names() const { return names_; }
 
     const std::string toString() const override;
@@ -450,6 +453,7 @@ class EachExprLoad : public DataLoad {
   private:
     camel::core::RepetitionForm form_;
     std::vector<Reference> names_;
+    bool arrived_ = false;
 };
 
 /// `edit d = f { 语句 }` and `view d = f { 表达式 }` (graph-editing design 15.1): a block over a
