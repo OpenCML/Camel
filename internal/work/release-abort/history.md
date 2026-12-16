@@ -28,3 +28,7 @@
 **设计张力**：`keptByProgram` 需要"引用沿尾调用离开图"这条边（第 2 条：kept 的 `Call` 取其入参即 kept）让静态持有的句柄活到程序结束；同一条边让**闭包捕获的盒**活到程序结束，而 `para/core` 要求它在运行中归零释放。窄版是那次"再收窄一点"的实测：第 3 条边收窄 ⇒ 闭包族照样四红（与第 3 条边无关）、目标又炸 ⇒ **两族的要求落在同一条边上、方向相反**。⇒ 需要设计决定（方向：把"模块静态区持有"做成计划里的**显式所有权**，不从 tail 链反推）。
 
 树：`lane/release-abort-boxof` `@ 842fd26fc2`，零改动；两次尝试只留 tag（`lane-impl-wide`/`lane-impl-narrow`）与补丁。
+
+## 2026-12-16 17:02 协调者：安排
+
+从 `internal/backlog.md` 挪入 1 张：`C-1204-106`（`Ref` 作 `var` 形参传递后再读，触发 `state/module.cpp(106)` `boxOf` 的 `!handle->disposed()`）。原状态记已并入 `resource-param-identity`，该事项不在树中；按同一断言归本事项。见 `worklist-from-backlog.md`。

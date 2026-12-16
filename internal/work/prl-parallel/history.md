@@ -705,3 +705,7 @@ ot_judgeable_twice 记录并打印，**不做第三次豁免**。
 ## 2026-12-16 16:35 协调者：从 backlog 收四张 prl 卡
 
 `C-1204-163`、`C-1204-190`、`C-1204-221`、`C-1204-222` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)。`shapes.prl_off` 的 verify 仍要求“要么两个读数都给、要么都不给”；`abandonPendingCall` 仍只丢结果、不跑被放弃调用位置的 rows；`gc_stress_generational`/`gc_stress_major` 的 GC 闸门仍是未结；`C-1204-221` 的每轮唤醒开销原挂的 `prl-element-grain` 已作废，随本批转来本事项。`C-1204-193` 的 90 s 深尾调用崖已由同机读数否掉（`tail_deep -t4 0.29 s`），余下每轮开销由 `C-1204-221` 接续，故该卡在 backlog 里标作废。移入时原日期、来源、内容与判据原样保留。
+
+## 2026-12-16 17:02 协调者：安排
+
+从 `internal/backlog.md` 挪入 2 张：`C-1204-124`（`.prl` 用例写死的等待与超时让负载变成红）、`C-1204-136`（`prl` 调度器在 hosted call / fault 路径上确定性挂死）。见 `worklist-from-backlog.md`。
