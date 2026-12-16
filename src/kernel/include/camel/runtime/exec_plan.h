@@ -181,6 +181,10 @@ struct ExecLoop {
     /// is one stream keeps the count at 1, and every repetition the plan wrote before the tuple
     /// form existed reads it that way.
     uint32_t cursorSlot = UINT32_MAX;
+    /// When a delivering repetition's round hands out a run that is itself a stream, the activation
+    /// of that run's consumption while the round hands its elements on. It is a place in the same
+    /// dense table as `cursorSlot`; `UINT32_MAX` when the run is an array or the round hands none.
+    uint32_t runCursorSlot = UINT32_MAX;
     /// How many stream components the space has: 1 for a space that is one stream, and the number
     /// of stream fields for a space written as several sequences (see `cursorSlot`).
     uint32_t cursorCount = 1;

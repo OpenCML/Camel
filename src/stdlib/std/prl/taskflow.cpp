@@ -1361,9 +1361,10 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
       public:
         WalkActivity(
             std::shared_ptr<TaskflowExecSchedPass> owner, GraphPlan *plan, ctx::Frame *frame,
-            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk)
+            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk,
+            const camel::runtime::ExecLoop *loop)
             : owner_(std::move(owner)), plan_(plan), frame_(frame), frames_(std::move(frames)),
-              walk_(walk) {}
+              walk_(walk), loop_(loop) {}
 
         void resume() override {
             // The region is the producer's own and is not kept: it is entered for the round this
@@ -1371,11 +1372,35 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             // regions empty for the collector at every stop between two pulls.
             TaskflowGcRegion region;
             region.enter();
-            walk_.yielded = false;
-            std::atomic<uint32_t> tailNode{0};
-            owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
-            region.leave();
             started_ = true;
+            // A round that handed out a run yields that run's elements before the walk runs another
+            // round; the run lives in the round value the frame keeps until the next round
+            // overwrites it.
+            if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
+            }
+            for (;;) {
+                walk_.yielded = false;
+                std::atomic<uint32_t> tailNode{0};
+                owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
+                if (!walk_.yielded) {
+                    return;
+                }
+                if (!(loop_->delivers && loop_->handsOutARun)) {
+                    return;
+                }
+                pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
+                if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                    return;
+                }
+                if (yieldPendingRun()) {
+                    return;
+                }
+                pending_ = {};
+            }
         }
         bool done() const override { return started_ && !walk_.yielded; }
         bool delivered(slot_t &element) const override {
@@ -1387,6 +1412,21 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         }
 
       private:
+        bool yieldPendingRun() {
+            slot_t element = NullSlot;
+            if (!camel::execute::detail::nextDeliveringRunElement(
+                    *frame_,
+                    *loop_,
+                    pending_,
+                    element)) {
+                pending_ = {};
+                return false;
+            }
+            walk_.answer  = element;
+            walk_.yielded = true;
+            return true;
+        }
+
         std::shared_ptr<TaskflowExecSchedPass> owner_;
         GraphPlan *plan_   = nullptr;
         ctx::Frame *frame_ = nullptr;
@@ -1394,10 +1434,18 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         /// activity is, so a producer that stopped between two pulls keeps what it computed.
         std::unique_ptr<ctx::ActiveFrameStore> frames_;
         PrlRegionWalk walk_;
+        const camel::runtime::ExecLoop *loop_ = nullptr;
         bool started_ = false;
+        camel::execute::detail::DeliveringRun pending_{};
     };
 
-    return std::make_unique<WalkActivity>(std::move(owner), plan, held, std::move(frames), walk);
+    return std::make_unique<WalkActivity>(
+        std::move(owner),
+        plan,
+        held,
+        std::move(frames),
+        walk,
+        construct);
 }
 
 namespace {

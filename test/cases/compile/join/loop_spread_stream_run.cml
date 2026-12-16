@@ -1,0 +1,9 @@
+import stream
+
+// A stream-space LOOP whose round hands out a stream run delivers the run's elements before the
+// next round: the loop's value is the stream of those elements, not a stream of run recipes.
+func main() sync {
+    let s: int.. = loop i = 0 while i < 3 do i + 1
+    let r: int.. = loop for x in s do ...([x, x * 10]->stream)
+    println(r->stream::collect)
+}

@@ -1547,8 +1547,32 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         void resume() override {
             ProducerDepth depth(*owner_);
             try {
-                outcome_ = owner_->run(walk_);
-                started_ = true;
+                // A round that handed out a run yields the elements of that run before the walk
+                // runs another round: the walk already stands at the round after it, and the run
+                // lives in the round value the frame keeps until the next round overwrites it.
+                if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                    if (yieldPendingRun()) {
+                        started_ = true;
+                        return;
+                    }
+                    pending_ = {};
+                }
+                for (;;) {
+                    outcome_ = owner_->run(walk_);
+                    started_ = true;
+                    if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
+                        return;
+                    }
+                    pending_ =
+                        camel::execute::detail::beginDeliveringRun(*walk_.frame, *walk_.producing);
+                    if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                        return;
+                    }
+                    if (yieldPendingRun()) {
+                        return;
+                    }
+                    pending_ = {};
+                }
             } catch (const RuntimeFault &fault) {
                 // The producer's round runs inside the consumer's pull, but a fault it raises is
                 // the producer's: the place the program was standing is the producer's node, not
@@ -1585,6 +1609,22 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         }
 
       private:
+        /// Hands the next element of the round's run, or clears it when the run has no element
+        /// left.
+        bool yieldPendingRun() {
+            slot_t element = NullSlot;
+            if (!camel::execute::detail::nextDeliveringRunElement(
+                    *walk_.frame,
+                    *walk_.producing,
+                    pending_,
+                    element)) {
+                pending_ = {};
+                return false;
+            }
+            outcome_ = WalkOutcome{WalkAnswer::Yielded, element};
+            return true;
+        }
+
         std::shared_ptr<NodeVMSchedPass> owner_;
         NodeWalk walk_;
         /// The frames this consumption holds: the walk's, kept alive and traced for as long as the
@@ -1592,6 +1632,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         std::unique_ptr<ActiveFrameStore> frames_;
         bool started_ = false;
         WalkOutcome outcome_{WalkAnswer::Done, NullSlot};
+        camel::execute::detail::DeliveringRun pending_{};
     };
 
     return std::make_unique<RegionWalkActivity>(std::move(owner), walk, std::move(frames));

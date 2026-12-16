@@ -857,6 +857,24 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // (`ExecLoop::roundValueSlot`).
             loop.roundValueSlot = loop.bodyResultSlot;
         }
+        if (loop.delivers && loop.handsOutARun) {
+            // A round that hands out a run whose value is a stream hands its elements on while the
+            // round is still the producer's own: the run is consumed in the activation table, at a
+            // place after the space's own cursors and before the next repetition's. An array run
+            // needs no activation; its elements are read at the round's index like an array space.
+            const camel::core::type::Type *runType = nullptr;
+            if (each) {
+                runType = view.typeOf(view.region(bodyRegion).result);
+            } else if (loop.valueType != nullptr) {
+                if (const auto *tupleType =
+                        dynamic_cast<const camel::core::type::TupleType *>(loop.valueType)) {
+                    runType = tupleType->typeAt(loop.layout.bodyCollectionResultIndex(0));
+                }
+            }
+            if (runType != nullptr && runType->code() == camel::core::type::TypeCode::Stream) {
+                loop.runCursorSlot = streamLoops++;
+            }
+        }
         if (loop.hasCond) {
             loop.condResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[1]));
         }

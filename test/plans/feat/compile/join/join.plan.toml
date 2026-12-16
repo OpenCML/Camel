@@ -57,6 +57,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "loop_spread_stream_run"
+desc = "A stream-space LOOP whose round spreads a stream run delivers the run's elements before the next round, so the loop's value is one flat stream."
+kind = "behavior"
+case = "../../../../cases/compile/join/loop_spread_stream_run.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "each_stream_spread"
+desc = "An EACH over a stream space delivers the runs of its rounds in order: array runs and stream runs are handed out element by element, and a round its condition skips contributes none."
+kind = "behavior"
+case = "../../../../cases/compile/join/each_stream_spread.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30, 4, 40]\n[3, 30, 4, 40]\n[1, 10, 2, 20, 3, 30, 4, 40]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "fibs"
 desc = "The recursive stream `[a, ...fibs(b, a + b)]` yields the first eight Fibonacci numbers: the last spread's consumption is handed over to the child, so the recursion is not carried by one frame per element."
 kind = "behavior"
