@@ -1870,6 +1870,18 @@ bool forwardsItsValue(const View &graph, gc_node_ref_t at) {
     return type != nullptr && type->code() != camel::core::type::TypeCode::Array;
 }
 
+/// Whether the operator at `at` answers a field or element its operand holds instead of the
+/// operand value itself. Such a read makes a value with its own counted slot while its uses still
+/// belong to the operand; the plan marks the read result kept at the graph's tail, not the operand.
+bool readsAPartOfOperand(const GCGraph &graph, gc_node_ref_t at) {
+    const View &view = graph.view();
+    if (view.kindOf(at) != camel::graph::NodeKind::Oper || !view.isOperRecord(at)) {
+        return false;
+    }
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    return table.handsOnOperandValue(table.uri(view.operatorOf(at)));
+}
+
 /// The data predecessors of `at` whose values it reads **as values**: all of them. A region's exit
 /// `GATE` takes the writes the region owes through sync edges (`Builder::layRegionWriteEdges`,
 /// design principles 3.1), so its data input is the value it forwards and nothing else: the gate
@@ -1960,10 +1972,18 @@ void planValueUses(
 
     // Who keeps what out of the graph: the program, when the value is the graph's result. The plan
     // resolves the result through the forwarding nodes (tailValueRef), so the value named there is
-    // the one whose reference the caller takes over.
+    // the one whose reference the caller takes over. A read of a field or element is not a
+    // forwarder for this fact: its own value is the result the caller takes, while the operand it
+    // read keeps its last use at the read.
     if (plan.tailValueRef != kInvalidNodeRef && plan.tailValueRef < nodeCount) {
-        for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
-            keptByProgram[value] = 1;
+        if (readsAPartOfOperand(graph, plan.tailValueRef)) {
+            if (valueIsCounted(graph.view(), plan.tailValueRef)) {
+                keptByProgram[plan.tailValueRef] = 1;
+            }
+        } else {
+            for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
+                keptByProgram[value] = 1;
+            }
         }
     }
     for (const gc_node_ref_t tailCall : plan.tailCalls) {
