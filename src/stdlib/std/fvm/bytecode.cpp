@@ -144,6 +144,10 @@ std::string to_string(const OpCode &op) {
         return "JOINCHAIN";
     case OpCode::ENDCHAIN:
         return "ENDCHAIN";
+    case OpCode::ATOMICLOCK:
+        return "ATOMICLOCK";
+    case OpCode::ATOMICUNLOCK:
+        return "ATOMICUNLOCK";
 
     default:
         throw std::runtime_error("Unknown OpCode encountered.: the dispatch reached a case no handler covers");
@@ -241,6 +245,7 @@ Bytecode *appendBytecode(
     // Step 1: write the header.
     BytecodeHeader *header = reinterpret_cast<BytecodeHeader *>(&vec[offset]);
     header->opcode         = opcode;
+    header->flags          = 0;
     header->opsize         = static_cast<uint16_t>(totalUnits);
     header->result         = result;
 

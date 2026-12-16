@@ -194,6 +194,38 @@ static bytecode_vec_t compileRuntimeGraph(
     unordered_map<size_t, vector<size_t>> joinTargetMap;
     // By loop of the plan: the pc after its LBEG (where a round starts) and the pc of its LTST.
     unordered_map<uint32_t, size_t> loopRoundStart, loopTestPc;
+    // By loop of the plan: the atomic region whose resources the round locks, when the loop is an
+    // EACH body with a direct `do atomic` child. The region is the graph's record; the plan's
+    // regions refuse atomic blocks, so this is read where the loop is, not from a region chain.
+    unordered_map<uint32_t, uint32_t> loopAtomicRegion;
+    if (opt.emitForkPoints) {
+        for (size_t loopIndex = 0; loopIndex < plan.loops.size(); ++loopIndex) {
+            const auto &loop = plan.loops[loopIndex];
+            if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
+                continue;
+            }
+            // An EACH has no body region in its plan record: the plan's loop entry asks for the
+            // body's state count, which an EACH has none of. The body region is the graph's answer
+            // for the repetition the plan names by its position.
+            uint32_t bodyRegion = loop.bodyRegion;
+            if (bodyRegion == 0 && loop.position < plan.topo.size()) {
+                bodyRegion = graph->loopRegionOf(
+                    plan.topo[loop.position],
+                    camel::runtime::GCRegionKind::EachBody);
+            }
+            if (bodyRegion == 0) {
+                continue;
+            }
+            for (uint32_t r = 1; r < graph->regionCount(); ++r) {
+                const auto *record = graph->region(r);
+                if (record != nullptr && record->kind == camel::runtime::GCRegionKind::Atomic &&
+                    record->parent == bodyRegion) {
+                    loopAtomicRegion[static_cast<uint32_t>(loopIndex)] = r;
+                    break;
+                }
+            }
+        }
+    }
 
     // An arm runs from its entry to its tail and then must leave for the merge rather than fall
     // into the next arm: every arm tail laid out between its head and merge gets a JUMP to the
@@ -251,12 +283,24 @@ static bytecode_vec_t compileRuntimeGraph(
             const size_t firstChain = region.chainBegin;
             const size_t chainCount = region.chainCount;
             // The chain laid out first is the thread's own; the others are offered, the last one
-            // pushed first.
+            // pushed first. A region's tail chain is the thread's own too, and is laid out last:
+            // it is never offered, and all the chains before it have converged by the time it is
+            // reached (the plan's chain order and the guards say so).
+            const size_t tailChain = region.tailChain;
+            const auto offered     = [&](size_t c) {
+                return tailChain == camel::runtime::ExecPlan::kNoChain || c != tailChain;
+            };
             for (size_t c = chainCount; c-- > 1;) {
+                if (!offered(c)) {
+                    continue;
+                }
                 chainMarksAt[plan.regionChainHeadPlaces[firstChain]].push_back(
                     {OpCode::FORK, plan.regionChainHeadPlaces[firstChain + c]});
             }
             for (size_t c = 1; c < chainCount; ++c) {
+                if (!offered(c)) {
+                    continue;
+                }
                 const size_t head  = plan.regionChainHeadPlaces[firstChain + c];
                 const size_t after = plan.regionChainAfterPlaces[firstChain + c];
                 chainMarksAt[head].push_back({OpCode::JOINCHAIN, after});
@@ -320,7 +364,23 @@ static bytecode_vec_t compileRuntimeGraph(
                 switch (static_cast<camel::runtime::ExecLoopEvent>(code % 3)) {
                 case camel::runtime::ExecLoopEvent::Begin:
                     appendBytecode(bytecodes, OpCode::LBEG, 0, {}, {}, {}, true, {.loop = &loop});
+                    if (opt.emitForkPoints && code / 3 < plan.forkPoints.size() &&
+                        plan.forkPoints[code / 3].canSplit) {
+                        bytecodes[eventPc].flags |= BytecodeHeader::kLoopCuttable;
+                    }
                     loopRoundStart[code / 3] = bytecodes.size();
+                    if (auto atomic = loopAtomicRegion.find(code / 3);
+                        atomic != loopAtomicRegion.end()) {
+                        appendBytecode(
+                            bytecodes,
+                            OpCode::ATOMICLOCK,
+                            0,
+                            {as_index(static_cast<size_t>(atomic->second))},
+                            {},
+                            {},
+                            false,
+                            {});
+                    }
                     break;
                 case camel::runtime::ExecLoopEvent::Test:
                     appendBytecode(bytecodes, OpCode::LTST, 0, {0}, {}, {}, true, {.loop = &loop});
@@ -345,6 +405,18 @@ static bytecode_vec_t compileRuntimeGraph(
                     // Its guard record, when it has one, stops to the same End.
                     if (loop.guardIndex != UINT32_MAX) {
                         bytecodes[loopTestPc.at(loop.guardIndex)].fastop[0] = as_index(eventPc);
+                    }
+                    if (auto atomic = loopAtomicRegion.find(code / 3);
+                        atomic != loopAtomicRegion.end()) {
+                        appendBytecode(
+                            bytecodes,
+                            OpCode::ATOMICUNLOCK,
+                            0,
+                            {as_index(static_cast<size_t>(atomic->second))},
+                            {},
+                            {},
+                            false,
+                            {});
                     }
                     appendBytecode(
                         bytecodes,

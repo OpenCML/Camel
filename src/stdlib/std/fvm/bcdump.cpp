@@ -91,10 +91,12 @@ std::string renderForMirror(
     return std::format("{} {} r{} {}", to_string(bc.opcode), bc.opsize, bc.result, named);
 }
 
-/// The chain instructions a mirror comparison takes out of the parallel scheduler's image: they are
-/// what it is supposed to have and std::fvm's image is not.
-bool isChainInstruction(OpCode opcode) {
-    return opcode == OpCode::FORK || opcode == OpCode::JOINCHAIN || opcode == OpCode::ENDCHAIN;
+/// The instructions a mirror comparison takes out of the parallel scheduler's image: the chain
+/// instructions and the lock pair are what it is supposed to have and std::fvm's image is not. An
+/// LBEG's cut flag is not rendered either, so the two LBEGs compare as the same instruction.
+bool isMirrorOnlyInstruction(OpCode opcode) {
+    return opcode == OpCode::FORK || opcode == OpCode::JOINCHAIN || opcode == OpCode::ENDCHAIN ||
+           isAtomicLockOpcode(opcode);
 }
 
 /// The instructions of one image, per graph, and the tables the rendering above reads. `leaveOut`
@@ -106,7 +108,7 @@ struct ImageText {
     std::unordered_map<size_t, std::string> graphOfPc;
     std::vector<std::string> names;
     std::vector<std::vector<std::string>> graphs;
-    std::vector<size_t> forks, joins, endchains;
+    std::vector<size_t> forks, joins, endchains, locks, unlocks;
 };
 
 ImageText
@@ -118,13 +120,15 @@ renderImage(const bytecode_vec_t &codes, std::span<const BytecodeIndex> spans, b
         }
         const std::string name = span.runtimeGraph->mangledName();
         std::vector<size_t> kept;
-        size_t forks = 0, joins = 0, endchains = 0;
+        size_t forks = 0, joins = 0, endchains = 0, locks = 0, unlocks = 0;
         for (size_t pc = span.offset; pc < span.offset + span.length; pc += codes[pc].opsize) {
             text.graphOfPc.emplace(pc, name);
-            if (leaveOut && isChainInstruction(codes[pc].opcode)) {
+            if (leaveOut && isMirrorOnlyInstruction(codes[pc].opcode)) {
                 forks += codes[pc].opcode == OpCode::FORK ? 1 : 0;
                 joins += codes[pc].opcode == OpCode::JOINCHAIN ? 1 : 0;
                 endchains += codes[pc].opcode == OpCode::ENDCHAIN ? 1 : 0;
+                locks += codes[pc].opcode == OpCode::ATOMICLOCK ? 1 : 0;
+                unlocks += codes[pc].opcode == OpCode::ATOMICUNLOCK ? 1 : 0;
                 continue;
             }
             text.ordinalOfPc.emplace(pc, kept.size());
@@ -150,6 +154,8 @@ renderImage(const bytecode_vec_t &codes, std::span<const BytecodeIndex> spans, b
         text.forks.push_back(forks);
         text.joins.push_back(joins);
         text.endchains.push_back(endchains);
+        text.locks.push_back(locks);
+        text.unlocks.push_back(unlocks);
     }
     return text;
 }
@@ -185,11 +191,14 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     // What the three instructions are numbered, read from this build: the dispatch table is indexed
     // by that number, so a number that moved is a handler that moved.
     os << std::format(
-        "MIRROR numbering LEN={} FORK={} JOINCHAIN={} ENDCHAIN={}\n",
+        "MIRROR numbering LEN={} FORK={} JOINCHAIN={} ENDCHAIN={} ATOMICLOCK={} "
+        "ATOMICUNLOCK={}\n",
         static_cast<int>(OpCode::LEN),
         static_cast<int>(OpCode::FORK),
         static_cast<int>(OpCode::JOINCHAIN),
-        static_cast<int>(OpCode::ENDCHAIN));
+        static_cast<int>(OpCode::ENDCHAIN),
+        static_cast<int>(OpCode::ATOMICLOCK),
+        static_cast<int>(OpCode::ATOMICUNLOCK));
 
     std::unordered_map<std::string, size_t> prlIndexOf;
     for (size_t i = 0; i < prl.names.size(); ++i) {
@@ -197,6 +206,7 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     }
 
     size_t graphsCompared = 0, chainsTwo = 0, chainsMore = 0, forkPoints = 0;
+    size_t lockTotal = 0, unlockTotal = 0;
     bool allOk = true;
     for (size_t g = 0; g < fvm.names.size(); ++g) {
         const std::string &name = fvm.names[g];
@@ -213,6 +223,10 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         const size_t forkCount     = prl.forks[it->second];
         const size_t joinCount     = prl.joins[it->second];
         const size_t endchainCount = prl.endchains[it->second];
+        const size_t lockCount     = prl.locks[it->second];
+        const size_t unlockCount   = prl.unlocks[it->second];
+        lockTotal += lockCount;
+        unlockTotal += unlockCount;
 
         // How the plan cut this graph into chains: a region with two chains is one fork point, and
         // the instructions above stand at its boundaries.
@@ -238,13 +252,15 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         ++graphsCompared;
         os << std::format(
             "MIRROR graph={} fvm={} prl={} dropped=fork:{} joinchain:{} endchain:{} "
-            "chains2={} chains3plus={} ok={}\n",
+            "atomiclock:{} atomicunlock:{} chains2={} chains3plus={} ok={}\n",
             name,
             fvmLines.size(),
             prlLines.size(),
             forkCount,
             joinCount,
             endchainCount,
+            lockCount,
+            unlockCount,
             two,
             more,
             ok ? "yes" : "no");
@@ -280,11 +296,14 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
     }
 
     os << std::format(
-        "MIRROR summary graphs={} chains2={} chains3plus={} forkpoints={} ok={}\n",
+        "MIRROR summary graphs={} chains2={} chains3plus={} forkpoints={} locks={} "
+        "unlocks={} ok={}\n",
         graphsCompared,
         chainsTwo,
         chainsMore,
         forkPoints,
+        lockTotal,
+        unlockTotal,
         allOk ? "yes" : "no");
     return program;
 }

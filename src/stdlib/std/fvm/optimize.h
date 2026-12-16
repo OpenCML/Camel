@@ -74,17 +74,19 @@ inline bool isPickDispatchJump(bytecode_vec_t &codes, size_t index) {
 }
 
 /// Whether control at `curr` reaches `next` by falling through: every instruction in between is a
-/// chain mark (FORK, JOINCHAIN, ENDCHAIN). A chain mark is a boundary and nothing else -- at P = 1
-/// the three pass straight through -- and an image carries one only when its compile asked for the
-/// fork points, so for every image without them this is the "is the next instruction" test, and
-/// for the one image with them it is that test read through the boundaries.
+/// chain mark (FORK, JOINCHAIN, ENDCHAIN) or a lock mark (ATOMICLOCK, ATOMICUNLOCK). These are
+/// boundaries and nothing else -- at P = 1 they all pass straight through -- and an image carries
+/// one only when its compile asked for the fork points, so for every image without them this is the
+/// "is the next instruction" test, and for the one image with them it is that test read through the
+/// boundaries.
 inline bool fallsThroughTo(const bytecode_vec_t &codes, size_t curr, size_t next) {
     if (next <= curr || curr >= codes.size()) {
         return false;
     }
     for (size_t pc = curr + codes[curr].opsize; pc < next; pc += codes[pc].opsize) {
         const OpCode opcode = codes[pc].opcode;
-        if (opcode != OpCode::FORK && opcode != OpCode::JOINCHAIN && opcode != OpCode::ENDCHAIN) {
+        if (opcode != OpCode::FORK && opcode != OpCode::JOINCHAIN && opcode != OpCode::ENDCHAIN &&
+            !isAtomicLockOpcode(opcode)) {
             return false;
         }
     }
@@ -99,7 +101,7 @@ inline size_t findPrevThroughChainMarks(bytecode_vec_t &codes, size_t index) {
     size_t prev = findPrev(codes, index);
     while (prev != index &&
            (codes[prev].opcode == OpCode::FORK || codes[prev].opcode == OpCode::JOINCHAIN ||
-            codes[prev].opcode == OpCode::ENDCHAIN)) {
+            codes[prev].opcode == OpCode::ENDCHAIN || isAtomicLockOpcode(codes[prev].opcode))) {
         const size_t before = findPrev(codes, prev);
         if (before == prev) {
             break;

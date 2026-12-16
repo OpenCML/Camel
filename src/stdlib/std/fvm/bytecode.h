@@ -134,6 +134,14 @@ enum class OpCode : uint8_t {
     FORK,
     JOINCHAIN,
     ENDCHAIN,
+
+    // The lock instructions of `do atomic` (design concurrency 1.9). A round takes its locks at its
+    // entry and gives them back at its exit; in P = 1 no lock is taken and both only fall through.
+    // The region whose locks they name is fastop[0]; the interpreter reads the lock set from the
+    // graph, the plan and the frame. They are appended after the chain instructions for the same
+    // reason those are appended after LEN: no instruction an image already carries changes number.
+    ATOMICLOCK,
+    ATOMICUNLOCK,
 };
 
 static_assert(
@@ -143,6 +151,15 @@ static_assert(
     "The chain instructions are appended after the last instruction, so that no instruction an "
     "image already carries is renumbered: the dispatch table and every image are indexed by that "
     "number.");
+
+static_assert(
+    static_cast<uint8_t>(OpCode::ATOMICLOCK) == static_cast<uint8_t>(OpCode::ENDCHAIN) + 1 &&
+        static_cast<uint8_t>(OpCode::ATOMICUNLOCK) == static_cast<uint8_t>(OpCode::ENDCHAIN) + 2,
+    "The lock instructions follow the chain instructions in the dispatch table.");
+
+inline bool isAtomicLockOpcode(OpCode opcode) {
+    return opcode == OpCode::ATOMICLOCK || opcode == OpCode::ATOMICUNLOCK;
+}
 
 /// The instructions that name a pc in their operands (getJumpTargetPc): the two jumps, a loop's
 /// test, and the two chain instructions. FORK names the head of the chain it offers and JOINCHAIN
@@ -246,7 +263,7 @@ union BytecodeExtra;
 // | BytecodeHeader (16 bytes)   |
 // |-----------------------------|
 // | opcode     : 1 byte         |
-// | reserved   : 1 byte         |
+// | flags      : 1 byte         | opcode-specific; a mirror comparison does not read it
 // | opsize     : 2 bytes        |
 // | result     : 4 bytes        |
 // | fastop[0]  : 4 bytes        |
@@ -271,8 +288,12 @@ union BytecodeExtra;
 
 struct BytecodeHeader {                  // 16 bytes
     OpCode opcode        = OpCode::RETN; // 1 byte
-    uint8_t reserved0    = 0;            // 1 byte
+    uint8_t flags        = 0;            // 1 byte: per-opcode flags, never part of the mirror image
     uint16_t opsize      = 0;            // 2 bytes, measured in 16-byte units.
+
+    /// LBEG's cut flag: the loop's rounds may be split between threads. Only a compile that asked
+    /// for fork points writes it; std::fvm and std::jit leave it zero.
+    static constexpr uint8_t kLoopCuttable = 1u << 0;
     data_idx_t result    = 0;            // 4 bytes
     data_idx_t fastop[2] = {0, 0};       // 8 bytes
 

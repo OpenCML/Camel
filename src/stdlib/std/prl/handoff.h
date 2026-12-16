@@ -1,8 +1,10 @@
 // Copyright (c) the OpenCML Organization
 // SPDX-License-Identifier: MIT
 
-// The bytecode side of the parallel scheduler: the image of the serial graphs of a run and one
-// bytecode interpreter per thread that runs them.
+// The bytecode side of the parallel scheduler: the image of the graphs a run hands to bytecode
+// and one bytecode interpreter per thread that runs them. At P = 1 that image holds every graph
+// the run reaches and admits graphs created while it runs; at P > 1 it holds the serial graphs
+// and the loop graphs of the classification in handoff.cpp.
 //
 // Which graphs are serial, and where the scheduler hands them over, is described at "Bytecode
 // hand-off" in taskflow.h and decided in handoff.cpp. This class only holds what the hand-off
@@ -11,8 +13,9 @@
 // Ownership and lifetime
 //   - One object per run, owned by the pass (TaskflowExecSchedPass::handoff_), created before
 //     the run starts and replaced at the start of the next run.
-//   - image_ is built once by the thread that starts the run and never written afterwards: the
-//     workers read it without a lock.
+//   - image_ is built once by the thread that starts the run. With the single-threaded path it
+//     admits graphs created at run time, which are appended under the image's own lock; all other
+//     reads are of an image that does not change.
 //   - An interpreter belongs to the thread that created it, on that thread's first hosted call
 //     of the run. The object owns all of them (interpreters_, guarded by a mutex that is taken
 //     once per thread and run) and destroys them before the image. A thread finds its own
@@ -39,16 +42,17 @@ class TaskflowBytecodeHandoff {
     TaskflowBytecodeHandoff(const TaskflowBytecodeHandoff &)            = delete;
     TaskflowBytecodeHandoff &operator=(const TaskflowBytecodeHandoff &) = delete;
 
-    /// Compiles `serialGraphs` (closed under direct calls) into the image. Once, before the run.
+    /// Compiles `graphs` (closed under direct calls) into the image. Once, before the run. With
+    /// `allowRuntimeGraphs`, the image may also append a graph created at run time.
     void build(
-        const camel::runtime::Program &program,
-        std::span<camel::runtime::GCGraph *const> serialGraphs);
+        const camel::runtime::Program &program, std::span<camel::runtime::GCGraph *const> graphs,
+        bool allowRuntimeGraphs = false);
     /// Graph -> entry pc, for the graphs build() compiled.
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return image_.entries();
     }
 
-    /// One call of the serial graph `graph` (compiled at `pc`) on the calling thread.
+    /// One call of the graph `graph` (compiled at `pc`) on the calling thread.
     ///
     /// The boundary between the scheduler and the interpreter:
     ///
@@ -69,7 +73,9 @@ class TaskflowBytecodeHandoff {
     ///               chooses among concurrent faults and records the one that ends the run.
     ///               A fault-isolation boundary open on the thread is seen by the interpreter
     ///               too (it is thread-local state).
-    ///   Calls back  None. A serial graph reaches serial graphs only, so the interpreter never
+    ///   Calls back  None. A hosted graph reaches graphs through FUNC, TAIL and CALL; at P = 1 a
+    ///               graph created while the run runs is compiled and appended by the interpreter
+    ///               (fvm/hosted.cpp#FastVMHostImage::appendGraph), so the interpreter never
     ///               needs the scheduler, never waits for a task and is never entered twice on
     ///               a thread.
     template <typename Fill>
@@ -91,14 +97,22 @@ class TaskflowBytecodeHandoff {
         size_t interpreters   = 0;
         size_t graphs         = 0;
         size_t bytecodes      = 0;
+        /// Graphs compiled and appended by an interpreter at run time (0 when the run never
+        /// executes a graph created while it runs).
+        size_t appended = 0;
     };
     Stats stats();
 
   private:
     // On a line of its own: `calls` is written at every hosted call of its thread.
     struct alignas(64) Interpreter {
-        Interpreter(const ctx::context_ptr_t &context, bytecode_vec_t &image)
-            : vm(context, FastVMConfig{}, &image) {}
+        Interpreter(const ctx::context_ptr_t &context, FastVMHostImage &image)
+            : vm(context, FastVMConfig{}, &image.codes()) {
+            vm.setHostImage(&image);
+            if (image.appendAllowed() && image.program() != nullptr) {
+                vm.beginHostedRun(*image.program());
+            }
+        }
         FastVMSchedPass vm;
         uint64_t calls = 0;
     };

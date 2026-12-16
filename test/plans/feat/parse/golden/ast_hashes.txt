@@ -5278,6 +5278,7 @@ c1655e8080940de2 ok test/cases/para/core/ref_after_each_read.cml
 a8aef4eefc782f95 ok test/cases/para/core/ref_after_each_write.cml
 f1b7ba6eee0311fe ok test/cases/para/core/scalar_recursion_inline.cml
 6af8582c52e24a1b ok test/cases/para/core/sync_order_with_tasks.cml
+98fc7dfb1341d94c ok test/cases/para/core/tail_chain_last.cml
 064e88113b097ac6 ok test/cases/para/core/unordered_foreach_smoke.cml
 7d2477e4df196940 ok test/cases/para/core/unordered_foreach_timing.cml
 f697a93d3426762b ok test/cases/para/core/unordered_reduce_sum.cml

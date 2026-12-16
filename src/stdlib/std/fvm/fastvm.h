@@ -187,6 +187,7 @@ struct CodeLease {
 };
 
 class FastVMSchedPass;
+class FastVMHostImage;
 
 /// The interpreter of this thread's run, and the setter its loop uses: a higher-order operator of
 /// one of this pass's runs finds its way back to the run it belongs to.
@@ -299,8 +300,15 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool producerDelivered_  = false;
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
+    /// A run entered at a chain's head on a borrowed frame (callChainEntry): ENDCHAIN ends it at
+    /// that frame without releasing it. Cleared on return and on any exception.
+    bool chainEntryStop_         = false;
+    ctx::Frame *chainEntryFrame_ = nullptr;
     // The programs whose graphs the run executes (a frozen graph names its callees by id).
     camel::execute::RunPrograms programs_;
+    // The image this pass interprets, when a host owns it (hosted.cpp). Null for the pass's own
+    // bytecode, which keeps its entries in process-shared version state as before.
+    FastVMHostImage *hostImage_ = nullptr;
     std::vector<slot_t> tailArgValuesScratch_;
 
     /// What a graph version's JIT compilation refused it for: the function the graph is, the
@@ -437,6 +445,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     void precompile(const camel::runtime::Program &program, camel::runtime::GCGraph *runtimeRoot);
     /// Compiles and links a graph that has no bytecode yet (see graphEntryPc).
     void compileLate(camel::runtime::GCGraph *graph);
+    /// The loop places the hosted image owns for `graph`; nullptr when there is no image or none.
+    const std::vector<LoopPc> *hostImageLoopPcsOf(camel::runtime::GCGraph *graph) const;
     HigherOrderCallSite higherOrderCallSite(Function *func);
 
     void push(size_t pc, ctx::Frame *frame);
@@ -530,11 +540,23 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     size_t invokeReuseCount() const { return invokeReuse_; }
 
     /// The pcs of each loop's three events in the image, for the scheduler that drives the rounds
-    /// of an EACH itself (empty for a graph whose loops are not in this image).
+    /// of an EACH itself (empty for a graph whose loops are not in this image). A hosted
+    /// interpreter's image owns the places, so it asks the image.
     const std::vector<LoopPc> *loopPcsOf(camel::runtime::GCGraph *graph) const {
         const auto it = loopPcs_.find(graph);
-        return it == loopPcs_.end() ? nullptr : &it->second;
+        if (it != loopPcs_.end()) {
+            return &it->second;
+        }
+        return hostImageLoopPcsOf(graph);
     }
+
+    /// Tells this pass that it interprets `image`, whose own entry and loop-place tables are the
+    /// ones to use. The image outlives the pass (the host owns both).
+    void setHostImage(FastVMHostImage *image) { hostImage_ = image; }
+
+    /// Opens the program's run for a hosted interpreter that resolves graphs through bytecode
+    /// (the single-threaded parallel path). Does nothing when this pass already runs it.
+    void beginHostedRun(const camel::runtime::Program &program);
 
 #if ENABLE_FASTVM_JIT
     /// The refusal recorded for `graph`'s version, when the back end would not compile it: the
@@ -646,6 +668,15 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// the host. A fault leaves as a located Diagnostic, as from call(); whether it is recorded
     /// is the host's choice (camel::core::error::DescribedFaultScope).
     slot_t callHosted(size_t pc, ctx::Frame *frame, size_t hostOpenCalls);
+
+    /// Runs a chain segment entered at `pc` on `frame` (which belongs to another activation of
+    /// this interpreter's pool or to the scheduler) until the segment's ENDCHAIN, and returns
+    /// without releasing `frame`. `frame` stays the caller's: it is not given back on success, and
+    /// a borrowed root frame is not released on a fault either; the frames this run pushed above
+    /// it are. A normal ENDCHAIN answers {NullSlot, nullptr}; a RETN before it answers the frame it
+    /// would release, which the caller then owns. No consumer in this slice; the thread that takes
+    /// a chain in the parallel scheduler enters through this.
+    CallResult callChainEntry(size_t pc, ctx::Frame *frame);
 
     /// Entry pc of `graph`, compiling it (and what it reaches) first when it was created after
     /// startup, e.g. a gradient built at run time.

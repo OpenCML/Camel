@@ -1,0 +1,24 @@
+/**
+ * A function whose body has two independent calls and then a tail call of their sum: the plan
+ * cuts the body into chains, the tail call is the last chain's anchor, and that chain is the
+ * original thread's own -- laid out last and never offered to a worker. The program's answer is
+ * only the value the function computes; the reading is the plan's line about its tail chain.
+ */
+
+func fib(n: int) => int {
+    return if n <= 1 then n else fib(n - 1) + fib(n - 2)
+}
+
+func sum(a: int, b: int) => int {
+    return a + b
+}
+
+func work(n: int) => int {
+    let a = fib(n)
+    let b = fib(n + 1)
+    return sum(a, b)
+}
+
+func main() sync {
+    println(work(10))
+}

@@ -142,8 +142,24 @@ struct RegionWork {
     std::vector<std::vector<uint32_t>> chains;  // the places of one chain, in the list's order
     std::vector<std::pair<uint32_t, uint32_t>> chainEdges;
     std::vector<ChainWriteConflict> conflicts;
+    uint32_t tailChain = kNo; // index into `chains`, when this region has a tail-call chain
     bool sequential = true;
 };
+
+/// The item that is the tail of this region: a call in tail position, or a branch whose value is
+/// the graph's tail value (`planRegions` marks such a branch item `afterTail`). The chain holding
+/// it is the original thread's own and runs last.
+bool isTailAnchorItem(const ExecPlan &plan, uint32_t itemIndex) {
+    if (itemIndex >= plan.items.size()) {
+        return false;
+    }
+    const auto &item = plan.items[itemIndex];
+    if (item.tailCall) {
+        return true;
+    }
+    return item.kind == ExecPlan::ExecItemKind::Branch && item.branch < plan.branches.size() &&
+           plan.branches[item.branch].value == plan.tailValueRef;
+}
 
 bool isElided(GCNodeKind kind) { return kind == GCNodeKind::Data || kind == GCNodeKind::Port; }
 
@@ -571,6 +587,83 @@ std::string chainLayoutRefusal(const GCGraph &graph, const ExecPlan &plan) {
                     c + 1);
             }
         }
+        // The tail chain is one fact with the chain order: it is the last chain, holds the tail
+        // anchor and nothing after it depends on it. A group with a tail anchor and no such chain
+        // would offer the tail chain or lay it before its siblings; both are refused here.
+        bool tailHasAnchor  = false;
+        bool otherHasAnchor = false;
+        for (size_t c = 0; c < chainCount; ++c) {
+            const size_t column = firstChain + c;
+            const uint32_t from = plan.regionChainStarts[column];
+            const uint32_t to   = plan.regionChainStarts[column + 1];
+            for (uint32_t k = from; k < to && k < plan.regionChains.size(); ++k) {
+                const uint32_t place = plan.regionChains[k];
+                if (place >= itemCount) {
+                    continue;
+                }
+                const uint32_t itemIndex = plan.regionItems[itemBegin + place];
+                if (!isTailAnchorItem(plan, itemIndex)) {
+                    continue;
+                }
+                if (c == region.tailChain) {
+                    tailHasAnchor = true;
+                } else {
+                    otherHasAnchor = true;
+                }
+            }
+        }
+        if (region.tailChain != ExecPlan::kNoChain) {
+            if (region.tailChain >= chainCount || region.tailChain + 1 != chainCount) {
+                return std::format(
+                    "graph '{}', region {}: the tail chain is {}, but the region's {} chains are "
+                    "laid out in columns {}..{}; the tail chain must be the last one",
+                    graph.name(),
+                    r,
+                    region.tailChain,
+                    chainCount,
+                    firstChain,
+                    firstChain + chainCount - 1);
+            }
+            if (!tailHasAnchor || otherHasAnchor) {
+                return std::format(
+                    "graph '{}', region {}: tail chain {} {} a tail anchor{}",
+                    graph.name(),
+                    r,
+                    region.tailChain,
+                    tailHasAnchor ? "holds" : "does not hold",
+                    otherHasAnchor ? ", while another chain does" : "");
+            }
+            if (region.chainEdgeBegin + region.chainEdgeCount > plan.regionChainEdgeFrom.size()) {
+                return std::format(
+                    "graph '{}', region {}: its {} chain edges from {} run past the plan's {} "
+                    "chain "
+                    "edges",
+                    graph.name(),
+                    r,
+                    region.chainEdgeCount,
+                    region.chainEdgeBegin,
+                    plan.regionChainEdgeFrom.size());
+            }
+            for (uint32_t e = region.chainEdgeBegin;
+                 e < region.chainEdgeBegin + region.chainEdgeCount;
+                 ++e) {
+                if (plan.regionChainEdgeFrom[e] == region.tailChain) {
+                    return std::format(
+                        "graph '{}', region {}: chain {} depends on the tail chain {}; the tail "
+                        "chain is the original thread's last and cannot be waited for",
+                        graph.name(),
+                        r,
+                        plan.regionChainEdgeTo[e],
+                        region.tailChain);
+                }
+            }
+        } else if (otherHasAnchor) {
+            return std::format(
+                "graph '{}', region {}: a chain holds a tail anchor, but the region names no tail "
+                "chain",
+                graph.name(),
+                r);
+        }
     }
     return {};
 }
@@ -957,8 +1050,66 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
             }
             work.conflicts = chainWriteConflicts(graph, chainNodes);
         }
+        // A group with a tail call lays the tail chain last and leaves it to the original thread.
+        // The chains before it converge first; no chain after it may depend on the tail call,
+        // because the thread's own chain is the one that never comes back to the region.
+        if (work.conflicts.empty() && !cut.sequential && cut.chains.size() > 1) {
+            uint32_t tail = kNo;
+            bool several  = false;
+            for (size_t c = 0; c < cut.chains.size() && !several; ++c) {
+                for (uint32_t place : cut.chains[c]) {
+                    if (!isTailAnchorItem(plan, work.items[place])) {
+                        continue;
+                    }
+                    if (tail != kNo && tail != c) {
+                        several = true;
+                        break;
+                    }
+                    tail = static_cast<uint32_t>(c);
+                }
+            }
+            bool outgoing = false;
+            if (tail != kNo) {
+                for (const auto &[from, to] : cut.chainEdges) {
+                    if (from == tail && to != tail) {
+                        outgoing = true;
+                        break;
+                    }
+                }
+            }
+            if (several || outgoing) {
+                // More than one tail anchor, or a chain that depends on the tail call: this
+                // region cannot both keep its chains and put the tail chain last. It runs as one
+                // chain, which is what a group that cannot fork does everywhere else.
+                work.sequential = true;
+                cut.chains.clear();
+                cut.reduced.clear();
+                cut.chainEdges.clear();
+                work.tailChain = kNo;
+            } else if (tail != kNo) {
+                if (tail + 1 != cut.chains.size()) {
+                    const uint32_t last = static_cast<uint32_t>(cut.chains.size() - 1);
+                    auto chain          = std::move(cut.chains[tail]);
+                    cut.chains.erase(cut.chains.begin() + tail);
+                    cut.chains.push_back(std::move(chain));
+                    const auto moved = [&](uint32_t c) {
+                        if (c == tail) {
+                            return last;
+                        }
+                        return c > tail ? c - 1 : c;
+                    };
+                    for (auto &[from, to] : cut.chainEdges) {
+                        from = moved(from);
+                        to   = moved(to);
+                    }
+                    tail = last;
+                }
+                work.tailChain = tail;
+            }
+        }
         if (!work.conflicts.empty()) {
             work.sequential = true;
+            work.tailChain  = kNo;
             work.chains.clear();
             work.reduced.clear();
             work.chainEdges.clear();
@@ -980,6 +1131,7 @@ void planRegions(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf &call
         region.parentItem = work.parentItem;
         region.depth      = work.depth;
         region.sequential = work.sequential;
+        region.tailChain           = work.tailChain;
         region.chainWriteConflicts = work.conflicts;
         region.itemBegin  = static_cast<uint32_t>(plan.regionItems.size());
         region.itemCount  = static_cast<uint32_t>(work.items.size());

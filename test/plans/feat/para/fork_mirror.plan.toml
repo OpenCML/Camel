@@ -1,0 +1,52 @@
+tier = "fast"
+
+# The image the parallel scheduler compiles carries chain marks, an LBEG cut flag and the lock pair
+# of a `do atomic` round. None of them changes what the sequential image (std::fvm's) runs: the
+# mirror pass takes the marks out, reads through them, and compares the remaining instructions one
+# by one. What these entries pin is that the two images are still the same program after those
+# instructions are dropped, and that each kind is actually present in the image it is dropped from
+# (a mirror that silently dropped nothing would still say ok=yes).
+
+[[tests]]
+name = "prl.fork_mirror.chains"
+desc = "Two images of `map_ordered_effects`: std::fvm's and the parallel scheduler's. The parallel image carries the fork points of the plan's chains; dropping the marks and resolving the pcs they name leaves the same instructions. `locks=0` says this case has no `do atomic` round, so the lock pair below is read on a case that does."
+case = "../../../cases/para/core/map_ordered_effects.cml"
+args = ["${case}", "test::fork_mirror", "std::nop"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const summary = lines.find((line) => line.startsWith('MIRROR summary '))
+assert(summary !== undefined, `no summary line: ${input.normalized.stdout.slice(0, 2000)}`)
+assert(summary.includes(' ok=yes'), `the two images differ: ${summary}`)
+assert(summary.includes(' forkpoints=0') === false, `this case has fork points: ${summary}`)
+assert(summary.includes(' locks=0 unlocks=0'), `this case has no lock pair: ${summary}`)
+const numbering = lines.find((line) => line.startsWith('MIRROR numbering '))
+assert(numbering !== undefined, `no numbering line: ${input.normalized.stdout.slice(0, 2000)}`)
+assert(numbering.includes(' ATOMICLOCK=62 ATOMICUNLOCK=63'), `the lock opcodes are not after ENDCHAIN: ${numbering}`)
+}
+"""
+
+[[tests]]
+name = "prl.fork_mirror.atomic_lock"
+desc = "The parallel image of an `each` whose body is one `do atomic` block carries ATOMICLOCK at the round's start and ATOMICUNLOCK before its LEND; std::fvm's image has neither. The mirror drops the pair, reads the LEND back to the same instruction, and reports the two images equal, while the summary counts that the pair was there."
+case = "../../../cases/effects/atomic_each_rounds_counted.cml"
+args = ["${case}", "test::fork_mirror", "std::nop"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const summary = lines.find((line) => line.startsWith('MIRROR summary '))
+assert(summary !== undefined, `no summary line: ${input.normalized.stdout.slice(0, 2000)}`)
+assert(summary.includes(' ok=yes'), `the two images differ: ${summary}`)
+const locks = / locks=(\d+) unlocks=(\d+)/.exec(summary)
+assert(locks !== null, `the summary names no lock count: ${summary}`)
+assert(Number(locks[1]) >= 1, `the parallel image has no ATOMICLOCK: ${summary}`)
+assert(Number(locks[2]) >= 1, `the parallel image has no ATOMICUNLOCK: ${summary}`)
+assert(Number(locks[1]) === Number(locks[2]), `a lock has no unlock: ${summary}`)
+const graph = lines.find((line) => line.startsWith('MIRROR graph=') && line.includes('atomiclock:1 atomicunlock:1'))
+assert(graph !== undefined, `no graph names one lock and one unlock: ${input.normalized.stdout.slice(0, 3000)}`)
+}
+"""

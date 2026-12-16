@@ -20,11 +20,12 @@ struct CompileStrategy {
     bool enableInlineArrayOperators = true;
 
     /// Whether the image is to carry the chain instructions (bytecode.h: FORK, JOINCHAIN,
-    /// ENDCHAIN). A fork point is a question only a scheduler with idle threads has an answer for:
-    /// `std::fvm` and `std::jit` leave it off and run the graph as it is written, and the parallel
-    /// scheduler's host image (hosted.cpp) is the one request that sets it. Nothing writes the
-    /// three yet -- the emitter is the next slice; what this settles is which request carries the
-    /// question, so that the two callers that must not ask it are readable in one place.
+    /// ENDCHAIN), the LBEG cut flag, and the lock pair of a `do atomic` round. A fork point is a
+    /// question only a scheduler with idle threads has an answer for: `std::fvm` and `std::jit`
+    /// leave it off and run the graph as it is written, and the parallel scheduler's image
+    /// (hosted.cpp) is the one request that sets it. The flags and locks are read only by the
+    /// parallel scheduler's interpreter; without this request an image is the one the sequential
+    /// back ends run.
     bool emitForkPoints = false;
 
     // optimization strategies to apply
