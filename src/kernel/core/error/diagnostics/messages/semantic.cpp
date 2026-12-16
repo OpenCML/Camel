@@ -2073,8 +2073,8 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             SemanticDiag::ArrayLiteralSpreadNotSequence,
             {
                 "ArrayLiteralSpreadNotSequence",
-                "The '...' in this array literal spreads a '{0}', which is not a sequence.",
-                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream. Arrays and streams are the operands this build spreads; a range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.",
+                "The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.",
+                "A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.",
             },
         },
         {

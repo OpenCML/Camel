@@ -1736,8 +1736,10 @@ void ParserImpl::parseLoopBody() {
     parseBlockExpr();
 }
 
-/// eachExpr : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf?
-///            ('do' ('atomic' ('(' dataList ')')? blockBody | spreadOrBlockExpr))?
+/// eachExpr : 'each' 'arrived'? eachFor eachIf?
+///            ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
+///          | ('find' | 'race') eachFor eachIf?
+///            ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 /// eachFor : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// eachIf : 'if' logicalOrExpr
 /// A repetition whose rounds have no order against each other (design repetition, `each`, `find`

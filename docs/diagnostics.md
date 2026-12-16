@@ -306,9 +306,9 @@ prints one entry.
 | `0x0300023A` | [SemanticDiag::EachRoundWritesOutside](#eachroundwritesoutside) | Error | no |
 | `0x0300023B` | [SemanticDiag::LoopStateTypesPartial](#loopstatetypespartial) | Error | no |
 | `0x0300023C` | [SemanticDiag::LoopStateTypeMismatch](#loopstatetypemismatch) | Error | no |
-| `0x0300023D` | [SemanticDiag::ArrayLiteralSpreadNeedsJoin](#arrayliteralspreadneedsjoin) | Error | no |
 | `0x0300023E` | [SemanticDiag::ArrayLiteralSpreadElementType](#arrayliteralspreadelementtype) | Error | no |
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
+| `0x03000241` | [SemanticDiag::ArrayLiteralSpreadNotSequence](#arrayliteralspreadnotsequence) | Error | no |
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
@@ -9982,40 +9982,6 @@ func main() sync {
 }
 ```
 
-### ArrayLiteralSpreadNeedsJoin
-
-`0x0300023D` · Error · `SemanticDiag::ArrayLiteralSpreadNeedsJoin`
-
-**Fix**
-
-None: choice: the repair is a decision only the writer can make
-
-**Message**
-
-```text
-The '...' in this array literal spreads a '{0}', not an array.
-```
-
-**Help**
-
-```text
-The shape is allowed: '[a, ...fibs(b, a + b)]' and '[header, ...rows, footer]' are written this way, and the items written before a spread stand in front of its elements. Building it needs the operation that places the items already written in front of a stream (JOIN), which the graph does not have yet. An array literal whose spread operands are arrays is built today, by concatenating its items.
-```
-
-**Example** (`test/cases/compile/spread_literal/err_array_spread_stream.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_stream.cml`)
-
-```camel
-// A stream has no end where the literal is written: `[0, ...evens]` is the item written in front of
-// a stream, which is the shape the design allows (`[a, ...fibs(b, a + b)]`). Building it needs the
-// operation that places the items already written in front of a stream, which the graph does not have
-// yet, so the shape is named here instead of being built (docs/design-principles-log.cn.md; the rule
-// in docs/design/release/README.cn.md 9 makes that ruling the basis, old principle 5.5 void).
-func main() sync {
-    let evens: int.. = loop i = 0 while i < 2 do i * 2
-    println([0, ...evens])
-}
-```
-
 ### ArrayLiteralSpreadElementType
 
 `0x0300023E` · Error · `SemanticDiag::ArrayLiteralSpreadElementType`
@@ -10077,6 +10043,36 @@ Every round of a loop with a state hands on the next state, and a state is one v
 // reported by name rather than read as something else.
 func main() sync {
     println(loop acc = 0 for x in [1, 2] do ...[acc + x])
+}
+```
+
+### ArrayLiteralSpreadNotSequence
+
+`0x03000241` · Error · `SemanticDiag::ArrayLiteralSpreadNotSequence`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread.
+```
+
+**Help**
+
+```text
+A spread stands for the elements of its operand in the literal's position, so its operand has to be a sequence: an array or a stream in this build. A range, a string and an open range deliver their elements by their iteration space and are a later trip. Write an array or a stream after '...'.
+```
+
+**Example** (`test/cases/compile/spread_literal/err_array_spread_not_array.cml`, run as `camel test/cases/compile/spread_literal/err_array_spread_not_array.cml`)
+
+```camel
+// What a spread stands for has to be a sequence of elements: a value that is not an array is not
+// one, and `[0, ...5]` has nothing to place after the 0 (docs/design-principles-log.cn.md).
+func main() sync {
+    println([0, ...5])
 }
 ```
 

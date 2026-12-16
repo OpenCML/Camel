@@ -319,7 +319,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `EachRoundWritesOutside` | This round assigns to '{1}', which is declared outside the body of the '{0}': the repetition has no state and its rounds are not ordered among themselves, so a round cannot write a value back into the name around it. |
 | `LoopStateTypesPartial` | The head of this loop states the type of {0} of its {1} states. |
 | `LoopStateTypeMismatch` | The first value of the loop state '{0}' has type '{1}'; the head states '{2}'. |
-| `ArrayLiteralSpreadNeedsJoin` | The '...' in this array literal spreads a '{0}', not an array. |
+| `ArrayLiteralSpreadNotSequence` | The '...' in this array literal spreads a '{0}', which is not a sequence this build can spread. |
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 

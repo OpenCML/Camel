@@ -237,7 +237,9 @@ loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor            : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 loopWhile          : 'while' logicalOrExpr
 loopBody           : spreadValue | blockExpr
-eachExpr           : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf?
+eachExpr           : 'each' 'arrived'? eachFor eachIf?
+                     ('do' ('atomic' ('(' dataList ')')? blockBody | loopBody))?
+                     | ('find' | 'race') eachFor eachIf?
                      ('do' ('atomic' ('(' dataList ')')? blockBody | blockExpr))?
 eachFor            : 'for'? (identDef | enumTuplePattern) 'in' logicalOrExpr
 eachIf             : 'if' logicalOrExpr
