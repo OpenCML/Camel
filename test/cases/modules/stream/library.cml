@@ -5,10 +5,10 @@ import { sum } from array
 import stream
 
 func main() sync {
-    println(loop acc = 0 for x in stream::unfold(3, func (n: int) {
+    println((loop acc = 0 for x in stream::unfold(3, func (n: int) {
         if n > 0 then (n, n - 1) else null
-    }) do acc + x)
-    println(loop n = 0 for x in stream::empty::<int>() do n + 1)
+    }) do acc + x)->last)
+    println((loop n = 0 for x in stream::empty::<int>() do n + 1)->last_or<0>)
     println(stream::from_array([1, 2, 3])->stream::collect)
     println(1->stream::iterate<func (x: int) {
         x * 2

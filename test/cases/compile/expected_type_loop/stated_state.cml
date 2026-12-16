@@ -20,7 +20,7 @@ func count_to(n: int) => int {
 }
 
 func halves() => bool {
-    let s: f32[] = loop s: f32 = 8.0 while s > 1.0 do s / 2.0
+    let s: f32.. = loop s: f32 = 8.0 while s > 1.0 do s / 2.0
     return s->last == 1.0
 }
 
