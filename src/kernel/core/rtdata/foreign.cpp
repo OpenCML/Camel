@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/foreign.h"
 
 #include "camel/core/mm/deferred.h"
+#include "camel/core/rtdata/ref.h"
 
 #include "camel/core/mm.h"
 
@@ -52,6 +53,16 @@ LiveControlBlocks &liveControlBlocks() {
     return *value;
 }
 
+struct LiveRefBoxes {
+    std::mutex mutex;
+    std::unordered_set<Object *> boxes;
+};
+
+LiveRefBoxes &liveRefBoxes() {
+    static auto *value = new LiveRefBoxes();
+    return *value;
+}
+
 uint64_t loadCounter(const std::atomic<uint64_t> &value) {
     return value.load(std::memory_order_acquire);
 }
@@ -67,9 +78,31 @@ thread_local uint64_t countedBlocksOnThisThread = 0;
 /// countedCreationsReportedOnThisThread).
 thread_local uint64_t reportedCreationsOnThisThread = 0;
 
-// The collector's deferred-release queue (mm/deferred.h) calls this after the collection.
-void releaseControlBlockAfterCollection(void *context) noexcept {
-    static_cast<ForeignResourceControlBlock *>(context)->releaseFromWrapperFinalizer();
+/// One payload whose wrapper the collector finalized. The wrapper's memory is freed right after
+/// the collection, so the descriptor and resource move here and the deleter runs after the
+/// allocator lock is dropped, on the thread that reached the safepoint.
+struct DeferredForeignRelease {
+    ForeignResourceDescriptor descriptor;
+    void *resource = nullptr;
+};
+
+void releaseDeferredForeign(void *context) noexcept {
+    auto *release = static_cast<DeferredForeignRelease *>(context);
+    bool disposed = false;
+    if (release->resource != nullptr) {
+        if (release->descriptor.finalizable && release->descriptor.deleter) {
+            try {
+                release->descriptor.deleter(release->resource);
+            } catch (...) {
+                // Finalization must not escape a noexcept disposal path.
+            }
+        }
+        disposed = true;
+    }
+    if (disposed) {
+        counters().disposedResources.fetch_add(1, std::memory_order_acq_rel);
+    }
+    delete release;
 }
 
 } // namespace
@@ -96,74 +129,48 @@ ForeignResourceControlBlock::ForeignResourceControlBlock(
     live.blocks.insert(this);
 }
 
-void ForeignResourceControlBlock::retain() noexcept {
-    refCount_.fetch_add(1, std::memory_order_acq_rel);
-}
-
 void ForeignResourceControlBlock::retainHolder() noexcept {
     holderCount_.fetch_add(1, std::memory_order_acq_rel);
 }
 
-void ForeignResourceControlBlock::releaseReference() noexcept { (void)release(); }
-
-void ForeignResourceControlBlock::releaseFromWrapperFinalizer() noexcept {
-    // The exit sweep may have counted this lifetime already (finishReleasedLifetimesAtExit): it
-    // counted it once for the block, so this finalizer consumes the mark instead of counting it
-    // again, and frees the memory as usual.
-    if (!takeFinishedAtExit()) {
-        counters().finalizedWrappers.fetch_add(1, std::memory_order_acq_rel);
-    }
-    (void)release();
-}
-
 // The plan's count reached zero: no holder is left, so the resource goes now -- and only the
-// resource. The block's memory stays, because the wrappers that name it are the collector's to
-// release, and a wrapper outliving the last holder is the ordinary case (`--gc-check foreign` sees
-// exactly that: `live` is a count of handles still reachable, not of holders).
-//
-// Freeing the block here instead was the alternative, and it is wrong until the handle value itself
-// stops living on the collected heap: every wrapper names the block by raw pointer, so a block
-// deleted under a live wrapper leaves `ForeignResourceObject::finalize` handing a dangling pointer
-// to the deferred queue.
+// resource. The object itself stays until the collector finds it dead (or the exit sweep runs),
+// because the object is the value the program holds.
 bool ForeignResourceControlBlock::releaseCountNow() noexcept {
     if (holderCount_.fetch_sub(1, std::memory_order_acq_rel) != 1) {
         return false;
     }
     countedOut_.store(true, std::memory_order_release);
-    // The block stays in the registry: the resource is gone, but the wrappers that name it are the
-    // collector's to release, and the end of a run finishes the lifetime from this registry
-    // (finishReleasedLifetimesAtExit) rather than waiting for a collection that may never follow
-    // the last death. The exit sweep skips it because it is disposed; the wrapper's finalizer
-    // removes it when it frees the memory.
     dispose();
     counters().releasedControlBlocks.fetch_add(1, std::memory_order_acq_rel);
     counters().liveControlBlocks.fetch_sub(1, std::memory_order_acq_rel);
     return true;
 }
 
-bool ForeignResourceControlBlock::release() noexcept {
+bool ForeignResourceControlBlock::detach(
+    ForeignResourceDescriptor &descriptor, void *&resource) noexcept {
     {
-        // Under the registry's lock, so that disposeAllForeignResources never retains a block
-        // whose last reference is being dropped.
         auto &live = liveControlBlocks();
         std::lock_guard<std::mutex> lock(live.mutex);
-        size_t oldCount = refCount_.fetch_sub(1, std::memory_order_acq_rel);
-        if (oldCount != 1) {
-            return false;
-        }
         live.blocks.erase(this);
     }
-
-    // `dispose` is what the last reference does, unless the count already did it -- in which case
-    // only the memory is left to free, and the two readings below were taken at zero.
     const bool countedOut = countedOut_.load(std::memory_order_acquire);
-    dispose();
     if (!countedOut) {
         counters().releasedControlBlocks.fetch_add(1, std::memory_order_acq_rel);
         counters().liveControlBlocks.fetch_sub(1, std::memory_order_acq_rel);
     }
-    delete this;
-    return true;
+    if (!takeFinishedAtExit()) {
+        counters().finalizedWrappers.fetch_add(1, std::memory_order_acq_rel);
+    }
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!disposed_.exchange(true, std::memory_order_acq_rel)) {
+        resource   = resource_;
+        resource_  = nullptr;
+        descriptor = std::move(descriptor_);
+        return true;
+    }
+    return false;
 }
 
 void ForeignResourceControlBlock::dispose() noexcept {
@@ -206,14 +213,7 @@ const void *ForeignResourceControlBlock::resource() const {
     return resource_;
 }
 
-ForeignResourceControlBlock *ForeignResourceControlBlock::cloneOrRetain() {
-    if (descriptor_.clone) {
-        return new ForeignResourceControlBlock(descriptor_, descriptor_.clone(resource()));
-    }
 
-    retain();
-    return this;
-}
 
 void ForeignResourceControlBlock::trace(
     const Object::RefRelocator &relocate, const camel::core::type::Type *typeInfo) {
@@ -226,31 +226,24 @@ void ForeignResourceControlBlock::trace(
 
 ForeignResourceObject *ForeignResourceObject::create(
     camel::core::mm::IAllocator &allocator, ForeignResourceDescriptor descriptor, void *resource) {
-    auto *control = new ForeignResourceControlBlock(std::move(descriptor), resource);
-    return createWithControlBlock(allocator, control);
-}
-
-ForeignResourceObject *ForeignResourceObject::createWithControlBlock(
-    camel::core::mm::IAllocator &allocator, ForeignResourceControlBlock *control) {
     void *mem = allocator.alloc(sizeof(ForeignResourceObject), alignof(ForeignResourceObject));
     if (!mem) {
-        if (control) {
-            control->releaseReference();
+        if (resource != nullptr && descriptor.finalizable && descriptor.deleter) {
+            try {
+                descriptor.deleter(resource);
+            } catch (...) {
+            }
         }
         throw std::bad_alloc();
     }
-    auto *wrapper = new (mem) ForeignResourceObject(control);
+    auto *wrapper = new (mem) ForeignResourceObject(std::move(descriptor), resource);
     // The collector does not look at dead young objects one by one; it must be told which
     // of them have something to release.
     allocator.noteFinalizable(wrapper);
     return wrapper;
 }
 
-void ForeignResourceObject::dispose() noexcept {
-    if (control_) {
-        control_->dispose();
-    }
-}
+void ForeignResourceObject::dispose() noexcept { control_.dispose(); }
 
 namespace {
 
@@ -278,6 +271,10 @@ ForeignResourceControlBlock *countedBlockOf(Object *value) noexcept {
 } // namespace
 
 bool retainCountNow(Object *value) noexcept {
+    if (value != nullptr && value->kind() == ValueKind::Ref) {
+        value->retainCount();
+        return true;
+    }
     ForeignResourceControlBlock *control = countedBlockOf(value);
     if (control == nullptr) {
         return false;
@@ -287,6 +284,15 @@ bool retainCountNow(Object *value) noexcept {
 }
 
 bool giveBackCountNow(Object *value) noexcept {
+    if (value != nullptr && value->kind() == ValueKind::Ref) {
+        if (!value->dropCount()) {
+            return false;
+        }
+        // A Ref handle's count is the plan's resource count: the last give-back is the release
+        // point, and the box goes then rather than waiting for a collection.
+        value->release();
+        return true;
+    }
     ForeignResourceControlBlock *control = countedBlockOf(value);
     if (control == nullptr) {
         return false;
@@ -327,6 +333,32 @@ void recordCountedCreation(bool namedByThePlan, uint64_t boxes) noexcept {
     }
 }
 
+void noteRefBoxCreated(Object *box) noexcept {
+    counters().createdControlBlocks.fetch_add(1, std::memory_order_acq_rel);
+    counters().createdCountedBlocks.fetch_add(1, std::memory_order_acq_rel);
+    counters().liveControlBlocks.fetch_add(1, std::memory_order_acq_rel);
+    if (camel::core::mm::allocatorChecks().printForeignResources) {
+        ++countedBlocksOnThisThread;
+    }
+    auto &live = liveRefBoxes();
+    std::lock_guard<std::mutex> lock(live.mutex);
+    live.boxes.insert(box);
+}
+
+void noteRefBoxFinished(Object *box) noexcept {
+    bool erased = false;
+    {
+        auto &live = liveRefBoxes();
+        std::lock_guard<std::mutex> lock(live.mutex);
+        erased = live.boxes.erase(box) != 0;
+    }
+    if (erased) {
+        counters().releasedControlBlocks.fetch_add(1, std::memory_order_acq_rel);
+        counters().finalizedWrappers.fetch_add(1, std::memory_order_acq_rel);
+        counters().liveControlBlocks.fetch_sub(1, std::memory_order_acq_rel);
+    }
+}
+
 uint64_t countedBlocksMade() noexcept { return loadCounter(counters().createdCountedBlocks); }
 
 uint64_t countedBlocksMadeOnThisThread() noexcept { return countedBlocksOnThisThread; }
@@ -358,27 +390,13 @@ void resetCountedCreationAnchorForTests() noexcept {
     reportedCreationsOnThisThread = 0;
 }
 
-void *ForeignResourceObject::resource() {
-    if (!control_) {
-        throw std::runtime_error("foreign resource wrapper has no control block");
-    }
-    return control_->resource();
-}
+void *ForeignResourceObject::resource() { return control_.resource(); }
 
-const void *ForeignResourceObject::resource() const {
-    if (!control_) {
-        throw std::runtime_error("foreign resource wrapper has no control block");
-    }
-    return control_->resource();
-}
+const void *ForeignResourceObject::resource() const { return control_.resource(); }
 
-std::string_view ForeignResourceObject::kind() const noexcept {
-    return control_ ? control_->kind() : std::string_view{};
-}
+std::string_view ForeignResourceObject::kind() const noexcept { return control_.kind(); }
 
-uint64_t ForeignResourceObject::debugId() const noexcept {
-    return control_ ? control_->debugId() : 0;
-}
+uint64_t ForeignResourceObject::debugId() const noexcept { return control_.debugId(); }
 
 bool ForeignResourceObject::equals(
     const Object *other, const camel::core::type::Type *type, bool deep) const {
@@ -388,17 +406,22 @@ bool ForeignResourceObject::equals(
         return true;
     }
     auto *rhs = dynamic_cast<const ForeignResourceObject *>(other);
-    return rhs && control_ == rhs->control_;
+    if (rhs == nullptr) {
+        return false;
+    }
+    return &control_ == &rhs->control_;
 }
 
 Object *ForeignResourceObject::clone(
-    camel::core::mm::IAllocator &allocator, const camel::core::type::Type *type, bool deep) const {
-    (void)type;
-    (void)deep;
-    if (!control_) {
-        return createWithControlBlock(allocator, nullptr);
+    camel::core::mm::IAllocator &allocator, const camel::core::type::Type *, bool) const {
+    const ForeignResourceDescriptor &descriptor = control_.descriptor();
+    if (!descriptor.clone) {
+        // A handle without a cloning rule names the same resource: one object, one value count.
+        auto *self = const_cast<ForeignResourceObject *>(this);
+        self->retainCount();
+        return self;
     }
-    return createWithControlBlock(allocator, control_->cloneOrRetain());
+    return create(allocator, descriptor, descriptor.clone(control_.resource()));
 }
 
 void ForeignResourceObject::print(std::ostream &os, const camel::core::type::Type *type) const {
@@ -409,27 +432,47 @@ void ForeignResourceObject::print(std::ostream &os, const camel::core::type::Typ
 
 
 void ForeignResourceObject::finalize() noexcept {
-    // Called by the collector, inside the collection and with the allocator locked. Running
-    // the deleter here would run foreign code under that lock: a deleter that allocates
-    // would deadlock on it, and the Python one takes the GIL, which every Python operator
-    // holds while it allocates (the opposite order). So the wrapper only gives its reference
-    // up; the allocator releases it once the collection is over and the lock is dropped.
-    ForeignResourceControlBlock *control = control_;
-    control_                             = nullptr;
-    if (!control) {
+    // Called by the collector, inside the collection and with the allocator locked. Running the
+    // deleter here would run foreign code under that lock: a deleter that allocates would deadlock
+    // on it, and the Python one takes the GIL, which every Python operator holds while it
+    // allocates (the opposite order). The payload moves to a deferred record; the allocator runs
+    // it once the collection is over and the lock is dropped.
+    ForeignResourceDescriptor descriptor;
+    void *resource      = nullptr;
+    const bool detached = control_.detach(descriptor, resource);
+    if (!detached || resource == nullptr) {
         return;
     }
-    mm::deferRelease(&releaseControlBlockAfterCollection, control);
+    auto *release = new (std::nothrow) DeferredForeignRelease{std::move(descriptor), resource};
+    if (release == nullptr) {
+        if (descriptor.finalizable && descriptor.deleter) {
+            try {
+                descriptor.deleter(resource);
+            } catch (...) {
+            }
+        }
+        return;
+    }
+    mm::deferRelease(&releaseDeferredForeign, release);
 }
 
 void ForeignResourceObject::updateRefs(
     const RefRelocator &relocate, const camel::core::type::Type *type) {
-    if (control_) {
-        control_->trace(relocate, type);
-    }
+    control_.trace(relocate, type);
 }
 
 size_t disposeAllForeignResources() noexcept {
+    std::vector<Object *> refBoxes;
+    {
+        auto &live = liveRefBoxes();
+        std::lock_guard<std::mutex> lock(live.mutex);
+        refBoxes.assign(live.boxes.begin(), live.boxes.end());
+    }
+    size_t disposedRefBoxes = 0;
+    for (Object *box : refBoxes) {
+        static_cast<RefBox *>(box)->releaseForExit();
+        ++disposedRefBoxes;
+    }
     std::vector<ForeignResourceControlBlock *> held;
     {
         auto &live = liveControlBlocks();
@@ -437,7 +480,6 @@ size_t disposeAllForeignResources() noexcept {
         held.reserve(live.blocks.size());
         for (ForeignResourceControlBlock *block : live.blocks) {
             if (!block->disposed()) {
-                block->retain();
                 held.push_back(block);
             }
         }
@@ -448,9 +490,8 @@ size_t disposeAllForeignResources() noexcept {
     });
     for (ForeignResourceControlBlock *block : held) {
         block->dispose();
-        block->releaseReference();
     }
-    return held.size();
+    return held.size() + disposedRefBoxes;
 }
 
 size_t finishReleasedLifetimesAtExit() noexcept {

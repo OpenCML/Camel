@@ -19,6 +19,7 @@
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/ref.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
@@ -76,6 +77,8 @@ uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
         return static_cast<uint32_t>(static_cast<const Struct *>(object)->allocatedSize());
     case rtdata::ValueKind::Enum:
         return static_cast<uint32_t>(static_cast<const rtdata::Variant *>(object)->allocatedSize());
+    case rtdata::ValueKind::Ref:
+        return static_cast<uint32_t>(sizeof(rtdata::RefBox));
     case rtdata::ValueKind::Table:
         return static_cast<uint32_t>(static_cast<const rtdata::Table *>(object)->allocatedSize());
     case rtdata::ValueKind::Function:
@@ -121,6 +124,7 @@ void requireKernelKindsSized() {
         stateKindSize(rtdata::ValueKind::Struct, static_cast<uint32_t>(sizeof(Struct)));
         stateKindSize(rtdata::ValueKind::Enum, static_cast<uint32_t>(sizeof(rtdata::Variant)));
         stateKindSize(rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function)));
+        stateKindSize(rtdata::ValueKind::Ref, static_cast<uint32_t>(sizeof(rtdata::RefBox)));
         stateKindSize(rtdata::ValueKind::Table, static_cast<uint32_t>(sizeof(rtdata::Table)));
         stateKindSize(rtdata::ValueKind::Complex, static_cast<uint32_t>(sizeof(rtdata::Complex)));
         stateKindSize(
@@ -131,11 +135,6 @@ void requireKernelKindsSized() {
     }();
     (void)stated;
     for (size_t index = 1; index <= static_cast<size_t>(rtdata::ValueKind::Stream); ++index) {
-        if (index == static_cast<size_t>(rtdata::ValueKind::Ref)) {
-            // No class takes `Ref`: the box that answers that kind is not in the tree, so no value
-            // of it can be walked and there is nothing here for the check to require.
-            continue;
-        }
         if (g_kindSize[index].load(std::memory_order_relaxed) == 0) {
             std::fprintf(
                 stderr,

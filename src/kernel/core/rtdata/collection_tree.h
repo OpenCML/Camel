@@ -30,6 +30,16 @@ using type::SetType;
 using type::Type;
 using type::TypeCode;
 
+/// A table node holds one count of every reference in its slots. A new node is built from slots
+/// that belong to another table or to the caller, so filling a slot takes a count.
+inline void retainSlot(slot_t value, const Type *slotType) {
+    if (slotType != nullptr && slotType->isGCTraced()) {
+        if (Object *object = fromSlot<Object *>(value)) {
+            object->retainCount();
+        }
+    }
+}
+
 // A branch being rebuilt keeps its children in an array on the stack.
 constexpr size_t kMaxFanout = 256;
 // A branch has at least two children and a leaf at least one entry, and a table counts its
@@ -68,8 +78,10 @@ Table *leafOf(
     Table *leaf       = Table::create(size, leafSlots(size, type, inTree), allocator, type);
     for (size_t i = 0; i < size; ++i) {
         leaf->keys()[i] = keyAt(begin + i);
+        retainSlot(leaf->keys()[i], type->keyType());
         if (map) {
             leaf->values()[i] = valueAt(begin + i);
+            retainSlot(leaf->values()[i], type->valueType());
         }
     }
 

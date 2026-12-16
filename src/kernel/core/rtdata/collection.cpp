@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <vector>
 
 namespace camel::core::rtdata {
 
@@ -114,10 +115,13 @@ bool Table::equals(const Object *other, const type::Type *type, bool deep) const
 
 Object *Table::clone(mm::IAllocator &allocator, const type::Type *type, bool deep) const {
     const CollectionType *collType = collectionTypeOf(type);
+    std::vector<Object *> cloned;
     const auto copyOf              = [&](slot_t slot, const Type *slotType) {
         if (deep && slotType->isGCTraced()) {
             if (Object *ref = fromSlot<Object *>(slot)) {
-                return toSlot(ref->clone(allocator, slotType, true));
+                Object *copy = ref->clone(allocator, slotType, true);
+                cloned.push_back(copy);
+                return toSlot(copy);
             }
         }
         return slot;
@@ -138,7 +142,13 @@ Object *Table::clone(mm::IAllocator &allocator, const type::Type *type, bool dee
             }
         }
     });
-    return entries.build(allocator);
+    Table *copy = entries.build(allocator);
+    // The builder took one count of every entry, including the deep copies this clone made; their
+    // creation count goes back so the copy is the only holder.
+    for (Object *object : cloned) {
+        object->releaseCount();
+    }
+    return copy;
 }
 
 // DESIGN-QUESTION(map-equality-print): `{k: v, ...}` for a map, `{x, ...}` for a set, in key

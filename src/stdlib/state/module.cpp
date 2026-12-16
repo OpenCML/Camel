@@ -24,19 +24,19 @@
  * resources and no order edge joins the operations on one to the operations on the other. Two
  * operations on one reference keep the order they are written in, because they reach one value.
  *
- * The storage is the counted box of ref.h. The handle is a value, so a copy of it retains the box;
- * the box goes when the last handle does. Nothing in this module frees a box by hand.
+ * The storage is the kernel's `Ref` box (`camel/core/rtdata/ref.h`). The handle is a value, so a
+ * copy of it retains the box; the box goes when the last handle does. Nothing in this module frees
+ * a box by hand.
  */
 
 #include "camel/core/operator_table.h"
-#include "ref.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/module/builtin.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/resource_semantics.h"
-#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/rtdata/ref.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/ref.h"
 #include "camel/execute/executor.h"
@@ -52,9 +52,7 @@
 using namespace camel::core::context;
 using namespace camel::core::module;
 using camel::core::OperatorTable;
-using camel::core::rtdata::ForeignResourceDescriptor;
-using camel::core::rtdata::ForeignResourceObject;
-using camel::statemod::RefBox;
+using camel::core::rtdata::RefBox;
 
 namespace camel::statemod {
 
@@ -63,59 +61,25 @@ namespace {
 namespace mm  = camel::core::mm;
 namespace err = camel::core::error;
 
-ForeignResourceDescriptor refDescriptor() {
-    ForeignResourceDescriptor descriptor;
-    descriptor.kind = "state.ref";
-    // This module owns the type, so this module is the one that says it: a count reclaims the box
-    // (rtdata/foreign.h, `ForeignResourceDescriptor::counted`). The kind above is the type's name
-    // for diagnostics, and nothing in the count compares it.
-    descriptor.counted = true;
-    descriptor.deleter = [](void *resource) { delete static_cast<RefBox *>(resource); };
-    // The content is not traced through the wrapper: a traced content is held by the box's own
-    // root (ref.cpp), so the collector neither reads nor rewrites anything here.
-    descriptor.containsCamelReferences = false;
-    return descriptor;
-}
-
-/// The box a handle points at. The handle is the collector's object; the box is the resource the
-/// control block counts (rtdata/foreign.h), so the last handle to go frees it.
+/// The box a handle points at. The handle is the `Ref` value itself: a pointer to the kernel's
+/// box, whose content is traced and counted, and whose release walks the content's count down.
 ///
-/// The three checks below guard invariants rather than diagnose the program (design principles
-/// 3.9). Each names the class of defect it stands for, because a guard that fires is a defect in
-/// the machinery and the reader of its report needs to know where to look:
-///
-///   * `handle != nullptr` -- the operand of a `state:` operator is a `Ref`, and only a `Ref`
-///     reaches this box; a null slot means the type-checked operand list and the runtime
-///     arguments parted company.
-///   * `!handle->disposed()` -- **the release point of a handle the program still reads**.  The
-///     box goes when its count reaches zero, and the execution plan decides where that happens; a
-///     give-back placed at a use inside a loop releases the value at the end of the first round,
-///     and the second round reads a box the count already said was dead (the defect
-///     `exec_plan.cpp` records beside `applyRefEntriesForLoopExit` / the LOOP node's own slot).
-///   * `handle->kind() == "state.ref"` -- the kind is this module's own string and nothing else
-///     names it, so a different one means a value made elsewhere was handed to `state:`.
-///
-/// A guard that is never taken costs a predicted branch.
+/// The check below guards an invariant rather than diagnosing the program (design principles
+/// 3.9): the operand of a `state:` operator is a `Ref`, and only a `Ref` reaches this box; a null
+/// slot means the type-checked operand list and the runtime arguments parted company.
 RefBox &boxOf(ArgsView &norm, size_t index) {
-    auto *handle = norm.get<ForeignResourceObject *>(index);
+    auto *box = norm.get<RefBox *>(index);
     GUARD(
-        handle != nullptr,
+        box != nullptr,
         "a `state:` operand the type says is a `Ref` is not a reference value at run time");
-    GUARD(
-        !handle->disposed(),
-        "a Ref box that is still read has been released: the plan's release point is misplaced "
-        "(exec_plan.cpp, the LOOP slot and applyRefEntriesForLoopExit)");
-    GUARD(
-        handle->kind() == "state.ref",
-        "the handle was made by state::ref: no other module names the kind `state.ref`");
-    return *static_cast<RefBox *>(handle->resource());
+    return *box;
 }
 
 /// `ref(v)`: a new box holding `v`, and a handle to it. The result is fresh, which is what makes
 /// two references two resources (resources.h, `ResultAlias`).
 slot_t refKernel(ArgsView &, ArgsView &norm, Context &) {
-    auto *box = new RefBox(norm.type(0), norm.slot(0));
-    return rtdata::toSlot(ForeignResourceObject::create(mm::autoSpace(), refDescriptor(), box));
+    auto *box = RefBox::create(mm::autoSpace(), norm.type(0), norm.slot(0));
+    return rtdata::toSlot(box);
 }
 
 /// `get(r)`: the content of the box `r` points at.

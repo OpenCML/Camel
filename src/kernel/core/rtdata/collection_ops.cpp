@@ -133,6 +133,12 @@ Grown insertIntoLeaf(
         result->values()[at] = value;
         std::memcpy(result->values() + at + 1, t->values() + from, tail * sizeof(slot_t));
     }
+    for (size_t i = 0; i < result->size(); ++i) {
+        retainSlot(result->keys()[i], keyType);
+        if (map) {
+            retainSlot(result->values()[i], type->valueType());
+        }
+    }
 
     return {result};
 }
@@ -171,12 +177,23 @@ Grown insertInto(
     Table *children[kMaxFanout + 1];
     const size_t count = childrenWith(children, t, at, grown.first, grown.second);
     if (count <= shape().fanout) {
-        return {makeBranch(children, count, type, heap())};
+        Table *branch = makeBranch(children, count, type, heap());
+        // The grown child/children are new; the branch retained them (and the old children it
+        // shares with `t`), so their creation count goes back.
+        grown.first->releaseCount();
+        if (grown.second != nullptr) {
+            grown.second->releaseCount();
+        }
+        return {branch};
     }
     const size_t half = count / 2;
-    return {
-        makeBranch(children, half, type, heap()),
-        makeBranch(children + half, count - half, type, heap())};
+    Table *left       = makeBranch(children, half, type, heap());
+    Table *right      = makeBranch(children + half, count - half, type, heap());
+    grown.first->releaseCount();
+    if (grown.second != nullptr) {
+        grown.second->releaseCount();
+    }
+    return {left, right};
 }
 
 Table *insert(const Table *t, slot_t key, slot_t value, const CollectionType *type) {
@@ -186,7 +203,10 @@ Table *insert(const Table *t, slot_t key, slot_t value, const CollectionType *ty
     }
     // The root was split: a new root above the two halves.
     Table *halves[2] = {grown.first, grown.second};
-    return makeBranch(halves, 2, type, heap());
+    Table *root      = makeBranch(halves, 2, type, heap());
+    grown.first->releaseCount();
+    grown.second->releaseCount();
+    return root;
 }
 
 /// Leaf `t` without `key`; `t` itself when the key is absent.
@@ -204,6 +224,12 @@ Table *removeFromLeaf(Table *t, slot_t key, const CollectionType *type, bool inT
     if (type->isMap()) {
         std::memcpy(result->values(), t->values(), at * sizeof(slot_t));
         std::memcpy(result->values() + at, t->values() + at + 1, tail * sizeof(slot_t));
+    }
+    for (size_t i = 0; i < result->size(); ++i) {
+        retainSlot(result->keys()[i], type->keyType());
+        if (type->isMap()) {
+            retainSlot(result->values()[i], type->valueType());
+        }
     }
 
     return result;
@@ -262,6 +288,9 @@ Table *removeFrom(Table *t, slot_t key, const CollectionType *type, bool inTree 
     }
     Table *children[kMaxFanout + 1];
     size_t count = childrenWith(children, t, at, shrunk, nullptr);
+    Table *created[2 * kMaxFanout + 2];
+    size_t createdCount     = 0;
+    created[createdCount++] = shrunk;
     if (underfull(shrunk, type)) {
         // The combine below reads children[left] and children[left + 1]: a branch of one child
         // has no neighbour, and the second read would take whatever follows the filled prefix
@@ -274,7 +303,8 @@ Table *removeFrom(Table *t, slot_t key, const CollectionType *type, bool inTree 
                 at, count));
         const size_t left = at > 0 ? at - 1 : at;
         Table *made[2];
-        if (combine(children[left], children[left + 1], made, type) == 2) {
+        const size_t madeCount = combine(children[left], children[left + 1], made, type);
+        if (madeCount == 2) {
             children[left]     = made[0];
             children[left + 1] = made[1];
         } else {
@@ -282,15 +312,27 @@ Table *removeFrom(Table *t, slot_t key, const CollectionType *type, bool inTree 
             std::copy(children + left + 2, children + count, children + left + 1);
             --count;
         }
+        for (size_t i = 0; i < madeCount; ++i) {
+            created[createdCount++] = made[i];
+        }
     }
-    return makeBranch(children, count, type, heap());
+    Table *branch = makeBranch(children, count, type, heap());
+    // Every newly made child was retained by the branch; its creation count goes back.
+    for (size_t i = 0; i < createdCount; ++i) {
+        created[i]->releaseCount();
+    }
+    return branch;
 }
 
 Table *removeKey(const Table *t, slot_t key, const CollectionType *type) {
     Table *result = removeFrom(const_cast<Table *>(t), key, type);
-    // A root needs no minimum, but a root with a single child is that child.
-    while (!result->isLeaf() && result->count() == 1) {
-        result = result->children()[0];
+    // A root needs no minimum, but a root with a single child is that child. The child is held
+    // by the branch that is about to go, so it takes its own count first.
+    while (result != t && !result->isLeaf() && result->count() == 1) {
+        Table *child = result->children()[0];
+        child->retainCount();
+        result->releaseCount();
+        result = child;
     }
     return result;
 }
@@ -312,10 +354,13 @@ Table *remove(const Table *t, slot_t key, const type::CollectionType *type) {
 namespace {
 
 /// Copies entry `from` of leaf `src` to entry `to` of leaf `dst`.
-inline void copyEntry(Table *dst, size_t to, const Table *src, size_t from, bool map) {
+inline void copyEntry(
+    Table *dst, size_t to, const Table *src, size_t from, bool map, const CollectionType *type) {
     dst->keys()[to] = src->keys()[from];
+    retainSlot(dst->keys()[to], type->keyType());
     if (map) {
         dst->values()[to] = src->values()[from];
+        retainSlot(dst->values()[to], type->valueType());
     }
 }
 
@@ -329,10 +374,18 @@ Table *finished(Table *scratch, size_t count, const CollectionType *type) {
     }
     Table *result = newLeaf(count, type);
     std::memcpy(result->keys(), scratch->keys(), count * sizeof(slot_t));
+    for (size_t i = 0; i < count; ++i) {
+        retainSlot(result->keys()[i], type->keyType());
+    }
     if (type->isMap()) {
         std::memcpy(result->values(), scratch->values(), count * sizeof(slot_t));
+        for (size_t i = 0; i < count; ++i) {
+            retainSlot(result->values()[i], type->valueType());
+        }
     }
-
+    // The scratch leaf was made for the larger intermediate and is not returned: its own counts
+    // go back now.
+    scratch->releaseCount();
     return result;
 }
 
@@ -344,19 +397,19 @@ Table *mergeLeaves(const Table *a, const Table *b, const CollectionType *type) {
     while (i < a->size() && j < b->size()) {
         const int order = compareKeys(a->keys()[i], b->keys()[j], keyType);
         if (order < 0) {
-            copyEntry(scratch, count++, a, i++, map);
+            copyEntry(scratch, count++, a, i++, map, type);
         } else if (order > 0) {
-            copyEntry(scratch, count++, b, j++, map);
+            copyEntry(scratch, count++, b, j++, map, type);
         } else {
-            copyEntry(scratch, count++, b, j++, map);
+            copyEntry(scratch, count++, b, j++, map, type);
             ++i;
         }
     }
     while (i < a->size()) {
-        copyEntry(scratch, count++, a, i++, map);
+        copyEntry(scratch, count++, a, i++, map, type);
     }
     while (j < b->size()) {
-        copyEntry(scratch, count++, b, j++, map);
+        copyEntry(scratch, count++, b, j++, map, type);
     }
     return finished(scratch, count, type);
 }
@@ -372,7 +425,9 @@ Table *intersectLeaves(const Table *a, const Table *b, const CollectionType *typ
         } else if (order > 0) {
             ++j;
         } else {
-            scratch->keys()[count++] = a->keys()[i++];
+            scratch->keys()[count] = a->keys()[i++];
+            retainSlot(scratch->keys()[count], type->keyType());
+            ++count;
             ++j;
         }
     }
@@ -387,7 +442,9 @@ Table *differenceLeaves(const Table *a, const Table *b, const CollectionType *ty
         const int order =
             j < b->size() ? compareKeys(a->keys()[i], b->keys()[j], keyType) : -1;
         if (order < 0) {
-            scratch->keys()[count++] = a->keys()[i++];
+            scratch->keys()[count] = a->keys()[i++];
+            retainSlot(scratch->keys()[count], type->keyType());
+            ++count;
         } else if (order > 0) {
             ++j;
         } else {
