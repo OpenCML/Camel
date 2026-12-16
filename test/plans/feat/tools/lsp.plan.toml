@@ -54,6 +54,11 @@ desc = "camel/graph: the std::rgir text of the function at the cursor, of the wh
 case = "../../../cases/tools/lsp/graph.test.mjs"
 
 [[tests]]
+name = "lsp.graph_translate_only"
+desc = "camel/graph translates the program without running it: the whole-program graph of a program that prints is the DOT text of its functions and carries none of the printed output."
+case = "../../../cases/tools/lsp/graph_translate_only.test.mjs"
+
+[[tests]]
 name = "lsp.operators"
 desc = "Operator overloads of the program (design principles 4.3): hover and definition on the operator of a call that took one (binary and unary), a built-in operator unchanged, the overloads in the outline, the formatter's `func operator +(`."
 case = "../../../cases/tools/lsp/operators.test.mjs"

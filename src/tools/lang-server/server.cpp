@@ -1005,7 +1005,7 @@ json Server::graph(const json &params) {
     for (const std::string &pass : passes) {
         command += " " + pass;
     }
-    command += " std::gir 2>&1";
+    command += " std::gir std::nop 2>&1";
 #ifdef _WIN32
     command = "\"" + command + "\""; // cmd.exe strips one pair of quotes
 #endif
