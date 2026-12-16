@@ -1400,9 +1400,9 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_with_a_function_value_arm_answers_every_call"
-desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 1124999250000 is the value this thread count cannot produce, and accepting it would pass a run whose hand-out took the wrong round. What makes it red: any line that is not `986`, which is what a handed-out value that came back damaged, or a call that took the spinning arm, would print. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule (the case's header says so). The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(1500000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
+desc = "Five calls of a race whose arms are function values, at `-t 8`: the arm runs on a worker and the caller waits for it, so the answer crosses a wait. Every call answers the arm that answers at once (`double(493)` = 986) while the other one spins, so all five lines are `986`; the slow arm's 1124999250000 is the value this thread count cannot produce, and accepting it would pass a run whose hand-out took the wrong round. What makes it red: any line that is not `986`, which is what a handed-out value that came back damaged, or a call that took the spinning arm, would print. Five calls and not one, because the value this reads is the one that has been handed out and joined: a call that answers and the call after it take the same path, and a value damaged on the way back shows on a later call. Five is the count of the shape that first showed the defect and not a rule. The control is `each.race_with_direct_arms_answers_every_call` (same program, `spin(1500000)` written out) and the one-thread shape is `each.race_with_a_function_value_arm_answers_on_one_thread`."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0
@@ -1425,7 +1425,7 @@ cores = 1
 name = "each.race_with_a_function_value_arm_answers_on_one_thread"
 desc = "The entry above on one thread: no arm is handed out, the walk runs both rounds where it stands, and the answer never crosses a wait. With no worker there is no fastest, so the join takes the arm written first -- the spinning `spin(1500000)` -- and all five lines are `1124999250000`; the fast arm's 986 is the value this thread count cannot produce. What makes it red: any line that is not `1124999250000`. It is the shape that says the defect is in the hand-out and not in the value the repetition computes."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml"
+case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["--threads", "1", "${case}", "${backend}"]
 backends = ["prl"]
 expect_exit = 0

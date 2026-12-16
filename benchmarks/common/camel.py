@@ -3,8 +3,8 @@
 
 """Plug-in driver for native Camel configurations (camel_native / camel_fvm / camel_jit).
 
-Runs ``camel <benchmarks/<model>/model.cml> [passes...]`` from ``benchmarks/<model>/``
-and parses its stdout. Protocol expected from ``model.cml`` (see README.md):
+Runs ``camel <camel_model(model)> [passes...]`` from the program's directory and
+parses its stdout. Protocol expected from ``model.cml`` (see README.md):
 
 Environment provided to the Camel process:
   CAMEL_HOME            <repo>/out/latest (unless already set)
@@ -15,6 +15,7 @@ Environment provided to the Camel process:
   CAMEL_BENCH_WARMUP    number of untimed warmup iterations
   CAMEL_BENCH_REPS      number of timed iterations
   CAMEL_BENCH_THREADS   thread budget (OMP_NUM_THREADS etc. are also set)
+  CAMEL_BENCH_HEADS     attention head count for a program shared between models
 
 Stdout lines starting with ``CAMEL_BENCH`` carry ``key=value`` pairs:
   CAMEL_BENCH latency_ms=<float>        one line per timed rep (preferred), or a
@@ -35,7 +36,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
-from common.configs import REPO_ROOT, camel_binary, camel_model
+from common.configs import REPO_ROOT, camel_binary, camel_heads, camel_model
 from common.memory import run_with_peak_rss
 from common.weights import model_dir
 
@@ -69,7 +70,7 @@ def parse_bench_lines(stdout: str) -> CamelResult:
 
 
 def _camel_env(model: str, extra: Dict[str, str]) -> Dict[str, str]:
-    """Child environment for running ``benchmarks/<model>/model.cml``."""
+    """Child environment for running the model's Camel program."""
     mdir = model_dir(model)
     child_env = dict(os.environ)
     child_env.update(extra)
@@ -80,6 +81,9 @@ def _camel_env(model: str, extra: Dict[str, str]) -> Dict[str, str]:
     child_env["CAMEL_PACKAGES"] = packages + (os.pathsep + existing if existing else "")
     child_env["CAMEL_BENCH_WEIGHTS"] = str(mdir / "weights")
     child_env["CAMEL_BENCH_INPUT"] = str(mdir / "input.npy")
+    heads = camel_heads(model)
+    if heads is not None:
+        child_env["CAMEL_BENCH_HEADS"] = str(heads)
     return child_env
 
 
