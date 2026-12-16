@@ -2,6 +2,8 @@
 // empty run sequence (the length is printed); three values of state; a loop at the top level of
 // the module; a loop whose state is an array built round by round; a long loop that keeps the
 // stack constant.
+import stream
+
 let none: int[] = []
 let squares = loop acc = none for x in 1 .. 6 do acc->append<x * x>
 
@@ -14,5 +16,5 @@ func main() sync {
     let empty = loop acc = 7 for x in none do acc + x
     let never = loop i = 5 while i < 0 do i + 1
     let long = loop s = 0, i = 0 while i < 1000000 do (s + i % 7, i + 1)
-    println(len(empty), len(never->collect()), fib(30), squares->last, (long->last).0)
+    println(len(empty), len(never->stream::collect), fib(30), squares->last, (long->last).0)
 }

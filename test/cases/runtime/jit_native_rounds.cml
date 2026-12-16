@@ -7,11 +7,11 @@
 type Cell = { weight: int, name: string }
 
 func triangle(n: int) => int {
-    let r = loop i = 0, total = 0 while i < n do {
-        let inner = loop j = 0, row = 0 while j <= i do (j + 1, row + j)
-        (i + 1, total + (inner->last).1)
+    let r = loop total = 0 for i in 0 .. n do {
+        let inner = loop row = 0 for j in 0 .. i + 1 do row + j
+        total + inner->last
     }
-    return (r->last).1
+    return r->last
 }
 
 func column_sums(rows: int[][], width: int) => int[] {

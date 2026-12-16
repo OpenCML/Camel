@@ -14,14 +14,16 @@
 // reading a value of the loop's body), then the two that must not be: the same copy reading a value
 // of its own region, and a copy inside the loop's body reading the value the function body computed.
 
+import stream
+
 func main() sync {
     var total = 0
     let step = total + 10
-    let _ = loop for i in 0 .. 3 do sync {
+    (loop i = 0 while i < 3 do sync {
         total = total + step
         println(total)
         i + 1
-    }
+    })->stream::collect
     println(total)
     total * 2
 }

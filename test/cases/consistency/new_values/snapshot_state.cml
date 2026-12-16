@@ -7,25 +7,27 @@
  * on the state, not a switch for the loop.
  */
 
+import stream
+
 func snapshots(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = []
-    loop for i in 0 .. n do {
+    (loop i = 0 while i < n do {
         acc = acc->append<i>
         seen = seen->append<acc>
         i + 1
-    }
+    })->stream::collect
     return seen
 }
 
 func slot_writes(n: int) => int[][] sync {
     var acc: int[] = []
     var seen: int[][] = [[], [], []]
-    loop for i in 0 .. n do {
+    (loop i = 0 while i < n do {
         acc = acc->append<i>
         seen[i] = acc
         i + 1
-    }
+    })->stream::collect
     return seen
 }
 

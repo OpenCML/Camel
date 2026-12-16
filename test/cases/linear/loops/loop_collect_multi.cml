@@ -4,8 +4,10 @@
 // tuple of per-state columns (design/release reference `repetition` 2.1) -- so the last round's
 // states are the value's `->last`. The append is part of the body's result, so it runs (design
 // principles 3.10).
+import stream
+
 func collect() => (float[], int)[] {
-    return loop xs = [] as float[], total = 0 while len(xs) < 3 do (xs->append<1.0>, total + 1)
+    return (loop xs = [] as float[], total = 0 while len(xs) < 3 do (xs->append<1.0>, total + 1))->stream::collect
 }
 
 func main() sync {

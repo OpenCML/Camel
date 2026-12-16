@@ -1,17 +1,16 @@
-// The in-place append of a loop state does not depend on how the body is written (design
-// principles 10.5): a body that is a block, binds names with `let` and hands the next state back
-// with `return` appends to the state's own array exactly as the body that is one expression does.
-// A body that ends in an `if` or a `match` appends to it too: each arm holds the state once and only
-// one arm runs, so the arms that append, the arm that leaves the state as it was, an `else if` chain
-// and the arms of a `match` grow the state without an allocation of their own. Their value is not
-// the state but the sequence of the states the rounds leave (design/release reference `repetition`
-// 2.1) -- a body that gives the round's value with `return` is one of these too -- and the position a
-// round has in it holds the state that round leaves: the k-th position is the state after the k-th
-// round, and the positions' values do not affect each other. How many buffers hold those positions is
-// storage and not a guarantee (design/release reference `repetition/values`, 2.1: the in-place shape
-// is storage alone, so the value is the same however many buffers it takes), and the array the three
-// bodies of the first half hand on spends one allocation for 200 rounds -- `std::mem::blocks()`
-// between the operations shows that, whatever form the body is written in.
+// The state a `while` loop hands on does not depend on how the body is written (design principles
+// 10.5): a `while` loop delivers each round's state to its consumer as a stream, so the body that
+// is one expression, a block that binds names and ends in `return xs->append<v>`, and a block that
+// returns the tuple of an array and a counter each copy the state's array once a round: 199 blocks
+// for 200 rounds (`std::mem::blocks()` between the operations shows that, whatever form the body
+// is written in). A body that ends in an `if` or a `match` hands the sequence of the states its
+// rounds leave (design/release reference `repetition` 2.1) -- a body that gives the round's value
+// with `return` is one of these too -- and the position a round has in it holds the state that
+// round leaves: the k-th position is the state after the k-th round, and the positions' values do
+// not affect each other. How many buffers hold those positions is storage and not a guarantee
+// (design/release reference `repetition/values`, 2.1: the in-place shape is storage alone, so the
+// value is the same however many buffers it takes); the four bodies of the second half are asked
+// for their values and not for an allocation count.
 func grown(n: int) => int[] {
     return (loop xs = [0] while len(xs) < n do xs->append<7>)->last
 }

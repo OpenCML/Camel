@@ -21,6 +21,8 @@
  */
 
 /** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
+import stream
+
 func count_flips(var perm: int[], n: int) => int {
     // A loop hands the sequence of the states after its rounds
     // (`docs/design/release/reference/repetition.cn.md:36`). A permutation whose first element is
@@ -36,7 +38,7 @@ func count_flips(var perm: int[], n: int) => int {
             perm[i] = perm[k - i]
             perm[k - i] = t
             i + 1
-        })->last_or<0>
+        })->stream::collect
         f + 1
     }
     return r->last_or<0>
@@ -59,7 +61,7 @@ func fannkuch(n: int) => int[] {
             count[r - 1] = r
             r = r - 1
             q + 1
-        })->last_or<0>
+        })->stream::collect
         loop for i in 0 .. n do {
             perm[i] = perm1[i]
             i + 1
@@ -83,11 +85,12 @@ func fannkuch(n: int) => int[] {
                 if count[rr] > 0 then (rr, false) else (rr + 1, true)
             }
         }
-        r = (inc->last).0
-        done = (inc->last).0 >= n
+        let last = inc->last
+        r = last.0
+        done = last.0 >= n
         nperm = nperm + 1
         tick + 1
-    })->last_or<0>
+    })->stream::collect
 
     return [checksum, flips]
 }
