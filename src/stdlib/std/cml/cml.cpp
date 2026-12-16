@@ -872,6 +872,13 @@ class CmlPrinter {
             // source holds a region it cannot.
             case camel::runtime::GCRegionKind::Dead:
                 break;
+            // A loop's `if` filter is a region of its own and this printer has no source form for
+            // it; a graph that has one is refused here rather than written back without the filter.
+            case camel::runtime::GCRegionKind::LoopFilter:
+                fail(
+                    camel::runtime::kInvalidNodeRef,
+                    "a 'loop filter' region, which the CML printer does not write as source");
+                break;
             default:
                 fail(
                     camel::runtime::kInvalidNodeRef,

@@ -130,7 +130,9 @@ struct NodeKindInfo {
     uint8_t groupCount = 0;
     std::array<PortGroupDecl, kMaxPortGroups> groups{};
     uint8_t regionCount = 0;
-    std::array<RegionOwned, 2> regions{};
+    // A LOOP owns a condition, a filter and a body; an EACH a condition and a body; a PICK its
+    // arms.
+    std::array<RegionOwned, 3> regions{};
 
     /// The declared groups, in run order.
     constexpr std::span<const PortGroupDecl> declared() const {
