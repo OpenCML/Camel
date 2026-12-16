@@ -480,7 +480,7 @@ internal/tools/camel-remote.ps1 -Cancel -Path <树> -CancelCheckout '<worktree �
 # 期望：asked run … to stop / it reports state=cancelled and exits 10 / ending pid … / the checkout is free
 ```
 
-**口径**：① **打断一条在跑读数的车道之后，当轮就要去宿主核那轮的 PID 与锁**（铁律 21 已经说过一半，这里补的是"放锁"的动作）；② **不要用"等它自己超时"来腾门**——`-QueueOnTreeLock` 才是"我肯等"的写法，不带它就是要求立刻可用；③ `exit 4 / state=noslot` 一律先查"谁持有"，**先别怀疑批本身**。
+**口径**：① **打断一条在跑读数的车道之后，当轮就要去宿主核那轮的 PID 与锁**（铁律 26 已经说过一半，这里补的是"放锁"的动作）；② **不要用"等它自己超时"来腾门**——`-QueueOnTreeLock` 才是"我肯等"的写法，不带它就是要求立刻可用；③ `exit 4 / state=noslot` 一律先查"谁持有"，**先别怀疑批本身**。
 
 工具：camel-remote；要它：恢复槽位前若槽里有未提交改动，把被丢弃的文件列表写进读数头，并把这趟读数标为“槽位被恢复过”
 
