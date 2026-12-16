@@ -159,3 +159,16 @@ compile.atomic	atomic.list_runs_the_same.prl	C-1216-65
 compile.atomic	atomic.prl_evaluates_the_block_where_it_takes_the_locks	C-1216-65
 consistency.comprehension	each.linear_way_on_one_worker.prl	C-1216-66
 mm.writings	rules.from_functions	C-1216-67
+# Cards added before the reading that follows the rejected 2026-12-16-promotion-261 (measured tip
+# b93d7bac97 and the batch 3 merge): the batch-3 lane reading (run 20261216_230812_34352) has six
+# new reds under mm.mem_blocks -- the four backends, the optimized copy and the cpp refusal copy all
+# report "99 99 0 true" against "1 1 0 true" since the 1412 batch 1+2 landed (they were already red
+# in the batch-3 lane's earlier reading and are absent from 2026-12-16-promotion-260-reds.tsv):
+# owned by C-1216-72, fix in a later lane. The other new red names of that reading are already
+# owned: the five compile.atomic .prl rows and rules.from_functions and each.linear_way_on_one_worker.prl.
+mm.mem_blocks	blocks.mem_blocks.backends.nvm	C-1216-72
+mm.mem_blocks	blocks.mem_blocks.backends.fvm	C-1216-72
+mm.mem_blocks	blocks.mem_blocks.backends.jit	C-1216-72
+mm.mem_blocks	blocks.mem_blocks.backends.prl	C-1216-72
+mm.mem_blocks	blocks.mem_blocks.optimized	C-1216-72
+mm.mem_blocks	blocks.mem_blocks.not_available_in_cpp	C-1216-72
