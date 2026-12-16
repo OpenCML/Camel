@@ -1911,7 +1911,7 @@ egionToGraph 全无），而 EACH 条件/体是当前图的 inline 区域。四�
 | D-1130-005 — taken：`dm/ort-bundle d62ffbd3a6`（C7 前提，ORT 版本的确定取得途径） | 2026-12-01 07:12 | blocked | `dm/ort-bundle @ d62ffbd3a6` 未合 |
 | D-1130-002 — taken：`dm/refactor-layers 84553850b4` + `dm/startup 214ba3c11d` | 2026-11-30 15:00 | blocked | **12-01 01:55 标卡**：`refactor-layers` 已落尖（`44bed16795` 在 integration）；`dm/startup 214ba3c11d` **未落**（`--is-ancestor` rc 1）⇒ 卡在"startup 那半没进尖、且现在没有车道在手"；冻结前不动构建输入。 两枝都碰构建输入 ⇒ 各自一车、读整层，不并排。`refactor-layers` 验收只用架构守护 `check-layer-includes`（kernel→parse、kernel→stdlib 已无）+ smoke/opt/runtime + `feat/compile` 4 条红按基线核名；`startup` 验收 AST 哈希 4801 项 0 变化。（15:00 刷新：两枝（`dm/refactor-layers`、`dm/startup`）都碰构建输入，各自一车、未上尖，排在合并队里） 〔17:35 复核：仍挂，原经手人不变；今日主要吞吐在晋级 101 与七辆车，尚无新读数〕| 17:35 
 | D-1129-071 — taken：`export_model` 保留阶段形式、改成“作用在它拿到的函数上” | 2026-12-01 07:12 | blocked | 无读数；`export_model` 的形态改动未见落点 |
-| D-1129-070 — taken：fvm 平方级缓存是缺陷（不是固有代价），授权直接修 | 2026-12-01 07:12 | doing | **进行中**：`lane/backend-speed` 正在做 W6 全量（语料 **4603**、桶 `2458/19/1953/14/159`，脚本修了 stdin 继承，`lane/paper-numbers-scripts-b1-tool @ e7addbc141`） |
+| D-1129-070 — taken：fvm 平方级缓存是缺陷（不是固有代价），授权直接修 | 2026-12-01 07:12 | blocked | **12-16 17:15 标卡住**：`lane/backend-speed` 车道与枝已不在（`git branch -a` 无 `*speed*` 命中），W6 全量读数无落点记录、fvm 平方级缓存修复未见落点；无在编车道，待重新派人前不删 |
 | D-1130-006 — taken：`graphs_of` 误拒 + `opt::cse` 内部错误 | 2026-12-01 07:12 | blocked | `f54a8b743f`、`1694ce95e5` 两笔都未合 |
 | D-1130-007 — taken：函数值不是数据 / 块位置 / 等待随内联丢失 | 2026-12-01 07:12 | blocked | 三项都没有可核落点，本行无读数 |
 | D-1130-008 — taken：fvm 残余增长同格接着做 | 2026-12-01 07:12 | blocked | `c19fea9317` 已合；③ 四档 `mean after the first` 需要 `load ≤ 20` 的读数，冻结后在工作站量 |
