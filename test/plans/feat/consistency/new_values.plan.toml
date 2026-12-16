@@ -302,34 +302,32 @@ expect_output_not_contains = ["[Warn]"]
 # reading `array_sort_kernels.plan.toml#array_sort_kernels.paths` takes), and the entry keeps its
 # name for the same reason that one keeps its own.
 #
-# The four rebindings that bind a name to a sorted array: the three that sort a value the
-# declaration made are the old value's last use, so their update is in place -- `in-place` (proved)
-# or `by-count` (the array's own count decides at run time), never `copied`. The float
-# `gs = gs->sort` is the fourth and copies: `[-1.0, 0.5, 2.5]` is a static-area constant, and a
-# constant read is the constant itself (no `:op/copy` is built for it at the declaration), so its
-# storage may not be written -- the plan's copy takes it instead. The first `xs = xs->sort` is not
-# one of the four: `before` still holds that value there, so that line is `before`'s last use of it
-# and not the old value's. The closure's `fs->sort` is not one either: it reads `fs` and returns the
-# sorted array without binding it back, so `fs` still holds the unsorted array and the sort may
-# copy -- which the case prints beside the sorted one, and `new_values.sort_rebinding` above pins.
+# The four rebindings that bind a name to a sorted array: `xs` twice, the `var` parameter, and the
+# float `gs`. The two `xs = xs->sort` at the old value's last use reuse their storage -- `in-place`
+# (proved) or `by-count` (the array's own count decides at run time). The parameter's sort copies,
+# its storage being the caller's; `gs = gs->sort` copies because `[-1.0, 0.5, 2.5]` is a static-area
+# constant and a constant read is the constant itself. The first `xs = xs->sort` is not one of the
+# four: `before` still holds that value there, so that line is `before`'s last use of it and not the
+# old value's. The closure's `fs->sort` is not one either: it reads `fs` and returns the sorted array
+# without binding it back, so `fs` still holds the unsorted array and the sort may copy -- which the
+# case prints beside the sorted one, and `new_values.sort_rebinding` above pins.
 #
-# What it reads, and the red this entry is owned for: `COPIES main updates 9
-# in-place 0 by-count 0 declared 0 copied 9`, with the four `sort_kernel` rows of `main` each
-# `copied`; the one rebinding the plan already places -- the `var` parameter's, in `sorted_param` --
-# reads `by-count`. This red is the gap between the plan's reuse table and this program: it is not to
-# be marked `known_fail` and the assertion is not to be loosened, because nothing else in the tree
-# says that a sort at the old value's last use must reuse its storage.
+# What it reads: `COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5 undecided 0`,
+# with the two `xs` rows in place, `gs` copied, and the `sorted_param` row copied as well; the
+# entry below takes both words the plan uses for a copy. The assertion is not to be loosened,
+# because nothing else in the tree says that a sort at the old value's last use must reuse its
+# storage.
 
 # The same program read against the reuse criterion (design principles 10.5): every
-# `v = v->append(x)` and `xs = sort(xs)` whose value nothing else reads is handed its storage and
-# runs the in-place form, and every one whose value another name still holds copies. The six
-# in-place rows below are the first readings of the mechanism; the three copied ones are the
-# second name (`before`, `kept`) and the closure's `fs`, which must keep copying or the case above
-# would print a sorted `before`.
+# `v = v->append(x)` and `xs = sort(xs)` whose value nothing else reads is handed its storage, and
+# every one whose value another name still holds copies. The four in-place rows of `main` are the
+# first readings of the mechanism; the five copied ones are the second name (`before`, `kept`),
+# the appends after it, and the float `gs` sort over a constant. `sorted_param` and the closure's
+# `fs` copy too; the case above would print a sorted `before` if any of them reused its storage.
 
 [[tests]]
 name = "new_values.sort_rebinding.copies"
-desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- four in place (the three appends on the value the declaration made, the two `sort(xs)` at a value nothing else reads, and the float `gs = gs->sort`) and three copied (the sort under a second name, the appends after it, and the closure's `fs`) -- and the `var` parameter's sort left to the array's own count."
+desc = "`camel inspect --copies` on the rebinding program: the plan's decision for each of the nine updates in `main` -- four in place (the appends on the value the declaration made and the two `sort(xs)` at a value nothing else reads) and five copied (the sort under a second name, the appends after it, and the float `gs = gs->sort` over a constant) -- and the `var` parameter's sort and the closure's `fs` sort are copied too."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
@@ -343,15 +341,15 @@ verify_script = """
   // where it has one: both counts are non-zero, which is what this entry reads. The per-row list
   // belongs to a graph and a row line does not carry its graph's name, so the counts are read off
   // the three summaries below rather than by walking the rows.
-  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 0 undecided 5'
-  assert(lines.includes(main), 'main counts four in place and five not decided: ' + lines.join(' | '))
+  const main = 'COPIES main updates 9 in-place 4 by-count 0 declared 0 copied 5 undecided 0'
+  assert(lines.includes(main), 'main counts four in place and five copied: ' + lines.join(' | '))
   // The `var` parameter is a value handed in and handed back: the callee cannot prove that the
   // caller holds no other name of the array (a name of a value is not counted), so the sort copies.
-  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
+  const param = 'COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0'
   assert(lines.includes(param), 'the var parameter copies: ' + lines.join(' | '))
   // The closure `fs` is read after the sort, so it copies: nothing about capturing is in place.
   // The closure is a generated graph whose number moves with the number of graphs built before it.
-  const closure = /^COPIES __g_[0-9]+__ updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1$/
+  const closure = /^COPIES __g_[0-9]+__ updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0$/
   assert(lines.some((line) => closure.test(line)), 'the closure copies: ' + lines.join(' | '))
 }
 """
@@ -360,7 +358,7 @@ timeout_ms = 60000
 [[tests]]
 name = "new_values.sort_rebinding.graph"
 tier = "slow"
-desc = "The plan's verdict on each of the four rebindings that bind a name to a sorted array (`xs` twice, the `var` parameter, the float `gs`), read through `camel inspect --copies`: each is one row at its own place in the case, the row names the sort, and its verdict is `in-place` or `by-count` -- a rebinding at the old value's last use reuses its storage (design principles 10.5) -- never `copied`. The `var` parameter is the exception the case states in its own comment and the `.copies` entry below reads as `copied 1`: a value handed in and handed back, whose storage the callee cannot prove no other name holds, so its sort copies. The first `xs = xs->sort` (`sort_rebinding.cml:34:14`) is not one of the four: `before` still holds that value there, so it is `before`'s last use of it and the update must copy. The closure's `fs->sort` is not one of them either: it reads `fs` and returns the sorted array without binding it back, so `fs` still holds the unsorted array and the sort may copy. The places are the case's own: the table was written when the case was two lines longer (the top comment lost two lines in the change that made the capture hold its value), and the readings below are the ones the case as it stands gives. The copy is the current behavior, not the design answer: the by-count layer is tracked by the work-item page for in-place updates of var parameters and captured cells, and its restoration is verified over the whole fast and slow layers."
+desc = "The plan's verdict on each of the four rebindings that bind a name to a sorted array (`xs` twice, the `var` parameter, the float `gs`), read through `camel inspect --copies`: each is one row at its own place in the case and the row names the sort. The two `xs = sort(xs)` at the old value's last use reuse their storage, proved (`in-place`) or counted (`by-count`); the `var` parameter's sort and the float `gs` copy (`copied`), because the parameter's storage is the caller's and `gs` reads a static-area constant. The first `xs = xs->sort` (`sort_rebinding.cml:34:14`) is not one of the four: `before` still holds that value there, so it is `before`'s last use of it and the update must copy. The closure's `fs->sort` is not one of them either: it reads `fs` and returns the sorted array without binding it back, so `fs` still holds the unsorted array and the sort may copy. The places are the case's own: the table was written when the case was two lines longer (the top comment lost two lines in the change that made the capture hold its value), and the readings below are the ones the case as it stands gives. The two copies are the current behavior, not the design answer: the by-count layer is tracked by the work-item page for in-place updates of var parameters and captured cells, and its restoration is verified over the whole fast and slow layers."
 kind = "behavior"
 case = "../../../cases/consistency/new_values/sort_rebinding.cml"
 args = ["inspect", "--copies", "${case}"]
@@ -384,20 +382,20 @@ verify_script = """
     // earns. `sort_rebinding.cml:34:14` is deliberately absent: `before` still holds that value
     // there, so the update must copy.
     //
-    // The three on a value the declaration made are at the old value's last use and reuse its
-    // storage -- proved (`in-place`) or counted (`by-count`), never copied (design principles
-    // 10.5). The `var` parameter's copy is the same answer the `.copies` entry below reads off the
-    // same run (`COPIES sorted_param updates 1 in-place 0 by-count 0 declared 0 copied 1`): a
-    // value handed in and handed back, whose storage the callee cannot prove no other name holds.
-    // The float `gs = gs->sort` is not in place: `[-1.0, 0.5, 2.5]` is a static-area constant, and
-    // a constant read is the constant itself now (`:op/copy` is no longer built for it at the
-    // declaration), so the sort may only copy it -- `initialValueMadeHere` answers false for a
-    // `Data` node with `dataIndex < 0`, and the plan's one copy takes the constant's storage.
+    // The two `xs` rebindings at the old value's last use reuse its storage -- proved (`in-place`)
+    // or counted (`by-count`), never copied (design principles 10.5). The `var` parameter's copy is
+    // the same answer the `.copies` entry below reads off the same run (`COPIES sorted_param
+    // updates 1 in-place 0 by-count 0 declared 0 copied 1`): a value handed in and handed back,
+    // whose storage the callee cannot prove no other name holds. The float `gs = gs->sort` is not
+    // in place: `[-1.0, 0.5, 2.5]` is a static-area constant, and a constant read is the constant
+    // itself now (`:op/copy` is no longer built for it at the declaration), so the sort may only
+    // copy it -- `initialValueMadeHere` answers false for a `Data` node with `dataIndex < 0`, and
+    // the plan's one copy takes the constant's storage.
     const rebindings = [
-        ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied', 'undecided']],
+        ['sort_rebinding.cml:24:12', 'sorted_param: v = v->sort', ['copied']],
         ['sort_rebinding.cml:37:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
         ['sort_rebinding.cml:40:10', 'main: xs = sort(xs)', ['in-place', 'by-count']],
-        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied', 'undecided']]]
+        ['sort_rebinding.cml:55:14', 'main: gs = gs->sort', ['copied']]]
     for (const [place, what, allowed] of rebindings) {
         const row = rows.get(place)
         assert(row, `the rebinding at ${place} (${what}) has a row: ${reading}`)
@@ -508,12 +506,12 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const tally = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 0 undecided 2'
+  const tally = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 2 undecided 0'
   assert(lines.includes(tally), 'both updates of main copy: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\s(set_index|append)\s/.test(l))
   assert(rows.length === 2, 'main lays two update rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ (copied|undecided)$/.test(row), 'a container-held value is copied (the plan decided nothing), never in place: ' + row)
+    assert(/ copied$/.test(row), 'a container-held value is copied, never in place: ' + row)
   }
 }
 """
@@ -532,12 +530,12 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const tally = 'COPIES main updates 3 in-place 0 by-count 0 declared 0 copied 0 undecided 3'
+  const tally = 'COPIES main updates 3 in-place 0 by-count 0 declared 0 copied 3 undecided 0'
   assert(lines.includes(tally), 'all three writes of main copy: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\sset_index\s/.test(l))
   assert(rows.length === 3, 'main lays three set_index rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ (copied|undecided)$/.test(row), 'a write through a struct name copies (the plan decided nothing), never in place: ' + row)
+    assert(/ copied$/.test(row), 'a write through a struct name copies, never in place: ' + row)
   }
 }
 """
@@ -556,15 +554,15 @@ verify_script = """
 ({ input, assert }) => {
   const lines = input.normalized.stdout.split('\n').filter((l) => l.startsWith('COPIES '))
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
-  const main = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 0 undecided 2'
+  const main = 'COPIES main updates 2 in-place 0 by-count 0 declared 0 copied 2 undecided 0'
   assert(lines.includes(main), 'both appends of main copy: ' + lines.join(' | '))
   // The parameter is a value the caller made: the callee's update copies rather than take it over.
-  const callee = 'COPIES plus_two updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
+  const callee = 'COPIES plus_two updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0'
   assert(lines.includes(callee), 'the callee copies the array its caller made: ' + lines.join(' | '))
   const rows = lines.filter((l) => /\sappend\s/.test(l))
   assert(rows.length === 3, 'three append rows, not ' + rows.length + ': ' + lines.join(' | '))
   for (const row of rows) {
-    assert(/ (copied|undecided)$/.test(row), 'an element of a container is copied (the plan decided nothing), never in place: ' + row)
+    assert(/ copied$/.test(row), 'an element of a container is copied, never in place: ' + row)
   }
 }
 """

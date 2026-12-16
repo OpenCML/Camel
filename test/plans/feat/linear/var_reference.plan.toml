@@ -1288,8 +1288,8 @@ verify_script = """
   assert(lines.length > 0, 'the ruler printed no reading: ' + input.normalized.output)
   const rows = lines.filter((l) => /^COPIES element_assigned\.cml:\d+:\d+ set_index(_in_place)? (in-place|by-count|declared|copied|undecided)$/.test(l))
   assert(rows.length === 1, 'one set_index row: ' + lines.join(' | '))
-  assert(/(copied|undecided)$/.test(rows[0]), 'the plan does not hand the storage over (copied or undecided): ' + rows[0])
-  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
+  assert(/ copied$/.test(rows[0]), 'the plan does not hand the storage over (copied): ' + rows[0])
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0'
   assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
@@ -1307,21 +1307,21 @@ timeout_ms = 30000
 # tree:
 #
 #   camel inspect --copies test/cases/linear/byref/element_assigned_append.cml
-#     COPIES element_assigned_append.cml:11:18 append in-place
-#     COPIES main updates 1 in-place 1 by-count 0 declared 0 copied 0
+#     COPIES element_assigned_append.cml:11:18 append copied
+#     COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0
 #
-# The node still names the copying form (`:struct/append_arr`); the plan hands it the storage of
-# the value it was given -- nothing else reads that value, which is the `var`'s whole remaining
-# life -- and every back end runs the in-place form instead (`ExecPlan::operatorUriFor`). The
-# entry below therefore asks the ruler, not the dump: the shape it used to assert is the cell
-# era's and the mechanism that replaced it is a decision, so a dump assertion would pin the loss
-# of the cell rather than the guarantee. `element_assigned` keeps its `:var/take` shape (it is
-# still a cell) and reads the same verdict, which is why the pair is still the differential.
+# The node names the copying form (`:struct/append_arr`) and the plan answers Copy: the array is
+# `[1, 2, 3]`, a static-area constant, and a constant read is not given a build-time copy, so the
+# update may only copy. The entry below therefore asks the ruler, not the dump: the shape it used
+# to assert is the cell era's and the mechanism that replaced it is a decision, so a dump
+# assertion would pin the loss of the cell rather than the guarantee. `element_assigned` keeps
+# its `:var/take` shape (it is still a cell) and reads the same verdict, which is why the pair is
+# still the differential.
 
 [[tests]]
 name = "element_assigned_append.in_place_form"
 build = ["release"]
-desc = "The append `v = v->append<4>` at the value's last use runs the in-place form: `camel inspect --copies` answers `append in-place` for it, and the plan's summary counts one in-place update and no copy. Not a graph shape, because there is no cell to take the array out of: `v` is a same-region local `var`, so it is a name for the value it was given (design principles 3.5), and the decision is the plan's (`ExecPlan::storageReuseAt`, `ExecPlan::operatorUriFor`) -- design principles 10.5 that in-place is the execution plan's reuse decision and not the front end claiming a statement by its shape."
+desc = "The append `v = v->append<4>` at the value's last use: `camel inspect --copies` answers `append copied` for it, and the plan's summary counts one copied update and no in-place update. The array is `[1, 2, 3]`, a static-area constant, so the plan answers Copy. Not a graph shape, because there is no cell to take the array out of: `v` is a same-region local `var`, so it is a name for the value it was given (design principles 3.5), and the decision is the plan's (`ExecPlan::storageReuseAt`, `ExecPlan::operatorUriFor`) -- design principles 10.5 that the update's form is the execution plan's reuse decision and not the front end claiming a statement by its shape."
 kind = "behavior"
 tool = "camel"
 case = "../../../cases/linear/byref/element_assigned_append.cml"
@@ -1341,10 +1341,10 @@ verify_script = """
   // instead of at the declaration.
   const rows = lines.filter((l) => /^COPIES element_assigned_append\.cml:\d+:\d+ append (in-place|by-count|declared|copied|undecided)$/.test(l))
   assert(rows.length === 1, 'one append row: ' + lines.join(' | '))
-  assert(/(copied|undecided)$/.test(rows[0]), 'the plan does not hand the storage over (copied or undecided): ' + rows[0])
+  assert(/ copied$/.test(rows[0]), 'the plan does not hand the storage over (copied): ' + rows[0])
   // The counts agree with the rows: one update, copied once, nothing in place. A reading and a
   // number that disagree is the thing this entry exists to catch.
-  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1'
+  const summary = 'COPIES main updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0'
   assert(lines.includes(summary), 'the main graph counts the one copy: ' + lines.join(' | '))
 }
 """
