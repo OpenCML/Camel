@@ -27,7 +27,6 @@
 #include "graph/region_kind_table.h"
 
 #include "camel/core/tags.h"
-#include "camel/facts/facts.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -36,9 +35,11 @@
 #include <utility>
 #include <vector>
 
-// The draft's face, and the destructor that frees it: both are here because the adapter is what the
-// draft keeps (`draft.h`, `viewCache_`). Global scope, because a member of
-// `camel::runtime::GraphDraft` is defined where no namespace encloses it wrongly.
+// The draft's face: here because the adapter is what the draft keeps (`draft.h`, `viewCache_`). The
+// destructor that frees it is in runtime/graph.cpp, beside the frozen graph's: forgetting the facts
+// about a graph needs the facts framework, which the graph layer does not name. Global scope,
+// because a member of `camel::runtime::GraphDraft` is defined where no namespace encloses it
+// wrongly.
 const camel::graph::GraphView &camel::runtime::GraphDraft::view() const {
     if (viewCache_ == nullptr) {
         viewCache_ = new camel::graph::DraftGraphAdapter(*this);
@@ -46,15 +47,6 @@ const camel::graph::GraphView &camel::runtime::GraphDraft::view() const {
     return *static_cast<const camel::graph::GraphView *>(viewCache_);
 }
 
-camel::runtime::GraphDraft::~GraphDraft() {
-    delete static_cast<const camel::graph::GraphView *>(viewCache_);
-    viewCache_ = nullptr;
-    // The facts about this draft end here, as a frozen graph's do in `~GCGraph`: the store that
-    // answered about it was made for it and is dropped with it (`storeHolding`/`forgetGraph`,
-    // camel/facts/facts.h), and a store left behind would answer about the next draft the allocator
-    // put at this address.
-    camel::facts::forgetGraph(this, toValue(id()));
-}
 namespace camel::graph {
 namespace {
 

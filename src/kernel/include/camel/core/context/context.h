@@ -9,7 +9,6 @@
 #include "camel/core/graph_id.h"
 #include "camel/core/slot.h"
 #include "camel/core/source/manager.h"
-#include "camel/runtime/block_programs.h"
 
 #include <fstream>
 #include <functional>
@@ -32,6 +31,7 @@ class Graph;
 namespace camel::runtime {
 class GCGraph;
 class GCGraphManager;
+class BlockPrograms;
 class FreedGraphWatch;
 class Program;
 class DefinitionStore;

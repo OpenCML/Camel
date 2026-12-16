@@ -8,7 +8,7 @@
 
 #include "version_state.h"
 
-#include "camel/runtime/frame_layout.h"
+#include "camel/core/frame_layout.h"
 #include "camel/runtime/graph.h"
 
 #include <mutex>
@@ -30,7 +30,7 @@ std::mutex &engineStateFillMutex() {
 
 /// The state of `graph`'s version: made on the first ask and kept in the version's own frame record
 /// (`FrameLayout::engineState` and the owner beside it), which `GCGraph` makes with the graph,
-/// frees in `~GCGraph`, and a collection never moves (camel/runtime/frame_layout.h).
+/// frees in `~GCGraph`, and a collection never moves (camel/core/frame_layout.h).
 ///
 /// This is the whole lifetime story, and it is why there is no table here any more. A version that
 /// dies takes its state with it, and the state is what owns the bytecode range and the JIT entry

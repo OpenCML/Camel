@@ -13,7 +13,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/operator_table.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "operand_direction.h"
 #include "transpose/walk_member.h"
 

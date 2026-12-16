@@ -820,7 +820,7 @@ void registerBuiltinOperatorTraits() {
     registry.set("std:op/access", {.pure = true, .elementwise = false, .mayFault = false});
     registry.set("std:op/access_key", {.pure = true, .elementwise = false, .mayFault = false});
     // Which of these each operator is: the one fact a reader of a graph asks instead of comparing
-    // the letters of the URI (`camel/runtime/oper_shape.h`). Written here, where the operator is
+    // the letters of the URI (`camel/graph/oper_shape.h`). Written here, where the operator is
     // registered with the kernel that runs it, and at no second place.
     registry.declareShape("std:op/cast", camel::ops::OperShape::Conversion);
     // Entering and refining each have their own shape, and neither is a spelling of the conversion:

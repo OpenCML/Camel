@@ -6,7 +6,7 @@
 #pragma once
 
 #include "camel/core/oper_id.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 #include "tiles/dtype.h"
 
 #include <cstddef>

@@ -40,8 +40,8 @@
  *    the graph stores and never a name for what it does not (the file comment above). Answering
  *    the operator that replaces one of them instead -- `:op/fill`, `:op/access`, which `lib/std`
  *    does declare -- would also invite reading the kind's body as that operator's record, which
- *    `runtime/oper_shape.h` records as a real misread. So the two-step reading is the one a caller
- *    writes: `NodeKind::Oper` with a `kNoOper` is one of the two. What a node *does* is
+ *    `camel/graph/oper_shape.h` records as a real misread. So the two-step reading is the one a
+ * caller writes: `NodeKind::Oper` with a `kNoOper` is one of the two. What a node *does* is
  *    `runtime::shapeOfOperation`, which answers for both forms; this face answers the same question
  *    as `shapeOf` below, so a reader on it asks once instead of taking the two steps itself. A CAST
  *    and a COPY were the other two of the
@@ -116,7 +116,7 @@ class Graph;
 
 /// A node of the graph, as the face numbers it. The same integer `gc_node_ref_t` is today; spelled
 /// here so that a reader of the view does not include a representation's header to name a node.
-/// Replaces `gc_node_ref_t` for readers of the view; `camel/runtime/node_kind.h` keeps the name for
+/// Replaces `gc_node_ref_t` for readers of the view; `camel/graph/node_kind.h` keeps the name for
 /// the two adapters and for the backends, which read the frozen payload directly and are not moved.
 using NodeRef = std::uint32_t;
 

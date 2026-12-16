@@ -24,13 +24,13 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/facts/core_values.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/node_operator_view.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/operator_instance.h"
 #include "src/stdlib/tensor/attrs.h"
 #include "src/stdlib/tensor/kernels/normalization.h"
@@ -1281,7 +1281,7 @@ class Compiler {
                 const std::string_view uri = operBody->uri();
                 const auto oper             = operBody->oper;
                 // Which of the four this call performs is the operator's own statement
-                // (`camel/runtime/oper_shape.h`), not the letters of its URI: the shape is stated
+                // (`camel/graph/oper_shape.h`), not the letters of its URI: the shape is stated
                 // once, where the operator is registered, and this back end reads it from there.
                 const camel::ops::OperShape shape = camel::runtime::shapeOfOperator(oper);
                 std::vector<Value> args;

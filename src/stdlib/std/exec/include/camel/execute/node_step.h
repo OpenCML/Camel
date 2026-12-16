@@ -31,7 +31,7 @@
  * **Where it lives.** Every reader is a back end, or a tool built on the library's execution
  * support, so the table is stated beside `camel/execute/shaped_operators.h`, which is the same
  * kind of answer for the four shaped operators. The kernel asks neither question; a kernel reader
- * that does would move the question down to `camel/runtime/node_kind.h`, where the graph's own
+ * that does would move the question down to `camel/graph/node_kind.h`, where the graph's own
  * facts about a kind are stated.
  */
 
@@ -41,7 +41,7 @@
 #include <iterator>
 #include <utility>
 
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 namespace camel::execute {
 

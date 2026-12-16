@@ -1530,7 +1530,7 @@ class GraphDraft : public camel::graph::Graph {
 
   private:
     /// The view `view()` answers, made on the first call and freed with the draft (`~GraphDraft`,
-    /// defined beside the adapter it makes: graph/draft_view.cpp). Kept as an opaque pointer
+    /// defined beside the frozen graph's destructor: runtime/graph.cpp). Kept as an opaque pointer
     /// because the adapter names this type, so this header cannot hold one.
     mutable const void *viewCache_ = nullptr;
 
@@ -1862,13 +1862,13 @@ bool sameSyncBlock(const GraphDraft &draft, gc_node_ref_t a, gc_node_ref_t b);
 std::vector<gc_node_ref_t> draftRuntimeNodeRefs(const GraphTransaction &transaction);
 
 /// Which of the four operations a node of a draft performs, whichever way it is spelled
-/// (`camel/runtime/oper_shape.h`): the operator its payload names, and for a node of one of the
+/// (`camel/graph/oper_shape.h`): the operator its payload names, and for a node of one of the
 /// four kinds the kind's own answer -- `Construction` and `Access` are the two a kind still states,
 /// because a conversion and a copy are calls of `:op/cast` and `:op/copy` and their shape is the
 /// operator's record. `None` for a node that performs none of them.
 camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t id);
 
-/// `isChainStatement` (camel/runtime/graph_placement.h) asked of a node of a draft: the operator
+/// `isChainStatement` (camel/graph/graph_placement.h) asked of a node of a draft: the operator
 /// from the node's payload, a cast's types from its input, and whether it owns a region from the
 /// draft's own regions.
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id);
@@ -1878,7 +1878,7 @@ bool occupiesChainPlace(const GraphDraft &draft, gc_node_ref_t id);
 /// Whether `id` is the value the draft's graph or one of its live regions hands on.
 bool isBlockValue(const GraphDraft &draft, gc_node_ref_t id);
 
-/// `nodeMayFault` (camel/runtime/graph_placement.h) asked of a node of a draft, with the same
+/// `nodeMayFault` (camel/graph/graph_placement.h) asked of a node of a draft, with the same
 /// `byShape` reading of an elementwise operator: the fault half of the arrangeable question, which
 /// the fact `core.arrangeable` answers as one of its four terms.
 bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape = false);

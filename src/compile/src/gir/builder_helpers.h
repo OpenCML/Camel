@@ -32,9 +32,9 @@
 #include "camel/core/type/typevar.h"
 #include "camel/execute/entry_args.h"
 #include "camel/facts/arrangeable.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/utils/log.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
@@ -169,7 +169,7 @@ inline bool isMemberRead(node_handle_t node) {
     }
     // Which operation the node performs is the operator's record's answer, so a member read is
     // recognised by the shape its operator states and not by the letters of its URI
-    // (`OperShape::Access`; camel/runtime/oper_shape.h). Both spellings of the read -- by place
+    // (`OperShape::Access`; camel/graph/oper_shape.h). Both spellings of the read -- by place
     // (`:op/access`) and by name (`:op/access_key`) -- state that one shape.
     return camel::runtime::shapeOfOperator(operIdOf(node)) == camel::ops::OperShape::Access;
 }

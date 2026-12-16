@@ -9,7 +9,7 @@
  * in: the view's kinds (`graph_view.h`) are the reading every reader shares, and these are what the
  * payload stores of it. The tables that pair the two (`node_kind_table.h`, `region_kind_table.h`)
  * are facts of this layer, while the payload that holds a stored kind and the facts that answer
- * about it (`camel/runtime/graph.h`, `camel/runtime/node_kind.h`) sit above it and reach these
+ * about it (`camel/runtime/graph.h`, `camel/graph/node_kind.h`) sit above it and reach these
  * names downwards.
  *
  * The namespace stays `camel::runtime`: these are the payload's names, and every reader of a frozen

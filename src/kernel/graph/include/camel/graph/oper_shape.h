@@ -22,6 +22,11 @@
  * `storedKindName` is here so the dumps do not each spell the kinds' names themselves. It names
  * the kind a record **stores** (`GCNodeKind`), which is why it keeps the word for a removed place:
  * the view answers `Data` there, and that word is the view's, not the stored kind's.
+ *
+ * The header lives in the graph layer with the kinds and records it reads; its namespace stays
+ * `camel::runtime` until a later rename (docs/technical/12_namespace_convention.md). The one
+ * question that reads the graph's nodes, `shapeOfOperation`, is out of line in
+ * `runtime/oper_shape.cpp`, so this header names `GCGraph` without holding its definition.
  */
 
 #pragma once
@@ -30,11 +35,13 @@
 
 #include "camel/core/oper_shape.h"
 #include "camel/core/operator_table.h"
+#include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kind_name.h"
 #include "camel/ops/operator_record.h"
-#include "camel/runtime/graph.h"
 
 namespace camel::runtime {
+
+class GCGraph;
 
 using camel::ops::OperShape;
 
@@ -77,16 +84,6 @@ inline std::string_view storedKindName(camel::runtime::GCNodeKind kind) noexcept
 /// node is, not how its operands are laid out: a reader about to take a construction's template and
 /// values or a member read's place out of the operands asks `fillPayloadOf` / `memberReadOf`
 /// (camel/runtime/node_operator.h), which also say whether the call has the declared shape.
-inline OperShape shapeOfOperation(const GCGraph &graph, gc_node_ref_t ref) noexcept {
-    const GCNode *node = graph.node(ref);
-    if (node == nullptr) {
-        return OperShape::None;
-    }
-    if (node->kind != GCNodeKind::Oper || !node->hasPayload()) {
-        return OperShape::None;
-    }
-    const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
-    return body == nullptr ? OperShape::None : shapeOfOperator(body->oper);
-}
+OperShape shapeOfOperation(const GCGraph &graph, gc_node_ref_t ref) noexcept;
 
 } // namespace camel::runtime

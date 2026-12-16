@@ -33,15 +33,16 @@
  * 5. Hot-path data stays plain; cold debug metadata lives elsewhere (GCGraphDebugRecord).
  *
  * The node kinds (`GCNodeKind`, and the id and offset types) are declared in
- * `camel/runtime/node_kind.h`, and the placement questions a pass asks of a node (`nodeMayFault`,
+ * `camel/graph/node_kind.h`, and the placement questions a pass asks of a node (`nodeMayFault`,
  * `graph::is_chain_statement`, `castMayFault`, `shapesAreFixed`) in
- * `camel/runtime/graph_placement.h`: this file holds the graph's layout, those two hold what is
+ * `camel/graph/graph_placement.h`: this file holds the graph's layout, those two hold what is
  * asked of a node, and a change to a question recompiles the TUs that ask it rather than every TU
  * that holds a graph.
  */
 
 #pragma once
 
+#include "camel/core/frame_layout.h"
 #include "camel/core/graph_id.h"
 #include "camel/core/loop_kind.h"
 #include "camel/core/oper_id.h"
@@ -52,10 +53,9 @@
 #include "camel/core/symbol.h"
 #include "camel/core/type/intern.h"
 #include "camel/graph/graph.h"
+#include "camel/graph/node_kind.h"
 #include "camel/graph/stored_kinds.h"
 #include "camel/runtime/fact_slots.h"
-#include "camel/runtime/frame_layout.h"
-#include "camel/runtime/node_kind.h"
 #include "camel/utils/assert.h"
 
 #include "camel/core/operator_names.h"
@@ -841,7 +841,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     bool hasFrameLayout() const;
     size_t frameSize() const;
     /// The frame's view of this graph, the record a frame holds instead of the graph
-    /// (camel/runtime/frame_layout.h): the same two tuple types, the frame size, the static area
+    /// (camel/core/frame_layout.h): the same two tuple types, the frame size, the static area
     /// and the graph's name, in one plain object the collector never moves. The record is made with
     /// the graph and freed with it.
     const FrameLayout *frameLayout() const { return frameLayout_; }

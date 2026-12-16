@@ -12,9 +12,9 @@
 #include "camel/core/rtdata/base.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/graph/stored_kind_name.h"
 #include "camel/runtime/core_facts.h"
-#include "camel/runtime/oper_shape.h"
 
 #include "camel/core/operator_table.h"
 #include <format>

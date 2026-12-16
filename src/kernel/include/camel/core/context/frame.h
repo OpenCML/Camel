@@ -4,10 +4,10 @@
 #pragma once
 
 #include "camel/core/context/frame_activities.h"
+#include "camel/core/frame_layout.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/rtdata/aggregate.h"
-#include "camel/runtime/frame_layout.h"
 #include "camel/utils/log.h"
 #include "camel/utils/type.h"
 
@@ -35,8 +35,10 @@ inline constexpr size_t kFrameLogArrayLimit = 64;
 
 /// The fault of a call whose frame does not fit what is left of a frame pool of `poolBytes`: a
 /// located MaxRecursionDepthExceeded (the pool is sized for the recursion limit; a recursion of
-/// functions with very large frames can fill it before the count is reached).
-[[noreturn]] void throwFramePoolExhausted(const camel::runtime::GCGraph *graph, size_t poolBytes);
+/// functions with very large frames can fill it before the count is reached). The graph is named
+/// through the frame's record, which is where the graph keeps its name for the frame's readers.
+[[noreturn]] void
+throwFramePoolExhausted(const camel::runtime::FrameLayout *layout, size_t poolBytes);
 
 class Frame : public rtdata::Object {
   public:
@@ -45,7 +47,7 @@ class Frame : public rtdata::Object {
     static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 4; }
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record
-    // (camel/runtime/frame_layout.h) and not the graph's definition: `graph` is the one field of
+    // (camel/core/frame_layout.h) and not the graph's definition: `graph` is the one field of
     // that record names, and it is the record that keeps the name current.
     camel::runtime::GCGraph *graph() { return layout_ != nullptr ? layout_->graph : nullptr; }
     const camel::runtime::GCGraph *graph() const {
@@ -55,7 +57,7 @@ class Frame : public rtdata::Object {
     const camel::runtime::GCGraph *runtimeGraph() const { return graph(); }
 
     // The frame's own record, which is the graph version's: it is made with the graph, freed in
-    // `~GCGraph` and a collection never moves it (camel/runtime/frame_layout.h). A call site
+    // `~GCGraph` and a collection never moves it (camel/core/frame_layout.h). A call site
     // borrows the version's execution plan from it, so no operator call takes a count of its own;
     // `planOf` (camel/execute/operator_call.h) is the reader.
     const camel::runtime::FrameLayout *frameLayout() const { return layout_; }
@@ -63,7 +65,7 @@ class Frame : public rtdata::Object {
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one
     // call per instruction if the layout lookup is out of line. They read the frame's own record
-    // (camel/runtime/frame_layout.h), so this header does not need `runtime/graph.h`.
+    // (camel/core/frame_layout.h), so this header does not need `runtime/graph.h`.
     const type::TupleType *runtimeDataLayout() const {
         GUARD(layout_ != nullptr, "Runtime frame has no runtime graph for data layout.");
         return dynamicAreaType_;
@@ -332,7 +334,7 @@ class Frame : public rtdata::Object {
         // uninitialized-slot diagnostics therefore happen at access sites.
     }
 
-    // The graph's record (camel/runtime/frame_layout.h), not the graph: a stable pointer the
+    // The graph's record (camel/core/frame_layout.h), not the graph: a stable pointer the
     // collector never moves, so `next_` and the rest of the frame's fixed part stay put too.
     const camel::runtime::FrameLayout *layout_;
     Frame *next_;
@@ -414,7 +416,7 @@ class FramePool {
         return acquireImpl<true>(layout, staticArea);
     }
 
-    /// A frame is entered for a graph through the graph's record (camel/runtime/frame_layout.h):
+    /// A frame is entered for a graph through the graph's record (camel/core/frame_layout.h):
     /// the caller passes `graph->frameLayout()`, which is the one thing this header needs from the
     /// graph, and the frame keeps that pointer for the call.
     template <bool MatchStaticArea>
@@ -458,7 +460,7 @@ class FramePool {
         const size_t frameSize = layout->frameSize;
         // Room for the frame and for the sentinel that _resetTop() writes after it.
         if (top_ + frameSize + sizeof(Frame) > end_) {
-            throwFramePoolExhausted(layout->graph, static_cast<size_t>(end_ - base_));
+            throwFramePoolExhausted(layout, static_cast<size_t>(end_ - base_));
         }
         Frame *frame = new (top_) Frame(
             layout,
@@ -570,8 +572,9 @@ class FramePool {
     static void traceFrame(
         Frame *frame, const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
         // The graph being run stays: its version may be held by no program any more. The frame
-        // reaches it through its record and marks it as it goes (frame.cpp, `markFrameGraph`,
-        // the one place that needs the graph's definition for the cast to its object base). The
+        // reaches it through its record and marks it as it goes (runtime/graph.cpp,
+        // `markFrameGraph`, the one place that needs the graph's definition for the cast to its
+        // object base). The
         // record's own pointer back to the graph is the record's to keep current, so nothing here
         // writes to the record.
         if (frame->layout_ != nullptr) {
@@ -656,9 +659,10 @@ class FramePool {
         forEachActiveFrame([&](Frame *frame) { traceFrame(frame, relocate); });
     }
 
-    /// Marks the graph an active frame runs, so a collection keeps it. Out of line in frame.cpp:
-    /// passing the graph to the collector needs its definition (it is an `rtdata::Object`), which
-    /// this header deliberately does not have. One call per active frame per collection.
+    /// Marks the graph an active frame runs, so a collection keeps it. Out of line in
+    /// runtime/graph.cpp: passing the graph to the collector needs its definition (it is an
+    /// `rtdata::Object`), which this header deliberately does not have. One call per active frame
+    /// per collection.
     static void markFrameGraph(
         Frame *frame, const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate);
 
@@ -732,7 +736,7 @@ class ActiveFrameStore {
     }
 
     /// A frame for an activation that may suspend, laid out by the graph it runs: the layout is the
-    /// graph's record (camel/runtime/frame_layout.h), as it is for the pool's frames.
+    /// graph's record (camel/core/frame_layout.h), as it is for the pool's frames.
     inline Frame *acquire(const camel::runtime::FrameLayout *layout) {
         GUARD(
             layout != nullptr && layout->finalized,

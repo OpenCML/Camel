@@ -50,7 +50,7 @@ class TaskflowFramePool {
     TaskflowFramePool(const TaskflowFramePool &)            = delete;
     TaskflowFramePool &operator=(const TaskflowFramePool &) = delete;
 
-    /// `layout` is the graph's record (camel/runtime/frame_layout.h), the same value every other
+    /// `layout` is the graph's record (camel/core/frame_layout.h), the same value every other
     /// frame pool is entered with; the graph it describes is `layout->graph`.
     Frame *acquire(const camel::runtime::FrameLayout *layout);
     void release(Frame *frame);
@@ -67,7 +67,7 @@ class TaskflowFramePool {
         camel::runtime::GCGraph *runtimeGraph{nullptr};
         /// Tells this arena apart from one that took its graph's address later.
         uint64_t arenaId{0};
-        /// The graph's record (camel/runtime/frame_layout.h): what a frame of this arena is made
+        /// The graph's record (camel/core/frame_layout.h): what a frame of this arena is made
         /// with, and what keeps a frame from needing the graph's definition.
         const camel::runtime::FrameLayout *runtimeLayout{nullptr};
         size_t frameSize{0};

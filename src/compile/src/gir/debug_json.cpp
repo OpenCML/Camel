@@ -15,8 +15,8 @@
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/types.h"
 #include "camel/core/source/manager.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/graph/walk.h"
-#include "camel/runtime/oper_shape.h"
 
 #include <cstdio>
 #include <format>
@@ -47,9 +47,8 @@ camel::source::SourceContext *sourceContextForGraph(const DraftGraphBuilder *gra
                  : nullptr;
 }
 
-
 /// The word this dump prints for a node's kind. The kinds themselves are named once
-/// (`camel/runtime/oper_shape.h#storedKindName`), a `FILL` node and an `:op/fill` call under the
+/// (`camel/graph/oper_shape.h#storedKindName`), a `FILL` node and an `:op/fill` call under the
 /// same word. "UNKNOWN" is this dump's own word, for a value that table does not name -- and for
 /// `DEAD`, a place rather than a node this dump shows, which it printed "UNKNOWN" for before that
 /// table became the only copy.

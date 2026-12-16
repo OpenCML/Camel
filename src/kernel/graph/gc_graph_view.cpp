@@ -26,7 +26,7 @@
  */
 
 #include "camel/graph/gc_graph_view.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "graph/node_kind_table.h"
 #include "graph/region_kind_table.h"
 
@@ -498,7 +498,7 @@ camel::core::OperId FrozenGraphAdapter::operatorOf(NodeRef ref) const {
 
 camel::ops::OperShape FrozenGraphAdapter::shapeOf(NodeRef ref) const {
     // The shape of the operation, read through the one function that answers it for a frozen graph
-    // (`camel/runtime/oper_shape.h`), so the view and a reader holding the graph itself cannot give
+    // (`camel/graph/oper_shape.h`), so the view and a reader holding the graph itself cannot give
     // two answers. A FILL and an ACCS answer `Construction` and `Access` here -- they are the two
     // kinds whose operation the kind states in full -- and a node whose operation is not written
     // down yet (an OPER whose payload is not there, a kind that is none of the four) answers

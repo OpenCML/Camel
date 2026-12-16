@@ -9,7 +9,7 @@
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "fault_sites.h"
 
 #include <format>

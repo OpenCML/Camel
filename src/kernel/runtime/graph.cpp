@@ -17,11 +17,11 @@
 #include "camel/facts/facts.h"
 #include "camel/graph/draft_view.h"
 #include "camel/graph/gc_graph_view.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/effect_liveness.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/runtime/fact_slots.h"
-#include "camel/runtime/graph_placement.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/node_operator.h"
@@ -42,8 +42,8 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/intern.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/ops/operator_record.h"
-#include "camel/runtime/oper_shape.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/log.h"
 
@@ -83,7 +83,7 @@ const camel::core::type::FunctionType *GCOperBody::chosenSignature() const {
     return static_cast<const camel::core::type::FunctionType *>(type);
 }
 
-/// Which of the four operations a node of a draft performs (`camel/runtime/oper_shape.h`): the
+/// Which of the four operations a node of a draft performs (`camel/graph/oper_shape.h`): the
 /// shape its operator's record states, None for a node that is not an operator call. Every question
 /// about a draft node whose answer depends on the operation -- is it freely arrangeable, may it
 /// fault, does it take an order edge, is it a chain statement -- asks this.
@@ -2884,7 +2884,7 @@ GCGraph::GCGraph(
     static std::atomic<uint64_t> revisions{0};
     revision_ = revisions.fetch_add(1, std::memory_order_relaxed) + 1;
 
-    // The frame's view of this graph (camel/runtime/frame_layout.h): a plain heap object and not a
+    // The frame's view of this graph (camel/core/frame_layout.h): a plain heap object and not a
     // value of the graph, so it stays where it is made when a collection moves the graph and a
     // frame can hold a pointer to it for a whole call. The record keeps its `graph` field
     // current; every other field is final as of here.
@@ -3825,7 +3825,7 @@ void setNodeFactSlotOf(
 }
 
 GCGraph::~GCGraph() {
-    // The frame's view of this graph goes with it (camel/runtime/frame_layout.h): it outlived every
+    // The frame's view of this graph goes with it (camel/core/frame_layout.h): it outlived every
     // frame that read it, so nothing points at it by now.
     delete frameLayout_;
     frameLayout_ = nullptr;
@@ -3857,6 +3857,16 @@ GCGraph::~GCGraph() {
         freeNodeArray(array);
         array = next;
     }
+}
+
+GraphDraft::~GraphDraft() {
+    delete static_cast<const camel::graph::GraphView *>(viewCache_);
+    viewCache_ = nullptr;
+    // The facts about this draft end here, as a frozen graph's do in `~GCGraph`: the store that
+    // answered about it was made for it and is dropped with it (`storeHolding`/`forgetGraph`,
+    // camel/facts/facts.h), and a store left behind would answer about the next draft the allocator
+    // put at this address.
+    camel::facts::forgetGraph(this, toValue(id()));
 }
 
 void GCGraph::releaseNodeChunks() {
@@ -4134,3 +4144,25 @@ runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) noexcept
 }
 
 } // namespace camel::runtime::payload_detail
+
+namespace camel::core::context {
+
+void FramePool::markFrameGraph(
+    Frame *frame, const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
+    camel::runtime::GCGraph *graph = frame->layout_ != nullptr ? frame->layout_->graph : nullptr;
+    if (graph == nullptr) {
+        return;
+    }
+    // The frame's record is what the collector is told to look at, but the value it is told about
+    // is the graph itself: what comes back is the graph at its new address, and the record's own
+    // copy of that address is the frame record's to keep current, not this call's.
+    relocate(
+        static_cast<camel::core::rtdata::Object *>(graph),
+        nullptr,
+        camel::core::rtdata::RefTraceInfo{
+            .ownerKind = "Frame",
+            .slotName  = "graph",
+        });
+}
+
+} // namespace camel::core::context

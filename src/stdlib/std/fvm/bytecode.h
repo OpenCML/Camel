@@ -12,7 +12,7 @@
 
 #include "camel/core/operator.h"
 #include "camel/core/type/base.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 #include "camel/utils/assert.h"
 
 #include <vector>

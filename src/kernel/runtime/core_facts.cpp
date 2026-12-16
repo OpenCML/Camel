@@ -11,7 +11,7 @@
 
 #include "camel/runtime/core_facts.h"
 
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 
 #include "effect_walk.h"
 

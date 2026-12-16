@@ -32,7 +32,9 @@ namespace camel::runtime {
 /// writes the `graph` field, nothing else in it changes.
 ///
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
-/// is what lets a frame's header not include `camel/runtime/graph.h`.
+/// is what lets a frame's header not include `camel/runtime/graph.h`. The record is a core value
+/// and lives beside that header; its namespace stays `camel::runtime` until a later rename
+/// (docs/technical/12_namespace_convention.md).
 struct FrameLayout {
     /// A record is made in place and freed in place (`graph.cpp`: `new FrameLayout{}`, and `delete`
     /// in `~GCGraph`); no reader copies it, they all hold a pointer to the one record. Copying is

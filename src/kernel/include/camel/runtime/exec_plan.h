@@ -890,7 +890,7 @@ facts::KindId execPlanKind();
 std::shared_ptr<const ExecPlan> execPlanOf(const GCGraph &graph);
 
 /// The plan of the version `layout` describes, borrowed from the version's own record
-/// (`camel/runtime/frame_layout.h`) instead of asked of the store on every call: the first ask for
+/// (`camel/core/frame_layout.h`) instead of asked of the store on every call: the first ask for
 /// a version stores the store's share in the record and answers a borrow, and every later ask is
 /// two loads and no count. The record is made with the graph, freed in `~GCGraph` and never moved
 /// by a collection, so the borrow lives as long as every frame of the version does -- which is what

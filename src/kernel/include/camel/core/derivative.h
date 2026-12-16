@@ -47,7 +47,7 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
-#include "camel/runtime/node_kind.h"
+#include "camel/graph/node_kind.h"
 
 #include <deque>
 #include <functional>

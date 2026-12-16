@@ -3,15 +3,16 @@
 
 /*
  * Which kind a node is and which node a reference names: the vocabulary the questions `graph.h` and
- * `graph_placement.h` are asked in. The kinds themselves -- `GCNodeKind` -- are stated in
- * `camel/graph/stored_kinds.h`, with the graph model's values (docs/design/graph-model,
+ * `camel/graph/graph_placement.h` are asked in. The kinds themselves -- `GCNodeKind` -- are stated
+ * in `camel/graph/stored_kinds.h`, with the graph model's values (docs/design/graph-model,
  * section 3.5); a `gc_node_ref_t` names one node of a frozen graph by its index.
  *
  * These declarations live here rather than in `camel/runtime/graph.h` so a header that only names a
  * kind or a node id -- a table of node ids, a function that hands one on, a question asked about a
  * kind -- does not have to hold the frozen graph's layout. `graph.h` includes this header, so a
  * reader of the graph still gets the kinds; what it does not get is the reverse: this header knows
- * nothing of `GCGraph`.
+ * nothing of `GCGraph`. The vocabulary is the graph layer's: the namespace stays
+ * `camel::runtime` until a later rename (docs/technical/12_namespace_convention.md).
  */
 
 #pragma once

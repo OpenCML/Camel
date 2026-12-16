@@ -19,7 +19,7 @@
 
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
-#include "camel/runtime/oper_shape.h"
+#include "camel/graph/oper_shape.h"
 #include "camel/runtime/region_roots.h"
 #include "transpose/walk.h"
 
