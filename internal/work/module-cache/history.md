@@ -77,3 +77,8 @@
 - **裁：取 A（内存装回核心）**：不碰磁盘键、`unitBodyLoadable()` 保持 false；序列化/反序列化一个单位的冻结图并装进新 Program，`camel-unitcache --body` 判据=装回图与源码图 `jgir canonical=true` 逐字节相同；先交改动清单（按 `docs/design/graph-model` §4.5–4.8 的编码，版本 v1 为默认，已报决策者点头）；不含：磁盘键、T4 builder、interfaceBytes 生产者、真实 import 命中。
 - **T4 第一步（每单位 builder + link 换号）另开施工**：task-60，`lane-stream-s3-fuse`，树 `stream-s3`，枝 `lane/module-cache-t4-builders`（依 `t4-builder-cut.cn.md`，先报开工清单）；不做缓存/命中/失效/并行/payload。
 - **顺序**：(a) 图格式冻结 → (b) `importsFingerprint` → (c) 写体 → (d) 命中解码装载（`C-1210-914` 原顺序）；本轮先做 (a) 的内存编码与 A 的判据。
+
+## 2026-12-16T18:07+08:00 协调者：A 的图格式默认（§4.5–4.8 的形 + current-column 列）、T4 的 gir 金样裁
+
+- **A 图格式（`D-1216-43` 第 4 条）与实情**：决策者裁定"按 `docs/design/graph-model` §4.5–4.8 作 v1、只内存不落盘、`unitBodyLoadable()` false"。写码前实情：§4.1 目标排布（16 字节节点/三组/4 字节负载）是图模型**第 3 步**、未落（`graph-model/README.cn.md:1532`）；现 GCNode 28 字节（四输入组 Norm/With/Sync/Order + 载荷字 + 权限/属性/区域列）；A 无 `.cmc` 外层，§4.5–4.8 的 96 字节文件头与 TYPS/OPRS/SYMS 段字面做不了（类型/算符/符号是进程内 identity）。**默认（已报决策者，异议回退这一层）**：块 v1.0 = §4.5–4.8 的形（魔数、版本、flags、总长、节区表；显式 LE 字段；节区 META/NODE/INPT/PAYL/PORT/REGX/RGPT/REFS/SLOT/STAT/PERM/ATTR/RGNX；校验和归外层；identity 编号）+ **current-column 节点列**；只内存编解码、不落盘、`unitBodyLoadable()` 保持 false、不碰旧 `.cmc`；图模型第 3 步落地时升 v2。若决策者要字面 §4.5–4.8（含 §4.1 16 字节节点列）则 A 等第 3 步。
+- **T4（task-60，`lane-stream-s3-fuse`）金样裁**：`feat/modules` 的 `fusion_group.profile.none` 逐字比 `fusion_group_none.profile.golden.txt`，含 `gir fusion_group_none <time>`（`std::profile` 的 phase 表）。**每单位 `gir` 行只在 `phase::counting()` 为真（`--time-phases` / `CAMEL_TIME_PHASES`）时开**；`std::profile`（只 `enableRecording()`、counting 假）不出每单位行，该金样一字不动；若 `std::profile` 也走 counting 或金样仍动就停报。第 1 笔照原裁定继续。
