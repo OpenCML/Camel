@@ -506,6 +506,11 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         return false;
     }
     const gc_node_ref_t result = armResults[*arm];
+    // The merge's type is what its consumers may reach: the union of what the arms hand on. The arm
+    // that stays can state less than that -- a loop's value is the open `int..` its body produces,
+    // whatever resources the body touches -- so the union has to travel with the value that takes
+    // the branch's place. Without it a consumer reads the value as open and its access as unknown.
+    camel::core::type::Type *const joinType = draft.header(join)->dataType;
 
     auto found = branchArmNodes(transaction, pick, armCount);
     if (!found) {
@@ -1003,6 +1008,17 @@ bool pruneBranch(camel::runtime::GraphTransaction &transaction, gc_node_ref_t pi
         // What follows the branch waits on the value it found there, and that value is now the node
         // that carries the effect's read.
         after.push_back(stood);
+    }
+    // The value that takes the branch's place is still the value the branch declared: a consumer
+    // reads the merge's union, not only the narrower type of the arm that stayed. The arm's own
+    // result may carry that union; when `keepThroughValue` put a GATE over it, the GATE is the
+    // value consumers see and is the one retyped. A value computed outside the arm keeps its own
+    // type: widening a parameter or a literal would state a type its producer does not have.
+    if (joinType != nullptr && stood != kInvalidNodeRef) {
+        const auto *const stoodHeader = draft.header(stood);
+        if (stoodHeader != nullptr && (resultInArm || stoodHeader->kind == GCNodeKind::Gate)) {
+            draft.setNodeDataType(stood, joinType);
+        }
     }
     draft.replaceAllValueUses(join, stood);
     if (!resultInArm) {
