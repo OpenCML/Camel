@@ -9,6 +9,7 @@ tier = "fast"
 
 [[tests]]
 name = "prl.fork_mirror.chains"
+kind = "behavior"
 desc = "Two images of `map_ordered_effects`: std::fvm's and the parallel scheduler's. The parallel image carries the fork points of the plan's chains; dropping the marks and resolving the pcs they name leaves the same instructions. `locks=0` says this case has no `do atomic` round, so the lock pair below is read on a case that does."
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::fork_mirror", "std::nop"]
@@ -30,6 +31,7 @@ assert(numbering.includes(' ATOMICLOCK=62 ATOMICUNLOCK=63'), `the lock opcodes a
 
 [[tests]]
 name = "prl.fork_mirror.atomic_lock"
+kind = "behavior"
 desc = "The parallel image of an `each` whose body is one `do atomic` block carries ATOMICLOCK at the round's start and ATOMICUNLOCK before its LEND; std::fvm's image has neither. The mirror drops the pair, reads the LEND back to the same instruction, and reports the two images equal, while the summary counts that the pair was there."
 case = "../../../cases/effects/atomic_each_rounds_counted.cml"
 args = ["${case}", "test::fork_mirror", "std::nop"]
