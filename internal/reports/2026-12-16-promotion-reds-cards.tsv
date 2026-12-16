@@ -11,9 +11,7 @@
 # written: `promote` and the review plugin read the newest one from the measured tip and nothing else,
 # so a red whose case is not here is new, and a claim that should outlive one reading is a row here.
 #
-# Measured tip fd8f834de2d75dc3dc326fd4218627651f4eea93 (reading 2026-12-16-promotion-256):
-# two rows for the reds this reading added, 2 of them (both are new crashes). Each names the card that
-# owns the fix.
-# The table of the previous reading carried one row; that case turned green and its claim was taken off.
-opt.e9	rc03_seed30.opt	C-1216-28
-opt.e9	rc15_seed52.opt	C-1216-28
+# Measured tip bd548983a8b38a34401e04775eb6878b3f85bd20 (reading 2026-12-16-promotion-257):
+# no new red. The two rows of the previous reading (opt.e9 rc03_seed30.opt, rc15_seed52.opt; both
+# owned by C-1216-28, whose fix landed in batch 16) turned green and their claims were taken off.
+# Zero rows. The next reading compares against 2026-12-16-promotion-257-reds.tsv.
