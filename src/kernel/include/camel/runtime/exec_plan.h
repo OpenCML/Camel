@@ -213,6 +213,16 @@ struct ExecLoop {
         bool isConstant    = false;
     };
     gc_data_idx_t stateSlot    = 0; // the slot of the LOOP node: the state, a tuple if it wraps
+    /// Where a running repetition keeps the value of its current round when it delivers that
+    /// sequence as a stream: its state (a tuple if it wraps), or an EACH's element. The node's
+    /// own slot `stateSlot` is then its value, the recipe of the delivered sequence, declared
+    /// and traced as a stream; a producer's frame must not keep a round's state there, because
+    /// the collector reads it as the stream the slot is declared to hold. The body's result slot
+    /// is the round's value and has the round's type, so the state is kept there; the node's
+    /// slot stays null in a producer frame and holds the recipe in the frame the stream is made
+    /// in. 0 (every repetition that does not deliver, and a plan with no such slot) reads
+    /// `stateSlot`, as before.
+    gc_data_idx_t roundValueSlot = 0;
     /// Bit j set when the loop takes the first value of state j over instead of making a second
     /// name of it (`camel::runtime::loopStatesHandingOverTheirFirstValue`): the value is the one
     /// this graph's own update made, with no other reader, so the round that writes the state in

@@ -136,6 +136,11 @@ case = "../../../../benchmarks/rq3/autodiff/early_stop_train.cml"
 args = ["${case}", "std::fvm", "--arg", "mode=0", "--arg", "reps=0"]
 expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.060266254548775364$", "^EFFECT library_writes=1 engine_writes=1$"]
 
+# Snapshot: the exact n=10 `live_blocks` and `bytes` counts are a reading of this program on a
+# Release installation after `std::mem::collect()`, not a semantic requirement; the printed
+# `RESIDUAL` wording and the numeric residual are a snapshot of that reading. The semantic claims
+# are that the pullback run holds a residual after the collection and that the forward-only run
+# holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual"
 desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run. Each reading is taken after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back. `churn(30)` fills the heap that collection takes back, so the sizes that decide when a collection happens stay pinned here: the reading is the residual, not one number of collections."
@@ -145,6 +150,11 @@ backends = ["fvm", "nvm", "jit", "prl"]
 timeout_ms = 300000
 expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 
+# Snapshot: the exact n=1 `live_blocks` and `bytes` counts are a reading of this program on a
+# Release installation after `std::mem::collect()`, not a semantic requirement; the printed
+# `RESIDUAL` wording and the numeric residual are a snapshot of that reading. The semantic claims
+# are that the pullback run holds a residual at one round, that the printed value is the value the
+# program computes, and that the forward-only run holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual_one_round"
 desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(30)` fills the heap that collection takes back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes. The n=1 numbers are a reading of this program on a Release installation of this tree."

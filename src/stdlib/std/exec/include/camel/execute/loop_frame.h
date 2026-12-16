@@ -122,13 +122,23 @@ eachIterableArray(camel::core::context::Frame &frame, const camel::runtime::Exec
 
 namespace detail {
 
+/// The slot in which a running repetition keeps the value of its current round. A repetition that
+/// does not deliver its sequence keeps its state in `stateSlot`; one that delivers does not: its
+/// node's slot is the stream (the recipe in the frame that holds it, read as a stream by the
+/// collector), and the round's value -- the state, or an EACH's element -- lives in the body's
+/// result slot, whose type is the round's type (`ExecLoop::roundValueSlot`).
+CAMEL_ALWAYS_INLINE camel::runtime::gc_data_idx_t
+roundValueSlotOf(const camel::runtime::ExecLoop &loop) {
+    return loop.delivers && loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
+}
+
 /// The services the state of a loop needs from the frame the loop runs in.
 struct LoopFrameHost {
     camel::core::context::Frame &frame;
     const camel::runtime::ExecLoop &loop;
 
     slot_t initialState(size_t j) { return frame.get<slot_t>(loop.slots[j]); }
-    slot_t stateValue() { return frame.get<slot_t>(loop.stateSlot); }
+    slot_t stateValue() { return frame.get<slot_t>(roundValueSlotOf(loop)); }
     /// The declared type of the round's element port: the body's first port when the loop iterates
     /// (ExecLoop::bodyPortsOffset says where the body's ports begin in ExecLoop::slots), which the
     /// builder gave the type of the round (ArrayType's firstDimensionElement of the iterable, or an
@@ -140,11 +150,12 @@ struct LoopFrameHost {
     void setStateValue(slot_t value) {
         // The next round reads this value: it is a value, not a view of the element of this
         // round.
+        const camel::runtime::gc_data_idx_t slot = roundValueSlotOf(loop);
         frame.set(
-            loop.stateSlot,
+            slot,
             camel::core::rtdata::materializeCallResult(
                 value,
-                frame.typeAt<camel::core::type::Type>(loop.stateSlot)));
+                frame.typeAt<camel::core::type::Type>(slot)));
     }
 };
 
@@ -176,7 +187,7 @@ CAMEL_ALWAYS_INLINE slot_t loopStateComponent(
     if (loop.stateComponents) {
         return frame.get<slot_t>(loop.stateSlots[j]);
     }
-    return loopStateComponent(loopShapeOf(loop), frame.get<slot_t>(loop.stateSlot), j);
+    return loopStateComponent(loopShapeOf(loop), frame.get<slot_t>(roundValueSlotOf(loop)), j);
 }
 
 /// Gives the ports at `loop.slots[first ..< first + count]` the values of one round of an EACH: the
@@ -559,7 +570,7 @@ CAMEL_ALWAYS_INLINE void bindLoopState(
     } else if (count == 1 && loop.collectionCount == 0) [[likely]] {
         // One value of state and nothing collected: the state is that value, not a tuple around it
         // (LoopShape::valueIsTuple), and the port takes it as it is.
-        const slot_t value = frame.get<slot_t>(loop.stateSlot);
+        const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
         frame.set(loop.slots[first], value);
         return;
     }
@@ -673,11 +684,12 @@ inline void joinEachRound(
     }
     if (loop.delivers) {
         // A construct that delivers its sequence as a stream hands one round out at a time: the
-        // node's own slot holds this round's element, not an array of every round, and the
-        // producer that runs the rounds reads it after the round ends (the back end's walk, the
-        // slot `ExecLoop::stateSlot` names). Nothing is collected, so no position is written and
-        // nothing is appended.
-        frame.set(loop.stateSlot, frame.get<slot_t>(loop.bodyResultSlot));
+        // producer that runs the rounds reads this round's element after the round ends (the back
+        // end's walk, the slot `ExecLoop::roundValueSlot` names). That is the body's result slot
+        // and already holds the element; the node's own slot is the stream value in the frame the
+        // stream is made in and stays untouched here. Nothing is collected, so no position is
+        // written and nothing is appended.
+        frame.set(roundValueSlotOf(loop), frame.get<slot_t>(loop.bodyResultSlot));
         return;
     }
     if (loop.join == camel::runtime::ExecLoop::Join::First ||
@@ -1077,7 +1089,7 @@ inline bool loopEnd(
             // is final there, and so is the count the plan applies at the loop's exit.
             if ((loop.join == camel::runtime::ExecLoop::Join::First ||
                  loop.join == camel::runtime::ExecLoop::Join::Fastest) &&
-                frame.get<slot_t>(loop.stateSlot) != NullSlot) {
+                frame.get<slot_t>(detail::roundValueSlotOf(loop)) != NullSlot) {
                 frame.set(loop.roundSlot, toSlot(int64_t{-1}));
                 return loopEnd(frame, loop, roundDone);
             }

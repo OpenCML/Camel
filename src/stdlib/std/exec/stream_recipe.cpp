@@ -7,10 +7,13 @@
 #include "camel/core/mm.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/graph/graph_view.h"
+#include "camel/runtime/loop.h"
 
 #include <algorithm>
 #include <format>
 #include <span>
+#include <unordered_set>
 #include <utility>
 
 namespace camel::execute {
@@ -49,6 +52,91 @@ constructInputSlots(const camel::runtime::ExecLoop &construct) {
     return slots;
 }
 
+/// The values an EACH's body and condition read from outside it, and that are not constants.
+/// `LoopView` is the LOOP's reader; an EACH has the same regions and the same question, but no
+/// state and no round port, so the regions it owns are read here with the one `GraphView` both
+/// node kinds answer through.
+std::vector<camel::runtime::gc_data_idx_t> eachCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::gc_node_ref_t nodeRef) {
+    using camel::graph::kNoRegion;
+    using camel::graph::NodeKind;
+    using camel::graph::PortGroup;
+    using camel::graph::RegionId;
+    const camel::graph::GraphView &view = graph.view();
+    const std::vector<RegionId> owned   = view.regionsOwnedBy(nodeRef);
+    const auto inParts                  = [&](RegionId region) {
+        for (int guard = 0; region != kNoRegion && guard < 4096; ++guard) {
+            if (std::find(owned.begin(), owned.end(), region) != owned.end()) {
+                return true;
+            }
+            region = view.region(region).parent;
+        }
+        return false;
+    };
+    std::vector<camel::runtime::gc_node_ref_t> inside;
+    for (const camel::runtime::gc_node_ref_t ref : view.nodes()) {
+        if (inParts(view.regionOf(ref))) {
+            inside.push_back(ref);
+        }
+    }
+    std::sort(inside.begin(), inside.end());
+    inside.erase(std::unique(inside.begin(), inside.end()), inside.end());
+    const std::unordered_set<camel::runtime::gc_node_ref_t> insideSet(inside.begin(), inside.end());
+    std::unordered_set<camel::runtime::gc_node_ref_t> seen;
+    std::vector<camel::runtime::gc_data_idx_t> slots;
+    for (const camel::runtime::gc_node_ref_t ref : inside) {
+        for (const PortGroup group : {PortGroup::Normal, PortGroup::Context}) {
+            for (const camel::runtime::gc_node_ref_t input : view.inputs(ref, group)) {
+                const bool constant =
+                    view.kindOf(input) == NodeKind::Data || view.constantOf(input).has_value();
+                if (constant || insideSet.contains(input) || !seen.insert(input).second) {
+                    continue;
+                }
+                if (input < plan.dataIndexByRef.size() && plan.dataIndexByRef[input] != 0) {
+                    slots.push_back(plan.dataIndexByRef[input]);
+                }
+            }
+        }
+    }
+    return slots;
+}
+
+/// The values a construct's own regions read from outside it and that are not constants: an outer
+/// loop's state, a runtime local or a parameter named in the loop's condition or body. A recipe
+/// runs the construct in a frame of its own, so these are the values the fresh frame would
+/// otherwise not have; constants are read where they stand and are not captures (design principles
+/// 3.10, `LoopView::externalInputs(false)`), so they are left out.
+std::vector<camel::runtime::gc_data_idx_t> constructCaptureSlots(
+    const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecLoop &construct) {
+    std::vector<camel::runtime::gc_data_idx_t> slots;
+    if (construct.position >= plan.topo.size()) {
+        return slots;
+    }
+    const camel::runtime::gc_node_ref_t loopRef = plan.topo[construct.position];
+    if (!graph.containsNodeRef(loopRef)) {
+        return slots;
+    }
+    const auto *node = graph.node(loopRef);
+    if (node == nullptr) {
+        return slots;
+    }
+    if (node->kind == camel::runtime::GCNodeKind::Each) {
+        return eachCaptureSlots(plan, graph, loopRef);
+    }
+    if (node->kind != camel::runtime::GCNodeKind::Loop) {
+        return slots;
+    }
+    const camel::runtime::LoopView view(graph, loopRef);
+    for (const camel::runtime::gc_node_ref_t ref : view.externalInputs(false)) {
+        if (ref < plan.dataIndexByRef.size() && plan.dataIndexByRef[ref] != 0) {
+            slots.push_back(plan.dataIndexByRef[ref]);
+        }
+    }
+    return slots;
+}
+
 std::vector<camel::runtime::gc_data_idx_t>
 recipeParameterSlots(const camel::runtime::ExecPlan &plan, const camel::runtime::GCGraph &graph) {
     std::vector<camel::runtime::gc_data_idx_t> slots;
@@ -75,6 +163,11 @@ RecipeCaptures recipeCaptureSlots(
     answer.parameterCount                                   = answer.slots.size();
     const std::vector<camel::runtime::gc_data_idx_t> inputs = constructInputSlots(construct);
     answer.slots.insert(answer.slots.end(), inputs.begin(), inputs.end());
+    for (const camel::runtime::gc_data_idx_t slot : constructCaptureSlots(plan, graph, construct)) {
+        if (std::find(answer.slots.begin(), answer.slots.end(), slot) == answer.slots.end()) {
+            answer.slots.push_back(slot);
+        }
+    }
     return answer;
 }
 
@@ -167,7 +260,15 @@ void putRecipeCapturesBack(
     // nothing to read it from is refused rather than run on an empty frame.
     const std::vector<camel::runtime::gc_data_idx_t> parameterSlots =
         recipeParameterSlots(plan, graph);
-    const std::vector<camel::runtime::gc_data_idx_t> inputSlots = constructInputSlots(construct);
+    std::vector<camel::runtime::gc_data_idx_t> inputSlots = constructInputSlots(construct);
+    // The construct's own runtime captures follow its state and space, in the writer's order; a
+    // slot already in the list is not held twice.
+    for (const camel::runtime::gc_data_idx_t slot : constructCaptureSlots(plan, graph, construct)) {
+        if (std::find(inputSlots.begin(), inputSlots.end(), slot) == inputSlots.end() &&
+            std::find(parameterSlots.begin(), parameterSlots.end(), slot) == parameterSlots.end()) {
+            inputSlots.push_back(slot);
+        }
+    }
     const size_t held = captures == nullptr ? 0 : captures->size();
     if (held != parameterSlots.size() + inputSlots.size()) {
         throw camel::core::error::RuntimeFault(
