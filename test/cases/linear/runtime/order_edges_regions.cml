@@ -49,7 +49,7 @@ func main() => int sync {
         z = 5
         println(k)
         k + 1
-    })->stream::collect
+    })->collect
     let final = states->last
     let lastK = final.0
     

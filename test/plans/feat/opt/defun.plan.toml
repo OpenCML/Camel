@@ -476,7 +476,7 @@ timeout_ms = 10000
 [[tests]]
 name = "defun.stream.pull_lowered"
 build = ["release"]
-desc = "The function value this program calls is the closure `twice` reaches through the value it was handed, and the pass lowers it: one family of type `(x: int) => int`, one value, both of its calls, nothing refused. The stream in the same program -- `loop ... while ...` in a stream position -- is a value, not a function that returns one, so no family names it: the type it hands out is a recipe read by `stream::collect`. No closure is left, and the program prints its two lines as written."
+desc = "The function value this program calls is the closure `twice` reaches through the value it was handed, and the pass lowers it: one family of type `(x: int) => int`, one value, both of its calls, nothing refused. The stream in the same program -- `loop ... while ...` in a stream position -- is a value, not a function that returns one, so no family names it: the type it hands out is a recipe read by `prelude::collect`. No closure is left, and the program prints its two lines as written."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::defunctionalize", "std::stats", "std::nvm"]
@@ -499,7 +499,7 @@ timeout_ms = 15000
 [[tests]]
 name = "defun.stream.pull_through_opt"
 build = ["release"]
-desc = "The optimizer's own pipeline starts with the defunctionalizer, so what it hands out has no call through a value and no closure left. The stream the same program gives out is a value on either side of the pass -- it is read through `stream::collect` and never called -- and the two lines the program prints are the same with the pipeline as without it."
+desc = "The optimizer's own pipeline starts with the defunctionalizer, so what it hands out has no call through a value and no closure left. The stream the same program gives out is a value on either side of the pass -- it is read through `prelude::collect` and never called -- and the two lines the program prints are the same with the pipeline as without it."
 kind = "behavior"
 case = "../../../cases/opt/defun/stream_pull.cml"
 args = ["${case}", "std::opt", "std::stats", "std::nvm"]

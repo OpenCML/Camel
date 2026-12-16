@@ -2,7 +2,7 @@ id = "modules.stream_library"
 order = 1001
 tier = "fast"
 tags = ["feat", "modules", "stream"]
-desc = "The stream library written in Camel: the producers (unfold, empty, from_array, iterate), the transformations (map, filter, take, scan, chunks, zip) and the consumer (collect), with every example the declarations carry and the edges, then one stream value consumed from two places"
+desc = "The stream library written in Camel: the producers (unfold, empty, from_array, iterate) and take, chunks, zip, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan and collect are exercised from the prelude"
 
 [[tests]]
 name = "stream_library.values"

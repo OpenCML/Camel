@@ -16,7 +16,7 @@ func main() {
     let none = stream::unfold(0, func (n: int) => (int, int)? {
         if n > 0 then (n, n - 1) else null
     })
-    println(three->stream::collect)
-    println(one->stream::collect)
-    println(len(none->stream::collect))
+    println(three->collect)
+    println(one->collect)
+    println(len(none->collect))
 }

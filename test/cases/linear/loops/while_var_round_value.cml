@@ -9,7 +9,7 @@ func array_tier() sync {
         acc = acc->append<i>
         i + 1
     }
-    let list = rounds->stream::collect
+    let list = rounds->collect
     println(len(list), list, acc)
 }
 
@@ -19,7 +19,7 @@ func scalar_tier() sync {
         s = s + i
         i + 1
     }
-    let list = rounds->stream::collect
+    let list = rounds->collect
     println(len(list), list, s)
 }
 

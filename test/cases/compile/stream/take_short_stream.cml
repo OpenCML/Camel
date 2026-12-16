@@ -8,6 +8,6 @@
 import stream
 
 func main() {
-    println(stream::from_array([1, 2])->stream::take<3>->stream::collect)
-    println(stream::from_array([1, 2, 3, 4, 5])->stream::take<3>->stream::collect)
+    println(stream::from_array([1, 2])->stream::take<3>->collect)
+    println(stream::from_array([1, 2, 3, 4, 5])->stream::take<3>->collect)
 }

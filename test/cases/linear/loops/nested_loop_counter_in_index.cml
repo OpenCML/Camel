@@ -24,7 +24,7 @@ func gen(n: int) => int {
             count[r - 1] = r
             r = r - 1
             q + 1
-        })->stream::collect
+        })->collect
         count[1] = count[1] - 1
         `after r={} count={}`->format<r, count>->println
         tick + 1

@@ -3,7 +3,7 @@
  * was handed through the value itself -- `f(f(x))`, two calls whose callee is known only where they
  * run -- so the pass has a family to lower here. The stream in the same program is a value: `loop ...
  * while ...` in a stream position hands out the recipe of its rounds, and reading it back goes
- * through `stream::collect`, never through a call. Both readings are printed, so the program answers
+ * through `collect`, never through a call. Both readings are printed, so the program answers
  * the same whether or not the pass ran.
  */
 import stream
@@ -18,5 +18,5 @@ func main() {
     }
     println(twice(triple, 2))
     let counting: int.. = loop i = 0 while i < 3 do i + 1
-    println(counting->stream::collect)
+    println(counting->collect)
 }

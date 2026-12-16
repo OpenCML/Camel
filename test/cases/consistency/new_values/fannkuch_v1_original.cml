@@ -38,7 +38,7 @@ func count_flips(var perm: int[], n: int) => int {
             perm[i] = perm[k - i]
             perm[k - i] = t
             i + 1
-        })->stream::collect
+        })->collect
         f + 1
     }
     return r->last_or<0>
@@ -61,7 +61,7 @@ func fannkuch(n: int) => int[] {
             count[r - 1] = r
             r = r - 1
             q + 1
-        })->stream::collect
+        })->collect
         loop for i in 0 .. n do {
             perm[i] = perm1[i]
             i + 1
@@ -90,7 +90,7 @@ func fannkuch(n: int) => int[] {
         done = last.0 >= n
         nperm = nperm + 1
         tick + 1
-    })->stream::collect
+    })->collect
 
     return [checksum, flips]
 }
