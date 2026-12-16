@@ -154,6 +154,9 @@ class MacroEvaluator {
     slot_t callNativeOperator(
         operator_t op, camel::core::OperId oper, ArgsView &withView, ArgsView &normView);
     slot_t executeGraph(camel::core::context::Frame *frame, camel::runtime::GCGraph *runtimeGraph);
+    // The node-kind actions of `executeGraph`, kept beside the state they read: one method per
+    // action, so the shared dispatcher chooses and this policy executes.
+    struct NodePolicy;
 };
 
 std::vector<MacroCandidate>

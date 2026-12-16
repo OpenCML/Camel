@@ -158,6 +158,9 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         ctx::Frame *&tailLow, ctx::Frame *&tailHigh, Bind &&bind,
         StageBeforeRelease &&stageBeforeRelease);
     void releaseTailFrames(ctx::Frame *&tailLow, ctx::Frame *&tailHigh);
+    // The node-kind actions of `run`, kept beside the state they read: one method per action, so
+    // the shared dispatcher chooses and this policy executes.
+    struct NodePolicy;
 
   public:
     NodeVMSchedPass(const ctx::context_ptr_t &ctx);

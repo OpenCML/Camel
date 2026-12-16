@@ -35,6 +35,7 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
+#include "camel/execute/node_dispatch.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/utils/log.h"
 
@@ -1198,12 +1199,177 @@ slot_t MacroEvaluator::executeFunction(
         });
 }
 
+struct MacroEvaluator::NodePolicy {
+    MacroEvaluator &owner;
+    GCGraph &runtimeGraph;
+    Frame &frame;
+    const camel::runtime::GCNode *node;
+    uint32_t runtimeNodeIndex;
+    size_t at;
+
+    NodeOutcome onBind() {
+        camel::execute::runBind(*owner.program_, runtimeGraph, runtimeNodeIndex, frame);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onShaped() {
+        (void)camel::execute::runShapedOperator(runtimeGraph, runtimeNodeIndex, frame);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onBranchHead() {
+        const camel::runtime::ExecBranch &branch = *runtimeGraph.execPlan().branchAtStep(at);
+        const size_t jumpIdx =
+            camel::execute::selectRuntimeBranchArm(&runtimeGraph, runtimeNodeIndex, &frame);
+        frame.set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onBranchMerge() {
+        const camel::runtime::ExecBranch &branch = *runtimeGraph.execPlan().branchAtStep(at);
+        (void)camel::execute::mergeRuntimeBranch(runtimeGraph, branch, *node, frame);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onCall() {
+        const auto withInputs = runtimeGraph.withInputsOf(runtimeNodeIndex);
+        GUARD(!withInputs.empty(), "Runtime CALL node must expose a callee input.");
+        const auto *calleeRecord = runtimeGraph.node(withInputs.front());
+        GUARD(calleeRecord != nullptr, "Runtime CALL callee record is missing.");
+        const gc_data_idx_t calleeSlot = calleeRecord->dataIndex;
+        ::Function *funcObj            = nullptr;
+        if (calleeSlot < 0) {
+            funcObj = fromSlot<::Function *>(
+                getStaticRuntimeNodeSlot(*owner.program_, &runtimeGraph, withInputs.front()));
+            if (!funcObj) {
+                throw MacroExecutionError("CALL static callee is null.");
+            }
+        } else {
+            funcObj = frame.get<::Function *>(calleeSlot);
+        }
+        if (!funcObj) {
+            throw MacroExecutionError("CALL callee is null.");
+        }
+        GUARD(funcObj->graph() != nullptr, "Macro CALL callee is missing runtime graph.");
+        // A macro body may call an ordinary function: the call runs in this evaluator like any
+        // other step, so the effect it has happens when the evaluation runs it. What is required to
+        // be a macro is the call the program itself writes (`true` at the entry points above); a
+        // callee inside a body is whatever the body names, and refusing a plain function there
+        // refused the body rather than the call.
+        // A callee whose exit is a fault boundary is executed inside it, and what this step stores
+        // is the value that exit gives, failed form included.
+        slot_t result = owner.executeFunction(
+            funcObj,
+            [&](Frame *calleeFrame, GCGraph *) {
+                camel::execute::fillFrameForIndirectCall(
+                    &frame,
+                    calleeFrame,
+                    &runtimeGraph,
+                    runtimeNodeIndex);
+            },
+            false,
+            runtimeGraph.nodeOrigin(runtimeNodeIndex));
+        frame.set(node->dataIndex, result);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onFunc() {
+        auto *calleeRuntimeGraph = owner.program_->calleeOf(runtimeGraph, runtimeNodeIndex);
+        GUARD(
+            calleeRuntimeGraph != nullptr,
+            "Runtime FUNC node must have a direct runtime callee graph.");
+        auto *funcObj = ::Function::create(
+            owner.program_,
+            calleeRuntimeGraph->id(),
+            ensureMacroClosureType(calleeRuntimeGraph),
+            mm::autoSpace());
+        slot_t result = owner.executeFunction(
+            funcObj,
+            [&](Frame *calleeFrame, GCGraph *) {
+                camel::execute::fillFrameForDirectInvoke(
+                    &frame,
+                    calleeFrame,
+                    &runtimeGraph,
+                    runtimeNodeIndex);
+            },
+            false,
+            runtimeGraph.nodeOrigin(runtimeNodeIndex));
+        frame.set(node->dataIndex, result);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onOper() {
+        const auto *body = runtimeGraph.nodeBodyAs<GCOperBody>(runtimeNodeIndex);
+        operator_t op    = body->op;
+        const std::string planned(plannedOperatorUri(runtimeGraph, runtimeNodeIndex));
+        if (!op || planned != body->uri()) {
+            const auto uri = planned;
+            auto found     = owner.context_->execMgr().find(uri);
+            if (!found) {
+                // The one availability rule: an operator an executor answers is called through it.
+                // A marked operator of the table is one an executor answers too, since the table
+                // declares the calling of a function value and the executor runs that declaration;
+                // an operator no rule of this file can execute is refused by name rather than
+                // guessed at.
+                throw MacroExecutionError(
+                    std::format("Operator '{}' is unavailable in macro execution.", uri));
+            }
+            op = *found;
+        }
+
+        const auto normInputs = runtimeGraph.normInputsOf(runtimeNodeIndex);
+        const auto withInputs = runtimeGraph.withInputsOf(runtimeNodeIndex);
+        std::vector<gc_data_idx_t> indices;
+        indices.reserve(normInputs.size() + withInputs.size());
+        for (gc_node_ref_t in : normInputs) {
+            indices.push_back(dataIndexOf(&runtimeGraph, in));
+        }
+        size_t normCount = indices.size();
+        for (gc_node_ref_t in : withInputs) {
+            indices.push_back(dataIndexOf(&runtimeGraph, in));
+        }
+
+        data_arr_t nargs{indices.data(), normCount};
+        data_arr_t wargs{indices.data() + normCount, indices.size() - normCount};
+        FrameArgsView withView(frame, wargs);
+        FrameArgsView normView(frame, nargs);
+        // The same reading the static path above takes, and the same one nodevm.cpp and
+        // taskflow.cpp take: the node's own type is the type of the value the call produces.
+        withView.setResultType(node->dataType());
+        normView.setResultType(withView.resultType());
+        if (camel::core::effect_trace::enabled()) [[unlikely]] {
+            camel::core::effect_trace::setSite(runtimeGraph.nodeOrigin(runtimeNodeIndex));
+        }
+        slot_t result = owner.callNativeOperator(op, body->oper, withView, normView);
+        frame.set(node->dataIndex, result);
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onLoop() {
+        // The rounds ran at the events of the plan; the state is the value.
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onEach() {
+        // The rounds ran at the events of the plan; an EACH's value is what its rounds gave.
+        return NodeOutcome::Continue;
+    }
+
+    NodeOutcome onUnsupported() {
+        throw MacroExecutionError(
+            std::format(
+                "Unsupported runtime node kind {} in macro execution.",
+                static_cast<int>(runtimeGraph.view().kindOf(runtimeNodeIndex))));
+    }
+};
+
 slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     GUARD(runtimeGraph != nullptr, "Macro runtime graph execution requires a runtime graph.");
     if (recursionDepth_ > maxDepth_) {
         throw MacroExecutionError(tooManyNestedCalls(maxDepth_, runtimeGraph->name()));
     }
     const auto &runtimeTopoIndices = runtimeGraph->execPlan().topo;
+    const auto runtimeRecords      = runtimeGraph->execPlan().nodesOfTopo();
     // Positions of the plan, as in the schedulers.
     std::optional<size_t> tillRuntimeIndex;
     std::optional<size_t> skipRuntimeIndex;
@@ -1214,168 +1380,15 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
     auto executeNode = [&](uint32_t runtimeNodeIndex, size_t at) {
         const auto *node = runtimeGraph->node(runtimeNodeIndex);
         GUARD(node != nullptr, "Macro execution encountered a null runtime node.");
-        // The shaped operators run through their own fast path; this evaluator reads no node
-        // kind for them (camel/execute/shaped_operators.h).
-        if (runtimeGraph->view().kindOf(runtimeNodeIndex) == camel::graph::NodeKind::Bind) {
-            camel::execute::runBind(*program_, *runtimeGraph, runtimeNodeIndex, *frame);
-        } else if (
-            const camel::execute::OperShape shape =
-                camel::runtime::inlineShapeOf(*runtimeGraph, runtimeNodeIndex);
-            shape != camel::execute::OperShape::None) {
-            camel::execute::runShapedOperator(*runtimeGraph, runtimeNodeIndex, *frame);
-        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchHead) {
-            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
-            const size_t jumpIdx =
-                camel::execute::selectRuntimeBranchArm(runtimeGraph, runtimeNodeIndex, frame);
-            frame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
-        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchMerge) {
-            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
-            (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
-        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchHead) {
-            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
-            const size_t jumpIdx =
-                camel::execute::selectRuntimeBranchArm(runtimeGraph, runtimeNodeIndex, frame);
-            frame->set(branch.choiceSlot, fromSlot<Int32>(static_cast<Int32>(jumpIdx)));
-        } else if (runtimeGraph->execPlan().step[at] == camel::runtime::ExecStep::BranchMerge) {
-            const camel::runtime::ExecBranch &branch = *runtimeGraph->execPlan().branchAtStep(at);
-            (void)camel::execute::mergeRuntimeBranch(*runtimeGraph, branch, *node, *frame);
-        } else
-            switch (runtimeGraph->view().kindOf(runtimeNodeIndex)) {
-
-            case camel::graph::NodeKind::Call: {
-                const auto withInputs = runtimeGraph->withInputsOf(runtimeNodeIndex);
-                GUARD(!withInputs.empty(), "Runtime CALL node must expose a callee input.");
-                const auto *calleeRecord = runtimeGraph->node(withInputs.front());
-                GUARD(calleeRecord != nullptr, "Runtime CALL callee record is missing.");
-                const gc_data_idx_t calleeSlot = calleeRecord->dataIndex;
-                ::Function *funcObj            = nullptr;
-                if (calleeSlot < 0) {
-                    funcObj = fromSlot<::Function *>(
-                        getStaticRuntimeNodeSlot(*program_, runtimeGraph, withInputs.front()));
-                    if (!funcObj) {
-                        throw MacroExecutionError("CALL static callee is null.");
-                    }
-                } else {
-                    funcObj = frame->get<::Function *>(calleeSlot);
-                }
-                if (!funcObj) {
-                    throw MacroExecutionError("CALL callee is null.");
-                }
-                GUARD(funcObj->graph() != nullptr, "Macro CALL callee is missing runtime graph.");
-                // A macro body may call an ordinary function: the call runs in this evaluator like
-                // any other step, so the effect it has happens when the evaluation runs it. What is
-                // required to be a macro is the call the program itself writes (`true` at the entry
-                // points above); a callee inside a body is whatever the body names, and refusing a
-                // plain function there refused the body rather than the call.
-                // A callee whose exit is a fault boundary is executed inside it, and what this
-                // step stores is the value that exit gives, failed form included.
-                slot_t result = executeFunction(
-                    funcObj,
-                    [&](Frame *calleeFrame, GCGraph *) {
-                        camel::execute::fillFrameForIndirectCall(
-                            frame,
-                            calleeFrame,
-                            runtimeGraph,
-                            runtimeNodeIndex);
-                    },
-                    false,
-                    runtimeGraph->nodeOrigin(runtimeNodeIndex));
-                frame->set(node->dataIndex, result);
-            } break;
-
-            case camel::graph::NodeKind::Func: {
-                auto *calleeRuntimeGraph = program_->calleeOf(*runtimeGraph, runtimeNodeIndex);
-                GUARD(
-                    calleeRuntimeGraph != nullptr,
-                    "Runtime FUNC node must have a direct runtime callee graph.");
-                auto *funcObj = ::Function::create(
-                    program_,
-                    calleeRuntimeGraph->id(),
-                    ensureMacroClosureType(calleeRuntimeGraph),
-                    mm::autoSpace());
-                slot_t result = executeFunction(
-                    funcObj,
-                    [&](Frame *calleeFrame, GCGraph *) {
-                        camel::execute::fillFrameForDirectInvoke(
-                            frame,
-                            calleeFrame,
-                            runtimeGraph,
-                            runtimeNodeIndex);
-                    },
-                    false,
-                    runtimeGraph->nodeOrigin(runtimeNodeIndex));
-                frame->set(node->dataIndex, result);
-            } break;
-
-            case camel::graph::NodeKind::Oper: {
-                const auto *body = runtimeGraph->nodeBodyAs<GCOperBody>(runtimeNodeIndex);
-                operator_t op    = body->op;
-                const std::string planned(plannedOperatorUri(*runtimeGraph, runtimeNodeIndex));
-                if (!op || planned != body->uri()) {
-                    const auto uri = planned;
-                    auto found     = context_->execMgr().find(uri);
-                    if (!found) {
-                        // The one availability rule: an operator an executor answers is called
-                        // through it. A marked operator of the table is one an executor answers
-                        // too, since the table declares the calling of a function value and the
-                        // executor runs that declaration; an operator no rule of this file can
-                        // execute is refused by name rather than guessed at.
-                        throw MacroExecutionError(
-                            std::format("Operator '{}' is unavailable in macro execution.", uri));
-                    }
-                    op = *found;
-                }
-
-                const auto normInputs = runtimeGraph->normInputsOf(runtimeNodeIndex);
-                const auto withInputs = runtimeGraph->withInputsOf(runtimeNodeIndex);
-                std::vector<gc_data_idx_t> indices;
-                indices.reserve(normInputs.size() + withInputs.size());
-                for (gc_node_ref_t in : normInputs) {
-                    indices.push_back(dataIndexOf(runtimeGraph, in));
-                }
-                size_t normCount = indices.size();
-                for (gc_node_ref_t in : withInputs) {
-                    indices.push_back(dataIndexOf(runtimeGraph, in));
-                }
-
-                data_arr_t nargs{indices.data(), normCount};
-                data_arr_t wargs{indices.data() + normCount, indices.size() - normCount};
-                FrameArgsView withView(*frame, wargs);
-                FrameArgsView normView(*frame, nargs);
-                // The same reading the static path above takes, and the same one nodevm.cpp and
-                // taskflow.cpp take: the node's own type is the type of the value the call
-                // produces.
-                withView.setResultType(node->dataType());
-                normView.setResultType(withView.resultType());
-                if (camel::core::effect_trace::enabled()) [[unlikely]] {
-                    camel::core::effect_trace::setSite(runtimeGraph->nodeOrigin(runtimeNodeIndex));
-                }
-                slot_t result = callNativeOperator(op, body->oper, withView, normView);
-                frame->set(node->dataIndex, result);
-            } break;
-
-            case camel::graph::NodeKind::Loop:
-            case camel::graph::NodeKind::Each:
-                // The rounds ran at the events of the plan; the state is the value, and an EACH's
-                // value is what its rounds gave.
-                break;
-
-            case camel::graph::NodeKind::Data:
-            case camel::graph::NodeKind::Port:
-            case camel::graph::NodeKind::Gate:
-                break;
-
-            case camel::graph::NodeKind::Bind:
-            case camel::graph::NodeKind::Pick:
-                // Both are taken above -- a BIND by `runBind`, a branch head or merge by the step
-                // of the plan -- so neither reaches this switch. Listed rather than left to a
-                // `default:`: `-Wswitch` is an error here, and a kind added to the view has to be
-                // answered in this file rather than swallowed.
-                throw MacroExecutionError(
-                    std::format(
-                        "Unsupported runtime node kind {} in macro execution.",
-                        static_cast<int>(runtimeGraph->view().kindOf(runtimeNodeIndex))));
-            }
+        const auto &execPlan = runtimeGraph->execPlan();
+        const auto &en       = runtimeRecords[at];
+        const NodeAction action =
+            camel::execute::nodeActionOf(*runtimeGraph, en, execPlan.step[at]);
+        NodePolicy policy{*this, *runtimeGraph, *frame, node, runtimeNodeIndex, at};
+        const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
+        GUARD(
+            outcome == NodeOutcome::Continue,
+            "Macro evaluation cannot tail-call or yield through the node dispatch.");
     };
 
     const auto &plan       = runtimeGraph->execPlan();
