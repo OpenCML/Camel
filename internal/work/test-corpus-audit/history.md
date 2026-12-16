@@ -19,3 +19,8 @@
   - **批 C（② 实现细节 102）**、**批 D（⑥ 重复）**：待派（A/B 落定后或空位）。
   - **批 E（① 316 处有限且值被用的 while）**：排 `loop-stream-delivery` 批 1–3 之后做；改成真实空间上的 `for`/`fold`/`each`；被测对象就是 loop 形状的豁免，收敛加上限的留 `while`。
   - **CC `paper-data` 下的照改**，改了的在读数记录里注明“源已改、旧读数不可直接比”。
+
+## 2026-12-16T17:25+08:00 协调者：批 A 只读交回（等 S3）
+
+- `lane-misc` 完成 task-43 只读部分（0 修改、未构建）：全文 `D:\Temp\corpus-audit\task-43-a-readonly-handback.md`。57 处/30 文件映射（当前实际行号）；43 条目/3 计划仍对得上；旧 loop 3 条确认、2 处 `static_loop` 待语言 owner、step 3 改 2 撤回；docs 5 处旧代码块 + 漏项（`release/evaluation/concurrency.cn.md:89`、`release/principles.cn.md:70,193-195`、`release/repetition/*`、`release/internals/prl.cn.md:67`、`release/graph-model/model.cn.md:112`、`release/principles.cn.md:68,174,175,218` 等；语言 `02`/`08` 由 `check-grammar` 生成不能手改）；R1 `race_non_null_arm_wins` 无 1:1 等价（退役重写或最小条件改+改名，待裁）；R2 `race_reports_the_fault_before_the_winner_not_the_lowest_round` 需 S3 实测 840 轮/块结构；本批不改名（无 moved-entries 新增）；歧义句 `loops.effects` 归批 B；`showcase/s1-stream-fib/fib.cml:18` yield 未动点名。
+- **阻塞**：`each arrived`/`->first`/`first`/`first_of`/`EachJoin::Arrived` 属 S3 未落（`D-1216-36` ②，`lane-stream-s3-fuse`，先清单）；批 A 迁移等 S3 落尖后另派（落时保留 loop-stream-delivery 批 2 的 len/loop 迁移；它先落）。`lane-misc` 转 ⑤。

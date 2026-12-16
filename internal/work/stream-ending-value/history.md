@@ -8,3 +8,11 @@
 
 - **负责人 12-16 定 Q11（流结束时再交出一点）**（`D-1216-33`）：设计已写进 `docs/design/release/reference/streams.cn.md` 第 3 节第 7 条与第 7 节、`internal/work/release-0-3-0/streams-core-spec.cn.md` Q11（`fsh-dev e998bb287d`，随下一批进尖）：① 流读到尽头时交出一个终值（交出流的 `loop` = 最终状态；`each`/数组转来的流/字面量 = 空；来源流由库规定；故障结束处 = 故障；终值属于一次消费，读它不另起消费）；② 新核心算子 `followed_by<f>`（先交元素、结束时把终值交给 `f`、再交 `f` 返回的元素；图上落成 `JOIN`，后一段对前一段的结束有数据依赖，不是新节点种类）；③ `chunks`/`segments` 改满块逐轮交出 + `followed_by` 补最后不满的一段。
 - **本事项**：先**零构建交施工清单**（终值在 LOOP 上怎么出、JOIN 怎么接、执行器四后端各改哪、用例：chunks 7 元素切 3 得 [1,2,3][4,5,6][7]、segments 末段、空流、故障结束、无限流不受影响），**决策者审过再开工**；第一步只做 **loop 局部可见**的终值（终值类型写进流类型待定）；与 `loop-stream-delivery`（1412）都改流的交付，**排它的批 1–3 之后或先对好重叠**。
+
+## 2026-12-16T17:25+08:00 协调者：施工清单与待裁四问
+
+- `lane-streams` 交回零构建施工清单（task-41；只读、0 提交；全文 `D:\Temp\stream-ending-value\construction-list.md`）。结论：按原范围现在起不了工——`followed_by` 图上是 JOIN，JOIN 未落（Q9，第 3 周）；Q11 chunks 写法与现行 loop 交付规则（带状态 loop 元素=状态、不能摊开）不成立；`join.cn.md:69` 与 Q11 的段间依赖冲突。
+- **待决策者拍**：A JOIN 等或并（建议 A1 等 JOIN ① 落尖）；B 段依赖形状（建议 B1：JOIN 段记录加“前段结束值→后段输入”可选边，带边段不得提前）；C chunks 选项（C1 带状态 loop 摊开语境交每轮值≠状态 / C2 each 带空间终值 / C3 内核已否 / C4 向作者要纯 Camel 写法；裁前 chunks/segments 不动；建议先 C4/C1）；D 结束到达落点与边界（建议 D1 记 JOIN 段记录；第一步只放行 loop 局部终值、跨函数/空终值→诊断、f 只收序列、终值=整个状态）。
+- 终值语义落点（供裁决）：终值 = 交出流的 loop 的最终状态（`ExecLoop::stateSlot`）；`StreamActivity::endedWith` 读在 pull 到空之后、活动关闭之前（`loop_frame.h:1027-1035` 前）；nvm/fvm/prl 三后端 activity 各读；jit 不编流图；无新节点、不写进 Stream/recipe；两个消费者各驱动一遍、各拿各的终值；故障结束=故障、无终值。
+- 次序：1412 批 1–3 落尖、JOIN ① 落尖、决策者拍 B/C/D 后从当时尖重开；首批 = 共享 `endedWith` + 三后端 + `followed_by` 接线 + 独立用例（chunks 期望改动若 C 未决则推迟）；点名 `compile/stream`、`modules/stream_library`、`compile/loop_value_states`、`compile/diag_streams`；≤1 Release，不整树。
+- 项留 `设计`；`lane/stream-ending-value-followed-by` 0 提交枝已删、树 `base-1438` 已释放。
