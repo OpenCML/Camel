@@ -773,3 +773,5 @@ node scripts/merge-batch.mjs --seat D:\Projects\Camel-wt\merge-seat-1 --lane …
 - 决策者撤回的批量回执要同时落两处：durable 日志（`C:\Users\Zhenjie\.camel-oversight\log.jsonl`）与通道内存（`oversight_ack` 工具）。插件启动时只从日志载入最近 500 条 ack，运行中按 ack 更新内存；直接往日志追加不会被它看到——插件仍会每十分钟提醒同一批、决策者界面也仍列未回执。做法：日志一次性补全（本次 1087 条 declined），再按通道当前 500 条窗口用 `oversight_ack` 工具补上（本次 D-1207-845、900–1157 共 259 条）；更老的 id 已不在窗口，只留日志即可。（`D-1216-22` 已修：fsh-dev `a4b72c6801`，回执跟着它回答的派工留、一起走；负责人重载插件后生效；重载前再冒出来的同类照同样 note 复回执即可。）
 
 PowerShell 写 markdown 一律用单引号 here-string `@'…'@`；双引号 `@"…"@` 里反引号是转义符（`` `base `` 退格、`` `task `` 制表、`` `a4b `` 响铃），会写进控制字符。旧 `history.md`/`backlog.md` 有约 57 处这样的残留（如 `\x08uilder_control`、`\x07ddArm`），只作字形清理时改、不改语义。
+
+车道交回前逐笔核提交内容：不许有只改生成文件或记录的提交（`internal/reports/`、事项 `item.toml`/`history.md`、`ast_hashes.txt` 等生成文件）。生成文件的行要与改同一用例/同一功能的非生成提交同笔——`ast_hashes.txt` 的 +1 行要折进改对应 `.cml` 的那笔（`git rebase -i` 用 `fixup` 折），否则合并批在**到达检查**就拒（批十七首跑：`9ee55cd192`/`de19fe8732` 各自只改 `ast_hashes.txt` 1 行被拒；未编、未推、尖未动）。折后核 `git diff <旧尖> HEAD` 为空、逐笔 `git log --name-only` 无“只改生成/记录”的提交。
