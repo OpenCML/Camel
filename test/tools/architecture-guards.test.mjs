@@ -97,13 +97,12 @@ test('edge kinds: a call outside the semantic layer is reported', () => {
     assert.match(out.stdout, /guard-count: check-edge-kind-layer 1\n/)
 })
 
-test('layer includes: an upward edge is reported, a downward and a system include are not', async () => {
-    const { layerOf, scanTree } = await load('check-layer-includes.mjs')
-    assert.equal(layerOf('src/kernel/core/a.cpp'), 'core')
-    assert.equal(layerOf('src/kernel/include/camel/core/a.h'), 'core')
-    assert.equal(layerOf('src/kernel/runtime/a.cpp'), 'kernel')
-    assert.equal(layerOf('src/stdlib/std/exec/a.h'), 'stdlib')
+test('layer includes: an edge outside the table is hard, a downward and a system include are not', async () => {
+    const { scanTree } = await load('check-layer-includes.mjs')
+    const table = fs.readFileSync(path.join(SCRIPTS, '..', 'cmake', 'components.json'), 'utf8')
     const root = tree({
+        'cmake/components.json': table,
+        'src/stdlib/rewrite/CMakeLists.txt': 'add_camel_module(NAME rewrite SOURCES module.cpp)\n',
         'src/kernel/include/camel/utils/u.h': '#pragma once\n',
         'src/kernel/include/camel/execute/executor.h': '#pragma once\n',
         'src/parse/include/camel/parse/ast.h': '#pragma once\n',
@@ -113,20 +112,57 @@ test('layer includes: an upward edge is reported, a downward and a system includ
         'src/kernel/runtime/r.cpp': '#include "camel/execute/executor.h"\n',
         'src/compile/b.cpp': '#include "camel/utils/u.h"\n#include "ex.h"\n',
     })
-    const { edges, unresolved, total } = scanTree(root)
+    const { hard, debt, total, unresolved, problems } = scanTree(root)
     assert.deepEqual(
-        edges.map((e) => `${e.from} ${e.fromLayer}->${e.toLayer}`),
-        [
-            'src/compile/b.cpp compile->stdlib',
-            'src/kernel/core/c.cpp core->parse',
-        ],
+        hard.map((e) => `${e.from} ${e.fromUnit}->${e.toUnit}`).sort(),
+        ['src/compile/b.cpp component:compiler->component:std', 'src/kernel/core/c.cpp component:kernel->component:compiler'],
     )
+    assert.equal(debt, 0)
+    assert.equal(problems.length, 0)
     assert.equal(total, 6)
     assert.equal(unresolved, 1)
     const out = run('check-layer-includes.mjs', ['--root', root])
-    assert.equal(out.status, 0)
-    assert.match(out.stdout, /guard-count: check-layer-includes 2\n/)
-    assert.equal(run('check-layer-includes.mjs', ['--root', root, '--enforce']).status, 1)
+    assert.equal(out.status, 1)
+    assert.match(out.stdout, /guard-count: check-layer-includes 0\n/)
+})
+
+test('layer includes: the table debt is kernel layers, a module compiler include and a non-public std header', async () => {
+    const table = fs.readFileSync(path.join(SCRIPTS, '..', 'cmake', 'components.json'), 'utf8')
+    const root = tree({
+        'cmake/components.json': table,
+        'src/kernel/include/camel/runtime/graph.h': '#pragma once\n',
+        'src/kernel/core/c.cpp': '#include "camel/runtime/graph.h"\n',
+        'src/stdlib/rewrite/CMakeLists.txt': 'add_camel_module(NAME rewrite SOURCES module.cpp COMPILER)\n',
+        'src/stdlib/rewrite/module.cpp':
+            '#include "camel/compile/x.h"\n#include "src/stdlib/std/nvm/nodevm.h"\n',
+        'src/compile/include/camel/compile/x.h': '#pragma once\n',
+        'src/stdlib/std/nvm/nodevm.h': '#pragma once\n',
+    })
+    const out = run('check-layer-includes.mjs', ['--root', root])
+    assert.equal(out.status, 0, out.stdout + out.stderr)
+    assert.match(out.stdout, /kernel-internal: 1 include/)
+    assert.match(out.stdout, /module-to-compiler: 1 include/)
+    assert.match(out.stdout, /module-to-std-nonpublic: 1 include/)
+    assert.match(out.stdout, /guard-count: check-layer-includes 3\n/)
+})
+
+test('layer names: the kernel and std name no compiler symbol outside a comment', async () => {
+    const table = fs.readFileSync(path.join(SCRIPTS, '..', 'cmake', 'components.json'), 'utf8')
+    const root = tree({
+        'cmake/components.json': table,
+        'src/stdlib/rewrite/CMakeLists.txt': 'add_camel_module(NAME rewrite SOURCES module.cpp)\n',
+        'src/kernel/core/a.cpp': '// camel::compile::x is named only here\n/* camel::parse::y too */\nint a() { return 1; }\n',
+        'src/stdlib/std/exec/b.cpp': 'int b() { return camel::compile::x(); }\n',
+    })
+    const { hard, debt } = (await load('check-layer-includes.mjs')).scanTree(root)
+    assert.deepEqual(
+        hard.map((e) => `${e.from} ${e.include}`),
+        ['src/stdlib/std/exec/b.cpp camel::compile'],
+    )
+    assert.equal(debt, 0)
+    const out = run('check-layer-includes.mjs', ['--root', root])
+    assert.equal(out.status, 1)
+    assert.match(out.stdout, /guard-count: check-layer-includes 0\n/)
 })
 
 test('guards: counts compare with the baseline, and a count above it is a new finding', async () => {

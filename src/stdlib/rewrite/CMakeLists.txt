@@ -21,6 +21,7 @@ add_camel_module(
     graph
   EXTRA_INCLUDES
     ${CMAKE_SOURCE_DIR}/modules
+  COMPILER
 )
 
 # The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory

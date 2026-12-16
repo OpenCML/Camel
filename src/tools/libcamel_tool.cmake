@@ -51,7 +51,7 @@ function(target_link_libcamel_runtime target)
       INSTALL_RPATH "$ORIGIN;$ORIGIN/libs;$ORIGIN/../libs"
     )
   endif()
-  if(WIN32)
+  if(WIN32 AND NOT CAMEL_COMPONENT_SHARED)
     target_link_libraries(${target} PRIVATE delayimp)
     target_link_options(${target} PRIVATE "-Xlinker" "/DELAYLOAD:libcamel.dll")
   endif()
@@ -94,15 +94,25 @@ function(target_camel_stack_size target)
   endif()
 endfunction()
 
-# 链接 libcamel 及必要依赖；不包含 fmt、nlohmann（仅需 JSON 的 tool 自行链接 nlohmann）
+# Links the host libraries the shape provides (libcamel, or camel-kernel/camel-std/camel-boot in
+# the component shape) and the start-up object. `COMPILER` adds camel-compiler in the component
+# shape, for the hosts that call the compiler's API directly; a host without it loads the compiler
+# lazily through camel::boot's provider.
 function(target_link_libcamel target)
-  target_link_libraries(${target} PRIVATE camel_options libcamel)
+  set(_camel_compiler FALSE)
+  if("COMPILER" IN_LIST ARGN)
+    set(_camel_compiler TRUE)
+  endif()
+  target_link_libraries(${target} PRIVATE camel_options camel-host)
+  if(_camel_compiler AND CAMEL_COMPONENT_SHARED)
+    target_link_libraries(${target} PRIVATE camel-compiler)
+  endif()
   target_link_libcamel_runtime(${target})
 endfunction()
 
 # 链接 libcamel 并附加 nlohmann_json（用于 camel-cli、lang-server 等需 JSON 输出的工具）
 function(target_link_libcamel_with_json target)
-  target_link_libcamel(${target})
+  target_link_libcamel(${target} ${ARGN})
   target_link_libraries(${target} PRIVATE nlohmann_json::nlohmann_json)
 endfunction()
 

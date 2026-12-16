@@ -32,4 +32,5 @@ add_camel_module(
     NAME test
     SOURCES ${_camel_test_pass_sources} module.cpp
     EXTRA_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include
+    COMPILER
 )

@@ -623,10 +623,13 @@ const void *UserDefinedModuleAccess::constructionTree(const UserDefinedModule &m
 // so a host that links this block and never compiles never pays for it. The entry below is what the
 // slot calls; it registers nothing itself, because the service it publishes is what answers whether
 // a compiler is installed, and a host that installs the compiler directly leaves the slot as it
-// found it.
+// found it. In shape (c) the full-host library does not exist: the start-up object in
+// src/stdlib/std/boot.cpp owns this entry and loads the compiler beside the kernel on first need.
+#if !defined(CAMEL_COMPONENT_SHARED) || !CAMEL_COMPONENT_SHARED
 extern "C" void camel_install_compiler_provider() {
     camel::core::module::setCompilerProvider(&camel_install_compiler);
 }
+#endif
 
 // The compiler's installation entry: loading the library registers nothing by itself, and the two
 // things the kernel needs from this block are published when a host asks for them, once. A host

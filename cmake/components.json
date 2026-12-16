@@ -38,6 +38,15 @@
         "src/kernel/graph/include",
         "src/kernel/facts/include",
         "src/kernel/builtin/include"
+      ],
+      "layers": [
+        { "name": "utils", "dirs": ["src/kernel/utils", "src/kernel/include/camel/utils"] },
+        { "name": "core", "dirs": ["src/kernel/core", "src/kernel/abi", "src/kernel/diagnostics", "src/kernel/include/camel/core"] },
+        { "name": "ops", "dirs": ["src/kernel/ops"] },
+        { "name": "graph", "dirs": ["src/kernel/graph"] },
+        { "name": "facts", "dirs": ["src/kernel/facts"] },
+        { "name": "rest", "dirs": ["src/kernel"] },
+        { "name": "builtin", "dirs": ["src/kernel/builtin"] }
       ]
     },
     {
@@ -53,6 +62,7 @@
         }
       },
       "public": [
+        "src/stdlib/std/include",
         "src/stdlib/std/exec/include",
         "src/stdlib/std/fvm/include",
         "src/stdlib/std/cxx/opt/include",
@@ -68,6 +78,12 @@
   "modules": { "roots": ["src/stdlib", "test/passes"], "test": ["test/passes"] },
   "consumers": [
     { "name": "python", "dirs": ["src/bindings/python"], "uses": ["kernel", "std", "compiler"] },
-    { "name": "camel-debugger", "dirs": ["src/tools/debugger"], "uses": ["kernel", "std", "compiler", "rewrite"] }
+    { "name": "camel-debugger", "dirs": ["src/tools/debugger"], "uses": ["kernel", "std", "compiler", "rewrite", "camel-cli"] },
+    { "name": "camel-cli", "dirs": ["src/tools/camel-cli"], "uses": ["kernel", "std", "compiler", "codegen"] },
+    { "name": "camel-cpp", "dirs": ["src/tools/camel-cpp"], "uses": ["kernel", "std"] },
+    { "name": "codegen", "dirs": ["src/tools/codegen"], "uses": ["kernel", "std", "compiler"] },
+    { "name": "format", "dirs": ["src/tools/format"], "uses": ["kernel", "std", "compiler"] },
+    { "name": "lang-server", "dirs": ["src/tools/lang-server"], "uses": ["kernel", "std", "compiler", "format"] },
+    { "name": "profiler", "dirs": ["src/tools/profiler"], "uses": ["kernel", "std"] }
   ]
 }

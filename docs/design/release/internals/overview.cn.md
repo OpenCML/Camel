@@ -71,7 +71,7 @@
 
 - **静态库**（`camel-kernel`、`camel-std`、`camel-compiler`，每个模块另有静态库）：供 `std::cpp` 的部署程序静态链接。封闭的程序只调内核的 `camel_install_kernel` 与用到的模块的入口，链接器只取生成的代码调到的内建算子对象；开放的程序另装 `std` 与 `compiler`。生成的 `main` 把静态链进来的模块交给内核登记，静态形态下内核拒绝装载 `.cmo`。
 - **`libcamel` 共享库**：三块的全部对象，是宿主的形态；命令行、Python 绑定、各工具与 `.cmo` 链接它。
-- **分块共享库**（构建选项 `CAMEL_COMPONENT_SHARED`）：`camel-kernel` 一个，`camel-std`、`camel-compiler` 各自只链接它，开发时改动只重链一块。
+- **分块共享库**（构建选项 `CAMEL_COMPONENT_SHARED`，默认 OFF；构建脚本的 `-Env CAMEL_COMPONENT_SHARED=ON` 可为一次构建打开而不改选项文件）：`camel-kernel` 一个，`camel-std`、`camel-compiler` 各自只链接它，开发时改动只重链一块。
 
 导出宏按块生成，每块只给自己的对象定义；函数的导出走生成的导出表。门面头 `camel/rt.h`（命名空间 `camel::rt`）是生成的程序包含的唯一一个头，里面只有转发，指向内核与内建算子的函数与类型，包含闭包要小。
 

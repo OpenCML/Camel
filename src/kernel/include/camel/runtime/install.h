@@ -3,15 +3,17 @@
 
 #pragma once
 
-// The C installation entries of the two blocks, and the host's start-up entry (S2 of the split
+// The C installation entries of the two blocks, and the host's start-up entry (S2/S3 of the split
 // design, `internal/work/release-0-3-0/libcamel-split-design.cn.md` 3.6).
 //
 // One entry per block, not one for the library: an entry that registers everything references
 // everything, so a static link keeps every translation unit the entry named, including the ones a
 // closed program never calls. `camel_install_kernel` is what a closed program calls; a host that
-// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel, and
-// then hands the compiler's provider over (`camel_install_compiler_provider`) -- the one step that
-// names the compiler, and the host's to take, so `std` stays loadable where the compiler is not.
+// runs programs written in Camel calls `camel::boot()`, which installs `std` over the kernel and
+// hands the compiler's provider over (`camel_install_compiler_provider`). In the full-host shape
+// the provider is the compiler's own entry; in the component shape the start-up object beside the
+// kernel owns it and loads the compiler library on first need. `std` and boot name no compiler
+// symbol, so they stay loadable where the compiler is not.
 //
 // Every entry is idempotent: the second call registers nothing further and does not fail.
 // Registration is single-threaded by design (it happens at a block's or a module's load phase), so
@@ -19,11 +21,13 @@
 
 namespace camel {
 
-/// The host's start-up entry: installs the kernel and `std`.
+/// The host's start-up entry: installs the kernel and `std`, and hands the compiler's provider to
+/// the kernel.
 ///
 /// Not in the kernel: a host that installs only the kernel (a closed program) must not link `std`,
-/// so the entry that names `std` lives where `std` does (`src/stdlib/std/install.cpp`). That keeps
-/// the layer direction: the kernel does not name `std`.
+/// so the entry that names `std` lives where `std` does: `src/stdlib/std/install.cpp` for the
+/// full-host shape, `src/stdlib/std/boot.cpp` (linked into the host as `camel-boot`) for the
+/// component shape. That keeps the layer direction: the kernel does not name `std`.
 void boot();
 
 } // namespace camel
@@ -55,8 +59,8 @@ void camel_install_compiler();
 
 /// Hands the compiler's provider to the kernel, without installing anything: the compiler is
 /// installed the first time something needs it, and a host that never compiles never pays for it.
-/// Defined by the compiler's block, so this is the one place a host names the compiler; the
-/// standard library and `camel::boot()` do not.
+/// Defined by the compiler's block in the full-host shape and by `camel-boot` in the component
+/// shape; the standard library does not name the compiler, and `camel::boot()` calls this entry.
 void camel_install_compiler_provider();
 
 } // extern "C"

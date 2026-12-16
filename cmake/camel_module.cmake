@@ -13,10 +13,11 @@
 #   [EXTRA_DEFINITIONS def1]     # 额外编译定义
 #   [USE_PYTHON]                 # 启用 Python/pybind11 依赖
 #   [TEST_ONLY]                  # 测试侧模块：不进 `.cmo` 清单、不装进安装面，产物落 build/test-modules
+#   [COMPILER]                   # 模块直接包含 compiler 的头/符号：形状 (c) 时链 camel-compiler
 # )
 
 function(add_camel_module)
-  cmake_parse_arguments(ARG "USE_PYTHON;TEST_ONLY" "NAME" "SOURCES;EXTRA_LIBS;LINK_MODULES;EXTRA_INCLUDES;EXTRA_DEFINITIONS" ${ARGN})
+  cmake_parse_arguments(ARG "USE_PYTHON;TEST_ONLY;COMPILER" "NAME" "SOURCES;EXTRA_LIBS;LINK_MODULES;EXTRA_INCLUDES;EXTRA_DEFINITIONS" ${ARGN})
   if(NOT ARG_NAME)
     message(FATAL_ERROR "add_camel_module requires NAME")
   endif()
@@ -89,7 +90,11 @@ function(add_camel_module)
   set(_objects ${_target}_objects)
   add_library(${_objects} OBJECT ${_sources})
   add_library(${_target} SHARED $<TARGET_OBJECTS:${_objects}>)
-  camel_register_export_scan_target(${_objects})
+  if(ARG_COMPILER)
+    camel_register_compiler_module_export_target(${_objects})
+  else()
+    camel_register_module_export_target(${_objects})
+  endif()
   set_target_properties(${_target} PROPERTIES LINKER_LANGUAGE CXX)
 
   target_compile_features(${_objects} PRIVATE cxx_std_23)
@@ -151,7 +156,9 @@ function(add_camel_module)
   # loads a second tensor.cmo from the build tree, with its own operator registry and type codes.
   # $ORIGIN comes first; the build-tree entries follow for libcamel.
   if(UNIX AND NOT APPLE)
-    set_target_properties(${_target} PROPERTIES BUILD_RPATH "\$ORIGIN")
+    set_target_properties(${_target} PROPERTIES
+      BUILD_RPATH "\$ORIGIN;\$ORIGIN/../libs"
+      INSTALL_RPATH "\$ORIGIN;\$ORIGIN/../libs")
   endif()
   # The same on macOS, where a library is found by the install name recorded in what links it
   # (the absolute path in the build tree by default): a module is named relative to the module
@@ -166,7 +173,14 @@ function(add_camel_module)
     set_target_properties(${_target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS TRUE)
   endif()
 
-  set(_libs libcamel fmt::fmt ${_linked_targets} ${ARG_EXTRA_LIBS})
+  if(CAMEL_COMPONENT_SHARED)
+    set(_libs camel-kernel camel-std fmt::fmt ${_linked_targets} ${ARG_EXTRA_LIBS})
+    if(ARG_COMPILER)
+      list(APPEND _libs camel-compiler)
+    endif()
+  else()
+    set(_libs libcamel fmt::fmt ${_linked_targets} ${ARG_EXTRA_LIBS})
+  endif()
   if(ARG_USE_PYTHON)
     set(_python_sdks_root "${CMAKE_SOURCE_DIR}/src/stdlib/python/sdks")
     # PyPI rollup only (env set by scripts/build.js when rollupMm passed). Normal build: env unset → full SDK scan.

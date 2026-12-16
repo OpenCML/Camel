@@ -149,8 +149,13 @@ Runtime &runtime() {
         camel::utils::setupLibrarySearchPathForApp();
         // The program this bridge is linked into is the host here: it calls the runtime's install
         // entry before the context is built, so the builtin module factories and the kernels are
-        // there without a constructor of the library having run.
+        // there without a constructor of the library having run. The component shape has no
+        // full-host library for a generated program to link; `camel::boot` is the host's start-up
+        // object there, not a symbol of `std`, so this call belongs to the full-host shape until
+        // the bridge's generated programs name the component libraries.
+#if !defined(CAMEL_COMPONENT_SHARED) || !CAMEL_COMPONENT_SHARED
         camel::boot();
+#endif
         auto dir = camel::utils::getExecutableDirectory();
         if (dir.empty()) {
             dir = std::filesystem::current_path();

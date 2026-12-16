@@ -25,8 +25,10 @@
 // turned into a macro. The table is generated from the macros rather than written down, so a
 // caller whose macro no table carries is a check failure and not a slot that stays empty.
 //
-// This file is also where `camel::boot()` is implemented, because the entry that installs `std`
-// must name `std` and the kernel must not.
+// Shape (b) also implements `camel::boot()` here, because the entry that installs `std` must name
+// `std` and the kernel must not; the one full-host library carries the compiler, so boot hands
+// the kernel the compiler's provider. Shape (c) has its start-up object in `boot.cpp`, which
+// loads the compiler beside the kernel on first need and keeps this file free of the compiler.
 
 namespace {
 
@@ -76,15 +78,16 @@ extern "C" void camel_install_std() {
     });
 }
 
+#if !defined(CAMEL_COMPONENT_SHARED) || !CAMEL_COMPONENT_SHARED
 namespace camel {
 
 void boot() {
     camel_install_std();
-    // Nothing here names the compiler: a process that runs programs but never compiles one boots
-    // without it, and this block must stay loadable where the compiler is absent. Handing the
-    // compiler's provider to the kernel is the host's step (`camel_install_compiler_provider`), and
-    // until a host takes it the kernel's slot is empty and the first module that needs compiling
-    // reports `KernelHasNoCompiler`.
+    // Handing the provider over installs nothing: in the full-host shape the compiler is in this
+    // library, and the kernel calls the provider the first time a module written in Camel needs
+    // compiling. A process that never compiles one never calls it.
+    camel_install_compiler_provider();
 }
 
 } // namespace camel
+#endif

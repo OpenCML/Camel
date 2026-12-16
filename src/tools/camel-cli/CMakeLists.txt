@@ -21,5 +21,5 @@ target_link_options(camel PRIVATE $<$<AND:$<CONFIG:RelWithDebInfo>,$<NOT:$<PLATF
 
 target_include_directories(camel_objects PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 target_link_libraries(camel_objects PRIVATE nlohmann_json::nlohmann_json)
-target_link_libcamel_with_json(camel)
+target_link_libcamel_with_json(camel COMPILER)
 target_link_libraries(camel PRIVATE ${CMAKE_DL_LIBS})

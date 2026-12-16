@@ -41,6 +41,7 @@ add_camel_module(
     transpose_operator.cpp
     vmap.cpp
     vmap_operator.cpp
+  COMPILER
 )
 
 # The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory
