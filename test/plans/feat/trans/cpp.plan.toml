@@ -88,14 +88,20 @@ timeout_ms = 60000
 
 [[tests]]
 name = "named_struct_types"
-desc = "A named struct type is one C++ struct named by its declaration, and a second declaration of the same layout is another name for it (`using Spot = Point;`); a type that writes its fields in another order is a struct of its own, and converting to it copies field by field in the declaration's order (`Point{lit::record_2.x, lit::record_2.y}`). The program itself is built and run by agree_with_fvm."
+desc = "A named struct type is one C++ struct named by its declaration, and a second declaration of the same layout is another name for it (`using Spot = Point;`); a type that writes its fields in another order is a struct of its own, and converting to it copies field by field in the declaration's order. The program itself is built and run by agree_with_fvm."
 kind = "behavior"
 case = "../../../cases/trans/cpp/named_structs.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;", "Point{lit::record_3.x, lit::record_3.y}"]
+expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const copy = input.normalized.stdout.match(/Point{(lit::[A-Za-z_][A-Za-z0-9_]*)\.x,\s*\1\.y}/)
+assert(copy, 'the converted Point must read its fields in declaration order from one literal')
+}
+"""
 timeout_ms = 10000
 
 [[tests]]
@@ -640,14 +646,23 @@ timeout_ms = 10000
 
 [[tests]]
 name = "tensor_half"
-desc = "The two reduced-precision element types are the same array: `ones::<bf16>` writes `rt::filledArray<rt::BF16>(lit::array_2, rt::BF16(1.0f), \"ones\", at_…)` and `zeros::<f16>` the same with `rt::F16(0.0f)` and `\"zeros\"` over the literal of its own shape (`lit::array`; the literals are numbered in the order the walk meets them) -- the fill is a value of the element type rounded once, which is what the tensor module stores (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>` / `rt::Array<rt::F16>` and the program needs no Camel library. Before this, a tensor of either width was refused by the rule: the six element types a tensor can hold are one representation, and leaving two of them refused would have made the refusal the second representation. agree_with_fvm builds and runs the program against std::fvm byte for byte."
+desc = "The two reduced-precision element types are the same array: `ones::<bf16>` and `zeros::<f16>` each write `rt::filledArray<T>` over a literal of its own shape, with the fill a value of the element type rounded once -- which is what the tensor module stores (modules/tensor/dtype.h), so the tensor is `rt::Array<rt::BF16>` / `rt::Array<rt::F16>` and the program needs no Camel library. Before this, a tensor of either width was refused by the rule: the six element types a tensor can hold are one representation, and leaving two of them refused would have made the refusal the second representation. agree_with_fvm builds and runs the program against std::fvm byte for byte."
 kind = "behavior"
 case = "../../../cases/trans/cpp/tensor_ones_half.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["rt::filledArray<rt::BF16>(lit::array, rt::BF16(1.0f), \"ones\", at_", "rt::filledArray<rt::F16>(lit::array_2, rt::F16(0.0f), \"zeros\", at_"]
 expect_output_not_contains = ["TranslationRefused", "internal error", "rt::Foreign", "bridge::", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const out = input.normalized.stdout
+const ones = out.match(/rt::filledArray<rt::BF16>\((lit::[A-Za-z_][A-Za-z0-9_]*), rt::BF16\(1\.0f\), "ones", at_[A-Za-z0-9_]+\)/)
+const zeros = out.match(/rt::filledArray<rt::F16>\((lit::[A-Za-z_][A-Za-z0-9_]*), rt::F16\(0\.0f\), "zeros", at_[A-Za-z0-9_]+\)/)
+assert(ones, 'the bf16 fill must pass a bf16 literal, a rounded fill, the "ones" operation and a site')
+assert(zeros, 'the f16 fill must pass an f16 literal, a rounded fill, the "zeros" operation and a site')
+assert(ones[1] !== zeros[1], `each fill must use a literal of its own shape, got ${ones[1]} for both`)
+}
+"""
 timeout_ms = 10000
 
 [[tests]]

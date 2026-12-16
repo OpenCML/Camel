@@ -1030,6 +1030,12 @@ timeout_ms = 20000
 # with "transpose has no transpose for this function: a loop carries...", because the reverse walk
 # `split(jvp(...))` needs is not on develop yet, and taking it here would have added two reds. The pin
 # lands when the walk does; this note is what tells the next reader why the better pin is absent.
+# Snapshot: the exact `TRANSPOSE` and `ESCAPE` trace wording, field names and values, and the
+# `node`/`target`/`from`/`norm`/`with` positions written as `<>` are a diagnostic snapshot of the
+# transforms trace, not a semantic requirement. The semantic claim is the relation `verify_script`
+# reads from them: the escaped value is one of the loop's `norm` inputs (`answer=summed`), the
+# product `from` is inside the loop's first `with` input, and both lists state two entries. A
+# trace-wording change is a snapshot update; a change to those relations is a semantic regression.
 [[tests]]
 name = "transpose_loop_escape.names_the_value_one_read"
 desc = "`read_one(x) = loop s = x for i in 0..3 do 2.0*s + x` reads the parameter inside the loop body, so every round's cotangent lands on `x` and has to leave the loop. The loop carries it as a second state and answers 15 -- `s = 2s + x` three times is `8x + 7x`, the state's own cotangent 8 plus the carried sum 7 -- where before this cut it refused with `skip=state`. The reading is kept: `carried=1` in place of `skip=state`, `answer=summed` because the escaped value is the one the state starts from, `captures=1`, and the `ESCAPE` line still names the parameter port as the target and the body's `add` as the product that handed the cotangent out. A channel that dropped that line when it started working could not be compared with the refusal it replaced. The `ESCAPE` line's `norm` has two entries and its `with` two, where a stream-driven machine loop stated three and three: a finite interval is a counted repetition (design principles 3.3), so the loop here is an iterating loop -- `norm` is the interval's two bounds and the seed, and `with` is the region's result and the round's slot, because an iterating loop has no condition region. One `<>` per entry is what keeps that exact: `<>` is rewritten to `\d+`, so a pin of the old arity cannot match a two-entry list and reports `found 0` -- an arity that moved, not a wildcard that broke. The pin's second relation is the same shape question: the value result of an iterating loop's body is the state itself, so the product that handed the cotangent out is one of the loop's `with` inputs; the reading still prints `inside=`, the nodes the first `with` input can be made of -- the body region's own and every region inside it -- beside `with=`, and the pin asks containment there, which holds at the identity and stays the reading for whichever form the loop takes."
@@ -1088,6 +1094,13 @@ assert(insides.includes(from), `the product ${from} that handed the cotangent ou
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
+# Snapshot: the exact `TRANSPOSE function=read_twice ...` and `ESCAPE ...` trace wording, field
+# names and values, and the `node`/`target`/`from`/`norm`/`with` positions written as `<>` are a
+# diagnostic snapshot of the transforms trace, not a semantic requirement. The semantic claim is the
+# relation `verify_script` reads from them: the escaped value is one of the loop's `norm` inputs
+# (`answer=summed`), the product `from` is inside the loop's first `with` input, and both lists state
+# two entries. A trace-wording change is a snapshot update; a change to those relations is a
+# semantic regression.
 [[tests]]
 name = "transpose_loop_escape.one_value_read_twice_is_one_capture"
 desc = "`read_twice(x) = loop s = x for i in 0..3 do 2.0*s + x + x` reads the parameter through two different `add`s, so two products hand a cotangent to the same value. The count is `captures=1`: the collection is keyed by the value that escaped, not by the product, and the two products' cotangents add into one sum, so the line says `answer=summed` -- 22, since `s = 2s + 2x` three times is `8x + 14x`, where keying by product would hand the cotangent back twice and 15 would be the previous file's number. `from` names the product the reverse walk reached first. Its member is 13 nodes and its `ESCAPE` line states two `norm` entries and two `with` entries, both for the same reason as the reading above: a finite interval is a counted repetition (design principles 3.3), so the loop here is an iterating one -- the count is the interval's two bounds and the seed, the lists are the region's result and the round's slot -- and `inside=` lists the body region's nodes and those of the regions inside it, because the pin asks containment of the loop's first `with` input."
@@ -3470,6 +3483,10 @@ timeout_ms = 20000
 # the reason it gives: a count taken from anywhere else would be another loop's. The reading is
 # the same class of skip the other loop refusals use (`skip=state`), so a reader comparing the two
 # sees one shape of refusal and not two.
+# Snapshot: the exact `TRANSPOSE function=halve skip=state ...` refusal record -- its field values,
+# the node position and `origin=0`, and the `why=` slug -- is a diagnostic snapshot of the transforms
+# trace, not a semantic requirement. The semantic claim is the named refusal (`skip=state`) of a loop
+# that iterates nothing, whose rounds cannot be counted from a sequence it does not iterate.
 [[tests]]
 name = "transpose_loop_condition_reads_state"
 desc = "A loop that iterates nothing is refused by name: `halve(x)` halves `s` while it is above 1.0, so how many rounds there were is a value the rounds produced, and a transpose taken directly has no tape to read it from. The reading is `TRANSPOSE function=halve skip=state` with the loop's node and the origin the round was written at, and the reason names what is missing -- the rounds of a loop are counted from the sequence it iterates, and this loop iterates none -- rather than answering a cotangent from a count that is not the loop's."
