@@ -297,6 +297,12 @@ export function apply(ctx, rawConfig) {
             map.delete(first.value)
         }
     }
+    // An answer is kept for as long as the dispatch it answers is: the two are one record. Bounding
+    // each on its own let a burst of answers push out the answers to dispatches still in memory, which
+    // then read as unanswered and were owed again.
+    const keepAcksOfDelivered = () => {
+        for (const id of [...acks.keys()]) if (!delivered.has(id)) acks.delete(id)
+    }
     const superseded = new Map() // id -> the id of the dispatch that replaced it before it was read
     let claimed = null // the session that called oversight_claim last
     let dmLastSeen = null // the last request the oversight client made
@@ -318,7 +324,7 @@ export function apply(ctx, rawConfig) {
             try {
                 const entry = JSON.parse(line)
                 if (entry.kind === 'say') { delivered.set(entry.id, entry); trimLedger(delivered, 500) }
-                if (entry.kind === 'ack') { acks.set(entry.id, entry); trimLedger(acks, 500) }
+                if (entry.kind === 'ack') acks.set(entry.id, entry)
                 if (entry.kind === 'superseded') superseded.set(entry.id, entry.by)
                 if (entry.kind === 'claim') claimed = entry.session
                 if (entry.kind === 'tell') {
@@ -332,6 +338,7 @@ export function apply(ctx, rawConfig) {
                 // A torn last line from a crash is skipped; the rest of the log still holds.
             }
         }
+        keepAcksOfDelivered()
     }
 
     // ---- what the sessions are doing ---------------------------------------------------------
@@ -1194,7 +1201,8 @@ export function apply(ctx, rawConfig) {
         const from = req.headers['tailscale-user-login'] || null
         const entry = { kind: 'say', id, at: Date.now(), mode, text, session: String(agent.id), from, messageId: message.id, supersedes: withdrawn, item }
         delivered.set(id, entry)
-    trimLedger(delivered, 500)
+        trimLedger(delivered, 500)
+        keepAcksOfDelivered()
         record(entry)
         answer(res, 202, { id, mode, item, session: String(agent.id), status: agent.status, withdrawn, alreadyRead, queued: queued.length + 1 })
     })
@@ -1446,7 +1454,6 @@ export function apply(ctx, rawConfig) {
             async execute({ id, status, note }) {
                 const entry = { kind: 'ack', id, at: Date.now(), status, note: note || '', item: (delivered.get(id) || {}).item || null }
                 acks.set(id, entry)
-    trimLedger(acks, 500)
                 record(entry)
                 emit(entry)
                 return { result: `${id}: ${status}` }
