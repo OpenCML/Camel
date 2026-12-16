@@ -2152,6 +2152,7 @@ ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 ee371701d7335661 ok test/cases/compile/stream/interval_value_is_counted.cml
 7d6a6f7b06d1f7b3 ok test/cases/compile/stream/len_of_range.cml
 2c50650f494c4fec ok test/cases/compile/stream/loop_over_interval.cml
+2220e45a2f67e431 ok test/cases/compile/stream/loop_paired_stream_space.cml
 1af11686fabbc7ce ok test/cases/compile/stream/loop_state_consumes.cml
 65cf73a131b6e06b ok test/cases/compile/stream/loop_value_states.cml
 19131ea6810955c4 ok test/cases/compile/stream/loop_value_stream.cml
@@ -3424,7 +3425,6 @@ cfa4d6ff181169a3 ok test/cases/linear/loops/err_body_type.cml
 a695d94b6eeed0a2 ok test/cases/linear/loops/err_condition.cml
 e8cf0b7a60fe27bd ok test/cases/linear/loops/err_not_iterable.cml
 c62c548838d0a572 ok test/cases/linear/loops/err_repeated_name.cml
-f042dbb00502e379 ok test/cases/linear/loops/err_space_several_sequences.cml
 440208ddc357a48f ok test/cases/linear/loops/err_tensor_rank0.cml
 703e2d0a2ad29cf2 ok test/cases/linear/loops/err_untyped_state.cml
 640332cb663adbbe ok test/cases/linear/loops/fault.cml
@@ -3457,6 +3457,7 @@ fb0ded8f776e5246 ok test/cases/linear/loops/nested_loop_counter_in_index.cml
 7e6293266d68924c ok test/cases/linear/loops/reduce_view.cml
 38ff8ca8d8389b90 ok test/cases/linear/loops/refuse_loop_no_channel.cml
 b07f29410b92defc ok test/cases/linear/loops/shapes.cml
+1a6846f356023972 ok test/cases/linear/loops/space_several_sequences.cml
 d188e35c1a9ebd41 ok test/cases/linear/loops/spread_exit_last.cml
 985ba1c3ecde1ed3 ok test/cases/linear/loops/state_in_place.cml
 c6a658d93a725b0e ok test/cases/linear/loops/state_in_place_block.cml
