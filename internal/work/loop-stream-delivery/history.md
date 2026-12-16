@@ -18,3 +18,23 @@
   - **① 负责人定了给警告**：没人读、元素计算里有写的流，编译期给一条警告说明它的写不会发生（`values.cn.md` §3.6 与 `streams-core-spec` Q2 已写，`fsh-dev cbf8fba7b5`；与同步块里没被使用的 `T!` 给警告同理）；**同本事项一起做**，加一条正例一条反例。“带效应的流被消费两次”仍待负责人，不做。
   - **② 迁移法按语义**：那 152 处大多是命令式计数 loop（`loop i = 0 while i < n do { …改外面的 var…; i + 1 }`，如 `opt.cml:103`）；迁法**不是**给它们套 `->last` 让它跑，而是改成在真实迭代空间上重复：`for x in xs` 带状态累积，或 `fold`/`join` 这类；值有人用的 `while` 也顺手判，凡其实在走一个有限空间的一律改成 `for`；真正没有有限空间的（收敛迭代、无尽生成）才留 `while`。
 - 定论：`values.cn.md` §3.6 原句“交出流的重复不在此列：它的值是配方，遇到它不跑任何一轮，体里的效应属于还没执行的计算，在消费处发生；没有消费者，这些效应就不发生”后加“这样的流（元素的计算里有写，而它的值没人读）编译器给一条警告，说明它的写不会发生，与同步块里没被使用的 `T!` 给警告同理”。
+
+## 2026-12-16T16:35+08:00 协调者：要求
+
+- **批 1 计划已放行（照做 a–d）**（`lane-loop-delivery` 交来零构建计划；枝 `lane/loop-stream-delivery-while-only` @ `716181d34e`，porcelain 0，未改未建）：
+  - (a) `5ad7dff32f` 四文件：`builder_control.cpp` 反（恢复 `deliversStream = !stateTypes.empty() && (streamRecipeSpace || !hasIterable)` 与“while 形式 wherever it stands 交流”的注释；`sequenceDelivery`/`splitStructState` 不动）；`random.cml` 留（现尖值用 `->last_or` 读完，无需回改）；`fastvm.cpp`/`fastvm.h` 留（`requireCallCoversPorts` 与流交付无关，恢复会重新引入合法调用 abort）。
+  - (b) 现尖重扫：while-only 570（discarded 156、value 414），**可报语料 discarded 146 = `test/cases` 75 + `benchmarks` 63 + `src` 8**（129 finite&writes / 14 finite&noWrites / 3 unbounded&writes）；另 `test/probe` 8、`docs` 1、root `showcase` 1 单列；旧 152 = 146 + docs 1 + showcase 1 + 旧 `src` 误入 3 + 1 probe，旧 152 口径对账到此为止。1290 尾账现尖：`let/var = while-loop` 绑定 220；过滤后 `len` **56 点**（test/cases 42 + bench 14）、下标唯一 1 点（`linear/loops/state_sequence_struct.cml:19`），按 **46–57 待迁** 记、批 2 以 1290 卡逐文件清单为准。5 例 6 行数组标注、6 个已是 `int..` 的保持。
+  - (c) **批 1 = 只改** `builder_control.cpp:5033-5039` + `opt.cml` 7 处（`:103,127,207,230,240,270,274`）+ `analysis.cml:149`（`relax`，`loop for i in 0..len(weights)` 带 `fold` 累积）**共 9 处、8 个库循环**；`stream.cml`/`random.cml`/`fastvm.*` 不改。预期：`compile.stream` 7 红 → 4 绿（`unfold`/`unfold_fvm`/`unfold_sequence`/`take_terminates`）、剩 3 条（`loop_state_consumes`/`map_three_owners`/`take_short_stream`）另因保持；`modules.stream_library` 4 红同根预期绿；`opt.analysis` 保持绿；`opt.camel_passes` 2 红、`opt.camel_optimize` 4 红同名同因保持；`chunks_shapes` 绿保持；若出现编译红→运行红/信号，逐名记 rt/信号归 C-1210-1304/1409，不改期望绕。
+  - (d) 批 1 用 **1 次 Release**、点名 5 个 plan 文件（`feat/compile/stream`、`feat/modules/stream_library`、`feat/opt/analysis`、`feat/opt/camel_passes`、`feat/opt/camel_optimize`、`-Jobs 3`）；主机 `88zjwei`；同批首跑若仅编译错允许重试 1 次、不换树。后续批每批 1 次 Release，总上限 7（拆 5a/5b 则 8）。**不整树、不整层**（铁律 27）。
+- **裁决**：
+  - ① **批 2 按测试文件 bundle 三类**（1290 尾账 len/index + 5 例 6 行标注 + 83 处 test/probe 丢弃 `75+8`），同批分 3 个提交、点名这些测试所在的 plan 文件，使点名计划回到基线（该绿的绿、基线红同名同因）；逐文件列改动前后，不按名字特例。**基准/文档/showcase 的 discarded（63+1+1）与它们那 14 个 len 点归批 3**。
+  - ② **警告范围只覆盖 loop/each 交出的流**（正值“没人读、体有写”，反例三类）；**库组合子返回值上的流（回调会写、流没人读）不做，另开卡**（批 5/6 计划里给出范围与卡号，我开卡）；不做“效应流被消费两次”的警告（待负责人）。`stream.delivering_loop_not_run` 这类已绿但会新增警告的用例：逐条列并按其语义更新（该期望警告的期望，不该警告的查判定是否误伤），别悄悄放宽 `expect_stderr` 断言。
+  - ③ **落批顺序**：批 1 交回**先入合并队列但不单独落 integration**——翻判据会把未迁的 1290 尾账、5 例 6 行标注、83 处 test/probe 丢弃、benchmarks 63（`benchmarks.smoke` 是 **fast** 层：`test/plans/feat/benchmarks/smoke.plan.toml` `tier="fast"`）当场暴露成新红，落在晋级整层里就是一片新红、挡发布；“其余无新红”也不成立。⇒ 批 1+批 2（+批 3，及批 4 若 `std::cpp`/fvm 暴露新红）在枝上做完后**一起进合并批**；每批仍各自点名读数、各自报告；批 1 交回后你继续批 2（每批先报清单再等照做）。批 4（`std::cpp` 流形参、fvm 交付流 while 的 loop pcs）先核尖上现状，逐项给点名计划与预期红表变化再改。已把此排法报决策者；若他另有打算（如批 1 单独落、暴露面逐族开卡）再调。
+  - ④ 每批 `porcelain 0`、不推、不 `--no-verify`/`--force`；构建/读数经 camel-remote 报 hostname。
+
+## 2026-12-16T16:50+08:00 协调者：要求
+
+- **`D-1216-32`**（决策者，负责人认）：批 1 计划认；**落批顺序照默认**——批 1+2+3（及批 4 若暴露新红）在枝上做完一起进合并批、不单独落尖，各批点名读数分别报。
+- **改一处：警告的范围按流的类型分，不按“谁造的流”分**：流的资源记在类型上（`streams.cn.md` 第 4 节 `T.. uses …`）；**一个值没人读、类型里有写资源的流就警告**，不论它出自 `loop`、`each` 还是库函数的返回值——只有一条规则，**不另开第二张卡**（撤回 16:35 裁决里“库组合子返回值上的流另开卡”的说法）。
+- “带效应的流被消费两次”不做，认。
+- 判定因此要看类型里的写资源（不是只看 loop/each 自身在体里有没有写）；正例/反例仍各一，反例覆盖：被消费的写流、无人读的纯流、`for` 有限空间效应遍历等（具体口径批 5/6 计划里写清，含“库函数返回的写流、没人读”这一正例）。
