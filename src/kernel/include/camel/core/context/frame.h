@@ -783,9 +783,6 @@ class ActiveFrameStore {
         if (UNLIKELY(FramePool::hasGcSlots(frame))) {
             FramePool::clearGcSlots(frame);
         }
-        // An active frame is one the stream core holds for as long as its activation can be
-        // resumed: its slots hold the producer references of the plan's count (V3, stream core).
-        frame->markHoldsCounts();
         frames_.push_back(frame);
         return frame;
     }
