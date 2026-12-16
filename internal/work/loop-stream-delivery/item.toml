@@ -1,0 +1,7 @@
+title = "只有 while 的循环以流交付：恢复结构判定，接 1290 的尾账"
+owner = "coordinator"
+stage = "开发"
+since = "2026-12-16T15:54+08:00"
+branches = ["lane/loop-stream-delivery-while-only"]
+criteria = ["只有 `while`、没有 `for` 的 `loop` 一律以流交付：撤 `5ad7dff32f` 在 `builder_control.cpp` 加的“位置期望流”判据，回到 `streams-core-spec.cn.md` §1.1 的结构判定（迭代空间是流 / 没有终点的范围 / 只有 while 没有 for），结构上看得见、不另存标志，不留兼容分支", "值被丢弃的 `while` 逐处按语义改成正确写法：要它的写操作发生就用到值（`->last` / `fold` / 交给 `each`），或改成体为 `void` 的为效应遍历；纯粹没用的删掉。不按“改动少”挑写法，按语义挑", "分批落，每批判据 = 受影响层点名跑、转绿、其余无新红（逐名比上次晋级红表）；第一批 = 库的 8 处（`opt.cml:103,127,207,230,240,270,274`、`analysis.cml:149`）与 `stream.cml` 那 4 条红（`stream.unfold` / `unfold_fvm` / `unfold_sequence` / `chunks_shapes`；同根的 `take_terminates` 一并，以现尖红表为准）", "接 `C-1210-1290` 的尾账：`len`/下标读 46 处等迁移、5 个 case 6 行数组标注、`std::cpp` 流形参、fvm 为交付流 while 发 loop pcs，按后续批次排、每批同样点名跑；不改 `expect_*`/用例期望绕红（`D-1215-106`）", "“没人读的带写流要不要给编译期警告”等负责人，先不做", "构建经 `camel-remote`（报 hostname 与构建账）；不推远端、不 `--no-verify`、不 `--force`"]
+links = ["internal/work/release-0-3-0/streams-core-spec.cn.md (§1.1、§8 Q2)", "internal/reports/2026-12-12-loop-value-shapes.cn.md", "internal/backlog.md（C-1210-1412、C-1210-1290）"]
