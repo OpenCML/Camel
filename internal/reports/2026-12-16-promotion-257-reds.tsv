@@ -1,4 +1,4 @@
-# 227 failed in this layer; 5 taken in as known; 222 left in this table
+# 222 failed in this layer; 5 taken in as known; 217 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
@@ -9,12 +9,8 @@ compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
-compile.stream	stream.arm_error_keeps_its_diagnosis	assertion	stderr does not contain 'nowhere_name'
-compile.stream	stream.chunks_shapes	exit	expected exit 0, got exit 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
-compile.stream	stream.probe_gir	exit	expected exit 0, got exit 1
-compile.stream	stream.probe_once	exit	expected exit 0, got exit 1
 compile.stream	stream.take_short_stream	exit	expected exit 0, got exit 1
 compile.stream	stream.take_terminates	exit	expected exit 0, got exit 1
 compile.stream	stream.unfold	exit	expected exit 0, got exit 1
@@ -148,7 +144,6 @@ modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0,
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
-modules.stdlib_registry	registry.no_env_switches	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.fvm	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.jit	exit	expected exit 0, got exit 1
 modules.stream_library	stream_library.values.nvm	exit	expected exit 0, got exit 1
