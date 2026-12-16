@@ -1316,8 +1316,11 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
             const uint32_t begin = plan.forkPointChainStarts[point.chainBegin + c];
             const uint32_t end   = plan.forkPointChainStarts[point.chainBegin + c + 1];
             for (uint32_t k = begin; k < end; ++k) {
-                const uint32_t position = plan.forkPointChainItems[k];
-                if (position < count) {
+                const gc_node_ref_t node = plan.forkPointChainItems[k];
+                const uint32_t position  = node < plan.topoIndexByRef.size()
+                                               ? plan.topoIndexByRef[node]
+                                               : ExecPlan::kNotInPlan;
+                if (position != ExecPlan::kNotInPlan && position < count) {
                     group.chains[c].push_back(position);
                 }
             }
