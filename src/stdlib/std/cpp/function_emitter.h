@@ -205,7 +205,8 @@ class FunctionEmitter {
     /// `fail('Kind', message)` (:op/fail): the value of type `never`, under the report the
     /// program's own kind names (design principles 3.9); false for any other operator.
     bool lowerFail(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
-    /// `map`, `filter`, `reduce`, `foreach`, `attempt`; false for any other operator.
+    /// `map`, `filter`, `fold`, `scan`, `pairwise_fold`, `pairwise_scan`, `foreach`, `attempt`;
+    /// false for any other operator.
     bool lowerHigherOrder(Frame &frame, gc_node_ref_t ref, const std::string &uri, Block &out);
     /// The function value of `function` with `captures`, as a C++ expression. `expected` is the
     /// function type of the position the value fills, when that is known: the value then spells

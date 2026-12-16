@@ -400,7 +400,7 @@ does not run cse.
   that waited on a parameter which is now a constant), and inside one `std::opt` session such
   gates are not dissolved yet. With no root, the call's control predecessors go to the gates of
   the parameters, and a body that reads no parameter gets none of them.
-  - F12: the `println` of the inlined `w14` is not ordered after the `reduce` before the call
+  - F12: the `println` of the inlined `w14` is not ordered after the `fold` before the call
     (second round: specialize, then inline, in one session).
   - F19: the body inlined at the tail of an arm (a nested branch) does not wait on that arm, so
     it lies outside the branch; the arm's tail is then laid out before the arm's entry, NodeVM and
@@ -507,8 +507,8 @@ reported as a defect:
 - No finding compares two pipelines (section 9, misreading 8). Each run is compared with the
   one output the principles allow for the program; the claim is "a standard pass must not make
   the program print something else" (section 4, last-but-two bullet).
-- No finding has an effect in a `map` or `filter` element function (3.6); `foreach` and `reduce`
-  are ordered, which is what F12 depends on (the `reduce` is the first statement, the call the
+- No finding has an effect in a `map` or `filter` element function (3.6); `foreach` and `fold`
+  are ordered, which is what F12 depends on (the `fold` is the first statement, the call the
   third).
 - No finding uses `wait` outside a sync block, a module-level variable, or two writers of one
   variable without order (section 6, undecided).
@@ -518,7 +518,7 @@ reported as a defect:
 
 ## For the owner to decide
 
-**J1. Should `std::macro` refuse a `macro` function that uses `map`, `filter` or `reduce`?**
+**J1. Should `std::macro` refuse a `macro` function that uses `map`, `filter` or `fold`?**
 `judgement/macro_builtin_refused.cml`: prints 6 without passes; with `std::macro` it is rejected
 at the call (`MacroEvaluationFailed`: "Operator ':mark/reduce_arr' is unavailable in macro
 execution"). 87 cells of the batches are this refusal; the generator now avoids declaring such

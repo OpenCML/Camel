@@ -42,7 +42,7 @@
 #   linear/fib_recursive.cml                 prints the wall-clock seconds it measured
 #   linear/jit/perf_fib_smoke.cml            prints the wall-clock seconds it measured
 #   para/core/monte_carlo_pi.cml             prints the seconds the measurement took
-#   para/core/unordered_foreach_timing.cml   prints the seconds the measurement took
+#   para/core/each_timing.cml                prints the seconds the measurement took
 #   modules/std/time/basic.cml               prints the current time (`now`)
 #   consistency/generic_values/candidate_body_fails.cml
 #                                            a fixture for the pass: `std::fvm` itself stops with
@@ -68,7 +68,7 @@ not_comparable=(
     test/cases/para/core/block_sort_merge.cml
     test/cases/para/core/bootstrap_medians.cml
     test/cases/para/core/merge_sort.cml
-    test/cases/para/core/unordered_foreach_timing.cml
+    test/cases/para/core/each_timing.cml
     test/cases/modules/std/time/basic.cml
     test/cases/consistency/generic_values/candidate_body_fails.cml
     examples/perf/fibs.cml

@@ -1,16 +1,13 @@
 /**
- * reduce nested with map both ways, with allocation in the element function, repeated `reps`
+ * `fold` nested with `map` both ways, with allocation in the element function, repeated `reps`
  * times (--arg reps=N); about 100 repetitions fill the elder space (32 MB) more than once.
- *   sums: a reduce inside a map element, over a row built there;
- *   shifted: a reduce whose accumulator is an array that every step rebuilds with map.
+ *   sums: a `fold` inside a `map` element, over a row built there;
+ *   shifted: a `fold` whose accumulator is an array that every step rebuilds with `map`.
  * The innermost functions call a named function, so that every scheduler reaches a safepoint
  * while the arrays built in the element function are still in use.
  *
- * The seed of `shifted` is an array, because `reduce`'s accumulator is one: `to_array` is the one
- * conversion from the interval `0 .. n` (a Range) to the integers it names (design principles
- * 5.4). The interval rewrite wrote the seed as `0 .. n`, which is a Range and so names no
- * instance of `reduce`; the only plan that names this file is milestone-tier, so no routine run
- * compiled it and the mismatch stood.
+ * The seed of `shifted` is an array, because the accumulator of `fold` is one: `to_array` is the one
+ * conversion from the interval `0 .. n` (a Range) to the integers it names (design principles 5.4).
  */
 
 func add(a: int, b: int) => int {
@@ -46,5 +43,5 @@ func repeat(n: int, left: int, total: int) => int {
 }
 
 func main(reps: int) sync {
-    println('gc_nested_reduce total={}'->format<repeat(128, reps, 0)>)
+    println('gc_nested_fold total={}'->format<repeat(128, reps, 0)>)
 }

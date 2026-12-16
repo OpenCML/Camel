@@ -16,7 +16,7 @@
  *     executor would print a number instead of `4+6i`.
  *
  * The three values can only come from the three paths, and the profile test beside this case shows
- * each of the two kernels used exactly once, with the complex call taking the body's `reduce`.
+ * each of the two kernels used exactly once, with the complex call taking the body's `fold`.
  */
 
 import { sum } from array

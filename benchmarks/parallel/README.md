@@ -11,10 +11,10 @@ model) and 4.3.3 (serial graphs run as bytecode).
 | `fib` | serial: scalar recursion, built-in operators | the per-call cost |
 | `small_calls` | serial: a tail-recursive loop calling two small helpers | the per-call cost of short calls |
 | `serial_math` | serial: a loop calling a module operator (`math::sqrt`) through a helper | serial code the granularity rule calls heavy |
-| `map_light` | parallel `map` / `filter` / `reduce`, elements of a few operators | per-element overhead |
+| `map_light` | parallel `map` / `filter` / `fold`, elements of a few operators | per-element overhead |
 | `map_medium` | parallel `each`, elements a tail-recursive loop of tens of calls | mixed: parallel repetition, serial elements |
 | `map_heavy` | parallel `each`, 64 elements each a recursion of milliseconds | mixed: parallel repetition, serial elements |
-| `collatz_reduce` | parallel `map` whose elements are ordered `reduce`s calling a scalar loop | mixed, nested operators |
+| `collatz_reduce` | parallel `map` whose elements are ordered `fold`s calling a scalar loop | mixed, nested operators |
 | `driver_inner` | serial driver loop calling a parallel inner function at every step | mixed: the other way round |
 | `mc_pi`, `asian_mc` | parallel `each`, each element one module operator of 0.1 to 0.3 s | parallel only |
 | `merge_sort` | recursive split, leaves sorted by a module operator | parallel only (task graphs) |

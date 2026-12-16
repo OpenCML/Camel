@@ -144,9 +144,9 @@ expect_diagnostic_column = 15
 expect_stdout_starts_with = "before\n"
 
 [[tests]]
-name = "fault.in_reduce"
-desc = "The function of a reduce faults at its fourth step."
-case = "../../../cases/consistency/faults/fault_in_reduce.cml"
+name = "fault.in_fold"
+desc = "The function of a fold faults at its fourth step."
+case = "../../../cases/consistency/faults/fault_in_fold.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 expect_diagnostic_line = 7

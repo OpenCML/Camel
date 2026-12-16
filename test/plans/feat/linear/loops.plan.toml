@@ -754,7 +754,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.hof_compact_element_view"
-desc = "A compact tuple array is consumed by map, filter, reduce and foreach without materialising an element: over 10,000 (int, int) elements the only blocks are the map and filter output arrays (one each), and reduce/foreach allocate none (std::mem::blocks() read between the operations)."
+desc = "A compact tuple array is consumed by map, filter, fold and foreach without materialising an element: over 10,000 (int, int) elements the only blocks are the map and filter output arrays (one each), and fold/foreach allocate none (std::mem::blocks() read between the operations)."
 kind = "behavior"
 case = "../../../cases/linear/loops/hof_block_alloc.cml"
 args = ["${case}", "${backend}"]
@@ -766,10 +766,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
 [[tests]]
-name = "loops.reduce_element_view"
-desc = "A value reduce keeps across rounds is a value, not a compact-element view: a callback that returns its element gives the same result on every backend for a slot-shaped `(int, int)` array (one reused view cell), a slot-shaped struct, a non-slot-shaped struct (the view ring), a nested aggregate, a loop-written left fold with a tuple state, the same accumulator after filter/map, an identity map whose callback result is the view that was read, and 200 elements whose kept element is older than the 128-cell ring."
+name = "loops.fold_element_view"
+desc = "A value fold keeps across rounds is a value, not a compact-element view: a callback that returns its element gives the same result on every backend for a slot-shaped `(int, int)` array (one reused view cell), a slot-shaped struct, a non-slot-shaped struct (the view ring), a nested aggregate, a loop-written left fold with a tuple state, the same accumulator after filter/map, an identity map whose callback result is the view that was read, and 200 elements whose kept element is older than the 128-cell ring."
 kind = "behavior"
-case = "../../../cases/linear/loops/reduce_view.cml"
+case = "../../../cases/linear/loops/fold_view.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]

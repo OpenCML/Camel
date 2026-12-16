@@ -18,7 +18,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "untyped_lambdas_of_builtins"
-desc = "filter, map, foreach and reduce take lambdas that write no parameter types."
+desc = "filter, map, foreach and fold take lambdas that write no parameter types."
 kind = "behavior"
 case = "../../../cases/compile/prelude_signatures/untyped_lambdas.cml"
 args = ["${case}", "std::fvm"]

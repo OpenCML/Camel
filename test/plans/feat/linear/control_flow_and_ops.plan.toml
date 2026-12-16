@@ -81,7 +81,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "neural_forward.nvm"
-desc = "Checks numeric zip/map/reduce and floating-point math for a neural-style forward pass."
+desc = "Checks numeric zip/map/fold and floating-point math for a neural-style forward pass."
 kind = "behavior"
 case = "../../../cases/linear/nvm/neuro.cml"
 args = ["${case}", "${run_nvm}"]

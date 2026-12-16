@@ -1,4 +1,4 @@
-// The same two `with` arguments as err_range_reduce_initial.cml, over an array literal: the
+// The same two `with` arguments as err_range_fold_initial.cml, over an array literal: the
 // control. The one `fold` takes `f: (acc: U, item: FoldItem<T>) => U` and `initial: U`, `keep` binds
 // `U = int[]`, and the range written for `initial` is not one: the call has the declaration's shape,
 // so the `with` position is what refuses it (GenericArgumentsMismatch), and it exits 1.

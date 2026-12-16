@@ -1,6 +1,6 @@
 // a value that survives an element is never a compact-element view.
 //
-// `reduce` keeps its accumulator across rounds. The element callback may return the element it
+// `fold` keeps its accumulator across rounds. The element callback may return the element it
 // was given (`(a, b) => if b.1 > a.1 then b else a`), and a compact-element view is tied to the
 // read that produced it: a slot-shaped element is read through one reused thread-local cell, so
 // the next element read overwrites the accumulator in place. The call boundary therefore

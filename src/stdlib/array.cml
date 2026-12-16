@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `reduce`,
+ * Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `fold`,
  * `zip`, `len`, the subscript) and on two native atoms: `argsort`, and the flat view of an array
  * of any rank. Every function returns a new value; none changes its argument. The functions of
  * one dimension take `T[]`; the reductions take `T[...]` and reduce every element, in row-major

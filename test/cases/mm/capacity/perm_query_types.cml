@@ -13,7 +13,7 @@
  * and the rule (design principles 3.5, 198) makes a closure's assignment to
  * a captured name illegal, so the compiler refused this program at 55:9 and 59:9
  * (`SemanticDiag::ClosureAssignsCapturedName`). The write takes the `fold` shape now -- `e16`
- * assigns what `reduce` answers, in its own body and not inside the element function -- and `g22`
+ * assigns what `fold` answers, in its own body and not inside the element function -- and `g22`
  * binds the concatenation with `let` instead of assigning. What the case measures is untouched:
  * neither `e16` nor `g22` is ever called, so no printed line changes, and the `var` parameter stays.
  * Environment: PROGEN_I0=4 PROGEN_I1=5

@@ -7,7 +7,7 @@
 import { grad } from autodiff
 
 with <w: float>
-func reduced() => float {
+func folded() => float {
     let xs = [1.0, 2.0]
     return xs->fold<func (acc: float, item: float) {
         acc + item
@@ -15,5 +15,5 @@ func reduced() => float {
 }
 
 func main() sync {
-    println(grad(reduced)<5.0>())
+    println(grad(folded)<5.0>())
 }

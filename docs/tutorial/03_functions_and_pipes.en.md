@@ -105,7 +105,7 @@ camel docs/tutorial/examples/03_lambdas.cml
 [2, 4]
 ```
 
-The name `twice` holds a function; `map`, `filter` and `reduce` want exactly such a function. Chapter 5 goes through
+The name `twice` holds a function; `map`, `filter` and `fold` want exactly such a function. Chapter 5 goes through
 them, and chapter 11 covers what a lambda can capture and when the captured value changes.
 
 ## `with` parameters: how a function is configured
@@ -128,7 +128,7 @@ Camel. It is not part of the data flow, so it does not appear in a pipe. Chapter
 ## Exercise
 
 Write `max_of(a: int, b: int): int` returning the larger of the two (as an `if` expression). Print `max_of(3, 7)` from
-`main`, then use `reduce` with it to find the largest of `[3, 9, 4]`.
+`main`, then use `fold` with it to find the largest of `[3, 9, 4]`.
 
 The answer is [`examples/03_exercise.cml`](examples/03_exercise.cml):
 

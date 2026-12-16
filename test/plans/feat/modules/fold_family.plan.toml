@@ -1,0 +1,18 @@
+id = "modules.fold_family"
+order = 1004
+tier = "fast"
+tags = ["feat", "modules", "stdlib"]
+desc = "The fold family: left-to-right fold and scan from an initial value, the initial-value-free pairwise_fold and pairwise_scan over their fixed merge tree, and the empty array's InvalidArgument fault"
+
+[[tests]]
+name = "fold_family.values"
+desc = "`fold` and array `scan` walk left to right from an initial value and stream `scan` gives the same states; `pairwise_fold` and `pairwise_scan` combine adjacent pairs by a fixed tree, with the odd last element carried to the next layer, and a non-associative operation shows that tree. An empty array is an empty `pairwise_scan` and an `InvalidArgument` fault of `pairwise_fold`."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/fold_family.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "10\n[1, 3, 6, 10]\n[11, 13, 16, 20]\n[]\n[1, 3, 6, 10]\n10\n154\n123\n7\n[1, 3, 6, 10]\n[1, 12, 123, 154]\n1545\n[1, 12, 123, 154, 1545]\n[]\nInvalidArgument\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

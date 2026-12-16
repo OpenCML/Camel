@@ -381,7 +381,7 @@ linear and a parallel run, as 3.6 already says for effects in a parallel `map`.
 
 **Which of several concurrent faults is reported** (ruled: design principles 3.6): the one
 of the smallest element index; for nested operators the outer index decides first, then the
-inner one. The rounds of an `EACH` (the library's `map`, `filter` and `unordered_foreach`) that run in
+inner one. The rounds of an `EACH` (the library's `map` and `filter`, and the language's `each`) that run in
 blocks do not let an exception escape into the executor (which would cancel the whole flow):
 each keeps its failure, a round whose index is above the smallest faulting index known does not
 start, and the thread that started the repetition rethrows the fault of the smallest index after
@@ -485,7 +485,7 @@ inherits its context. Measurements are in section 8.
 
 `test/plans/feat/consistency/attempt.plan.toml` (cases under
 `test/cases/consistency/attempt/`): every isolatable kind of fault; every place (straight-line
-code, three calls deep, branch arm, closure, element function of `map`/`filter`/`reduce`/`foreach`,
+code, three calls deep, branch arm, closure, element function of `map`/`filter`/`fold`/`foreach`,
 round 501 of a tail-recursive loop); nesting; the forms of the result; effects; recursion depth;
 boundaries side by side; compiled callees; 200000 rounds of fault-and-isolate; collector
 stress with heap verification; parallel siblings; what is not isolated (`exit`, a fault

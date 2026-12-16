@@ -304,7 +304,7 @@ tier = "slow"
 # `std::cxx::inline` splices an inlined body's tail as a GATE, and `std::cxx::fold` prunes the branch
 # whose chain entered that arm. The gate was left with no wait, and the commit dissolved it as "plain
 # forwarding" -- but a gate with no data user forwards nothing: it was the last reader of the
-# `reduce`, and dissolving it took the effect's only place in the chain with it:
+# `fold`, and dissolving it took the effect's only place in the chain with it:
 #
 #     graph 'main' has effect node 36 ('std:mark/reduce_arr') with neither a read of its value nor a
 #     place in its chain
@@ -313,7 +313,7 @@ tier = "slow"
 # gate waits on the effect (src/kernel/runtime/draft.cpp, dissolveUnorderedGates).
 [[tests]]
 name = "inline_reduce_in_folded_arm.reference"
-desc = "No pass: the `reduce` in the taken arm runs, and `main` returns 0 without reading it."
+desc = "No pass: the `fold` in the taken arm runs, and `main` returns 0 without reading it."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
@@ -321,7 +321,7 @@ expect_stdout_exact = ""
 
 [[tests]]
 name = "inline_reduce_in_folded_arm.inline_fold"
-desc = "`std::cxx::fold` prunes the branch the inlined body's chain was entered from; the `reduce` keeps the place the gate it read held."
+desc = "`std::cxx::fold` prunes the branch the inlined body's chain was entered from; the `fold` keeps the place the gate it read held."
 case = "../../../cases/opt/effects/inline_reduce_in_folded_arm.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 expect_exit = 0

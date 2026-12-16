@@ -35,9 +35,9 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
-name = "range_reduce"
+name = "range_fold"
 kind = "behavior"
-case = "../../../cases/compile/overloads/range_reduce.cml"
+case = "../../../cases/compile/overloads/range_fold.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "10\n"

@@ -1,6 +1,6 @@
 /**
- * map, filter, reduce and foreach with pure element functions: results are in element order on
- * every back end; foreach and reduce run in element order.
+ * map, filter, fold and foreach with pure element functions: results are in element order on
+ * every back end; fold and foreach run in element order.
  */
 
 func main() sync {

@@ -57,10 +57,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
-name = "value_with.reduce_initial"
+name = "value_with.fold_initial"
 desc = "fold takes its initial accumulator as a with parameter and it is differentiable. The fold is a library function written as a loop, so the gradient of the initial value goes through the loop: the derivative of `(3 + w) * 2` is 2.0, not the 0.0 a gradient that lost the initial value would give."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/value_with_reduce.cml"
+case = "../../../cases/modules/autodiff/value_with_fold.cml"
 args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "2.0\n"

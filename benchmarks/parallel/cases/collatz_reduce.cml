@@ -1,7 +1,7 @@
 // The first version of examples/parallel/parallel_map.cml at 8 blocks of 5000 start values: every
-// map element is an ordered `reduce` over 5000 values whose step makes a tuple and calls a
+// map element is an ordered `fold` over 5000 values whose step makes a tuple and calls a
 // tail-recursive scalar function. Fine-grained work: the parallel scheduler makes one task per
-// reduce step.
+// fold step.
 
 func collatz_steps(n: int, steps: int) => int {
     return if n == 1 then steps

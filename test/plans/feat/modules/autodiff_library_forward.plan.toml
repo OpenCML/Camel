@@ -56,22 +56,22 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_is_lifted_as_the_loop_it_is"
-desc = "`w->fold<f, initial>` over an array of weights, differentiated through the library. A fold whose function is written where the fold is is the loop `loop acc = initial for x in xs do f(acc, x)`, and the forward transform lifts that loop (the one place a fold is read as a loop; the elements of the array carry their tangent through it). Three folds: `+` (the gradient of `sum`, a one per element), `acc * x + x` from 1.0 over [1.5, 2.0, -0.5] (states 3.0, 8.0, -4.5, gradient [-2.0, -2.0, 9.0] by hand) and `acc * acc + x` (nonlinear in the state). Each is read against a central difference and the hand number; `library_reduce_loop all_ok=true` is the reading."
+name = "autodiff.fold_is_lifted_as_the_loop_it_is"
+desc = "`w->fold<f, initial>` over an array of weights, differentiated through the library. A fold whose function is written where the fold is is the loop `loop acc = initial for x in xs do f(acc, x)`, and the forward transform lifts that loop (the one place a fold is read as a loop; the elements of the array carry their tangent through it). Three folds: `+` (the gradient of `sum`, a one per element), `acc * x + x` from 1.0 over [1.5, 2.0, -0.5] (states 3.0, 8.0, -4.5, gradient [-2.0, -2.0, 9.0] by hand) and `acc * acc + x` (nonlinear in the state). Each is read against a central difference and the hand number; `library_fold_loop all_ok=true` is the reading."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_loop.cml"
+case = "../../../cases/modules/autodiff/library_fold_loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["reduce_sum grad=[1.0, 1.0, 1.0] ok=true", "reduce_affine grad=[-2.0, -2.0, 9.0]", "library_reduce_loop all_ok=true"]
+expect_stdout_contains = ["fold_sum grad=[1.0, 1.0, 1.0] ok=true", "fold_affine grad=[-2.0, -2.0, 9.0]", "library_fold_loop all_ok=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_with_a_function_parameter_is_refused_not_zeroed"
+name = "autodiff.fold_with_a_function_parameter_is_refused_not_zeroed"
 desc = "A fold whose function is not written where the fold is -- it arrives as a parameter, so there is no body to lift the rounds from -- is refused: `split has no rule for this function`. A lift that copied the fold as an effect gave the weights a zero tangent, so the gradient printed `[0.0, 0.0, 0.0]`, a derivative nobody computed."
 kind = "negative"
-case = "../../../cases/modules/autodiff/library_refuses_reduce.cml"
+case = "../../../cases/modules/autodiff/library_refuses_fold.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm"]
 expect_exit = 1
@@ -81,10 +81,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_fault_before_the_fold"
+name = "autodiff.fold_fault_before_the_fold"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` zero and every element in range the fault is the division."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=pre"]
@@ -95,10 +95,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_fault_in_the_step"
+name = "autodiff.fold_fault_in_the_step"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With `z` nonzero and an element beyond the integer range the fault is the conversion, in a round of the loop."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=step"]
@@ -109,10 +109,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_fault_order_is_the_calls"
+name = "autodiff.fold_fault_order_is_the_calls"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. With both faults present the gradient reports the one the plain call reports (the next entry runs the call itself), so the lift does not move the fold ahead of the division or behind it."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=both"]
@@ -123,10 +123,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_fault_order_plain_call"
+name = "autodiff.fold_fault_order_plain_call"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The reference of the previous entry: the call of `scaled` itself, which reports the same fault with the fold left as a fold."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=both", "PLAIN=1"]
@@ -137,10 +137,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_statement_keeps_the_fold"
+name = "autodiff.fold_statement_keeps_the_fold"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. A function that prints before it folds holds a statement, so the rewrite leaves its fold as it is and the cut refuses it; the print has not run. What is pinned here is the cut's own boundary inside the loop body and not a missing derivative: `fold` itself is lifted as the loop it is (`src/stdlib/transforms/jvp.cpp:5350`), and the cut cannot carry the accumulator's linear half."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=shown"]
@@ -151,10 +151,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
-name = "autodiff.reduce_statement_plain_call"
+name = "autodiff.fold_statement_plain_call"
 desc = "`scaled` divides by `z` and then folds an array whose step converts each element to an integer; `grad` lifts the fold as the loop it is, so the gradient has to report what the call itself reports. The call of the function that prints runs the print once, before the answer."
 kind = "behavior"
-case = "../../../cases/modules/autodiff/library_reduce_fault_order.cml"
+case = "../../../cases/modules/autodiff/library_fold_fault_order.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 envs = ["MODE=shown", "PLAIN=1"]

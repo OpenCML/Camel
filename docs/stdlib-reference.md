@@ -983,6 +983,19 @@ element leaves the initial value.
 #### `scan`
 
 ```camel
+scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
+```
+
+The states an array passes through from left to right: position k is the state after the first
+k+1 elements have been applied to `init`. `init` itself is not in the answer, so an empty array
+gives the empty array.
+
+- Example: `[1, 2, 3]->scan<func (acc: int, x: int) => int { acc + x }, 0>` gives `[1, 3, 6]`
+- Example: `([] as int[])->scan<func (acc: int, x: int) => int { acc + x }, 0>` gives `[]`
+
+#### `scan`
+
+```camel
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 ```
 
@@ -991,6 +1004,37 @@ applied to init, so init itself is not a position and an empty stream has no pos
 stream must end: a stream without end never returns.
 
 - Example: `stream([1, 2, 3])->scan<func (acc: int, x: int) => int { acc + x }, 0>->collect` gives `[1, 3, 6]`
+
+#### `pairwise_fold`
+
+```camel
+pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
+```
+
+The elements combined as a fixed balanced tree, with no initial value: the adjacent pairs of a
+layer are combined by op, an odd last element waits for the next layer, and the layers go on
+until one value remains. The tree depends only on the number of elements, so the result is the
+same on every back end, floating point included; op need not be associative, and the result then
+differs from the left-to-right `fold`. The pairs of one layer do not depend on each other. An
+empty array has no result.
+
+- Failure: fault `InvalidArgument` when the array is empty.
+- Example: `[1, 2, 3, 4]->pairwise_fold<func (a: int, b: int) => int { a + b }>` gives `10`
+- Example: `[1, 2, 3, 4, 5]->pairwise_fold<func (a: int, b: int) => int { a * 10 + b }>` gives `1545`
+
+#### `pairwise_scan`
+
+```camel
+pairwise_scan: <op: (a: T, b: T) => T> (xs: T[]) => T[] when is_array::<T[]>()
+```
+
+The prefix results of the tree `pairwise_fold` uses: position k is the first k+1 elements
+combined by op, with the tree the number of those elements fixes. An empty array gives the empty
+array.
+
+- Example: `[1, 2, 3, 4]->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[1, 3, 6, 10]`
+- Example: `[1, 2, 3, 4, 5]->pairwise_scan<func (a: int, b: int) => int { a * 10 + b }>` gives `[1, 12, 123, 154, 1545]`
+- Example: `([] as int[])->pairwise_scan<func (a: int, b: int) => int { a + b }>` gives `[]`
 
 #### `len`
 
@@ -1195,10 +1239,11 @@ when nothing else refers to it, which cannot be observed).
 ### Higher-order functions
 
 `map` and `filter` apply f to the elements with no order among the calls: the parallel
-scheduler may run them at the same time, and the result is by position. `foreach` and
-`reduce` call f element by element in order. `T[]` is an array of that element type (rank 1); the rank-n meaning is P5
-work. They are declared with effects because what a
-call does is what f does.
+scheduler may run them at the same time, and the result is by position. `fold`, `scan` and
+`foreach` walk the elements in order; `pairwise_fold` and `pairwise_scan` walk their layers in
+order and combine each layer's pairs with `each`, so the calls within one layer have no order.
+`T[]` is an array of that element type (rank 1); the rank-n meaning is P5 work. They are declared
+with effects because what a call does is what f does.
 
 #### `map`
 
@@ -1269,20 +1314,6 @@ read past it.
 
 - Example: `select([true, false], [2.0, 3.0], [1.0, 1.0])` gives `[2.0, 1.0]`
 - Example: `select([true, false, true], [2.0, 3.0, 4.0], [0.0])` gives `[2.0, 0.0, 4.0]`
-
-#### `reduce`
-
-```camel
-reduce: (xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()
-```
-
-The elements combined by op as a balanced tree the number of elements fixes: the two halves of
-the array are reduced on their own and then combined, and an empty array gives unit. The tree is
-the same on every back end, so the result is, floats included; op need not be associative, and
-the result then differs from the left to right of `fold`. The calls on the two halves do not
-depend on each other.
-
-- Example: `reduce([1, 2, 3, 4], func (a: int, b: int) => int { a + b }, 0)` gives `10`
 
 #### `foreach`
 
@@ -4088,7 +4119,7 @@ of one row, which every rule broadcasts over the batch it meets.
 
 ## `array`: arrays, sorting and higher-order functions
 
-Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `reduce`,
+Functions on arrays, written in Camel on the built-in operators (`map`, `filter`, `fold`,
 `zip`, `len`, the subscript) and on two native atoms: `argsort`, and the flat view of an array
 of any rank. Every function returns a new value; none changes its argument. The functions of
 one dimension take `T[]`; the reductions take `T[...]` and reduce every element, in row-major
@@ -6562,19 +6593,16 @@ no match.
 
 ## `para`: unordered iteration
 
-The module declares nothing: what it held were the unordered counterparts of `foreach` and
-`fold`, and a program writes that itself. The design says so where it names the old spelling
-(`docs/design/repetition/README.cn.md`): `xs->unordered_foreach<f>` is written
-`each for x in xs do f(x)`, and the old name goes with `:mark/*_arr`. An `each` makes the same
-promise the module's functions made -- the rounds have no order among them, a round's effects are
-the callback's, and a round's value is thrown away -- except that the program says it at the
-repetition instead of through a library call, and a reader takes it from the node's kind rather
-than from a declaration.
+The module declares nothing: iteration whose rounds have no order among them is written by the
+program itself as `each`, and the fold family lives in the prelude. An `each` says at the
+repetition that the rounds have no order among them, that a round's effects are the callback's,
+and that a round's value is thrown away; a reader takes it from the node's kind rather than from
+a declaration.
 
 The module stays registered: a program may `import para`, the standard library's module list is
 its own answer, and a module that declares no name and registers no operator costs nothing. It
-keeps no kernel, no executor and no resource (it never had one; `rendezvous`, the one operator
-with a kernel here, left for `test_support`).
+keeps no kernel, no executor and no resource (the one operator that had a kernel here left for
+`test_support`).
 
 <a id="test_support"></a>
 

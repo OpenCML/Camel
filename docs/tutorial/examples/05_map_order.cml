@@ -13,7 +13,7 @@ func main() sync {
     println(drawn)
     
     seed(42)
-    // reduce runs in element order on every back end.
+    // fold runs in element order on every back end.
     let ordered = (0 .. 8)->fold<func (acc: int[], i: int) => int[] {
         concat(acc, [next_key()->randint<0, 100>])
     }, [0][0..0]>

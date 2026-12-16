@@ -714,7 +714,7 @@ class ExecPlan {
     // (design principles 10.5), so the reference is the plan's to take: one hold at the node's
     // position, given back where that value is last read, with every other producer's rows
     // (`refTakesAt`). An element read of a counted value is such a shape: it is a further
-    // holder, so the plan retains there and no run-time skip is needed. `reduce` is the other one
+    // holder, so the plan retains there and no run-time skip is needed. `fold` is the other one
     // -- it returns its accumulator, so a `state::Ref` as its `initial` makes the node's value the
     // initial's box.
     //

@@ -3,7 +3,7 @@
  * zero.
  *
  * `fold` over an array of weights takes the function it folds with. When that function is written
- * at the fold, the fold is lifted as the loop it is (`library_reduce_loop.cml`). Here the function
+ * at the fold, the fold is lifted as the loop it is (`library_fold_loop.cml`). Here the function
  * arrives as a parameter, so there is no body to lift the rounds from, and the lift refuses -- it
  * does not answer with a gradient of `[0.0, 0.0, 0.0]`, a derivative nobody computed.
  */

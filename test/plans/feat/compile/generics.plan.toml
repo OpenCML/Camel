@@ -351,7 +351,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "std_like"
-desc = "head, tail, a two-array zip, map and reduce written in Camel with the signatures the built-in operators implement in C++ type rules."
+desc = "head, tail, a two-array zip, map and fold written in Camel with the signatures the built-in operators implement in C++ type rules."
 kind = "behavior"
 case = "../../../cases/compile/generics/stdlike.cml"
 args = ["${case}"]

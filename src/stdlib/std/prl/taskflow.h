@@ -784,9 +784,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // the calling thread in the linear order. Precisely, G is serial when every graph H that G
     // reaches through direct calls (G included) satisfies all of:
     //
-    //   1. H has no higher-order operator (`:mark/...`: map, apply, filter, reduce, foreach,
-    //      their unordered forms, and the fault-isolation node). The unordered ones are where
-    //      the scheduler runs elements concurrently; all of them call a function value.
+    //   1. H has no higher-order operator (`:mark/...`: map, apply, filter, fold, scan,
+    //      pairwise_fold, pairwise_scan, foreach, and the fault-isolation node). The unordered
+    //      ones are where the scheduler runs elements concurrently; all of them call a function
+    //      value.
     //   2. H has no call of a function value (CALL): the callee is not known before the run and
     //      may be a graph that is not serial.
     //   3. No scope of H's plan runs as a task graph (PlanScope::sequential holds for all):

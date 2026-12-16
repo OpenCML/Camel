@@ -3,7 +3,7 @@
 [English](05_arrays_and_loops.en.md) | 中文 · [返回目录](../README.cn.md)
 
 同一件事要做很多遍时，Camel 有两种写法：**说清楚每一轮怎么算**（`loop`），或者**只说要对每个元素做什么**
-（`map`、`filter`、`reduce`、`foreach`）。这一章讲怎么选，以及这两种写法在图上是两件不同的东西。
+（`map`、`filter`、`fold`、`foreach`）。这一章讲怎么选，以及这两种写法在图上是两件不同的东西。
 
 ## 数组与区间
 
@@ -21,7 +21,7 @@ let xs = 1..11        // [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
 [`examples/05_arrays.cml`](examples/05_arrays.cml)：
 
 ```cml
-// Arrays and the higher-order operators map, filter, reduce and foreach.
+// Arrays and the higher-order operators map, filter, fold and foreach.
 // Run: camel docs/tutorial/examples/05_arrays.cml
 
 func main() sync {
@@ -61,7 +61,7 @@ item c
 
 - `->` 是管道：`xs->map<f>` 就是 `map(xs, f)`，写成一条链更好读（第 3 章）。
 - 传给 `map`、`filter` 的函数写成 lambda：`<func (x: int) { x * x }>`，尖括号里是它的值（它是 `map` 的 `with` 参数）。
-- `reduce` 需要初值，所以是 `fold<f, 0>`。
+- `fold` 需要初值，所以写成 `fold<f, 0>`。
 - 这四个算子的函数都保持纯：传给它们的函数不该有状态（下面有个反例）。
 
 ## `loop`
@@ -111,12 +111,12 @@ camel docs/tutorial/examples/05_loops.cml
 
 ## 什么时候用哪个
 
-- 需要**按顺序**做、或者每一轮依赖上一轮：`loop`（或 `reduce`、`foreach`）。
+- 需要**按顺序**做、或者每一轮依赖上一轮：`loop`（或 `fold`、`foreach`）。
 - 只是对每个元素各算一份、元素之间没有关系：`map`、`filter`。它们更短，而且**可以并行**——正因为
   元素之间没有顺序。
 
 顺序这件事是语言规定的，不是实现细节。[`examples/05_map_order.cml`](examples/05_map_order.cml) 里同一个
-随机数生成器被用在两处：`map` 的元素函数里（错），和 `reduce` 的累加函数里（对）。
+随机数生成器被用在两处：`map` 的元素函数里（错），和 `fold` 的累加函数里（对）。
 
 ```cml
 // The elements of `map` have no agreed order of execution: do not put stateful calls in them.
@@ -132,7 +132,7 @@ func main() sync {
     println(drawn)
 
     seed(42)
-    // reduce runs in element order on every back end.
+    // fold runs in element order on every back end.
     let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
@@ -165,7 +165,7 @@ func main() sync {
     println(drawn)
 
     seed(42)
-    // reduce runs in element order on every back end.
+    // fold runs in element order on every back end.
     let ordered = (0..8)->fold<func (acc: int[], i: int) => int[] { concat(acc, [next_key()->randint<0, 100>]) }, [0][0..0]>
     println(ordered)
 }
@@ -178,7 +178,7 @@ camel docs/tutorial/examples/05_map_order.cml std::prl
 换成并行调度 `std::prl`，第一行的顺序就不再有保证，每次运行可能不同；某一次运行的第一行是
 `[66, 22, 96, 72, 89, 2, 99, 60]`，第二行仍然是 `[22, 72, 89, 99, 60, 96, 66, 2]`。这是语言规定的行为
 （设计原则 3.6），不是缺陷：正因为元素之间没有顺序，`map` 才能并行。规则很简单：**传给 `map`、`filter`
-的函数保持纯；必须按顺序做的事用 `foreach`、`reduce` 或 `loop`。**
+的函数保持纯；必须按顺序做的事用 `foreach`、`fold` 或 `loop`。**
 
 ## 主线：第 5 步
 
@@ -264,7 +264,7 @@ and 1
 ## 练习
 
 用 `loop` 算出 1 到 10 里所有偶数的平方和（答案是 220）。换个写法：先用 `filter` 与 `map` 取出偶数平方
-的数组，再用 `reduce` 求和——两种写法在图上的差别是什么？
+的数组，再用 `fold` 求和——两种写法在图上的差别是什么？
 
 参考答案 [`examples/05_exercise.cml`](examples/05_exercise.cml)：
 

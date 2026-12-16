@@ -26,7 +26,7 @@ timeout_ms = 30000
 name = "framed.operators"
 tier = "slow"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
-desc = "Operators in tail loops, match on int and string, struct and tuple values, mutual recursion, a call through a function value, map and reduce in a loop: the same values on every back end."
+desc = "Operators in tail loops, match on int and string, struct and tuple values, mutual recursion, a call through a function value, map and fold in a loop: the same values on every back end."
 expect_exit = 0
 expect_stdout_starts_with = "collatz 111 118\nrepeat >ababababab\nsum_at 31\nmean 3.875\nweigh 3210\nwalk 5050 -100\nswap_sum 1\nparity true false\nfib 6765\ntwice 284626\ntotals 14415\n"
 

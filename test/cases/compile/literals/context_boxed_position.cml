@@ -8,7 +8,7 @@
  * the call's result type variable was solved from the `int?` of the position, the deferred
  * initial value was given the type `int?` with it, and the call was refused as a whole with
  * `SemanticDiag::NoMatchingFunction` ("argument types: <(a: int, b: int) => int, int?> (int[])").
- * The generator's seeds 19 and 23 hit it in 82 cells of `opt.progen` (`reduce` over `string[]`
+ * The generator's seeds 19 and 23 hit it in 82 cells of `opt.progen` (`fold` over `string[]`
  * and over `int[]`, in the arm of an `if … else null` under a declared `T?` return).
  *
  * Every position a value enters by the form is here: a declaration, the arm of an `if` under a
@@ -34,7 +34,7 @@ func maybeSum(xs: int[]) => int? {
     }, 0> else null
 }
 
-// The same over strings: the seed 19 shape (`reduce` over `string[]` in a `string?` position).
+// The same over strings: the seed 19 shape (`fold` over `string[]` in a `string?` position).
 func maybeJoin(xs: string[]) => string? {
     return if len(xs) > 0 then xs->fold<func (acc: string, item: string) => string {
         acc + item

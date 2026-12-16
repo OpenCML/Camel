@@ -1901,8 +1901,8 @@ void TaskflowExecSchedPass::runScope(
     //
     // The step of its own is a dependency the plan already states, and it is what "independent"
     // means here: an ordered operator is not a special case, it is the shape whose step i is always
-    // followed by the join of step i (`fold`, `foreach`, and the sequential steps of `reduce`'s
-    // pieces all wait for the step before starting the next one). The thread arriving here is
+    // followed by the join of step i (`fold`, `scan`, `pairwise_fold`, `pairwise_scan` and
+    // `foreach` all wait for the step before starting the next one). The thread arriving here is
     // inside one item list, and the item it runs next is the one the plan puts after the item it is
     // at; when that item waits for this one, the thread can only wait, so the work is not
     // independent and it runs in place. `PlanItem::nextWaits` is that answer for the step after an
@@ -4060,7 +4060,7 @@ TaskflowExecSchedPass::runMarkedOperator(GCGraph *graph, gc_node_ref_t nodeRef, 
 slot_t TaskflowExecSchedPass::executeLinearMarkedOperator(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame) {
     // On the calling thread: an operator decides itself whether its elements are worth
-    // tasks (runElements). A task graph per operator, as before, cost more than a `reduce`
+    // tasks (runElements). A task graph per operator, as before, cost more than a `fold`
     // over a handful of elements.
     //
     // A marked operator is an operator node like any other, so it runs through the one hook every

@@ -121,7 +121,7 @@ true
 
 ## 练习
 
-数一数这段词里每个词出现了几次：`['fig', 'pear', 'fig', 'apple', 'fig']`。用 `reduce` 从一个空映射出发，
+数一数这段词里每个词出现了几次：`['fig', 'pear', 'fig', 'apple', 'fig']`。用 `fold` 从一个空映射出发，
 每遇到一个词就把它加一——`counts` 就是第一部分那个词频统计小工具的核心（第 8 章把它写完）。
 
 参考答案 [`examples/06_exercise.cml`](examples/06_exercise.cml)：
