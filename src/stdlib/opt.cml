@@ -100,9 +100,8 @@ func mergeable_operation(n: Node) => bool {
 func region_text(n: Node) => string {
     let rs = control_regions(n)
     var text = ''
-    loop i = 0 while i < len(rs) do {
+    loop for i in 0 .. len(rs) do {
         if i == 0 then { text = string(rs[i]) } else { text = text + ',' + string(rs[i]) }
-        i + 1
     }
     return text
 }
@@ -124,10 +123,9 @@ func kept_number(n: Node, keep: Map<int, int>) => int {
 // in the gates between them compute one value, and the merge keeps the gate where it is.
 func numbers_of(ns: Node[], keep: Map<int, int>) => string {
     var text = ''
-    loop i = 0 while i < len(ns) do {
+    loop for i in 0 .. len(ns) do {
         let number = string(kept_number(ungated(ns[i]), keep))
         if i == 0 then { text = number } else { text = text + ',' + number }
-        i + 1
     }
     return text
 }
@@ -204,7 +202,7 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
     var keep: Map<int, int> = [] as Map<int, int>
     var first: Map<string, int> = [] as Map<string, int>
     var merges = 0
-    loop i = 0 while i < len(ns) do {
+    loop for i in 0 .. len(ns) do {
         if !is_anchor(ns[i]) then {
             let key = merge_key(ns[i], keep)
             if key != '' then {
@@ -219,7 +217,6 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
                 }
             }
         }
-        i + 1
     }
     return (keep, merges)
 }
@@ -227,9 +224,8 @@ func merge_plan(g: Graph) => (Map<int, int>, int) {
 // The plans of a function's graphs, in the order `graphs` gives them.
 func plans_of(gs: Graph[]) => (Map<int, int>, int)[] {
     var plans: (Map<int, int>, int)[] = []
-    loop i = 0 while i < len(gs) do {
+    loop for i in 0 .. len(gs) do {
         plans = plans->append<merge_plan(gs[i])>
-        i + 1
     }
     return plans
 }
@@ -237,9 +233,8 @@ func plans_of(gs: Graph[]) => (Map<int, int>, int)[] {
 /// Whether any of these plans merges something.
 func any_plan_has_hit(plans: (Map<int, int>, int)[]) => bool {
     var hit = false
-    loop i = 0 while i < len(plans) && !hit do {
+    loop for i in 0 .. len(plans) do {
         if plans[i].1 > 0 then { hit = true }
-        i + 1
     }
     return hit
 }
@@ -267,19 +262,18 @@ func any_plan_has_hit(plans: (Map<int, int>, int)[]) => bool {
 func merge_round::<F>(f: F, plans: (Map<int, int>, int)[]) => F! when is_function::<F>() sync {
     let made = edit d = f {
         let gs = graphs(d)
-        loop gi = 0 while gi < len(gs) && gi < len(plans) do {
+        let rounds = if len(gs) < len(plans) then len(gs) else len(plans)
+        loop for gi in 0 .. rounds do {
             let plan = plans[gi]
             let keep = plan.0
             let ns = nodes_before_edits(gs[gi])
-            loop i = 0 while i < len(ns) do {
+            loop for i in 0 .. len(ns) do {
                 let to = keep->get<i>
                 if to != null then {
                     let kept = ns[to]
                     if merge_attributes(kept, ns[i]) then { replace(ns[i], kept) }
                 }
-                i + 1
             }
-            gi + 1
         }
     }
     return if same_function(made !! f, f) then f else made->merge_rounds

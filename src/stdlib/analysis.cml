@@ -146,7 +146,7 @@ func later(a: int, b: int) => int {
 // gives the same answer.
 func relax(weights: int[], deps: int[][], start: int[]) => int[] {
     var d = start
-    loop i = 0 while i < len(weights) do {
+    loop for i in 0 .. len(weights) do {
         let before = deps[i]
         // The longest chain a node waits for is the longest of the chains its dependencies end
         // with, combined from left to right over the array of dependencies. A node of no
@@ -154,7 +154,6 @@ func relax(weights: int[], deps: int[][], start: int[]) => int[] {
         // combination stays one scalar throughout; the chains of the rounds between are not formed.
         let best = before->fold<func (m: int, node: int) => int { later(m, d[node]) }, 0>
         d[i] = weights[i] + best
-        i + 1
     }
     return d
 }

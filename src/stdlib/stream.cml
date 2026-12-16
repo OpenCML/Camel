@@ -38,16 +38,15 @@ export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
                     case q => step(q.1)
                 }
             }>
-            // A round hands out the pair the round before it read and keeps the one it read for the
-            // round after it. The state is that pair and the one just read, so the condition reads
-            // the state and not the element: a round whose read answered with no pair is the last
-            // one, and the condition of the round after it is false before another pair is read --
-            // reading a pair is consuming it.
+            // A round hands out the pair it read and keeps it as its state for the condition of the
+            // round after it: a round whose read answered with no pair is the last one, and the
+            // condition of the round after it is false before another pair is read -- reading a
+            // pair is consuming it. The pair the step answered with before the loop is the state
+            // the first condition reads; the round that reads no pair leaves it as state and is
+            // dropped below.
             let first: (T, S)? = head
-            let rounds = loop st = (first, first) for next in pairs while st.1 != null do {
-                (st.1, next)
-            }
-            return each for st in rounds do match st.0 {
+            let rounds = loop st = first for next in pairs while st != null do next
+            return each for st in rounds if st != null do match st {
                 case null => head.0
                 case next => next.0
             }
