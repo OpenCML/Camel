@@ -522,8 +522,8 @@ enum class SemanticDiag : uint32_t {
     // 2.2, 3.6, 5.4). The number is at the end of the semantic space because the block it would sit
     // beside is full: rest parameters are 0x18A-0x190 and `constas` holds 0x191 and up.
     /// An array literal whose spread operand is not an array or a stream this build spreads.
-    /// A range, a string and an open range deliver by their iteration space and are a later trip
-    /// (docs/design/release/pick-join/join.cn.md, D-1216-62).
+    /// A range, a string and an open range would deliver by their iteration space, which this
+    /// build does not spread yet.
     ArrayLiteralSpreadNotSequence = 0x000241,
     /// The items written around a spread and the spread's own elements have no one type.
     ArrayLiteralSpreadElementType = 0x00023E,
