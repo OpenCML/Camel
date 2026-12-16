@@ -171,3 +171,82 @@ assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' +
 assert(counts.crossRefs === 0, counts.crossRefs + ' payload graph reference(s) name a graph another segment owns')
 assert(counts.payloadRefs === 0, 'the draft holds ' + counts.payloadRefs + ' payload graph reference(s): the reading is no longer empty, so the zero above has to be read again')
 '''
+
+[[tests]]
+name = "ring_units.ownership"
+desc = "a cycle of imports stays attributed to the file each root node and root subgraph is written in: root ownership's cross-unit and unowned counts remain zero, and the link row still accounts for every id"
+kind = "behavior"
+case = "../../../cases/compile/module_imports/d3_ring.cml"
+args = ["-vv", "${case}", "std::nop"]
+expect_exit = 0
+expect_stderr_contains = ["UnitLink", "UnitOwnership"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+verify_script = '''
+const ownershipLine = input.normalized.stderr.split('\n').find((text) => text.includes('UnitOwnership'))
+if (!ownershipLine) {
+    fail('the build printed no unit ownership line')
+}
+const ownership = /root nodes (\d+) \(unowned (\d+), no file (\d+), cross-unit (\d+)\); root subgraphs (\d+) \(unowned (\d+), cross-unit (\d+), generic instances (\d+), asked by ([^)]*)\); segments (\d+) \(([^)]*)\); segment graphs (\d+); payload graph refs (\d+) \(cross-segment (\d+)\); call sites (\d+);/.exec(ownershipLine)
+if (!ownership) {
+    fail('the unit ownership line does not have the shape this test reads: ' + ownershipLine)
+}
+const counts = {
+    nodes: Number(ownership[1]),
+    unownedNodes: Number(ownership[2]),
+    sourcelessNodes: Number(ownership[3]),
+    crossNodes: Number(ownership[4]),
+    graphs: Number(ownership[5]),
+    unownedGraphs: Number(ownership[6]),
+    crossGraphs: Number(ownership[7]),
+    segments: Number(ownership[10]),
+    segmentNames: ownership[11],
+    segmentGraphs: Number(ownership[12])
+}
+const segmentNames = counts.segmentNames.split(',').map((name) => name.trim())
+assert(counts.nodes > 0, 'the root graph has no node: a zero below would be an empty reading')
+assert(counts.graphs > 0, 'the root graph has no subgraph: a zero below would be an empty reading')
+assert(counts.segments >= 2, 'the cycle was cut into ' + counts.segments + ' segment(s): a cycle needs more than one unit')
+for (const name of ['ring_a', 'ring_b', 'ring_c']) {
+    assert(segmentNames.includes(name), 'the cycle unit ' + name + ' is not a segment: ' + segmentNames.join(', '))
+}
+assert(counts.unownedNodes === 0, counts.unownedNodes + ' root node(s) have no owning unit')
+assert(counts.crossNodes === 0, counts.crossNodes + ' root node(s) are owned by a unit other than the file they are written in')
+assert(counts.unownedGraphs === 0, 'F1: ' + counts.unownedGraphs + ' root subgraph(s) belong to no segment')
+assert(counts.crossGraphs === 0, counts.crossGraphs + ' root subgraph(s) are owned by a unit other than the file they are written in')
+assert(counts.segmentGraphs === counts.graphs, 'F5: the segments account for ' + counts.segmentGraphs + ' graph(s), the root has ' + counts.graphs)
+
+const linkLine = input.normalized.stderr.split('\n').find((text) => text.includes('UnitLink'))
+if (!linkLine) {
+    fail('the build printed no unit link line')
+}
+const link = /units (\d+); segments (\d+); rows cover every segment (yes|no); unit ids (\d+) == segment graphs (\d+) (yes|no); unowned ids (\d+) \((\d+) = (\d+) \+ (\d+)\); id ranges cover 0\.\.(\d+) exactly once (true|false); unit graphs not at base \+ local (\d+) \(examined (\d+) units \/ (\d+) graphs\); units split across stretches (\d+);/.exec(linkLine)
+if (!link) {
+    fail('the unit link line does not have the shape this test reads: ' + linkLine)
+}
+const linkCounts = {
+    units: Number(link[1]),
+    segments: Number(link[2]),
+    rowsCoverEverySegment: link[3],
+    unitIds: Number(link[4]),
+    segmentGraphs: Number(link[5]),
+    unitsAreSegments: link[6],
+    unowned: Number(link[7]),
+    span: Number(link[8]),
+    countedUnitIds: Number(link[9]),
+    countedUnowned: Number(link[10]),
+    highestId: Number(link[11]),
+    exactlyOnce: link[12],
+    offBase: Number(link[13]),
+    split: Number(link[16])
+}
+assert(linkCounts.units === linkCounts.segments, 'the link names ' + linkCounts.units + ' unit(s) and ' + linkCounts.segments + ' segment(s)')
+assert(linkCounts.rowsCoverEverySegment === 'yes', 'the unit link rows do not cover every segment: ' + linkLine)
+assert(linkCounts.unitsAreSegments === 'yes', 'the units and the segments hold different graph counts: ' + linkLine)
+assert(linkCounts.unitIds === linkCounts.segmentGraphs, 'units hold ' + linkCounts.unitIds + ' graph(s), segments ' + linkCounts.segmentGraphs)
+assert(linkCounts.span === linkCounts.countedUnitIds + linkCounts.countedUnowned, 'the id span ' + linkCounts.span + ' is not the units ' + linkCounts.countedUnitIds + ' plus the unowned ' + linkCounts.countedUnowned)
+assert(linkCounts.offBase === 0, linkCounts.offBase + ' unit graph(s) are not at base + local')
+assert(linkCounts.split === 0, linkCounts.split + ' unit(s) are split across stretches')
+assert(linkCounts.exactlyOnce === 'true', 'the id ranges do not cover the span exactly once: ' + linkLine)
+assert(linkCounts.highestId === linkCounts.span - 1, 'the highest id ' + linkCounts.highestId + ' is not the end of the span ' + linkCounts.span)
+'''

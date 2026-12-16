@@ -1,7 +1,7 @@
 id = "compile.module_cache_readback"
 tier = "fast"
 tags = ["feat","compile","module-cache"]
-desc = "The module cache's read side, as a run shows it: a unit with no cache file is compiled from its source and the run prints what it printed before, the report says so once per unit, and `--no-cache` turns the read off without changing anything a reader sees."
+desc = "The module cache's read side, as a run shows it: a unit with no cache file is compiled from its source and the run prints what it printed before, the report says so once per unit and also names each unit's graph build inside the program's total, and `--no-cache` turns the read off without changing anything a reader sees."
 
 build = ["release"]
 
@@ -69,3 +69,29 @@ expect_exit = 0
 expect_stdout_contains = ["checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "phases.unit_gir"
+desc = "the `--time-phases` report gives every unit of the program its own `gir` row inside the program's one outermost `gir` total: the entry module and the module it imports are both named there"
+kind = "behavior"
+case = "../../../cases/compile/module_cache_readback/main.cml"
+args = ["--time-phases", "${case}", "std::nvm"]
+expect_exit = 0
+normalizers = ["normalize_newlines"]
+timeout_ms = 20000
+verify_script = '''
+const report = JSON.parse(input.normalized.stderr)
+const gir = report.phases.filter((phase) => phase.name === 'gir')
+assert(gir.length > 0, 'the report recorded no gir row at all')
+const outermost = Math.min(...gir.map((phase) => phase.depth))
+const totals = gir.filter((phase) => phase.depth === outermost)
+assert(totals.length === 1, 'the report has ' + totals.length + ' outermost gir row(s), not one: ' + JSON.stringify(totals))
+const total = totals[0]
+assert(typeof total.detail === 'string' && total.detail.length > 0, 'the program gir total names no module: ' + JSON.stringify(total))
+const units = gir.filter((phase) => phase.depth === total.depth + 1 && phase.start_ns >= total.start_ns && phase.start_ns + phase.wall_ns <= total.start_ns + total.wall_ns)
+assert(units.length >= 2, 'the program gir total holds ' + units.length + ' unit gir row(s), not the units of a two-unit program: ' + JSON.stringify(units))
+const names = units.map((phase) => phase.detail)
+assert(names.includes('main'), 'the per-unit gir rows do not name the entry unit: ' + names.join(', '))
+assert(names.includes('lib'), 'the per-unit gir rows do not name the imported unit: ' + names.join(', '))
+assert(names.includes(total.detail), 'the program gir total names ' + JSON.stringify(total.detail) + ', which is not one of the units: ' + names.join(', '))
+'''
