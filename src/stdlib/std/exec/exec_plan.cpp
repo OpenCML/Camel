@@ -545,35 +545,24 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 }
             }
         }
-        // A LOOP's state count is the values after the space, one of which is the bound when the
-        // space is one of several sequences with a stream: the body's ports say which -- the
-        // round's number, one per stream component, then one per state -- so the count is read
-        // there and the bound is the input the two numbers differ by. An EACH carries no state.
-        const size_t bodyPortCount = view.regionParameters(bodyRegion).size();
-        size_t loopStates          = norm.size() - (loop.iterates ? 1 : 0);
-        size_t capExtra            = 0;
-        if (!each && streamFields > 0 && bodyPortCount >= 1 + streamFields) {
-            const size_t fromPorts = bodyPortCount - 1 - streamFields;
-            if (loopStates == fromPorts + 1 || loopStates == fromPorts) {
-                capExtra   = loopStates - fromPorts;
-                loopStates = fromPorts;
-            }
-        }
+        // A LOOP's state count and layout are the graph's answer for the same node, read once where
+        // the node is in hand (`LoopView`): the bound a space of several sequences with a stream
+        // links after the space, and the body's stream component ports, are not state. An EACH
+        // carries no state and no collection slot: its rounds fill the node's value instead of
+        // carrying one, so its record says so with the empty layout. The bound is the one input
+        // the state count does not account for.
         const bool tuplePulls = !each && streamFields > 0;
-        loop.stateCount       = each ? 0 : static_cast<uint32_t>(loopStates);
-        // The layout is the graph's answer for the same two counts, read once where the node is in
-        // hand. An EACH carries no state and no collection slot: its rounds fill the node's value
-        // instead of carrying one, so its record says so with the empty layout.
-        loop.layout =
-            each ? camel::runtime::LoopLayout{0, 0} : camel::runtime::LoopView(graph, ref).layout();
+        size_t capExtra       = 0;
+        if (each) {
+            loop.stateCount = 0;
+            loop.layout     = camel::runtime::LoopLayout{0, 0};
+        } else {
+            const camel::runtime::LoopView loopView(graph, ref);
+            loop.stateCount = static_cast<uint32_t>(loopView.stateCount());
+            loop.layout     = loopView.layout();
+            capExtra        = norm.size() - (loop.iterates ? 1 : 0) - loop.stateCount;
+        }
         if (!each) {
-            // The graph's layout counts every input after the space as one value of the state, and
-            // the bound a space of several sequences has linked after the space is one of them
-            // (`LoopView::layout`, whose count is the node's inputs); the plan read the count off
-            // the body's ports above, where the bound is not a state but the bound. The two say
-            // the same thing or the driver boots a state the plan never gave it, so the plan's
-            // count is the one the layout keeps.
-            loop.layout.stateCount = loop.stateCount;
             // Which region ends a round, and -- read here once, where the graph is in hand -- which
             // kind of exit the round makes: one value, or a run the collection joins element by
             // element (the builder wrote the kind into that region's record, `GCRegionExit`). The

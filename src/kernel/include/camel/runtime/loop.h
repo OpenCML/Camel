@@ -8,14 +8,18 @@
  *     loop s1 = a1, ..., sk = ak (for x in xs)? (while c)? do b
  *
  * is one LOOP node in the graph it is written in, with
- *   Norm inputs   xs (For, ForWhile), then a1 ... ak;
+ *   Norm inputs   xs (For, ForWhile), then a1 ... ak; a space written as several sequences with
+ *                 a stream links the rounds' upper bound after the space, so the state follows
+ *                 that bound;
  *   With inputs   the results of its regions (the body's, the condition's) and the round port;
  *   Ctrl inputs   ordering;
  *   payload       the form, its collection count, and the regions (LoopCond, LoopBody).
- * The condition region takes s1 ... sk (its ports) and gives a bool; the body region takes
- * (x,) s1 ... sk and gives the next value of each slot the loop collects (see below), after the
- * k state values. Without collection slots the body gives the next state alone: the value when
- * k = 1, the k-tuple when k > 1. The LOOP node's value is the last state.
+ * The condition region takes s1 ... sk (its ports) and gives a bool; the body region takes the
+ * element of the round -- for a space of several sequences with a stream, the round's number and
+ * one port per stream component -- then s1 ... sk, and gives the next value of each slot the loop
+ * collects (see below), after the k state values. Without collection slots the body gives the
+ * next state alone: the value when k = 1, the k-tuple when k > 1. The LOOP node's value is the
+ * last state.
  *
  * Collection slots. A graph producer (no source syntax exists for this yet; the design)
  * may give a LOOP node s typed collection slots. Each round the body then also produces one
@@ -148,7 +152,8 @@ class LoopView {
 
     /// For, ForWhile: the array iterated over (Norm input 0).
     std::optional<gc_node_ref_t> iterable() const;
-    /// The first value of the j-th value of the state (the Norm input after the iterable).
+    /// The first value of the j-th value of the state: the Norm input after the iterable and,
+    /// when the space is several sequences with a stream, after the rounds' upper bound.
     gc_node_ref_t initialState(size_t j) const;
 
     // ---- The two regions ----
@@ -183,7 +188,8 @@ class LoopView {
     gc_node_ref_t condStateParam(size_t j) const;
     /// For, ForWhile: the body region's first port, the element of the round.
     std::optional<gc_node_ref_t> bodyElementParam() const;
-    /// The body region's port of the j-th value of the state.
+    /// The body region's port of the j-th value of the state. For a space of several sequences with
+    /// a stream, it follows the round's number and one port per stream component.
     gc_node_ref_t bodyStateParam(size_t j) const;
 
     // ---- The next state and the collected values ----
@@ -216,12 +222,17 @@ class LoopView {
     std::unique_ptr<camel::graph::GraphView> owned_;
     const camel::graph::GraphView &view_;
     gc_node_ref_t node_;
-    // `adopt()`, which every constructor calls before the view answers anything, writes these four
-    // from the node; the initializers are here because the declaration is where a reader looks for
-    // what a member is before any graph has been read, and `While` is the enum's zero.
+    // `adopt()`, which every constructor calls before the view answers anything, writes these from
+    // the node; the initializers are here because the declaration is where a reader looks for what
+    // a member is before any graph has been read, and `While` is the enum's zero.
     LoopKind kind_          = LoopKind::While;
     size_t stateCount_      = 0;
     size_t collectionCount_ = 0;
+    // Where the state begins in the node's Norm inputs and in the body region's ports: the upper
+    // bound a space of several sequences with a stream links after the space, and the round's
+    // number and stream component ports the body takes before the state, are not values of it.
+    size_t stateInputOffset_ = 0;
+    size_t bodyStateOffset_  = 0;
     uint32_t condRegion_ = 0;
     uint32_t bodyRegion_ = 0;
     // The two counts above, in the form a reader takes a place out of. `adopt()` writes the three

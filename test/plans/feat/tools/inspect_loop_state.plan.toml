@@ -222,3 +222,35 @@ case = "../../../cases/tools/inspect/reuse_words.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 verify_script_path = "./verify/reuse_words_agree.mjs"
+
+# The second reader of a state count: the per-state storage rule reads a loop's states through
+# `LoopView`, and a space of several sequences with a stream links the rounds' upper bound after
+# the space. The bound is not a state; when the graph-side count includes it the reading enumerates
+# a state the plan never gave the loop. This case has two loops, each with one state.
+[[tests]]
+name = "inspect.loop_state.paired_stream_space"
+build = ["release"]
+desc = "A loop whose space is several sequences with a stream carries one state, not the bound's: `camel inspect --loop-state` enumerates one state per loop of the case and reads every one against the plan. The two loops in the case hold one state each, so `states` equals `plans`; when the graph's shape counts the bound as a second state, the paired loop enumerates two and the reading has more states than loops."
+case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
+args = ["inspect", "--loop-state", "${case}"]
+expect_exit = "script"
+verify_script = '''
+({ input, assert }) => {
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  assert(input.exit_code === 0, 'inspect --loop-state exited 0: ' + input.exit_code + ' ' + said)
+  const out = input.normalized.stdout.split('\n')
+  const observed = out.find(l => l.startsWith('LOOPSTATE observed '))
+  assert(observed !== undefined, 'the reading ends with its observed line: ' + said)
+  const fields = observed.split(' ')
+  const at = name => Number(fields[fields.indexOf(name) + 1])
+  const plans = at('plans')
+  assert(plans >= 1, 'the case has loops to read: ' + observed)
+  assert(at('states') === plans, 'each loop holds one state; the bound is not a state: ' + observed)
+  assert(at('agree') === plans, 'every state agrees with the plan: ' + observed)
+  assert(at('disagree') === 0, 'no state disagrees with the plan: ' + observed)
+  assert(at('not-compared') === 0, 'every state is compared, not skipped: ' + observed)
+  const rows = out.filter(l => l.startsWith('LOOPSTATE ') && l !== observed)
+  assert(rows.length === plans, 'the rows are the state values, one per loop: ' + observed)
+  assert(rows.every(l => l.endsWith('agree=yes')), 'every state row agrees: ' + rows.join(' | '))
+}
+'''
