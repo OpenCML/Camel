@@ -2305,6 +2305,22 @@ const camel::runtime::Program *simplifyGraph(
         const InlineDeclined *leftForBudget =
             inlineReport != nullptr ? inlineReport->firstLeftFor(InlineDecline::GrowthBudget)
                                     : nullptr;
+        // The fusion stage is the library pass (`opt::fuse`, stdlib/opt.cml): the C++ optimizer has
+        // no second implementation of it. It runs after inlining has put a stream producer and its
+        // consumer in one graph and before folding, so the rest of the round reads the fused graph;
+        // its change joins the counts below that decide whether the round reached a fixed point.
+        size_t fused = 0;
+        {
+            const PassRunResult fusion =
+                applyRegisteredPass(program, "opt::fuse", context, os, caller);
+            if (fusion.program == nullptr) {
+                return nullptr;
+            }
+            program = fusion.program;
+            if (fusion.changed) {
+                ++fused;
+            }
+        }
         std::deque<camel::core::mm::RootHandle> roots;
         size_t folded = 0, merged = 0, simplified = 0, removed = 0;
         program = rewriteReachableGraphs(
@@ -2351,7 +2367,8 @@ const camel::runtime::Program *simplifyGraph(
             &memo,
             mayRemoveDead,
             config.checkScreens);
-        if (!optChanged && folded == 0 && merged == 0 && simplified == 0 && removed == 0) {
+        if (!optChanged && fused == 0 && folded == 0 && merged == 0 && simplified == 0 &&
+            removed == 0) {
             // A round that leaves every count at zero is the end of the pass only when nothing was
             // left undone. A call the inliner left for the growth budget is something left undone,
             // and the budget is the reason the round changed nothing: reporting that as a fixed

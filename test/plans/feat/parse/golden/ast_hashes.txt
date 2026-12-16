@@ -727,7 +727,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-db14df3b0f807d8c ok src/stdlib/opt.cml
+9694fde6035b4e74 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 3c13f3c3b645b4ec ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -5278,6 +5278,9 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 8a31844e53cef07a ok test/cases/opt/special_values/fold_nonfinite.cml
 8c6a623eccd9fb66 ok test/cases/opt/special_values/fold_source.cml
 62f71c818d9d3f68 ok test/cases/opt/special_values/propagation.cml
+d14bee6abcb0b9a4 ok test/cases/opt/stream_fuse/fuse_effects.cml
+7f478e0c2b154c59 ok test/cases/opt/stream_fuse/fuse_fanout.cml
+40a207c039a1f4e5 ok test/cases/opt/stream_fuse/fuse_not_applied.cml
 8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml
 9b035fabea72a252 ok test/cases/para/prl_scheduler.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml
