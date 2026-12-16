@@ -1,0 +1,72 @@
+/**
+ * The `put_p`/`put_q` contiguity family: the rule's segment is `set(a, 1); get(a); set(b, get(a));
+ * get(b)`. `contiguous` has it as a run in a non-`sync` block; `interrupted` puts a write of `a`
+ * between its first statement and the read the second reads; `sync_contiguous` and
+ * `sync_interrupted` write the same two programs as `sync` blocks, where the timeline is the chain.
+ */
+import state
+
+func contiguous(a: state::Ref<int>, b: state::Ref<int>) => int {
+    state::set(a, 1)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func interrupted(a: state::Ref<int>, b: state::Ref<int>) => int {
+    state::set(a, 1)
+    state::set(a, 2)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func sync_contiguous(a: state::Ref<int>, b: state::Ref<int>) => int sync {
+    state::set(a, 1)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func sync_interrupted(a: state::Ref<int>, b: state::Ref<int>) => int sync {
+    state::set(a, 1)
+    state::set(a, 2)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+/// The design's own counterexample (`docs/design-principles.cn.md` 9.11): `put_p(x)` and
+/// `put_q(z)` with `put_p(2)` written between them, whose result is the argument `put_q` reads.
+/// `put_p` is the positive instance: the two accesses and the read between them are one contiguous
+/// run. `put_q` is the negative one: the middle write of 2 is a statement outside the run, so the
+/// rule must not merge across it (doing so would close a cycle once `put_q`'s argument is read).
+func put_p(a: state::Ref<int>, b: state::Ref<int>) => int {
+    state::set(a, 1)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func put_q(a: state::Ref<int>, b: state::Ref<int>) => int {
+    state::set(a, 1)
+    state::set(a, 2)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let b = state::ref(0)
+    println('contiguous', contiguous(a, b), state::get(a), state::get(b))
+    let c = state::ref(0)
+    let d = state::ref(0)
+    println('interrupted', interrupted(c, d), state::get(c), state::get(d))
+    let e = state::ref(0)
+    let f = state::ref(0)
+    println('sync_contiguous', sync_contiguous(e, f), state::get(e), state::get(f))
+    let g = state::ref(0)
+    let h = state::ref(0)
+    println('sync_interrupted', sync_interrupted(g, h), state::get(g), state::get(h))
+    let i = state::ref(0)
+    let j = state::ref(0)
+    println('put_p', put_p(i, j), state::get(i), state::get(j))
+    let k = state::ref(0)
+    let l = state::ref(0)
+    println('put_q', put_q(k, l), state::get(k), state::get(l))
+}

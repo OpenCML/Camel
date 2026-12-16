@@ -1,0 +1,11 @@
+/** A read the refused rule would extend with a write. */
+import state
+
+func bad_effect_target(r: state::Ref<int>) => int {
+    return state::get(r)
+}
+
+func main() sync {
+    let r = state::ref(0)
+    println(bad_effect_target(r))
+}

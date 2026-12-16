@@ -1,0 +1,61 @@
+/**
+ * The statements of `forward_target` before and after the statement-block pass: the anchor write
+ * is still there and the read the rule folded away is gone.
+ */
+import { Node, Graph, nodes, op, op_name, name, graphs } from graph
+import { run, why_not } from rewrite
+import { pair } from blocks
+
+func countIn::<F>(p: F, function: string, operator: string) => int spelling {
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == function }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            match op(n) {
+                case null => false
+                case o => op_name(o) == operator
+            }
+        }>)
+    }
+}
+
+/// The first `state:get` of a function: the read whose place is in the middle of `put_q`'s
+/// statement block, where the left side's value expression still matches but the block cannot.
+func getIn(d: Graph, function: string) => Node spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool { name(g) == function }>
+    let reads = nodes(found[0])->filter<func (n: Node) => bool {
+        match op(n) {
+            case null => false
+            case o => op_name(o) == 'state:get'
+        }
+    }>
+    return reads[0]
+}
+
+export func report::<F>(p: F) => F! spelling sync {
+    println('forward', countIn(p, 'forward_target', 'state:get'), countIn(p, 'forward_target', 'state:set'))
+    return p
+}
+
+/// Asks `why_not` for the `pair` rule at the read inside `put_q`'s interrupted block: the rule did
+/// not fire because the block's statements are not one contiguous segment there, and the answer
+/// says how many statements the value's place has before it.
+export func why_not_segment::<F>(p: F) => F! spelling sync {
+    return match p->run<[pair], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            let answer = view d = r.result { r->why_not<pair, getIn(d, 'put_q')> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

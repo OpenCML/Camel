@@ -1,0 +1,16 @@
+/**
+ * Both sides write the same two statements on conflicting resources and the right side writes
+ * them in the other order: anchors keep their relative order in the statement timeline
+ * (principle 9.11), so the definition is refused.
+ */
+import state
+import { rewrite } from rewrite
+
+rule bad_order(a: state::Ref<int>, b: state::Ref<int>, v: int) {
+    { state::set(a, v); state::set(b, v); state::get(a) }
+        => { state::set(b, v); state::set(a, v); state::get(a) }
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[bad_order]>
+}

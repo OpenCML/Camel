@@ -221,13 +221,20 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
         // What this application erased: the worksheet below counts it among the changes a round has
         // to answer for, and the nodes it took out can no longer be asked about anything.
         std::vector<gc_node_ref_t> erasedHere;
-        const auto eraseUnused = [&](gc_node_ref_t first, RewriteStep *step) {
+        const auto eraseUnused = [&](gc_node_ref_t first,
+                                     RewriteStep *step,
+                                     bool forceFirst = false) {
             std::vector<gc_node_ref_t> work{first};
             while (!work.empty()) {
                 const gc_node_ref_t node = work.back();
                 work.pop_back();
+                // A statement-block rule states which statements of its left side it removes
+                // (principle 9.11): the left-only statements are erased by the rule itself, not
+                // as a node the graph no longer reads, so the deletion guard on effects does not
+                // hold them. The inputs they leave behind still face the guard as usual.
+                const bool forced = forceFirst && node == first;
                 if (!draft_.alive(node) || kept(node) || !unused(node) ||
-                    (shapeOf(node) == 2 && !deletionAllowed(node))) {
+                    (shapeOf(node) == 2 && !deletionAllowed(node) && !forced)) {
                     continue;
                 }
                 std::vector<gc_node_ref_t> inputs;
@@ -439,13 +446,13 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 chosenBind = baseBind;
                 return true;
             }
-            const size_t count       = lhs.statements.size();
-            const bool rootOnChain   = !draft_.syncInputsOf(root).empty();
-            const gc_node_ref_t gate = valueGateOf(root);
-            if (rootOnChain || gate != kInvalidNodeRef) {
+            const size_t count     = lhs.statements.size();
+            const bool rootOnChain = !draft_.syncInputsOf(root).empty();
+            if (rootOnChain) {
                 // The run immediately before the value's place, read backwards from the value.
-                gc_node_ref_t cursor             = rootOnChain ? root : gate;
-                std::vector<gc_node_ref_t> waits = draft_.syncInputsOf(cursor);
+                gc_node_ref_t cursor    = root;
+                const auto initialWaits = draft_.syncInputsOf(cursor);
+                std::vector<gc_node_ref_t> waits(initialWaits.begin(), initialWaits.end());
                 std::vector<gc_node_ref_t> matched(count);
                 std::vector<gc_node_ref_t> bind = baseBind;
                 std::vector<uint8_t> bound      = baseBound;
@@ -474,7 +481,8 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     bind       = std::move(trialBind);
                     bound      = std::move(trialBound);
                     matched[i] = target;
-                    waits      = draft_.syncInputsOf(target);
+                    const auto nextWaits = draft_.syncInputsOf(target);
+                    waits.assign(nextWaits.begin(), nextWaits.end());
                 }
                 chosenSegment = std::move(matched);
                 chosenBind    = std::move(bind);
@@ -689,7 +697,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             };
             std::vector<RootPlan> plan;
             for (const gc_node_ref_t node : roots) {
-                if (!draft_.alive(node) || !takesPart(node)) {
+                if (!draft_.alive(node)) {
                     continue;
                 }
                 // The root of a match is the node itself, and a rule names one operator at that
@@ -699,6 +707,19 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 const auto bucket = ix.byRoot.find(rootOperatorOf(draft_, node));
                 if (bucket == ix.byRoot.end()) {
                     continue;
+                }
+                // A statement-block rule names an access at its root (its value is a read, say);
+                // such a rule is rooted at the operator that has the effect, so the node takes
+                // part in the match even though a value law's root may not (principle 9.11).
+                if (!takesPart(node)) {
+                    bool statementRoot = false;
+                    for (uint32_t ruleAt : bucket->second) {
+                        statementRoot =
+                            statementRoot || rules[ruleAt].lhs.kind == Pattern::Kind::Segment;
+                    }
+                    if (!statementRoot) {
+                        continue;
+                    }
                 }
                 ++stats.visited;
                 const auto *head                               = draft_.header(node);
@@ -981,6 +1002,19 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         step->producedText = nodeText(transaction(), made);
                         recorded           = &*step;
                     }
+                    // The gates that carried the root's value through the block's end. They wait on
+                    // the root only because it was the chain's last statement; when the right side
+                    // ends in a pure value, its last statement is now the chain's end and those
+                    // gates wait on it, not on the value node.
+                    std::vector<gc_node_ref_t> rootValueGates;
+                    if (statementRule && rootOnChain && !rhsValueHasAccess) {
+                        for (gc_node_ref_t user : draft_.syncUsersOf(node)) {
+                            if (draft_.alive(user) &&
+                                draft_.header(user)->kind == GCNodeKind::Gate) {
+                                rootValueGates.push_back(user);
+                            }
+                        }
+                    }
                     draft_.takeStatementPlace(node, made);
                     // The place moved to the replacement: the node it replaces stands after
                     // nothing now, so the chain closed over its old terms below does not find it
@@ -994,6 +1028,8 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     if (statementRule) {
                         if (syncTarget) {
                             gc_node_ref_t chainEnd = kInvalidNodeRef;
+                            const bool rootValueGatesTakeWait =
+                                rootOnChain && !rhsValueHasAccess && !rootValueGates.empty();
                             if (rootOnChain) {
                                 if (rhsValueHasAccess) {
                                     chainEnd = made;
@@ -1027,6 +1063,20 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                                     preds.push_back(prev);
                                 }
                                 draft_.setSyncInputs(chainEnd, preds);
+                            } else if (rootValueGatesTakeWait) {
+                                // The block's value is still carried by the gates that carried the
+                                // root's: they now wait on the right side's last statement, and the
+                                // value itself stays out of the chain.
+                                std::vector<gc_node_ref_t> waits;
+                                if (prev != kInvalidNodeRef) {
+                                    waits.push_back(prev);
+                                }
+                                for (gc_node_ref_t gate : rootValueGates) {
+                                    if (draft_.alive(gate)) {
+                                        draft_.setSyncInputs(gate, waits);
+                                    }
+                                }
+                                draft_.setSyncInputs(made, {});
                             } else if (rootOnChain && !rhsValueHasAccess) {
                                 if (!rootHadSyncUsers && rootWasResult) {
                                     // Nothing follows the root, so no gate took its place: the
@@ -1241,14 +1291,14 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         }
                     }
                     erasedHere.clear();
-                    eraseUnused(node, recorded);
+                    eraseUnused(node, recorded, statementRule);
                     if (statementRule) {
                         // The statements only the left side wrote leave with the root's place; the
                         // chain and order wiring above has already taken them out of the block's
                         // order, so what is left for each is the plain unread-node deletion.
                         for (gc_node_ref_t target : lhsOnly) {
                             if (draft_.alive(target)) {
-                                eraseUnused(target, recorded);
+                                eraseUnused(target, recorded, true);
                             }
                         }
                         if (valueGate != kInvalidNodeRef && rhsValueHasAccess &&
