@@ -3004,12 +3004,15 @@ std::unique_ptr<ExecPlan> buildExecPlan(const GCGraph &graph, const CalleeGraphO
     // again in that order rather than rearranged afterwards: every column a position indexes -- the
     // step of a node, the branch table, the loop tables, the storage-reuse rows and the reference
     // rows -- is then the one its own builder makes for that order, and no column is rewritten by
-    // hand. A graph whose order already is that one is built once: the reading says so.
+    // hand. The answer that names an order is asked again of the plan built in that order, until
+    // the plan runs in the order its chains name: that answer is also where the plan's chain facts
+    // are guarded (`chainContiguousOrder`), so the plan a back end reads is one the guard answered
+    // for. A graph whose order already is that one is built once: the reading says so.
     std::vector<gc_node_ref_t> order;
-    if (!chainContiguousOrder(graph, *plan, order)) {
-        return plan;
+    while (chainContiguousOrder(graph, *plan, order)) {
+        plan = buildPlanInOrder(graph, calleeOf, order);
     }
-    return buildPlanInOrder(graph, calleeOf, order);
+    return plan;
 }
 
 namespace {
