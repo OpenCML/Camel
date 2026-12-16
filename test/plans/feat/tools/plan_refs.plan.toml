@@ -40,7 +40,7 @@ verify_script = '''
     if (m) produced.add(Number(m[1]))
   }
   const orphan = lines.filter(l => {
-    const m = l.match(/ at \d+ (?:give|packed) (\d+) x\d+/)
+    const m = l.match(/ at \d+ give (\d+) x\d+/)
     return m !== null && !produced.has(Number(m[1]))
   })
   assert(orphan.length === 0,
@@ -53,30 +53,29 @@ verify_script = '''
     'the program still prints what it printed, after the table: ' + said)
   // Every graph of the program is read, and the main one is among them: the table is per graph, a
   // program is several graphs, and a summary line naming no graph would be one table for all.
-  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ packed \d+ tail (none|\d+ tail-kind [A-Z]+) balanced yes$/
+  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ tail (none|\d+ tail-kind [A-Z]+) balanced yes$/
       .test(l)), 'every summary line has its shape: ' + summaries.join(' | '))
   const main = summaries.find(l => l.startsWith('PLAN_REFS main '))
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
-  // The reading this entry pins. The count reaches every value on the heap, so the array `main`
+  // The reading this entry pins. The count reaches every traced value, so the array `main`
   // builds and the loop that builds it are values of the table too: seven values, six reads that
-  // take a hold of their own (`copies`), eleven references back, two of them packed into the array
-  // and due when it dies, and nothing kept -- the program's result is a constant. A row for a
-  // value the count does not reclaim is inert when a back end runs it (the runtime reads
-  // `ForeignResourceDescriptor::counted`), so these rows describe the plan and carry no count; a
-  // `packed` row is a give-back that comes due when the value it was packed into dies. A change to
-  // the rule, to the walk, or to how many times a value is read moves one of these numbers.
-  assert(/ produced 7 copies 6 give-backs 11 kept 0 packed 2 /.test(main),
-    'the main graph counts seven values, six reads take a hold and two references come back when ' +
-      'the array they were packed into dies: ' + main)
+  // take a hold of their own (`copies`), thirteen references back at their values' own last uses,
+  // and nothing kept -- the program's result is a constant. The array holds its fields with its own
+  // count, so the references the fields carried come back with it and there are no rows deferred to
+  // its death. A change to the rule, to the walk, or to how many times a value is read moves one of
+  // these numbers.
+  assert(/ produced 7 copies 6 give-backs 13 kept 0 /.test(main),
+    'the main graph counts seven values, six reads take a hold and thirteen references come back ' +
+      'at their last uses: ' + main)
   const rootLine = summaries.find(l => l.startsWith('PLAN_REFS __root__ '))
-  assert(rootLine !== undefined && / produced 1 copies 0 give-backs 0 kept 1 packed 0 /.test(rootLine),
+  assert(rootLine !== undefined && / produced 1 copies 0 give-backs 0 kept 1 /.test(rootLine),
     'the root graph keeps what it makes: ' + (rootLine || 'none'))
 }
 '''
 
 [[tests]]
 name = "plan_refs.closure_holder"
-desc = "One reference held by a closure and by the call that made it: the table names the value the closure carries and says where its reference comes back, which is the shape the plan has to describe before any count can follow the holders."
+desc = "One reference held by a closure and by the call that made it: the table names the value the closure carries and says where its reference comes back, which is the shape the plan has to describe before any count can follow the holders. A capture is a use at the BIND that builds the closure: the closure holds its own count on what it carries, so the producer's reference comes back there and the value stays live through the closure's use."
 kind = "behavior"
 case = "../../../cases/consistency/values/ref_one_cell_two_holders.cml"
 args = ["${case}", "test::plan_refs"]
@@ -96,24 +95,18 @@ verify_script = '''
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
   // The reading this entry pins, and the reason the entry exists: a value read three times takes two
   // more references than the one it is born with, and one of those three reads is the closure
-  // capture -- so that reference is not given back where the closure was made, it is given back
-  // where the closure dies (`packed 1`, and the `packed` row is at the closure's last use, not at
-  // the BIND that captured it). Eleven values, four copies, fourteen references back when their use
-  // ends, one packed into the closure, nothing kept.
-  assert(/ produced 11 copies 4 give-backs 14 kept 0 packed 1 /.test(main),
-    'the main graph counts eleven values, four of them read more than once, one packed: ' + main)
-  // The packed row is where the closure dies, which is after the BIND: the capture's reference comes
-  // back at the closure's last use and nowhere else on `main`.
-  const packedRows = lines.filter(l => / at \d+ packed \d+ x\d+/.test(l))
-  assert(packedRows.length > 0, 'the capture is a row of its own: ' + said)
-  const captureRow = packedRows.find(l => l.includes(' packed 1 x1'))
-  assert(captureRow !== undefined, 'the captured value comes back as a packed row: ' +
-    packedRows.join(' | '))
-  const captureAt = Number(captureRow.match(/ at (\d+) packed /)[1])
-  const fillAt = Number([...lines].find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])
-  assert(Number.isFinite(fillAt) && captureAt > fillAt,
-    'the capture comes back after the value that packed it, not at the BIND: packed at ' + captureAt +
-      ', the BIND at ' + fillAt)
+  // capture. A capture is a use at the BIND that builds the closure, and the closure holds its own
+  // count on what it carries: the producer's reference comes back there and the closure keeps the
+  // value live. Eleven values, four copies, fifteen references back at their last uses, nothing kept.
+  assert(/ produced 11 copies 4 give-backs 15 kept 0 /.test(main),
+    'the main graph counts eleven values, four of them read more than once: ' + main)
+  // The capture's producing reference comes back at the BIND and nowhere else on `main`.
+  const bindAt = Number([...lines].find(l => / value \d+ kind BIND /.test(l))?.match(/ at (\d+) /)?.[1])
+  const captureRow = lines.find(l =>
+    l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' give ') && / give value 1 x1$/.test(l))
+  assert(Number.isFinite(bindAt) && captureRow !== undefined,
+    'the captured value comes back where the closure captures it: the BIND at ' + bindAt +
+      ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
   // A graph that keeps its result and reads it once: one value, one copy, one reference back.
   const keepsItsResult = summaries.filter(l => / produced 1 copies 1 give-backs 1 kept 1 /.test(l))
   assert(keepsItsResult.length >= 1,

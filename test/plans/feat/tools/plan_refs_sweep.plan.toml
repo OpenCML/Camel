@@ -2,7 +2,7 @@ id = "tools.plan_refs_sweep"
 order = 918
 tier = "slow"
 tags = ["feat", "tools", "exec"]
-desc = "The plan-side table of the references that come back, checked on every case the tree has: `produced + copies == give-backs + kept + packed` per graph."
+desc = "The plan-side table of the references that come back, checked on every case the tree has: `produced + copies == give-backs + kept` per graph."
 
 # The balance is a property of the walk and not of a program, so it is swept rather than pinned per
 # program: `scripts/check-plan-refs.mjs` runs `test::plan_refs` on every case the tree has, and one
@@ -17,7 +17,7 @@ desc = "The plan-side table of the references that come back, checked on every c
 [[tests]]
 name = "plan_refs.every_case_balances"
 tier = "slow"
-desc = "Every case the tree has is read through `test::plan_refs`, and every graph of every case that compiles balances `produced + copies == give-backs + kept + packed`, with no graph left unprinted."
+desc = "Every case the tree has is read through `test::plan_refs`, and every graph of every case that compiles balances `produced + copies == give-backs + kept`, with no graph left unprinted."
 kind = "behavior"
 tool = "node"
 case = "../../../../scripts/check-plan-refs.mjs"
