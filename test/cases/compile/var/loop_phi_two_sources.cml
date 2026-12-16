@@ -14,12 +14,14 @@
  *
  * Run: camel test/cases/compile/var/loop_phi_two_sources.cml std::nvm
  */
+import stream
+
 func main() sync {
     var total = 5
     total = total * 2
-    let _ = loop for i in 0 .. 3 do {
+    let _ = (loop i = 0 while i < 3 do {
         total = total + i
         i + 1
-    }
+    })->stream::collect
     println(total)
 }
