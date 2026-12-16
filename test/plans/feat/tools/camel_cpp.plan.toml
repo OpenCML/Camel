@@ -1,0 +1,23 @@
+id = "tools.camel_cpp"
+order = 923
+tier = "slow"
+tags = ["feat", "tools", "cpp", "camel-cpp"]
+desc = "`camel-cpp` translates a program without running it: a non-empty program that prints builds from the generated C++ and prints its output once when that program is run, while the generated source holds no runtime output"
+
+# `std::cpp` is a translation pass that hands the graph on; without `std::nop` the next step is the
+# automatic `std::run`, so the program executes while its C++ is being translated and its stdout is
+# appended to the `.cpp` file, which then no longer compiles. This is the end-to-end reading of the
+# tool's output, not a source check: the installed `camel-cpp` is run on a copy of a program that
+# prints 832040, and the generated C++ must compile and run without carrying that output itself.
+
+[[tests]]
+name = "camel_cpp.translates_without_running"
+desc = "`camel-cpp` on a non-empty program that prints 832040 exits 0 and writes a `.cpp` that compiles: the file holds no standalone 832040 line from a translation-time run, and the executable built from it prints exactly 832040 once."
+kind = "behavior"
+tool = "node"
+case = "../../../cases/tools/camel_cpp/translate_only.mjs"
+args = ["${case}", "--camel", "${camel}"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000

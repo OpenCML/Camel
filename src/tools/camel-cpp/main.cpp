@@ -6,11 +6,12 @@
  *
  *   camel-cpp <file.cml> [-o <executable>] [passes before std::cpp ...]
  *
- * It runs `camel <file.cml> [passes] std::cpp` (the `camel` next to this tool) to get the C++
- * of the program, writes it next to the executable as <name>.cpp, and builds it with the C++
- * compiler ($CXX, else c++ / clang++) and the headers of the installation
- * ($CAMEL_HOME/include). A standalone program needs nothing else; a program that uses operators
- * of runtime modules (the C++ includes camel/standalone/bridge.h) is linked with libcamel
+ * It runs `camel <file.cml> [passes] std::cpp std::nop` (the `camel` next to this tool), so the
+ * program is translated without being run, and gets the C++ of the program. It writes it next to
+ * the executable as <name>.cpp, and builds it with the C++ compiler ($CXX, else c++ / clang++)
+ * and the headers of the installation ($CAMEL_HOME/include). A standalone program needs nothing
+ * else; a program that uses operators of runtime modules (the C++ includes
+ * camel/standalone/bridge.h) is linked with libcamel
  * (docs/cpp_export_build.md, docs/design/cpp-standalone/README.cn.md section 10).
  */
 
@@ -93,7 +94,7 @@ int main(int argc, char *argv[]) {
     for (const std::string &p : passes) {
         translate += " " + p;
     }
-    translate += " std::cpp > " + quoted(cpp);
+    translate += " std::cpp std::nop > " + quoted(cpp);
     if (runCommand(translate) != 0) {
         std::cerr << "[camel-cpp] std::cpp did not translate " << source << std::endl;
         return 1;
