@@ -300,13 +300,6 @@ namespace fvm {
     
     /// Prints the linked bytecode of every graph and hands the program on.
     export func linked_bytecode::<F>(f: F) => F! when is_function::<F>()
-
-    /// Prints the two images of every graph side by side -- the one `std::fvm` compiles and the
-    /// one the parallel scheduler's host image compiles -- with every pc an instruction names
-    /// replaced by the instruction it lands on, and says per graph whether the second is the first
-    /// plus the chain instructions (FORK, JOINCHAIN, ENDCHAIN) and nothing else.
-    export func fork_mirror::<F>(f: F) => F! when is_function::<F>()
-    
     
     /// Prints the machine code the JIT generated and hands the program on.
     export func jit_asm::<F>(f: F) => F! when is_function::<F>()

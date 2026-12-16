@@ -294,4 +294,6 @@ using camel::execute::makePass;
 CAMEL_PASS_KERNEL(bytecodeDumpKernel, "std:fvm::bytecode", makePass<BytecodeDumpPass>());
 CAMEL_PASS_KERNEL(
     linkedBytecodeDumpKernel, "std:fvm::linked_bytecode", makePass<LinkedBytecodeDumpPass>());
-CAMEL_PASS_KERNEL(forkMirrorKernel, "std:fvm::fork_mirror", makePass<ForkMirrorPass>());
+// The mirror is a test-only pass: it reads one program's two images and says whether they agree, so
+// it is named on the command line of a test and is not one of the passes a module offers.
+CAMEL_PASS_KERNEL(forkMirrorKernel, "test:fork_mirror", makePass<ForkMirrorPass>());
