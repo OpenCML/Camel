@@ -116,11 +116,11 @@ inline bool spaceTouchesResource(Type *type) {
 /// Whether a LOOP with an iterable form or an EACH consumes a stream that reaches a resource. The
 /// stream is the space the loop reads (norm input 0); its resource is the pull's resource, so the
 /// consumer node carries it as its own footprint.
-inline bool iterableStreamTouchesResource(const runtime::GraphDraft &draft, draft_node_ref_t id) {
-    const runtime::GCNodeKind kind = nodeKindOf(draft.ref(id));
+inline bool iterableStreamTouchesResource(node_handle_t node) {
+    const runtime::GCNodeKind kind = nodeKindOf(node);
     bool iterates                  = kind == runtime::GCNodeKind::Each;
     if (kind == runtime::GCNodeKind::Loop) {
-        const std::span<const std::byte> payload = draft.payloadOf(id);
+        const std::span<const std::byte> payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
         if (payload.size() < sizeof(runtime::GCLoopBody)) {
             return false;
         }
@@ -130,11 +130,11 @@ inline bool iterableStreamTouchesResource(const runtime::GraphDraft &draft, draf
     if (!iterates) {
         return false;
     }
-    const auto inputs = draft.normInputsOf(id);
+    const auto inputs = normInputsOf(node);
     if (inputs.empty()) {
         return false;
     }
-    return spaceTouchesResource(nodeTypeOf(draft.ref(inputs.front())));
+    return spaceTouchesResource(nodeTypeOf(nodeDraftOf(node)->ref(inputs.front())));
 }
 
 inline runtime::GCFillKind fillKindForType(Type *type) {
@@ -905,7 +905,7 @@ inline bool nodeTakesAnOrder(node_handle_t node) {
     // access, and the pull has a place among the accesses of that resource (design/release
     // streams 4). The body being pure does not change that, so the fact is not what decides here.
     if ((kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each) &&
-        iterableStreamTouchesResource(*nodeDraftOf(node), nodeIdOf(node))) {
+        iterableStreamTouchesResource(node)) {
         return true;
     }
     // Any other kind, and the node is in the draft the fact reads: `nodeIsFreelyArrangeable` walks
