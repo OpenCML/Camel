@@ -421,14 +421,11 @@ e1c9c3a4566a4068 ok benchmarks/e17attr/micro.cml
 1ce6acec1e114a0e ok benchmarks/finetune/native_train_mlp.cml
 b338eb4488fccd7e ok benchmarks/finetune/native_train_transformer.cml
 0ba13cea1fb77a56 ok benchmarks/gru/model.cml
-0ba13cea1fb77a56 ok benchmarks/gru_big/model.cml
 8b3c90846a03bd56 ok benchmarks/lenet/model.cml
-8b3c90846a03bd56 ok benchmarks/lenet_big/model.cml
 1f74adda2e96a770 ok benchmarks/lora/e9_branch_probe.cml
 e1d411fb0935bd25 ok benchmarks/lora/e9_branch_step.cml
 c9f0b6d63b22899a ok benchmarks/lora/lora_mlp.cml
 6109c0f49945a72a ok benchmarks/mlp/model.cml
-6109c0f49945a72a ok benchmarks/mlp_big/model.cml
 3348cba43266ce84 ok benchmarks/parallel/cases/asian_mc.cml
 4ba43ea76ed1443b ok benchmarks/parallel/cases/collatz_reduce.cml
 0799faccd1d70d69 ok benchmarks/parallel/cases/driver_inner.cml
@@ -561,9 +558,8 @@ c17b91d262eac30d ok benchmarks/rq3/n2/n2_relu_constant_else.cml
 6333e2712cce1d1f ok benchmarks/rq3/quantization/probe_arg_binding_f32_rewrite.cml
 69781cdeee4f1b66 ok benchmarks/rq3/quantization/probe_arg_binding_f32_to_float.cml
 8674af8d1ebc7143 ok benchmarks/tools/onnx_capabilities.cml
-56c32db419d7e9bc ok benchmarks/transformer/model.cml
+6973cb903d9ce35e ok benchmarks/transformer/model.cml
 335921afa290259f ok benchmarks/transformer4/model.cml
-d781d216db240958 ok benchmarks/transformer_big/model.cml
 39fdb1785da5d741 ok docs/design/cpp-standalone/proto/g1.cml
 460471d5c6b13889 ok docs/design/cpp-standalone/proto/m5.cml
 391a59d0ceeeb995 ok docs/tutorial/examples/01_exercise.cml
@@ -2893,10 +2889,9 @@ ade6180475660c26 ok test/cases/consistency/comprehension/race_over_string.cml
 03d4ac2141f99bda ok test/cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml
 83d503f5babc1ea0 ok test/cases/consistency/comprehension/race_reports_the_fault_before_the_winner_not_the_lowest_round.cml
 8024b7b8632ac461 ok test/cases/consistency/comprehension/race_settlement.cml
-36f21b6a5d2a85bb ok test/cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml
 7dffc9e20975e83b ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 72404b2f623ccdd9 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
-ceed36f78c56fe6a ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
+271b5e96256e2aa7 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 025ac3a81e5042c0 ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 d2f7a866f56429a0 ok test/cases/consistency/comprehension/subscript_body_gives_no_value.cml
