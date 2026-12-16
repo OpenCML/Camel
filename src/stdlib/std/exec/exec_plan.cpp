@@ -1399,10 +1399,17 @@ void planStorageReuse(const GCGraph &graph, ExecPlan &plan, const CalleeGraphOf 
                     continue;
                 }
                 plan.forkSharedUpdates.push_back(update);
+                plan.storageReuseAt[position] = StorageReuse::Copy;
             }
             record.updateCount =
                 static_cast<uint32_t>(plan.forkSharedUpdates.size()) - record.updateBegin;
             plan.forkShared.push_back(record);
+            const bool topLevel = !group.loop && group.index == 0;
+            if (!topLevel && group.returnAt < count) {
+                for (uint32_t position : inGroup) {
+                    forkReturnAt[position] = std::max(forkReturnAt[position], group.returnAt);
+                }
+            }
         }
     }
     // The counts of the decision, for the profile report (`std::profile`): updates that reuse the

@@ -5,6 +5,7 @@
 
 #include "camel/passes/test/plan_fork_writes.h"
 
+#include "camel/core/operator_table.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/exec_plan.h"
@@ -54,10 +55,20 @@ PlanForkWritesTestPass::apply(const camel::runtime::Program *program, std::ostre
     {
         auto transaction = GraphTransaction::open(context_->graphIds().allocate());
         auto &draft      = transaction->edit();
-        const gc_node_ref_t first =
-            draft.addNode(DraftNodeInit{.dataIndex = 7, .kind = GCNodeKind::Oper, .origin = 100});
-        const gc_node_ref_t wait =
-            draft.addNode(DraftNodeInit{.dataIndex = 8, .kind = GCNodeKind::Oper, .origin = 200});
+        const GCOperBody firstBody{.oper = camel::core::oper::CopyArray};
+        const GCOperBody waitBody{.oper = camel::core::oper::CopyArray};
+        const gc_node_ref_t first = draft.addNode(
+            DraftNodeInit{
+                .dataIndex = 7,
+                .kind      = GCNodeKind::Oper,
+                .origin    = 100,
+                .payload   = std::as_bytes(std::span<const GCOperBody>(&firstBody, 1))});
+        const gc_node_ref_t wait = draft.addNode(
+            DraftNodeInit{
+                .dataIndex = 8,
+                .kind      = GCNodeKind::Oper,
+                .origin    = 200,
+                .payload   = std::as_bytes(std::span<const GCOperBody>(&waitBody, 1))});
         const gc_node_ref_t gate = draft.addNode(
             DraftNodeInit{
                 .dataIndex   = 7,

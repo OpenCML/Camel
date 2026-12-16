@@ -18,7 +18,7 @@ expect_stdout_contains = ["FORKWRITES natural chains=3 sequential=0", "FORKWRITE
 name = "para.plan_fork_writes_shared_state"
 kind = "behavior"
 tier = "fast"
-desc = "A loop state `xs` is read by `len(xs)` and by `xs->append<0>`, two chains of one round. The plan records the shared value in `FORKSHARED`: the write group, the value, the chains that read it, the loop node as the group's join (`returnAt`), and the append as an update the plan decides Copy. The plan's answer is the field; the array's own count cannot see the other chain's reader. The `--copies` entry beside this one reads the verdict, which is `copied` after the mapping fix."
+desc = "A loop state `xs` is read by `len(xs)` and by `xs->append<0>`, two chains of one round. The same graph read before the plan's Copy proof printed, verbatim, `COPIES loop_shared_state.cml:14:20 append undecided` and `COPIES collect updates 1 in-place 0 by-count 0 declared 0 copied 0 undecided 1`. That old row is the array's own answer reached before the plan's Copy: it cannot be the proof, because the array's count sees holders and cannot see that another chain of the same round reads the value `xs` holds while the append writes it; only the plan sees both chains. The current plan fields are the proof: the loop-state rule answers `plan=copying why=beside` (`LOOPSTATE loop_shared_state.cml:13:20 state 0 plan=copying form=copying initial=reused agree=yes why=beside`); `FORKSHARED` records the group, the shared value, the chains that read it, the loop node as the group's join (`returnAt`), and the append as an update the plan decides `copy`; and the copying-form row now reads the plan's answer `copied`. The plan's Copy is what `ExecPlan::operatorUriFor` runs. The array's own count is still asked only for the other plan rows, those whose answer is `undecided` or `by-count`; this case has none of those, and the `--copies` vocabulary keeps them apart from `copied`."
 case = "../../../cases/para/core/loop_shared_state.cml"
 args = ["${case}", "test::plan_fork_writes", "std::nop"]
 expect_exit = 0
@@ -36,4 +36,4 @@ args = ["inspect", "--copies", "${case}"]
 expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
-expect_stdout_contains = ["COPIES loop_shared_state.cml:", "updates 1"]
+expect_stdout_contains = ["COPIES loop_shared_state.cml:14:20 append copied", "COPIES collect updates 1 in-place 0 by-count 0 declared 0 copied 1 undecided 0"]
