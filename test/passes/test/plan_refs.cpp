@@ -76,12 +76,11 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const size_t copies    = plan.refCopiesTotal();
         const size_t giveBacks = plan.refGiveBacksTotal();
         const size_t kept      = plan.refKeptTotal();
-        const size_t packed    = plan.refPackedTotal();
         bool balanced          = plan.refBalanceHolds();
         // The same arithmetic, from the numbers printed: a reader must be able to check the line.
-        balanced = balanced && produced + copies == giveBacks + kept + packed;
+        balanced = balanced && produced + copies == giveBacks + kept;
         os << "PLAN_REFS " << name << " produced " << produced << " copies " << copies
-           << " give-backs " << giveBacks << " kept " << kept << " packed " << packed;
+           << " give-backs " << giveBacks << " kept " << kept;
         if (plan.tailValueRef == kInvalidNodeRef) {
             os << " tail none";
         } else {
@@ -125,8 +124,8 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                    << usesOf[ref] << "\n";
             }
             for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(i)) {
-                os << "PLAN_REFS " << name << " at " << i << (row.packed ? " packed " : " give ")
-                   << row.value << " x" << row.count << "\n";
+                os << "PLAN_REFS " << name << " at " << i << " give " << row.value << " x"
+                   << row.count << "\n";
             }
             // The same schedule keyed the way an instruction is: what a back end emitted at this
             // position would do, one count for the holds taken and one for the ones given back.
@@ -163,8 +162,7 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(i)) {
                 os << "PLAN_REF_ENTRIES " << name << " at " << i << " "
                    << (entry.kind == ExecPlan::RefEntryKind::Retain ? "retain" : "give")
-                   << " value " << entry.value << " x" << entry.count
-                   << (entry.packed ? " packed" : "") << "\n";
+                   << " value " << entry.value << " x" << entry.count << "\n";
             }
         }
         os << "PLAN_REF_ENTRIES " << name << " retains "

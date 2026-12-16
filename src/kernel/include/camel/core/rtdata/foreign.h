@@ -168,16 +168,22 @@ class ForeignResourceObject final : public Object {
 // called is the plan's business (camel::runtime::ExecPlan::refGiveBacksAt names the positions and
 // the references).
 //
-// A `Ref` handle is an ordinary traced wrapper whose control block is the box, and the slot's type
-// is what says a slot holds one (`camel::core::type::RefType`, whose code is the `state::Ref` other
-// type -- not `TypeCode::Ref`, which is the compile-time reference a `RefData` carries and which no
-// value of a graph has), so the filter in front of the two calls below is a slot-type comparison
-// and not a cast per value. `retainCountNow` takes one reference for a new holder and answers false
-// for a value that is not a counted block (every other foreign resource keeps its present lifetime:
-// released by its wrapper's finalizer). `giveBackCountNow` gives one back and answers true when the
-// count reached zero, so the caller is the one that knows the box was released at that moment --
-// which is the point of the count, and the reason the answer is returned rather than inferred from
-// a collection later.
+// Every traced value is counted: the holder count is in its header (design: value representation,
+// section 1.4), so a `Ref` box, an array, a tuple and every other value whose type declares
+// `TypeFlag::GC_Traced` take and give back the count the same way. A value of the `Foreign` kind is
+// the exception that keeps its own answer: a handle whose module declares a count
+// (`ForeignResourceDescriptor::counted`) is counted in its control block beside the wrapper, and a
+// handle that declares none is left to the collector's tracing, so the two calls answer false for
+// it. `retainCountNow` takes one reference for a new holder; `giveBackCountNow` gives one back and
+// answers true when the count reached zero (or the foreign control block released its holder), so
+// the caller is the one that knows the value was released at that moment. In the marking modes the
+// collector still owns the lifetime and no release happens at zero; Count mode is the mode that
+// frees there.
+//
+// The plan asks by the type (`valueIsCounted` in `exec_plan.cpp`) and the run repeats the question
+// on the frame's slot type (`applyRefEntriesAtPosition`): one question, two moments, so a row the
+// plan laid as live and a row the run applies cannot drift apart. The two calls answer false for a
+// foreign handle that declares no count; the row is then inert wherever it is written.
 //
 // Who calls them: one entry point shared by all four back ends,
 // `camel::runtime::applyRefEntriesForNode`, which reads the plan's rows for the position the node

@@ -39,6 +39,37 @@
 #include <memory>
 #include <utility>
 
+/*
+ * Who holds a value, and who gives it back (design: value representation, section 1.4).
+ *
+ * A value made by a node is born with one reference, and that reference belongs to the node that
+ * made it. What an operator receives as an argument is borrowed: the frame's slot is the holder and
+ * the operator neither retains it nor gives it back. What an operator answers is owned: the value
+ * it returns carries the reference the frame's slot receives, so answering an argument unchanged,
+ * or answering a value a container holds, takes a reference of its own. A container's constructor
+ * and its write interfaces retain what they store; an operator that uses those interfaces does not
+ * count the fields itself.
+ *
+ * An in-place update receives the argument it updates already transferred: the caller gives its
+ * reference over and the operator writes into the value only while its count is one, copying
+ * otherwise. Where the plan marked the update `Input` the count is one by proof, and a Debug build
+ * asserts it.
+ *
+ * A call hands an argument over at the caller's last use of it and retains it otherwise; the callee
+ * holds its parameters and gives them back after its last use. A loop's state is handed from round
+ * to round. A frame's slots hold what the plan produced; the plan's last-use row gives that slot's
+ * reference back and empties the slot, and a frame that leaves early -- a fault, an abandoned
+ * activation -- gives back the slots it still holds (`Frame::releaseHeldCounts`, read from the
+ * layout's counted slot codes) and empties them as it does. A reference a container holds is the
+ * container's, not the plan's: constructing or writing the container is the retain, and the
+ * container's release is the give-back (the old `packed` row is gone).
+ *
+ * Constants are borrowed from the graph's constant pool, which holds one reference to each; module
+ * top-level values are held by the module and given back when the `Context` is destroyed. A host
+ * or Python holder retains its own reference (marked shared first); a DLPack capsule holds its data
+ * block the same way.
+ */
+
 namespace camel::execute {
 
 /// Counts of the two ways this file reaches a plan, so a reading can show the steady path stopped
@@ -196,6 +227,30 @@ inline OperatorCallSite siteOfNode(
 inline std::optional<std::pair<camel::runtime::gc_data_idx_t, slot_t>>
 faultOfInputs(const OperatorCallSite &site) {
     return faultAmongInputs(site.plan, site.frame, site.node);
+}
+
+/// Whether the rows at `node`'s position return the reference of the value the node just made -- a
+/// value nothing reads and the program does not keep, whose give-back is due at its own producing
+/// node. A back end that publishes the value after `runNode`/`callOperator` returns must not store
+/// it then: the count's last reference was already given back (and in Count mode the value is
+/// gone). The node VM's operator path is the one that stores after the rows; its call and
+/// construction paths store before the rows run and clear the slot there.
+inline bool nodeReleasesProducedValue(
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
+    if (node >= plan.topoIndexByRef.size()) {
+        return false;
+    }
+    const size_t position = plan.topoIndexByRef[node];
+    if (position == camel::runtime::ExecPlan::kNotInPlan) {
+        return false;
+    }
+    for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+        if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
+            action.usesProduced && action.releasesSlot) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator

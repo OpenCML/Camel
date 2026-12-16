@@ -784,9 +784,11 @@ class ExecPlan {
         gc_node_ref_t value = kInvalidNodeRef; // the value node the reference belongs to
         gc_node_ref_t at    = kInvalidNodeRef; // the node that has run when it comes back
         uint32_t count      = 0;               // how many references come back there (1 today)
-        /// The reference comes back because the value that packed it in has died, not because a use
-        /// of this value ended.
-        bool packed = false;
+        /// This is the last reference of the value's own frame slot: the give-back returns the
+        /// slot's hold as well as the use's, so the owning frame clears the slot after applying it.
+        /// The value may still be kept by the program (one reference beyond the slot's) or held by
+        /// a container the program still names; the slot is empty either way.
+        bool releasesSlot = false;
     };
     /// By topo index: the node makes the value the plan counts (it is neither a port, nor a
     /// constant, nor a node that only forwards).
@@ -811,13 +813,14 @@ class ExecPlan {
     /// `refGiveBacks`, keyed the way an instruction is: a back end that emits a count at a position
     /// reads this, and the sum over the plan is `refGiveBacksTotal()`.
     std::vector<uint32_t> refGiveBackAt;
-    /// By topo index: the node's producing reference does not come back inside this graph. Two
-    /// reasons, and they are the same fact about the count: the program keeps the value (it is the
-    /// graph's result), or a value the program keeps packs it (a closure that holds it leaves the
-    /// graph with it). Either way the graph is still one of the value's holders when the plan ends,
-    /// and `refHoldsAt` takes one hold per reference the plan does give back, so the balance is
-    /// meant to end here. A value a loop holds is not one of these: its row is laid at the LOOP
-    /// node's position and runs when the loop leaves (`applyRefEntriesForLoopExit`).
+    /// By topo index: the node's producing reference does not come back inside this graph because
+    /// the program keeps the value -- it is the graph's result, or a module's static hold. The
+    /// graph is still one of the value's holders when the plan ends, and `refHoldsAt` takes one
+    /// hold per reference the plan does give back, so the balance is meant to end here. A value a
+    /// loop holds is not one of these: its row is laid at the LOOP node's position and runs when
+    /// the loop leaves (`applyRefEntriesForLoopExit`). A value packed into a container is not one
+    /// of these either: the container holds it with its own count when the graph gives its
+    /// reference back.
     std::vector<uint8_t> refKeptAt;
     /// By topo index: refGiveBacks[refGiveBackOffsets[i] ..< refGiveBackOffsets[i + 1]] come back
     /// once the node at that position has run, in the order the producing values are laid out.
@@ -831,14 +834,12 @@ class ExecPlan {
             refGiveBacks.data() + refGiveBackOffsets[topoIndex],
             refGiveBackOffsets[topoIndex + 1] - refGiveBackOffsets[topoIndex]};
     }
-    /// The totals the balance `produced + copies = giveBacks + kept + packed` is read from: the
-    /// rows that come back because a use ended, and the rows that come back because the value that
-    /// packed them in died.
+    /// The totals the balance `produced + copies = giveBacks + kept` is read from: the rows that
+    /// come back because a use or the value's own slot ended, and the references the program keeps.
     size_t refProducedTotal() const;
     size_t refCopiesTotal() const;
     size_t refGiveBacksTotal() const;
     size_t refKeptTotal() const;
-    size_t refPackedTotal() const;
     /// Whether the balance holds: every reference a value is born with is either given back by the
     /// plan or kept by the program. False would mean this code and the rule disagree.
     bool refBalanceHolds() const;
@@ -876,7 +877,7 @@ class ExecPlan {
         RefEntryKind kind   = RefEntryKind::GiveBack;
         gc_node_ref_t value = kInvalidNodeRef; // the value the reference belongs to
         uint32_t count      = 0;
-        bool packed         = false; // a give-back that comes due when the packing value dies
+        bool releasesSlot   = false; // this give-back also returns the value's frame-slot hold
     };
     /// A row of the plan with everything the plan can decide decided: which slot it reads, whether
     /// that read is the position's own value, how many holds it takes or gives back, and which of
@@ -887,6 +888,7 @@ class ExecPlan {
         uint32_t count     = 0; // holds taken, or given back
         RefEntryKind kind  = RefEntryKind::GiveBack;
         bool usesProduced  = false; // a bytecode back end has not stored this value yet
+        bool releasesSlot  = false; // clear the slot after this give-back: it was the slot's hold
     };
     std::vector<uint32_t> refEntryOffsets;
     std::vector<RefEntry> refEntries;
@@ -894,6 +896,12 @@ class ExecPlan {
     std::vector<uint32_t> refActionOffsets;
     std::vector<RefAction> refActions;
     std::span<const RefAction> refActionsAt(size_t topoIndex) const;
+    /// The dynamic slots whose hold is the frame's: each names a value this graph makes (or a
+    /// further holder the plan takes at its producing node). The hold is the reference the plan
+    /// gives back at the value's last use; until then it lives in the frame slot, and a frame that
+    /// leaves before that row runs gives it back here. Built with the rows.
+    std::vector<gc_data_idx_t> refFrameHeldSlots;
+    std::span<const gc_data_idx_t> frameHeldSlots() const { return refFrameHeldSlots; }
     /// By data slot: the node whose rows run where the instruction that writes the slot runs, and
     /// `kInvalidNodeRef` for a slot no such node writes. A back end that runs bytecode has the
     /// instruction's destination slot where the node-form back ends have the node, and the rows are

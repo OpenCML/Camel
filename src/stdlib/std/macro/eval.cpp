@@ -36,6 +36,7 @@
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/node_dispatch.h"
+#include "camel/execute/operator_call.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/utils/log.h"
 
@@ -448,7 +449,8 @@ MacroEvaluator::MacroEvaluator(const context_ptr_t &context, const camel::runtim
       framePool_(
           std::max<size_t>(
               kMacroFramePoolSize,
-              camel::execute::framePoolBytes(camel::execute::macroDepthLimit(*context)))),
+              camel::execute::framePoolBytes(camel::execute::macroDepthLimit(*context))),
+          true),
       staticAreas_(std::make_unique<MacroStaticAreaStore>()),
       maxDepth_(camel::execute::macroDepthLimit(*context)) {
     framePool_.registerGcTracer();
@@ -1142,10 +1144,16 @@ slot_t MacroEvaluator::executeFunction(
     // (camel/execute/fault_isolation.h, `runAcrossBoundary`): the frame stays this evaluator's, and
     // it is given back before the fault is turned into the value, which is where it was given back
     // before.
-    auto abandon = [&]() {
+    auto abandon = [&](bool unwinding) {
         if (enteredExecution) {
             recursionDepth_--;
             enteredExecution = false;
+        }
+        if (unwinding) {
+            // A fault leaves values in the frame whose last-use rows did not run; the frame gives
+            // back the slots the plan still holds there before it goes to the pool. A normal exit
+            // keeps the result the caller takes (the plan never gives that value back here).
+            frame->releaseHeldCounts();
         }
         framePool_.release(frame);
     };
@@ -1170,10 +1178,10 @@ slot_t MacroEvaluator::executeFunction(
             enteredExecution = true;
             mm::safepoint("macro function entry");
             const slot_t result = executeGraph(frame, runtimeGraph);
-            abandon();
+            abandon(false);
             return result;
         } catch (...) {
-            abandon();
+            abandon(true);
             throw;
         }
     };
@@ -1342,8 +1350,18 @@ struct MacroEvaluator::NodePolicy {
         if (camel::core::effect_trace::enabled()) [[unlikely]] {
             camel::core::effect_trace::setSite(runtimeGraph.nodeOrigin(runtimeNodeIndex));
         }
-        slot_t result = owner.callNativeOperator(op, body->oper, withView, normView);
-        frame.set(node->dataIndex, result);
+        // The operator's rows run at its position, as they do in the node VM: the
+        // value is stored first, so a give-back due at this position (a value nothing reads and
+        // the program does not keep) can empty the slot the plan holds it in, and the rows after
+        // would see what the plan left. The call is the one hook every back end uses
+        // (camel/execute/operator_call.h).
+        slot_t result =
+            camel::execute::callOperator({runtimeGraph.execPlan(), frame, runtimeNodeIndex}, [&] {
+                slot_t value = owner.callNativeOperator(op, body->oper, withView, normView);
+                frame.set(node->dataIndex, value);
+                return value;
+            });
+        (void)result;
         return NodeOutcome::Continue;
     }
 
@@ -1391,6 +1409,15 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         GUARD(
             outcome == NodeOutcome::Continue,
             "Macro evaluation cannot tail-call or yield through the node dispatch.");
+        // The rows the plan has at this node's position, as every other back end runs them: an
+        // operator's inside `callOperator` (its `onOper` above); a LOOP's and an EACH's at the exit
+        // the loop driver reaches; every other node's after the node stored its value.
+        if (node->kind != camel::runtime::GCNodeKind::Oper &&
+            !camel::runtime::rowsRunAtRegionExit(node->kind)) {
+            (void)camel::execute::runNode({execPlan, *frame, runtimeNodeIndex}, [&] {
+                return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
+            });
+        }
     };
 
     const auto &plan       = runtimeGraph->execPlan();

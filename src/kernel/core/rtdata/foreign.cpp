@@ -271,36 +271,46 @@ ForeignResourceControlBlock *countedBlockOf(Object *value) noexcept {
 } // namespace
 
 bool retainCountNow(Object *value) noexcept {
-    if (value != nullptr && value->kind() == ValueKind::Ref) {
-        value->retainCount();
-        return true;
-    }
-    ForeignResourceControlBlock *control = countedBlockOf(value);
-    if (control == nullptr) {
+    if (value == nullptr) {
         return false;
     }
-    control->retainHolder();
+    if (value->kind() == ValueKind::Foreign) {
+        // A handle whose module declares a count keeps it in its control block, beside the wrapper
+        // value; a handle that declares none is left to the collector's tracing.
+        ForeignResourceControlBlock *control = countedBlockOf(value);
+        if (control == nullptr) {
+            return false;
+        }
+        control->retainHolder();
+        return true;
+    }
+    // Every traced value -- a Ref box, an array, a tuple, a string, an object of a declared type --
+    // is counted with the holder count in its header (design: value representation, section 1.4).
+    value->retainCount();
     return true;
 }
 
 bool giveBackCountNow(Object *value) noexcept {
-    if (value != nullptr && value->kind() == ValueKind::Ref) {
-        if (!value->dropCount()) {
-            return false;
-        }
-        // In the marking modes the collector owns the box's lifetime: a give-back ends the plan's
-        // hold, not the frame's, so releasing here would free a box a frame still points at. Count
-        // mode has no tracing and is the mode that frees on zero.
-        if (releaseValuesAtZero()) {
-            value->release();
-        }
-        return true;
-    }
-    ForeignResourceControlBlock *control = countedBlockOf(value);
-    if (control == nullptr) {
+    if (value == nullptr) {
         return false;
     }
-    return control->releaseCountNow();
+    if (value->kind() == ValueKind::Foreign) {
+        ForeignResourceControlBlock *control = countedBlockOf(value);
+        if (control == nullptr) {
+            return false;
+        }
+        return control->releaseCountNow();
+    }
+    if (!value->dropCount()) {
+        return false;
+    }
+    // In the marking modes the collector owns the value's lifetime: a give-back ends the plan's
+    // hold, not the frame's, so releasing here would free a value a frame still points at. Count
+    // mode has no tracing and is the mode that frees on zero.
+    if (releaseValuesAtZero()) {
+        value->release();
+    }
+    return true;
 }
 
 namespace {
