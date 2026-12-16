@@ -117,17 +117,16 @@ Type *StreamType::clone(bool deep /* = false */) const {
 bool StreamType::equals(Type *other) const { return typeEquals(this, other); }
 
 // Least common type at a branch join: two streams of element types that have a common type are
-// streams of it; anything else has no common type.
+// streams of it, and the joined stream reaches what either arm reaches. A branch may take either
+// arm, so its value names the union of the arms' resources; a branch with an open arm stays open.
+// Anything else has no common type.
 Type *StreamType::unify(Type *other) const {
     if (other == nullptr || other->code() != TypeCode::Stream) {
         return nullptr;
     }
     const auto *rhs = static_cast<const StreamType *>(other);
-    if (!(resources_ == rhs->resources_)) {
-        return nullptr;
-    }
     Type *joined = elemType_->unify(rhs->elemType_);
-    return joined == nullptr ? nullptr : create(joined, resources_);
+    return joined == nullptr ? nullptr : create(joined, sem::both(resources_, rhs->resources_));
 }
 
 Type *StreamType::widened() const { return create(elemType_->widened(), resources_); }

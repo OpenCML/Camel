@@ -1745,3 +1745,85 @@ assert(
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "stream.resource_join_arms_footprint"
+desc = "A branch's stream reaches the union of its arms: `choose` returns an open stream whose arms read `fs` and write the module-local `network`, `choose_loop` does the same through open loop producers, and `consume` reads a local branch between the same two producers. Every consumer `each` of a branch value reaches `read ambient fs; rmw ambient network; external` whether the selector is `true` or `false`; the call-only branch definition stays pure and no open or unnamed access remains."
+kind = "behavior"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}", "test::resources"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n')
+const union = /^RESOURCES node (main|consume) \d+ EACH: read ambient fs; rmw ambient network; external$/
+const eachLines = lines.filter((l) => /^RESOURCES node (main|consume) \d+ EACH:/.test(l))
+assert(eachLines.length === 5, `expected five branch consumers, got ${eachLines.join(' | ')}`)
+const mainEach = eachLines.filter((l) => l.startsWith('RESOURCES node main '))
+const consumeEach = eachLines.filter((l) => l.startsWith('RESOURCES node consume '))
+assert(mainEach.length === 4, `expected four main consumers, got ${mainEach.join(' | ')}`)
+assert(consumeEach.length === 1, `expected one consume consumer, got ${consumeEach.join(' | ')}`)
+assert(eachLines.every((l) => union.test(l)), `a branch consumer does not reach both arms: ${eachLines.filter((l) => !union.test(l)).join(' | ')}`)
+const chooseFootprint = lines.find((l) => l.startsWith('RESOURCES footprint choose '))
+assert(chooseFootprint && chooseFootprint.trim().endsWith('none'), `choose footprint is ${chooseFootprint}`)
+const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
+assert(
+    mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('rmw ambient network') && mainFootprint.includes('write ambient console'),
+    `main footprint is ${mainFootprint}`,
+)
+const consumeFootprint = lines.find((l) => l.startsWith('RESOURCES footprint consume '))
+assert(
+    consumeFootprint && consumeFootprint.includes('read ambient fs') && consumeFootprint.includes('rmw ambient network') && consumeFootprint.includes('write ambient console'),
+    `consume footprint is ${consumeFootprint}`,
+)
+const relevant = lines.filter((l) => /^RESOURCES (node|footprint) (__root__|main|consume|choose|choose_loop|read_file|write_network|read_one|write_one)/.test(l))
+assert(
+    !relevant.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
+    `a resource line still carries an unnamed or conservative access: ${relevant.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
+)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.resource_join_arms_printed"
+desc = "The branch join names both arms in the returned stream: `std::jgir` prints `choose` returning `(int.. uses fs, var network)` as a `pure` function, `choose_loop` resolving the same union from its open loop producers, and `consume` reading the same union, with `main` naming `fs`, `var network` and `var console`."
+kind = "behavior"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}", "std::jgir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const doc = JSON.parse(input.normalized.stdout)
+const graphs = doc.graphs
+for (const name of ['choose', 'choose_loop']) {
+    const graph = graphs.find((g) => g.name === name)
+    assert(graph, `${name} is missing from ${graphs.map((g) => g.name).join(', ')}`)
+    assert(graph.signature.includes('int.. uses fs, var network'), `${name} is ${graph.signature}`)
+    assert(!graph.signature.includes('(int..)'), `${name} returns an open stream: ${graph.signature}`)
+}
+const choose = graphs.find((g) => g.name === 'choose')
+assert(choose.signature.includes('pure'), `choose is ${choose.signature}`)
+const consume = graphs.find((g) => g.name === 'consume')
+assert(consume, `consume is missing from ${graphs.map((g) => g.name).join(', ')}`)
+assert(consume.signature.includes('fs') && consume.signature.includes('var network'), `consume is ${consume.signature}`)
+const main = graphs.find((g) => g.name === 'main')
+assert(main, 'main is missing')
+assert(main.signature === '() => int uses var console, fs, var network', `main is ${main.signature}`)
+}
+"""
+timeout_ms = 10000
+
+[[tests]]
+name = "stream.resource_join_arms_result"
+desc = "Either selector value runs the arm it chooses and returns the same element sequence: `choose(true)` and `choose(false)` both consume the joined stream, `choose_loop` does the same through its open loop producers, and `consume` does the same for the local branch, printing `3, 2, 1` four times and `2, 1` twice."
+kind = "behavior"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n2\n1\n2\n1\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

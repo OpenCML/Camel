@@ -1,0 +1,56 @@
+// A branch's stream takes the resources of both arms: the selector decides which producer runs,
+// not what the value may touch. `choose` returns an open stream through a branch, `choose_loop`
+// returns one through a branch of open loop producers, and `consume` reads a branch value
+// directly; each selects between a stream that reads `fs` and one that writes the module-local
+// `network`. Every consumer reaches the union, and either selector value leaves the same reachable
+// set.
+import stream
+
+resource network
+
+func read_file(n: int) => int.. uses fs {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func write_network(n: int) => int.. uses var network {
+    return loop st = n + 1 while st > 1 do st - 1
+}
+
+func read_one(n: int) => int uses fs {
+    return n
+}
+
+func write_one(n: int) => int uses var network {
+    return n
+}
+
+func choose(flag: bool, n: int) => int.. {
+    return if flag then read_file(n) else write_network(n)
+}
+
+func choose_loop(flag: bool, n: int) => int.. {
+    return if flag then {
+        return loop st = n + 1 while st > 1 do read_one(st) - 1
+    } else {
+        return loop st = n + 1 while st > 1 do write_one(st) - 1
+    }
+}
+
+func consume(flag: bool, n: int) => int {
+    let s = if flag then read_file(n) else write_network(n)
+    each for x in s do println(x)
+    return 0
+}
+
+func main() {
+    let a = choose(true, 3)
+    each for x in a do println(x)
+    let b = choose(false, 3)
+    each for x in b do println(x)
+    let c = choose_loop(true, 3)
+    each for x in c do println(x)
+    let d = choose_loop(false, 3)
+    each for x in d do println(x)
+    consume(true, 2)
+    consume(false, 2)
+}
