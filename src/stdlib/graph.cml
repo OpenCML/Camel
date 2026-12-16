@@ -614,10 +614,10 @@ export func outline(ns: Node[]) => Node
 /// fuses with a consumer that iterates it and hands on a value: the fused loop carries the consumer's
 /// state and hands on the consumer's value. A producer with state fuses with a consumer that has no
 /// state, no collected value and no value reader -- a loop written for its effects: the fused loop
-/// carries the producer's state and value, and each round runs the producer's body before the
-/// consumer's. A stateful producer with a consumer whose value is read needs a state the producer's
-/// value does not hand out, and is not fused. Any shape the operator does not recognise answers no
-/// node and changes nothing.
+/// carries the producer's state as a plain loop value (no one reads it), and each round runs the
+/// producer's body before the consumer's. A stateful producer with a consumer whose value is read
+/// needs a state the producer's value does not hand out, and is not fused. Any shape the operator
+/// does not recognise answers no node and changes nothing.
 /// @fails fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over
 /// @example-fragment c is a for loop over a stream loop of the surrounding draft
 /// @example fuse(c)

@@ -4,10 +4,11 @@
 /*
  * Fusing a for-loop consumer with the stream-delivering loop that is its iteration space, on the
  * draft an edit holds. The contract is the `graph.fuse` operator's (src/stdlib/graph.cml): the
- * fused loop takes the consumer's place and hands on the value its shape keeps (the producer's
- * for a stateful producer with an effect-only consumer, the consumer's for a stateless producer),
- * the consumer is gone, and the producer stays for such readers as remain. A shape whose value
- * cannot be kept answers nothing and leaves the draft alone.
+ * fused loop takes the consumer's place; a stateless producer keeps the consumer's value, and a
+ * stateful producer over an effect-only consumer becomes a plain loop on the producer's state
+ * value (no one reads it, and the rounds run), the consumer is gone, and the producer stays for
+ * such readers as remain. A shape whose value cannot be kept answers nothing and leaves the draft
+ * alone.
  */
 
 #pragma once

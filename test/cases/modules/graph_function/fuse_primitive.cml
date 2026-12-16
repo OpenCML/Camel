@@ -41,7 +41,7 @@ func valued() => int sync {
         println(x)
         acc + x
     }
-    return total
+    return total->last
 }
 
 func isLoop(n: Node) => bool {

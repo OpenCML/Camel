@@ -180,12 +180,12 @@ expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph
 # and the null a valued consumer answers.
 [[tests]]
 name = "graph_function.fuse_primitive"
-desc = "`fuse` of an effect-only for loop over a stateful stream loop: the fused loop takes the consumer's place, the producer's state and stream value, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one, and a consumer whose value is read is left alone with null."
+desc = "`fuse` of an effect-only for loop over a stateful stream loop: the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one, and a consumer whose value is read is left alone with null."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_primitive.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=", " norm=1 with=3 value_users=0", "[one] after\n0\n0\n1\n1\n2\n2\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na0\n1\na1\n2\na2\n3\na3\n0\nb0\n1\nb1\n2\nb2\n3\nb3\n[valued] null=true same=true nodes=", "0\n1\n2\n[valued] run=6"]
+expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=int norm=1 with=3 value_users=0", "[one] after\n0\n1\n1\n2\n2\n3\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na1\n1\na2\n2\na3\n3\na4\n0\nb1\n1\nb2\n2\nb3\n3\nb4\n[valued] null=true same=true nodes=", "0\n1\n1\n2\n2\n3\n[valued] run=6"]
 
 [[tests]]
 name = "graph_function.fuse_jgir"
@@ -194,7 +194,7 @@ kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_jgir.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["\"format\": \"camel.gir\"", "\"kind\": \"LOOP\"", "\"kind\": \"GATE\"", "[jgir] ok=true", "[jgir] loops=1", "[jgir] after\n0\n0\n1\n1\n2\n2"]
+expect_stdout_contains = ["\"format\": \"camel.gir\"", "\"kind\": \"LOOP\"", "\"kind\": \"GATE\"", "[jgir] ok=true", "[jgir] loops=1", "[jgir] after\n0\n1\n1\n2\n2\n3"]
 
 [[tests]]
 name = "graph_function.fuse_not_loop"

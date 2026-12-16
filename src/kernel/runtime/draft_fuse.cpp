@@ -6,6 +6,7 @@
 #include "camel/core/loop_kind.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/type_agreement.h"
@@ -404,6 +405,8 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
     if (producerType == nullptr || producerType->code() != camel::core::type::TypeCode::Stream) {
         return std::nullopt;
     }
+    camel::core::type::Type *const producerStateType =
+        static_cast<const camel::core::type::StreamType *>(producerType)->elemType();
     if (producer.bodyRegion() == 0 || consumer.bodyRegion() == 0) {
         return std::nullopt;
     }
@@ -513,8 +516,11 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
     const uint32_t fusedAttrs = producerHeader->attrs | consumerHeader->attrs;
     const uint8_t fusedFlags =
         static_cast<uint8_t>(producerHeader->runtimeFlags | consumerHeader->runtimeFlags);
+    // A stateful producer over an effect-only consumer is a plain loop whose value no one reads:
+    // the producer's state value, not its stream, so the rounds run instead of standing as a
+    // stream recipe. The stateless-producer shape keeps the value the consumer hands on.
     camel::core::type::Type *const fusedType =
-        shape2 ? producerHeader->dataType : consumerHeader->dataType;
+        shape2 ? producerStateType : consumerHeader->dataType;
     if (fusedType == nullptr) {
         return std::nullopt;
     }
