@@ -5,7 +5,7 @@
 
 func burn(n: int) => int {
     let states = loop i = 0 while i < n do i + 1
-    return if len(states) == 0 then 0 else states->last
+    return states->last_or<0>
 }
 
 func fault_before() => int {

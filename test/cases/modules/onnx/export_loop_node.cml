@@ -34,7 +34,7 @@ func halve(x: f32[?]) => f32[?] {
     // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
     let states = loop h = x while float(sum(h * h)) > 1.0 do h * 0.5
-    return if len(states) == 0 then x else states->last
+    return states->last_or<x>
 }
 
 // for ... while: a sequence and a condition, and two state values.

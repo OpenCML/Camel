@@ -15,7 +15,7 @@
  */
 func sum(n: int) => int sync {
     let states = loop i = 0, acc = 0 while i < n do (i + 1, acc + 1)
-    return if len(states) == 0 then 0 else (states->last).1
+    return (states->last_or<(0, 0)>).1
 }
 
 func main() sync {

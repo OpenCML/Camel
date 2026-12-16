@@ -31,32 +31,32 @@ func gather(xs: int[]) => int[] {
 
 func growCounted(n: int) => (int[], int) {
     let states = loop xs = [0], rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func countAndGrow(n: int) => (int, int[]) {
     let states = loop rounds = 0, xs = [0] while len(xs) < n do (rounds + 1, xs->append<7>)
-    return if len(states) == 0 then (0, [0]) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, [0])>
 }
 
 func growBoth(n: int) => (int[], int[]) {
     let states = loop xs = [0], ys = [10] while len(xs) < n do (xs->append<7>, ys->append<8>)
-    return if len(states) == 0 then ([0], [10]) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], [10])>
 }
 
 func growCountedFrom(seed: int[], n: int) => (int[], int) {
     let states = loop xs = seed, rounds = 0 while len(xs) < n do (xs->append<7>, rounds + 1)
-    return if len(states) == 0 then (seed, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(seed, 0)>
 }
 
 func growAndPeek(n: int) => (int[], int) {
     let states = loop xs = [0], last = 0 while len(xs) < n do (xs->append<7>, len(xs))
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func growConst(n: int) => (int[], int) {
     let states = loop xs = [0], fixed = 9 while len(xs) < n do (xs->append<7>, 0)
-    return if len(states) == 0 then ([0], 9) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 9)>
 }
 
 // The criterion reads the value on the graph, not the way the source wrote it: a body that binds
@@ -69,7 +69,7 @@ func growNamed(n: int) => (int[], int) {
         let r = (xs->append<7>, rounds + 1)
         r
     }
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func growNamedAlias(n: int) => (int[], int) {
@@ -78,7 +78,7 @@ func growNamedAlias(n: int) => (int[], int) {
         let r = step
         r
     }
-    return if len(states) == 0 then ([0], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([0], 0)>
 }
 
 func stepOf(xs: int[], rounds: int) => (int[], int) {

@@ -18,7 +18,7 @@ func main() sync {
     // initial state -- the value the loop answered before.
     let w = func (x: int) => int {
         let states = loop s = x while s < 20 do s + 7
-        return if len(states) == 0 then x else states->last
+    return states->last_or<x>
     }
     println(native_callback(w, 3))
     let results = (0 .. 64)->map<func (i: int) => int {

@@ -11,7 +11,7 @@ func repeat(ch: string, n: int) => string {
         chunk + chunk,
         k / 2
     )
-    return if len(states) == 0 then '' else (states->last).0
+    return (states->last_or<('', ch, n)>).0
 }
 
 func main() sync {

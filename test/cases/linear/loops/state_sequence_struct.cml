@@ -1,9 +1,9 @@
 // A struct as a loop's state, read one position at a time (design/release reference `repetition`
-// 2.1): the value is one array whose element is the struct a round leaves, in round order, with no
-// initial state -- four rounds are four structs. The fields of a struct state are the loop's state
-// components (design principles 10.5), and each position must be that round's struct: the counter
-// grows by one and the array by one element from position to position, and no position shows a
-// later round's array.
+// 2.1): the value is the sequence of the structs the rounds leave, in round order, with no initial
+// state -- four rounds are four structs; the `while` form hands it out as a stream, collected here
+// to read positions. The fields of a struct state are the loop's state components (design
+// principles 10.5), and each position must be that round's struct: the counter grows by one and
+// the array by one element from position to position, and no position shows a later round's array.
 //
 // Hand-computed, starting from { xs: [0], n: 0 }, the body appending 7 and counting up:
 //   position 0: { xs: [0, 7],          n: 1 }
@@ -17,12 +17,13 @@
 // position's two numbers.
 func main() sync {
     let states = loop s = { xs: [0], n: 0 } while s.n < 4 do { xs: s.xs->append<7>, n: s.n + 1 }
-    println(len(states))
-    println(states[0].n, len(states[0].xs))
-    println(states[1].n, len(states[1].xs))
-    println(states[2].n, len(states[2].xs))
-    println(states[3].n, len(states[3].xs))
-    println(states[1].n, states[1].xs[0], states[1].xs[1])
-    let last = states->last
+    let seq = states->collect
+    println(len(seq))
+    println(seq[0].n, len(seq[0].xs))
+    println(seq[1].n, len(seq[1].xs))
+    println(seq[2].n, len(seq[2].xs))
+    println(seq[3].n, len(seq[3].xs))
+    println(seq[1].n, seq[1].xs[0], seq[1].xs[1])
+    let last = seq->last
     println(last.n, len(last.xs))
 }

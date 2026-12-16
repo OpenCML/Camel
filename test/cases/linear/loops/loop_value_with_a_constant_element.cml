@@ -1,27 +1,29 @@
 // The shape of a repetition's value does not depend on what the round's tuple holds: the value is
-// the sequence of the states the rounds leave (design/release reference `repetition` 2.1), so a
-// tuple with an element written as a constant still hands out one array of tuples. The constant
-// only says what the round leaves that state at -- it is not a reason to hand out the final state
-// instead of the sequence.
+// the sequence of the states the rounds leave (design/release reference `repetition` 2.1). A `for`
+// space hands that sequence out as an array and a `while` form as a stream (design/release streams
+// 1.1), and a tuple with an element written as a constant belongs to the round like any other. The
+// constant only says what the round leaves that state at -- it is not a reason to hand out the
+// final state instead of the sequence.
 //
 // Each function below is one shape: the first four write a constant element (a literal, and one
 // that is not related to any state), the next three write the states themselves, and `appended`
 // is the shape whose elements are neither a bare state reference nor a constant -- the append is
-// part of the round's value -- which already hands out the sequence and must keep doing so.
+// part of the round's value. The `for` shapes hand out an array and read it with `len`/`->last`;
+// the `while` shapes hand out a stream and read its last state with `->last_or`.
 
 func whileConstFirst(n: int) => (int, int) {
     let states = loop s = 0, c = 0 while c < n do (12, c + 1)
-    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, 0)>
 }
 
 func whileConstSecond(n: int) => (int, int) {
     let states = loop s = 0, c = 0 while c < n do (s + 1, 7)
-    return if len(states) == 0 then (0, 7) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, 7)>
 }
 
 func whileConstFloat(n: int) => (float, int) {
     let states = loop s = 0.0, c = 0 while c < n do (10.0, c + 1)
-    return if len(states) == 0 then (0.0, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(0.0, 0)>
 }
 
 func forConstFirst(n: int) => (int, int) {
@@ -31,7 +33,7 @@ func forConstFirst(n: int) => (int, int) {
 
 func whileBothStates(n: int) => (int, int) {
     let states = loop s = 0, c = 0 while c < n do (s + 1, c + 1)
-    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, 0)>
 }
 
 func matchCondition(n: int) => (int, int) {
@@ -39,7 +41,7 @@ func matchCondition(n: int) => (int, int) {
         case 0 => true
         case _ => c < n
     }) do (s + 1, c + 1)
-    return if len(states) == 0 then (0, 0) else ((states->last).0, (states->last).1)
+    return states->last_or<(0, 0)>
 }
 
 func forBothStates(n: int) => (int, int) {
@@ -49,7 +51,7 @@ func forBothStates(n: int) => (int, int) {
 
 func appended(n: int) => (float[], int) {
     let states = loop acc = [] as float[], k = 0 while k < n do (acc->append<float(k) * 0.5>, k + 1)
-    return if len(states) == 0 then ([] as float[], 0) else ((states->last).0, (states->last).1)
+    return states->last_or<([] as float[], 0)>
 }
 
 func main() sync {

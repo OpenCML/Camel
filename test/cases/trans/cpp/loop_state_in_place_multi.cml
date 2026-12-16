@@ -11,7 +11,8 @@ func growMixed(n: int) => (int[], float[]) {
 }
 
 func growStructState(n: int) => (int, int) {
-    let s = loop s = { xs: [0], n: 0 } while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 }
+    let init = { xs: [0], n: 0 }
+    let s = (loop s = init while len(s.xs) < n do { xs: s.xs->append<7>, n: s.n + 1 })->last_or<init>
     return (len(s.xs), s.n)
 }
 
@@ -20,8 +21,9 @@ func growPairs(n: int) => (int, int) {
     // (`docs/design/release/reference/repetition.cn.md` 36); this function's old claim was the other
     // one. The condition can stop the loop before the first round, so the empty sequence answers the
     // initial state -- the list holding the first pair.
-    let states = loop ps = [{ a: 0 }] while len(ps) < n do ps->append<{ a: 1 }>
-    let ps = if len(states) == 0 then [{ a: 0 }] else states->last
+    let psInit = [{ a: 0 }]
+    let states = loop ps = psInit while len(ps) < n do ps->append<{ a: 1 }>
+    let ps = states->last_or<psInit>
     return (len(ps), ps[n - 1].a)
 }
 
@@ -30,7 +32,7 @@ func growFromElement(rows: int[][], n: int) => int[] {
     // (`docs/design/release/reference/repetition.cn.md` 36); this case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
     let states = loop xs = rows[0] while len(xs) < n do xs->append<7>
-    return if len(states) == 0 then rows[0] else states->last
+    return states->last_or<rows[0]>
 }
 
 func peekOld(n: int) => (int[], int) {
