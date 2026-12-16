@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The passes of loop_collect.h.
+ * The pass of loop_collect.h.
  */
 
 #include "camel/passes/test/loop_collect.h"
@@ -32,8 +32,6 @@ using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
-using camel::runtime::DraftEdgeKind;
-using camel::runtime::PortRole;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GCGraph;
 using camel::runtime::GraphTransaction;
@@ -75,7 +73,7 @@ Type *collectedValueType(
 }
 
 /// Counts what one pass changed; the caller commits when it is not zero.
-size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summary) {
+size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner) {
     std::vector<gc_node_ref_t> loops;
     for (gc_node_ref_t id = 0; id < owner->nodeCount(); ++id) {
         const auto *node = owner->node(id);
@@ -101,25 +99,6 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
                 "their values; it is left as it is",
                 owner->nodeOrigin(id),
                 owner->name(),
-                s);
-            continue;
-        }
-        // The summary form is (state, len, len): it is defined for a loop whose state is one value and
-        // that collects nothing beside these two slots. A loop with more -- a stream's (stream, done,
-        // state), a state the program wrote as two, a loop whose value already carries collected
-        // slots -- is left exactly as the program wrote it, because the form has no place for them and
-        // a reader of the loop's value reads the places it has. Leaving it alone is what this pass may
-        // do and refusing is not: it runs on legal programs, and a shape it does not summarize is not
-        // a program that failed (an optimization never makes a legal program fail). Nothing is printed
-        // for it either: a pass that did not fire is not news the program's output carries.
-        if (summary && (view.stateCount() != 1 || s != 0)) {
-            CAMEL_LOG_DEBUG_S(
-                "LoopCollect",
-                "the summary form is (state, len, len); the loop at origin {} in graph {} has {} "
-                "state value(s) and {} collected slot(s), and is left as it is",
-                owner->nodeOrigin(id),
-                owner->name(),
-                view.stateCount(),
                 s);
             continue;
         }
@@ -224,71 +203,13 @@ size_t rewriteGraph(RuntimeGraphDraftSession &session, GCGraph *owner, bool summ
         const uint32_t slotCount = static_cast<uint32_t>(slotElems.size());
         ownerDraft.setLoopCollectionCount(draftId, slotCount);
 
-        if (summary) {
-            // The loop's users keep seeing a compact value: (state, len(tape0), len(tape1)).
-            // The original users are recorded before the projection itself uses the node.
-            std::vector<gc_node_ref_t> normUsers(
-                ownerDraft.normUsersOf(draftId).begin(),
-                ownerDraft.normUsersOf(draftId).end());
-            std::vector<gc_node_ref_t> withUsers(
-                ownerDraft.withUsersOf(draftId).begin(),
-                ownerDraft.withUsersOf(draftId).end());
-            const bool isOutput = ownerDraft.outputNode() == draftId;
-            const bool isExit   = ownerDraft.exitNode() == draftId;
-            const bool isReturn = ownerDraft.returnNode() == draftId;
-
-            const auto *const valueTuple = static_cast<const TupleType *>(valueType);
-            const uint32_t firstAdded    = static_cast<uint32_t>(k + s);
-            const gc_node_ref_t state    = addAccs(transaction, draftId, stateTypes.front(), 0);
-            const gc_node_ref_t tape0 =
-                addAccs(transaction, draftId, valueTuple->typeAt(firstAdded), firstAdded);
-            const gc_node_ref_t tape1 =
-                addAccs(transaction, draftId, valueTuple->typeAt(firstAdded + 1), firstAdded + 1);
-            const gc_node_ref_t len0 = addOper(
-                transaction,
-                Type::Int64(),
-                camel::core::uri::StructLenArr,
-                std::span<const gc_node_ref_t>(&tape0, 1));
-            const gc_node_ref_t len1 = addOper(
-                transaction,
-                Type::Int64(),
-                camel::core::uri::StructLenArr,
-                std::span<const gc_node_ref_t>(&tape1, 1));
-            std::vector<Type *> summaryTypes{stateTypes.front(), Type::Int64(), Type::Int64()};
-            auto *const summaryType           = TupleType::create(std::move(summaryTypes));
-            auto *const summaryEmpty          = ::Tuple::create(3, camel::core::mm::autoSpace());
-            const gc_node_ref_t summarySource = ownerDraft.materializeStaticValue(
-                camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(summaryEmpty),
-                summaryType);
-            const std::array<gc_node_ref_t, 3> summaryValues{state, len0, len1};
-            const gc_node_ref_t summary =
-                ownerDraft.addConstruction(summaryType, summarySource, summaryValues);
-            ownerDraft.setNodeOrigin(summary, origin);
-
-            for (gc_node_ref_t user : normUsers) {
-                ownerDraft.replaceInput(DraftEdgeKind::Data, user, draftId, summary);
-            }
-            for (gc_node_ref_t user : withUsers) {
-                ownerDraft.replaceInput(DraftEdgeKind::Data, user, draftId, summary, PortRole::Context);
-            }
-            if (isOutput) {
-                ownerDraft.setOutputNode(summary);
-            }
-            if (isExit) {
-                ownerDraft.setExitNode(summary);
-            }
-            if (isReturn) {
-                ownerDraft.setReturnNode(summary, ownerDraft.returnKind());
-            }
-        }
         ++changed;
     }
     return changed;
 }
 
 const camel::runtime::Program *applyCollect(
-    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program,
-    bool summary) {
+    const camel::core::context::context_ptr_t &context, const camel::runtime::Program *program) {
     if (program == nullptr) {
         return program;
     }
@@ -296,7 +217,7 @@ const camel::runtime::Program *applyCollect(
     const std::vector<GCGraph *> graphs = session.collectReachableRuntimeGraphs();
     size_t rewrites                     = 0;
     for (auto *owner : graphs) {
-        rewrites += rewriteGraph(session, owner, summary);
+        rewrites += rewriteGraph(session, owner);
     }
     return rewrites == 0 ? program : session.commit();
 }
@@ -305,12 +226,7 @@ const camel::runtime::Program *applyCollect(
 
 const camel::runtime::Program *
 LoopCollectTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return applyCollect(context_, program, false);
-}
-
-const camel::runtime::Program *
-LoopCollectSummaryTestPass::apply(const camel::runtime::Program *program, std::ostream &) {
-    return applyCollect(context_, program, true);
+    return applyCollect(context_, program);
 }
 
 namespace {
@@ -318,10 +234,9 @@ namespace {
 using camel::execute::makePass;
 using camel::execute::PassKernel;
 
-/// The test-only passes this file implements. Each name is the constant its own header
-/// declares, so the name a pipeline writes and the class that answers it are one fact.
+/// The test-only pass this file implements. Its name is the constant its own header declares, so
+/// the name a pipeline writes and the class that answers it are one fact.
 
 } // namespace
 CAMEL_PASS_KERNEL(loopCollectKernel, kLoopCollectTestPass, camel::execute::makePass<LoopCollectTestPass>());
-CAMEL_PASS_KERNEL(loopCollectSummaryKernel, kLoopCollectSummaryTestPass, camel::execute::makePass<LoopCollectSummaryTestPass>());
 
