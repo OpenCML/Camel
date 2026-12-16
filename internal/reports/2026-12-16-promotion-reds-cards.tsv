@@ -179,3 +179,23 @@ mm.mem_blocks	blocks.mem_blocks.not_available_in_cpp	C-1216-72
 # node" (PassInternalError 0x0400000C). The lane fixes the query path and re-reads the plan.
 # The next reading still compares against 2026-12-16-promotion-261-reds.tsv (262 did not publish).
 modules.rewrite_function	rewrite_function.ordered	C-1216-87
+# C-1216-101: the batch-72 tiles upload/download pure value identities (ef7fe8a136) left the
+# reference exception table behind; the four stdlib_registry cases answer red from 80c on.
+modules.stdlib_registry	registry.verify_ops	C-1216-101
+modules.stdlib_registry	registry.signatures_match	C-1216-101
+modules.stdlib_registry	registry.result_types_match	C-1216-101
+modules.stdlib_registry	registry.parameter_types_match	C-1216-101
+# C-1216-90: the Count entry added with V3-1; fold renamed ref.reduce_takes_its_initial to
+# ref.fold_takes_its_initial, so the red reads compile.ref/ref.fold_takes_its_initial.count.nvm.
+compile.ref	ref.fold_takes_its_initial.count.nvm	C-1216-90
+# Measured tip e45c9ee4175c (reading 2026-12-17-promotion-263): seven new reds, none carded at the measured tip; cards written after the reading, read at publish.
+# C-1216-102: fold renamed autodiff.reduce_statement_keeps_the_fold to fold_statement_keeps_the_fold (fe7ac26367); the two back ends stay red: split has no rule for prelude::fold (branch cause).
+modules.autodiff_library_forward	autodiff.fold_statement_keeps_the_fold.fvm	C-1216-102
+modules.autodiff_library_forward	autodiff.fold_statement_keeps_the_fold.nvm	C-1216-102
+# C-1216-103: task-111's loop filter region (5b2f44e789) changes the regions a loop condition/body report and makes a loop with declared state collect no sequence; four cases red.
+linear.loops_in_arms	loops_in_arms.regions	C-1216-103
+modules.graph_function	graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks	C-1216-103
+modules.rules_libraries	rules.accuracy_scalar_expm1_rule	C-1216-103
+modules.rules_libraries	rules.accuracy_scalar_log1p_rule	C-1216-103
+# C-1216-105: transpose_refuses_a_device_value_by_name.nvm expects "no-tangent-space"; the rule lookup now reports an unbound tiles:download instead (tiles/transforms touched by task-111/task-116).
+transforms	transpose_refuses_a_device_value_by_name.nvm	C-1216-105
