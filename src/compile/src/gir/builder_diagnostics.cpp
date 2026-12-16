@@ -142,7 +142,10 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         }
         // Each round runs the condition and the body, regions of the graph.
         const auto &draft = graph->transaction().graph();
-        for (auto part : {runtime::GCRegionKind::LoopCond, runtime::GCRegionKind::LoopBody}) {
+        for (auto part :
+             {runtime::GCRegionKind::LoopCond,
+              runtime::GCRegionKind::LoopFilter,
+              runtime::GCRegionKind::LoopBody}) {
             const uint32_t region = draft.loopRegionOf(nodeIdOf(node), part);
             if (region == 0) {
                 continue;

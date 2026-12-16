@@ -144,6 +144,8 @@ std::string_view regionKindText(camel::runtime::GCRegionKind kind) {
         return "loop condition";
     case camel::runtime::GCRegionKind::LoopBody:
         return "loop body";
+    case camel::runtime::GCRegionKind::LoopFilter:
+        return "loop filter";
     case camel::runtime::GCRegionKind::EachBody:
         return "each body";
     case camel::runtime::GCRegionKind::EachCond:
@@ -2786,6 +2788,7 @@ class CmlPrinter {
         while (around != 0 && graph_->region(around)->kind != camel::runtime::GCRegionKind::Arm &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopCond &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopBody &&
+               graph_->region(around)->kind != camel::runtime::GCRegionKind::LoopFilter &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::EachBody &&
                graph_->region(around)->kind != camel::runtime::GCRegionKind::EachCond) {
             around = graph_->region(around)->parent;

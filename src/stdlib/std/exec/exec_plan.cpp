@@ -617,13 +617,16 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // back from `regionsOwnedBy`, and which is which is on each region's own record; a region
         // the graph does not have is 0, as `loopRegionOf` answered one. An EACH owns a body and,
         // when its comprehension wrote an `if`, a condition.
-        uint32_t condRegion = 0;
-        uint32_t bodyRegion = 0;
+        uint32_t condRegion   = 0;
+        uint32_t filterRegion = 0;
+        uint32_t bodyRegion   = 0;
         for (const camel::graph::RegionId owned : view.regionsOwnedBy(ref)) {
             const camel::graph::RegionRecord record = view.region(owned);
             if (record.kind == camel::graph::RegionKind::LoopCond ||
                 record.kind == camel::graph::RegionKind::EachCond) {
                 condRegion = owned;
+            } else if (record.kind == camel::graph::RegionKind::LoopFilter) {
+                filterRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::LoopBody) {
                 bodyRegion = owned;
             } else if (record.kind == camel::graph::RegionKind::EachBody) {
@@ -664,6 +667,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             const camel::graph::LoopForm form = view.loopFormOf(ref);
             loop.iterates                     = camel::core::loopHasIterable(form.kind);
             loop.hasCond                      = condRegion != 0;
+            loop.hasFilter                    = filterRegion != 0;
             loop.collectionCount              = form.collectionCount;
         }
         const std::span<const gc_node_ref_t> norm =
@@ -878,6 +882,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (loop.hasCond) {
             loop.condResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[1]));
         }
+        if (loop.hasFilter) {
+            // The filter's value is the result of its own region; it is not a With input of the
+            // LOOP, so the body's and the condition's results keep the places they had.
+            const camel::graph::RegionRecord filterRecord = view.region(filterRegion);
+            loop.filterResultSlot =
+                dataIndexOf(graph, valueBehindGates(graph, filterRecord.result));
+        }
         loop.slotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
         for (size_t j = 0; j < loop.stateCount; ++j) {
             // The values after the space: one of them is the bound of a space of several sequences
@@ -897,6 +908,18 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         loop.bodyPortsOffset = static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
         for (gc_node_ref_t port : view.regionParameters(bodyRegion)) {
             plan.loopSlots.push_back(dataIndexOf(graph, port));
+        }
+        if (loop.hasFilter) {
+            // The filter's ports follow the body's: the same element ports (the element, or the
+            // round number and stream components of a paired space), then the state's k. Keeping
+            // them after the body leaves the offsets every existing reader uses untouched.
+            loop.filterPortsOffset =
+                static_cast<uint32_t>(plan.loopSlots.size()) - loop.slotsOffset;
+            const std::span<const gc_node_ref_t> filterPorts = view.regionParameters(filterRegion);
+            loop.filterPortCount = static_cast<uint32_t>(filterPorts.size());
+            for (gc_node_ref_t port : filterPorts) {
+                plan.loopSlots.push_back(dataIndexOf(graph, port));
+            }
         }
         if (each || tuplePulls) {
             // The body's ports are the round's element and, for an EACH, the round's index: the
@@ -923,6 +946,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         // The ranges: the nodes of the condition, then those of the body, then the LOOP node.
         uint32_t condFirst = li, condLast = li, bodyFirst = li, bodyLast = li;
+        uint32_t filterFirst = li, filterLast = li;
         // The same four numbers with a region's port nodes left out. They are separate from the
         // four above and not a replacement for them: those say where a round *begins*
         // (`ExecLoop::begin`), and the plan emits the loop's first event at that position, which is
@@ -931,6 +955,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // the nodes the "one contiguous piece" reading below is about -- but moving the round's
         // beginning to leave it out moved every later pc's origin with it.
         uint32_t checkCondFirst = li, checkCondLast = li, checkBodyFirst = li, checkBodyLast = li;
+        uint32_t checkFilterFirst = li, checkFilterLast = li;
         for (uint32_t at = 0; at < li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
             const bool regionPort  = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
@@ -941,6 +966,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 if (!regionPort) {
                     checkCondFirst = std::min(checkCondFirst, at);
                     checkCondLast  = at + 1;
+                }
+            } else if (filterRegion != 0 && regions->within(control, filterRegion)) {
+                filterFirst = std::min(filterFirst, at);
+                filterLast  = at + 1;
+                if (!regionPort) {
+                    checkFilterFirst = std::min(checkFilterFirst, at);
+                    checkFilterLast  = at + 1;
                 }
             } else if (regions->within(control, bodyRegion)) {
                 bodyFirst = std::min(bodyFirst, at);
@@ -969,21 +1001,27 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // -- the plan is refused, the pass that asked for it fails instead of reporting success,
         // and no interpreter walks a table that says a round starts somewhere its nodes do not.
         const bool condEmpty     = condLast == li && condFirst == li;
+        const bool filterEmpty   = filterLast == li && filterFirst == li;
         const bool bodyEmpty     = bodyLast == li && bodyFirst == li;
+        const bool filterPresent = filterRegion != 0; // a region with a result is never empty
         // The piece the reading below measures is the one the round's *work* occupies: a hole where
         // a port stands is not a node of somebody else's in the middle of the loop. The numbers are
         // the port-excluded pair, falling back to the pair above when a region holds nothing else.
-        const uint32_t spanFirst = std::min(
-            checkCondFirst != li ? checkCondFirst : condFirst,
-            checkBodyFirst != li ? checkBodyFirst : bodyFirst);
-        const uint32_t spanEnd = std::max(
-            checkCondLast != li ? checkCondLast : condLast,
-            checkBodyLast != li ? checkBodyLast : bodyLast);
+        const uint32_t condSpanFirst   = checkCondFirst != li ? checkCondFirst : condFirst;
+        const uint32_t filterSpanFirst = checkFilterFirst != li ? checkFilterFirst : filterFirst;
+        const uint32_t bodySpanFirst   = checkBodyFirst != li ? checkBodyFirst : bodyFirst;
+        const uint32_t condSpanEnd     = checkCondLast != li ? checkCondLast : condLast;
+        const uint32_t filterSpanEnd   = checkFilterLast != li ? checkFilterLast : filterLast;
+        const uint32_t bodySpanEnd     = checkBodyLast != li ? checkBodyLast : bodyLast;
+        const uint32_t spanFirst =
+            std::min(condSpanFirst, std::min(filterSpanFirst, bodySpanFirst));
+        const uint32_t spanEnd = std::max(condSpanEnd, std::max(filterSpanEnd, bodySpanEnd));
         uint32_t intruder = li;
         for (uint32_t at = spanFirst; at < li && intruder == li; ++at) {
             const uint32_t control = regions->controlOf(plan.topo[at]);
-            const bool member      = (condRegion != 0 && regions->within(control, condRegion)) ||
-                                     regions->within(control, bodyRegion);
+            const bool member     = (condRegion != 0 && regions->within(control, condRegion)) ||
+                                    (filterRegion != 0 && regions->within(control, filterRegion)) ||
+                                    regions->within(control, bodyRegion);
             const bool regionPort = view.kindOf(plan.topo[at]) == camel::graph::NodeKind::Port &&
                                     control != 0 && view.regionOf(plan.topo[at]) == control;
             if (!member && !regionPort) {
@@ -1027,16 +1065,29 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             }
             plan.elidedAt[elidedTopo] = 1;
         }
-        loop.begin   = !condEmpty ? condFirst : (!bodyEmpty ? bodyFirst : li);
-        loop.condEnd = !bodyEmpty ? bodyFirst : li;
-        events.push_back({loop.begin, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Begin)});
+        // A filter runs after the condition and the element pull and before the body. The condition
+        // range `[begin, condEnd)` therefore includes the filter, and `condEnd` is still the body's
+        // start: the analyses that read a round's body off that range keep reading it. The test
+        // that pulls the element fires before the filter nodes (`testAt`), and the filter's own
+        // event fires at `condEnd`, where the body starts.
+        const bool hasFilterNodes = filterPresent && !filterEmpty;
+        const uint32_t bodyStart  = hasFilterNodes ? filterLast : (!bodyEmpty ? bodyFirst : li);
+        const uint32_t testAt     = (!condEmpty) ? (hasFilterNodes ? filterFirst : bodyStart)
+                                                 : (hasFilterNodes ? filterFirst : bodyStart);
+        loop.begin =
+            !condEmpty ? condFirst : (hasFilterNodes ? filterFirst : (!bodyEmpty ? bodyFirst : li));
+        loop.condEnd = bodyStart;
+        loop.testAt  = testAt;
+        events.push_back({loop.begin, li, execLoopEventCode(index, ExecLoopEvent::Begin)});
         // An EACH with a condition gets a guard record (ExecLoop::guard) after the repetitions.
         if (each && loop.hasCond) {
             guarded.push_back(index);
         }
-        events.push_back(
-            {loop.condEnd, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
-        events.push_back({li, li, index * 3 + static_cast<uint32_t>(ExecLoopEvent::End)});
+        events.push_back({loop.testAt, li, execLoopEventCode(index, ExecLoopEvent::Test)});
+        if (hasFilterNodes) {
+            events.push_back({loop.condEnd, li, execLoopEventCode(index, ExecLoopEvent::Filter)});
+        }
+        events.push_back({li, li, execLoopEventCode(index, ExecLoopEvent::End)});
         plan.loops.push_back(loop);
     }
     // The test an EACH with a condition makes before its condition runs: one more record, after the
@@ -1051,8 +1102,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // (`loopEnd`), and the guard is passed over there.
         const uint32_t at             = static_cast<uint32_t>(plan.loops.size());
         plan.loops[parent].guardIndex = at;
-        events.push_back(
-            {guard.begin, guard.position, at * 3 + static_cast<uint32_t>(ExecLoopEvent::Test)});
+        events.push_back({guard.begin, guard.position, execLoopEventCode(at, ExecLoopEvent::Test)});
         plan.loops.push_back(guard);
     }
     if (plan.loops.empty()) {
@@ -1071,10 +1121,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (a.loopEnd != b.loopEnd) {
             return a.loopEnd > b.loopEnd; // the outer loop first
         }
-        if (a.code % 3 != b.code % 3) {
-            return a.code % 3 < b.code % 3;
+        const ExecLoopEvent eventA = execLoopEventOf(a.code);
+        const ExecLoopEvent eventB = execLoopEventOf(b.code);
+        if (eventA != eventB) {
+            return eventA < eventB;
         }
-        return plan.loops[a.code / 3].guard && !plan.loops[b.code / 3].guard; // the guard first
+        return plan.loops[execLoopIndexOf(a.code)].guard &&
+               !plan.loops[execLoopIndexOf(b.code)].guard; // the guard first
     });
     plan.loopEventOffsets.assign(plan.topo.size() + 1, 0);
     for (const Event &event : events) {

@@ -2994,7 +2994,10 @@ Value concatFromSequence(const Value &sequence, Emitter &emitter) {
 }
 
 Value Evaluator::evalLoopNode(Activation &act, gc_node_ref_t ref) {
-    auto *g                          = act.graph;
+    auto *g = act.graph;
+    if (g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopFilter) != 0) {
+        unsupported(act, "a loop with an if filter");
+    }
     const camel::runtime::LoopView loop = camel::runtime::loopOf(*g, ref);
     const size_t states = loop.stateCount();
     const size_t scans  = loop.collectionCount();

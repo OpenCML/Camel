@@ -1,0 +1,25 @@
+/**
+ * A loop with no state hands out what its body gives, one position a round: an array, range,
+ * string or map space gives an array of those values, and a stream space gives a stream of them.
+ * The loop's value is the body's value, not the empty state the head carries for its rounds.
+ */
+
+import stream
+
+func main() {
+    let a: int[] = loop for n in [1, 2, 3] do n
+    println(a)
+
+    let r: int[] = loop for n in 0 .. 3 do n
+    println(r)
+
+    let s: string[] = loop for c in 'ab' do c
+    println(s)
+
+    let m = [('b', 2), ('a', 1)] as Map<string, int>
+    let mv: int[] = loop for kv in m do kv.1
+    println(mv)
+
+    let st: int.. = loop for n in stream::from_array([1, 2, 3]) do n
+    println(st->stream::collect)
+}

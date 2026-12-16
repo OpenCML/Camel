@@ -370,7 +370,7 @@ bool namesOf(
 /// of a LOOP, and the arm of a PICK (see `namesOf`).
 bool kindsRegionEntersWithPorts(GCRegionKind kind) {
     return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-           kind == GCRegionKind::LoopBody;
+           kind == GCRegionKind::LoopBody || kind == GCRegionKind::LoopFilter;
 }
 
 /// A frozen graph, read the way the graph space lays it out.

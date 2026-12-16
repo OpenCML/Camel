@@ -222,6 +222,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "format.loop_filter_round_trip"
+desc = "The formatter prints a loop head's `if` filter after its `while` and before `do`, so the formatted text parses back to the same two clauses (with and without `while`)."
+kind = "behavior"
+tool = "camel-format"
+case = "../../../cases/format/loop_filter.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["loop for n in [1, 2, 3] if n > 1 do n", "loop acc = 0 for n in [1, 2, 3, 4] while acc < 4 if n > 1 do acc + n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "format.indices_snapshot"
 desc = "Formats the one-name header of `indices`, in both a `static loop` and a tuple comprehension."
 kind = "snapshot"

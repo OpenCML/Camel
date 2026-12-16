@@ -103,6 +103,8 @@ std::string regionKindName(GCRegionKind kind) {
         return "loop_cond";
     case GCRegionKind::LoopBody:
         return "loop_body";
+    case GCRegionKind::LoopFilter:
+        return "loop_filter";
     case GCRegionKind::EachCond:
         return "each_cond";
     case GCRegionKind::EachBody:
@@ -1355,9 +1357,12 @@ class CanonicalDocument {
         }
         // A loop names no graph: its condition and its body are regions of this graph.
         const uint32_t conditionRegion = graph->loopRegionOf(ref, GCRegionKind::LoopCond);
+        const uint32_t filterRegion    = graph->loopRegionOf(ref, GCRegionKind::LoopFilter);
         const uint32_t bodyRegion      = graph->loopRegionOf(ref, GCRegionKind::LoopBody);
         if (conditionRegion != 0)
             loop["conditionRegion"] = canonicalRegionOf(graph, conditionRegion);
+        if (filterRegion != 0)
+            loop["filterRegion"] = canonicalRegionOf(graph, filterRegion);
         if (bodyRegion != 0)
             loop["bodyRegion"] = canonicalRegionOf(graph, bodyRegion);
         return loop;

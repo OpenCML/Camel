@@ -793,7 +793,8 @@ class EdgeChecker {
                 break;
             }
             if (record->kind == GCRegionKind::Arm || record->kind == GCRegionKind::LoopCond ||
-                record->kind == GCRegionKind::LoopBody) {
+                record->kind == GCRegionKind::LoopBody ||
+                record->kind == GCRegionKind::LoopFilter) {
                 chain.push_back(region);
             }
             region = record->parent;
@@ -1320,6 +1321,8 @@ std::vector<std::string> checkGraphCrossReferences(const GCGraph &graph) {
             return std::string_view("LoopCond");
         case GCRegionKind::LoopBody:
             return std::string_view("LoopBody");
+        case GCRegionKind::LoopFilter:
+            return std::string_view("LoopFilter");
         case GCRegionKind::Inline:
             return std::string_view("Inline");
         case GCRegionKind::Block:

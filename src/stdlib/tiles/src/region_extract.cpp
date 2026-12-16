@@ -254,6 +254,9 @@ extractRegion(const rt::GCGraph &source, const Segment &region, rt::GraphId id, 
         // into the draft first, the LOOP node takes their results as its With inputs.
         std::vector<rt::gc_node_ref_t> loopNodes;
         if (node->kind == rt::GCNodeKind::Loop) {
+            require(
+                source.loopRegionOf(ref, rt::GCRegionKind::LoopFilter) == 0,
+                "a loop with an if filter");
             loopNodes = copyLoopNodes(source, draft, result.sourceToNode, ref, safeFp);
             for (auto input : source.withInputsOf(ref))
                 captures.push_back(mapped(input));

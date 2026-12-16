@@ -2423,9 +2423,11 @@ void Builder::chainStatement(node_handle_t chainEntry, node_handle_t chainExit) 
 
 void Builder::attachLoopParts(
     node_handle_t loopNode, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-    const GCT::node_ptr_t &gct) {
+    const GCT::node_ptr_t &gct, const arm_ptr_t &filterPart) {
     // The With inputs of the node are the results of its parts (the body's, then the
-    // condition's) and the slot the rounds are counted in; the parts are its regions.
+    // condition's) and the slot the rounds are counted in; the parts are its regions. The filter's
+    // value is read from its region's result by the plan and is not a With input, so the body and
+    // condition results keep the slots they had.
     linkNodes(LinkType::With, bodyPart->output, loopNode);
     if (condPart) {
         linkNodes(LinkType::With, condPart->output, loopNode);
@@ -2437,6 +2439,10 @@ void Builder::attachLoopParts(
     if (condPart) {
         draft.setRegionOwner(condPart->region, nodeIdOf(loopNode), 0);
         draft.setRegionResult(condPart->region, nodeIdOf(condPart->output));
+    }
+    if (filterPart) {
+        draft.setRegionOwner(filterPart->region, nodeIdOf(loopNode), 2);
+        draft.setRegionResult(filterPart->region, nodeIdOf(filterPart->output));
     }
 
     // The LOOP is one statement of the block.
@@ -4502,6 +4508,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         refreshPorts(part, withElement);
     };
     arm_ptr_t condPart;
+    arm_ptr_t filterPart;
     arm_ptr_t bodyPart;
     // The body's own names of the `var`s it carries are ports of its region, and a write to one of
     // them is the round's next value (loopStateAssignmentOf). The two tables of that record are
@@ -4524,6 +4531,25 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                     .atOrigin(gct->loopCondition()->origin())
                     .commit(condType ? condType->toString() : std::string("void"));
                 throw BuildAbortException();
+            }
+        }
+        if (gct->loopHasFilter()) {
+            filterPart = buildArm(
+                gct->loopFilter(),
+                {},
+                runtime::GCRegionKind::LoopFilter,
+                [&](ArmBuild &part) { declarePorts(part, hasIterable, gct->loopFilter()); });
+            Type *filterType = filterPart->exitType();
+            if (filterType == nullptr || filterType->code() != TypeCode::Bool) {
+                diags_->of(SemanticDiag::ConditionNotBool)
+                    .atOrigin(gct->loopFilter()->origin())
+                    .commit(filterType ? filterType->toString() : std::string("void"));
+                throw BuildAbortException();
+            }
+            if (tupleSpace) {
+                // The filter's element ports name the same fields the body's do; the body fills the
+                // list again for its own ports, so start it clean.
+                tupleStreamPortNames.clear();
             }
         }
         bodyPart =
@@ -4578,6 +4604,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         refreshPorts(*bodyPart, hasIterable);
         if (condPart) {
             refreshPorts(*condPart, false);
+        }
+        if (filterPart) {
+            refreshPorts(*filterPart, hasIterable);
         }
     }
     // The next state the body hands on: the declared states' next values followed by the value
@@ -4717,29 +4746,47 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         bodyDraft.setRegionResult(bodyPart->region, nodeIdOf(result));
         stateType = nextType;
     }
+    // What a head of no state hands out is what its body gives, one position a round
+    // (design/release reference `repetition` 2.1): read the body's value here, while it still
+    // exists, because the state machinery below otherwise replaces it with the empty tuple the
+    // head carries. A body whose value is void gives no position.
+    Type *noStateBodyType          = nullptr;
+    node_handle_t noStateBodyValue = nullptr;
+    if (stateCount == 0 && !spreadBody) {
+        noStateBodyValue = bodyPart->value;
+        noStateBodyType  = bodyPart->exitType();
+    }
+    const bool noStateDelivers = stateTypes.empty() && noStateBodyValue != nullptr &&
+                                 noStateBodyType != nullptr &&
+                                 noStateBodyType->code() != camel::core::type::TypeCode::Void;
     // The body gives the next state: of the state's type, or a value that enters it (an
     // `int` where the state is an `int?`, design principles 3.8).
     //
     // A head with no state (`loop for x in xs do println(x)`) has nothing to hand on: the body's
     // value is not a state, and a loop written for its effects is free to give one anyway
     // (`println` gives an `int`). It is discarded, and the round hands the loop the state it
-    // already carries, which is the empty tuple. The loop's own value is void (3.10).
+    // already carries, which is the empty tuple. A body with a value keeps that value for the
+    // position it gives, and where the loop delivers a stream the round's value stays the body's
+    // value itself: the plan reads the round off the body's result slot (`loop.delivers`), so
+    // nothing may replace it.
     if (stateCount == 0) {
-        auto &draft                = currGraph_->transaction().edit();
-        const uint32_t outerRegion = draft.insertRegion();
-        draft.setInsertRegion(bodyPart->region);
-        const slot_t empty =
-            camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
-        node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
-        registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
-        if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
-            writeOrderLink(bodyPart->output, nothing);
+        if (!(noStateDelivers && (streamRecipeSpace || !hasIterable))) {
+            auto &draft                = currGraph_->transaction().edit();
+            const uint32_t outerRegion = draft.insertRegion();
+            draft.setInsertRegion(bodyPart->region);
+            const slot_t empty =
+                camel::core::rtdata::toSlot(::Tuple::create(0, camel::core::mm::autoSpace()));
+            node_handle_t nothing = draft.ref(draft.materializeStaticValue(empty, stateType));
+            registerNodeOrigin(context_, nothing, gct->loopBody(), "gir.loop.state");
+            if (bodyPart->output != nullptr && bodyPart->output != bodyPart->value) {
+                writeOrderLink(bodyPart->output, nothing);
+            }
+            bodyPart->output = nothing;
+            bodyPart->value  = nothing;
+            bodyPart->type   = stateType;
+            draft.setRegionResult(bodyPart->region, nodeIdOf(nothing));
+            draft.setInsertRegion(outerRegion);
         }
-        bodyPart->output = nothing;
-        bodyPart->value  = nothing;
-        bodyPart->type   = stateType;
-        draft.setRegionResult(bodyPart->region, nodeIdOf(nothing));
-        draft.setInsertRegion(outerRegion);
     } else {
         Type *bodyType = bodyPart->exitType();
         if (bodyType == nullptr || !stateType->assignableFrom(bodyType)) {
@@ -5120,17 +5167,25 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         (spreadRunType->code() == TypeCode::Stream || streamRecipeSpace || !hasIterable);
     // The value a loop hands the program is the sequence of the states after its rounds, wherever
     // the loop is written (design/release reference `repetition` 2.1): several declared states hand
-    // out one sequence per state, and a struct state hands out a sequence of the struct. The space
-    // decides the shape that sequence takes (design/release reference `repetition` 3.3): an array
-    // of the states, or -- where the space is a stream -- the stream the rounds make.
+// out one sequence per state, and a struct state hands out a sequence of the struct. A head of
+    // no state hands out what its body gives, one position a round; a body whose value is void
+    // gives no position and the loop hands nothing out. The space and the form decide the shape the
+    // sequence takes (design/release reference `repetition` 3.3): an array of the states (or of
+    // the positions), or -- where the space is a stream or the head is `while` alone -- the stream
+    // the rounds make. A spread round's stream run is delivered as a stream even over a finite
+    // space (design/release `join` 2).
+    const bool hasPositions = !stateTypes.empty() || noStateDelivers;
     const bool deliversStream =
-        spreadDeliversStream || (!stateTypes.empty() && (streamRecipeSpace || !hasIterable));
+        spreadDeliversStream || (hasPositions && (streamRecipeSpace || !hasIterable));
     // A `while` form has no finite space: its rounds are the repetition's own count, and it
     // delivers a stream wherever the loop stands; the type the position asks for is not consulted.
     // A space that is a stream hands its positions on as its rounds make them, so nothing is
     // collected for it either.
     const bool sequenceDelivery = !deliversStream && declaredStates > 0;
-    splitStructState(deliversStream);
+    // The split rebuilds the body and condition ports around the state's components; a filter
+    // region reads the state as a whole in the same head, so the two rewrites would have to be
+    // done together. The filter form keeps the state whole, which is always correct.
+    splitApplied = filterPart == nullptr && splitStructState(deliversStream);
     if (splitApplied) {
         // The empty-array collection is a slot beside one state; a part of a struct state is not
         // an empty literal -- the literal is the struct, and its parts are read out of it -- so no
@@ -5167,7 +5222,9 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                                                     emptyInitial,
                                                     sequenceStates,
                                                     splitApplied ? &splitRoot : nullptr,
-                                                    &sequenceCollected);
+                                                    &sequenceCollected,
+                                                    noStateDelivers ? noStateBodyType : nullptr,
+                                                    noStateDelivers ? noStateBodyValue : nullptr);
     // The collection slot the value is delivered from: the one the collection marked. A loop of
     // several declared states marks one slot, the array of the tuples the rounds hand on; a state
     // the body grows by `append` keeps the slot of the state it grows, which is not the program's
@@ -5195,7 +5252,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             loopValueType = spreadValueTupleType;
         }
     } else if (deliversStream) {
-        loopValueType = camel::core::type::StreamType::create(stateType);
+        // The positions are the states the head declares, or -- a head of no state -- the values
+        // its body gives (design/release reference `repetition` 3.1).
+        Type *positionType = stateTypes.empty() ? noStateBodyType : stateType;
+        loopValueType      = camel::core::type::StreamType::create(positionType);
     } else if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
         for (Type *element : collected) {
@@ -5237,7 +5297,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     for (node_handle_t node : initial) {
         linkNodes(LinkType::Norm, node, loopNode);
     }
-    attachLoopParts(loopNode, bodyPart, condPart, gct);
+    attachLoopParts(loopNode, bodyPart, condPart, gct, filterPart);
     if (spreadBody) {
         // The round's exit hands out a run: the region keeps that fact (`GCRegionExit`), which is
         // where the plan reads it from and what the graph dump shows. It is the one record that
@@ -5250,10 +5310,11 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // the `var`s the body wrote, which are the loop's own state and no value of the program's (a
     // `loop i = 0 while …` whose body writes an outer `var` is still worth its `i`).
     //
-    // A head that declares no state hands nothing out: the loop's value is void (design principles
-    // 3.10), so it is written where a statement goes and there is no
-    // value to bind. The node's own value is still the state the rounds hand on -- the empty tuple,
-    // or the `var`s the body wrote -- which is the plan's business and not the program's.
+    // A head that declares no state hands out the values its body gives; a body whose value is
+    // void hands nothing out, and the loop's value is void (design principles 3.10), so it is
+    // written where a statement goes and there is no value to bind. The node's own value is still
+    // the state the rounds hand on -- the empty tuple, or the `var`s the body wrote -- which is the
+    // plan's business and not the program's.
     //
     // A head that declares state hands the sequence of the states its rounds leave
     // (design/release reference `repetition` 2.1), or the stream those positions make where the
@@ -5265,11 +5326,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // round made instead: the rounds' runs join in round order and the loop's value is that one
     // sequence, which the plan collects in one slot (spreadBody).
     node_handle_t loopValue = nullptr;
-    if (declaredStates == 0 && !spreadBody) {
-        const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
-        loopValue       = currGraph_->view().ref(node);
-        registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
-    } else if (spreadBody) {
+if (spreadBody) {
         // The array run's sequence is the collection slot; a stream run's value is the recipe
         // itself, as a delivering loop's value is (`design/release streams 2.4`).
         loopValue = spreadDeliversStream
@@ -5277,25 +5334,35 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                         : attachSpreadLoopSequence(loopNode, spreadRunType, 0, gct);
     } else if (deliversStream) {
         // The value is the stream itself: the recipe the plan makes for this construct and the
-        // outer walk hands on (design/release streams 2.4). The states are the stream's positions,
-        // so nothing here hands a state out of the loop.
+        // outer walk hands on (design/release streams 2.4). The states -- or, for a head of no
+        // state, the values its body gives -- are the stream's positions, so nothing here hands a
+        // state out of the loop.
         loopValue = loopNode;
     } else if (deliverySlot < sequenceCollected.size()) {
         // The value is the sequence of the states after the rounds: one array whose element is the
         // state, the tuple when the head writes several, and the struct where the head's one state
         // is a struct the builder split -- that element is the row the collection assembled from
-        // the parts. Which of the collections is that sequence is a question the collection
-        // answered (deliverySlot); the slots before it are the wiring the body grows through, and
-        // the slot the sequence sits in comes after the states (attachVisibleLoopSequence).
+        // the parts. A head of no state hands its body's values instead: the one collection's
+        // element is that value. Which of the collections is that sequence is a question the
+        // collection answered (deliverySlot); the slots before it are the wiring the body grows
+        // through, and the slot the sequence sits in comes after the states
+        // (attachVisibleLoopSequence).
         const std::vector<Type *> visible =
-            splitApplied
-                ? std::vector<Type *>{splitRoot.type}
+            splitApplied ? std::vector<Type *>{splitRoot.type}
+            : stateTypes.empty()
+                ? std::vector<Type *>{noStateBodyType}
                 : std::vector<Type *>(stateTypes.begin(), stateTypes.begin() + declaredStates);
         loopValue = attachVisibleLoopSequence(
             loopNode,
             visible,
             static_cast<uint32_t>(stateTypes.size() + deliverySlot),
             gct);
+    } else if (declaredStates == 0) {
+        // Nothing is wanted of it: a head of no state written for its effects hands nothing, and a
+        // loop is not a value where none is read (design principles 3.10).
+        const auto node = currGraph_->edit().materializeStaticValue(NullSlot, Type::Void());
+        loopValue       = currGraph_->view().ref(node);
+        registerNodeOrigin(context_, loopValue, gct, "gir.loop.value");
     } else {
         // The collection made no sequence for a loop that hands no stream, so no value was made for
         // it. This is the collection and the delivery disagreeing about the same body: a fault of
@@ -5907,13 +5974,40 @@ bool Builder::inferLoopStateFromAppend(
 std::vector<Type *> Builder::collectLoopAppends(
     const arm_ptr_t &body, bool hasIterable, const GCT::node_ptr_t &stateOrigin,
     const std::vector<Type *> &stateTypes, const std::vector<bool> &emptyInitial,
-    size_t forceStates, const SplitPart *rowRoot, std::vector<bool> *sequenceFlags) {
+    size_t forceStates, const SplitPart *rowRoot, std::vector<bool> *sequenceFlags,
+    Type *noStateType, node_handle_t noStateValue) {
     const size_t stateCount = stateTypes.size();
-    if (stateCount == 0) {
-        // Nothing to collect: a head that declares no state hands no sequence at all.
+    if (emptyInitial.size() != stateCount || body->returned) {
         return {};
     }
-    auto &draft            = currGraph_->transaction().edit();
+    auto &draft = currGraph_->transaction().edit();
+    if (stateCount == 0) {
+        // A head of no state hands out what its body gives, one position a round (design/release
+        // reference `repetition` 3.1): the one collection's element is the body's value, and the
+        // round hands the loop a tuple whose only component it is -- the head carries no state, so
+        // there is nothing in front of it. The value was read before the state machinery replaced
+        // the body's value with the empty tuple the head carries.
+        if (noStateType == nullptr || noStateValue == nullptr) {
+            return {};
+        }
+        std::vector<Type *> resultTypes{noStateType};
+        Type *resultType           = static_cast<Type *>(TupleType::create(resultTypes));
+        const uint32_t outerRegion = draft.insertRegion();
+        draft.setInsertRegion(body->region);
+        const slot_t empty =
+            camel::core::rtdata::toSlot(::Tuple::create(1, camel::core::mm::autoSpace()));
+        node_handle_t source = draft.ref(draft.materializeStaticValue(empty, resultType));
+        node_handle_t result = fillNodeOf(source, resultType, {noStateValue});
+        draft.setInsertRegion(outerRegion);
+        body->output = result;
+        body->value  = result;
+        body->type   = resultType;
+        registerNodeOrigin(context_, result, stateOrigin, "gir.loop.collect");
+        if (sequenceFlags != nullptr) {
+            sequenceFlags->assign(1, true);
+        }
+        return {noStateType};
+    }
     node_handle_t returned = loopStateValueOf(body->value);
     if (returned == nullptr) {
         return {};

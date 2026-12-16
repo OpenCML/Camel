@@ -120,9 +120,10 @@ struct ExecJoin {
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
 /// frame of the graph (docs/technical/39_loops.md). In `topo` the nodes of the condition are one
 /// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
-/// condition, [condEnd, position) the body. A round is the condition, the test of the round
-/// (at `condEnd`), the body, and the LOOP node, which takes the result of the body as the state
-/// and starts the next round at `begin`. Slots are data slots of the frame.
+/// condition -- with the `if` filter, when the loop has one -- and [condEnd, position) the body. A
+/// round is the condition, the test of the round (at `testAt`), the filter when there is one, the
+/// body, and the LOOP node, which takes the result of the body as the state and starts the next
+/// round at `begin`. Slots are data slots of the frame.
 ///
 /// An EACH is the same chain with no state and a join (`join`): its condition's range, when it has
 /// one, is [begin, condEnd) and its body's is [condEnd, position); the test at `condEnd` decides
@@ -132,6 +133,10 @@ struct ExecLoop {
     uint32_t position        = 0; // the topo index of the LOOP node
     uint32_t begin           = 0;
     uint32_t condEnd         = 0;
+    /// Where the test event runs: the end of the `while` condition when the loop has one, or the
+    /// start of the filter / body otherwise. With a filter the while test and the element pull run
+    /// here, then the filter's nodes, then the `Filter` event at `condEnd` (the body's start).
+    uint32_t testAt          = 0;
     uint32_t stateCount      = 0;     // k
     uint32_t collectionCount = 0;     // s
     /// The region the LOOP's or EACH's body is in, and the kind of exit a round makes: one value,
@@ -147,7 +152,11 @@ struct ExecLoop {
     /// does, instead of adding the offset itself.
     camel::runtime::LoopLayout layout;
     bool iterates            = false; // for, for ... while: one element a round
-    bool hasCond             = false; // while, for ... while
+    bool hasCond             = false; // while, for ... while, for ... while ...
+    /// Whether the head wrote an `if` filter: a round whose filter value is false runs no body,
+    /// keeps the state and hands out nothing. The filter is a `LoopFilter` region between the
+    /// condition and the body; its value is read from `filterResultSlot` (`loopFilter`).
+    bool hasFilter = false;
     /// The record of the test an EACH with a condition makes before its condition runs: the
     /// repetition is over when the space has no round left, and then the condition must not run
     /// (it would read a port nothing bound: the element of the round before, or none at all). It is
@@ -288,6 +297,13 @@ struct ExecLoop {
     IntervalBound spaceCap;
     gc_data_idx_t condResultSlot = 0;
     gc_data_idx_t bodyResultSlot = 0;
+    /// The frame slot holding the filter's bool (`hasFilter`), and where its ports begin in
+    /// `slots`: after the body's ports, the same shape the body's element ports have (the element,
+    /// or the round number and stream components of a paired space), then the state's k. Reading
+    /// them does not move the body's ports or condition's ports.
+    gc_data_idx_t filterResultSlot = 0;
+    uint32_t filterPortsOffset     = 0;
+    uint32_t filterPortCount       = 0;
     /// How many ports of an EACH's condition the round binds before the condition runs (the element
     /// first, then the index). 0 for a LOOP and for an EACH with no `if`: a LOOP's condition ports
     /// are its state's, bound by `bindLoopState`.
@@ -365,10 +381,21 @@ enum class StorageReuse : uint8_t {
 
 /// What a back end does at a position of the plan for a loop that starts or goes on there.
 enum class ExecLoopEvent : uint8_t {
-    Begin, // the loop is entered: the first state; the condition's ports
-    Test,  // the condition (if any) has run: stop, or bind the ports of the body
-    End,   // the LOOP node: take the next state and go back to `begin`, or leave
+    Begin,  // the loop is entered: the first state; the condition's ports
+    Test,   // the while condition (if any) has run: stop, pull the element, bind the ports
+    End,    // the LOOP node: take the next state and go back to `begin`, or leave
+    Filter, // the `if` filter has run: skip the body when false
 };
+/// How many events one loop has; the high bits of an encoded loop event are the loop index, the
+/// low bits this count (`ExecPlan::loopEvents`).
+inline constexpr uint32_t kExecLoopEventCount = 4;
+inline constexpr uint32_t execLoopEventCode(uint32_t loop, ExecLoopEvent event) {
+    return loop * kExecLoopEventCount + static_cast<uint32_t>(event);
+}
+inline constexpr uint32_t execLoopIndexOf(uint32_t code) { return code / kExecLoopEventCount; }
+inline constexpr ExecLoopEvent execLoopEventOf(uint32_t code) {
+    return static_cast<ExecLoopEvent>(code % kExecLoopEventCount);
+}
 
 /// Two chains of one group that write the same data slot. The group's cut refuses to fork where
 /// this is non-empty (the write is in place and the other chain could still read the old value).
@@ -634,8 +661,8 @@ class ExecPlan {
     std::vector<gc_data_idx_t> calleePortSlots;
 
     /// The loops of the graph that are regions of it. loopEventOffsets[i] ..< loopEventOffsets[i
-    /// + 1] are the events at topo index i, each `loop index * 3 + ExecLoopEvent`, the outer
-    /// loop's first; both are empty when the graph has no such loop.
+    /// + 1] are the events at topo index i, each `execLoopEventCode(loop index, ExecLoopEvent)`,
+    /// the outer loop's first; both are empty when the graph has no such loop.
     std::vector<ExecLoop> loops;
     std::vector<gc_data_idx_t> loopSlots;
     /// The JOIN nodes of the graph, in plan order. A join's segments are the ranges it owns; the

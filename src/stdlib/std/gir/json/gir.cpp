@@ -314,6 +314,8 @@ std::string dumpJsonRuntimeGraph(
                     return "loop_cond";
                 case GCRegionKind::LoopBody:
                     return "loop_body";
+                case GCRegionKind::LoopFilter:
+                    return "loop_filter";
                 case GCRegionKind::Inline:
                     return "inline";
                 case GCRegionKind::Block:
@@ -491,6 +493,8 @@ std::string dumpJsonRuntimeGraph(
                     {"kind", camel::core::loopKindName(g->loopKindOf(ref))},
                     {"conditionRegion",
                      g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopCond)},
+                    {"filterRegion",
+                     g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopFilter)},
                     {"bodyRegion", g->loopRegionOf(ref, camel::runtime::GCRegionKind::LoopBody)}};
             }
             const auto origin = g->nodeOrigin(ref);

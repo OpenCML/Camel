@@ -224,6 +224,8 @@ enum class RegionKind : std::uint8_t {
     LoopCond = 2,
     /// The body of a LOOP.
     LoopBody = 3,
+    /// The `if` filter of a LOOP: which rounds run their body and hand out a value.
+    LoopFilter = 8,
     /// The body of an EACH: one round of a repetition whose rounds have no order between them.
     EachBody = 4,
     /// The condition of an EACH: which rounds the value keeps (`[e for x in xs if c]`).

@@ -1837,9 +1837,10 @@ graph builder, which gives the condition and the body their own graphs.
 */
 node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
     ENTER("LoopExpr");
-    const auto &load    = ast->loadAs<AST::LoopExprLoad>();
-    const auto &condAst = ast->optAtAs<AST::DataLoad>(2);
-    const bool hasFor   = load->hasFor();
+    const auto &load      = ast->loadAs<AST::LoopExprLoad>();
+    const auto &condAst   = ast->optAtAs<AST::DataLoad>(2);
+    const auto &filterAst = ast->optAtAs<AST::DataLoad>(3);
+    const bool hasFor     = load->hasFor();
     const auto kind = hasFor
                           ? (condAst ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For)
                           : camel::core::LoopKind::While;
@@ -1855,6 +1856,9 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
         elements.push_back(name.toString());
     }
     node_ptr_t loopNode = tree_->makeLoop(kind, state, elements);
+    if (filterAst) {
+        loopNode->setLoopFilter();
+    }
     setOriginFromAst(context_, loopNode, ast, camel::source::OriginKind::GctNode, "gct.loop");
     // The head may write the type of its states (`loop acc: int[] = []`): each is resolved where
     // the loop stands, in the order the states are written, and stands as a TYPE child after the
@@ -1895,10 +1899,23 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
         *condExec << visitData(condAst);
         *loopNode << condExec;
     }
+    // The filter: an EXEC of its own, after the condition and before the body, whose value is the
+    // bool that says whether the round runs.
+    if (filterAst) {
+        node_ptr_t filterExec = makeExec();
+        setOriginFromAst(
+            context_,
+            filterExec,
+            filterAst,
+            camel::source::OriginKind::GctNode,
+            "gct.loop.filter");
+        *filterExec << visitData(filterAst);
+        *loopNode << filterExec;
+    }
     // The body: its value is the next state, so a `return` in it ends the body with that
     // value, as in an arm whose value is used.
     enterArmOf(ast, false);
-    *loopNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(3));
+    *loopNode << visitStmtBlock(ast->atAs<AST::StmtBlockLoad>(4));
     for (const node_ptr_t &typeNode : stateTypeNodes) {
         *loopNode << typeNode;
     }

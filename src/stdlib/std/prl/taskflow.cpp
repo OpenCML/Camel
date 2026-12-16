@@ -2273,9 +2273,8 @@ size_t eachRoundCount(Frame &frame, const camel::runtime::ExecLoop &loop) {
 /// The index of the repetition whose Begin event is at topo index `at`, or SIZE_MAX.
 size_t eachStartingAt(const camel::runtime::ExecPlan &plan, size_t at) {
     for (const uint32_t code : plan.loopEventsAt(at)) {
-        if (static_cast<camel::runtime::ExecLoopEvent>(code % 3) ==
-            camel::runtime::ExecLoopEvent::Begin) {
-            return code / 3;
+        if (camel::runtime::execLoopEventOf(code) == camel::runtime::ExecLoopEvent::Begin) {
+            return camel::runtime::execLoopIndexOf(code);
         }
     }
     return SIZE_MAX;

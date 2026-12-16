@@ -142,6 +142,7 @@ const FOLDED = {
     loopState: 'parseLoop',
     loopFor: 'parseLoop',
     loopWhile: 'parseLoop',
+    loopIf: 'parseLoop',
     eachFor: 'parseEachExpr',
     eachIf: 'parseEachExpr',
     assignExpr: 'parseAssign',

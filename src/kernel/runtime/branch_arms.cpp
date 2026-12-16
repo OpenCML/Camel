@@ -80,6 +80,8 @@ std::string describeControl(const GCGraph *graph, uint32_t control) {
         return std::format("the condition of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::LoopBody:
         return std::format("the body of LOOP {} (region {})", region.owner, control);
+    case GCRegionKind::LoopFilter:
+        return std::format("the filter of LOOP {} (region {})", region.owner, control);
     case GCRegionKind::EachBody:
         return std::format("the body of EACH {} (region {})", region.owner, control);
     case GCRegionKind::EachCond:

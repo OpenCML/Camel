@@ -1677,6 +1677,9 @@ void FunctionEmitter::lowerLoop(
     if (g->view().loopFormOf(loop).collectionCount != 0) {
         refuse(g, loop, std::format("{} has a loop that collects values", describeFunction(g)));
     }
+    if (g->loopRegionOf(loop, camel::runtime::GCRegionKind::LoopFilter) != 0) {
+        refuse(g, loop, std::format("{} has a loop with an if filter", describeFunction(g)));
+    }
     const bool iterates = camel::core::loopHasIterable(g->view().loopFormOf(loop).kind);
     const auto norm     = g->view().inputs(loop, PortGroup::Normal);
     const size_t k      = norm.size() - (iterates ? 1 : 0);

@@ -107,6 +107,7 @@ enum class GCRegionKind : uint8_t {
     EachCond    = 7,   // the condition of an EACH node (owner): the `if` of a comprehension
     Atomic      = 8,   // an `atomic` block: an annotation region whose ports are the locks it takes
     JoinSegment = 9,   // one segment of a JOIN node (owner); `index` is the segment's position
+    LoopFilter  = 10,  // the `if` filter of a LOOP node (owner): one round's keep decision
     Dead        = 255, // the place of a region a rewrite removed (ids are not reused)
 };
 

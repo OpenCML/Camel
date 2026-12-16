@@ -1609,7 +1609,7 @@ Value Builder::visitEnumPattern(cst::Pattern context, cst::IdentRef ref) {
 }
 
 /*
-loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? 'do' blockExpr ;
+loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' blockExpr ;
 loopState : identDef (':' typeExpr)? '=' logicalOrExpr ;
 The children of the node are described at LoopExprLoad.
 */
@@ -1628,6 +1628,7 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
     }
     const auto forClause   = context->get<cst::LoopFor>();
     const auto whileClause = context->get<cst::LoopWhile>();
+    const auto ifClause    = context->get<cst::LoopIf>();
     std::vector<Reference> binders;
     if (forClause) {
         if (const auto tuple = forClause->get<cst::EnumTuplePattern>()) {
@@ -1659,7 +1660,14 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
         setNodeTokenRangeByContext(condition, whileClause);
         *condition << any2node(visitExpr(whileClause->expr()));
     }
-    *loopNode << sequence << condition;
+    // `if` filters the rounds: a separate condition from the `while` stop guard, so both can be
+    // written and the runtime knows which question each answers.
+    node_ptr_t filter = createNodeAs<OptionalLoad>("Data");
+    if (ifClause) {
+        setNodeTokenRangeByContext(filter, ifClause);
+        *filter << any2node(visitExpr(ifClause->expr()));
+    }
+    *loopNode << sequence << condition << filter;
     // The expression after `do`, read as the arm of an `if` is: always a block on the AST.
     *loopNode << any2node(visitBlockExpr(context->lastChild().node()));
     return loopNode;

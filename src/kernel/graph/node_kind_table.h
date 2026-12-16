@@ -215,7 +215,7 @@ constexpr NodeKindInfo kindInfo(NodeKind kind) {
              {PortGroupId::BodyResult, C, 1},
              {PortGroupId::CondResult, C, 1, PortPresence::IfCondition},
              {PortGroupId::RoundPort, C, 1}},
-            {{RegionKind::LoopCond}, {RegionKind::LoopBody}});
+            {{RegionKind::LoopCond}, {RegionKind::LoopFilter}, {RegionKind::LoopBody}});
     case NodeKind::Each:
         return makeInfo(
             true,

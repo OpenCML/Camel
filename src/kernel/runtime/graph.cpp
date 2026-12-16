@@ -639,7 +639,7 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
              region          = graph->region(region)->parent) {
             const GCRegionKind kind = graph->region(region)->kind;
             if (kind != GCRegionKind::Arm && kind != GCRegionKind::LoopCond &&
-                kind != GCRegionKind::LoopBody) {
+                kind != GCRegionKind::LoopBody && kind != GCRegionKind::LoopFilter) {
                 continue;
             }
             throw std::runtime_error(
@@ -2115,7 +2115,8 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
             const GCNodeKind kind = face.kindOf(current);
             if (kind == GCNodeKind::Loop) {
                 // The ports of its regions are part of it, whether the code reads them or not.
-                for (auto part : {GCRegionKind::LoopCond, GCRegionKind::LoopBody}) {
+                for (auto part :
+                     {GCRegionKind::LoopCond, GCRegionKind::LoopFilter, GCRegionKind::LoopBody}) {
                     if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
                             pushRoot(port);
