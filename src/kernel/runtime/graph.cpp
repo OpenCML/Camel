@@ -3859,6 +3859,16 @@ GCGraph::~GCGraph() {
     }
 }
 
+GraphDraft::~GraphDraft() {
+    delete static_cast<const camel::graph::GraphView *>(viewCache_);
+    viewCache_ = nullptr;
+    // The facts about this draft end here, as a frozen graph's do in `~GCGraph`: the store that
+    // answered about it was made for it and is dropped with it (`storeHolding`/`forgetGraph`,
+    // camel/facts/facts.h), and a store left behind would answer about the next draft the allocator
+    // put at this address.
+    camel::facts::forgetGraph(this, toValue(id()));
+}
+
 void GCGraph::releaseNodeChunks() {
     for (gc_cnt_t c = 0; c < nativePayload_.chunkCount; ++c) {
         releaseNodeChunk(nativePayload_.chunks[c]);

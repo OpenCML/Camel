@@ -1530,7 +1530,7 @@ class GraphDraft : public camel::graph::Graph {
 
   private:
     /// The view `view()` answers, made on the first call and freed with the draft (`~GraphDraft`,
-    /// defined beside the adapter it makes: graph/draft_view.cpp). Kept as an opaque pointer
+    /// defined beside the frozen graph's destructor: runtime/graph.cpp). Kept as an opaque pointer
     /// because the adapter names this type, so this header cannot hold one.
     mutable const void *viewCache_ = nullptr;
 
