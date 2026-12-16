@@ -727,7 +727,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-6e4bd02644f608ee ok src/stdlib/opt.cml
+d9868e3d875fa4a3 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -4413,6 +4413,8 @@ cf8c134bf911cebf ok test/cases/modules/rules/multiset_target.cml
 f0e44fc05e1d53fb ok test/cases/modules/rules/no_value.cml
 a0fac398f0244f6b ok test/cases/modules/rules/node_of.cml
 eb03015684ec91f3 no test/cases/modules/rules/node_of_misuse.cml
+2f03dd8995f75747 ok test/cases/modules/rules/ordinary_call.cml
+1e9d7cbfa2b49f6b ok test/cases/modules/rules/ordinary_call_target.cml
 a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 5ce1c835bb95683d ok test/cases/modules/rules/parts_order.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
@@ -4434,6 +4436,9 @@ e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 53b92c5c3490c334 ok test/cases/modules/rules/schedule_target.cml
 42079c808ce4fbdc ok test/cases/modules/rules/schedulers.cml
 154c955201414573 ok test/cases/modules/rules/simplify.cml
+5bceed60431f5907 ok test/cases/modules/rules/static_call.cml
+5448d15283172482 ok test/cases/modules/rules/static_call_order_target.cml
+415e02a0ca49c0ea ok test/cases/modules/rules/static_call_target.cml
 9ba729729d527136 ok test/cases/modules/rules/strict_target.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml
@@ -4460,6 +4465,18 @@ e43dcadffb9cca05 ok test/cases/modules/rules/when_values.cml
 f52909a489f295b8 ok test/cases/modules/rules/with_generic_target.cml
 f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 82339d17c0739cd6 ok test/cases/modules/rules/with_target.cml
+0e225c4535f4e845 ok test/cases/modules/rules/blocks/bad_effect.cml
+3ee8a1a6fcc15686 ok test/cases/modules/rules/blocks/bad_effect_target.cml
+6ca970c685698c9d ok test/cases/modules/rules/blocks/bad_order.cml
+ebc8662bb292a6aa ok test/cases/modules/rules/blocks/bad_order_target.cml
+374aba340f3a0021 ok test/cases/modules/rules/blocks/blocks.cml
+69f64787a5d897d6 ok test/cases/modules/rules/blocks/blocks_report.cml
+e396c4150365626e ok test/cases/modules/rules/blocks/drop_target.cml
+0c782a4b4fd2b232 ok test/cases/modules/rules/blocks/forward_target.cml
+dc186f328209fa03 ok test/cases/modules/rules/blocks/keep_target.cml
+a79ba64c46266871 ok test/cases/modules/rules/blocks/new_target.cml
+be59a153e94fe5e0 ok test/cases/modules/rules/blocks/pair_target.cml
+979b6c9b3170698e ok test/cases/modules/rules/blocks/why_not_target.cml
 8c7f1ca66f2a337f ok test/cases/modules/selected_protection/both.cml
 daa430d409439b29 ok test/cases/modules/selected_protection/cli-last.cml
 558bf967d96ae207 ok test/cases/modules/selected_protection/cli-retained.cml

@@ -1,0 +1,110 @@
+id = "modules.rules_statement_blocks"
+order = 398
+tier = "fast"
+tags = ["feat", "modules", "rules", "rewrite"]
+desc = "Statement-block rules (design principles 9.11): a rule side is a block of statements and a value, its left side matches a contiguous segment of the target's statements, statements both sides write are anchors kept as they are, only-left statements are deleted, only-right statements are new and stand in the block's order, and the definition refuses an effect outside the left side or an anchor written in another order."
+
+[[tests]]
+name = "rules.blocks_forward_keeps_the_statement_and_drops_the_read"
+desc = "The design's `forward` law `{ set(r, v); get(r) } => { set(r, v); v }` on a sync block: the anchored write stays (one `state:set` before and after), the read the value folded into disappears (`state:get` 1 -> 0), and the program still prints the value the anchor wrote and the box holds."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/forward_target.cml"
+args = ["${case}", "blocks_report::report", "blocks::apply_forward", "blocks_report::report", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["forward 1 1\nforward 0 1\n5 5\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_keep_anchor_state_and_new_value"
+desc = "The anchor write `set(r, v)` is the node the left side matched, so it still runs at its place: the box holds 5 after the call while the right side's new value `v + 1` is what the function returns (6)."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/keep_target.cml"
+args = ["${case}", "blocks::apply_keep", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["6 5\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_left_only_read_is_deleted"
+desc = "A `get(a)` statement only the left side writes, whose value nothing reads, is deleted: the block's value becomes `x + 1` (8), the anchor write sets the box to 7, and the two reads of the left side are gone from the right side's output."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/drop_target.cml"
+args = ["${case}", "blocks::apply_drop", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["8 7\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_right_only_write_is_spliced"
+desc = "A write only the right side writes, `set(a, x + 1)`, is new: it is spliced after the anchored write and before the value, so the box ends at 2 while the value is `x` = 1."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/new_target.cml"
+args = ["${case}", "blocks::apply_new", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["1 2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_contiguous_segment_and_interruption"
+desc = "The `put_p`/`put_q` contiguity family in non-sync and sync blocks: a `get(a)` the second statement reads is part of the matched segment, while a write of `a` written between the first statement and that read is a statement outside the segment. The rule fires on `contiguous`, `sync_contiguous`, and the design's `put_p` (42, boxes 1 and 1) and does not fire on `interrupted`, `sync_interrupted`, or `put_q` with the middle `put_p(2)` (2, boxes 2 and 2)."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/pair_target.cml"
+args = ["${case}", "blocks::apply_pair", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["contiguous 42 1 1\ninterrupted 2 2 2\nsync_contiguous 42 1 1\nsync_interrupted 2 2 2\nput_p 42 1 1\nput_q 2 2 2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_why_not_names_the_interrupted_segment"
+desc = "`why_not` asked for the `put_q` rule at the read inside its interrupted block: the value expression matches, but the block's statements are not one contiguous segment there. The answer names the failing item and the count: only 2 statements precede the value where the block needs 3."
+kind = "behavior"
+case = "../../../cases/modules/rules/blocks/why_not_target.cml"
+args = ["${case}", "blocks_report::why_not_segment", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["statement block is not a contiguous segment here: only 2 statement(s) precede the value where the block needs 3", "2 2 2\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_effect_outside_the_left_side_is_refused"
+desc = "A rule whose left side only reads `r` and whose right side writes `r` is refused at the rule's definition: a right-side effect must be within the left side's resources and access modes, because an access the left side did not make has no place to be ordered at the match. The application answers RuleInvalid, naming the rule and the uncovered effect, and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/blocks/bad_effect_target.cml"
+args = ["${case}", "bad_effect::apply", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_output_contains = ["RuleInvalid", "Rule 'bad_effect'", "has an effect the left side does not cover"]
+expect_stderr_contains = ["without being handled: RuleInvalid:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_anchor_order_is_refused"
+desc = "Both sides write the same two conflicting statements, `set(a, v)` and `set(b, v)`, and the right side writes them in the other order. Anchors keep their relative order in the statement timeline, so the definition is refused with RuleInvalid naming the rule and the order, and the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/blocks/bad_order_target.cml"
+args = ["${case}", "bad_order::apply", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_output_contains = ["RuleInvalid", "Rule 'bad_order'", "different order"]
+expect_stderr_contains = ["without being handled: RuleInvalid:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.blocks_saturation_refuses_a_statement_rule"
+desc = "`saturate` rewrites values and has no definition for adding or removing statements, so a statement-block rule is refused with RuleInvalid before the saturation starts; the program does not run."
+kind = "negative"
+case = "../../../cases/modules/rules/blocks/forward_target.cml"
+args = ["${case}", "blocks::saturate_forward", "std::nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_output_contains = ["RuleInvalid", "is a statement-block rule"]
+expect_stderr_contains = ["without being handled: RuleInvalid:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

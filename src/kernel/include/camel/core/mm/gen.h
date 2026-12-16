@@ -57,14 +57,27 @@ namespace camel::core::mm {
 namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
 
+// The two state words below are read from outside the kernel (the fast VM and the parallel
+// scheduler), so the shared-library shapes need to say whether this translation unit defines them
+// or imports them. Shape (b) defines the kernel export macro for every block because one library
+// carries them all; shape (c) defines it for the kernel only, and std/compiler see imports.
+#if defined(_WIN32) && defined(CAMEL_KERNEL_EXPORTS)
+#define CAMEL_MM_DATA_API __declspec(dllexport)
+#elif defined(_WIN32)
+#define CAMEL_MM_DATA_API __declspec(dllimport)
+#else
+#define CAMEL_MM_DATA_API
+#endif
+
 namespace detail {
 // Set only when diagnostic GC stress or a deferred safepoint collection can require real work.
 // Hot schedulers use this as the single cheap predicate before taking the allocator mutex.
-extern std::atomic_bool autoSpaceSafepointSlowPath;
+extern CAMEL_MM_DATA_API std::atomic_bool autoSpaceSafepointSlowPath;
 // Activations of JIT-compiled code now on a native stack. Compiled code has no stack maps, so
 // no collection may run while one exists: a safepoint reached with this above zero is refused
 // (GenerationalAllocatorWithGC::safepoint).
-extern std::atomic<uint32_t> nativeCodeDepth;
+extern CAMEL_MM_DATA_API std::atomic<uint32_t> nativeCodeDepth;
+#undef CAMEL_MM_DATA_API
 } // namespace detail
 
 GrowableFreeListAllocator &graphSpace();

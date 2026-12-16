@@ -25,4 +25,12 @@ class InternalGlobalConfig {
     static void SetInspectionMode(bool enabled) { gCamelInspectionMode = enabled; }
     static bool IsInspectionMode() { return gCamelInspectionMode; }
 };
+#else
+// The kernel owns the flag. A block that is not the kernel reaches it through the exported
+// accessors, so the component shape does not need the variable's storage in every library.
+class InternalGlobalConfig {
+  public:
+    static void SetInspectionMode(bool enabled) { GlobalConfig::SetInspectionMode(enabled); }
+    static bool IsInspectionMode() { return GlobalConfig::IsInspectionMode(); }
+};
 #endif

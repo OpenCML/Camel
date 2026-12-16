@@ -1053,6 +1053,10 @@ struct PlanBuildReport {
 };
 PlanBuildReport planBuildReport();
 
+/// Records that a plan was built for `graph`, for the report above: the plan builder in `std::exec`
+/// calls this, and the kernel keeps the count so the build and the read name one fact.
+std::string recordPlanBuilt(const GCGraph &graph);
+
 /// ---- The anchor, asked from an executor -------------------------------------------------------
 //
 // One question, two ways of naming the node it is about: a back end that runs nodes holds the node

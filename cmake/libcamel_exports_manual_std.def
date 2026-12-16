@@ -1,0 +1,12 @@
+; Manual exports of std. One symbol per line; the generator checks each against what std defines
+; in the configuration being linked.
+;
+;   camel::standalone::bridge::call
+;       A program std::cpp generates includes camel/standalone/bridge.h and links the full-host
+;       library; the inline Operator::call in that header invokes bridge::call
+;       (src/stdlib/std/cpp/standalone_bridge.cpp) for the runtime operators that have no standalone
+;       translation. No generated program exists while the build runs, so no object file imports
+;       it. Listed until the bridge goes; the generated-program tests are what notice a missing
+;       entry.
+EXPORTS
+    ?call@bridge@standalone@camel@@YA?AUValue@123@V?$basic_string_view@DU?$char_traits@D@std@@@std@@AEBV?$vector@UValue@bridge@standalone@camel@@V?$allocator@UValue@bridge@standalone@camel@@@std@@@6@1W4Kind@4123@_J@Z

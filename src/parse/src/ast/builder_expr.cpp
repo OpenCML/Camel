@@ -296,6 +296,25 @@ Value Builder::visitStaticLoopExpr(cst::StaticLoopExpr context) {
     LEAVE("StaticLoopExpr");
     return loopNode;
 }
+
+/*
+staticCallExpr
+    : STATIC annoExpr
+    ;
+The parser keeps `static` on a call: the operand is an `annoExpr` whose last operation is the
+call. The mark is passed to the call's AST node; the graph builder reads it there.
+*/
+Value Builder::visitStaticCallExpr(cst::StaticCallExpr context) {
+    ENTER("StaticCallExpr");
+    node_ptr_t call = any2node(visitExpr(context->expr()));
+    if (call != nullptr && call->type() == LoadType::Data &&
+        call->loadAs<DataLoad>()->dataType() == DataType::ReservedExpr &&
+        call->loadAs<ReservedExprLoad>()->op() == ReservedDataOp::Call) {
+        call->loadAs<ReservedExprLoad>()->setStaticCall(true);
+    }
+    LEAVE("StaticCallExpr");
+    return call;
+}
 /*
 ctrlExpr
     : IF logicalOrExpr THEN blockExpr (ELSE blockExpr)?

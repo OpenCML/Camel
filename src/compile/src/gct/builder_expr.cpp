@@ -1404,6 +1404,9 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         if (reservedExpr->pipe()) {
             tree_->markPipe(res);
         }
+        if (reservedExpr->staticCall()) {
+            tree_->markStaticCall(res);
+        }
         node_ptr_t calleeNode = visitData(lhsASTNode);
         *res << calleeNode;
         std::vector<camel::source::SemanticPart> parts = {

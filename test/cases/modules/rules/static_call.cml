@@ -1,0 +1,34 @@
+/**
+ * `static h(x)` expands a call through a function value where the right side is built.
+ *
+ * `expand` matches a call whose callee is the function parameter `h` and whose argument is `x`.
+ * The left side binds `h` to the target call's callee -- a direct function, a function value, or
+ * an operator application -- and the right side writes the same call with `static`.
+ *
+ * `measure_static` rewrites a plain direct call. The right side's `static` call is inlined, so
+ * the call root disappears; `rewrites 1` is the reading, because a right side that kept the call
+ * would be a fresh call to the same function and the rule would run again.
+ *
+ * `measure_order` rewrites two effectful calls in a sync block: the statements of each inlined
+ * body keep their order, so both prints happen, in the order the block wrote them.
+ */
+
+import { Rule, Run, run } from rewrite
+
+rule expand(h: (y: int) => int, x: int) { h(x) => static h(x) }
+
+export func measure_static::<F>(p: F) => F! sync {
+    let rules: Rule[] = [expand]
+    return p->run<rules>->func (r: Run<F>) sync {
+        println('rewrites', r.rewrites)
+        return r.result
+    }
+}
+
+export func measure_order::<F>(p: F) => F! sync {
+    let rules: Rule[] = [expand]
+    return p->run<rules>->func (r: Run<F>) sync {
+        println('rewrites', r.rewrites)
+        return r.result
+    }
+}

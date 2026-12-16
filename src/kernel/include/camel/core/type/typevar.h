@@ -85,11 +85,10 @@ using TypeCaseGuardEvaluator = std::function<std::optional<bool>(
     const std::shared_ptr<const TypeCaseGuard> &guard, Type *subject,
     const type_bindings_t &bindings)>;
 
-/// The evaluator in force on this thread; empty outside a build.
-inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
-    static thread_local TypeCaseGuardEvaluator evaluator;
-    return evaluator;
-}
+/// The evaluator in force on this thread; empty outside a build. It lives in the kernel, so the
+/// build that installs it and the type layer that asks it share one evaluator even when they are
+/// separate libraries.
+TypeCaseGuardEvaluator &typeCaseGuardEvaluator();
 
 /**
  * What answers a tag pattern of a `match type` case (`case #leaf => ...`, design principles 6.2).
@@ -111,11 +110,10 @@ inline TypeCaseGuardEvaluator &typeCaseGuardEvaluator() {
 using TypeCaseTagEvaluator =
     std::function<std::optional<bool>(const std::string &tag, Type *subject)>;
 
-/// The evaluator in force on this thread; empty outside a build.
-inline TypeCaseTagEvaluator &typeCaseTagEvaluator() {
-    static thread_local TypeCaseTagEvaluator evaluator;
-    return evaluator;
-}
+/// The evaluator in force on this thread; empty outside a build. It lives in the kernel, so the
+/// build that installs it and the type layer that asks it share one evaluator even when they are
+/// separate libraries.
+TypeCaseTagEvaluator &typeCaseTagEvaluator();
 
 /// A parameter of a type function that takes a compile-time value rather than a type (design
 /// principles 5.4, 5.6): the name the body reads where an extent stands, the type the declaration

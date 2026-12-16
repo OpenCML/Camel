@@ -78,6 +78,15 @@ Pattern patCompute(
     return p;
 }
 
+Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall) {
+    Pattern p;
+    p.kind       = Pattern::Kind::Call;
+    p.type       = type;
+    p.staticCall = staticCall;
+    p.args       = std::move(args);
+    return p;
+}
+
 std::optional<std::pair<slot_t, camel::core::type::Type *>> Match::constant(uint32_t var) const {
     return writings.constantOf(vars[var]);
 }
@@ -106,6 +115,9 @@ void tracePatternConstants(
     }
     for (const Pattern &arg : pattern.args) {
         tracePatternConstants(arg, relocate);
+    }
+    for (const Pattern &statement : pattern.statements) {
+        tracePatternConstants(statement, relocate);
     }
 }
 
@@ -156,7 +168,7 @@ gc_node_ref_t DraftWritings::constantNode(
     NodeKey key;
     key.kind    = static_cast<uint8_t>(GCNodeKind::Data);
     key.perms   = perms;
-    key.region  = region;
+    key.region  = controlRegionOfRegion(draft_, region);
     key.typeId  = canonicalTypeIdOf(type);
     key.payload = constantPayload(stored, type);
     auto &ix    = *index_;
@@ -253,8 +265,8 @@ bool DraftWritings::matchFrom(
         const auto matchCandidate = [&](gc_node_ref_t candidate, bool swapped) -> bool {
             const auto *h = draft_.header(candidate);
             if (h == nullptr || !draft_.alive(candidate) || h->kind != GCNodeKind::Oper ||
-                h->permissions != matchPerms_ || !acceptsType(p.type, h->dataType) ||
-                !takesPart(candidate) ||
+                (!matchEffects_ && h->permissions != matchPerms_) ||
+                !acceptsType(p.type, h->dataType) || (!matchEffects_ && !takesPart(candidate)) ||
                 reinterpret_cast<const GCOperBody *>(draft_.payloadOf(candidate).data())->oper !=
                     p.oper) {
                 return false;
@@ -451,8 +463,10 @@ bool DraftWritings::matchFrom(
                         const auto readsWriting = [&](gc_node_ref_t writing) {
                             const auto *wh = draft_.header(writing);
                             return wh != nullptr && draft_.alive(writing) &&
-                                   wh->kind == GCNodeKind::Oper && wh->permissions == matchPerms_ &&
-                                   acceptsType(q.type, wh->dataType) && takesPart(writing) &&
+                                   wh->kind == GCNodeKind::Oper &&
+                                   (matchEffects_ || wh->permissions == matchPerms_) &&
+                                   acceptsType(q.type, wh->dataType) &&
+                                   (matchEffects_ || takesPart(writing)) &&
                                    reinterpret_cast<const GCOperBody *>(
                                        draft_.payloadOf(writing).data())
                                            ->oper == q.oper;
@@ -468,7 +482,11 @@ bool DraftWritings::matchFrom(
                         }
                         return false;
                     }
+                    case Pattern::Kind::Call:
+                        return false;
                     case Pattern::Kind::Compute:
+                        return false;
+                    case Pattern::Kind::Segment:
                         return false;
                     }
                     return false;
@@ -580,14 +598,96 @@ bool DraftWritings::matchFrom(
         }
         return accepted;
     }
+    case Pattern::Kind::Call: {
+        std::vector<gc_node_ref_t> candidates;
+        if (at == 0) {
+            candidates.push_back(item.node);
+        } else {
+            const auto members = store_.members(context, item.node);
+            candidates.assign(members.begin(), members.end());
+            if (candidates.empty()) {
+                candidates.push_back(item.node);
+            }
+        }
+        const auto matchCandidate = [&](gc_node_ref_t candidate) -> bool {
+            const auto *h = draft_.header(candidate);
+            if (h == nullptr || !draft_.alive(candidate) || !acceptsType(p.type, h->dataType) ||
+                p.args.empty()) {
+                return false;
+            }
+            gc_node_ref_t callee = kInvalidNodeRef;
+            std::span<const gc_node_ref_t> inputs;
+            if (h->kind == GCNodeKind::Func) {
+                if (!draft_.withInputsOf(candidate).empty()) {
+                    return false;
+                }
+                callee = candidate;
+                inputs = draft_.normInputsOf(candidate);
+            } else if (h->kind == GCNodeKind::Call) {
+                const auto with = draft_.withInputsOf(candidate);
+                if (with.size() != 1) {
+                    return false;
+                }
+                callee = with[0];
+                inputs = draft_.normInputsOf(candidate);
+            } else if (h->kind == GCNodeKind::Oper) {
+                if (!draft_.withInputsOf(candidate).empty()) {
+                    return false;
+                }
+                callee = candidate;
+                inputs = draft_.normInputsOf(candidate);
+            } else {
+                return false;
+            }
+            if (inputs.size() + 1 != p.args.size()) {
+                return false;
+            }
+            const size_t savedWaits = waits != nullptr ? waits->size() : 0;
+            if (waits != nullptr) {
+                for (gc_node_ref_t wait : draft_.waitInputsOf(candidate)) {
+                    if (std::find(waits->begin(), waits->end(), wait) == waits->end()) {
+                        waits->push_back(wait);
+                    }
+                }
+            }
+            const size_t savedTerms = termOut != nullptr ? termOut->size() : 0;
+            if (termOut != nullptr &&
+                std::find(termOut->begin(), termOut->end(), candidate) == termOut->end()) {
+                termOut->push_back(candidate);
+            }
+            const size_t saved = work.size();
+            work.push_back({&p.args[0], callee});
+            for (size_t i = 0; i < inputs.size(); ++i) {
+                work.push_back({&p.args[i + 1], inputs[i]});
+            }
+            const bool matched =
+                matchFrom(context, work, at + 1, bind, bound, waits, termOut, commuted, emit);
+            work.resize(saved);
+            if (waits != nullptr) {
+                waits->resize(savedWaits);
+            }
+            if (termOut != nullptr && !matched) {
+                termOut->resize(savedTerms);
+            }
+            return matched;
+        };
+        bool accepted = false;
+        for (gc_node_ref_t candidate : candidates) {
+            accepted = matchCandidate(candidate) || accepted;
+        }
+        return accepted;
+    }
     case Pattern::Kind::Compute:
         return false; // right side only
+    case Pattern::Kind::Segment:
+        return false; // the driver matches a statement segment, not a value position
     }
     return false;
 }
 
-gc_node_ref_t
-DraftWritings::build(const Pattern &pattern, const Match &match, const DraftNodeInit &base) {
+gc_node_ref_t DraftWritings::build(
+    const Pattern &pattern, const Match &match, const DraftNodeInit &base,
+    std::vector<gc_node_ref_t> *statementOut) {
     switch (pattern.kind) {
     case Pattern::Kind::Var:
         if (match.remainder.set && match.remainder.var == pattern.var &&
@@ -621,6 +721,75 @@ DraftWritings::build(const Pattern &pattern, const Match &match, const DraftNode
             writingType(pattern.type, base.dataType),
             base.permissions,
             base.region);
+    case Pattern::Kind::Call: {
+        if (pattern.args.empty()) {
+            throw std::logic_error("A call term of a rule has no callee.");
+        }
+        const gc_node_ref_t callee = build(pattern.args[0], match, base);
+        std::vector<gc_node_ref_t> inputs;
+        inputs.reserve(pattern.args.size() - 1);
+        for (size_t i = 1; i < pattern.args.size(); ++i) {
+            inputs.push_back(build(pattern.args[i], match, base));
+        }
+        const auto *calleeHeader = draft_.header(callee);
+        gc_node_ref_t node       = kInvalidNodeRef;
+        if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Func) {
+            const GraphId targetGraph = draft_.calleeIdOf(callee);
+            if (targetGraph == kInvalidGraphId) {
+                throw RuleSkipped("a rule right side calls a function value with no graph");
+            }
+            node = draft_.addFuncNode(
+                targetGraph,
+                pattern.type != nullptr ? pattern.type : calleeHeader->dataType,
+                base.runtimeFlags,
+                0);
+            draft_.setNormInputs(node, inputs);
+        } else if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Oper) {
+            GCOperBody body =
+                *reinterpret_cast<const GCOperBody *>(draft_.payloadOf(callee).data());
+            std::vector<std::byte> bytes(sizeof(GCOperBody));
+            std::memcpy(bytes.data(), &body, sizeof(body));
+            DraftNodeInit init = base;
+            init.kind          = GCNodeKind::Oper;
+            init.dataIndex     = 0;
+            init.dataType      = writingType(pattern.type, base.dataType);
+            init.payload       = bytes;
+            node               = lookupOrAdd(init, inputs);
+        } else {
+            GCCallBody body;
+            std::vector<std::byte> bytes(sizeof(GCCallBody));
+            std::memcpy(bytes.data(), &body, sizeof(body));
+            DraftNodeInit init = base;
+            init.kind          = GCNodeKind::Call;
+            init.dataIndex     = 0;
+            init.dataType      = writingType(pattern.type, base.dataType);
+            init.payload       = bytes;
+            node = lookupOrAdd(init, inputs, std::span<const gc_node_ref_t>(&callee, 1));
+        }
+        if (staticCallExpander_ && pattern.staticCall) {
+            if (greedy_) {
+                // A rewrite expands the call after the application has placed it at the call
+                // site. Expanding here, while the right side is still being built, would splice
+                // the callee's statements into a chain the call is not in yet; the chain around
+                // the call is the one the replacement takes. The flag names the call as static
+                // for that later step (the same flag the front end puts on a source `static`).
+                const auto *header = draft_.header(node);
+                if (header != nullptr &&
+                    (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Call)) {
+                    draft_.setNodeRuntimeFlags(
+                        node,
+                        static_cast<uint8_t>(header->runtimeFlags | kGCNodeFlagStaticCall));
+                }
+                staticCalls_.push_back(node);
+            } else {
+                const gc_node_ref_t expanded = staticCallExpander_(node);
+                if (expanded != kInvalidNodeRef) {
+                    return expanded;
+                }
+            }
+        }
+        return node;
+    }
     case Pattern::Kind::Compute: {
         std::vector<slot_t> values;
         for (const Pattern &arg : pattern.args) {
@@ -653,6 +822,29 @@ DraftWritings::build(const Pattern &pattern, const Match &match, const DraftNode
         init.dataType      = writingType(pattern.type, base.dataType);
         init.payload       = bytes;
         return lookupOrAdd(init, inputs);
+    }
+    case Pattern::Kind::Segment: {
+        // A statement block (principle 9.11): the statements the right side keeps are the very
+        // nodes the left side matched (its anchors); a statement only the right side writes is a
+        // new node, made at the block's place. The value is built last, after the statements, so a
+        // right-side value that reads an anchor or a new statement reads the nodes it names.
+        std::vector<gc_node_ref_t> built;
+        built.reserve(pattern.statements.size());
+        for (size_t i = 0; i < pattern.statements.size(); ++i) {
+            const int32_t anchor = i < pattern.anchorOf.size() ? pattern.anchorOf[i] : int32_t(-1);
+            if (anchor >= 0) {
+                if (static_cast<size_t>(anchor) >= match.segment.size()) {
+                    throw RuleSkipped("a statement anchor is not bound by the match");
+                }
+                built.push_back(match.segment[static_cast<size_t>(anchor)]);
+            } else {
+                built.push_back(build(pattern.statements[i], match, base));
+            }
+        }
+        if (statementOut != nullptr) {
+            *statementOut = std::move(built);
+        }
+        return build(pattern.args[0], match, base);
     }
     }
     return kInvalidNodeRef;

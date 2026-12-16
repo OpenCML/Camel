@@ -162,11 +162,27 @@ class CostModel {
 /// `type` is the type the parameter was declared with, so a `const c: T` reads only a constant
 /// the type of the pattern accepts (rewrite design 2 (second version) 1: the matcher checks the
 /// declared type, and no rule guards `isI32`-style).
+/// One access a rule side's value or statement makes, as the side graph names it: the operand
+/// index of the resource handle and the access mode (read 1, write 2, read-modify-write or atomic
+/// 3). A side names a resource by an operand of the side's own graph, and two sides spell the same
+/// resource as the same operand index, so the driver can order the statements a right side writes
+/// against the statements both sides keep without the draft's effect facts.
+struct PatternAccess {
+    uint32_t resource = 0;
+    uint8_t mode      = 0;
+
+    bool operator==(const PatternAccess &) const = default;
+};
+
 struct Pattern {
-    enum class Kind : uint8_t { Var, Constant, Op, Compute };
+    enum class Kind : uint8_t { Var, Constant, Op, Compute, Segment, Call };
     Kind kind                = Kind::Var;
     uint32_t var             = 0;
     bool constOnly           = false;
+    /// Call (a right side, or a left side that matches a call): `args[0]` is the callee pattern,
+    /// a function value; the rest are its arguments. `staticCall` says the call is expanded when
+    /// the right side is built.
+    bool staticCall          = false;
     camel::core::OperId oper = camel::core::kNoOper;
     // Constant: the bits and the type; Var, Op, Compute: the type of the value (null: any type).
     // `value` is mutable because the patterns of a rule are compiled once and a collection during
@@ -176,6 +192,15 @@ struct Pattern {
     std::vector<Pattern> args;
     // Compute (right side only): the constant it is, from the constants of its arguments.
     std::function<slot_t(std::span<const slot_t>)> compute;
+    // Segment (statement block, principle 9.11): `args[0]` is the block's value, `statements` the
+    // statements written before it in writing order. A statement pattern carries the accesses of
+    // the side's statement, and `args[0]` the accesses of the value, so a right side's new
+    // statements can be ordered against the kept ones.
+    std::vector<Pattern> statements;
+    /// Segment of a right side: one entry per statement, the index of the left-side statement the
+    /// two sides keep as the same anchor, or -1 for a statement only the right side writes.
+    std::vector<int32_t> anchorOf;
+    std::vector<PatternAccess> accesses;
 };
 Pattern patVar(uint32_t var, camel::core::type::Type *type = nullptr);
 Pattern patConst(uint32_t var, camel::core::type::Type *type = nullptr);
@@ -185,6 +210,7 @@ patOp(camel::core::OperId oper, std::vector<Pattern> args, camel::core::type::Ty
 Pattern patCompute(
     camel::core::type::Type *type, std::function<slot_t(std::span<const slot_t>)> compute,
     std::vector<Pattern> args);
+Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall = false);
 
 class DraftWritings;
 
@@ -269,6 +295,10 @@ struct Match {
     /// keeps a law from dropping a term (the engine refuses a match that would drop an effect,
     /// design principles 9.7).
     MatchRemainder remainder;
+    /// The nodes the left side's statements matched, in left-side writing order (a statement
+    /// block's segment, principle 9.11); empty for an expression rule. A right-side anchor names
+    /// its node by its index in this list.
+    std::span<const gc_node_ref_t> segment;
     /// The constant a variable's value has, if it has one.
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constant(uint32_t var) const;
 };
@@ -413,8 +443,9 @@ const Program *extractWritings(
 /// alone in its class. A control input does not keep a node out: it orders the computation, it
 /// does not make the value different (design principles 3.3, 3.4), and extraction gives the
 /// writing that stays the control inputs of every writing of its value. Two nodes are congruent
-/// only in the same region and with the same numeric permissions (design principles 7.5,
-/// op-semantics 6.4).
+/// only in the same control region, the one `core.controlRegions` names (regions that only
+/// annotate where a node came from do not separate values), and with the same numeric permissions
+/// (design principles 7.5, op-semantics 6.4).
 class DraftWritings : private WritingObserver {
   public:
     /// The writings of `draft`. A caller that has no transaction to offer hands the draft alone,
@@ -465,6 +496,21 @@ class DraftWritings : private WritingObserver {
     gc_node_ref_t lookupOrAdd(
         const DraftNodeInit &init, std::span<const gc_node_ref_t> norm,
         std::span<const gc_node_ref_t> with = {});
+    /// The expansion a `static` call on a right side performs, when the caller can give one: the
+    /// graph and session it needs are the caller's, not the writings'. It returns the expanded
+    /// value, or `kInvalidNodeRef` to keep the call as written (a callee with no visible body, or
+    /// an operator the expansion cannot fold). A caller with no expander leaves every `static`
+    /// call as a call.
+    ///
+    /// A rewrite calls the expander at the end of the round, on the calls the round built, after
+    /// each call node has taken the place of the node the rule replaced: an inline splice writes
+    /// the callee's statements into the chain around the call, and that place is known only once
+    /// the replacement is in place. A right side built outside a rewrite (a saturation) still
+    /// expands as it is built.
+    using StaticCallExpander = std::function<gc_node_ref_t(gc_node_ref_t)>;
+    void setStaticCallExpander(StaticCallExpander expander) {
+        staticCallExpander_ = std::move(expander);
+    }
     /// Applies the rules to the writings, adding writings, until nothing new is found or the
     /// budget is used up. The same rules, graph and budget give the same writings.
     ///
@@ -634,7 +680,9 @@ class DraftWritings : private WritingObserver {
         std::vector<gc_node_ref_t> &bind, std::vector<uint8_t> &bound,
         std::vector<gc_node_ref_t> *waits, std::vector<gc_node_ref_t> *termOut, bool commuted,
         const std::function<bool()> &emit, MatchRemainder *remainder = nullptr);
-    gc_node_ref_t build(const Pattern &pattern, const Match &match, const DraftNodeInit &base);
+    gc_node_ref_t build(
+        const Pattern &pattern, const Match &match, const DraftNodeInit &base,
+        std::vector<gc_node_ref_t> *statementOut = nullptr);
     void enqueue(gc_node_ref_t node);
     void
     joined(camel::core::sem::PermissionMask context, std::span<const gc_node_ref_t> moved) override;
@@ -648,8 +696,16 @@ class DraftWritings : private WritingObserver {
     /// The transaction `draft_` belongs to: the caller's, or the one above.
     GraphTransaction *transaction_               = nullptr;
     camel::core::sem::PermissionMask matchPerms_ = 0;
+    /// A statement-block rule names the accesses on its sides: a statement pattern is an operator
+    /// that has an effect, and the value may be one too. Those nodes take part in a match for the
+    /// length of such a rule's match, and only then (design principles 9.11).
+    bool matchEffects_ = false;
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
+    StaticCallExpander staticCallExpander_;
+    /// The `static` call nodes a rewrite's right sides built this round; the round expands them
+    /// once every application has placed its nodes (a saturation expands as it builds).
+    std::vector<gc_node_ref_t> staticCalls_;
     DeletionProtection protection_;
     bool ordered_; // operand positions are preserved at every pattern node
     WritingStore store_;

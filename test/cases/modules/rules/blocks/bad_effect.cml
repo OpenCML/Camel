@@ -1,0 +1,14 @@
+/**
+ * The right side writes a resource the left side only reads: the definition is refused, because
+ * an access the left side did not make has no place to be ordered at the match (principle 9.11).
+ */
+import state
+import { rewrite } from rewrite
+
+rule bad_effect(r: state::Ref<int>) {
+    state::get(r) => { state::set(r, 1); 1 }
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[bad_effect]>
+}

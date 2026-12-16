@@ -217,7 +217,9 @@ const std::string UnaryExprLoad::geneCode() const { return to_string(op_); }
 
 const std::string BinaryExprLoad::geneCode() const { return to_string(op_); }
 
-const std::string ReservedExprLoad::geneCode() const { return to_string(op_); }
+const std::string ReservedExprLoad::geneCode() const {
+    return staticCall_ ? "static " + to_string(op_) : to_string(op_);
+}
 
 const std::string IfExprLoad::geneCode() const { return "if"; }
 

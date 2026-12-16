@@ -1,0 +1,12 @@
+/** The kept anchor write lands in the box; the value is the right side's new expression. */
+import state
+
+func keep_anchor_target(r: state::Ref<int>, v: int) => int sync {
+    state::set(r, v)
+    return state::get(r)
+}
+
+func main() sync {
+    let r = state::ref(0)
+    println(keep_anchor_target(r, 5), state::get(r))
+}

@@ -125,6 +125,9 @@ bool DraftWritings::dropsProtected(
         for (const Pattern &arg : p.args) {
             mark(arg);
         }
+        for (const Pattern &statement : p.statements) {
+            mark(statement);
+        }
     };
     mark(rule.rhs);
     for (size_t var = 0; var < bind.size(); ++var) {

@@ -659,6 +659,19 @@ inline void setNodeStaticHold(node_handle_t node, bool enabled) {
     nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
 }
 
+/// Marks a call written `static f(...)`; a rule side reads the mark to expand the call instead of
+/// building a fresh invocation.
+inline void setNodeStaticCall(node_handle_t node, bool enabled) {
+    GUARD(node != nullptr, "Cannot update runtime flags of null draft node.");
+    uint8_t flags = nodeHeaderOf(node)->runtimeFlags;
+    if (enabled) {
+        flags = static_cast<uint8_t>(flags | runtime::kGCNodeFlagStaticCall);
+    } else {
+        flags = static_cast<uint8_t>(flags & ~runtime::kGCNodeFlagStaticCall);
+    }
+    nodeDraftOf(node)->setNodeRuntimeFlags(nodeIdOf(node), flags);
+}
+
 inline compile_graph_ptr_t createCompileGraph(
     camel::source::SourceContext &sources, runtime::GraphId id, FunctionType *funcType,
     const compile_graph_ptr_t &outer, std::string name = "",

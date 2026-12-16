@@ -32,6 +32,7 @@
 #include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/runtime/control_regions.h"
 #include "camel/runtime/cycle.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_exit_type.h"
@@ -805,7 +806,8 @@ class EdgeChecker {
 
     /// The equivalences between nodes (the Tabled state): a graph validated as another state has
     /// none; in this one each names two nodes that compute a value of the same type, in the same
-    /// region, and the graph says so by its flag.
+    /// control region (the graph's `core.controlRegions` fact, the same answer the merge asks),
+    /// and the graph says so by its flag.
     void checkWritings() {
         const auto log = graph_.writings();
         if (log.empty() != graph_.executable()) {
@@ -826,6 +828,9 @@ class EdgeChecker {
                     graph_.name()));
             return;
         }
+        // One reading of the graph's control regions for all the equivalences below; the fact is
+        // the same one the merge and the key read, not a tree built for this check.
+        const ControlRegions regions(graph_);
         for (size_t i = 0; i < log.size(); ++i) {
             const WritingUnion &entry = log[i];
             const auto bad            = [&](const char *what) {
@@ -847,8 +852,8 @@ class EdgeChecker {
                 // whose types are one type under `equals` (the names in a key erased) have one
                 // canonical id, so this is "the same type" and not "the same object".
                 bad("is between nodes of different types");
-            } else if (graph_.nodeRegion(entry.a) != graph_.nodeRegion(entry.b)) {
-                bad("is between nodes of different regions");
+            } else if (regions.controlOf(entry.a) != regions.controlOf(entry.b)) {
+                bad("is between nodes of different control regions");
             }
         }
     }

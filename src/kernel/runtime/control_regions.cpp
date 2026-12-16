@@ -12,18 +12,19 @@
 #include "camel/runtime/graph.h"
 
 #include <stdexcept>
+#include <string>
 
 namespace camel::runtime {
 
-ControlRegions::ControlRegions(const GCGraph &graph) : view_(&graph.view()) {
-    // The tree lives in the store of the context that made this graph, which the context told so
-    // when the graph entered its books.
+ControlRegions::ControlRegions(const camel::graph::Graph &graph) : view_(&graph.view()) {
+    // The tree lives in the store that holds this graph: the context's for a frozen graph, the
+    // framework's own for a draft. Either way it is the one fact, not a tree computed here.
     camel::facts::Store *store = camel::facts::storeHolding(graph);
     if (store == nullptr) {
         // No store holds the graph: there is nothing that could answer, and answering anyway would
         // be a tree nobody keeps (facts.h: a reader that finds nothing reports a red).
         throw std::logic_error(
-            "core.controlRegions: no fact store holds graph '" + graph.name() +
+            "core.controlRegions: no fact store holds graph '" + std::string(graph.view().name()) +
             "', so it has no tree to read");
     }
     tree_ = camel::facts::controlRegionsOf(*store, graph);

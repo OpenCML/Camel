@@ -6227,18 +6227,35 @@ echo '__CAMEL_REMOTE_SYNCED__'
 # with fd 6 closed, and the lock is held by this shell alone.
 ) 6>&- &
 slots_reporter=`$!
-# The core is not one library: the table names the components and the build makes
-# `libcamel_<component>` from each, so the products a run reads and records are the table's. Read as
-# data, so a component added to the table is a product here without an edit, and a name written down
-# a second time cannot drift from it. The platform's suffix is `scripts/common.js`'s own `libName`
-# for the core, so there is one statement of what a library file is called on this platform.
+# The core's product names depend on the shape the install was built in: the old component shape
+# and shape (c) name one library per table component (`libcamel_<component>` for old installs,
+# `camel-<component>` now); shape (b) is the one `libcamel`. The install's own `build-info.json`
+# records the shape under `buildOptions` (`cmake.CAMEL_COMPONENT_SHARED` or the environment's
+# answer); an old install without that option is the old shape. Read the table and
+# `scripts/common.js` as data, so a component added to the table is a product here without an
+# edit and the platform suffix has one statement.
 core_lib_names() {
     node -e 'const { pathToFileURL } = require("url");
-    import(pathToFileURL(process.argv[1] + "/scripts/common.js").href).then((m) => {
-        const ext = m.libName.slice("libcamel".length);
-        const table = JSON.parse(require("fs").readFileSync(process.argv[1] + "/cmake/components.json", "utf8"));
-        for (const component of table.components) console.log("libcamel_" + component.name + ext);
-    })' "`$R"
+    const fs = require("fs");
+    const root = process.argv[1];
+    const install = process.argv[2];
+    import(pathToFileURL(root + "/scripts/common.js").href).then((m) => {
+        const table = JSON.parse(fs.readFileSync(root + "/cmake/components.json", "utf8"));
+        const legacy = table.components.map((component) => "libcamel_" + component.name + m.libName.slice("libcamel".length));
+        let shape = "legacy";
+        try {
+            const info = JSON.parse(fs.readFileSync(install + "/build-info.json", "utf8"));
+            const options = info.buildOptions || {};
+            const cmake = options.cmake && options.cmake.CAMEL_COMPONENT_SHARED;
+            const env = options.env && options.env.CAMEL_COMPONENT_SHARED;
+            if (cmake != null || env != null) {
+                const on = (value) => /^(1|true|yes|on)$/i.test(String(value));
+                shape = on(cmake) || on(env) ? "component" : "full";
+            }
+        } catch {}
+        const names = shape === "full" ? [m.libName] : shape === "component" ? m.componentLibNames : legacy;
+        for (const name of names) console.log(name);
+    })' "`$R" "`$1"
 }
 # --- the install a run reads is locked for the run ---------------------------------------------
 # A `-NoBuild` run reads an install it did not build, and the build slot it sits in is not held: the next
@@ -6422,7 +6439,7 @@ if [ '$NoBuild' = 'True' ]; then
     # and whether any source this run sent is newer than them.
     art_bin="`$verify_dir/bin/camel"
     art_products="`$art_bin"
-    for core_lib in `$(core_lib_names); do
+    for core_lib in `$(core_lib_names "`$verify_dir"); do
         art_products="`$art_products `$verify_dir/libs/`$core_lib"
     done
     art_note=''
@@ -6437,10 +6454,10 @@ if [ '$NoBuild' = 'True' ]; then
     done
     echo "[camel-remote] out/$verifyTag artifacts: `$art_note"
     if [ -n "`$art_missing" ]; then
-        # A product the table names and the install does not carry is a broken install, not a name
+        # A product the build makes and the install does not carry is a broken install, not a name
         # this run may skip: the reading below would belong to a core that is not the one built.
         echo "[camel-remote] refused: out/$verifyTag does not carry every product a build makes: `$art_missing"
-        echo "[camel-remote]   the table names the core's components and the build makes one library from each; run the same command with -Build, and the install has them"
+        echo "[camel-remote]   the build makes the core's libraries for the shape it was built in; run the same command with -Build, and the install has them"
         echo '__CAMEL_REMOTE_STALE_BINARY__'
         exit 4
     fi
@@ -6455,11 +6472,10 @@ if [ '$NoBuild' = 'True' ]; then
         while read -r rec_name rec_mtime rec_sha; do
             case "`$rec_name" in
                 camel) art="`$art_bin" ;;
-                # A record that carries `libcamel.so` names a product the
-                # build no longer makes; it is said, not skipped, so an install that age reads as
-                # what it is.
-                libcamel.so) art_replaced="`$art_replaced`$rec_name recorded for a library this build no longer makes; "; continue ;;
-                libcamel_*.so|libcamel_*.dll) art="`$verify_dir/libs/`$rec_name" ;;
+                # The record names the libraries of the shape that built this install: `libcamel`
+                # in shape (b), the three `camel-<component>` libraries now, and
+                # `libcamel_<component>` in an old component-shape install.
+                libcamel.so|libcamel.dll|libcamel_*.so|libcamel_*.dll|camel-*.so|camel-*.dll) art="`$verify_dir/libs/`$rec_name" ;;
                 *) continue ;;
             esac
             if [ ! -f "`$art" ]; then
@@ -6932,7 +6948,7 @@ build_started_s=`$(date +%s)
     # touch and what changes on a replacement, so both are written here, by the run that made them.
     art_record=''
     art_products="out/$verifyTag/bin/camel"
-    for core_lib in `$(core_lib_names); do
+    for core_lib in `$(core_lib_names "out/$verifyTag"); do
         art_products="`$art_products out/$verifyTag/libs/`$core_lib"
     done
     art_note=''

@@ -60,7 +60,42 @@ endif()
 # subdirectories added below can call it.
 function(camel_register_export_scan_target target)
     set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_SCAN_TARGETS "${target}")
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_HOST_TARGETS "${target}")
 endfunction()
+# A module's objects are imported by kernel and std, and by compiler only when the module is one
+# of the compiler-dependent ones. The host list above is for tools, tests and the host start-up
+# object; a module is kept apart so the compiler's export table does not see modules that must not
+# depend on it.
+function(camel_register_module_export_target target)
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_SCAN_TARGETS "${target}")
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_MODULE_TARGETS "${target}")
+endfunction()
+function(camel_register_compiler_module_export_target target)
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_SCAN_TARGETS "${target}")
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_MODULE_TARGETS "${target}")
+    set_property(GLOBAL APPEND PROPERTY CAMEL_EXPORT_COMPILER_MODULE_TARGETS "${target}")
+endfunction()
+
+# The core's product shape. OFF is the full-host shape: one `libcamel` carries the three blocks.
+# ON is the component shape: `camel-kernel`, `camel-std` and `camel-compiler` are separate shared
+# libraries, and a host links `camel-boot` for the start-up entry. The environment overrides the
+# cache option the way `CAMEL_SANITIZE` does, so `-Env CAMEL_COMPONENT_SHARED=ON` names the shape
+# for one build without writing it into `.camel-opts.json`; `buildOptions` records the variable in
+# the build stamp.
+option(CAMEL_COMPONENT_SHARED "Build the core as camel-kernel, camel-std and camel-compiler shared libraries" OFF)
+if(DEFINED ENV{CAMEL_COMPONENT_SHARED} AND NOT "$ENV{CAMEL_COMPONENT_SHARED}" STREQUAL "")
+    string(TOLOWER "$ENV{CAMEL_COMPONENT_SHARED}" _camel_component_shared_env)
+    if(_camel_component_shared_env MATCHES "^(1|true|yes|on)$")
+        set(CAMEL_COMPONENT_SHARED ON CACHE BOOL "component shared libraries, from CAMEL_COMPONENT_SHARED" FORCE)
+    else()
+        set(CAMEL_COMPONENT_SHARED OFF CACHE BOOL "full-host libcamel, from CAMEL_COMPONENT_SHARED" FORCE)
+    endif()
+endif()
+if(CAMEL_COMPONENT_SHARED)
+    message(STATUS "CAMEL_COMPONENT_SHARED=ON (camel-kernel, camel-std, camel-compiler)")
+else()
+    message(STATUS "CAMEL_COMPONENT_SHARED=OFF (one libcamel)")
+endif()
 
 # A build's name is a function of its sources and configuration, never of when it was configured:
 # `scripts/common.js` hands a content key in, and the CLI compiles whatever arrives here into its
@@ -155,11 +190,12 @@ add_definitions(-DNOMINMAX)
 # fused multiply-adds explicitly.
 add_compile_options(-ffp-contract=off)
 
-# The Camel core. On Unix it is the components of cmake/components.json, built as one shared library
-# each from these objects (cmake/component-libs.cmake); `libcamel` is the name every consumer links
-# and is an interface target naming the three, so no consumer had to learn a new name. On Windows the
-# export list is one list for one library -- a component library there needs its own -- so the core
-# stays a single shared library and the split waits on that (the build there is the shape it had).
+# The Camel core. `CAMEL_COMPONENT_SHARED=OFF` (the default) is the full-host shape: one `libcamel`
+# shared library carrying all three blocks. `CAMEL_COMPONENT_SHARED=ON` is the component shape:
+# `camel-kernel`, `camel-std` and `camel-compiler` shared libraries, with `camel-host` as the
+# interface a host links. Both shapes are read from cmake/components.json by cmake/components.cmake
+# and built from the layout's objects; the static libraries of the three blocks are built in both.
+# The target is created before the layout's objects exist and linked after they are.
 #
 # The sources are compiled into OBJECT libraries and the libraries are linked from those objects. That
 # split is how the export list stops being a hand-maintained file without a dependency cycle:
@@ -168,10 +204,8 @@ add_compile_options(-ffp-contract=off)
 # generation is at the end of this file; cmake/generate_libcamel_exports.mjs does the read).
 include(${PROJECT_SOURCE_DIR}/cmake/layout-blocks.cmake)
 camel_layout_add_blocks()
-if(WIN32)
+if(NOT CAMEL_COMPONENT_SHARED)
     add_library(libcamel SHARED ${CAMEL_LAYOUT_ALL_OBJECTS})
-else()
-    add_library(libcamel INTERFACE)
 endif()
 
 # Diagnostic codes are assigned in src/kernel/diagnostics/registry.tsv, not written by hand: the
@@ -229,42 +263,18 @@ add_custom_target(
     VERBATIM)
 add_dependencies(camel_layout_blocks camel_registrations_check)
 
-# Everything the shared library needs and an interface target cannot carry: the name it is written
-# under (the target name already carries "lib", so the Unix prefix would produce liblibcamel.so),
-# the entries that make it find what the install puts beside it, and the export list. Each one is a
-# property of a component library on Unix instead -- cmake/component-libs.cmake sets the same prefix
-# and the same `$ORIGIN` entries on libcamel_kernel, libcamel_std and libcamel_compiler, which is
-# where a consumer that is not one of our tools (the Python binding, anything that loads the library
-# directly) gets them from now.
-#
-# Windows: explicit exports for camel-cli, the tools and the .cmo modules.
-#
-# WINDOWS_EXPORT_ALL_SYMBOLS is off: a Debug build emits every inline and template function as a
-# real symbol, so "export everything" exceeded the PE limit of 65,535 exported names
+# On Windows every library of the core has an explicit export list (the generation is at the end
+# of this file). WINDOWS_EXPORT_ALL_SYMBOLS is off: a Debug build emits every inline and template
+# function as a real symbol, so "export everything" exceeded the PE limit of 65,535 exported names
 # (lld-link: "too many exported symbols (got 75682, max 65535)") and only the Release build ever
-# linked. The list is generated (cmake/generate_libcamel_exports.mjs): for each configuration it is the intersection of the
-# symbols the dependent targets' object files leave undefined and the symbols libcamel's own
-# object files define. A new module, or a module that starts calling a new libcamel symbol, is
-# therefore in the list the next time libcamel links; no list edit is needed. One list is one
-# library's, which is why the Windows build is still one library: three lists is the work the split
-# needs there, and nothing on this platform has read it yet.
-#
-# What cannot be derived is kept in cmake/libcamel_exports_manual.def, where each entry says why.
-# The Debug-only exports (the profiler entry points) are no longer a separate list: a Debug
-# library defines them and the Debug tools import them, so the same intersection finds them.
-if(WIN32)
+# linked. The list is the intersection of the symbols the dependent objects leave undefined and
+# the symbols the library's own objects define; the manual entries are the ones no object file
+# names. Shape (b) has one list on `libcamel`; shape (c) has one for each component library.
+if(WIN32 AND NOT CAMEL_COMPONENT_SHARED)
     set_target_properties(libcamel PROPERTIES
         LINKER_LANGUAGE CXX
-        PREFIX "")
-    set(LIBCAMEL_EXPORTS_MANUAL "${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual.def")
-    set(LIBCAMEL_EXPORTS_BUILT "${PROJECT_BINARY_DIR}/libcamel_exports_$<CONFIG>.def")
-    set_target_properties(libcamel PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS FALSE)
-    target_link_options(libcamel PRIVATE "LINKER:/DEF:${LIBCAMEL_EXPORTS_BUILT}")
-    # The manual list is a link input the command line does not make a build dependency: an edit
-    # must relink the library, or the stale import library keeps failing the dependent targets.
-    set_property(
-        TARGET libcamel APPEND PROPERTY LINK_DEPENDS
-        "${LIBCAMEL_EXPORTS_MANUAL}")
+        PREFIX ""
+        WINDOWS_EXPORT_ALL_SYMBOLS FALSE)
 endif()
 
 camel_layout_block_standards()
@@ -286,17 +296,6 @@ endif()
 add_library(camel_options INTERFACE)
 set(CAMEL_OPTIONS_TARGET camel_options)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Options.cmake)
-
-# The Unix build's core: one shared library per component of cmake/components.json, linked from the
-# layout's own objects, with `libcamel` as the interface target naming them, and one install entry
-# per component (its library and the headers it publishes). The Windows build keeps one shared
-# library for the core, because the export list is one list for one library.
-if(NOT WIN32)
-    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-libs.cmake)
-    camel_component_libs()
-    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/component-install.cmake)
-    camel_component_install()
-endif()
 
 # The one switch that decides whether a build carries the run-time diagnostics
 # (src/kernel/include/camel/profile/build_mode.h): 1 for the profile configuration (`npm run
@@ -337,31 +336,10 @@ camel_layout_block_options(
 # A call from a library to a function of its own is bound when it is linked, not looked up in every
 # library at the first call: the loader's symbol lookups were a tenth of what a run of the empty
 # program executed. Only functions: the data a module reads through the core's symbols stays
-# interposable. The component libraries carry the same option (cmake/component-libs.cmake).
-if(WIN32)
-    target_link_options(libcamel PRIVATE
-        $<$<PLATFORM_ID:Linux>:LINKER:-Bsymbolic-functions>
-    )
-endif()
-
+# interposable. cmake/components.cmake sets the option on the libraries each shape links.
 camel_layout_block_definitions()
 
 camel_layout_block_includes()
-target_include_directories(libcamel INTERFACE
-    ${PROJECT_SOURCE_DIR}/include
-)
-
-# The packages the core's objects are compiled and linked against. On Unix they are linked to the
-# component libraries (cmake/component-libs.cmake) because those are what a consumer reaches; on
-# Windows the one shared library keeps them.
-if(WIN32)
-    target_link_libraries(libcamel PRIVATE
-        camel_options
-        fmt::fmt
-        nlohmann_json::nlohmann_json
-        Taskflow::Taskflow
-    )
-endif()
 
 # The object library compiles the same sources, so it needs the same usage requirements. Linking
 # it to the interface and header-only packages gives its translation units the definitions
@@ -371,6 +349,15 @@ camel_layout_block_links()
 # Workers of the parallel scheduler with an 8 MiB stack on every platform.
 include(${PROJECT_SOURCE_DIR}/cmake/TaskflowWorkerStack.cmake)
 camel_layout_block_taskflow()
+
+# The products of the table: static libraries for the three blocks in both shapes, `libcamel` in
+# shape (b) or the three component shared libraries in shape (c), `camel-boot` and `camel-host` in
+# shape (c), and the install entries. They are created here, after the layout's objects and before
+# the modules and tools that link them.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/components.cmake)
+camel_component_products()
+camel_component_finish()
+camel_component_install()
 
 # External modules: compile python / pyplot / io and similar sources into .cmo.
 # Python embedding (python.cmo, pyplot.cmo, py_bridge*) requires Development headers and import libraries.
@@ -553,66 +540,142 @@ add_subdirectory(test/tools/child-cpu)
 camel_layout_append_catchall()
 
 # ---------------------------------------------------------------------------------------------
-# libcamel's export list, generated per configuration.
+# The export lists, generated per configuration.
 #
-# The cycle this breaks: the modules and the tools link libcamel, but libcamel needs the list of
-# symbols they import. Their *objects* are what carry the imports, and compiling an object needs
+# The cycle this breaks: the modules and the tools link the core, but a core library needs the list
+# of symbols they import. Their *objects* are what carry the imports, and compiling an object needs
 # only headers, so every dependent target's sources are staged as an OBJECT library and compiled
-# before libcamel links. This step intersects the undefined symbols of those objects with the
-# defined symbols of libcamel_objects: the result is what the PE export table contains, and it
-# stays within the 65,535-symbol limit because only imported symbols are listed.
+# before the core links. This step intersects the undefined symbols of those objects with the
+# defined symbols of the library's own objects.
 #
-# A target that links libcamel without registering its objects would still fail, but at its own
-# link and with the symbol named; the helpers in cmake/camel_module.cmake and
-# src/tools/libcamel_tool.cmake register every target they create.
-if(WIN32)
-    find_program(CAMEL_EXPORTS_NM NAMES llvm-nm REQUIRED)
-    find_program(CAMEL_EXPORTS_NODE NAMES node nodejs REQUIRED)
-
-    get_property(_camel_export_scan_targets GLOBAL PROPERTY CAMEL_EXPORT_SCAN_TARGETS)
-    set(_core_objects ${CAMEL_LAYOUT_ALL_OBJECTS})
-    set(_import_objects "")
-    foreach(_target IN LISTS _camel_export_scan_targets)
-        list(APPEND _import_objects "$<TARGET_OBJECTS:${_target}>")
-    endforeach()
-
-    # One command line cannot carry every object path, so the per-configuration lists are written
-    # at generate time and read by the generator script.
+# Shape (b) has one list on `libcamel`, and only Windows needs it (ELF exports every symbol by
+# default). Shape (c) has one list per component on Windows and an ELF version script on Linux, so
+# the three shared libraries do not export each other's surface: kernel imports what std, compiler,
+# the modules and the hosts import; std imports what the modules and hosts import; compiler imports
+# what the hosts and the compiler-dependent modules import. `camel-boot` is a host object for these
+# lists. A target that links a core library without registering its objects fails at its own link
+# with the symbol named; the helpers in cmake/camel_module.cmake and src/tools/libcamel_tool.cmake
+# register every target they create.
+function(camel_add_export_table library target core_targets import_targets manual_files format)
+    if(format STREQUAL "def")
+        set(_suffix "def")
+    else()
+        set(_suffix "map")
+    endif()
+    set(_out "${PROJECT_BINARY_DIR}/exports/${library}_exports_$<CONFIG>.${_suffix}")
     file(MAKE_DIRECTORY "${PROJECT_BINARY_DIR}/exports")
-    set(_core_manifest "${PROJECT_BINARY_DIR}/exports/core_objects_$<CONFIG>.txt")
-    set(_import_manifest "${PROJECT_BINARY_DIR}/exports/import_objects_$<CONFIG>.txt")
-    file(GENERATE OUTPUT "${_core_manifest}" CONTENT "${_core_objects}\n")
-    set(_import_manifest_content "")
-    foreach(_target IN LISTS _camel_export_scan_targets)
-        string(APPEND _import_manifest_content "$<TARGET_OBJECTS:${_target}>\n")
+    set(_core_manifest "${PROJECT_BINARY_DIR}/exports/${library}_core_$<CONFIG>.txt")
+    set(_import_manifest "${PROJECT_BINARY_DIR}/exports/${library}_imports_$<CONFIG>.txt")
+    set(_core_objects "")
+    set(_core_content "")
+    foreach(_t IN LISTS core_targets)
+        list(APPEND _core_objects "$<TARGET_OBJECTS:${_t}>")
+        string(APPEND _core_content "$<TARGET_OBJECTS:${_t}>\n")
     endforeach()
-    file(GENERATE OUTPUT "${_import_manifest}" CONTENT "${_import_manifest_content}")
+    set(_import_objects "")
+    set(_import_content "")
+    foreach(_t IN LISTS import_targets)
+        list(APPEND _import_objects "$<TARGET_OBJECTS:${_t}>")
+        string(APPEND _import_content "$<TARGET_OBJECTS:${_t}>\n")
+    endforeach()
+    file(GENERATE OUTPUT "${_core_manifest}" CONTENT "${_core_content}")
+    file(GENERATE OUTPUT "${_import_manifest}" CONTENT "${_import_content}")
+    set(_manual_args "")
+    foreach(_m IN LISTS manual_files)
+        list(APPEND _manual_args --manual "${_m}")
+    endforeach()
 
     add_custom_command(
-        OUTPUT "${LIBCAMEL_EXPORTS_BUILT}"
+        OUTPUT "${_out}"
         COMMAND "${CAMEL_EXPORTS_NODE}"
             "${PROJECT_SOURCE_DIR}/cmake/generate_libcamel_exports.mjs"
             --nm "${CAMEL_EXPORTS_NM}"
             --config "$<CONFIG>"
             --core "${_core_manifest}"
             --imports "${_import_manifest}"
-            --manual "${LIBCAMEL_EXPORTS_MANUAL}"
-            --out "${LIBCAMEL_EXPORTS_BUILT}"
+            ${_manual_args}
+            --out "${_out}"
+            --format "${format}"
+            --library "${library}"
         DEPENDS
             ${_core_objects}
             ${_import_objects}
-            "${LIBCAMEL_EXPORTS_MANUAL}"
+            ${manual_files}
             "${PROJECT_SOURCE_DIR}/cmake/generate_libcamel_exports.mjs"
             "${_core_manifest}"
             "${_import_manifest}"
-        COMMENT "Generating libcamel exports for $<CONFIG> from the dependent targets' objects"
+        COMMENT "Generating ${library} exports for $<CONFIG> from the dependent targets' objects"
         VERBATIM)
-    add_custom_target(libcamel_exports_scan DEPENDS "${LIBCAMEL_EXPORTS_BUILT}")
-    add_dependencies(libcamel_exports_scan camel_layout_blocks ${_camel_export_scan_targets})
-    # The generation compiles nothing, but it must finish before the library links: the .def is
-    # an input of the link, and its content is what the import library exports.
-    add_dependencies(libcamel libcamel_exports_scan)
-    set_property(
-        TARGET libcamel APPEND PROPERTY LINK_DEPENDS
-        "${LIBCAMEL_EXPORTS_BUILT}")
+    add_custom_target(${library}_exports_scan DEPENDS "${_out}")
+    add_dependencies(${library}_exports_scan camel_layout_blocks ${core_targets} ${import_targets})
+    add_dependencies(${target} ${library}_exports_scan)
+    set_property(TARGET ${target} APPEND PROPERTY LINK_DEPENDS "${_out}")
+    if(format STREQUAL "def")
+        set_target_properties(${target} PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS FALSE)
+        target_link_options(${target} PRIVATE "LINKER:/DEF:${_out}")
+    else()
+        target_link_options(${target} PRIVATE "-Wl,--version-script=${_out}")
+    endif()
+endfunction()
+
+if(WIN32 OR (UNIX AND NOT APPLE))
+    find_program(CAMEL_EXPORTS_NM NAMES llvm-nm REQUIRED)
+    find_program(CAMEL_EXPORTS_NODE NAMES node nodejs REQUIRED)
+
+    get_property(_camel_host_targets GLOBAL PROPERTY CAMEL_EXPORT_HOST_TARGETS)
+    get_property(_camel_module_targets GLOBAL PROPERTY CAMEL_EXPORT_MODULE_TARGETS)
+    get_property(_camel_compiler_module_targets GLOBAL PROPERTY CAMEL_EXPORT_COMPILER_MODULE_TARGETS)
+
+    if(CAMEL_COMPONENT_SHARED)
+        foreach(_name IN LISTS CAMEL_COMPONENT_NAMES)
+            if(NOT TARGET camel-${_name})
+                continue()
+            endif()
+            set(_core_targets "${CAMEL_COMPONENT_OBJECT_TARGETS_${_name}}")
+            if(NOT _core_targets)
+                continue()
+            endif()
+            if(_name STREQUAL "kernel")
+                set(_imports
+                    "${CAMEL_COMPONENT_OBJECT_TARGETS_std}"
+                    "${CAMEL_COMPONENT_OBJECT_TARGETS_compiler}"
+                    ${_camel_module_targets} ${_camel_host_targets})
+            elseif(_name STREQUAL "std")
+                set(_imports ${_camel_module_targets} ${_camel_host_targets})
+            elseif(_name STREQUAL "compiler")
+                set(_imports ${_camel_host_targets} ${_camel_compiler_module_targets})
+            else()
+                message(FATAL_ERROR "no export import set for component '${_name}'")
+            endif()
+            set(_imports_clean "")
+            foreach(_t IN LISTS _imports)
+                if(TARGET ${_t})
+                    list(APPEND _imports_clean "${_t}")
+                endif()
+            endforeach()
+            list(REMOVE_DUPLICATES _imports_clean)
+            if(WIN32)
+                set(_manual "${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual_${_name}.def")
+                set(_format "def")
+            else()
+                set(_manual "${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual_${_name}.linux.def")
+                set(_format "version-script")
+            endif()
+            camel_add_export_table("camel-${_name}" "camel-${_name}" "${_core_targets}"
+                "${_imports_clean}" "${_manual}" "${_format}")
+        endforeach()
+    elseif(WIN32)
+        get_property(_core_targets GLOBAL PROPERTY CAMEL_LAYOUT_BLOCK_TARGETS)
+        set(_imports ${_camel_host_targets} ${_camel_module_targets})
+        set(_imports_clean "")
+        foreach(_t IN LISTS _imports)
+            if(TARGET ${_t})
+                list(APPEND _imports_clean "${_t}")
+            endif()
+        endforeach()
+        list(REMOVE_DUPLICATES _imports_clean)
+        camel_add_export_table("libcamel" "libcamel" "${_core_targets}" "${_imports_clean}"
+            "${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual_kernel.def;${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual_std.def;${PROJECT_SOURCE_DIR}/cmake/libcamel_exports_manual_compiler.def"
+            "def")
+    endif()
 endif()

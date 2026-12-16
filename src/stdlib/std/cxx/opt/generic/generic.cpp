@@ -1916,6 +1916,11 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
     std::map<std::tuple<type::Type *, slot_t, std::vector<uint64_t>>, gc_node_ref_t> constants;
     std::map<std::tuple<type::Type *, std::string, std::vector<uint64_t>>, gc_node_ref_t>
         stringConstants;
+    // A returned constant is a value like any other: the return node names what it hands out,
+    // it does not pin the constant copy, so an equal earlier constant may take its place.
+    const auto constantReplaceable = [&](gc_node_ref_t id) {
+        return isReplaceable(transaction, id) || id == draft.returnNode();
+    };
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         // A merge still closes its PICK and carries the condition and selected arm's effects.
         // A GATE that holds a place in a chain carries it. Neither is replaced by its value.
@@ -1935,8 +1940,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
                 camel::passes::generic::immutableConstantKey(value->second, value->first)) {
             auto [it, inserted] =
                 stringConstants.try_emplace({value->second, *key, regions[id]}, id);
-            if (!inserted && isReplaceable(transaction, id) &&
-                !reaches(transaction, id, it->second)) {
+            if (!inserted && constantReplaceable(id) && !reaches(transaction, id, it->second)) {
                 replaceNode(transaction, id, it->second);
                 ++merged;
             }
@@ -1946,7 +1950,7 @@ size_t cseDraft(camel::runtime::GraphTransaction &transaction) {
             continue;
         }
         auto [it, inserted] = constants.try_emplace({value->second, value->first, regions[id]}, id);
-        if (!inserted && isReplaceable(transaction, id) && !reaches(transaction, id, it->second)) {
+        if (!inserted && constantReplaceable(id) && !reaches(transaction, id, it->second)) {
             replaceNode(transaction, id, it->second);
             ++merged;
         }

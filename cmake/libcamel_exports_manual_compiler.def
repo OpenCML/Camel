@@ -1,0 +1,9 @@
+; Manual exports of the compiler. One symbol per line; the generator checks each against what
+; the compiler defines in the configuration being linked.
+;
+;   camel_install_compiler
+;       The entry the component shape's `camel-boot` looks up by name after loading the compiler
+;       library. No ordinary object names it in that shape, so the lookup would depend on a test
+;       tool's import if it were left to the derived set.
+EXPORTS
+    camel_install_compiler

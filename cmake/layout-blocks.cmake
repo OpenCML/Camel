@@ -145,9 +145,11 @@ endif()
 
 # Sources no block compiles, though a block's directory contains them. One list: the generated
 # ANTLR runtime is built where the parser's own target compiles it, not by the block that owns
-# `src/parse`.
+# `src/parse`; and `std`'s shape-(c) start-up object, which cmake/components.cmake compiles on its
+# own so that shape (b) keeps the same object list it had (no boot object there).
 set(CAMEL_LAYOUT_SOURCE_EXCLUSIONS
     "/parse/src/src/antlr/"
+    "/src/stdlib/std/boot\\.cpp$"
 )
 
 # The block table, read once. `components.json` is the one truth for attribution: a component is a
@@ -336,7 +338,28 @@ endfunction()
 function(camel_layout_block_definitions)
     get_property(_targets GLOBAL PROPERTY CAMEL_LAYOUT_BLOCK_TARGETS)
     foreach(_t IN LISTS _targets)
-        target_compile_definitions(${_t} PRIVATE CAMEL_DLL_EXPORTS)
+        set(_block "")
+        if(_t MATCHES "^camel_layout_(.+)_objects$")
+            set(_block "${CMAKE_MATCH_1}")
+        endif()
+        if(CAMEL_COMPONENT_SHARED)
+            target_compile_definitions(${_t} PRIVATE CAMEL_COMPONENT_SHARED=1)
+            # Only the kernel owns the DLL entry points in shape (c); std and compiler see the
+            # kernel's headers as imports, and each defines its own data macros for its own
+            # objects.
+            if(_block STREQUAL "kernel")
+                target_compile_definitions(${_t} PRIVATE CAMEL_DLL_EXPORTS CAMEL_KERNEL_EXPORTS)
+            elseif(_block STREQUAL "std")
+                target_compile_definitions(${_t} PRIVATE CAMEL_STD_EXPORTS)
+            elseif(_block STREQUAL "compiler")
+                target_compile_definitions(${_t} PRIVATE CAMEL_COMPILER_EXPORTS)
+            endif()
+        else()
+            # Shape (b): one library carries all three blocks, so every object defines all block
+            # export macros and the kernel's DLL entry points.
+            target_compile_definitions(${_t} PRIVATE CAMEL_COMPONENT_SHARED=0 CAMEL_DLL_EXPORTS
+                CAMEL_KERNEL_EXPORTS CAMEL_STD_EXPORTS CAMEL_COMPILER_EXPORTS)
+        endif()
     endforeach()
 endfunction()
 

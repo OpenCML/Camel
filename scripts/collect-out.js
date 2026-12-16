@@ -21,6 +21,8 @@ import {
     BASEDIR,
     libName,
     componentLibNames,
+    componentStaticLibNames,
+    componentSharedEnabled,
     findBuiltLibcamel,
     findBuiltSharedLibrary,
     getGitTagsAtHead,
@@ -465,6 +467,7 @@ function collect(config, tag) {
     // `camel/standalone/` and the `camel/utils/` headers it includes from the kernel.
     const includeSrcs = [
         path.join(BASEDIR, 'src', 'stdlib', 'std', 'cpp', 'include'),
+        path.join(BASEDIR, 'src', 'stdlib', 'std', 'include'),
         path.join(BASEDIR, 'src', 'kernel', 'include')
     ]
     const stdlibSrc = path.join(BASEDIR, 'stdlib')
@@ -530,10 +533,10 @@ function collect(config, tag) {
         }
     }
 
-    // The core: the component libraries on Unix, the single library on Windows. `libcamel` is an
-    // interface target on Unix, so no library of that name is built there and none is copied -- a
-    // `libcamel.so` beside the components would be a compatibility shell with no code of its own.
-    const coreLibraries = isWindows ? [libName] : componentLibNames
+    // The core: shape (b) is one `libcamel` on every platform; shape (c) is the three component
+    // libraries. The static libraries of the three blocks are built in both shapes and installed
+    // beside the shared ones, so a consumer can link a closed program against them.
+    const coreLibraries = componentSharedEnabled() ? componentLibNames : [libName]
     let copiedCore = 0
     for (const coreLib of coreLibraries) {
         const builtPath = coreLib === libName ? findBuiltLibcamel(config) : findBuiltSharedLibrary(coreLib, config)
@@ -560,6 +563,19 @@ function collect(config, tag) {
     }
     if (copiedCore === 0) {
         logWarn(`No core library found under build/ for ${config} (looked for ${coreLibraries.join(', ')})`)
+    }
+    let copiedStatic = 0
+    for (const staticLib of componentStaticLibNames) {
+        const builtPath = findBuiltSharedLibrary(staticLib, config)
+        if (!builtPath) {
+            logWarn(`No static component library found under build/ for ${config}: ${staticLib}`)
+            continue
+        }
+        fs.copyFileSync(builtPath, path.join(libsDir, staticLib))
+        copiedStatic += 1
+    }
+    if (copiedStatic !== componentStaticLibNames.length) {
+        logWarn(`Copied ${copiedStatic} of ${componentStaticLibNames.length} static component libraries`)
     }
 
     collectCxxRuntimeLibrary(libsDir)

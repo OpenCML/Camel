@@ -1256,6 +1256,27 @@ Application applyRewrite(
         }
         auto &transaction = session.edit(graph);
         camel::runtime::DraftWritings writings(transaction, policy, protection, ordered);
+        writings.setStaticCallExpander([&session,
+                                        &transaction](camel::runtime::gc_node_ref_t node) {
+            if (node == camel::runtime::kInvalidNodeRef) {
+                return camel::runtime::kInvalidNodeRef;
+            }
+            const auto *header = transaction.edit().header(node);
+            if (header == nullptr) {
+                return camel::runtime::kInvalidNodeRef;
+            }
+            if (header->kind == camel::runtime::GCNodeKind::Call &&
+                !camel::runtime::devirtualizeStaticCallInDraft(session, transaction, node, true)) {
+                return camel::runtime::kInvalidNodeRef;
+            }
+            header = transaction.edit().header(node);
+            if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Func) {
+                return camel::runtime::kInvalidNodeRef;
+            }
+            const camel::runtime::DraftInlineResult result =
+                camel::runtime::inlineCallableInDraft(session, transaction, node);
+            return result ? result.valueExit : camel::runtime::kInvalidNodeRef;
+        });
         const size_t from                        = log != nullptr ? log->size() : 0;
         const camel::runtime::RewriteStats stats = writings.rewrite(compiled, maxRounds, log);
         if (log != nullptr) {

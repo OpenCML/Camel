@@ -34,7 +34,7 @@ The working criterion that follows: whatever decides which part of a graph runs,
 - Build artifacts land in `out/latest/bin/`; executable is `camel.exe`.
 - Do not modify or replace build artifacts manually.
 - Use only the build commands above. They handle artifact synchronization and ensure you run the latest binaries.
-- Required dynamic library: `libcamel.dll`
+- Required dynamic libraries: `libcamel.dll` in the full-host shape; with `CAMEL_COMPONENT_SHARED=ON` (or `-Env CAMEL_COMPONENT_SHARED=ON`) the core is `camel-kernel.dll`, `camel-std.dll` and `camel-compiler.dll` (or `.so`/`.dylib`) instead.
 - `CAMEL_HOME` must point to the installation root, including `bin`, `lib`, and related directories.
 - `CAMEL_STD_LIB` overrides the stdlib location.
 - `CAMEL_PACKAGES` adds extra module search roots and uses `;` separators on Windows.

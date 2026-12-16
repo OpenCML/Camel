@@ -219,6 +219,7 @@ staticForExpr      : 'static' staticForHeader 'do' blockExpr
 staticForHeader    : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr)
 staticLoopExpr     : 'static' 'loop' loopState (',' loopState)* staticLoopHeader 'do' blockExpr
+staticCallExpr     : 'static' annoExpr
 staticLoopHeader   : 'for' (identDef | '_') (',' (identDef | '_'))* 'in'
                      ('fields' typeExpr | 'indices' dataExpr | dataExpr)
 typeCasePattern    : ('struct' | 'tuple' | 'func' | 'array' | 'nullable' | 'fallible' | 'map'
@@ -270,7 +271,7 @@ enumVariant        : identDef ('(' typeList? ','? ')' | '{' (enumField (',' enum
 enumField          : identDef ':' typeExpr
 ruleDecl           : frontMatter? ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams?
                      parentParams whenClause? '{' ruleBody '}'
-ruleBody           : dataExpr ('=>' | '<=>') dataExpr
+ruleBody           : blockExpr ('=>' | '<=>') blockExpr
 factDecl           : frontMatter? ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams?
                      parentParams? ':' typeExpr factBody factClause*
 factBody           : 'match' logicalOrExpr '{' factCase* '}'

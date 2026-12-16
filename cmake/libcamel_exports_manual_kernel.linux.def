@@ -1,0 +1,5 @@
+# Manual exports of the kernel on ELF systems. One symbol per line; the generator checks each
+# against what the kernel defines in the configuration being linked. The Windows spelling and the
+# reason are in libcamel_exports_manual_kernel.def.
+EXPORTS
+    _ZN5camel4core6rtdata15printSlotCappedERSomPNS0_4type4TypeEm
