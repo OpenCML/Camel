@@ -3300,7 +3300,7 @@ const EXCEPTIONS = {
             'print (debug:print)#result':
                 'the declaration and the rule both answer `T`, the type of the value the observation was given -- a bare type variable, which this comparison reads on neither side; the operator is `debug::print`, a pass-through by design (design principles 3.1)',
             'run_preferred_resident (tiles:run_preferred_resident)#result':
-                'the rule answers `DeviceAggregate`, a named aggregate; the declaration writes `Device<f32>`',
+                'the rule answers `NumericAggregate`, a named aggregate; the declaration writes `f32`',
             'softmax_cross_entropy_grad (nn:softmax_cross_entropy_grad)#result':
                 'the rule answers `Tensor`, a named aggregate of the module; the declaration writes the `f32[...]` it produces',
             'softmax_cross_entropy_grad (nn:softmax_cross_entropy_labels_grad)#result':
