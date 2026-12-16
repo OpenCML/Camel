@@ -63,6 +63,19 @@ void noteKindSize(ValueKind kind, uint32_t size) noexcept;
 
 class Object;
 
+/// One release's worklist: every child whose count drops to zero is queued, and the caller
+/// releases each in turn without recursion, so a chain of any length takes no stack.
+struct ReleaseQueue;
+
+/// Drop one holder's count from `object`; when it reaches zero and `queue` is present, queue it
+/// for release. A null queue is the collector's sweep and the check mode: the count is dropped,
+/// the value is not released (its memory belongs to the collection that is sweeping it).
+void dropCountedReference(Object *object, ReleaseQueue *queue) noexcept;
+
+/// Whether a count that reaches zero releases the value on the spot (`CollectorMode::Count`).
+/// While the collector owns lifetimes this is false.
+bool releaseValuesAtZero() noexcept;
+
 struct RefTraceInfo {
     static constexpr size_t npos = std::numeric_limits<size_t>::max();
 
@@ -148,22 +161,51 @@ class Object {
         }
     }
 
-    /// One holder less. A count that reaches zero is written into the header and the value is left
-    /// alone: while the collector still traces values it owns their lifetime (design section 5,
-    /// V2), and only `CollectorMode::Count` frees on the spot. `flags` records the zero, which is
-    /// what the check mode reports on (design section 2.5).
-    void releaseCount() noexcept {
+    /// One holder less. Returns true when this drop is the one that reached zero (and records it
+    /// in the header for the check mode, design section 2.5). Release code queues the value; the
+    /// collector and the check mode drop the count without releasing the value.
+    bool dropCount() noexcept {
         const int32_t now = count_;
         if (now > 1) {
             count_ = now - 1;
-        } else if (now == 1) {
+            return false;
+        }
+        if (now == 1) {
             count_ = 0;
             flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
-        } else if (now < 0) {
+            return true;
+        }
+        if (now < 0) {
             if (std::atomic_ref<int32_t>(count_).fetch_add(1, std::memory_order_acq_rel) == -1) {
                 flags_ = static_cast<uint8_t>(flags_ | kFlagCountZero);
+                return true;
             }
         }
+        return false;
+    }
+
+    /// One holder less. While the collector still traces values it owns their lifetime
+    /// (design section 5, V2); only `CollectorMode::Count` releases on the spot, through
+    /// `release` and the worklist it starts.
+    void releaseCount() noexcept {
+        if (dropCount() && releaseValuesAtZero()) {
+            release();
+        }
+    }
+
+    /// Release this value and everything whose last count it held. Called when the value is
+    /// already at zero; the worklist in rtdata/release.cpp does the rest of the chain.
+    void release() noexcept;
+
+    /// Drop this value's child counts once. The collector's sweep and an explicit release both
+    /// call this; the flag makes the drop idempotent, so an object already dropped by a
+    /// container that replaced its storage is not dropped again when the sweep reaches it.
+    void dropReferences(ReleaseQueue *queue) noexcept {
+        if ((flags_ & kFlagRefsReleased) != 0) {
+            return;
+        }
+        flags_ = static_cast<uint8_t>(flags_ | kFlagRefsReleased);
+        releaseReferences(queue);
     }
 
     /// Makes every later change atomic: the sign flip, and nothing else. Which of the values this
@@ -194,6 +236,14 @@ class Object {
     virtual void print(std::ostream &os, const camel::core::type::Type *type) const = 0;
 
     virtual void finalize() noexcept {}
+    /// Drops the counts this value holds for its children. Implemented by each value kind next to
+    /// the fields that say what the children are; it never frees a child (`release` does that
+    /// through the queue).
+    virtual void releaseReferences(ReleaseQueue *queue) noexcept { (void)queue; }
+    /// Releases what is outside the value (data blocks, foreign resources) at the end of its
+    /// life. The collector's finalizer defers these while it holds the allocator lock; an
+    /// explicit release calls this directly.
+    virtual void releaseExternal() noexcept {}
     /// The data block this value holds (core/mm/block.h), or null when its data is inline or in
     /// the collected heap. The collector reads it when it measures the live base: a block held by
     /// a value can be released only by a collection, and a block reached through several views is
@@ -211,6 +261,32 @@ class Object {
         return static_cast<T *>(obj->clone(allocator, type, deep));
     }
 
+    /// The debug build's allocation site and owning thread (design section 1.2); zero until the
+    /// value factory sets them. The shipping build has no fields to hold them and reports zero.
+    void recordAllocationSite(uint32_t site, uint32_t thread) noexcept {
+#ifndef NDEBUG
+        debugSite_   = site;
+        debugThread_ = thread;
+#else
+        (void)site;
+        (void)thread;
+#endif
+    }
+    uint32_t allocationSite() const noexcept {
+#ifndef NDEBUG
+        return debugSite_;
+#else
+        return 0;
+#endif
+    }
+    uint32_t owningThread() const noexcept {
+#ifndef NDEBUG
+        return debugThread_;
+#else
+        return 0;
+#endif
+    }
+
   private:
     enum : uint8_t {
         /// The count reached zero (design section 2.5: the check mode reports a value the tracer
@@ -219,6 +295,8 @@ class Object {
         kFlagCountZero = 0x01,
         /// The collector's mark (see `marked()`).
         kFlagMarked = 0x02,
+        /// dropReferences has run: the child counts are no longer this value's to drop.
+        kFlagRefsReleased = 0x04,
     };
 
     // The object's own header (design section 1.2), after the vtable pointer: 8 bytes. `kind` is

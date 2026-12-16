@@ -65,7 +65,7 @@ Table *leafOf(
     const KeyAt &keyAt, const ValueAt &valueAt) {
     const bool map    = type->isMap();
     const size_t size = end - begin;
-    Table *leaf       = Table::create(size, leafSlots(size, type, inTree), allocator);
+    Table *leaf       = Table::create(size, leafSlots(size, type, inTree), allocator, type);
     for (size_t i = 0; i < size; ++i) {
         leaf->keys()[i] = keyAt(begin + i);
         if (map) {

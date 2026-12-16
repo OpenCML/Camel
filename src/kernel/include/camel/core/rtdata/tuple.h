@@ -108,6 +108,14 @@ class Tuple : public rtdata::Object {
         return t;
     }
 
+    /// A tuple placed inside another value's allocation: the function value keeps its captures
+    /// inline, after its own fields, and still hands callers the tuple view they know. The memory
+    /// must be large enough for `allocSize(slotCount)` and aligned for this class.
+    static Tuple *initInPlace(void *memory, size_t slotCount) {
+        Tuple *t = new (memory) Tuple(slotCount);
+        std::fill(t->data_, t->data_ + slotCount, NullSlot);
+        return t;
+    }
 
     bool isView() const { return (size_ & kViewFlag) != 0; }
     const ViewData *viewData() const {
@@ -185,7 +193,21 @@ class Tuple : public rtdata::Object {
                 "Tuple field out of range: a write at field {} of a tuple with {} fields",
                 index,
                 size()));
-        data_[index] = rtdata::toSlot(value);
+        const slot_t slot = rtdata::toSlot(value);
+        if (type_ != nullptr && index < type_->size() &&
+            type::isGCTraced(type_->typeAt(index)->code())) {
+            rtdata::Object *old = rtdata::fromSlot<rtdata::Object *>(data_[index]);
+            rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
+            if (old != now) {
+                if (now != nullptr) {
+                    now->retainCount();
+                }
+                if (old != nullptr) {
+                    old->releaseCount();
+                }
+            }
+        }
+        data_[index] = slot;
     }
 
     template <typename T> void set(size_t index, T value, const type::TupleType *tupleType) {
@@ -213,8 +235,28 @@ class Tuple : public rtdata::Object {
         }
         // Debug builds: after materialisation, a view reaching the slot is an escape.
         CAMEL_ASSERT_NOT_VIEW(slot, fieldType, "tuple field");
+        if (tupleType != nullptr) {
+            type_ = tupleType;
+        }
+        if (fieldType != nullptr && type::isGCTraced(fieldType->code())) {
+            rtdata::Object *old = rtdata::fromSlot<rtdata::Object *>(data_[index]);
+            rtdata::Object *now = rtdata::fromSlot<rtdata::Object *>(slot);
+            if (old != now) {
+                if (now != nullptr) {
+                    now->retainCount();
+                }
+                if (old != nullptr) {
+                    old->releaseCount();
+                }
+            }
+        }
         data_[index] = slot;
     }
+
+    /// The static type the fields were written through. A tuple written without a type carries
+    /// none, and its reference fields are not counted: the runtime has no description to read.
+    const type::TupleType *type() const noexcept { return type_; }
+    void setType(const type::TupleType *type) noexcept { type_ = type; }
 
     slot_t *data() {
         GUARD(
@@ -315,6 +357,7 @@ class Tuple : public rtdata::Object {
         auto codes                       = tupleType->codes();
 
         Tuple *newTuple   = Tuple::create(size(), allocator);
+        newTuple->type_   = tupleType;
         const slot_t *src = data_;
         slot_t *dst       = newTuple->data_;
 
@@ -329,8 +372,9 @@ class Tuple : public rtdata::Object {
                         // Deep copy: recursively clone referenced objects.
                         newRef = oriRef->clone(allocator, tupleType->typeAt(i), true);
                     } else {
-                        // Shallow copy: copy the reference pointer only.
+                        // Shallow copy: the new tuple holds one more count of the same value.
                         newRef = const_cast<rtdata::Object *>(oriRef);
+                        newRef->retainCount();
                     }
                 }
                 reinterpret_cast<rtdata::Object **>(dst)[i] = newRef;
@@ -422,6 +466,18 @@ class Tuple : public rtdata::Object {
         }
     }
 
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override {
+        if (isView() || type_ == nullptr) {
+            return;
+        }
+        const size_t members = size();
+        for (size_t i = 0; i < members && i < type_->size(); ++i) {
+            if (type::isGCTraced(type_->typeAt(i)->code())) {
+                rtdata::dropCountedReference(rtdata::fromSlot<rtdata::Object *>(data_[i]), queue);
+            }
+        }
+    }
+
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
     explicit Tuple(size_t slotCount, uint32_t flags = 0)
         : Object(camel::core::rtdata::ValueKind::Tuple, static_cast<uint32_t>(sizeof(Tuple))),
@@ -429,6 +485,7 @@ class Tuple : public rtdata::Object {
 
   private:
     uint32_t size_;
+    const type::TupleType *type_ = nullptr;
     slot_t data_[];
 };
 

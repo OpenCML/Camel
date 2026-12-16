@@ -89,7 +89,7 @@ size_t leafSlots(size_t size, const CollectionType *type, bool inTree) {
 
 
 Table *newLeaf(size_t size, const CollectionType *type, bool inTree) {
-    return Table::create(size, leafSlots(size, type, inTree), heap());
+    return Table::create(size, leafSlots(size, type, inTree), heap(), type);
 }
 
 Table *makeBranch(
@@ -108,7 +108,8 @@ Table *makeBranch(
         size += children[i]->size();
     }
     const size_t width = table::shape().padded ? std::max(count, table::shape().fanout) : count;
-    Table *branch = Table::createBranch(count, children[0]->height() + 1, size, width, allocator);
+    Table *branch =
+        Table::createBranch(count, children[0]->height() + 1, size, width, allocator, type);
     for (size_t i = 0; i < count; ++i) {
         branch->keys()[i]     = children[i]->keys()[0];
         branch->children()[i] = children[i];

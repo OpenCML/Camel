@@ -70,13 +70,16 @@ class Table final : public Object {
     /// The bytes this node was allocated with.
     size_t allocatedSize() const noexcept { return allocSize(slotCount()); }
 
-    static Table *create(size_t size, size_t slotCount, camel::core::mm::IAllocator &allocator);
+    static Table *create(
+        size_t size, size_t slotCount, camel::core::mm::IAllocator &allocator,
+        const type::CollectionType *collectionType = nullptr);
     /// A branch of `count` children at `height` (at least 1) holding `size` entries, with room
     /// for `width` children, all slots null. The caller fills it before anything else can see
     /// it.
     static Table *createBranch(
         size_t count, size_t height, size_t size, size_t width,
-        camel::core::mm::IAllocator &allocator);
+        camel::core::mm::IAllocator &allocator,
+        const type::CollectionType *collectionType = nullptr);
 
     /// The number of entries of the collection rooted here.
     size_t size() const { return size_; }
@@ -110,6 +113,12 @@ class Table final : public Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const RefRelocator &relocate, const type::Type *type) override;
+    void releaseReferences(ReleaseQueue *queue) noexcept override;
+    /// The Map or Set type this node belongs to: it names the key and value types, which is how
+    /// a release knows which slots hold counted references. A node made without one is left
+    /// uncounted.
+    const type::CollectionType *type() const noexcept { return type_; }
+    void setType(const type::CollectionType *collectionType) noexcept { type_ = collectionType; }
 
   private:
     Table(size_t size, size_t slotCount, size_t height, size_t count)
@@ -121,6 +130,7 @@ class Table final : public Object {
     uint32_t slotCount_;
     uint16_t height_;
     uint16_t count_;
+    const type::CollectionType *type_ = nullptr;
     slot_t data_[];
 };
 

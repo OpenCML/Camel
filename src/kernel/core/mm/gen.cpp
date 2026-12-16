@@ -88,9 +88,20 @@ void *GenerationalAllocatorWithGC::alloc(size_t payloadSize, size_t align) {
 }
 
 void GenerationalAllocatorWithGC::free(void *payload, size_t payloadSize) {
-    (void)payload;
-    (void)payloadSize;
-    ASSERT(false, "GenerationalAllocatorWithGC does not support manual free");
+    // A value whose count reached zero outside a collection is released in `CollectorMode::Count`
+    // (rtdata/release.cpp). The small and large spaces both take an individual block back; the
+    // collector's own freeBulk path still frees a whole unreachable set at a time.
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (elderGenSpace_.contains(payload)) {
+        elderGenSpace_.free(payload, payloadSize);
+        return;
+    }
+    if (largeObjSpace_.contains(payload)) {
+        largeObjSpace_.free(payload, payloadSize);
+        return;
+    }
+    ASSERT(false, "GenerationalAllocatorWithGC was asked to free a pointer it does not own");
+    std::abort();
 }
 
 void GenerationalAllocatorWithGC::noteBlockHeld(rtdata::Object *owner, Block *block) {
@@ -648,6 +659,10 @@ void GenerationalAllocatorWithGC::finalizeObjects(const std::vector<rtdata::Obje
         if (object == nullptr) {
             continue;
         }
+        // The object is being finalized: the references it holds go with it, before the external
+        // store is released, so a child that reaches zero only because its owner is collected is
+        // seen by the same sweep.
+        object->dropReferences(nullptr);
         object->finalize();
     }
 }

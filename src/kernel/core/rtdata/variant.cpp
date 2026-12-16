@@ -68,6 +68,41 @@ bool traceWanted() { return camel::profile::variantTrace(); }
 
 } // namespace
 
+void Variant::set(size_t index, slot_t value) {
+    GUARD(
+        index < fieldCount_,
+        std::string("writing field ") + std::to_string(index) + " of a Variant whose tag " +
+            std::to_string(tag_) + " declares " + std::to_string(fieldCount_) +
+            " field(s), so the write is past its last one");
+    Object *oldRef = fromSlot<Object *>(data_[index]);
+    Object *newRef = fromSlot<Object *>(value);
+    if (type_ != nullptr && tag_ < type_->variantCount() &&
+        index < type_->variant(tag_).fieldCount() &&
+        isGCTraced(type_->variant(tag_).fieldTypes[index]->code())) {
+        if (oldRef != newRef) {
+            if (newRef != nullptr) {
+                newRef->retainCount();
+            }
+            if (oldRef != nullptr) {
+                oldRef->releaseCount();
+            }
+        }
+    }
+    data_[index] = value;
+}
+
+void Variant::releaseReferences(ReleaseQueue *queue) noexcept {
+    if (type_ == nullptr || tag_ >= type_->variantCount()) {
+        return;
+    }
+    const EnumVariant &variant = type_->variant(tag_);
+    for (size_t i = 0; i < fieldCount_ && i < variant.fieldCount(); ++i) {
+        if (isGCTraced(variant.fieldTypes[i]->code())) {
+            dropCountedReference(fromSlot<Object *>(data_[i]), queue);
+        }
+    }
+}
+
 bool Variant::equals(const Object *other, const Type *type, bool deep) const {
     (void)deep;
     if (!isOfSameCls(this, other)) {
@@ -87,8 +122,10 @@ bool Variant::equals(const Object *other, const Type *type, bool deep) const {
 }
 
 Object *Variant::clone(mm::IAllocator &allocator, const Type *type, bool deep) const {
-    const EnumVariant &variant = enumTypeOf(type)->variant(tag_);
+    const EnumType *enumType   = enumTypeOf(type);
+    const EnumVariant &variant = enumType->variant(tag_);
     Variant *copy              = Variant::create(tag_, fieldCount_, allocator);
+    copy->type_                = enumType;
     for (size_t i = 0; i < fieldCount_; ++i) {
         const Type *fieldType = variant.fieldTypes[i];
         if (!fieldType->isGCTraced()) {
@@ -99,6 +136,10 @@ Object *Variant::clone(mm::IAllocator &allocator, const Type *type, bool deep) c
         if (ref != nullptr && deep) {
             copy->data_[i] = toSlot(ref->clone(allocator, fieldType, true));
         } else {
+            // A shallow copy holds one more count of the same value.
+            if (ref != nullptr) {
+                const_cast<Object *>(ref)->retainCount();
+            }
             copy->data_[i] = data_[i];
         }
     }

@@ -195,8 +195,10 @@ class FixedArray : public rtdata::Object {
                             oriRef->clone(allocator, arrayType->elemType(), true);
                         dstArr[i] = clonedRef;
                     } else {
-                        // Shallow copy: copy the reference directly.
+                        // Shallow copy: the new store, and the array that owns it, hold one more
+                        // count of the same value.
                         dstArr[i] = const_cast<rtdata::Object *>(oriRef);
+                        dstArr[i]->retainCount();
                     }
                 } else {
                     dstArr[i] = rtdata::NullRef;
@@ -768,11 +770,27 @@ class Array : public rtdata::Object {
         --size_;
         --numel_;
         if (isSlots()) {
+            rtdata::Object *removed =
+                rtdata::fromSlot<rtdata::Object *>(reinterpret_cast<slot_t *>(dataAt())[numel_]);
+            reinterpret_cast<slot_t *>(dataAt())[numel_] = NullSlot;
+            if (removed != nullptr && elemType_ != nullptr && type::isGCTraced(elemType_->code())) {
+                removed->releaseCount();
+            }
             extents_[0] = static_cast<int64_t>(size_);
         }
         // Capacity is kept; no shrink.
     }
     void clear() {
+        if (isSlots() && elemType_ != nullptr && type::isGCTraced(elemType_->code())) {
+            slot_t *slots = reinterpret_cast<slot_t *>(dataAt());
+            for (uint64_t i = 0; i < numel_; ++i) {
+                rtdata::Object *ref = rtdata::fromSlot<rtdata::Object *>(slots[i]);
+                slots[i]            = NullSlot;
+                if (ref != nullptr) {
+                    ref->releaseCount();
+                }
+            }
+        }
         size_  = 0;
         numel_ = 0;
         if (isSlots()) {
@@ -831,6 +849,8 @@ class Array : public rtdata::Object {
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
     void finalize() noexcept override;
+    void releaseReferences(rtdata::ReleaseQueue *queue) noexcept override;
+    void releaseExternal() noexcept override;
     Block *heldBlock() const noexcept override;
 
   private:

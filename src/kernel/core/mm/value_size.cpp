@@ -78,6 +78,8 @@ uint32_t sizeForFree(rtdata::ValueKind kind, const rtdata::Object *object) {
         return static_cast<uint32_t>(static_cast<const rtdata::Variant *>(object)->allocatedSize());
     case rtdata::ValueKind::Table:
         return static_cast<uint32_t>(static_cast<const rtdata::Table *>(object)->allocatedSize());
+    case rtdata::ValueKind::Function:
+        return static_cast<uint32_t>(static_cast<const Function *>(object)->allocatedSize());
     default:
         // A kind whose value is its class's `sizeof`: every other kind in the table.
         return sizeForKind(kind);

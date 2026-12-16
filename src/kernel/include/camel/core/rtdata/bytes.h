@@ -41,6 +41,7 @@ class BytesObject final : public Object {
 
     void updateRefs(const RefRelocator &, const type::Type *) override;
     void finalize() noexcept override;
+    void releaseExternal() noexcept override;
     mm::Block *heldBlock() const noexcept override;
 
   private:

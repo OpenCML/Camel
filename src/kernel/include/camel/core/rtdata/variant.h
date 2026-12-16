@@ -22,6 +22,10 @@
 #include <new>
 #include <string>
 
+namespace camel::core::type {
+class EnumType;
+}
+
 namespace camel::core::rtdata {
 
 class Variant : public Object {
@@ -59,14 +63,11 @@ class Variant : public Object {
                 " field(s), so the read is past its last one");
         return data_[index];
     }
-    void set(size_t index, slot_t value) {
-        GUARD(
-            index < fieldCount_,
-            std::string("writing field ") + std::to_string(index) + " of a Variant whose tag " +
-                std::to_string(tag_) + " declares " + std::to_string(fieldCount_) +
-                " field(s), so the write is past its last one");
-        data_[index] = value;
-    }
+    void set(size_t index, slot_t value);
+    /// The enum type the value was made as. A `Variant` made without one still reads and prints
+    /// through the type its caller carries, but its reference fields are not counted.
+    void setType(const camel::core::type::EnumType *type) noexcept { type_ = type; }
+    const camel::core::type::EnumType *type() const noexcept { return type_; }
     slot_t *data() { return data_; }
     const slot_t *data() const { return data_; }
 
@@ -78,6 +79,7 @@ class Variant : public Object {
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const RefRelocator &relocate, const type::Type *type) override;
+    void releaseReferences(ReleaseQueue *queue) noexcept override;
 
   private:
     Variant(uint32_t tag, size_t fieldCount)
@@ -86,12 +88,16 @@ class Variant : public Object {
 
     uint32_t tag_;
     uint32_t fieldCount_;
+    const camel::core::type::EnumType *type_ = nullptr;
     slot_t data_[];
 };
 
-// The header before the tag and the field count is the value's own: the vtable pointer and the
-// object header (design section 1.2). What this pins is that there is no padding between them and
-// the flexible array, so a variant costs its header and its slots and nothing else.
-static_assert(sizeof(Variant) == sizeof(Object) + 2 * sizeof(uint32_t), "Variant header grew.");
+// The header before the tag, the field count and the enum type is the value's own: the vtable
+// pointer and the object header (design section 1.2). The type pointer is the one the header did
+// not have before value representation V2 (design section 1.3), so the store can tell which
+// fields of this tag hold references.
+static_assert(
+    sizeof(Variant) == sizeof(Object) + 2 * sizeof(uint32_t) + sizeof(const void *),
+    "Variant header grew.");
 
 } // namespace camel::core::rtdata
