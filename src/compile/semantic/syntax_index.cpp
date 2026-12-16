@@ -703,7 +703,9 @@ class Walker {
     }
 
     /// loop s = init, t = init for x in xs while c do body: the first values and xs are
-    /// outside the scope of the state names and of x; c and the body are inside.
+    /// outside the scope of the state names and of x; c and the body are inside. The head names
+    /// its space's elements: one name, or a tuple pattern with one leaf per sequence the space
+    /// pairs.
     void loopExpr(cst::LoopExpr ctx) {
         const auto forClause   = ctx.get<cst::LoopFor>();
         const auto whileClause = ctx.get<cst::LoopWhile>();
@@ -718,7 +720,15 @@ class Walker {
                 declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
             }
         }
-        if (auto ident = forClause.get<cst::IdentDef>(); ident && nameOf(ident)) {
+        if (const auto tuple = forClause.get<cst::EnumTuplePattern>()) {
+            for (const auto field : tuple.all<cst::Pattern>()) {
+                if (const auto leaf = field.get<cst::IdentRef>()) {
+                    if (syn::TokenRef name = leaf.tok(TK::Identifier)) {
+                        declare(DeclKind::Binding, name, whole, rangeOf(field));
+                    }
+                }
+            }
+        } else if (auto ident = forClause.get<cst::IdentDef>(); ident && nameOf(ident)) {
             declare(DeclKind::Binding, nameOf(ident), whole, rangeOf(ident));
         }
         walk(whileClause.expr());
