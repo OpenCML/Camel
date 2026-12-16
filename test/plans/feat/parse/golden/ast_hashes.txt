@@ -736,14 +736,14 @@ d9868e3d875fa4a3 ok src/stdlib/opt.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
-e5d090a8657ccc2b ok src/stdlib/re.cml
+4c7343db4bdae85a ok src/stdlib/re.cml
 26820378f0a5552d ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 8e310d877b5b3585 ok src/stdlib/std.cml
-2a615c6cd328838f ok src/stdlib/str.cml
+2ad54fed3e50ba84 ok src/stdlib/str.cml
 f37c18e8a347652c ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -2872,7 +2872,7 @@ af83f3408c1d0a13 ok test/cases/consistency/comprehension/each_head_wildcard.cml
 45b151d0af8044c3 ok test/cases/consistency/comprehension/each_order_over_map.cml
 899fca94f22b214d ok test/cases/consistency/comprehension/each_order_over_string.cml
 bdf6bf08658e6f3d ok test/cases/consistency/comprehension/each_over_map.cml
-a531951b824f3578 ok test/cases/consistency/comprehension/each_over_stream.cml
+99c276462bd0a11f ok test/cases/consistency/comprehension/each_over_stream.cml
 e55e4230fe7ec6d4 ok test/cases/consistency/comprehension/each_over_string.cml
 d07a0dc1eb0f978e ok test/cases/consistency/comprehension/each_over_tuple_with_stream.cml
 aaadfe763c480633 ok test/cases/consistency/comprehension/each_rounds_read_their_own_element.cml
@@ -2922,7 +2922,7 @@ ade6180475660c26 ok test/cases/consistency/comprehension/race_over_string.cml
 8024b7b8632ac461 ok test/cases/consistency/comprehension/race_settlement.cml
 27adb3fb1b5820d6 ok test/cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml
 72404b2f623ccdd9 ok test/cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml
-271b5e96256e2aa7 ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
+577e45d1e18542ec ok test/cases/consistency/comprehension/race_with_direct_arms_answers_every_call.cml
 025ac3a81e5042c0 ok test/cases/consistency/comprehension/range_rounds.cml
 b1aa8b3516151f19 ok test/cases/consistency/comprehension/shadowed.cml
 d2f7a866f56429a0 ok test/cases/consistency/comprehension/subscript_body_gives_no_value.cml

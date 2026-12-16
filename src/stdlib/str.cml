@@ -105,7 +105,7 @@ func cut(s: string, sep: string) => string[] {
     // the last round are its last element. A string shorter than the separator makes no round at
     // all, and the pieces are then the string itself: the answer one round's worth of collection
     // gives, with nothing cut off.
-    let (parts, start, i) = (loop parts = [] as string[], start = 0, i = 0 for step in 0 .. len(s) + 1 while i + n <= len(s) do if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1))->last_or<([] as string[], 0, 0)>
+    let (parts, start, i) = (loop parts = [] as string[], start = 0, i = 0 for step in 0 .. len(s) + 1 if i + n <= len(s) do if s[i..i + n] == sep then (concat(parts, [s[start..i]]), i + n, i + n) else (parts, start, i + 1))->last_or<([] as string[], 0, 0)>
     return concat(parts, [s[start..]])
 }
 
