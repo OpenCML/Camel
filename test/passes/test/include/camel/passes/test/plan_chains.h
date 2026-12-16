@@ -7,7 +7,8 @@
  * back end that emits the plan as one run reads it:
  *
  *   PLANCHAINS graph=<name> steps=.. items=.. regions=.. forks=..
- *   PLANCHAINS region=<r> depth=<d> items=.. chains=.. sorted=yes|no seq=<c,c,...>
+ *   PLANCHAINS region=<r> depth=<d> items=.. chains=.. sorted=yes|no crosses=.. cycle=yes|no
+ *     seq=<c,c,...>
  *   PLANCHAINS chain=<r>.<c> items=.. span=<first>..<last>
  *   PLANCHAINS summary graphs=.. withregions=.. forks=.. interleaved=.. ok=yes|no
  *
@@ -15,7 +16,10 @@
  * position of the chain's first and last item. A region whose chains are runs of `seq` is
  * contiguous; `interleaved` counts the regions that are not, and `ok` is yes only when there are
  * none. `sorted` says whether the region's items are in the plan's own order (yes unless a reorder
- * moved one ahead of the item before it).
+ * moved one ahead of the item before it). `crosses` counts the pairs of chains whose places
+ * interleave -- one starts inside the other and ends after it -- which is zero when every chain is
+ * a run; `cycle` says whether the edges between the chains, taken as a graph, have a cycle, which
+ * is yes only when no order runs the chains one after another.
  *
  * Only nameable when CAMEL_ENABLE_TEST_PASSES is set. The program is returned unchanged.
  */

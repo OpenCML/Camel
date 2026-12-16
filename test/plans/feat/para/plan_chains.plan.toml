@@ -39,6 +39,10 @@ assert(regions.length >= 1, `the plan named no region: ${input.normalized.stdout
 let forks = 0
 for (const line of regions) {
   assert(line.includes('sorted=yes'), `the region's items are not in the plan's order: ${line}`)
+  const crossings = / crosses=(\d+) /.exec(line)
+  assert(crossings !== null, `no crossing count: ${line}`)
+  assert(Number(crossings[1]) === 0, `a region's chains are not runs of the order: ${line}`)
+  assert(line.includes(' cycle=no'), `the edges between a region's chains form a cycle: ${line}`)
   const seq = / seq=([0-9,]*)$/.exec(line)
   assert(seq !== null, `no chain column: ${line}`)
   const chains = seq[1].split(',').map((name) => Number(name))
