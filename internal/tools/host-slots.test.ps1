@@ -127,6 +127,27 @@ $race = "bash $scriptUnix hold build >/dev/null 2>&1 & A=`$!; sleep 0.3; " +
 $raceOut = Bash $race
 Check 'the fourth asker waits while three hold' ($raceOut -match 'THIRD_WAITING') $raceOut
 
+# The lock on an install: a run that reads an install holds it shared, a build that writes it waits.
+# The reader is a process of its own that opens the lock file and asks this tool to lock the descriptor;
+# the checks below are about what the kernel does with that lock.
+$instDir = "$slotDir/an-install"
+$lockPath = Bash "bash $scriptUnix install-lock-path $instDir"
+Check "the lock file of an install is named for that install, in the slot directory" ($lockPath -like "$slotDir/install-*an-install.lock") $lockPath
+$readerWriter = "mkdir -p $instDir; " +
+    "( exec 5>>'$lockPath'; bash $scriptUnix install-lock shared 5 $instDir; touch $slotDir/reader-ready; sleep 30 5>&- ) >/dev/null 2>&1 & R=`$!; " +
+    "for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -e $slotDir/reader-ready ] && break; sleep 0.2; done; " +
+    "timeout 3 bash -c 'exec 5>>$lockPath; exec bash $scriptUnix install-lock shared 5 $instDir'; echo SECOND_READER=`$?; " +
+    "timeout 1 bash -c 'exec 5>>$lockPath; exec bash $scriptUnix install-lock exclusive 5 $instDir' 2>&1; echo WRITER_WHILE_READ=`$?; " +
+    "kill -9 `$R; sleep 0.3; " +
+    "timeout 3 bash -c 'exec 5>>$lockPath; exec bash $scriptUnix install-lock exclusive 5 $instDir'; echo WRITER_AFTER_DEATH=`$?"
+$rw = Bash $readerWriter
+Check 'a second reader is let in beside a reader' ($rw -match 'SECOND_READER=0') $rw
+Check 'a writer waits while a reader holds the install' ($rw -match 'WRITER_WHILE_READ=124') $rw
+Check 'a writer names the readings it waits for' ($rw -match 'waiting for 1 reading(s) of ') $rw
+Check 'a reader that is killed gives the install back to a writer' ($rw -match 'WRITER_AFTER_DEATH=0') $rw
+$selfTest = Bash "bash $scriptUnix self-test"
+Check 'the slot script self-test passes, install lock included' ($selfTest -match 'selftest: d+ checks, 0 failed') $selfTest
+
 Remove-Item -LiteralPath $slotDir -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host ""
 Write-Host "$checks checks, $failed failed"
