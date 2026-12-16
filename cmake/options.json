@@ -28,7 +28,7 @@
         {
             "name": "CAMEL_COMPONENT_SHARED",
             "description": "Build the core as camel-kernel, camel-std and camel-compiler shared libraries (the component shape) instead of one libcamel (the full-host shape). The build script's -Env CAMEL_COMPONENT_SHARED=ON names it for one build without writing the value here",
-            "default": "ON",
+            "default": "OFF",
             "type": "bool"
         },
         {
