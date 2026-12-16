@@ -1132,13 +1132,53 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.race_an_error_value_is_a_value"
-desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it wins the race when it is the first answer. Two lines, each answered by the arm that answers at once -- round 0 of the same program with the two arms' costs swapped -- and each read back as what the round handed out: the error's kind, and the number. `race` takes one round's result, so its value is a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. On one thread `fastest` falls back to `first`, so the first round that answers is round 0 and a run that read an error value as no answer would print the other arm's line. Which round answers first is a fact about time only where the pool has more than one worker, and this entry runs one worker, so what it pins is that a round handing out an error value counts as an answered round and wins in the order the answer of the smallest index: a run that read an error value as no answer would print the other arm's line. The completion-order half of the rule is not read here -- it needs a pool of more than one worker, and an entry that reads it is not landed yet. What this entry sees is the arms' order and not their cost: a run that swaps only which arm is slow prints the same two lines, so the reading that moves this entry is the one that moves the arms."
+desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it wins the race when it is the first answer. The first line puts the error at round 0 and the slow number at round 1, so on one thread the error at round 0 answers at once and the number never answers; the second puts the slow number at round 0 and the error at round 1, so on one thread the number at round 0 answers before round 1 starts and the error never answers. The two lines are read back as what the round handed out: the error's kind, and the number. `race` takes one round's result, so its value is a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. On one thread `fastest` falls back to `first`, so the lowest-index answer wins; a run that read an error value as no answer would print the number on the first line. The `.parallel` entry reads the second line at eight threads, where the error at round 1 answers before the slow number at round 0 and wins; this entry pins the error value as an ordinary answered value and the one-thread fallback."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "error Early\nvalue 7\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+cores = 8
+name = "each.race_an_error_value_is_a_value.parallel"
+desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 both have a worker, the error at round 1 completes first, and the race answers `error Late`; on one thread the entry above answers `value 7` because round 0's number wins before round 1 starts. The first line's error at round 0 answers first at both widths. The error value is an ordinary value; `race` takes the first round that completes, so an error at a larger index wins when it answers before the lower-index number. The entry runs only `prl` with `cores = 8`; the scheduler's `[taskflow]` line names `fastest` and the two rounds run in two blocks, so this reads completion order and not the program's index order."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
+args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "error Early\nerror Late\n"
+verify_script = """
+({ input, assert }) => {
+// The two races are the only repetitions in the program. The scheduler names each repetition's
+// path and join; both must be the rounds-in-blocks path with the fastest join, so the run reads
+// completion order and not the linear walk. Each race has two rounds in two blocks; a run that
+// took the linear way has no block line and is not the reading this entry claims to take.
+const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
+const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, ([0-9]+) block[(]s[)], ([a-z]+)$/
+const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
+const ranInBlocks = lines.filter((one) => blocks.test(one))
+const ranLinear = lines.filter((one) => linear.test(one))
+assert(ranInBlocks.length === 2, `the two races are named on the rounds-in-blocks line ${ranInBlocks.length} time(s), expected twice: ${input.normalized.stderr}`)
+assert(ranLinear.length === 0, `a repetition ran the linear way: no block line names the rounds started, so this run does not read the completion order at eight threads: ${input.normalized.stderr}`)
+for (const line of ranInBlocks) {
+  const parts = blocks.exec(line)
+  const started = Number(parts[1])
+  const rounds = Number(parts[2])
+  const blockCount = Number(parts[3])
+  const join = parts[4]
+  assert(rounds === 2, `the line names a space of ${rounds} round(s), expected the 2 this case walks`)
+  assert(blockCount === 2, `the line names ${blockCount} block(s), expected the 2 blocks the two rounds need to run at once`)
+  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+  assert(started >= 1, 'the line says no round started')
+}
+}
+"""
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
