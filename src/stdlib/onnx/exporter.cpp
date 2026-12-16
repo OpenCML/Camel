@@ -3427,8 +3427,10 @@ Value Evaluator::evalEachNode(Activation &act, gc_node_ref_t ref) {
     if (each.join != camel::runtime::EachJoin::Collect) {
         unsupported(
             act,
-            "a comprehension whose join is not `collect` hands out one round's result, and "
-            "the export lowers a comprehension whose value is every round's result");
+            std::string(
+                "the export lowers a comprehension only with join `collect`, the array of "
+                "every round's result by position; this one's join is `") +
+                camel::runtime::eachJoinName(each.join) + "`");
     }
     const camel::runtime::ControlRegions regions(*g);
     const uint32_t bodyRegion = regions.eachBodyOf(ref);

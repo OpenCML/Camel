@@ -601,7 +601,8 @@ inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::
 
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
 /// (the iteration space decides how many there are) and each round writes its own position; `Keep`
-/// starts it empty and appends the elements the rounds keep.
+/// starts it empty and appends the elements the rounds keep. `Arrived` also starts empty and
+/// appends the kept elements, in the order the rounds finish.
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     if (eachGivesNothing(frame, loop)) [[unlikely]] {
@@ -664,9 +665,10 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 
 /// One round of an EACH ended: what the round's result does to the node's value. `Position` writes
 /// it at the round's own position; `Keep` appends it when the round's condition held, so the kept
-/// results keep the order of the rounds they came from (both are rules about the result, and
-/// neither orders the rounds against each other). What `Keep` appends is the round's *result*, not
-/// the element the round stood for: `[e for x in xs if c]` keeps `e`, and only for a `filter`
+/// results keep the order of the rounds they came from; `Arrived` appends it when the round's
+/// condition held, in the order the rounds finish (both are rules about the result, and neither
+/// orders the rounds against each other). What `Keep` and `Arrived` append is the round's *result*,
+/// not the element the round stood for: `[e for x in xs if c]` keeps `e`, and only for a `filter`
 /// (`[x for x in xs if p(x)]`) are the two the same value
 /// (docs/design/repetition/README.cn.md,
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
@@ -749,8 +751,10 @@ inline void joinEachRound(
     if (byPosition) {
         value->setSlot(static_cast<uint64_t>(round), result, arrayType);
     } else {
-        // `Keep`, and every space that is a stream: the elements arrive in the order the rounds
-        // were pulled, which is the order the value keeps, and no round number is written.
+        // `Keep` and `Arrived`, and every space that is a stream: the elements arrive in the
+        // order the rounds were pulled, which is the order the value keeps, and no round number is
+        // written. A parallel `Arrived` appends each result as its round finishes (the back end's
+        // walk); a sequential one finishes the rounds in their order.
         value->appendSlot(result, arrayType);
     }
 }
@@ -1045,8 +1049,9 @@ inline bool loopEnd(
                 camel::core::context::FrameActivities::close(&frame, loop.cursorSlot + component);
             }
         }
-        if (loop.join == camel::runtime::ExecLoop::Join::Keep && !loop.delivers &&
-            !detail::eachGivesNothing(frame, loop)) {
+        if ((loop.join == camel::runtime::ExecLoop::Join::Keep ||
+             loop.join == camel::runtime::ExecLoop::Join::Arrived) &&
+            !loop.delivers && !detail::eachGivesNothing(frame, loop)) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
             // when its rounds are over. An EACH whose value is `void` kept nothing and has no array

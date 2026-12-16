@@ -4082,6 +4082,10 @@ class CmlPrinter {
                 fail(ref, "an EACH that keeps the rounds its condition holds but has no condition");
             }
             break;
+        case camel::runtime::EachJoin::Arrived:
+            // `arrived` is written on the head, before the `for`; an `if` still follows the space.
+            head = "each arrived";
+            break;
         case camel::runtime::EachJoin::First:
             head = "find";
             break;

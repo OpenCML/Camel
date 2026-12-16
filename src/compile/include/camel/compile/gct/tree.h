@@ -269,9 +269,11 @@ class Tree {
     /// one place that knows the type of the source. The children are appended by the caller, in
     /// the order Node::eachSpace reads them.
     /// `names` are the loop variables of a repetition that pairs several spaces; `form` is the one
-    /// the program wrote (a bracket comprehension is `RepetitionForm::Comprehension`).
+    /// the program wrote (a bracket comprehension is `RepetitionForm::Comprehension`); `arrived`
+    /// says the `each` head wrote `arrived` and numbers the rounds by the order they finish.
     node_ptr_t makeComprehension(
-        const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form);
+        const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form,
+        bool arrived = false);
 
     /// A copy, made by this tree, of `node` and of everything below it, with the origins of
     /// the original and without a parent: for a subtree that is needed in two places. The

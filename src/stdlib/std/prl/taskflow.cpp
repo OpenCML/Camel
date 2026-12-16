@@ -959,6 +959,10 @@ TaskflowExecSchedPass::buildGraphPlan(GCGraph *graph) {
                 // have run.
                 continue;
             }
+            // `Arrived` is deliberately not a reason to skip: a counted repetition whose rounds may
+            // run in blocks collects them in the order they finish (runEachInBlocks). A stream
+            // space is skipped above for its cursor, not for its join: its rounds are pulled one at
+            // a time, so the order they finish in is the order of their positions.
             bool plain = true;
             for (size_t other = 0; other < loops.size() && plain; ++other) {
                 if (other == l) {
@@ -2203,6 +2207,8 @@ std::string_view eachJoinWord(camel::runtime::ExecLoop::Join join) {
     switch (join) {
     case camel::runtime::ExecLoop::Join::Keep:
         return "keep";
+    case camel::runtime::ExecLoop::Join::Arrived:
+        return "arrived";
     case camel::runtime::ExecLoop::Join::First:
         return "first";
     case camel::runtime::ExecLoop::Join::Fastest:
@@ -2606,6 +2612,10 @@ void markSlotHandedOver(slot_t value, const camel::core::type::Type *type) {
 //   Keep      a block appends what its rounds keep to an array of its own (a shared length is the
 //             one thing parallel appends cannot have), and the parent appends the blocks' arrays
 //             in the order of their rounds.
+//   Arrived   a block appends what its rounds keep to an array of its own too, but each kept round
+//             takes a completion number as it finishes; the parent merges the blocks' results in
+//             completion-number order, not in block order. On one worker the rounds finish in their
+//             order and the result is the position order a sequential back end gives.
 //   First     the value is one round's result, of the lowest round that kept one: no round above
 //             the lowest keeping round starts, and the parent takes that round's boxed value.
 //   Fastest   the same one-round value, from whichever round keeps one first: the block that keeps
@@ -2691,20 +2701,20 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     }
 
     region.enter();
-    // The value starts once, here: positions for `Position`, an empty array for `Keep`, the null
-    // slot for the two one-round joins.
+    // The value starts once, here: positions for `Position`, an empty array for `Keep` and
+    // `Arrived`, the null slot for the two one-round joins.
     camel::execute::detail::startEachValue(*frame, loop);
     // The repetition is over as far as the walk is concerned: it resumes at the node that ends it,
     // whose End event closes the loop on the stop written here (loopEnd's `round < 0` branch), so
-    // the value's leave rule -- the trim of a `Keep`, the give-back of a loop's exit -- runs there
-    // as it does after a linear run.
+    // the value's leave rule -- the trim of a `Keep` or `Arrived`, the give-back of a loop's exit
+    // -- runs there as it does after a linear run.
     frame->set(loop.roundSlot, toSlot(int64_t{-1}));
     const size_t rounds = eachRoundCount(*frame, loop);
     if (rounds == 0) {
         return true;
     }
 
-    const bool keep     = loop.join == ExecLoop::Join::Keep;
+    const bool collects = loop.join == ExecLoop::Join::Keep || loop.join == ExecLoop::Join::Arrived;
     const bool oneRound = eachJoinsOneRound(loop.join);
     // A walk whose body gives no value keeps nothing: the value is `void`, so no block starts an
     // array for it and the merge has nothing to join. The type the plan puts on the value's slot is
@@ -2727,6 +2737,11 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         // block's frame at the merge, with the region held (see the merge below).
         bool foundRound = false;
         size_t foundAt  = 0;
+        // Arrived only: the completion number of each kept round and the place its result took in
+        // this block's array. The numbers come from one counter shared by the blocks, so sorting
+        // these records by number is the order the rounds finished in; nothing in the record is a
+        // value or a pointer the collector moves.
+        std::vector<std::pair<uint64_t, size_t>> arrivals;
         std::exception_ptr error;
         size_t faultAt = 0;
     };
@@ -2743,6 +2758,10 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         // whose round faulted is `-(block + 2)`, and -1 is no finish yet. The compare-exchange is
         // what makes the first finish the event; a later finish does not replace it.
         std::atomic<int64_t> fastestEvent{-1};
+        // `arrived`'s completion numbers: taken after a kept round's result has been appended to
+        // its block's array, in the order the rounds end. The merge sorts the recorded results by
+        // them.
+        std::atomic<uint64_t> arrivalSequence{0};
     } shared;
 
     const uint32_t parentDepth = region.thread().callDepth;
@@ -2943,7 +2962,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     // Copied, not marked: the mark is made once above, before the blocks start.
                     child->set(loop.stateSlot, frame->get<slot_t>(loop.stateSlot));
                 }
-                if (keep && !eachGivesNothing) {
+                if (collects && !eachGivesNothing) {
                     auto *arrayType = child->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
                     child->set(
                         loop.stateSlot,
@@ -3032,12 +3051,22 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                             publishHit(b, r);
                         }
                     }
+                    // `arrived`: the round's result is in the block's array (the join above put it
+                    // there), so this is the moment the round finished. The number is taken now,
+                    // before the region is left, and the merge sorts by it. A round the condition
+                    // skipped and a repetition with no value have no result to number.
+                    if (loop.join == ExecLoop::Join::Arrived && !skipped && !eachGivesNothing) {
+                        const uint64_t order =
+                            shared.arrivalSequence.fetch_add(1, std::memory_order_relaxed);
+                        const size_t at = block.arrivals.size();
+                        block.arrivals.emplace_back(order, at);
+                    }
                 }
                 if (!more) {
                     break; // the one-round joins stop here
                 }
             }
-            if (keep && !eachGivesNothing) {
+            if (collects && !eachGivesNothing) {
                 const RegionHeld kept(taskRegion);
             }
         } catch (...) {
@@ -3108,8 +3137,8 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     // round kept and the copy is left naming the space the collector evacuated -- which the heap
     // verifier reports as a stale pointer in the caller frame's slot after the merge. The merge
     // reads the value out of the block's own frame instead, with the region held: the frame is a
-    // root and the collector keeps its slot current, the same read the `keep` merge below makes of
-    // its array. The frame is not given back before this read.
+    // root and the collector keeps its slot current, the same read the `Keep`/`Arrived` merge below
+    // makes of its array. The frame is not given back before this read.
     bool haveHit    = false;
     size_t hitAt    = std::numeric_limits<size_t>::max();
     size_t hitBlock = std::numeric_limits<size_t>::max();
@@ -3167,7 +3196,7 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         releaseFrames();
         return true;
     }
-    if (keep && !eachGivesNothing) {
+    if (collects && !eachGivesNothing) {
         auto *arrayType = frame->typeAt<camel::core::type::ArrayType>(loop.stateSlot);
         ::Array *value  = frame->get<::Array *>(loop.stateSlot);
         // A value another name or another task can reach keeps its own storage: the merged blocks
@@ -3180,21 +3209,58 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             value = copy;
             frame->set(loop.stateSlot, camel::core::rtdata::toSlot(copy));
         }
-        for (const Block &block : blockRecords) {
-            if (block.frame == nullptr) {
-                continue;
+        if (loop.join == ExecLoop::Join::Arrived) {
+            // The order the rounds finished in is the one thing the blocks' arrays do not keep, so
+            // gather the completion records and sort them by the number each round took. A block's
+            // array is read from its own frame here, with the region held -- never from a pointer
+            // held across every region: a worker takes such a pointer outside every region and
+            // holds it across the whole flow, so a collection another worker starts meanwhile may
+            // move the array before this merge reads it.
+            struct Entry {
+                uint64_t order;
+                size_t block;
+                size_t index;
+            };
+            std::vector<Entry> entries;
+            for (size_t b = 0; b < blockRecords.size(); ++b) {
+                for (const auto &[order, index] : blockRecords[b].arrivals) {
+                    entries.push_back(Entry{order, b, index});
+                }
             }
-            // The block's array is read from the block's own frame here, with the region held --
-            // never from a pointer held across every region: a worker takes such a pointer outside
-            // every region and holds it across the whole flow, so a collection another worker
-            // starts meanwhile may move the array before this merge reads it.
-            ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
-            if (blockKept == nullptr) {
-                continue;
+            std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+                return a.order < b.order;
+            });
+            for (const Entry &entry : entries) {
+                Frame *blockFrame = blockRecords[entry.block].frame;
+                if (blockFrame == nullptr) {
+                    continue;
+                }
+                ::Array *blockKept = blockFrame->get<::Array *>(loop.stateSlot);
+                if (blockKept == nullptr) {
+                    continue;
+                }
+                GUARD(
+                    entry.index < blockKept->size(),
+                    "Taskflow arrived merge named a round result its block's array does not hold.");
+                value->appendSlot(blockKept->get<slot_t>(entry.index), arrayType);
             }
-            const size_t kept = blockKept->size();
-            for (size_t i = 0; i < kept; ++i) {
-                value->appendSlot(blockKept->get<slot_t>(i), arrayType);
+        } else {
+            for (const Block &block : blockRecords) {
+                if (block.frame == nullptr) {
+                    continue;
+                }
+                // The block's array is read from the block's own frame here, with the region held
+                // -- never from a pointer held across every region: a worker takes such a pointer
+                // outside every region and holds it across the whole flow, so a collection another
+                // worker starts meanwhile may move the array before this merge reads it.
+                ::Array *blockKept = block.frame->get<::Array *>(loop.stateSlot);
+                if (blockKept == nullptr) {
+                    continue;
+                }
+                const size_t kept = blockKept->size();
+                for (size_t i = 0; i < kept; ++i) {
+                    value->appendSlot(blockKept->get<slot_t>(i), arrayType);
+                }
             }
         }
     }

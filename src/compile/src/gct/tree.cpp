@@ -725,13 +725,16 @@ node_ptr_t Tree::makeEach(const std::string &element, bool keep) {
 }
 
 node_ptr_t Tree::makeComprehension(
-    const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form) {
+    const std::vector<std::string> &names, bool keep, camel::core::RepetitionForm form,
+    bool arrived) {
     Node *node = makeNode(NodeKind::COMPREHENSION);
     // `keep` is how the rounds join: the comprehension wrote an `if`, so the results of the rounds
     // whose condition holds are kept, in the rounds' order; without one, position i of the value is
-    // round i's result. It is the same tag an EACH carries (Node::eachKeeps).
+    // round i's result. It is the same tag an EACH carries (Node::eachKeeps). `arrived` numbers
+    // the kept results by the order their rounds finish instead; it is orthogonal to `keep`.
     node->tag_ = static_cast<uint16_t>(
-        (keep ? Node::kEachKeepBit : 0) | (static_cast<uint16_t>(form) << Node::kEachFormShift));
+        (keep ? Node::kEachKeepBit : 0) | (arrived ? Node::kEachArrivedBit : 0) |
+        (static_cast<uint16_t>(form) << Node::kEachFormShift));
     auto *list  = static_cast<Node::NameList *>(allocate(Node::NameList::bytesFor(names.size())));
     list->count = static_cast<uint32_t>(names.size());
     for (size_t i = 0; i < names.size(); ++i) {
@@ -1133,8 +1136,9 @@ std::string Node::toString() const {
                eachElementName() + ")";
     }
     case NodeKind::COMPREHENSION: {
-        std::string text =
-            std::string("COMPREHENSION: ") + camel::core::repetitionFormName(eachForm()) + " (";
+        std::string text = std::string("COMPREHENSION: ") +
+                           camel::core::repetitionFormName(eachForm()) +
+                           (eachArrived() ? " arrived" : "") + " (";
         for (size_t i = 0; i < eachNameCount(); ++i) {
             text += (i == 0 ? "" : ", ") + eachElementName(i);
         }

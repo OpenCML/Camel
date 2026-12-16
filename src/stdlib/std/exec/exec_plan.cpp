@@ -503,11 +503,14 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (each) {
             // An EACH: the record a LOOP uses, with no state and -- when its comprehension wrote an
             // `if` -- a condition region of its own, and the join its payload names. The rounds'
-            // results fill the node's value instead of carrying it. The two joins whose value is
-            // one round's result read the one rule that answers whether a join stops
+            // results fill the node's value instead of carrying it. `Arrived` is its own plan join:
+            // it appends the kept results by arrival, while `Position` writes each at its round's
+            // place and `Keep` appends by round order. The two joins whose value is one round's
+            // result read the one rule that answers whether a join stops
             // (`eachJoinStopsWhenFound`), so the plan keeps no second opinion about it.
             const EachJoin join = graph.eachBodyOf(ref).join;
-            loop.join           = join == EachJoin::Keep         ? ExecLoop::Join::Keep
+            loop.join           = join == EachJoin::Arrived      ? ExecLoop::Join::Arrived
+                                  : join == EachJoin::Keep       ? ExecLoop::Join::Keep
                                   : eachJoinStopsWhenFound(join) ? ExecLoop::Join::First
                                                                  : ExecLoop::Join::Position;
             // `Race` is the same one-round rule; the plan says which name the payload used so a

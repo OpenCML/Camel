@@ -1,0 +1,23 @@
+/**
+ * `each arrived` numbers the results it keeps by the order their rounds finish. The sequential
+ * back ends finish rounds in their space order, so their array is in index order; the parallel back
+ * end finishes whichever round is quickest and may hand the results back in another order. This
+ * program therefore prints the values sorted -- the same set on every back end -- and the length,
+ * plus the `if` forms: a condition that keeps several rounds, where only the set is fixed, and one
+ * that keeps exactly one, where the arrived array itself is fixed.
+ */
+
+import array
+
+func main() sync {
+    let squares: int[] = each arrived for x in [1, 2, 3, 4] do x * x
+    println(array::sort(squares))
+    println(len(squares))
+
+    let tens: int[] = each arrived for x in [1, 2, 3, 4, 5, 6] if x % 2 == 0 do x * 10
+    println(array::sort(tens))
+    println(len(tens))
+
+    let only: int[] = each arrived for x in [1, 2, 3, 4, 5, 6] if x == 4 do x * 10
+    println(only)
+}

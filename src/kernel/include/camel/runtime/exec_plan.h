@@ -170,9 +170,10 @@ struct ExecLoop {
     bool delivers = false;
     /// How the rounds join the node's value.
     /// `Loop` is a LOOP: nothing joins, and every member of this record keeps the meaning it always
-    /// had -- nothing below asks `join` unless it is not `Loop`. `Position` and `Keep` are the two
-    /// ways an EACH joins its rounds: a rule about the result, never about the order the rounds run
-    /// in, because an EACH's rounds have no order at all (the kind's commit rule says so).
+    /// had -- nothing below asks `join` unless it is not `Loop`. `Position`, `Keep` and `Arrived`
+    /// are the ways an EACH collects its rounds: a rule about the result, never about the order the
+    /// rounds run in, because an EACH's rounds have no order at all (the kind's commit rule says
+    /// so).
     ///
     /// An EACH carries no state: `stateCount` is 0, it iterates one collection (the node's normal
     /// input), and `stateSlot` holds its value -- the array the rounds fill. `hasCond` says whether
@@ -195,6 +196,10 @@ struct ExecLoop {
         /// The same one-round rule for `race`: the first round to finish wins. Which round that is
         /// belongs to the scheduler; a sequential run's answer is the order its rounds run in.
         Fastest = 4,
+        /// The results of the kept rounds, numbered by the order their rounds finish (`each
+        /// arrived`): a sequential run's answer is the order its rounds run in, a parallel run
+        /// appends each round's result as it arrives.
+        Arrived = 5,
     };
     Join join = Join::Loop;
     /// Where the elements come from (camel::core::LoopIterableForm). `false` (Array): the slot of
