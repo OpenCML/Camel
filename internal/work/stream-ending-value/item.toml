@@ -2,6 +2,6 @@ title = "流结束时再交出一点：终值与 followed_by"
 owner = "coordinator"
 stage = "设计"
 since = "2026-12-16T16:45+08:00"
-branches = ["lane/stream-ending-value-followed-by"]
+branches = []
 criteria = ["**流读到尽头时交出一个终值**：交出流的 `loop` 的终值是它的最终状态；`each`、由数组转来的流与字面量的终值是空；来源流的终值由库规定；以故障结束的流，结束处就是那个故障。终值属于**一次消费**：把流读到尽头的那个消费者拿到它，读它不另起一次消费（`docs/design/release/reference/streams.cn.md` 第 3 节第 7 条与第 7 节、`internal/work/release-0-3-0/streams-core-spec.cn.md` Q11；`fsh-dev e998bb287d`，随下一批进尖）", "**新核心算子 `followed_by<f>`**：先交出这条流的元素，流结束时把终值交给 `f`，再交出 `f` 返回的元素；图上落成 `JOIN`，后一段对前一段的结束有一条数据依赖，**不是新节点种类，也不是第二次消费**；与 `stream`、`last` 一样是核心算子", "**`chunks`、`segments` 改成满块逐轮交出 + `followed_by` 补最后不满的一段**：`chunks` 的块连起来等于原序列（7 个元素切 3 得 [1,2,3][4,5,6][7]），`segments` 交出最后一段", "**第一步只做 loop 局部可见的终值**（终值类型怎样写进流类型仍待定；跨函数边界不在本步）；**先零构建交施工清单给决策者审，审过再开工**：终值在 LOOP 上怎么出、JOIN 怎么接、执行器四后端各改哪、用例（`chunks` 7 元素切 3、`segments` 末段、空流、故障结束、无限流不受影响）；不整树、不整层、不另起第二个实现", "与 `loop-stream-delivery`（1412）都改流的交付：**排它的批 1–3 之后，或先对好重叠**；它的批 1–3 正在做（帧 1 改 `builder_control.cpp` 交付判据 + 库 8 处，批 2 测试迁移，批 3 benchmarks）；本事项的改动不得与在编的枝互相踩", "不为让测试变绿改语义；以设计原则与 `streams.cn.md` / `streams-core-spec` Q11 为准；终值类型写进流类型待定"]
 links = ["internal/work/loop-stream-delivery/", "internal/work/release-0-3-0/", "docs/design/release/reference/streams.cn.md", "docs/design/release/pick-join/join.cn.md"]
