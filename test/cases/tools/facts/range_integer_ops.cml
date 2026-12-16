@@ -1,6 +1,6 @@
 // Range facts for integer arithmetic, remainders, bitwise operations, shifts, min/max and scalar
 // numeric conversions. The program is inspected, not run.
-import { abs, bit_and, bit_or, bit_xor, floor_div, floor_mod, max, min } from math
+import { abs, bit_and, bit_or, bit_xor, floor_div, floor_mod, max, min, shl, shr } from math
 
 func quotient(a: int) => int {
     return a / 2
