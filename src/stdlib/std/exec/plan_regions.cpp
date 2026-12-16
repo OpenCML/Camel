@@ -650,13 +650,13 @@ bool chainContiguousOrder(
     };
     emitRegion(0);
 
-    // Every node of the order that names no step keeps its place against the step it stands before:
-    // a value or a port the plan elides, a merge, and a node in a range of a branch that no arm
-    // covers keep the place and the order the plan gave them, so nothing that runs is moved across
-    // them and a reader of what they carry still comes after them. A step the chains move takes the
-    // nodes standing before it along; a node whose place no longer sits between the steps it waits
-    // for and the steps that wait for it moves to the nearest one, and a node no place satisfies is
-    // named in the reason.
+    // Every node of the order that names no step keeps the place the plan gave it: a value or a
+    // port the plan elides, a merge, and a node in a range of a branch that no arm covers keep that
+    // place and the order the graph gave them, so nothing that runs is moved across them and a
+    // reader of what they carry still comes after them. The place the chains give the steps is what
+    // decides: a node that would stand before a step it waits for, or after a step that waits for
+    // it, takes the nearest place that satisfies both, and a node whose edges leave no place at all
+    // is named in the reason.
     std::vector<int64_t> stepAt(plan.topo.size(), -1); // the place of the step a slot names
     for (size_t i = 0; i < steps.size(); ++i) {
         if (steps[i].topology < stepAt.size()) {
@@ -694,8 +694,9 @@ bool chainContiguousOrder(
         }
     }
     const uint32_t noNode = kInvalidNodeRef;
-    // The earliest place a node may take and the latest: the plan's own place, pushed later by a
-    // step the chains put after it and pulled earlier by a step that waits for it.
+    // The first place a node may take and the last: after every step it waits for, before every
+    // step that waits for it. The place the plan gave it decides among the places left over, so a
+    // node whose place still satisfies both stays where it is.
     std::vector<int64_t> earliest(plan.topo.size(), 0);
     std::vector<int64_t> latest(plan.topo.size(), static_cast<int64_t>(steps.size()));
     std::vector<uint32_t> earliestAfter(plan.topo.size(), noNode);
@@ -704,7 +705,6 @@ bool chainContiguousOrder(
         if (stepAt[at] >= 0) {
             continue;
         }
-        earliest[at] = bucket[at];
         for (const uint32_t slot : waitsFor[at]) {
             const int64_t need = stepAt[slot] >= 0 ? stepAt[slot] + 1 : earliest[slot];
             if (need > earliest[at]) {
@@ -739,32 +739,18 @@ bool chainContiguousOrder(
                     earliestAfter[at] == noNode ? noNode : plan.topo[earliestAfter[at]];
                 const uint32_t waiting =
                     latestBefore[at] == noNode ? noNode : plan.topo[latestBefore[at]];
-                if (earliestAfter[at] != noNode) {
-                    *why = std::format(
-                        "the node {} (origin {}) waits for {} (origin {}), which the order puts at "
-                        "{}, and {} (origin {}) waits for it at {}: the chains leave no place "
-                        "between them",
-                        plan.topo[at],
-                        graph.nodeOrigin(plan.topo[at]),
-                        waitedFor,
-                        graph.nodeOrigin(waitedFor),
-                        earliest[at] - 1,
-                        waiting,
-                        graph.nodeOrigin(waiting),
-                        latest[at]);
-                } else {
-                    // The plan's own place is already past the step that waits for this node, so no
-                    // place is left to move it to.
-                    *why = std::format(
-                        "the node {} (origin {}) stands at {}, and {} (origin {}) waits for it at "
-                        "{}: the chains leave no place between them",
-                        plan.topo[at],
-                        graph.nodeOrigin(plan.topo[at]),
-                        bucket[at],
-                        waiting,
-                        graph.nodeOrigin(waiting),
-                        latest[at]);
-                }
+                *why = std::format(
+                    "the node {} (origin {}) waits for {} (origin {}), which the order puts at "
+                    "{}, and {} (origin {}) waits for it at {}: the chains leave no place "
+                    "between them",
+                    plan.topo[at],
+                    graph.nodeOrigin(plan.topo[at]),
+                    waitedFor,
+                    graph.nodeOrigin(waitedFor),
+                    earliest[at] - 1,
+                    waiting,
+                    graph.nodeOrigin(waiting),
+                    latest[at]);
             }
             order.clear();
             return false;

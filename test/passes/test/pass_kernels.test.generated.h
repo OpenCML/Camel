@@ -118,6 +118,7 @@ void camelRegisterPass_operShapeKernel(); // test/passes/test/oper_shape.cpp
 void camelRegisterPass_operatorRecordsKernel(); // test/passes/test/operator_records.cpp
 void camelRegisterPass_operatorSemanticsKernel(); // test/passes/test/semantics.cpp
 void camelRegisterPass_orderOnlyEffectKernel(); // test/passes/test/fault.cpp
+void camelRegisterPass_planChainsCounterexampleKernel(); // test/passes/test/plan_chains_counterexample.cpp
 void camelRegisterPass_planChainsKernel(); // test/passes/test/plan_chains.cpp
 void camelRegisterPass_planRefsKernel(); // test/passes/test/plan_refs.cpp
 void camelRegisterPass_programIdentityKernel(); // test/passes/test/program_identity.cpp
@@ -155,7 +156,7 @@ void camelRegisterPass_writingsKernel(); // test/passes/test/writings.cpp
 namespace test {
 
 /// The number of kernels this table carries.
-constexpr std::size_t kernelCount() { return 135; }
+constexpr std::size_t kernelCount() { return 136; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

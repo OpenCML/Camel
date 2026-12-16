@@ -95,3 +95,22 @@ for (const line of digests) {
 }
 }
 """
+
+# The refusal read on a graph the pass makes itself: two steps with an order edge between them,
+# node 1 waiting for node 0, and a plan whose one chain names node 1 before node 0. The chain order
+# puts a step before the step it waits for, and `chainContiguousOrder` must refuse it and name the
+# edge in the reason. The plan's own order runs node 0 first, so a function that no longer checks
+# the order against the graph's edges accepts the chain order and prints `ok=yes` (or a reason that
+# names no edge): this reading then fails. The graph, the plan and the call are the pass's own, so
+# the entry reads the same for any program; the case is only what the pass is run on.
+[[tests]]
+name = "prl.plan_chains_refuse_a_chain_order_that_breaks_an_edge"
+kind = "behavior"
+tier = "fast"
+desc = "A two-step graph is read with a plan whose one chain names the second step first, although the second waits for the first on an order edge. `chainContiguousOrder` returns false and the reason names the edge: the node at the position (node 1, origin 200, a step of region 0 at item 1) waits for its predecessor (node 0, origin 100, a step of region 0 at item 0), which the order puts at 1 after it at 0. The plan's own order runs node 0 first, so a chain order that is accepted instead prints `ok=yes` and names no edge, and this reading fails."
+case = "../../../cases/para/core/map_ordered_effects.cml"
+args = ["${case}", "test::plan_chains_counterexample", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+expect_stdout_contains = ["PLANCHAINS counterexample ok=no why=the node 1 (origin 200, step=yes, region 0, item 1) waits for 0 (origin 100, step=yes, region 0, item 0), which the order puts at 1 after it at 0"]
