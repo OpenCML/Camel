@@ -1,0 +1,61 @@
+/**
+ * Statement-block rules (design principles 9.11): a rule side is a block of statements and a
+ * value. Each pass isolates one rule, so every target names its own rewriting.
+ */
+import state
+import { rewrite, saturate } from rewrite
+
+/// The value of `{ set(r, v); get(r) }` is `v`; the write is an anchor both sides keep.
+export rule forward(r: state::Ref<int>, v: int) {
+    { state::set(r, v); state::get(r) } => { state::set(r, v); v }
+}
+
+/// The same anchor, with a value a test can see: the anchor writes `r`, the value becomes `v + 1`.
+export rule keep_anchor(r: state::Ref<int>, v: int) {
+    { state::set(r, v); state::get(r) } => { state::set(r, v); v + 1 }
+}
+
+/// A read written only on the left is removed when nothing reads its value; the left value is not
+/// kept, and the right value adds one.
+export rule drop_read(a: state::Ref<int>, const x: int) {
+    { state::get(a); state::set(a, x); state::get(a) } => { state::set(a, x); x + 1 }
+}
+
+/// A write written only on the right is new, spliced after the anchor and before the value.
+export rule new_write(a: state::Ref<int>, const x: int) {
+    { state::set(a, x); state::get(a) } => { state::set(a, x); state::set(a, x + 1); x }
+}
+
+/// The `put_p`/`put_q` shape: two statements on different resources, with a `get(a)` that the
+/// second statement reads between them. The segment has to be the contiguous run; a statement of
+/// another resource between the two breaks it whether or not every resource is contiguous.
+export rule pair(a: state::Ref<int>, b: state::Ref<int>) {
+    { state::set(a, 1); state::set(b, state::get(a)); state::get(b) }
+        => { state::set(a, 1); state::set(b, state::get(a)); 42 }
+}
+
+export func apply_forward::<F>(p: F) => F! {
+    return p->rewrite<[forward]>
+}
+
+export func apply_keep::<F>(p: F) => F! {
+    return p->rewrite<[keep_anchor]>
+}
+
+export func apply_drop::<F>(p: F) => F! {
+    return p->rewrite<[drop_read]>
+}
+
+export func apply_new::<F>(p: F) => F! {
+    return p->rewrite<[new_write]>
+}
+
+export func apply_pair::<F>(p: F) => F! {
+    return p->rewrite<[pair]>
+}
+
+/// A statement-block rule is a rewrite, not a writing: saturation has no definition for adding or
+/// removing statements, so it refuses the rule set with RuleInvalid.
+export func saturate_forward::<F>(p: F) => F! {
+    return p->saturate<[forward]>
+}

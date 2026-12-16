@@ -32,6 +32,33 @@ inline bool readsDataName(syn::Node node, const std::string &name) {
     return false;
 }
 
+// Whether a side is written as a statement block: a block of more than one statement, or a block
+// whose one statement is not an expression (`let`, a declaration, `return`). Such a side is
+// compiled as a `sync` chain, so its statements carry the order the engine reads as the block's
+// writing order. A block of one expression is an expression rule, as before, and is not touched.
+inline bool isStatementBlock(syn::Node side) {
+    if (!side || !side.is(NK::StmtBlock)) {
+        return false;
+    }
+    syn::Node list;
+    for (const syn::Node &child : side.nodes()) {
+        if (child.is(NK::StmtList)) {
+            list = child;
+            break;
+        }
+    }
+    if (!list) {
+        return false;
+    }
+    size_t statements   = 0;
+    bool onlyExpression = true;
+    for (const syn::Node &statement : list.nodes()) {
+        ++statements;
+        onlyExpression = onlyExpression && statement.isExpr();
+    }
+    return statements > 1 || (statements == 1 && !onlyExpression);
+}
+
 } // namespace
 
 /*
@@ -73,7 +100,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         export_->addRef(ref);
     }
     const auto body  = context->get<cst::RuleBody>();
-    const auto sides = body->exprs();
+    // The sides are the two child nodes: an expression side is an expression, and a statement
+    // block side is a `StmtBlock`, which `exprs()` would skip (a block is not an expression kind).
+    const auto sides = body->nodes();
     // The head of the rule's left side, read here, where the left side is still syntax: at the
     // stage a module's declarations are read a rule's `__lhs` has no body, so nothing later can
     // read the head from the graphs. A module is a rule set by what it declares: the module that
@@ -353,7 +382,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // is read as a pattern the engine matches and rebuilds with, so its ports are the rule's own
     // parameters; a `with` parameter is a `constas` parameter of it, which the instance reads from
     // a static slot, and either side may write it (design principles 5.5).
-    const auto side = [&](const std::string &suffix, syn::Node expr) {
+    const bool leftStatements  = isStatementBlock(sides[0]);
+    const bool rightStatements = isStatementBlock(sides[1]);
+    const auto side = [&](const std::string &suffix, syn::Node expr, bool statementBlock) {
         const Reference sideRef = qualifyRef(Reference(name + suffix));
         node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(funcTypeNode, context);
@@ -370,15 +401,24 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         node_ptr_t funcNode = createNodeAs<FuncDataLoad>(sideRef);
         setNodeTokenRangeByContext(funcNode, context);
         *funcNode << funcTypeNode;
-        *funcNode << any2node(visitBlockExpr(expr));
+        node_ptr_t sideBody = any2node(visitBlockExpr(expr));
+        if (expr.is(NK::StmtBlock)) {
+            // A side written as a block is a `sync` block, so the statements the pattern reader
+            // takes are the chain the engine reads its writing order from. The rule's semantics
+            // still orders accesses only where they conflict (principle 9.11); the chain is the
+            // reader's. A block of one expression has no earlier statement and still reads as the
+            // expression rule it was.
+            unwrapNodeAs<StmtBlockLoad>(sideBody)->sync();
+        }
+        *funcNode << sideBody;
 
         node_ptr_t funcDeclNode = createNodeAs<FuncDeclLoad>(sideRef);
         *funcDeclNode << funcNode;
         setNodeTokenRangeByContext(funcDeclNode, context);
         return funcDeclNode;
     };
-    node_ptr_t lhsFunc = side("__lhs", sides[0]);
-    node_ptr_t rhsFunc = side("__rhs", sides[1]);
+    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements);
+    node_ptr_t rhsFunc = side("__rhs", sides[1], rightStatements);
 
     // A condition is a fourth function of the same parameters: `func name__when(params) => expr`.
     // A parameter that is not `const` is a node of the draft being rewritten (`graph::Node`); a

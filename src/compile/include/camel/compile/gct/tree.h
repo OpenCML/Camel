@@ -447,6 +447,9 @@ class Tree {
         return found == nativeValues_.end() ? nullptr : found->second;
     }
     bool isPipe(const Node *call) const { return pipeCalls_.contains(call); }
+    /// A call written `static f(...)`: it is expanded where the code around it is built.
+    void markStaticCall(const Node *call) { staticCalls_.insert(call); }
+    bool isStaticCall(const Node *call) const { return staticCalls_.contains(call); }
 
     /// Records that `node` (an ACCS of a destructuring declaration) is one of `count` names, so
     /// the graph builder can refuse a count the tuple cannot meet. The declaration writes this once
@@ -550,6 +553,7 @@ class Tree {
     std::unordered_map<const Node *, ParameterDefaults> parameterDefaults_;
     std::unordered_map<const Node *, std::vector<std::optional<std::string>>> argumentNames_;
     std::unordered_set<const Node *> pipeCalls_;
+    std::unordered_set<const Node *> staticCalls_;
     std::unordered_map<const Node *, Type *> nativeValues_;
     // The ACCS nodes a destructuring declaration built, and how many names that declaration
     // wrote: `let (x, y) = t` makes one per name, and the graph builder compares the count with the

@@ -3,6 +3,7 @@
 
 #include "camel/runtime/rules.h"
 #include "camel/runtime/operator_instance.h"
+#include "camel/runtime/resources.h"
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
@@ -12,7 +13,10 @@
 
 #include <algorithm>
 #include <format>
+#include <limits>
+#include <map>
 #include <set>
+#include <string>
 
 namespace camel::runtime {
 
@@ -50,18 +54,211 @@ class SideReader {
     }
 
     Pattern read() {
-        const gc_node_ref_t result = camel::runtime::resolveRuntimeTailValueRef(&graph_);
-        if (result == kInvalidNodeRef) {
+        // The side's result is the graph's exit: when the block's value is a pure value (a
+        // parameter or a constant), the exit is the GATE that forwards it and waits on the
+        // block's chain. The return node names the value itself and would not lead to the
+        // statements written before it. For a value that is itself the last statement, the
+        // exit gate waits on the value; its predecessor is the last statement before it.
+        gc_node_ref_t tail = graph_.exitNodeRef();
+        if (tail == kInvalidNodeRef) {
+            tail = graph_.returnNodeRef();
+        }
+        if (tail == kInvalidNodeRef) {
             fail("has no result");
         }
-        Pattern pattern = term(result);
-        if (!right_ && pattern.kind != Pattern::Kind::Op) {
+        // A block whose value is pure and whose statements do not compute it reaches its result
+        // through a GATE: the gate forwards the value and waits on the block's chain
+        // (docs/design/effects/edges.cn.md 5.3). The value's own node cannot name that chain, so
+        // the side is read from the gate.
+        while (graph_.view().kindOf(tail) == camel::graph::NodeKind::Gate &&
+               graph_.view().predecessors(tail, camel::graph::EdgeKind::Sync).empty()) {
+            const gc_node_ref_t forwarded = camel::runtime::forwardedInputOf(graph_, tail);
+            if (forwarded == kInvalidNodeRef) {
+                fail("has no result value");
+            }
+            tail = forwarded;
+        }
+        gc_node_ref_t valueNode = tail;
+        gc_node_ref_t chainTail = kInvalidNodeRef;
+        if (graph_.view().kindOf(tail) == camel::graph::NodeKind::Gate) {
+            const auto waits = graph_.view().predecessors(tail, camel::graph::EdgeKind::Sync);
+            if (waits.size() != 1) {
+                fail("has a block value that waits for more than one statement");
+            }
+            valueNode = camel::runtime::forwardedInputOf(graph_, tail);
+            if (valueNode == kInvalidNodeRef) {
+                fail("has no result value");
+            }
+            chainTail = waits.front();
+            if (chainTail == valueNode) {
+                // The gate forwards the value the chain ends in: the value is the last
+                // statement, so the statements before it end at its own sync predecessor.
+                const auto prior =
+                    graph_.view().predecessors(valueNode, camel::graph::EdgeKind::Sync);
+                if (prior.size() > 1) {
+                    fail("has a block value that waits for more than one statement");
+                }
+                chainTail = prior.empty() ? kInvalidNodeRef : prior.front();
+            }
+        }
+        const bool valueOnChain =
+            graph_.view().kindOf(valueNode) == camel::graph::NodeKind::Oper &&
+            !graph_.view().predecessors(valueNode, camel::graph::EdgeKind::Sync).empty();
+        // A value that is not an operator of its own (a parameter, a constant) can still be the
+        // value of a block: the statements before it wait for the chain to reach the value's
+        // place. A side graph that hands the value on directly names that wait on the value's
+        // own sync predecessor.
+        if (chainTail == kInvalidNodeRef && !valueOnChain) {
+            const auto waits = graph_.view().predecessors(valueNode, camel::graph::EdgeKind::Sync);
+            if (waits.size() == 1) {
+                chainTail = waits.front();
+            } else if (waits.size() > 1) {
+                fail("has a block value that waits for more than one statement");
+            }
+        }
+        std::vector<gc_node_ref_t> statements;
+        // The statements written before the value, in writing order. The chain is a prefix of the
+        // block's statements ending at the value's place: for a pure value the gate's wait is the
+        // last statement; for a value that is itself a statement the value's sync predecessor is.
+        gc_node_ref_t cursor   = kInvalidNodeRef;
+        bool cursorIsStatement = false;
+        if (chainTail != kInvalidNodeRef) {
+            cursor            = chainTail;
+            cursorIsStatement = true;
+        } else if (valueOnChain) {
+            cursor            = valueNode;
+            cursorIsStatement = false;
+        }
+        while (cursor != kInvalidNodeRef) {
+            if (cursorIsStatement) {
+                if (graph_.view().kindOf(cursor) != camel::graph::NodeKind::Oper) {
+                    fail("has a statement that is not an operator");
+                }
+                statements.push_back(cursor);
+            }
+            const auto waits = graph_.view().predecessors(cursor, camel::graph::EdgeKind::Sync);
+            if (waits.empty()) {
+                break;
+            }
+            if (waits.size() != 1) {
+                fail("has a statement that waits for more than one statement");
+            }
+            cursor            = waits.front();
+            cursorIsStatement = true;
+        }
+        std::reverse(statements.begin(), statements.end());
+        valueNode_      = valueNode;
+        statementNodes_ = statements;
+        Pattern value   = term(valueNode);
+        value.accesses  = accessesOf(valueNode);
+        if (statements.empty()) {
+            if (!right_ && value.kind != Pattern::Kind::Op && value.kind != Pattern::Kind::Call) {
+                fail("is not an operator applied to something, so it would match every value");
+            }
+            return value;
+        }
+        Pattern block;
+        block.kind = Pattern::Kind::Segment;
+        block.args.push_back(std::move(value));
+        block.accesses = block.args[0].accesses;
+        for (gc_node_ref_t statement : statements) {
+            Pattern shape  = term(statement);
+            shape.accesses = accessesOf(statement);
+            block.statements.push_back(std::move(shape));
+        }
+        if (!right_ && block.args[0].kind != Pattern::Kind::Op &&
+            block.args[0].kind != Pattern::Kind::Call) {
             fail("is not an operator applied to something, so it would match every value");
         }
-        return pattern;
+        return block;
     }
 
     const std::set<uint32_t> &variables() const { return variables_; }
+    /// The statements before the value, in writing order; empty for an expression rule.
+    const std::vector<gc_node_ref_t> &statementNodes() const { return statementNodes_; }
+    gc_node_ref_t valueNode() const { return valueNode_; }
+    bool isBlock() const { return !statementNodes_.empty(); }
+
+    /// The accesses of a side node as the side's own resources name them: the operand index of the
+    /// resource handle and the access mode. Ambient and unknown-resource accesses are for the
+    /// containment check, not for ordering, and are left out.
+    std::vector<PatternAccess> accessesOf(gc_node_ref_t node) const {
+        std::vector<PatternAccess> out;
+        if (source_.program == nullptr) {
+            return out;
+        }
+        const NodeResources resources = resourcesOf(*source_.program, graph_, node);
+        for (const NodeAccess &access : resources.accesses) {
+            if (access.anyValue || access.value == kInvalidNodeRef) {
+                continue;
+            }
+            const auto port = portIndex(access.value);
+            if (!port) {
+                continue;
+            }
+            uint8_t mode = 1;
+            if (access.mode == camel::core::sem::AccessMode::Write) {
+                mode = 2;
+            } else if (
+                access.mode == camel::core::sem::AccessMode::ReadModifyWrite ||
+                access.mode == camel::core::sem::AccessMode::AtomicUpdate) {
+                mode = 3;
+            }
+            out.push_back(PatternAccess{*port, mode});
+        }
+        return out;
+    }
+
+    /// The effect map of a side node: every resource the node touches, with the access mode it
+    /// touches it in. `alloc` and `external` are effects too; a right side may not add either.
+    std::map<std::string, uint8_t> effectMap(gc_node_ref_t node) const {
+        std::map<std::string, uint8_t> out;
+        if (source_.program == nullptr) {
+            return out;
+        }
+        const NodeResources resources = resourcesOf(*source_.program, graph_, node);
+        const auto modeOf             = [](camel::core::sem::AccessMode mode) {
+            switch (mode) {
+            case camel::core::sem::AccessMode::Read:
+                return uint8_t(1);
+            case camel::core::sem::AccessMode::Write:
+                return uint8_t(2);
+            case camel::core::sem::AccessMode::ReadModifyWrite:
+            case camel::core::sem::AccessMode::AtomicUpdate:
+                return uint8_t(3);
+            }
+            return uint8_t(3);
+        };
+        for (const NodeAccess &access : resources.accesses) {
+            std::string key;
+            if (access.anyValue) {
+                key = std::format("any:{:d}", static_cast<int>(access.resource.cls));
+            } else if (access.value == kInvalidNodeRef) {
+                key = "ambient:" + access.resource.name;
+            } else if (const auto port = portIndex(access.value)) {
+                key = std::format("port:{:d}", *port);
+            } else {
+                fail(
+                    "names a resource by a value that is not a parameter, which its effects "
+                    "cannot be compared with the other side");
+            }
+            key += std::format(
+                ":{}:{:d}:{:d}",
+                static_cast<int>(access.region.kind),
+                static_cast<int>(access.region.map),
+                static_cast<int>(access.region.operand));
+            const uint8_t mode = modeOf(access.mode);
+            auto found         = out.find(key);
+            out[key] = found == out.end() ? mode : static_cast<uint8_t>(found->second | mode);
+        }
+        if (resources.allocates) {
+            out["alloc:" + resources.allocates->name] = 2;
+        }
+        if (resources.external) {
+            out["external"] = 3;
+        }
+        return out;
+    }
 
   private:
     [[noreturn]] void fail(const std::string &what) const {
@@ -104,10 +301,16 @@ class SideReader {
                     return false;
                 }
             }
-            // A statement of a `sync` block is written after the one before it, and that is an order
-            // the rule layer may not step over: the block's chain is that order, whether it is named
-            // by a control edge or by the sync edge it is moving to
+            // A statement of a `sync` block is written after the one before it, and that is an
+            // order the rule layer may not step over: the block's chain is that order, whether it
+            // is named by a control edge or by the sync edge it is moving to
             // (docs/design/effects/edges.cn.md 1, 4.6).
+            // An operator that touches a resource is not a constant to fold: a rule side of a
+            // statement block writes effects, and computing them at build time would lose the
+            // statement.
+            if (source_.program != nullptr && !resourcesOf(*source_.program, graph_, ref).none()) {
+                return false;
+            }
             return arguments.with.empty() &&
                    graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
         }
@@ -150,9 +353,8 @@ class SideReader {
             // The arguments in kernel order: an operator that takes its with-arguments after the
             // ordinary ones (`softmax<axis>(x)`) is the pattern `softmax(x, axis)`.
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
-            if (!arguments.with.empty() ||
-                !graph_.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty()) {
-                fail("has an operator with a context argument or an order dependency");
+            if (!arguments.with.empty()) {
+                fail("has an operator with a context argument");
             }
             const auto *body = graph_.nodeBodyAs<GCOperBody>(ref);
             std::vector<Pattern> args;
@@ -163,6 +365,24 @@ class SideReader {
                 return computed(ref, *body, std::move(args));
             }
             return patOp(body->oper, std::move(args), node->dataType());
+        }
+        case camel::graph::NodeKind::Call: {
+            // A call through a function value: `with` holds the callee, `norm` the arguments. The
+            // callee is a value, not an operator, and the pattern binds it as one; a function
+            // parameter is matched by whatever the target call's callee is (a function value, a
+            // direct function, or an operator application), never by constant equality.
+            const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
+            if (arguments.with.size() != 1) {
+                fail("has a call with a context argument");
+            }
+            Pattern callee = term(arguments.with[0]);
+            callee.type    = nullptr;
+            std::vector<Pattern> args;
+            args.push_back(std::move(callee));
+            for (gc_node_ref_t in : arguments.norm) {
+                args.push_back(term(in));
+            }
+            return patCall(std::move(args), node->dataType(), node->hasFlag(kGCNodeFlagStaticCall));
         }
         default:
             fail("has a term that is not an operator, a constant or a parameter");
@@ -204,7 +424,90 @@ class SideReader {
     bool right_;
     std::vector<gc_node_ref_t> ports_;
     std::set<uint32_t> variables_;
+    std::vector<gc_node_ref_t> statementNodes_;
+    gc_node_ref_t valueNode_ = kInvalidNodeRef;
 };
+
+/// Whether two statement patterns write the same statement: the same operators, constants and
+/// parameters, in the same arrangement. This is the engine's reading of the principle's anchor
+/// ("the same statement written on both sides", 9.11); two sides keep a statement as one node when
+/// their patterns are the same shape.
+bool samePattern(const Pattern &a, const Pattern &b) {
+    if (a.kind != b.kind) {
+        return false;
+    }
+    switch (a.kind) {
+    case Pattern::Kind::Var:
+        // `const` is a condition the left side puts on the writing it matches, not part of the
+        // statement's identity: the right side's reference to the same parameter reads the same
+        // binding, so it anchors to the left-side statement just as a plain one does.
+        return a.var == b.var && a.type == b.type;
+    case Pattern::Kind::Constant:
+        return a.value == b.value && a.type == b.type;
+    case Pattern::Kind::Op:
+        if (a.oper != b.oper || a.args.size() != b.args.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < a.args.size(); ++i) {
+            if (!samePattern(a.args[i], b.args[i])) {
+                return false;
+            }
+        }
+        return true;
+    case Pattern::Kind::Call:
+        if (a.staticCall != b.staticCall || a.args.size() != b.args.size()) {
+            return false;
+        }
+        for (size_t i = 0; i < a.args.size(); ++i) {
+            if (!samePattern(a.args[i], b.args[i])) {
+                return false;
+            }
+        }
+        return true;
+    case Pattern::Kind::Compute:
+    case Pattern::Kind::Segment:
+        return false;
+    }
+    return false;
+}
+
+/// The effect containment check of principle 9.11: what the right side does is within what the
+/// left side does, resource by resource and mode by mode. A right side may not name a resource the
+/// left side does not name (which would include a resource only the right side touches) and may not
+/// read where the left side only writes or write where the left side only reads.
+void checkEffects(const RuleSource &source, const SideReader &left, const SideReader &right) {
+    std::map<std::string, uint8_t> leftEffects;
+    std::map<std::string, uint8_t> rightEffects;
+    const auto add = [](const SideReader &side, gc_node_ref_t node, auto &into) {
+        for (const auto &[key, mode] : side.effectMap(node)) {
+            auto found = into.find(key);
+            into[key]  = found == into.end() ? mode : static_cast<uint8_t>(found->second | mode);
+        }
+    };
+    add(left, left.valueNode(), leftEffects);
+    for (gc_node_ref_t node : left.statementNodes()) {
+        add(left, node, leftEffects);
+    }
+    add(right, right.valueNode(), rightEffects);
+    for (gc_node_ref_t node : right.statementNodes()) {
+        add(right, node, rightEffects);
+    }
+    for (const auto &[key, mode] : rightEffects) {
+        const auto found = leftEffects.find(key);
+        if (found == leftEffects.end() || (mode & ~found->second) != 0) {
+            throw RuleCompileError(
+                std::format(
+                    "Rule '{}': the right side has an effect the left side does not cover ({}: "
+                    "right mode {:d}, left {}), and a statement block's right side must stay "
+                    "within its left side's resources and access modes.",
+                    source.name,
+                    key,
+                    static_cast<int>(mode),
+                    found == leftEffects.end() ? std::string("absent")
+                                               : std::to_string(found->second)));
+        }
+    }
+}
 
 Rule compileDirection(
     camel::core::context::Context &context, const RuleSource &source, const GCGraph &pattern,
@@ -219,6 +522,53 @@ Rule compileDirection(
     rule.rhs   = right.read();
     rule.when  = source.when;
     rule.twoWay = source.bidirectional;
+    if (left.isBlock() || right.isBlock()) {
+        checkEffects(source, left, right);
+    }
+    if (rule.rhs.kind == Pattern::Kind::Segment) {
+        // The statements both sides write, in the order the right side writes them: each right-side
+        // statement that also appears on the left is an anchor if the left side still has that
+        // statement in an order the right side keeps. A statement the right side repeats after all
+        // its left-side occurrences are placed is new, not an anchor.
+        const std::vector<Pattern> &leftStatements =
+            rule.lhs.kind == Pattern::Kind::Segment ? rule.lhs.statements : rule.rhs.statements;
+        std::vector<uint8_t> used(
+            rule.lhs.kind == Pattern::Kind::Segment ? leftStatements.size() : 0,
+            0);
+        int32_t lastAnchor = -1;
+        rule.rhs.anchorOf.assign(rule.rhs.statements.size(), -1);
+        for (size_t i = 0; i < rule.rhs.statements.size(); ++i) {
+            int32_t later   = -1;
+            int32_t earlier = -1;
+            if (rule.lhs.kind == Pattern::Kind::Segment) {
+                for (size_t j = 0; j < leftStatements.size(); ++j) {
+                    if (used[j] || !samePattern(rule.rhs.statements[i], leftStatements[j])) {
+                        continue;
+                    }
+                    if (static_cast<int32_t>(j) > lastAnchor) {
+                        later = static_cast<int32_t>(j);
+                        break;
+                    }
+                    if (earlier < 0) {
+                        earlier = static_cast<int32_t>(j);
+                    }
+                }
+            }
+            if (later >= 0) {
+                rule.rhs.anchorOf[i] = later;
+                used[later]          = 1;
+                lastAnchor           = later;
+            } else if (earlier >= 0) {
+                throw RuleCompileError(
+                    std::format(
+                        "Rule '{}': its two sides keep the same statements, but the right side "
+                        "writes them in a different order (left statement {}); anchors keep their "
+                        "relative order, the statement timeline included (principle 9.11).",
+                        source.name,
+                        earlier));
+            }
+        }
+    }
     for (uint32_t var : right.variables()) {
         if (!left.variables().contains(var)) {
             throw RuleCompileError(

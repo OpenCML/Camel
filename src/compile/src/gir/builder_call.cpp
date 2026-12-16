@@ -3446,6 +3446,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         LEAVE("LINK");
         return negation;
     }
+    if (GCT::Tree::of(gct)->isStaticCall(gct) && targetNode != nullptr) {
+        const auto *header = nodeHeaderOf(targetNode);
+        if (header != nullptr && (header->kind == camel::runtime::GCNodeKind::Func ||
+                                  header->kind == camel::runtime::GCNodeKind::Call ||
+                                  header->kind == camel::runtime::GCNodeKind::Oper)) {
+            setNodeStaticCall(targetNode, true);
+        }
+    }
     // What an assignment gives where a value is wanted is the value it wrote: the write's second
     // operand, one data edge (design principles 2.1: the value
     // and the version are two, and the write itself gives the version -- the cell it writes

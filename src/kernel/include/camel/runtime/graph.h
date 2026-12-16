@@ -149,6 +149,11 @@ enum GCNodeFlag : uint8_t {
     /// (`builder_expr.cpp`, `topLevelValues_`). It is an ownership fact and not a scheduling one:
     /// the graph neither moves the value out of the slot the binding writes nor reads it there.
     kGCNodeFlagStaticHold = 1 << 2,
+    /// A call written `static f(...)`: a rule side reads it as a call to expand when its code is
+    /// built. It is a property of the call node, kept beside its kind so a direct call (a FUNC)
+    /// and a call through a function value (a CALL) carry the same mark, and so it survives the
+    /// graph's encoding.
+    kGCNodeFlagStaticCall = 1 << 3,
 };
 
 class GCGraph;

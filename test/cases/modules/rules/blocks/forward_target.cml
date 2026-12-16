@@ -1,0 +1,12 @@
+/** A sync block whose value is the read a preceding write anchors. */
+import state
+
+func forward_target(r: state::Ref<int>, v: int) => int sync {
+    state::set(r, v)
+    return state::get(r)
+}
+
+func main() sync {
+    let r = state::ref(0)
+    println(forward_target(r, 5), state::get(r))
+}

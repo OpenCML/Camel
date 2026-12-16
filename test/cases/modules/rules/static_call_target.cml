@@ -1,0 +1,12 @@
+/**
+ * The target of `static_call::measure_static`: one direct call of a function with no captures.
+ * The function itself adds nothing a rule can rewrite, so the one rewrite is the call.
+ */
+
+func target(x: int) => int {
+    return x + 1
+}
+
+func main() sync {
+    println(target(5))
+}

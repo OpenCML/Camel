@@ -696,6 +696,10 @@ void GraphDraft::rollbackTo(const Savepoint &mark) {
     // written since the last delivery" (draft_session.cpp): an application that was abandoned wrote
     // nothing, and a commit that re-encoded the graph for it would publish a version nothing
     // changed.
+    // A rollback can change what a draft fact read (a region's table, a node's region) without
+    // changing the node count; compare the edit counter before it is put back, so every such
+    // rollback bumps the revision below and a cache of the abandoned shape cannot answer.
+    const bool hadRollback = mutations_ != mark.mutations;
     mutations_ = mark.mutations;
     GUARD(
         regions_.size() == mark.regions,
@@ -704,7 +708,7 @@ void GraphDraft::rollbackTo(const Savepoint &mark) {
             "was replayed; a segment that adds a region must record the table before it does",
             mark.regions,
             regions_.size()));
-    if (nodesById_.size() > mark.nodes) {
+    if (nodesById_.size() > mark.nodes || hadRollback) {
         // The draft was written to and is now back where it was: `touchRefs` is what tells a reader
         // that the shape it read is stale, and the erasures inside the loop do not all do it.
         touchRefs();

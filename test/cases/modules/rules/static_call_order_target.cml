@@ -1,0 +1,21 @@
+/**
+ * The target of `static_call::measure_order`: two effectful direct calls in one sync block.
+ * Each callee prints its name and argument before returning; the order of the prints is the
+ * order the calls were written in, which the static expansion must keep.
+ */
+
+func one(x: int) => int sync {
+    println('one', x)
+    return x + 1
+}
+
+func two(x: int) => int sync {
+    println('two', x)
+    return x + 2
+}
+
+func main() sync {
+    let a = one(1)
+    let b = two(2)
+    println(a + b)
+}

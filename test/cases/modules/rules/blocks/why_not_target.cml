@@ -1,0 +1,18 @@
+/**
+ * The `put_q` counterexample as a `sync` block, for `why_not`: `state::set(a, 2)` (the `put_p(2)`
+ * of principle 9.11) lies between the first statement and the read the second statement takes.
+ */
+import state
+
+func put_q(a: state::Ref<int>, b: state::Ref<int>) => int sync {
+    state::set(a, 1)
+    state::set(a, 2)
+    state::set(b, state::get(a))
+    return state::get(b)
+}
+
+func main() sync {
+    let a = state::ref(0)
+    let b = state::ref(0)
+    println(put_q(a, b), state::get(a), state::get(b))
+}

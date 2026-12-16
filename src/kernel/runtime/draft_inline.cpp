@@ -1914,7 +1914,7 @@ gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) 
 ///   place that says so.
 ///
 /// So this is not a hand-written copy of a predicate a pass asks (`may_be_rearranged`,
-/// `isValueOnly`, `is_chain_statement`, `mergeable_operation`), and it is deliberately not
+/// `isValueOnly`, `is_chain_statement`), and it is deliberately not
 /// replaced by `is_chain_statement`: that question answers "no order to keep" for a value whose
 /// only wait is a control predecessor, and this one keeps that order -- the two cover different
 /// nodes, so neither answers for the other.

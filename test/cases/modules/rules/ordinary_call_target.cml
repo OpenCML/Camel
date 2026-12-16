@@ -1,0 +1,12 @@
+/**
+ * The target of `ordinary_call::measure`: one direct call under an addition of zero. `wrap`
+ * changes the call's argument, then `expand` inlines the call the first rule built.
+ */
+
+func target(x: int) => int {
+    return x * 2
+}
+
+func main() sync {
+    println(target(5) + 0)
+}

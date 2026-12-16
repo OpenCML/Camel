@@ -37,6 +37,9 @@ void GraphDraft::setNodeRegion(gc_node_ref_t id, uint32_t region) {
     // The low-level entry: the node now stands in another region, which is the region the record
     // keeps of this change.
     noteEditedNode(id, true);
+    // A node's control region is part of what a draft fact reads (`core.controlRegions`), so a
+    // move is a change of the graph's content: tell the next reader its tree may be stale.
+    touchRefs();
 }
 
 uint32_t
@@ -51,6 +54,8 @@ GraphDraft::addRegion(GCRegionKind kind, uint32_t parent, gc_node_ref_t owner, u
     region.owner  = owner;
     region.index  = index;
     regions_.push_back(region);
+    // `core.controlRegions` reads the region table; a new region is a new answer to it.
+    touchRefs();
     return static_cast<uint32_t>(regions_.size() - 1);
 }
 
@@ -162,6 +167,8 @@ void GraphDraft::setRegionOwner(uint32_t id, gc_node_ref_t owner, uint32_t index
     ASSERT(id > 0 && id < regions_.size(), "No such region.");
     regions_[id].owner = owner;
     regions_[id].index = index;
+    // The owner is how the tree places arms, loop parts and EACH bodies.
+    touchRefs();
 }
 
 void GraphDraft::setRegionParent(uint32_t id, uint32_t parent) {
@@ -252,6 +259,7 @@ void GraphDraft::dissolveRegionsOf(gc_node_ref_t id) {
         regions_[r].result = kInvalidNodeRef;
         ++mutations_;
     }
+    touchRefs();
 }
 
 void GraphDraft::retireRegion(uint32_t id, bool keepRegion) {
@@ -273,6 +281,7 @@ void GraphDraft::retireRegion(uint32_t id, bool keepRegion) {
         regions_[r].owner  = kInvalidNodeRef;
         regions_[r].result = kInvalidNodeRef;
     }
+    touchRefs();
 }
 
 uint32_t GraphDraft::loopRegionOf(gc_node_ref_t loop, GCRegionKind part) const {
@@ -320,6 +329,7 @@ void GraphDraft::flattenRegion(uint32_t id) {
         regions_[r].owner  = kInvalidNodeRef;
         regions_[r].result = kInvalidNodeRef;
     }
+    touchRefs();
 }
 
 /// The control regions a node runs with, outermost first: the arms and the parts of a loop. A
@@ -434,6 +444,7 @@ void GraphDraft::clearRegions() {
     regions_.clear();
     regions_.push_back(GCRegion{}); // the body, which every draft has
     regionPorts_.clear();
+    touchRefs();
 }
 
 void GraphDraft::setRegionOrigin(uint32_t id, uint32_t origin) {

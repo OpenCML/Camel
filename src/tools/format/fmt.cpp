@@ -844,12 +844,16 @@ any Formatter::visitFactClause(cst::FactClause context) {
 }
 
 /*
-ruleBody : dataExpr ('=>' | '<=>') dataExpr ;
+ruleBody : blockExpr ('=>' | '<=>') blockExpr ;
 */
 any Formatter::visitRuleBody(cst::RuleBody context) {
-    const auto sides = context->exprs();
-    return any_cast<string>(visitExpr(sides[0])) + (context->has(TK::Equiv) ? " <=> " : " => ") +
-           any_cast<string>(visitExpr(sides[1]));
+    // A side is a `blockExpr`: an expression, or a statement block the pattern reader takes as a
+    // segment (design principles 9.11). `exprs()` drops the block sides and leaves fewer than two
+    // nodes, so the formatter reads the two child nodes and formats each as a block expression.
+    const auto sides = context->nodes();
+    return any_cast<string>(visitBlockExpr(sides[0])) +
+           (context->has(TK::Equiv) ? " <=> " : " => ") +
+           any_cast<string>(visitBlockExpr(sides[1]));
 }
 
 /*
@@ -1615,6 +1619,15 @@ any Formatter::visitStaticLoopExpr(cst::StaticLoopExpr context) {
     }
     return text + " for " + names + " in " + any_cast<string>(visit(context->expr())) + " do " +
            body;
+}
+
+/*
+staticCallExpr
+    : STATIC annoExpr
+    ;
+*/
+any Formatter::visitStaticCallExpr(cst::StaticCallExpr context) {
+    return string("static ") + any_cast<string>(visitExpr(context->expr()));
 }
 
 /*
@@ -2414,6 +2427,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(MatchTypeExpr)
         CAMEL_FORMAT(StaticForExpr)
         CAMEL_FORMAT(StaticLoopExpr)
+        CAMEL_FORMAT(StaticCallExpr)
         CAMEL_FORMAT(EditExpr)
         CAMEL_FORMAT(ViewExpr)
         CAMEL_FORMAT(TryExpr)
