@@ -1,0 +1,11 @@
+/**
+ * A `loop` whose `for` head takes a tuple pattern over a paired space: the formatter prints the
+ * pattern and the syntax index binds both of its leaves, so the AST record, the format check and
+ * the editor's index read the names the round binds.
+ */
+func main() sync {
+    let xs = [1, 2, 3]
+    let ys = [30, 40]
+    let states = loop acc = 0 for (x, y) in (xs, ys) do acc + x + y
+    println(states)
+}
