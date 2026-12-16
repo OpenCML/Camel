@@ -125,9 +125,9 @@ if (loops !== 2) throw new Error("opt::fuse not applied: expected 2 LOOPs, got "
 # already pins, so a failure says whether optimization changed the program. The four known-red
 # compile/stream cases (loop_state_consumes, map_three_owners, take_short_stream,
 # take_terminates) and the slow interval case are left out: the first four are red before this
-# plan in the 260 table, and the interval case is slow. `unfold_sequence` is kept: its
-# `std::opt` reading is compared by name, not left in a comment. Graph-dump and diagnostic entries are left out too: their output is the graph or the
-# refusal, not the program's.
+# plan in the 260 table, and the interval case is slow. `unfold_sequence` keeps its unoptimized
+# reading here; its `std::opt` reading is not in this plan. Graph-dump and diagnostic entries are
+# left out too: their output is the graph or the refusal, not the program's.
 
 [[tests]]
 name = "stream_diff.composition.base"
@@ -468,8 +468,14 @@ expect_stdout_exact = "6\n6\n2\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
-# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
-# not in this plan.
+[[tests]]
+name = "stream_diff.consumed_in_loop.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/consumed_in_loop.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.consumed_in_loop.base"
+compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_diff.for_consumes.base"
@@ -725,5 +731,11 @@ expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-# Only the unoptimized reading is pinned for this case here; its comparison through `std::opt` is
-# not in this plan.
+[[tests]]
+name = "stream_diff.resource_join_arms_result.opt"
+desc = "The same program through `std::opt` before the same back end: the optimizer runs the library fusion stage and the bytes and exit stay the baseline's."
+kind = "differential"
+case = "../../../cases/compile/stream/resource_join_arms.cml"
+args = ["${case}","std::opt"]
+compare_to = "stream_diff.resource_join_arms_result.base"
+compare_fields = ["exit_code", "stdout_normalized"]

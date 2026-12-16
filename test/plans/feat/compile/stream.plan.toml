@@ -53,6 +53,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "stream.inorder_array_leaf"
+desc = "An `inorder` whose leaves give `[]` and whose node flattens its parts: a match built at an `int..` result has a leaf arm of the array literal `[]`, and the empty literal and the flattening both take the stream the position states (design principles 5.4; design/release streams 3). An array enters a stream position as the stream it is read as; the empty array has no element of its own and takes the one the position states. The match's arms are built at that position, so the leaf arm is a stream before the arms join."
+kind = "behavior"
+case = "../../../cases/compile/stream/inorder_array_leaf.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "[1, 2, 3]\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "stream.array_in_stream_positions"
 desc = "An array in a stream position is that array as the stream the position reads (design principles 5.4; design/release streams 3): a `return` under `int..`, the arms of an `if` at that result, an annotated declaration (an empty literal, a non-empty literal and a variable array), and an argument of a stream-only function all take the stream the position states, the argument both for a concrete element and for the element a generic function binds. No conversion is written; the position inserts the stream, and an array overload still answers an array argument."
 kind = "behavior"
