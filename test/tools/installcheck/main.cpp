@@ -432,18 +432,29 @@ int useCompilerOnly(const std::string &programPath) {
             moduleNameOf(programPath), programPath, context);
         context->setMainModule(module);
         camel::core::module::compileForLoad(module, camel::core::module::CompileStage::Done);
-        if (module->diagnostics()->hasErrors()) {
-            module->diagnostics()->dump(std::cout, /*json=*/false);
-            return 1;
-        }
         const auto prelude = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(
             context->preludeModule());
+        if (module->diagnostics()->hasErrors()) {
+            module->diagnostics()->dump(std::cout, /*json=*/false);
+            // A failed build reports the prelude's errors at the import that needed it; the
+            // prelude's own report names the declaration that was refused, so print it beside the
+            // import's error.
+            if (prelude != nullptr && prelude->diagnostics() != nullptr &&
+                prelude->diagnostics()->hasErrors()) {
+                prelude->diagnostics()->dump(std::cout, /*json=*/false);
+            }
+            return 1;
+        }
         // The prelude is declared with every program: `checkPreludeDeclarations()` compiles it to
-        // Declared, and as a module that is not the entry it is not taken further here (a non-main
-        // module is built with the program it belongs to). "compiled" is that declaration pass.
+        // Declared, and building the program builds its graph as well. "compiled" reads that
+        // declaration and that no error was recorded for it.
         const bool preludeCompiled = prelude != nullptr && prelude->diagnostics() != nullptr &&
                                      !prelude->diagnostics()->hasErrors() &&
                                      prelude->stage() >= camel::core::module::CompileStage::Declared;
+        if (!preludeCompiled && prelude != nullptr && prelude->diagnostics() != nullptr &&
+            prelude->diagnostics()->hasErrors()) {
+            prelude->diagnostics()->dump(std::cout, /*json=*/false);
+        }
         std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
         const camel::runtime::Program *program = context->runtimeProgram();
         std::cout << "program: "
