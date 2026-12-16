@@ -447,3 +447,7 @@ develop             1eac75ba2188（promote.mjs --ff-only，未手推）
 未做两件（等条件）：① `cpu_budget_ms` 退休 46 文件，主线 `test/tools/run-tests.mjs` 须等 `task-751` 落尖——**删字段与删判法必须同一口气落**，半边状态是没人验证的中间态；② 首代 `test/selection/perf-ratios.json` 需宿主安静窗（`load1 < 32`，当时 103.8），表为比值、表头记 hostname/load/读数树 sha，演示用未提交的演示表（不碰用例）。
 
 另：`node scripts/perf-gate.mjs --list` 在尖上本就 rc=2——`test/plans/perf/` 有 10 个计划未进 `PLANS` 分类（`docs_links`、`gc_tools`、`gemm_library_status`、`instruction_counts`、`instruction_counts_load`、`merge_sort_pure`、`reduce_layout_counts`、`rq2_c1`、`showcase_c3`、`showcase_d4`），已报决策者（元层）。
+
+## 2026-12-16 16:05 协调者：从 backlog 收一张比值闸门卡
+
+`C-1204-225` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)：比值闸门只留一个判据（退休 `cpu_budget_ms`、退役 `test/perf-baseline.json`、生成首代 `perf-ratios.json`）。工作树里 `cpu_budget_ms` 仍有 35 处命中（含历史页），`test/selection/perf-ratios.json` 已存在；这两件只说明卡里哪几项可能已落，整张卡的“一个判据”未完成。移入时原日期、来源、内容与判据原样保留。
