@@ -32,6 +32,7 @@
 #include "camel/execute/executor.h"
 #include "camel/facts/facts.h"
 #include "camel/ops/operator_record.h"
+#include "camel/runtime/block_programs.h"
 #include "camel/runtime/definitions.h"
 #include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"

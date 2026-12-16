@@ -2884,7 +2884,7 @@ GCGraph::GCGraph(
     static std::atomic<uint64_t> revisions{0};
     revision_ = revisions.fetch_add(1, std::memory_order_relaxed) + 1;
 
-    // The frame's view of this graph (camel/runtime/frame_layout.h): a plain heap object and not a
+    // The frame's view of this graph (camel/core/frame_layout.h): a plain heap object and not a
     // value of the graph, so it stays where it is made when a collection moves the graph and a
     // frame can hold a pointer to it for a whole call. The record keeps its `graph` field
     // current; every other field is final as of here.
@@ -3825,7 +3825,7 @@ void setNodeFactSlotOf(
 }
 
 GCGraph::~GCGraph() {
-    // The frame's view of this graph goes with it (camel/runtime/frame_layout.h): it outlived every
+    // The frame's view of this graph goes with it (camel/core/frame_layout.h): it outlived every
     // frame that read it, so nothing points at it by now.
     delete frameLayout_;
     frameLayout_ = nullptr;
@@ -4134,3 +4134,25 @@ runtime::GCFillKind fillKindOfType(const camel::core::type::Type *type) noexcept
 }
 
 } // namespace camel::runtime::payload_detail
+
+namespace camel::core::context {
+
+void FramePool::markFrameGraph(
+    Frame *frame, const camel::core::mm::GenerationalAllocatorWithGC::RefRelocator &relocate) {
+    camel::runtime::GCGraph *graph = frame->layout_ != nullptr ? frame->layout_->graph : nullptr;
+    if (graph == nullptr) {
+        return;
+    }
+    // The frame's record is what the collector is told to look at, but the value it is told about
+    // is the graph itself: what comes back is the graph at its new address, and the record's own
+    // copy of that address is the frame record's to keep current, not this call's.
+    relocate(
+        static_cast<camel::core::rtdata::Object *>(graph),
+        nullptr,
+        camel::core::rtdata::RefTraceInfo{
+            .ownerKind = "Frame",
+            .slotName  = "graph",
+        });
+}
+
+} // namespace camel::core::context

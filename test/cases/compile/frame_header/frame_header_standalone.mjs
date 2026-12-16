@@ -5,7 +5,7 @@
  * `camel/runtime/graph.h` any more.
  *
  * Why it is needed: `frame.h` used to include the graph's header only so that the frame could read
- * five values off the graph. Those values now live in `camel/runtime/frame_layout.h`
+ * five values off the graph. Those values now live in `camel/core/frame_layout.h`
  * (`FrameLayout`), and the claim "the frame's header no longer needs the graph's definition" is
  * exactly what this reading takes: a TU with one include, built with the flags the build itself
  * uses for `frame.cpp` (the compiler and the whole flag line come from
