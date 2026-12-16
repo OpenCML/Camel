@@ -253,3 +253,15 @@
 **下一步**
 
 - 本清单交决策者审；C1/C2 已批准先开，C3/C4 等第 9 节 8 点裁定。实施时顺序 C1→C2→（裁定后）C3→C4；构建/计划经 `camel-remote`，不 push/不 merge；每笔英文提交说明不含卡号、日期、枝名、哈希。
+## 11. 决策者裁定（D-1216-44，8 点）
+
+1. 取 **A**：C3、C4 同一合并批落、各自成提交（C1、C2、C3、C4 四笔）。
+2. `#on` 作内核标准标签（键 `on`、值 `(kind, index)`，照 §9-2 建议）；kind 文本统一“定义它的模块.名字”：`std.host`、`tiles.gpu`；不给 prelude 开例外。
+3. 照建议：内核/`std::gir`/`TagValueConflict` 显示通用元组（`(std.host, 0)`/`(tiles.gpu, 0)`），不认地方名字；tiles 自己的报告给可读的 `tiles.gpu(0)`；字段先最小变化。
+4. 认领作用域里未知/外来 place、以及 `tiles::gpu(i)` 的 `i≠0`：`tiles::compile` 都用一条**新诊断**（如 `PlaceUnavailable`，点名 kind(index) 与节点）拒；不复用 `GpuScopeUnsupported`、不静默退回主机；`host` 是显式出口；作用域外无遍认领→主机同值。
+5. C1 做通用命名空间块标签，就在本卡；工作量超了先停报，不缩成只支持函数/块。
+6. C4 取消公开类型面与注册；内部 `DeviceType` 若标量设备叶子未就绪可暂留但不可见，同时开卡 `C-1216-44` 挂值表示线，0.3.0 内删净（判据 `git grep -w DeviceType -- src` = 0）。
+7. 用户读的文档照清单改；规范性页（`docs/design/release/**` 与 `docs/design-principles.cn.md`）里还写 `Device<T>` 或旧 `#gpu/#cpu` 的，本卡同枝改掉；其余旧设计页留给设计重写批；历史日志不动。
+8. C2 按通用完整做；`Place`/`host`/`tiles::gpu` 定义随 C2 落。C3/C4 现在排：C1→C2→C3→C4。
+
+任务板：`task-68` = C1/C2，`task-74` = C3+C4。

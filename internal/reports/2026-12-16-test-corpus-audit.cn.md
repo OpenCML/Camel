@@ -863,9 +863,11 @@ plan 级 `order` 是运行器排序键，515 个计划有它，未发现把它�
 - `benchmarks/gru/model.cml` = `benchmarks/gru_big/model.cml` — 完全相同（142 行）；建议保留一份，用计划 args 区分规模，或删除 `_big` 副本。
 - `benchmarks/lenet/model.cml` = `benchmarks/lenet_big/model.cml` — 完全相同（122 行）。
 - `benchmarks/mlp/model.cml` = `benchmarks/mlp_big/model.cml` — 完全相同（111 行）。
-- `benchmarks/transformer4/model.cml`、`benchmarks/transformer/model.cml`、`benchmarks/transformer_big/model.cml` — 近重复最佳 1.0；建议确认是否仅规模参数不同，合并为一份或注明。
-- `src/stdlib/autodiff.cml` = `src/stdlib/para.cml` — 59 行完全相同；两份 stdlib 模块同文很可疑，需库 owner 确认是共享实现还是重复源文件，不能由测试审计直接合并。
+- `benchmarks/transformer4/model.cml`、`benchmarks/transformer/model.cml`、`benchmarks/transformer_big/model.cml` — 近重复最佳 1.0；建议确认是否仅规模参数不同，合并为一份或注明。（复核：`transformer`/`transformer_big` 只差 `heads=4`/`8`，要参数化；`transformer4` 是四 block 独立模型，保留）
+- `src/stdlib/autodiff.cml` = `src/stdlib/para.cml` — 59 行完全相同；两份 stdlib 模块同文很可疑，需库 owner 确认是共享实现还是重复源文件，不能由测试审计直接合并。（复核：**误报**——两份去注释后都是空模块，只含注释；都留、不并，`autodiff` 被 537 个文件 import）
 - `test/cases/consistency/comprehension/race_with_a_function_value_arm_answers_every_call.cml` = `..._stays_an_each.cml` — 同一程序用于两条计划（32 行）；计划区别在配置，建议共享一个 case 或明确第二个只为不同核对。
+
+**复核（task-63 只读清单）**：G1–G3 两份同字节（gru/gru_big 157 行、lenet/lenet_big 135、mlp/mlp_big 124；删 _big 源目录需 enchmarks/common/configs.py 的 name→canonical 映射，enchmarks/common/models.py 的 GRU_BIG 权重/尺寸不随源合并走）；G4 不是三合一（见上）；G5 是误报（见上）；**G6 实为 4 条计划条目**（1 线程/8 线程两对都在 comprehension.plan.toml），canonical=..._stays_an_each，删 ..._answers_every_call，4 条条目全留、只把 :1377/:1400 的 case 指到 canonical，docsgen 两处引用保留。批 D（task-73）据此做 G6+G1–G4，待 1412 批 3 落尖。
 
 ### 7.2 精确组（71 组 / 160 文件，按类）
 - **F-小夹具** — `test/cases/effects/err_inferred_not_pure.cml`；`docs/tutorial/examples/10_pure_callback_wrong.cml`
