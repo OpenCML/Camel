@@ -1,0 +1,7 @@
+title = "测试用例整体筛查：六类清单（命令式写法、钉实现细节、钉已取代语义、不可能红、desc 不符、重复）"
+owner = "coordinator"
+stage = "开发"
+since = "2026-12-16T16:15+08:00"
+branches = ["docsgen/test-corpus-audit"]
+criteria = ["只读、零构建：范围 `test/cases`（4904 个 `.cml`）、`benchmarks`（239）、`src/stdlib` 与 `docs` 里的示例；先只交清单给决策者审，审过再分批改；本阶段不改任何测试/源码/计划文件（清单报告落 `internal/reports/`）", "六类各一份清单（数量、清单、5 个代表例子的 文件:行、建议处置）：① 命令式写法——计数器+`while` 走有限空间、按下标走数组、循环体里改外面的 `var`，处置 = 改成真实空间上的 `for`/`fold`/`each`；② 钉实现细节不钉语义——常量序号、GIR 节点个数、`origin`、计划顺序、调度轮次一类；③ 钉已取代的语义——循环值是末态、旧 thunk、`yield`、旧步进协议、旧 `find`/`race` 写法；④ 不可能红的——判据在设计上恒成立，或接受集合含它声称要拒的值；⑤ `desc` 与实际检查不符；⑥ 重复或几乎重复的程序", "与 `loop-stream-delivery`（1412）分工：值被丢弃的 152 处 `while` 归 1412，本筛查不碰、只在清单里标“归 1412”", "`benchmarks/cc/paper-data` 照样筛，清单里标“CC 读数来源”", "交回只要清单与总数，不改文件；审过后再分批改（另派）"]
+links = ["internal/work/loop-stream-delivery/", "internal/work/release-0-3-0/", "test/cases/", "benchmarks/"]
