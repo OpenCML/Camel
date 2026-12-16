@@ -2702,23 +2702,33 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         // The two stops of the one-round joins, and they are different stops. `first` stops only at
         // a round: no round above the lowest round that kept a value or faulted starts, and the
         // rounds below it must still run -- one of them may keep a lower value. `fastest` stops the
-        // whole repetition: a race has a winner and the rounds not started are abandoned.
+        // whole repetition at the first round to finish, whether it kept a value or faulted: a
+        // fault before the winner ends the race, and the rounds not started are abandoned.
         std::atomic<size_t> hitRound{std::numeric_limits<size_t>::max()};
         std::atomic<bool> won{false};
-        std::atomic<int64_t> winner{-1};
+        // `fastest`'s first finish: the block whose round kept a value is its index, the block
+        // whose round faulted is `-(block + 2)`, and -1 is no finish yet. The compare-exchange is
+        // what makes the first finish the event; a later finish does not replace it.
+        std::atomic<int64_t> fastestEvent{-1};
     } shared;
 
     const uint32_t parentDepth = region.thread().callDepth;
     const auto parentDomain    = region.thread().faultDomain;
 
+    // The first finish of a `fastest` race is its result, whether it kept a value or faulted. The
+    // compare-exchange decides which finish that is; a later finish does not replace it.
+    const auto publishFastest = [&](int64_t event) {
+        int64_t expected = -1;
+        if (shared.fastestEvent.compare_exchange_strong(expected, event)) {
+            shared.won.store(true, std::memory_order_release);
+        }
+    };
+
     // Publishes a hit at once: the rounds that have not started must not, and they read this before
     // each round rather than after the block that found it is over.
     const auto publishHit = [&](size_t blockIndex, size_t round) {
         if (loop.join == ExecLoop::Join::Fastest) {
-            int64_t expected = -1;
-            if (shared.winner.compare_exchange_strong(expected, static_cast<int64_t>(blockIndex))) {
-                shared.won.store(true, std::memory_order_release);
-            }
+            publishFastest(static_cast<int64_t>(blockIndex));
             return;
         }
         size_t before = shared.hitRound.load(std::memory_order_relaxed);
@@ -3002,11 +3012,15 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             block.faultAt = block.round;
             // A fault is a stop of its own for `first`: no round above the smallest round that
             // faulted starts (design principles 3.6, the rule the element calls already follow).
+            // For `fastest`, a fault is an outcome beside a kept value: the first finish ends the
+            // race, and a fault after the winner is not the race's (the concurrency rule for race).
             if (loop.join == ExecLoop::Join::First) {
                 size_t before = shared.hitRound.load(std::memory_order_relaxed);
                 while (block.faultAt < before &&
                        !shared.hitRound.compare_exchange_weak(before, block.faultAt)) {
                 }
+            } else if (loop.join == ExecLoop::Join::Fastest) {
+                publishFastest(-static_cast<int64_t>(b) - 2);
             }
         }
     };
@@ -3039,14 +3053,20 @@ bool TaskflowExecSchedPass::runEachInBlocks(
             eachJoinWord(loop.join));
     }
 
-    // The smallest fault, and the hit it may be behind: a fault before the lowest keeping round is
-    // the result, one after it is not (design principles 3.6 and the `find` rule).
+    // For every join other than `fastest`, the smallest fault is the one propagated; for `first` it
+    // is compared with the hit it may be behind -- a fault before the lowest keeping round is the
+    // result, one after it is not (design principles 3.6 and the `find` rule). A collecting join
+    // propagates any fault. For `fastest`, the first finish -- a kept value or a fault -- is the
+    // event read below, so a fault is not selected by its round number and one after the winner is
+    // not the race's result.
     size_t faultAt = std::numeric_limits<size_t>::max();
     std::exception_ptr fault;
-    for (const Block &block : blockRecords) {
-        if (block.error && block.faultAt < faultAt) {
-            faultAt = block.faultAt;
-            fault   = block.error;
+    if (loop.join != ExecLoop::Join::Fastest) {
+        for (const Block &block : blockRecords) {
+            if (block.error && block.faultAt < faultAt) {
+                faultAt = block.faultAt;
+                fault   = block.error;
+            }
         }
     }
     // Which block kept the round's value, and which round of it: the block, not a copy of the
@@ -3061,13 +3081,18 @@ bool TaskflowExecSchedPass::runEachInBlocks(
     size_t hitAt    = std::numeric_limits<size_t>::max();
     size_t hitBlock = std::numeric_limits<size_t>::max();
     if (oneRound) {
-        const int64_t winner = shared.winner.load(std::memory_order_acquire);
-        if (loop.join == ExecLoop::Join::Fastest && winner >= 0) {
-            const auto at      = static_cast<size_t>(winner);
-            const Block &block = blockRecords[at];
-            haveHit            = block.foundRound;
-            hitAt              = block.foundAt;
-            hitBlock           = at;
+        const int64_t event = shared.fastestEvent.load(std::memory_order_acquire);
+        if (loop.join == ExecLoop::Join::Fastest) {
+            if (event >= 0) {
+                const auto at      = static_cast<size_t>(event);
+                const Block &block = blockRecords[at];
+                haveHit            = block.foundRound;
+                hitAt              = block.foundAt;
+                hitBlock           = at;
+            } else if (event <= -2) {
+                const auto at = static_cast<size_t>(-event - 2);
+                fault         = blockRecords[at].error;
+            }
         } else {
             for (size_t b = 0; b < blockRecords.size(); ++b) {
                 const Block &block = blockRecords[b];
