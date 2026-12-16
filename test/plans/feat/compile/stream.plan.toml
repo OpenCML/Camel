@@ -878,6 +878,7 @@ args = ["${case}"]
 expect_exit = 1
 expect_stderr_contains = ["nowhere_name"]
 expect_stdout_not_contains = ["consumed twice", "consumed once per round"]
+expect_output_not_contains = ["does not match the function's declared return type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
