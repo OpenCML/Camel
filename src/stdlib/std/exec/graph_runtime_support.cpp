@@ -1173,8 +1173,8 @@ BranchArmEntries::BranchArmEntries(
 }
 
 const camel::runtime::ExecBranch *
-runtimeBranchOf(const camel::runtime::GCGraph &graph, gc_node_ref_t pickRef) {
-    return graph.execPlan().branchOfNode(pickRef);
+runtimeBranchOf(const camel::runtime::ExecPlan &plan, gc_node_ref_t pickRef) {
+    return plan.branchOfNode(pickRef);
 }
 
 slot_t mergeRuntimeBranch(

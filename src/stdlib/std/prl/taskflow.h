@@ -423,6 +423,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
 
   private:
     struct RuntimeBuildInfo {
+        /// The plan the arms' nodes and joins were read from, held for the tasks that still ask it.
+        std::shared_ptr<const camel::runtime::ExecPlan> execPlan;
         std::vector<uint8_t> skipNodes;
         std::vector<std::vector<camel::execute::RuntimeBranchArmRegion>> branchArms;
     };
@@ -1006,16 +1008,19 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         const GraphPlan *plan = nullptr);
     slot_t executePreparedNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo);
+        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
     /// The node itself, with no count around it: `executePreparedNode` runs its position's rows
     /// after it (camel/execute/operator_call.h, `runNode`), and this is what one node does when it
     /// runs.
     slot_t executePreparedNodeBody(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo);
+        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
     slot_t executePreparedBranchArm(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickRef, size_t armIndex,
-        ctx::Frame *frame, tf::Subflow &sf, const RuntimeBuildInfo *buildInfo);
+        ctx::Frame *frame, tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
 
     template <typename FlowT>
     void instantiate_graph_instance_generic(

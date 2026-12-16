@@ -115,10 +115,11 @@ TaskflowExecSchedPass::buildRuntimeBuildInfo(GCGraph *graph) {
     GUARD(graph != nullptr, "Taskflow build info requires a runtime graph.");
 
     RuntimeBuildInfo info;
+    info.execPlan = camel::runtime::execPlanOf(*graph);
     info.skipNodes.resize(graph->nodeCount(), 0);
     info.branchArms.resize(graph->nodeCount());
 
-    for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
+    for (gc_node_ref_t nodeRef : info.execPlan->topo) {
         const auto *node = requireNode(graph, nodeRef);
         if (node->kind != GCNodeKind::Pick) {
             continue;
@@ -2095,7 +2096,7 @@ void TaskflowExecSchedPass::runItems(
             region.enter();
             const size_t arm = camel::execute::selectRuntimeBranchArm(graph, branch.pick, frame);
             frame->set(
-                camel::execute::runtimeBranchOf(*graph, branch.pick)->choiceSlot,
+                camel::execute::runtimeBranchOf(*plan.shared, branch.pick)->choiceSlot,
                 static_cast<Int32>(arm));
             if (arm >= branch.armScopes.size()) {
                 throw std::runtime_error("Taskflow PICK arm index is out of range.");
@@ -2127,7 +2128,7 @@ void TaskflowExecSchedPass::runItems(
                 break; // the arm ended in a tail call: there is no value to join
             }
             region.enter();
-            (void)executeLinearNode(graph, branch.join, frame, nullptr, &region);
+            (void)executeLinearNode(graph, branch.join, frame, &plan, &region);
             break;
         }
         }
@@ -2449,7 +2450,7 @@ void TaskflowExecSchedPass::runLinearBody(
             region.enter();
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             const camel::runtime::ExecBranch *branch =
-                camel::execute::runtimeBranchOf(*graph, nodeRef);
+                camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
             frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
 
             GUARD(
@@ -3323,7 +3324,7 @@ void TaskflowExecSchedPass::runNodesInRange(
             region.enter();
             const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
             const camel::runtime::ExecBranch *branch =
-                camel::execute::runtimeBranchOf(*graph, nodeRef);
+                camel::execute::runtimeBranchOf(*plan.shared, nodeRef);
             frame->set(branch->choiceSlot, static_cast<Int32>(jumpIdx));
             GUARD(
                 branch != nullptr && jumpIdx < branch->armCount,
@@ -3938,8 +3939,10 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
             });
     }
 
+    const camel::runtime::ExecPlan &execPlan =
+        plan != nullptr && plan->shared != nullptr ? *plan->shared : graph->execPlan();
     if (const camel::runtime::ExecBranch *merge =
-            camel::execute::runtimeBranchOf(*graph, nodeRef)) {
+            camel::execute::runtimeBranchOf(execPlan, nodeRef)) {
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
@@ -3994,8 +3997,10 @@ slot_t TaskflowExecSchedPass::executeLinearNodeBody(
         // collection moves out from under -- a silently wrong answer, not a crash. It does not blow
         // up today only because the wait still holds the region, which is what this stops doing.
         tf::Taskflow flow;
-        flow.emplace([this, graph, nodeRef, frame](tf::Subflow &sf) {
-            (void)executePreparedNode(graph, nodeRef, frame, sf, nullptr);
+        const camel::runtime::ExecPlan *execPlan =
+            plan != nullptr && plan->shared != nullptr ? plan->shared : nullptr;
+        flow.emplace([this, graph, nodeRef, frame, execPlan](tf::Subflow &sf) {
+            (void)executePreparedNode(graph, nodeRef, frame, sf, nullptr, execPlan);
         });
         // The wait itself, made the way every wait of the scheduler is: the region is left for it
         // and entered again after it. Holding the region is what kept a collector out until it gave
@@ -4236,7 +4241,7 @@ slot_t TaskflowExecSchedPass::executePreparedOperator(
 
 slot_t TaskflowExecSchedPass::executePreparedBranchArm(
     GCGraph *graph, gc_node_ref_t pickRef, size_t armIndex, Frame *frame, tf::Subflow &sf,
-    const RuntimeBuildInfo *buildInfo) {
+    const RuntimeBuildInfo *buildInfo, const camel::runtime::ExecPlan *execPlan) {
     GUARD(graph != nullptr, "Taskflow branch execution requires a graph.");
     RuntimeBranchArmRegion ownedArm;
     const RuntimeBranchArmRegion *arm = nullptr;
@@ -4250,7 +4255,7 @@ slot_t TaskflowExecSchedPass::executePreparedBranchArm(
     }
     GUARD(arm != nullptr, "Taskflow branch arm resolution failed.");
     for (gc_node_ref_t nodeRef : arm->topoIndices) {
-        (void)executePreparedNode(graph, nodeRef, frame, sf, buildInfo);
+        (void)executePreparedNode(graph, nodeRef, frame, sf, buildInfo, execPlan);
     }
 
     GUARD(arm->tailIndex != kInvalidNodeRef, "Taskflow branch arm has no tail.");
@@ -4259,7 +4264,7 @@ slot_t TaskflowExecSchedPass::executePreparedBranchArm(
 
 slot_t TaskflowExecSchedPass::executePreparedNode(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, tf::Subflow &sf,
-    const RuntimeBuildInfo *buildInfo) {
+    const RuntimeBuildInfo *buildInfo, const camel::runtime::ExecPlan *execPlan) {
     // One node, then the rows the plan has at that node's position (camel/execute/operator_call.h,
     // `runNode`): the same hook an operator reaches through `callOperator`, at the place this
     // scheduler runs every other kind of node. A CALL and a FILL are nodes here too, so the count a
@@ -4271,17 +4276,21 @@ slot_t TaskflowExecSchedPass::executePreparedNode(
     // (`loopEnd`).
     const GCNode *node = requireNode(graph, nodeRef);
     if (camel::runtime::rowsRunAtRegionExit(node->kind)) {
-        return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo);
+        return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo, execPlan);
     }
     return camel::execute::runNode(camel::execute::siteOfNode(graph, *frame, nodeRef), [&] {
-        return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo);
+        return executePreparedNodeBody(graph, nodeRef, frame, sf, buildInfo, execPlan);
     });
 }
 
 slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, tf::Subflow &sf,
-    const RuntimeBuildInfo *buildInfo) {
+    const RuntimeBuildInfo *buildInfo, const camel::runtime::ExecPlan *execPlan) {
     const GCNode *node = requireNode(graph, nodeRef);
+    const camel::runtime::ExecPlan &plan = execPlan != nullptr ? *execPlan
+                                           : buildInfo != nullptr && buildInfo->execPlan != nullptr
+                                               ? *buildInfo->execPlan
+                                               : graph->execPlan();
 
     if (node->kind == GCNodeKind::Bind) {
         return camel::execute::runBind(programs_.of(graph), *graph, nodeRef, *frame);
@@ -4302,8 +4311,7 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
         return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
     }
 
-    if (const camel::runtime::ExecBranch *merge =
-            camel::execute::runtimeBranchOf(*graph, nodeRef)) {
+    if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOf(plan, nodeRef)) {
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
@@ -4357,9 +4365,9 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     case GCNodeKind::Pick: {
         const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
         frame->set(
-            camel::execute::runtimeBranchOf(*graph, nodeRef)->choiceSlot,
+            camel::execute::runtimeBranchOf(plan, nodeRef)->choiceSlot,
             static_cast<Int32>(jumpIdx));
-        return executePreparedBranchArm(graph, nodeRef, jumpIdx, frame, sf, buildInfo);
+        return executePreparedBranchArm(graph, nodeRef, jumpIdx, frame, sf, buildInfo, &plan);
     }
 
     case GCNodeKind::Bind:
@@ -4395,7 +4403,7 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
     FlowT &flowLike, GCGraph *graph, Frame *frame,
     const std::shared_ptr<const RuntimeBuildInfo> &buildInfo, std::vector<tf::Task> &taskMap,
     std::vector<uint8_t> &taskBuilt) {
-    for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
+    for (gc_node_ref_t nodeRef : buildInfo->execPlan->topo) {
         const auto *node = requireNode(graph, nodeRef);
         if (node->kind == GCNodeKind::Pick) {
             buildRuntimeBranchJoinRegion(
@@ -4422,7 +4430,7 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
             shape != camel::execute::OperShape::None) {
             task =
                 buildShapedTask(flowLike, graph, nodeRef, frame, camel::execute::shapeName(shape));
-        } else if (camel::execute::runtimeBranchOf(*graph, nodeRef) != nullptr) {
+        } else if (camel::execute::runtimeBranchOf(*buildInfo->execPlan, nodeRef) != nullptr) {
             task = flowLike.emplace([]() {}).name("JOIN");
         } else
             switch (node->kind) {
@@ -4485,12 +4493,12 @@ void TaskflowExecSchedPass::connectRuntimeDependencies(
             return;
         }
         if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-            camel::execute::runtimeBranchOf(*graph, inputRef) == nullptr) {
+            camel::execute::runtimeBranchOf(*buildInfo->execPlan, inputRef) == nullptr) {
             return;
         }
         taskMap[inputRef].precede(task);
     };
-    for (gc_node_ref_t nodeRef : graph->execPlan().topo) {
+    for (gc_node_ref_t nodeRef : buildInfo->execPlan->topo) {
         const auto *node = requireNode(graph, nodeRef);
         if (node->kind == GCNodeKind::Pick) {
             continue;
@@ -4582,9 +4590,10 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
 
     auto selector =
         flowLike
-            .emplace([this, runtimeGraph, pickRuntimeIndex, frame](tf::Subflow &sf) {
+            .emplace([this, runtimeGraph, pickRuntimeIndex, frame, buildInfo](tf::Subflow &sf) {
                 const auto pickSlot =
-                    camel::execute::runtimeBranchOf(*runtimeGraph, pickRuntimeIndex)->choiceSlot;
+                    camel::execute::runtimeBranchOf(*buildInfo->execPlan, pickRuntimeIndex)
+                        ->choiceSlot;
                 const size_t jumpIdx =
                     camel::execute::selectRuntimeBranchArm(runtimeGraph, pickRuntimeIndex, frame);
                 frame->set(pickSlot, static_cast<Int32>(jumpIdx));
@@ -4594,20 +4603,27 @@ void TaskflowExecSchedPass::buildRuntimeBranchJoinRegion(
                     jumpIdx,
                     frame,
                     sf,
-                    nullptr);
+                    nullptr,
+                    buildInfo->execPlan.get());
             })
             .name("PICK");
 
     auto joiner = flowLike
-                      .emplace([this, runtimeGraph, joinRef, frame](tf::Subflow &sf) {
-                          (void)executePreparedNode(runtimeGraph, joinRef, frame, sf, nullptr);
+                      .emplace([this, runtimeGraph, joinRef, frame, buildInfo](tf::Subflow &sf) {
+                          (void)executePreparedNode(
+                              runtimeGraph,
+                              joinRef,
+                              frame,
+                              sf,
+                              buildInfo.get(),
+                              buildInfo->execPlan.get());
                       })
                       .name("JOIN");
 
     auto precedeFromInputs = [&](std::span<const gc_node_ref_t> inputs, tf::Task task) {
         for (gc_node_ref_t inputRef : inputs) {
             if (inputRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[inputRef] != 0 &&
-                camel::execute::runtimeBranchOf(*runtimeGraph, inputRef) == nullptr) {
+                camel::execute::runtimeBranchOf(*buildInfo->execPlan, inputRef) == nullptr) {
                 continue;
             }
             if (inputRef < taskBuilt.size() && taskBuilt[inputRef] != 0) {
