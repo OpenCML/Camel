@@ -7,7 +7,6 @@
 #include "camel/core/rtdata/equality.h"
 #include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tagged.h"
-#include "camel/core/type/tuple.h"
 #include "camel/utils/assert.h"
 
 #include <new>

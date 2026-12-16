@@ -421,7 +421,7 @@ Object *ForeignResourceObject::clone(
         self->retainCount();
         return self;
     }
-    return create(allocator, descriptor, descriptor.clone(control_.resource()));
+    return create(allocator, descriptor, descriptor.clone(const_cast<void *>(control_.resource())));
 }
 
 void ForeignResourceObject::print(std::ostream &os, const camel::core::type::Type *type) const {
