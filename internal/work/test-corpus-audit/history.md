@@ -10,3 +10,12 @@
 - 六类各一份清单（数量、清单、5 个代表例子的 文件:行、建议处置）：① 命令式写法（计数器+`while` 走有限空间、按下标走数组、循环体里改外面的 `var`；处置 = 改成真实空间上的 `for`/`fold`/`each`）；② 钉实现细节不钉语义（常量序号、GIR 节点个数、`origin`、计划顺序、调度轮次一类）；③ 钉已取代的语义（循环值是末态、旧 thunk、`yield`、旧步进协议、旧 `find`/`race` 写法）；④ 不可能红的（判据在设计上恒成立，或接受集合含它声称要拒的值）；⑤ `desc` 与实际检查不符；⑥ 重复或几乎重复的程序。
 - 与 `loop-stream-delivery`（1412）分工：值被丢弃的 152 处 `while` 归 1412，本筛查不碰、只在清单里标“归 1412”。`benchmarks/cc/paper-data` 照样筛，清单里标“CC 读数来源”。交回只要清单与总数，不改文件。
 - 派 `lane-misc`（`task-36`，树 `base-1438`，枝 `docsgen/test-corpus-audit`，基 = 当前 integration 尖，**零构建**）；清单报告落 `internal/reports/2026-12-16-test-corpus-audit.cn.md`，随文档批进 integration 给决策者审。审过后的修改另派、分批。
+
+## 2026-12-16T17:10+08:00 协调者：安排
+
+- **审计报告已过审**（`D-1216-35`），按五批改，每批一条车道、点名受影响计划跑、交回附前后读数：
+  - **批 A（先做，③ 语义）**：旧 `find/race` 57 处代码（30 文件）+ 43 条计划条目（comprehension 41、compile/atomic 1、format/core 1）改现行写法（`->first`、`each arrived for …` 等，以 `docs/design/release/reference` 为准）；旧 loop/step 10 条待核逐条判；docs 冲突 5 处走文档批。**已开**：`lane-misc`，槽 `lane-cmc-readback`，枝 `lane/test-corpus-audit-a-find-race` @ `e61f9a43f8`，task-43。
+  - **批 B（先做，⑤/④）**：desc 不符 10 条——desc 对就改断言、断言对就改 desc；Release 条件跳过的 desc 写明跳过；④ 那 32 条 Release 跳过统计断言并进本批判。**已开**：`lane-oper-guard`，槽 `libcamel-s2`，枝 `lane/test-corpus-audit-b-desc` @ `e61f9a43f8`，task-44。
+  - **批 C（② 实现细节 102）**、**批 D（⑥ 重复）**：待派（A/B 落定后或空位）。
+  - **批 E（① 316 处有限且值被用的 while）**：排 `loop-stream-delivery` 批 1–3 之后做；改成真实空间上的 `for`/`fold`/`each`；被测对象就是 loop 形状的豁免，收敛加上限的留 `while`。
+  - **CC `paper-data` 下的照改**，改了的在读数记录里注明“源已改、旧读数不可直接比”。
