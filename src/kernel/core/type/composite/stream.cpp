@@ -57,50 +57,66 @@ void appendResourceKey(std::vector<uintptr_t> &key, const sem::ResourceSignature
 
 } // namespace
 
-StreamType *StreamType::make(Type *elemType, const sem::ResourceSignature &resources) {
+StreamType *
+StreamType::make(Type *elemType, const sem::ResourceSignature &resources, Type *terminalType) {
     if (elemType == nullptr) {
         elemType = Type::Void();
     }
-    // The element type and the resource signature are the whole key: `int..` written once and
-    // `int..` reached through a `type` alias, a generic instantiation or a graph are one object,
-    // which is what makes equality, overload selection and `#impl` signature agreement agree with
-    // each other. Two streams that differ only in the resources a pull reaches are two types.
+    // The element type, the resource signature and the terminal type are the whole key: `int..`
+    // written once and `int..` reached through a `type` alias, a generic instantiation or a graph
+    // are one object, which is what makes equality, overload selection and `#impl` signature
+    // agreement agree with each other. Two streams that differ only in the resources a pull
+    // reaches, or only in the value they end with, are two types.
     Type *plainElement = TypeTable::instance().canonical(elemType);
+    Type *plainTerminal =
+        terminalType != nullptr ? TypeTable::instance().canonical(terminalType) : nullptr;
     std::vector<uintptr_t> words;
     words.push_back(typeKeyWord(elemType));
     appendResourceKey(words, resources);
+    words.push_back(terminalType != nullptr ? typeKeyWord(terminalType) : uintptr_t{0});
     std::vector<uintptr_t> plain;
     plain.push_back(typeKeyWord(plainElement));
     appendResourceKey(plain, resources);
-    const auto createObject = [&](Type *element) -> Type * {
+    plain.push_back(plainTerminal != nullptr ? typeKeyWord(plainTerminal) : uintptr_t{0});
+    const auto createObject = [&](Type *element, Type *terminal) -> Type * {
         void *mem = allocTypeStorage<StreamType>(TypeStorageKind::Stream);
-        return new (mem) StreamType(element, resources);
+        return new (mem) StreamType(element, resources, terminal);
     };
     Type *type = TypeTable::instance().intern(
         TypeTable::Shape::Stream,
         std::span<const uintptr_t>(words.data(), words.size()),
-        [&]() -> Type * { return createObject(elemType); },
+        [&]() -> Type * { return createObject(elemType, terminalType); },
         TypeTable::Canonical{
             std::span<const uintptr_t>(plain.data(), plain.size()),
-            [&]() -> Type * { return createObject(plainElement); }});
+            [&]() -> Type * { return createObject(plainElement, plainTerminal); }});
     return static_cast<StreamType *>(type);
 }
 
-StreamType *StreamType::create(Type *elemType) { return make(elemType, sem::ResourceSignature{}); }
+StreamType *StreamType::create(Type *elemType) {
+    return make(elemType, sem::ResourceSignature{}, nullptr);
+}
 
 StreamType *StreamType::create(Type *elemType, const sem::ResourceSignature &resources) {
-    return make(elemType, resources);
+    return make(elemType, resources, nullptr);
+}
+
+StreamType *
+StreamType::create(Type *elemType, const sem::ResourceSignature &resources, Type *terminalType) {
+    return make(elemType, resources, terminalType);
 }
 
 // A stream is never written as a literal, so resolve() is reached only by a type that stands
-// where an element was still unknown (`Ref`). There is no element list to join: the type is
-// what it is.
+// where an element or its terminal was still unknown (`Ref`). The type list resolves a lone
+// component; the terminal is resolved from its own list once the element is known.
 Type *StreamType::resolve(const type_vec_t &typeList) const {
     (void)typeList;
     return const_cast<StreamType *>(this);
 }
 
-bool StreamType::resolved() const { return elemType_->code() != TypeCode::Ref; }
+bool StreamType::resolved() const {
+    return elemType_->code() != TypeCode::Ref &&
+           (terminalType_ == nullptr || terminalType_->code() != TypeCode::Ref);
+}
 
 std::string StreamType::toString() const { return typeToString(this); }
 
@@ -111,7 +127,10 @@ Type *StreamType::clone(bool deep /* = false */) const {
     if (!deep) {
         return const_cast<StreamType *>(this);
     }
-    return create(elemType_->clone(true), resources_);
+    return create(
+        elemType_->clone(true),
+        resources_,
+        terminalType_ != nullptr ? terminalType_->clone(true) : nullptr);
 }
 
 bool StreamType::equals(Type *other) const { return typeEquals(this, other); }
@@ -126,10 +145,25 @@ Type *StreamType::unify(Type *other) const {
     }
     const auto *rhs = static_cast<const StreamType *>(other);
     Type *joined = elemType_->unify(rhs->elemType_);
-    return joined == nullptr ? nullptr : create(joined, sem::both(resources_, rhs->resources_));
+    if (joined == nullptr) {
+        return nullptr;
+    }
+    Type *terminal = nullptr;
+    if (terminalType_ != nullptr && rhs->terminalType_ != nullptr) {
+        terminal = terminalType_->unify(rhs->terminalType_);
+        if (terminal == nullptr) {
+            return nullptr;
+        }
+    }
+    return create(joined, sem::both(resources_, rhs->resources_), terminal);
 }
 
-Type *StreamType::widened() const { return create(elemType_->widened(), resources_); }
+Type *StreamType::widened() const {
+    return create(
+        elemType_->widened(),
+        resources_,
+        terminalType_ != nullptr ? terminalType_->widened() : nullptr);
+}
 
 // A stream's value is a recipe (`camel/core/rtdata/stream.h`): the construct that makes the
 // elements, or the elements already made. A value enters a stream position only as a stream of the

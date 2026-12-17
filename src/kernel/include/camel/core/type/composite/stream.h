@@ -50,12 +50,20 @@ class StreamType : public CompositeType {
     StreamType(const StreamType &)            = delete;
     StreamType &operator=(const StreamType &) = delete;
 
-    /// `T..`: one interned object per element type and resource signature.
+    /// `T..`: one interned object per element type, resource signature and terminal type.
     static StreamType *create(Type *elemType);
     static StreamType *create(Type *elemType, const sem::ResourceSignature &resources);
+    static StreamType *
+    create(Type *elemType, const sem::ResourceSignature &resources, Type *terminalType);
 
     /// The type of one element of the stream.
     Type *elemType() const { return elemType_; }
+
+    /// The type of the value the stream hands over when it reaches its normal end, or null when
+    /// the type does not state one (a written `T..`, a function signature). The surface spelling
+    /// of a stream does not change: the terminal is part of the type's identity, not a suffix.
+    Type *terminalType() const { return terminalType_; }
+    bool hasTerminal() const { return terminalType_ != nullptr; }
 
     /// The resources pulling this stream reaches (`T.. uses fs`); an empty Generic signature is
     /// the open `T..`, whose consumers are conservative about what the pull reaches.
@@ -63,7 +71,11 @@ class StreamType : public CompositeType {
     /// The same stream with the resources a position fixes (the instantiation of a `T..` position
     /// by a stream whose own type names them).
     StreamType *withResources(const sem::ResourceSignature &resources) const {
-        return create(elemType_, resources);
+        return create(elemType_, resources, terminalType_);
+    }
+    /// The same stream with the terminal a position or a construct gives it.
+    StreamType *withTerminal(Type *terminalType) const {
+        return create(elemType_, resources_, terminalType);
     }
 
     virtual Type *resolve(const type_vec_t &typeList) const override;
@@ -84,14 +96,17 @@ class StreamType : public CompositeType {
 
   private:
     // Private constructor: called by create.
-    StreamType(Type *elemType, const sem::ResourceSignature &resources)
-        : CompositeType(TypeCode::Stream), elemType_(elemType), resources_(resources) {}
+    StreamType(Type *elemType, const sem::ResourceSignature &resources, Type *terminalType)
+        : CompositeType(TypeCode::Stream), elemType_(elemType), resources_(resources),
+          terminalType_(terminalType) {}
 
     /// Interned construction.
-    static StreamType *make(Type *elemType, const sem::ResourceSignature &resources);
+    static StreamType *
+    make(Type *elemType, const sem::ResourceSignature &resources, Type *terminalType);
 
     Type *elemType_ = nullptr;
     sem::ResourceSignature resources_;
+    Type *terminalType_ = nullptr;
 };
 
 } // namespace camel::core::type

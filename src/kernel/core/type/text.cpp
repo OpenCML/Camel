@@ -605,6 +605,14 @@ std::vector<TextItem> typeParts(const Type *type, bool mangle) {
             if (!resources.empty()) {
                 parts.push_back(literal(resources));
             }
+            // The terminal is part of what a stream type is, so two streams whose values end
+            // differently have two mangled names; the surface spelling stays `T..`.
+            parts.push_back(literal("__T"));
+            if (stream->terminalType() != nullptr) {
+                parts.push_back(typeItem(stream->terminalType()));
+            } else {
+                parts.push_back(literal("_"));
+            }
             return parts;
         }
         // One spelling, `T..`, wherever the type is printed. The element of a stream can also
@@ -753,6 +761,14 @@ bool sameTypeWith(const Type *a, const Type *b, ResourceMatch resources) {
             pending.emplace_back(lhs->elemType(), rhs->elemType());
             if (!resources(lhs->resources(), rhs->resources())) {
                 return false;
+            }
+            // A terminal the type does not state and one that is the empty tuple are two types:
+            // the first is an open position, the second promises the value a stream ends with.
+            if ((lhs->terminalType() == nullptr) != (rhs->terminalType() == nullptr)) {
+                return false;
+            }
+            if (lhs->terminalType() != nullptr) {
+                pending.emplace_back(lhs->terminalType(), rhs->terminalType());
             }
             break;
         }

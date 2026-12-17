@@ -1195,6 +1195,85 @@ void releaseWithOpenLoops(
 /// The body has run: true when another round starts (`roundDone(loop, rounds)` is called first,
 /// the interpreter's safepoint and limits), false when the test had stopped the loop; its state
 /// is its value.
+/// The value a repetition that has ended normally hands over to the consumer that read it to
+/// the end. A LOOP's terminal is the state the last round left, or the empty tuple when it has no
+/// state. An EACH has no state of its own: its terminal is its space's, a stream's own terminal,
+/// the tuple of its components' terminals, or the empty tuple for a counted space. The consumption
+/// of a stream space is kept alive until this is asked, so the value can be read before the frame
+/// goes back to the pool; nothing here resumes or changes the value.
+inline bool endedWithRepetition(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, slot_t &value) {
+    using camel::core::rtdata::fromSlot;
+    using camel::core::rtdata::toSlot;
+    const auto emptyTuple = []() -> slot_t {
+        ::Tuple *tuple = ::Tuple::create(0, camel::core::mm::autoSpace());
+        tuple->setType(camel::core::type::TupleType::create());
+        return toSlot(tuple);
+    };
+    if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
+        if (loop.stateCount == 0) {
+            value = emptyTuple();
+            return true;
+        }
+        const camel::runtime::gc_data_idx_t slot =
+            loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
+        value = frame.get<slot_t>(slot);
+        // A state whose value is `null` is still the state the loop ended with: the terminal of a
+        // stateful loop is that state, not whether it has a value.
+        return true;
+    }
+    const camel::core::type::Type *spaceType =
+        frame.typeAt<camel::core::type::Type>(loop.iterableSlot);
+    uint32_t activation = loop.cursorSlot;
+    if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Tuple) {
+        const auto *tupleType = static_cast<const camel::core::type::TupleType *>(spaceType);
+        ::Tuple *terminal     = ::Tuple::create(tupleType->size(), camel::core::mm::autoSpace());
+        terminal->setType(tupleType);
+        for (size_t i = 0; i < tupleType->size(); ++i) {
+            const camel::core::type::Type *field = tupleType->typeAt(i);
+            slot_t part                          = emptyTuple();
+            if (field != nullptr && field->code() == camel::core::type::TypeCode::Stream) {
+                const auto *stream = static_cast<const camel::core::type::StreamType *>(field);
+                auto *activity =
+                    activation != UINT32_MAX
+                        ? camel::core::context::FrameActivities::at(&frame, activation++)
+                        : nullptr;
+                if (activity == nullptr || !activity->endedWith(part)) {
+                    const camel::core::type::Type *terminalType = stream->terminalType();
+                    if (terminalType == nullptr ||
+                        terminalType->code() != camel::core::type::TypeCode::Tuple ||
+                        static_cast<const camel::core::type::TupleType *>(terminalType)->size() !=
+                            0) {
+                        return false;
+                    }
+                    part = emptyTuple();
+                }
+            }
+            terminal->set(i, part, tupleType);
+        }
+        value = toSlot(terminal);
+        return true;
+    }
+    if (spaceType != nullptr && spaceType->code() == camel::core::type::TypeCode::Stream) {
+        auto *activity = activation != UINT32_MAX
+                             ? camel::core::context::FrameActivities::at(&frame, activation)
+                             : nullptr;
+        if (activity != nullptr && activity->endedWith(value)) {
+            return true;
+        }
+        const auto *stream = static_cast<const camel::core::type::StreamType *>(spaceType);
+        const camel::core::type::Type *terminalType = stream->terminalType();
+        if (terminalType != nullptr && terminalType->code() == camel::core::type::TypeCode::Tuple &&
+            static_cast<const camel::core::type::TupleType *>(terminalType)->size() == 0) {
+            value = emptyTuple();
+            return true;
+        }
+        return false;
+    }
+    value = emptyTuple();
+    return true;
+}
+
 template <typename RoundDone>
 inline bool loopEnd(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
@@ -1203,7 +1282,12 @@ inline bool loopEnd(
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
     if (round < 0) {
-        if (loop.cursorSlot != UINT32_MAX) {
+        // An EACH's space terminal is the terminal of the stream the space consumed, and the
+        // consumer of the EACH asks for it after this point (`endedWithRepetition`): the
+        // consumption the space opened stays in the frame's table until the EACH's own frame is
+        // released, so the value it read is still there. A LOOP's terminal is its state, not its
+        // space's, so its input consumption ends with it.
+        if (loop.cursorSlot != UINT32_MAX && loop.join == camel::runtime::ExecLoop::Join::Loop) {
             // The consumption this loop opened ends with the loop: what it kept is the frame's no
             // more. A loop a fault abandons never reaches here; its frame gives the whole table
             // back when it goes to the pool. A space written as several sequences opened one per

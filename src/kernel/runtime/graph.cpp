@@ -934,33 +934,48 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
             const bool isSyncStatement = !graph->syncInputsOf(ref).empty();
+            // A JOIN hands a segment's terminal to the next segment through a port: a gate with
+            // no data input of its own that the join writes when the segment ends. It is a
+            // source, not a wait, so it has neither value input nor sync predecessor.
+            bool terminalPort = false;
+            if (graph->normInputsOf(ref).empty() && graph->withInputsOf(ref).empty()) {
+                for (uint32_t region = graph->nodeRegion(ref); region != 0;
+                     region          = graph->region(region)->parent) {
+                    if (graph->region(region)->kind == GCRegionKind::JoinSegment) {
+                        terminalPort = true;
+                        break;
+                    }
+                }
+            }
             // This is an assertion, not a rule programs reach: a gate whose waits are all taken
             // away is dissolved by the commit (`dissolveUnorderedGates`) before this check sees it.
             // If it ever fires, that removal stopped working or the builder started writing a gate
             // that nothing waits on. A gate reads one value and nothing else: the writes a region
             // owes are its sync predecessors (design principles 3.1).
-            if (!isSyncStatement) {
+            if (!isSyncStatement && !terminalPort) {
                 throw std::runtime_error(
                     std::format(
                         "Runtime graph '{}' has GATE node {} without a wait: no sync predecessor.",
                         graph->name(),
                         ref));
             }
-            if (graph->normInputsOf(ref).size() != 1) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has GATE node {} with {} data inputs: a gate forwards "
-                        "one value.",
-                        graph->name(),
-                        ref,
-                        graph->normInputsOf(ref).size()));
-            }
-            if (graph->normInputsOf(ref).empty()) {
-                throw std::runtime_error(
-                    std::format(
-                        "Runtime graph '{}' has GATE node {} without value input.",
-                        graph->name(),
-                        ref));
+            if (!terminalPort) {
+                if (graph->normInputsOf(ref).size() != 1) {
+                    throw std::runtime_error(
+                        std::format(
+                            "Runtime graph '{}' has GATE node {} with {} data inputs: a gate "
+                            "forwards one value.",
+                            graph->name(),
+                            ref,
+                            graph->normInputsOf(ref).size()));
+                }
+                if (graph->normInputsOf(ref).empty()) {
+                    throw std::runtime_error(
+                        std::format(
+                            "Runtime graph '{}' has GATE node {} without value input.",
+                            graph->name(),
+                            ref));
+                }
             }
         }
         if (node->kind == GCNodeKind::Pick) {
@@ -1342,7 +1357,10 @@ void emitDraftPayload(
     // the order-edge filter sits too.
     const auto slotOf = [&](gc_node_ref_t id) {
         const gc_node_ref_t value = ungated(draft, id);
-        const DraftNodeHeader *h  = value == kInvalidNodeRef ? nullptr : draft.header(value);
+        // A GATE with no forwarded input is a port the runtime writes directly (the JOIN's
+        // terminal port): it has its own slot, and `ungated` answers no node for it.
+        const gc_node_ref_t slotOwner = value == kInvalidNodeRef ? id : value;
+        const DraftNodeHeader *h      = draft.header(slotOwner);
         return h ? h->dataIndex : static_cast<gc_slot_idx_t>(0);
     };
 

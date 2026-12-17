@@ -1306,6 +1306,15 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
     auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
     GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
 
+    // The opener that consumes a region recipe makes a pass of its own (the end of this file), so
+    // that pass has no run yet. Its walk still reads callee tables and plans from the program the
+    // recipe names; borrow that program rather than opening a run of its own, because the stream
+    // value and this activity may outlive the run that owns the program. A pass that is already
+    // running (a caller that opens a region itself) keeps its own run.
+    if (programs_.main() == nullptr) {
+        programs_.borrow(program);
+    }
+
     // The construct the recipe names, in the plan of the graph it names: a pull runs the rounds of
     // that repetition, not the whole graph, and the recipe's number is the place its repetition has
     // in the plan, so the two cannot disagree about which one they mean.
@@ -1409,6 +1418,12 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             }
             element = walk_.answer;
             return true;
+        }
+        bool endedWith(slot_t &value) const override {
+            if (!done() || frame_ == nullptr || loop_ == nullptr) {
+                return false;
+            }
+            return camel::execute::endedWithRepetition(*frame_, *loop_, value);
         }
 
       private:

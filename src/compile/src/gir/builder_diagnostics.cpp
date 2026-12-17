@@ -135,6 +135,13 @@ bool Builder::isEffectNode(DraftGraphBuilder *graph, node_handle_t node) const {
         return !at->site.clause->pure();
     }
     case runtime::GCNodeKind::Loop: {
+        // A repetition whose value is a stream is a recipe (design/release reference
+        // `streams` 3.4): meeting it runs no round. Its space's pull and its body's writes belong
+        // to the consumer that runs it, so the recipe itself is not an effect of the region it is
+        // written in.
+        if (valueTypeOf(nodeTypeOf(node))->code() == TypeCode::Stream) {
+            return false;
+        }
         // A loop whose space is a stream pulls it: the pull is the loop's own effect, beside what
         // its condition and body write.
         if (iterableStreamTouchesResource(node)) {
@@ -1324,6 +1331,225 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
         }
         for (camel::source::origin_id_t origin : after.statements) {
             diags_->of(SemanticDiag::StatementAfterFail).atOrigin(origin).commit();
+        }
+    }
+    // A stream whose type writes a resource is a recipe: each consumer runs it and writes again.
+    // A loop read by its state name after the loop has one consumer in the loop's stream and one in
+    // that read, and an explicit consumer beside it has one more. The warning stands at the stream
+    // the consumers read and points at two of them; one consumer, or a stream whose type writes
+    // nothing, is not this fact.
+    {
+        struct StreamConsumer {
+            std::string what;
+            camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+        };
+        const auto writesThrough = [](const Type *type) {
+            bool writes = false;
+            forEachStreamInSpace(const_cast<Type *>(type), [&](const StreamType *stream) {
+                writes = writes || sem::writesForTheRegion(stream->resources());
+            });
+            return writes;
+        };
+        const auto peelGates = [&](node_handle_t node) {
+            while (nodeIsKind(node, runtime::GCNodeKind::Gate)) {
+                const auto inputs = normInputsOf(node);
+                if (inputs.empty()) {
+                    break;
+                }
+                node = nodeDraftOf(node)->ref(inputs.front());
+            }
+            return node;
+        };
+        // A local repetition's stream is open until a function returns it
+        // (`resolveOpenReturnStream` fills the return), so its type alone does not name the
+        // resources its rounds touch. Measure the producer the way that pass does, with the regions
+        // the repetition owns, so a write stream is recognized at the place it is written.
+        const auto streamNodeWrites = [&](node_handle_t node) {
+            node       = peelGates(node);
+            Type *type = nodeTypeOf(node);
+            if (type == nullptr) {
+                return false;
+            }
+            if (writesThrough(type)) {
+                return true;
+            }
+            const runtime::GCNodeKind kind = nodeKindOf(node);
+            if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each) {
+                return false;
+            }
+            const auto measured =
+                footprintOf(graph.get(), nodeIdOf(node), nullptr, nullptr, nodeIdOf(node));
+            return measured.has_value() && sem::writesForTheRegion(*measured);
+        };
+        const auto iteratesASpace = [&](node_handle_t node) {
+            const runtime::GCNodeKind kind = nodeKindOf(node);
+            if (kind == runtime::GCNodeKind::Each) {
+                return true;
+            }
+            if (kind != runtime::GCNodeKind::Loop) {
+                return false;
+            }
+            const auto payload = nodeDraftOf(node)->payloadOf(nodeIdOf(node));
+            if (payload.size() < sizeof(runtime::GCLoopBody)) {
+                return false;
+            }
+            const auto *body = reinterpret_cast<const runtime::GCLoopBody *>(payload.data());
+            return camel::core::loopHasIterable(body->kind);
+        };
+        std::unordered_map<draft_node_ref_t, std::vector<StreamConsumer>> consumers;
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            node_handle_t node             = draft.ref(id);
+            const runtime::GCNodeKind kind = nodeKindOf(node);
+            draft_node_ref_t space         = runtime::kInvalidNodeRef;
+            std::string what;
+            if (kind == runtime::GCNodeKind::Loop || kind == runtime::GCNodeKind::Each) {
+                if (!iteratesASpace(node)) {
+                    continue;
+                }
+                // A repetition whose own value is a stream is a recipe until a consumer needs it;
+                // only then does it read the stream its space names.
+                const Type *valueType = valueTypeOf(nodeTypeOf(node));
+                if (valueType != nullptr && valueType->code() == TypeCode::Stream &&
+                    !needed.contains(id)) {
+                    continue;
+                }
+                const auto inputs = draft.normInputsOf(id);
+                if (inputs.empty()) {
+                    continue;
+                }
+                space = inputs.front();
+                if (!streamNodeWrites(draft.ref(space))) {
+                    continue;
+                }
+                what = kind == runtime::GCNodeKind::Loop ? "a loop" : "an each";
+            } else if (kind == runtime::GCNodeKind::Oper) {
+                const oper_idx_ptr_t *target = graph->operTarget(node);
+                if (target == nullptr || *target == nullptr ||
+                    (*target)->uri() != "std:op/ending") {
+                    continue;
+                }
+                // A state name the program binds and never reads leaves the ending node with no
+                // reader of its value; a read that is written for its value needs it. Only the
+                // second is a consumer of the stream.
+                if (!needed.contains(id)) {
+                    continue;
+                }
+                const auto inputs = draft.normInputsOf(id);
+                if (inputs.empty()) {
+                    continue;
+                }
+                space = inputs.front();
+                if (!streamNodeWrites(draft.ref(space))) {
+                    continue;
+                }
+                what = "the read of a loop's state after the loop";
+            } else {
+                continue;
+            }
+            camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
+            if (origin == camel::source::kInvalidOriginId && sourceContext) {
+                origin = graphOriginOf(graph);
+            }
+            consumers[nodeIdOf(peelGates(draft.ref(space)))].push_back({std::move(what), origin});
+        }
+        for (const auto &[space, uses] : consumers) {
+            if (uses.size() < 2) {
+                continue;
+            }
+            node_handle_t producer = draft.ref(space);
+            camel::source::origin_id_t origin =
+                nodeDraftOf(producer)->nodeOrigin(nodeIdOf(producer));
+            if (origin == camel::source::kInvalidOriginId && sourceContext) {
+                origin = graphOriginOf(graph);
+            }
+            auto report = diags_->of(SemanticDiag::StreamConsumedTwice).atOrigin(origin);
+            report.relatedOrigin(uses[0].origin, "the first consumer of the stream is here");
+            report.relatedOrigin(uses[1].origin, "the second consumer of the stream is here");
+            report.commit(uses[0].what, uses[1].what);
+        }
+        // What the exit reads as a value, ignoring sync edges: a stream loop that is only ordered
+        // before the next statement is still a recipe nothing runs. A value read by any node, or
+        // handed on by the graph, is a consumer's stream and not this report.
+        std::unordered_set<draft_node_ref_t> valueNeeded;
+        {
+            std::vector<draft_node_ref_t> valueWork;
+            for (draft_node_ref_t root :
+                 {draft.outputNode(), draft.exitNode(), draft.returnNode()}) {
+                if (root != runtime::kInvalidNodeRef && valueNeeded.insert(root).second) {
+                    valueWork.push_back(root);
+                }
+            }
+            while (!valueWork.empty()) {
+                const draft_node_ref_t id = valueWork.back();
+                valueWork.pop_back();
+                for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
+                    for (draft_node_ref_t input : inputs) {
+                        if (valueNeeded.insert(input).second) {
+                            valueWork.push_back(input);
+                        }
+                    }
+                }
+            }
+        }
+        // A data reader that nothing needs is not a consumer: a bound name, or a value the
+        // program drops, does not run the stream. Only readers that themselves run count. A JOIN
+        // segment runs as part of its JOIN, so its readers count even though the JOIN's data walk
+        // does not reach into the segment.
+        std::unordered_set<draft_node_ref_t> dataUsers;
+        auto withinJoin = [&](draft_node_ref_t id) {
+            for (uint32_t region = draft.nodeRegion(id); region != 0;
+                 region          = draft.region(region).parent) {
+                const draft_node_ref_t owner = draft.region(region).owner;
+                if (owner != runtime::kInvalidNodeRef && draft.alive(owner) &&
+                    nodeKindOf(draft.ref(owner)) == runtime::GCNodeKind::Join) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id) ||
+                (!needed.contains(id) && !valueNeeded.contains(id) && !withinJoin(id))) {
+                continue;
+            }
+            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
+                for (draft_node_ref_t input : inputs) {
+                    dataUsers.insert(input);
+                }
+            }
+        }
+        // The other side of the same fact: a write stream no consumer reads and the graph does not
+        // hand on is a recipe nothing runs. A stream a consumer or the graph's exit reaches is not
+        // this report; valueNeeded and dataUsers carry through the consumers and the exit.
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id) || valueNeeded.contains(id) || dataUsers.contains(id)) {
+                continue;
+            }
+            // A stream that is a JOIN segment's value is consumed by that JOIN: `needed` follows
+            // data edges, and a JOIN's segments are regions rather than data inputs, so the walk
+            // above does not reach them. The JOIN's own result is what carries the reads.
+            if (withinJoin(id)) {
+                continue;
+            }
+            node_handle_t node = draft.ref(id);
+            if (nodeIsKind(node, runtime::GCNodeKind::Gate)) {
+                continue;
+            }
+            const Type *type = valueTypeOf(nodeTypeOf(node));
+            if (type == nullptr || type->code() != TypeCode::Stream) {
+                continue;
+            }
+            if (!streamNodeWrites(node) || consumers.contains(nodeIdOf(peelGates(node)))) {
+                continue;
+            }
+            camel::source::origin_id_t origin = nodeDraftOf(node)->nodeOrigin(nodeIdOf(node));
+            if (origin == camel::source::kInvalidOriginId && sourceContext) {
+                origin = graphOriginOf(graph);
+            }
+            diags_->of(SemanticDiag::StreamWritesUnread).atOrigin(origin).commit();
         }
     }
 }

@@ -37,6 +37,14 @@ class StreamActivity {
         (void)element;
         return false;
     }
+    /// The value this consumption ends with, when it has reached its normal end and that value is
+    /// not the empty tuple. It is read once the consumption is done, without resuming it; a
+    /// consumption that did not state one (a sequence, whose terminal is the empty tuple) answers
+    /// false. A fault is not an ending and never reaches here.
+    virtual bool endedWith(slot_t &value) const {
+        (void)value;
+        return false;
+    }
     /// A consumption that has reached the stream it ends with gives the rest of its work to that
     /// child, and is not resumed again. The consumer puts the child where this activity stood
     /// (`FrameActivities::replace`); null when there is no such child.
@@ -50,13 +58,13 @@ class StreamActivity {
 /// interface is this header's and the answer is the module's, so the kernel names neither.
 using RegionOpener = std::unique_ptr<StreamActivity> (*)(const Stream &recipe);
 
-/// Installs the opener. It is one value for the process -- the loop that opens a consumption asks
+/// Installs the opener. It is one value for the thread -- the loop that opens a consumption asks
 /// for it without being handed a run -- and it is installed by the back end running at that moment:
 /// the reference executor, the bytecode VM, the JIT and the taskflow scheduler each install their
 /// own at the event that opens a consumption. A run whose back end opened none cannot read a region
-/// space, and says so where the loop is written rather than pulling nothing; a back end whose
-/// bodies run on a pool writes this from several threads at once, which the installation is atomic
-/// for.
+/// space, and says so where the loop is written rather than pulling nothing. The parallel scheduler
+/// hands work to a hosted bytecode interpreter running beside it, so the slot belongs to the thread
+/// whose back end opens the region rather than to the process.
 void setRegionOpener(RegionOpener opener);
 RegionOpener regionOpener();
 

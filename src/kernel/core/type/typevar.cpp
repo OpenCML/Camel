@@ -678,9 +678,12 @@ bool containsTypeVar(Type *type) {
         return false;
     case TypeCode::Array:
         return containsTypeVar(static_cast<ArrayType *>(type)->elemType());
-    case TypeCode::Stream:
-        // A stream's type has one component, its element type, exactly as an array does.
-        return containsTypeVar(static_cast<StreamType *>(type)->elemType());
+    case TypeCode::Stream: {
+        // A stream's type has its element type and, when stated, the terminal it ends with.
+        auto *stream = static_cast<StreamType *>(type);
+        return containsTypeVar(stream->elemType()) ||
+               (stream->terminalType() != nullptr && containsTypeVar(stream->terminalType()));
+    }
     case TypeCode::Tuple: {
         const auto types = static_cast<TupleType *>(type)->types();
         return std::any_of(types.begin(), types.end(), containsTypeVar);
@@ -762,11 +765,16 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         return elem == array->elemType() ? type : array->withElementType(elem);
     }
     case TypeCode::Stream: {
-        // `T..` with `T` bound is the stream of what `T` became: the element type is what the
-        // stream's type is keyed by, so this is the whole of the substitution.
-        auto *stream = static_cast<StreamType *>(type);
-        Type *elem   = substituteTypeVars(stream->elemType(), bindings);
-        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
+        // `T..` with `T` bound is the stream of what `T` became; the terminal type a stream
+        // states is substituted the same way.
+        auto *stream   = static_cast<StreamType *>(type);
+        Type *elem     = substituteTypeVars(stream->elemType(), bindings);
+        Type *terminal = stream->terminalType() != nullptr
+                             ? substituteTypeVars(stream->terminalType(), bindings)
+                             : nullptr;
+        return elem == stream->elemType() && terminal == stream->terminalType()
+                   ? type
+                   : StreamType::create(elem, stream->resources(), terminal);
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1080,10 +1088,15 @@ Type *substituteExtentValues(Type *type, const ExtentValues &values, const Exten
         return elem == array->elemType() ? array : array->withElementType(elem);
     }
     case TypeCode::Stream: {
-        // A stream's type holds no extent of its own: its element type may.
-        auto *stream = static_cast<StreamType *>(type);
-        Type *elem   = substituteExtentValues(stream->elemType(), named, packs);
-        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
+        // A stream's type holds no extent of its own: its element and terminal types may.
+        auto *stream   = static_cast<StreamType *>(type);
+        Type *elem     = substituteExtentValues(stream->elemType(), named, packs);
+        Type *terminal = stream->terminalType() != nullptr
+                             ? substituteExtentValues(stream->terminalType(), named, packs)
+                             : nullptr;
+        return elem == stream->elemType() && terminal == stream->terminalType()
+                   ? type
+                   : StreamType::create(elem, stream->resources(), terminal);
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1177,7 +1190,15 @@ Type *substituteExtentForms(Type *type, const ExtentFormValues &forms) {
         if (elem == nullptr) {
             return nullptr;
         }
-        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
+        Type *terminal = stream->terminalType() != nullptr
+                             ? substituteExtentForms(stream->terminalType(), forms)
+                             : nullptr;
+        if (stream->terminalType() != nullptr && terminal == nullptr) {
+            return nullptr;
+        }
+        return elem == stream->elemType() && terminal == stream->terminalType()
+                   ? type
+                   : StreamType::create(elem, stream->resources(), terminal);
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
@@ -1350,11 +1371,20 @@ bool bindTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),
             bindings);
-    case TypeCode::Stream:
-        return bindTypeVars(
-            static_cast<StreamType *>(pattern)->elemType(),
-            static_cast<StreamType *>(actual)->elemType(),
-            bindings);
+    case TypeCode::Stream: {
+        auto *want = static_cast<StreamType *>(pattern);
+        auto *have = static_cast<StreamType *>(actual);
+        if (!bindTypeVars(want->elemType(), have->elemType(), bindings)) {
+            return false;
+        }
+        if (want->terminalType() == nullptr) {
+            return true;
+        }
+        if (have->terminalType() == nullptr) {
+            return false;
+        }
+        return bindTypeVars(want->terminalType(), have->terminalType(), bindings);
+    }
     case TypeCode::Tuple: {
         auto *want = static_cast<TupleType *>(pattern);
         auto *have = static_cast<TupleType *>(actual);
@@ -1459,9 +1489,14 @@ void collectTypeVars(Type *type, std::vector<std::string> &names) {
     case TypeCode::Array:
         collectTypeVars(static_cast<ArrayType *>(type)->elemType(), names);
         return;
-    case TypeCode::Stream:
-        collectTypeVars(static_cast<StreamType *>(type)->elemType(), names);
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(type);
+        collectTypeVars(stream->elemType(), names);
+        if (stream->terminalType() != nullptr) {
+            collectTypeVars(stream->terminalType(), names);
+        }
         return;
+    }
     case TypeCode::Tuple:
         among(static_cast<TupleType *>(type)->types());
         return;
@@ -1617,11 +1652,20 @@ bool unifyTypeVars(Type *pattern, Type *actual, type_bindings_t &bindings) {
             static_cast<ArrayType *>(pattern)->elemType(),
             static_cast<ArrayType *>(actual)->elemType(),
             bindings);
-    case TypeCode::Stream:
-        return unifyTypeVars(
-            static_cast<StreamType *>(pattern)->elemType(),
-            static_cast<StreamType *>(actual)->elemType(),
-            bindings);
+    case TypeCode::Stream: {
+        auto *want = static_cast<StreamType *>(pattern);
+        auto *have = static_cast<StreamType *>(actual);
+        if (!unifyTypeVars(want->elemType(), have->elemType(), bindings)) {
+            return false;
+        }
+        if (want->terminalType() == nullptr) {
+            return true;
+        }
+        if (have->terminalType() == nullptr) {
+            return false;
+        }
+        return unifyTypeVars(want->terminalType(), have->terminalType(), bindings);
+    }
     case TypeCode::Tuple: {
         auto *want = static_cast<TupleType *>(pattern);
         auto *have = static_cast<TupleType *>(actual);
@@ -1702,9 +1746,14 @@ void collectBindableTypeVars(Type *pattern, std::vector<std::string> &names) {
     case TypeCode::Array:
         collectBindableTypeVars(static_cast<ArrayType *>(pattern)->elemType(), names);
         return;
-    case TypeCode::Stream:
-        collectBindableTypeVars(static_cast<StreamType *>(pattern)->elemType(), names);
+    case TypeCode::Stream: {
+        auto *stream = static_cast<StreamType *>(pattern);
+        collectBindableTypeVars(stream->elemType(), names);
+        if (stream->terminalType() != nullptr) {
+            collectBindableTypeVars(stream->terminalType(), names);
+        }
         return;
+    }
     case TypeCode::Tuple:
         for (Type *elem : static_cast<TupleType *>(pattern)->types()) {
             collectBindableTypeVars(elem, names);
@@ -1809,9 +1858,14 @@ Type *substituteTypeValues(
         return elem == array->elemType() ? type : array->withElementType(elem);
     }
     case TypeCode::Stream: {
-        auto *stream = static_cast<StreamType *>(type);
-        Type *elem   = substituteTypeValues(stream->elemType(), values, compute, used);
-        return elem == stream->elemType() ? type : StreamType::create(elem, stream->resources());
+        auto *stream   = static_cast<StreamType *>(type);
+        Type *elem     = substituteTypeValues(stream->elemType(), values, compute, used);
+        Type *terminal = stream->terminalType() != nullptr
+                             ? substituteTypeValues(stream->terminalType(), values, compute, used)
+                             : nullptr;
+        return elem == stream->elemType() && terminal == stream->terminalType()
+                   ? type
+                   : StreamType::create(elem, stream->resources(), terminal);
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);

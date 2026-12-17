@@ -3,35 +3,24 @@
 
 #include "camel/core/exec/stream_activity.h"
 
-#include <atomic>
-
 namespace camel::core::exec {
 
 StreamActivity::~StreamActivity() = default;
 
 namespace {
 
-/// The installed region opener: one value for the process, because the loop that opens a
-/// consumption asks for it without being handed a run (`camel/execute/loop_frame.h`,
-/// `openStreamConsumption`), and every back end that opens one installs its own at the event that
-/// opens it rather than once while a module loads. A back end whose bodies run on a pool therefore
-/// reaches this installation from every worker at once, and the value it writes is the same one, so
-/// the storage is an atomic and not a plain pointer: an 8-byte store racing another store is what
-/// the memory model calls a data race, whatever both stores write.
-std::atomic<RegionOpener> &installedRegionOpener() {
-    static std::atomic<RegionOpener> opener = nullptr;
-    return opener;
-}
+/// The installed region opener: one value per thread, because the loop that opens a consumption
+/// asks for it without being handed a run (`camel/execute/loop_frame.h`, `openStreamConsumption`),
+/// and the back end that runs the loop is the one on that thread. A back end that hands work to
+/// another executor (the parallel scheduler's hosted interpreter) runs that executor on a worker
+/// beside its own steps; a process-wide slot would let the one that installed last answer for the
+/// other, while a thread's own installation is the back end that is actually opening the region.
+thread_local RegionOpener installedRegionOpener = nullptr;
 
 } // namespace
 
-void setRegionOpener(RegionOpener opener) {
-    // Relaxed: the slot publishes a function address and no data beside it, so an installing
-    // thread reads back its own store by program order, and a reader that takes another back end's
-    // answer takes a whole address rather than a torn one.
-    installedRegionOpener().store(opener, std::memory_order_relaxed);
-}
+void setRegionOpener(RegionOpener opener) { installedRegionOpener = opener; }
 
-RegionOpener regionOpener() { return installedRegionOpener().load(std::memory_order_relaxed); }
+RegionOpener regionOpener() { return installedRegionOpener; }
 
 } // namespace camel::core::exec

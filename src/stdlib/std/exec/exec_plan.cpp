@@ -559,6 +559,48 @@ void buildJoinTables(const GCGraph &graph, ExecPlan &plan) {
                 }
             }
         }
+        // A JOIN nested in this one's segment runs in this join's recipe frame as well: what it
+        // captures is read from that frame, so this join has to hold and carry those values too.
+        // Its own `inputSlots` already name them, including anything a deeper JOIN needs.
+        for (const ExecJoin &nested : plan.joins) {
+            if (nested.position < join.begin || nested.position >= li) {
+                continue;
+            }
+            for (const gc_data_idx_t slot : nested.inputSlots) {
+                if (std::find(join.inputSlots.begin(), join.inputSlots.end(), slot) ==
+                    join.inputSlots.end()) {
+                    join.inputSlots.push_back(slot);
+                }
+            }
+        }
+        // A segment that hands its terminal to the next one holds a port gate with no data input
+        // (`followed_by`): the join's runtime writes the terminal into that port's slot before the
+        // next segment runs. A gate with an input is the builder's forwarding of a captured value,
+        // not a terminal port, and belongs to `inputSlots` below.
+        for (size_t k = 0; k < join.segments.size(); ++k) {
+            const ExecJoinSegment &segment = join.segments[k];
+            if (segment.begin == UINT32_MAX) {
+                continue;
+            }
+            for (uint32_t at = segment.begin; at < segment.end; ++at) {
+                const gc_node_ref_t node = plan.topo[at];
+                if (view.kindOf(node) != camel::graph::NodeKind::Gate ||
+                    !graph.normInputsOf(node).empty() || !graph.withInputsOf(node).empty()) {
+                    continue;
+                }
+                if (regions->controlOf(node) != owned[k]) {
+                    continue;
+                }
+                const gc_data_idx_t slot = dataIndexOf(graph, node);
+                // The port is read by the segment after the one that hands the terminal out.
+                if (slot != 0 && k + 1 < join.segments.size()) {
+                    plan.joinTerminals.push_back(
+                        {static_cast<uint32_t>(plan.joins.size()),
+                         static_cast<uint32_t>(k + 1),
+                         slot});
+                }
+            }
+        }
         // The segments are the join's one piece of the order: the first starts where the join
         // starts, each next starts where the one before ended, and the JOIN node ends the last.
         uint32_t expected = join.begin;
@@ -2093,6 +2135,30 @@ void planValueUses(
                     }
                 }
             }
+        }
+    }
+
+    // A JOIN reads the values its segments take from outside the join when it writes its recipe, at
+    // the JOIN node's own position (`writeJoinRecipe`; the outer walk has already skipped the
+    // segments by then). That read is a use of each captured value, even when no executed node in
+    // the segment reads it as data: a stream recipe written just before the join would otherwise
+    // look unused and its slot would be cleared before the recipe could capture it.
+    for (const ExecJoin &join : plan.joins) {
+        std::vector<gc_node_ref_t> captured;
+        for (const gc_data_idx_t slot : join.inputSlots) {
+            for (size_t ref = 0; ref < nodeCount && ref < plan.dataIndexByRef.size(); ++ref) {
+                if (plan.dataIndexByRef[ref] != slot || carried[ref].empty()) {
+                    continue;
+                }
+                for (const gc_node_ref_t value : carried[ref]) {
+                    if (std::find(captured.begin(), captured.end(), value) == captured.end()) {
+                        captured.push_back(value);
+                    }
+                }
+            }
+        }
+        for (const gc_node_ref_t value : captured) {
+            usesAt[value].push_back(static_cast<uint32_t>(join.position));
         }
     }
 

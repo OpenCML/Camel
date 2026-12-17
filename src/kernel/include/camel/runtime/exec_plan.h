@@ -683,6 +683,15 @@ class ExecPlan {
     /// The JOIN nodes of the graph, in plan order. A join's segments are the ranges it owns; the
     /// outer walk of a plan skips the whole join from `begin` to `position`, one construct.
     std::vector<ExecJoin> joins;
+    /// A JOIN terminal port: the second segment reads a gate in its own region, and the join
+    /// writes the value the first segment ends with into the gate's slot before that segment
+    /// runs. `segment` is the segment the gate belongs to (the first segment reads no terminal).
+    struct ExecJoinTerminal {
+        uint32_t join      = 0; // index in `joins`
+        uint32_t segment   = 0; // index in the join's segments
+        gc_data_idx_t slot = 0;
+    };
+    std::vector<ExecJoinTerminal> joinTerminals;
     /// By topo index: the node is the body's tuple FILL of a loop that keeps its state as its
     /// components (ExecLoop::stateComponents). The FILL builds a tuple nothing reads — the loop
     /// takes the components themselves and makes its value tuple at its start and end — so a

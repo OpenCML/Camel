@@ -797,6 +797,18 @@ export native func copy::<T>(x: T) => T from 'std:op/copy'
 /// @example loop acc = 0 for x in stream([1, 2, 3]) do acc + x    // 6
 export native func stream::<T>(xs: T[]) => T.. pure from 'std:op/stream'
 
+/// What `f` answers for the terminal value of `s`, as a stream: `f` is called once, when `s` ends,
+/// and its answer is the elements the result hands out (its elements when it answers an array or a
+/// stream, its one value otherwise). The result ends with what `f`'s answer ends with; a literal
+/// answer ends with the empty tuple. The terminal is the stream's own and is known only where its
+/// producer states it: `T..` written as a type and a stream returned by another function carry no
+/// terminal here. The call is lowered to a JOIN whose second segment reads the terminal through a
+/// gate the first segment's ending fills.
+///
+/// @pure
+with <f: (st: T) => U>
+export native func followed_by::<T, U, E>(s: E..) => U.. pure from 'std:op/followed_by'
+
 /// A conversion is a call of `:op/cast`, an `OPER` node like any other operator call (plan 2.3,
 /// step 2). The target type is the call's own result type and the source type is the operand's, so
 /// a conversion needs no compile-time parameter beside them: the two facts a record keyed by URI
