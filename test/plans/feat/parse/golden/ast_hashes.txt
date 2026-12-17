@@ -5671,6 +5671,7 @@ cdd4bc10504581ac ok test/cases/trans/split/split_int_parameter_slot.cml
 dfe6257d612fe77a ok test/cases/trans/split/split_linear_across_a_call.cml
 d1dd5f02129d2526 ok test/cases/trans/split/split_linear_in_dx.cml
 6f47ebc29b4b868f ok test/cases/trans/split/split_loop_before_branch.cml
+e19cfc7909ecb84a ok test/cases/trans/split/split_loop_in_loop.cml
 845be43787a79211 ok test/cases/trans/split/split_loop_taped_rounds.cml
 b08101d0fc074fc6 ok test/cases/trans/split/split_loop_two_collections_not_lifted.cml
 a540c835c03558b9 ok test/cases/trans/split/split_loop_value_projected.cml
