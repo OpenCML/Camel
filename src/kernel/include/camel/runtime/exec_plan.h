@@ -1304,6 +1304,16 @@ void releaseUnselectedArmRefs(
 void applyRefEntriesForLoopExit(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position) noexcept;
 
+/// The rows at a collecting LOOP node's position whose value the round itself made, run at the
+/// end of every round. A value made inside such a round is read by the round's own state hand-over
+/// each time the round runs, so its give-back is due at the end of each round, not once when the
+/// loop leaves; values made outside the round keep their exit row
+/// (`applyRefEntriesForLoopExit`). A loop that does not collect reads its state once, when it
+/// leaves, so its rows stay there.
+void applyRefEntriesForLoopRound(
+    const ExecPlan &plan, camel::core::context::Frame *frame,
+    const camel::runtime::ExecLoop &loop) noexcept;
+
 /// The same rows, run for a construct that delivers its sequence as a stream, at the moment its
 /// recipe is written into the construct's value slot (`writeRegionRecipe`, stream_recipe.cpp).
 ///

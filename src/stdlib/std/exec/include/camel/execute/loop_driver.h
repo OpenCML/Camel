@@ -315,7 +315,11 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
             // empty initial tape as its own value rather than materialising it through that type.
             work->set(index, detail::newCollectionArray(arrayType));
         } else {
-            work->set(index, detail::newCollectionArray(arrayType), shape.valueType);
+            ::Array *collection = detail::newCollectionArray(arrayType);
+            // The tuple retains the reference it holds; the creator hands its own one back, so the
+            // tape has one holder (the tuple) instead of a creator count nothing ever returns.
+            work->set(index, collection, shape.valueType);
+            collection->releaseCount();
         }
     }
     host.setStateValue(camel::core::rtdata::toSlot(work));
@@ -340,7 +344,7 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
     // collecting loop keeps across rounds, so the loop is what outgrew the limit (the GC may
     // notice it at a safepoint between rounds, not at the append that made it grow).
     try {
-        const auto *produced = camel::core::rtdata::fromSlot<::Tuple *>(result);
+        auto *produced       = camel::core::rtdata::fromSlot<::Tuple *>(result);
         auto *state          = camel::core::rtdata::fromSlot<::Tuple *>(host.stateValue());
         for (size_t j = 0; j < k; ++j) {
             state->set(
@@ -395,6 +399,14 @@ inline void takeLoopRound(const LoopShape &shape, Host &host, slot_t result) {
                 // tape holds the rounds' prefixes of one storage instead of one copy per round.
                 array->append(detail::tapeEntryOf(roundValue, arrayType->elemType()), arrayType);
             }
+        }
+        // The round's result tuple is the loop's own value for the round: its components are now
+        // held by the state and the collection tapes, so the base the body handed the loop comes
+        // back here, once per round (design `values-and-memory` 3, the loop's state is handed over
+        // round by round). A terminal record keeps its result as its storage and does not come
+        // through here.
+        if (produced != nullptr) {
+            produced->releaseCount();
         }
     } catch (const camel::core::mm::MemoryExhausted &e) {
         throw e.during("collecting the values a loop produces each round", shape.origin);

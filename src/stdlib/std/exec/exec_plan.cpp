@@ -3440,8 +3440,9 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
 /// layout, so moving the question into the build would mean reading a type the frame may not use.
 void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
-    slot_t produced, bool preCallOnly = false, bool postCallOnly = false,
-    bool skipProduced = false) noexcept {
+    slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
+    const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
+    bool insideLoop = true) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3455,6 +3456,15 @@ void applyRefActions(
         }
         if (postCallOnly && action.preCall) {
             continue;
+        }
+        if (valueLoop != nullptr && valuePlan != nullptr) {
+            const bool inLoop = action.value < valuePlan->topoIndexByRef.size() &&
+                                valuePlan->topoIndexByRef[action.value] != ExecPlan::kNotInPlan &&
+                                valuePlan->topoIndexByRef[action.value] >= valueLoop->begin &&
+                                valuePlan->topoIndexByRef[action.value] <= valueLoop->position;
+            if (inLoop != insideLoop) {
+                continue;
+            }
         }
         if (skipProduced && action.usesProduced) {
             continue;
@@ -3634,11 +3644,52 @@ void applyRefEntriesForLoopExit(
     // the only moment that position is run: `loop.position` runs every round, so the rows there
     // are not an operator's rows but the loop's own exit (exec_plan.cpp, `loopRepeatingOver`). The
     // LOOP node's value is the loop's state after the last round -- `loopEnd` has just brought it
-    // up to date -- so it is read from the frame here, not passed in as a call's result.
+    // up to date -- so it is read from the frame here, not passed in as a call's result. In a
+    // collecting loop the rows for values the round itself made have run at the end of each round
+    // (`applyRefEntriesForLoopRound`); what is left here is the value the loop held from outside.
     const gc_node_ref_t node = plan.topo[position];
     const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
     const slot_t own         = slot != 0 ? frame->get<slot_t>(slot) : NullSlot;
-    applyRefEntriesAtPosition(plan, frame, position, own);
+    const camel::runtime::ExecLoop *loop = nullptr;
+    for (const camel::runtime::ExecLoop &candidate : plan.loops) {
+        if (candidate.position == position && candidate.collectionCount != 0 &&
+            !candidate.delivers && !candidate.terminalRecord) {
+            loop = &candidate;
+            break;
+        }
+    }
+    applyRefActions(
+        frame,
+        plan.refActionsAt(position),
+        own,
+        false,
+        false,
+        false,
+        loop != nullptr ? &plan : nullptr,
+        loop,
+        false);
+}
+
+void applyRefEntriesForLoopRound(
+    const ExecPlan &plan, camel::core::context::Frame *frame,
+    const camel::runtime::ExecLoop &loop) noexcept {
+    if (frame == nullptr || plan.graph == nullptr || loop.position >= plan.topo.size() ||
+        loop.delivers || loop.collectionCount == 0 || loop.terminalRecord) {
+        return;
+    }
+    const gc_node_ref_t node = plan.topo[loop.position];
+    const gc_data_idx_t slot = node < plan.dataIndexByRef.size() ? plan.dataIndexByRef[node] : 0;
+    const slot_t own         = slot != 0 ? frame->get<slot_t>(slot) : NullSlot;
+    applyRefActions(
+        frame,
+        plan.refActionsAt(loop.position),
+        own,
+        false,
+        false,
+        false,
+        &plan,
+        &loop,
+        true);
 }
 
 void applyRefEntriesForDeliveredValue(
