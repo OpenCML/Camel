@@ -1,8 +1,8 @@
 /**
- * An `each` over a map's stream walks the space `each` and `for` walk (design principles 3.10,
- * 11.3): its rounds are the `(key, value)` pairs in key order, so the first pair, in that order,
- * whose condition holds is kept. The answer is that round's element, and null when no round's
- * condition holds.
+ * An `each` over a map walks the space `each` and `for` walk (design principles 3.10, 11.3): its
+ * rounds are the `(key, value)` pairs in key order, so the first pair, in that order, whose
+ * condition holds is kept. The answer is that round's element, and null when no round's condition
+ * holds. A map is a counted space, so `each` computes its rounds as an array and `->first` is eager.
  *
  * This is the first-kept shape over a map; `each` and `for` over the same map are
  * `test/cases/consistency/comprehension/each_over_map.cml` and
@@ -10,7 +10,7 @@
  */
 func main() sync {
     let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
-    println((each for p in m->stream if p.1 > 1 do p.0)->first)
-    println((each for p in m->stream if p.1 > 9 do p.0)->first)
-    println((each for p in m->stream if p.0 == 'c' do p.1)->first)
+    println((each for p in m if p.1 > 1 do p.0)->first)
+    println((each for p in m if p.1 > 9 do p.0)->first)
+    println((each for p in m if p.0 == 'c' do p.1)->first)
 }

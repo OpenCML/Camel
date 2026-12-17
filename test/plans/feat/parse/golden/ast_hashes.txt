@@ -2864,7 +2864,7 @@ e0676c47beb4a0ae ok test/cases/consistency/comprehension/each_arrived.cml
 aa27b0016c19668b ok test/cases/consistency/comprehension/each_body_gives_no_value.cml
 9499bf24d65eb606 ok test/cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml
 593866478081bd24 ok test/cases/consistency/comprehension/each_body_shadowing_is_legal.cml
-aef908e9f836a5de ok test/cases/consistency/comprehension/each_effect_joins.cml
+961b42e18a20fb7b ok test/cases/consistency/comprehension/each_effect_joins.cml
 59ce087e4381d5a0 ok test/cases/consistency/comprehension/each_empty_space.cml
 50dd86f92204aa4e ok test/cases/consistency/comprehension/each_forms.cml
 af83f3408c1d0a13 ok test/cases/consistency/comprehension/each_head_wildcard.cml
@@ -2898,9 +2898,9 @@ fa15db22c2cd452d ok test/cases/consistency/comprehension/find_counts_the_rounds_
 649f7ec589a5205f ok test/cases/consistency/comprehension/find_fault_propagates.cml
 17e29cb761f4d628 ok test/cases/consistency/comprehension/find_for_one_or_none.cml
 6c931bbac4db18ac ok test/cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml
-6932e8c515e6aa9d ok test/cases/consistency/comprehension/find_over_map.cml
+3a9b7be9ef68155d ok test/cases/consistency/comprehension/find_over_map.cml
 10fc37bd8666b3c8 ok test/cases/consistency/comprehension/find_over_nested_each.cml
-9cd79381a9bf5d66 ok test/cases/consistency/comprehension/find_over_string.cml
+6d01f7353f1aeb1b ok test/cases/consistency/comprehension/find_over_string.cml
 1d7c7d638417d0f6 ok test/cases/consistency/comprehension/find_round_runs_its_nested_each.cml
 8393c2aa3aa34fe0 ok test/cases/consistency/comprehension/find_runs_every_round.cml
 ac9f2d1799332f6b ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
@@ -5691,7 +5691,7 @@ af2c35160953322f ok test/plans/feat/docs_links/fixture/stdlib_autoimport/prelude
 75efc061a07828b9 ok test/plans/feat/docs_links/fixture/stdlib_autoimport/types.cml
 6e263c1ae7d47aea ok test/plans/feat/format/golden/compose_and_return_type.cml
 63b8dacdf699e172 ok test/plans/feat/format/golden/each_arrived.cml
-4136655352dd847b ok test/plans/feat/format/golden/each_family.cml
+592b46fa17eb8a07 ok test/plans/feat/format/golden/each_family.cml
 717e032687bab857 ok test/plans/feat/format/golden/fstring.cml
 324b55d461d5517d ok test/plans/feat/format/golden/imports_first_declaration.cml
 45ae15a6cabd512b ok test/plans/feat/format/golden/indices.cml

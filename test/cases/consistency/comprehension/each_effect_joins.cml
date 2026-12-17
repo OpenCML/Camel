@@ -1,15 +1,14 @@
 /**
- * The four shapes, with a round that prints. An EACH says its rounds have no order among them, and
- * nothing else (design principles 3.6): a repetition keeps that shape whatever its rounds write, and
- * its join is the library word composed on the space -- `->first` takes the first kept round, the
- * arrived shape takes the first round that answers, `each ... if` keeps the rounds that hold, and
- * `each` collects every round.
+ * The four words, with a round that prints. An EACH says its rounds have no order among them, and
+ * nothing else (design principles 3.6): a repetition the program wrote with `each`, `find` or `race`
+ * keeps that shape whatever its rounds write, and the join is the word's -- `find` stops at the first
+ * round whose condition holds, `race` answers the round it meets first, `each ... if` keeps the
+ * rounds that hold, and `each` collects every round.
  *
  * Which round answers first is not promised, so what this file states is the join and not a
- * schedule: the condition holds for one round only, so the first kept value is that round's whatever
- * the scheduler answers first; the arrived join's value is one of the rounds'; the two by-position
- * shapes give their values by position, and their printed lines are the rounds' one line each, in no
- * promised order.
+ * schedule: find's condition holds for one round only, so its value is that round's whatever the
+ * scheduler answers first; race's value is one of the rounds'; the two `each` words give their
+ * values by position, and their printed lines are the rounds' one line each, in no promised order.
  */
 func note(x: int) => int sync {
     println("note " + string(x))
@@ -22,8 +21,8 @@ func only_three(x: int) => bool {
 
 func main() sync {
     let xs = [1, 2, 3, 4]
-    println((each for x in xs->stream if only_three(x) do x)->first)
-    println((each arrived for x in xs do x * 10)->first)
+    println(find for x in xs if only_three(x))
+    println(race for x in xs do x * 10)
     println(each for x in xs if only_three(x) do note(x))
     println(each for x in xs do note(x))
 }

@@ -484,13 +484,13 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # The join a repetition is written under, for the rounds that print: an EACH says its rounds have no
-# order among them, and nothing else, so a repetition keeps that shape whatever its rounds write, and
-# the join composed on its space decides what the rounds' results become. The by-position shapes
-# print one line per round in no promised order, so this entry reads their lines as one set rather
-# than as a sequence; the values are the join's and are read exactly.
+# order among them, and nothing else, so a repetition written with one of the four words keeps that
+# shape whatever its rounds write, and the word alone decides what the rounds' results become. The
+# two `each` words print one line per round in no promised order, so this entry reads their lines as
+# one set rather than as a sequence; the values are the join's and are read exactly.
 [[tests]]
 name = "each.effectful_rounds_value_follows_the_join"
-desc = "The four shapes with a round that prints: the first kept round answers the round whose condition holds (the condition holds for one round only, so which round answers first does not show), the arrived shape answers one of the rounds' values, each with a condition keeps the rounds that hold, and each collects every round by position. An EACH says its rounds have no order among them, so the two each shapes' printed lines are read as one set: one line per round, never a sequence, and the back ends are compared on their exit codes only, because a parallel round's print can reach the output while the join is still waiting for the others. Every assertion holds on the ordered lowering as well."
+desc = "The four words with a round that prints: find answers the element of the round whose condition holds (the condition holds for one round only, so which round answers first does not show), race answers one of the rounds' values, each with a condition keeps the rounds that hold, and each collects every round by position. An EACH says its rounds have no order among them, so the two each words' printed lines are read as one set: one line per round, never a sequence, and the back ends are compared on their exit codes only, because a parallel round's print can reach the output while the join is still waiting for the others. Every assertion holds on the ordered lowering as well."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_effect_joins.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -989,7 +989,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "find.over_string"
-desc = "A first-kept `each` over a string's stream walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
+desc = "A first-kept `each` over a string walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. A string is a counted space, so the rounds are computed as an array and `->first` reads the first kept round; the three answers run on the four back ends with one output."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1003,10 +1003,11 @@ timeout_ms = 60000
 
 # A map is a space the by-position and first-kept shapes share, and the first-kept and arrived shapes
 # read one answer out of it. `each` over a map is `each.over_map`, and what `for` walks is
-# `each.and_for.over_map`: the rounds of an entry here are those rounds, read by the join that stops early.
+# `each.and_for.over_map`: the rounds of an entry here are those rounds, computed as an array; a
+# counted space is eager, so the first-kept shape reads the first kept round after the rounds run.
 [[tests]]
 name = "find.over_map"
-desc = "A first-kept `each` over a map's stream walks the pairs of a map in key order and answers the element of the first round whose condition holds, null when none does: the keys are read in the map's own order, so the answer does not depend on which round the scheduler starts first. The four back ends give the same three answers."
+desc = "A first-kept `each` over a map walks the pairs of a map in key order and answers the element of the first round whose condition holds, null when none does. A map is a counted space, so the rounds are computed as an array and `->first` reads the first kept round; the keys are read in the map's own order, so the answer does not depend on which round the scheduler starts first. The four back ends give the same three answers."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
