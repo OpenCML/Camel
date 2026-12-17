@@ -760,10 +760,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-22402365ecdd4498 ok src/stdlib/rulesets/jvp.cml
+ec8b28e153f6111a ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-31533ee21219deed ok src/stdlib/rulesets/transpose.cml
+7d6ed30c162efea9 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -3731,6 +3731,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 071b2d4d04604342 ok test/cases/modules/autodiff/library_branch_chain.cml
 57062e79467ed240 ok test/cases/modules/autodiff/library_branch_residual.cml
 b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
+6ca180e9cc8da1b8 ok test/cases/modules/autodiff/library_broadcast_like.cml
 8964dc6ffbfea382 ok test/cases/modules/autodiff/library_captured_var_written.cml
 3cde3b1980c9910a ok test/cases/modules/autodiff/library_captured_vars_three.cml
 599158afcc282251 ok test/cases/modules/autodiff/library_concat_both_legs.cml
@@ -3771,6 +3772,7 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 3a1896e7783f45ce ok test/cases/modules/autodiff/library_nested_model.cml
 bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
+637a4945ac813c0b ok test/cases/modules/autodiff/library_print_identity.cml
 d8a1fecbe58ab053 ok test/cases/modules/autodiff/library_record_array.cml
 cb28c9da13f3c159 ok test/cases/modules/autodiff/library_refuses_fold.cml
 f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
@@ -3785,6 +3787,7 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 120b9ee817635bfa ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
+b81ec96cb7dc3794 ok test/cases/modules/autodiff/library_scatter_into.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
