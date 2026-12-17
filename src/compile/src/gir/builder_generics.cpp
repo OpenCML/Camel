@@ -1259,7 +1259,9 @@ bool Builder::genericCandidateBinds(
     const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
     const type_vec_t &normTypes, std::vector<std::string> *unmetConditions, type_bindings_t *bound,
     std::string *rejectReason) {
-    FunctionType *signature = tmpl->funcType;
+    // The literal rule set a call writes binds the declaration's dependent types for this
+    // candidate too, so a metric argument is matched against the record or enum it is.
+    FunctionType *signature = resolveDependentSignature(tmpl->funcType, withInputs);
     const auto fail         = [&](std::string reason) {
         if (rejectReason != nullptr) {
             *rejectReason = std::move(reason);
@@ -1647,6 +1649,11 @@ namespace {
 /// rest of the name only says which parameter; what makes two calls one instance is the typed
 /// component, and function types with equal resources are equal.
 constexpr std::string_view kClauseBindingPrefix = "$resources:";
+/// The bindings a call's literal compile-time with values enter an instance with: the concrete
+/// type a dependent application resolves to, and the canonical value key that keeps two rule sets
+/// with the same shape two instances. They are part of the instance key and not part of its name.
+constexpr std::string_view kValueBindingPrefix    = "$value:";
+constexpr std::string_view kValueKeyBindingPrefix = "$valuekey:";
 
 /// `funcType` with each such parameter's type taking the resources the call's function has, `with`
 /// parameters and ordinary ones alike (release principles 3.3: a parameter's clause is read at the
@@ -1810,7 +1817,11 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
     std::vector<Argument> &normInputs, type_vec_t &withTypes, type_vec_t &normTypes,
     const GCT::node_ptr_t &call, Type *expectedResult) {
-    FunctionType *signature = tmpl->funcType;
+    // A literal rule set a call writes as a `with` value decides the dependent types of the
+    // declaration at this call: the instance is bound and checked against that signature, and the
+    // value bindings at the end make the instance's own concrete type and key carry the choice.
+    camel::core::type::type_bindings_t valueBindings;
+    FunctionType *signature = resolveDependentSignature(tmpl->funcType, withInputs, &valueBindings);
     // A `constas n: T` parameter is bound by an argument written at its position, in the angle
     // brackets or the parentheses: a compile-time constant, not a runtime one. It selects the
     // instance and is then dropped from the call's inputs (design principles 5.4). A declaration
@@ -2529,6 +2540,9 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
                 std::string(signature->argNameAt(declaredWithCount + runtimeIndices[i])),
             declaredStream->withResources(adopted));
     }
+    for (auto &entry : valueBindings) {
+        bindings.push_back(std::move(entry));
+    }
     return instantiateGeneric(tmpl, bindings, extents, constas, call);
 }
 
@@ -2950,8 +2964,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
     type_bindings_t bindings;
     for (const auto &binding : callBindings) {
         const bool hiddenClause = binding.first.rfind(kClauseBindingPrefix, 0) == 0;
+        const bool hiddenValue  = binding.first.rfind(kValueBindingPrefix, 0) == 0 ||
+                                  binding.first.rfind(kValueKeyBindingPrefix, 0) == 0;
         const bool own =
-            (hiddenClause ||
+            (hiddenClause || hiddenValue ||
              std::find(ownNames.begin(), ownNames.end(), binding.first) != ownNames.end()) &&
             findTypeBinding(tmpl->outerBindings, binding.first) == nullptr;
         const bool seen = findTypeBinding(bindings, binding.first) != nullptr;
@@ -3036,14 +3052,18 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             return instance.graph;
         }
     }
-    const std::string typeText =
-        strutil::join(bindings, ", ", [](const std::pair<std::string, Type *> &b) {
-            return b.second->toString();
-        });
-    const std::string bindingsText =
-        strutil::join(bindings, ", ", [](const std::pair<std::string, Type *> &b) {
-            return b.first + " = " + b.second->toString();
-        });
+    const auto isDependentValueBinding = [](const std::string &name) {
+        return name.rfind(kValueBindingPrefix, 0) == 0 ||
+               name.rfind(kValueKeyBindingPrefix, 0) == 0;
+    };
+    std::string typeText, bindingsText;
+    for (const auto &[name, bound] : bindings) {
+        if (isDependentValueBinding(name)) {
+            continue;
+        }
+        typeText += (typeText.empty() ? "" : ", ") + bound->toString();
+        bindingsText += (bindingsText.empty() ? "" : ", ") + name + " = " + bound->toString();
+    }
     // The `constas` values in the order the declaration writes them, for the instance name
     // and the label of a diagnostic reported in the instance.
     std::string constasValues, constasText;

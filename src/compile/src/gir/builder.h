@@ -1198,6 +1198,16 @@ class Builder {
     bool completeWithFor(
         const void *owner, const std::string &uri, FunctionType *signature,
         std::vector<Argument> &inputs, camel::core::type::type_vec_t &types);
+    /// `funcType` with the dependent types a call's literal compile-time `with` values decide
+    /// (`Match<rules>`) resolved to their concrete record or enum. A value the program computes
+    /// rather than writes as a rule set leaves its type as written; the call is refused at the use
+    /// that needs the record. When `valueBindings` is given, it receives one binding per resolved
+    /// value parameter: `$value:<name>` for the concrete type, and `$valuekey:<name>` for the
+    /// canonical rule-set key, so two instances of a generic declaration that differ only in their
+    /// rule set are two instances.
+    FunctionType *resolveDependentSignature(
+        FunctionType *funcType, const std::vector<Argument> &writtenWith,
+        camel::core::type::type_bindings_t *valueBindings = nullptr) const;
     /// The argument a declaration's default gives a call that leaves the parameter at `index`
     /// out: one static node holding the constant the declaration evaluated, shared by the calls
     /// of a graph that leave the same parameter out (design principles 4.4). False when the

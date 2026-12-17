@@ -1417,8 +1417,8 @@ Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std:
         if (shape == nullptr) {
             return fail(
                 std::format(
-                    "no rule named '{}' is read; a rule set names a rule the program declares or "
-                    "imports",
+                    "no rule named '{}' is read; a rule set held in a variable or computed is not "
+                    "supported (a rule set names a rule the program declares or imports)",
                     written));
         }
         canonical.push_back(shape->name);

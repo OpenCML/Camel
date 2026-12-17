@@ -587,14 +587,24 @@ std::optional<FunctionType *> StaticFuncTypeResolver::resolve(
         return std::nullopt; // reject
     }
     // A parameter type is the type of the value; the argument of a `var` parameter is the
-    // variable holding it.
+    // variable holding it. A literal `null` the declaration could not type because its parameter
+    // waits for a call-time value (`Match<rules>`) is still the untyped null every nullable
+    // parameter takes; a call that passes the parameter gives it its concrete type and never
+    // takes this entrance.
+    const auto accepts = [](Type *parameter, Type *argument) {
+        if (parameter->assignableFrom(argument)) {
+            return true;
+        }
+        return argument != nullptr && argument->code() == TypeCode::Void &&
+               asNullable(parameter) != nullptr;
+    };
     for (size_t i = 0; i < withCount; i++) {
-        if (!funcType_->withTypeAt(i)->assignableFrom(valueTypeOf(with[i]))) {
+        if (!accepts(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
             return std::nullopt; // reject
         }
     }
     for (size_t i = 0; i < normCount; i++) {
-        if (!funcType_->normTypeAt(i)->assignableFrom(valueTypeOf(norm[i]))) {
+        if (!accepts(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
             return std::nullopt; // reject
         }
     }

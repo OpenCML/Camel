@@ -9,6 +9,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
@@ -1003,6 +1004,20 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         }
     }
     if (OtherType *applied = asTypeApplication(type)) {
+        // An application whose single value parameter a call has resolved (`Match<rules>`) is
+        // that resolved type: the instance key carries the value and the build has computed the
+        // record or enum the application stands for. This is the same answer the value layer
+        // gives with `substituteTypeValues`, read from the bindings the instance is built at.
+        if (type->code() == TypeCallType::typeCode() && applied->paramCount() == 0) {
+            const auto *call = static_cast<const TypeCallType *>(type);
+            const auto held  = call->valuesSpan();
+            if (held.size() == 1 && held.front().isParam()) {
+                if (Type *bound = findTypeBinding(bindings, "$value:" + held.front().parameter);
+                    bound != nullptr) {
+                    return bound;
+                }
+            }
+        }
         bool changed = false;
         std::vector<Type *> params;
         params.reserve(applied->paramCount());
@@ -1866,6 +1881,35 @@ Type *substituteTypeValues(
         return elem == stream->elemType() && terminal == stream->terminalType()
                    ? type
                    : StreamType::create(elem, stream->resources(), terminal);
+    }
+    case TypeCode::Function: {
+        // A value the signature waits for can stand in a parameter or the result of another
+        // function type (`((m: Match<rules>) => int)?`): a call that binds it gives the whole
+        // signature its concrete type, and every interior function type follows.
+        auto *function       = static_cast<FunctionType *>(type);
+        FunctionType *result = function;
+        for (size_t i = 0; i < function->withTypesCount(); ++i) {
+            Type *held = function->withTypeAt(i);
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withWithTypeAt(i, next);
+            }
+        }
+        for (size_t i = 0; i < function->normTypesCount(); ++i) {
+            Type *held = function->normTypeAt(i);
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withNormTypeAt(i, next);
+            }
+        }
+        if (function->hasExitType()) {
+            Type *held = function->exitType();
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withExitType(next);
+            }
+        }
+        return result;
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);
