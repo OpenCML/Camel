@@ -57,7 +57,6 @@ Not in this reference: the profiler (`perf`).
 | [tensor](#tensor) | `import { ... } from tensor` | C++ |
 | [types](#types) | `import { ... } from types` | Camel |
 | [array](#array) | `import { ... } from array` | Camel |
-| [stream](#stream) | `import { ... } from stream` | Camel |
 | [math](#math) | `import { ... } from math` | C++ |
 | [statistics](#statistics) | `import { ... } from statistics` | Camel |
 | [random](#random) | `import { ... } from random` | C++ |
@@ -100,7 +99,6 @@ Not in this reference: the profiler (`perf`).
 | [tensor](#tensor) | `import { ... } from tensor` |  |
 | [types](#types) | `import { ... } from types` |  |
 | [array](#array) | `import { ... } from array` |  |
-| [stream](#stream) | `import { ... } from stream` |  |
 | [math](#math) | `import { ... } from math` |  |
 | [statistics](#statistics) | `import { ... } from statistics` |  |
 | [random](#random) | `import { ... } from random` |  |
@@ -989,12 +987,26 @@ no order among them.
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
 ```
 
-The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). One
-definition for an array and for a range alike: both are walked in order, and a sequence with no
-element leaves the initial value.
+The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). An
+array and a range share this definition: both are walked in order, and a sequence with no
+element leaves the initial value. A stream has its own overload below because its items are
+pulled one at a time.
 
 - Example: `[1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
 - Example: `(0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `3`
+
+#### `fold`
+
+```camel
+fold: <f: (acc: U, item: T) => U, initial: U> (s: T..) => U
+```
+
+The elements a stream hands out, combined from left to right from the initial value. The
+stream is pulled as the fold runs: an empty stream leaves the initial value and a stream
+without end never returns.
+
+- Example: `stream([1, 2, 3])->fold<func (acc: int, x: int) => int { acc + x }, 0>` gives `6`
+- Example: `stream([] as int[])->fold<func (acc: int, x: int) => int { acc + x }, 7>` gives `7`
 
 #### `scan`
 
@@ -1179,6 +1191,89 @@ returns.
 
 - Example: `stream([1, 2, 3])->collect` gives `[1, 2, 3]`
 - Example: `stream([] as int[])->collect` gives `[]`
+
+### Streams: producers, take, chunks, segments and zip
+
+A stream is a value -- the elements a repetition hands out one round at a time -- so its
+transformations can be written once for the array and the stream alike. The functions that
+follow their input (`map`, `filter`, `scan`, `fold`, `find`, `any`, `all`, `first_of`,
+`foreach`) sit beside their array forms below; this section holds the producers and the
+operations a stream adds. Nothing here runs until a consumer pulls a position.
+
+#### `unfold`
+
+```camel
+unfold: (state: S, step: (state: S) => (T, S)?) => T..
+```
+
+The stream of what `step` answers from `state` on: one element with the state after it, or
+`null` when there is nothing more. The states are threaded, not repeated.
+
+- Example: `loop acc = 0 for x in unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null }) do acc + x` gives `6`
+
+#### `empty`
+
+```camel
+empty: () => T..
+```
+
+The stream with no element.
+
+- Example: `loop n = 0 for x in empty::<int>() do n + 1` gives `0`
+
+#### `iterate`
+
+```camel
+iterate: <f: (x: T) => T> (x: T) => T..
+```
+
+x, f(x), f(f(x)), ... without end.
+
+- Example: `1->iterate<func (x: int) { x * 2 }>->take<4>->collect` gives `[1, 2, 4, 8]`
+
+#### `take`
+
+```camel
+take: <n: int> (s: T..) => T..
+```
+
+The first n elements; fewer when the stream ends first, none when n is not positive. The range
+is what ends the repetition, so the element after the n-th is never asked for.
+
+- Example: `1->iterate<func (x: int) { x + 1 }>->take<3>->collect` gives `[1, 2, 3]`
+
+#### `chunks`
+
+```camel
+chunks: <k: int> (s: T..) => T[]..
+```
+
+The elements in arrays of k, in order: a full segment is handed out on the round that fills it,
+and a stream that ends in the middle of one hands that last, partial segment out when it ends.
+
+- Example: `stream([1, 2, 3, 4])->chunks<2>->collect` gives `[[1, 2], [3, 4]]`
+- Example: `stream([1, 2, 3])->chunks<2>->collect` gives `[[1, 2], [3]]`
+
+#### `segments`
+
+```camel
+segments: <key: (x: T) => K> (s: T..) => (K, T[])..
+```
+
+Runs of adjacent elements with the same key, as `(key, elements)` pairs in stream order. The
+last run is handed out when the stream ends, before a fault if the stream faults.
+
+- Example: `stream([1, 1, 2, 2, 1])->segments<func (x: int) { x }>->collect` gives `[(1, [1, 1]), (2, [2, 2]), (1, [1])]`
+
+#### `zip`
+
+```camel
+zip: (a: T.., b: U..) => (T, U)..
+```
+
+The elements of two streams in pairs, until the shorter ends.
+
+- Example: `zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
 
 #### `slice`
 
@@ -1463,6 +1558,17 @@ foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 Calls f for every element, in order.
 
 - Example: `[1, 2, 3]->foreach<func (x) { println(x) }>`
+
+#### `foreach`
+
+```camel
+foreach: <f: (item: T) => void> (s: T..) => void
+```
+
+Calls f for every element a stream hands out, in order, as the stream is pulled. The stream
+must end: a stream without end never returns.
+
+- Example: `stream([1, 2, 3])->foreach<func (x: int) { println(x) }>`
 
 ### Fault isolation
 
@@ -2021,6 +2127,22 @@ program writes `debug::print(x)` and never the place itself. Inside this module 
 `print`, which is the spelling an `@example` written here is compiled with.
 
 - Example: `print(1)` gives `writes 1, and where the call was written, to the standard error`
+
+#### `print`
+
+```camel
+print: (s: T.., place: string = '') => T..
+```
+
+Observes a stream: each element is written to the standard error as the consumer asks for it
+and handed on unchanged, and nothing is collected. The observation is made by this module's own
+call, so its place is the place of that call here, not the place of the stream call in the
+program. The second position is the call-site place the compiler fills in for `print`; the
+stream form does not use it, and the stream call is written without one. There is no formatted
+stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
+above and is written once, whole.
+
+- Example: `stream([1, 2])->print->collect` gives `writes 1 and 2 to the standard error, then [1, 2]`
 
 <a id="tree"></a>
 
@@ -4775,124 +4897,6 @@ rather than a call form of `map`.
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `vmap(func (x: float) { x * x })([0.0, 1.0, 2.0])` gives `[0.0, 1.0, 4.0]`
 - Example: `vmap(func (r: f32[3]) { r[2] * r[2] })([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])` gives `[9.0, 36.0]`
-
-<a id="stream"></a>
-
-## `stream`: producing and consuming streams
-
-Streams, written in Camel. A stream is a value: `T..` is the elements a repetition hands out one
-round at a time, and the repetition is what produces them. Nothing runs until something consumes
-the stream; a consumer's round reads one position. The consumer is `for x in s`, which the
-compiler expands on the graph into the `while` it already has (language reference 7.3.2), so
-nothing here needs a node kind of its own.
-
-- A stream crosses a function boundary as an argument and not through a closure: a lambda
-  cannot capture one, so every transformation below drives the upstream stream as the space of
-  its own repetition.
-- The transformations are pure and lazy: an element is computed when something consumes it, and
-  not before. A stream is a value, so a second consumption runs it again.
-- What depends on the order of arrival or on time (merging streams, windows by time) is not
-  here: those declare their non-determinism and belong to the libraries that own a clock.
-- `map`, `filter`, `scan` and `collect` are declared in the prelude beside the array versions, so
-  they are available without importing this module; the producers, `take`, `chunks`, `segments`
-  and `zip` remain here.
-
-### Producing
-
-#### `unfold`
-
-```camel
-unfold: (state: S, step: (state: S) => (T, S)?) => T..
-```
-
-The stream of what `step` answers from `state` on: one element with the state after it, or
-`null` when there is nothing more. The states are threaded, not repeated.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `loop acc = 0 for x in unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null }) do acc + x` gives `6`
-
-#### `empty`
-
-```camel
-empty: () => T..
-```
-
-The stream with no element.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `loop n = 0 for x in empty::<int>() do n + 1` gives `0`
-
-#### `from_array`
-
-```camel
-from_array: (xs: T[]) => T..
-```
-
-The elements of xs, in order.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `loop acc = 0 for x in from_array([1, 2, 3]) do acc + x` gives `6`
-
-#### `iterate`
-
-```camel
-iterate: <f: (x: T) => T> (x: T) => T..
-```
-
-x, f(x), f(f(x)), ... without end.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `1->iterate<func (x: int) { x * 2 }>->take<4>->collect` gives `[1, 2, 4, 8]`
-
-### Transforming
-
-#### `take`
-
-```camel
-take: <n: int> (s: T..) => T..
-```
-
-The first n elements; fewer when the stream ends first, none when n is not positive. The range
-is what ends the repetition, so the element after the n-th is never asked for.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `1->iterate<func (x: int) { x + 1 }>->take<3>->collect` gives `[1, 2, 3]`
-
-#### `chunks`
-
-```camel
-chunks: <k: int> (s: T..) => T[]..
-```
-
-The elements in arrays of k, in order: a full segment is handed out on the round that fills it,
-and a stream that ends in the middle of one hands that last, partial segment out when it ends.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 2, 3, 4])->chunks<2>->collect` gives `[[1, 2], [3, 4]]`
-- Example: `from_array([1, 2, 3])->chunks<2>->collect` gives `[[1, 2], [3]]`
-
-#### `segments`
-
-```camel
-segments: <key: (x: T) => K> (s: T..) => (K, T[])..
-```
-
-Runs of adjacent elements with the same key, as `(key, elements)` pairs in stream order. The
-last run is handed out when the stream ends, before a fault if the stream faults.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `from_array([1, 1, 2, 2, 1])->segments<func (x: int) { x }>->collect` gives `[(1, [1, 1]), (2, [2, 2]), (1, [1])]`
-
-#### `zip`
-
-```camel
-zip: (a: T.., b: U..) => (T, U)..
-```
-
-The elements of two streams in pairs, until the shorter ends.
-
-- Written in Camel: a subgraph, pure when the functions passed to it are.
-- Example: `zip(from_array([1, 2]), from_array(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
 
 <a id="math"></a>
 

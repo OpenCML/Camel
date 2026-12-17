@@ -1,0 +1,15 @@
+/**
+ * The stream form of `debug::print` observes a stream without collecting it: each element is
+ * written as the consumer asks for it and handed on unchanged. The stream below has no end; the
+ * reading is that the two positions taken from it are the only two observations, and that the
+ * array of the same call still takes the value form and is written once, whole.
+ */
+
+import debug
+
+func main() {
+    let s = 1->iterate<func (x: int) { x + 1 }>->debug::print
+    println(s->take<2>->collect)
+    let a = debug::print([4, 5])
+    println(a)
+}
