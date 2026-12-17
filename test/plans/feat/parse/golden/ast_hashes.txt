@@ -728,7 +728,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-4a0dada2a786e1cd ok src/stdlib/opt.cml
+fc6a2df7c03fee5a ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -743,7 +743,7 @@ f37ad140d883f51f ok src/stdlib/rewrite.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-4b34a1fddad028d4 ok src/stdlib/std.cml
+d2d6166eb9dda1e6 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -1384,10 +1384,10 @@ a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
 2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
 123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
 475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
-0c6a509c38369d86 ok test/cases/compile/match/generic_instances.cml
+31cd735f13e5242d ok test/cases/compile/match/generic_instances.cml
 415195dcd74cc58c ok test/cases/compile/match/generic_target.cml
 1ab86cf21e9fc059 ok test/cases/compile/match/generic_variable.cml
-1c46b9c2f2845b95 ok test/cases/compile/match/generic_variable_metric.cml
+77e5af28f9336a9d ok test/cases/compile/match/generic_variable_metric.cml
 b1dce6b2bf6678a3 ok test/cases/compile/match/generic_variable_metric_target.cml
 c674f0be6cd7c4ce ok test/cases/compile/match/generic_variable_target.cml
 8599d8299d95cb2a ok test/cases/compile/match/pick.cml

@@ -1214,6 +1214,16 @@ class Builder {
     FunctionType *resolveDependentSignature(
         FunctionType *funcType, const std::vector<Argument> &writtenWith,
         camel::core::type::type_bindings_t *valueBindings = nullptr);
+    /// The signature a call is held to once its compile-time `with` values have instantiated the
+    /// dependent types, shared by a generic function and a native operator's declaration: a
+    /// `Match<rules>` position whose rule set this call leaves as a runtime value can hold only
+    /// null, so a non-null metric there is refused by name (`MetricRuleSetNotKnown`) before the
+    /// parameter is matched. A literal rule set the call writes resolves its record here, as in
+    /// `resolveDependentSignature`; an omitted or null metric is legal.
+    FunctionType *resolveDependentCallSignature(
+        FunctionType *funcType, const std::vector<Argument> &writtenWith,
+        const camel::core::type::type_vec_t &withTypes, const std::string &callee,
+        const GCT::node_ptr_t &origin, camel::core::type::type_bindings_t *valueBindings = nullptr);
     /// The argument a declaration's default gives a call that leaves the parameter at `index`
     /// out: one static node holding the constant the declaration evaluated, shared by the calls
     /// of a graph that leave the same parameter out (design principles 4.4). False when the
@@ -2209,7 +2219,7 @@ class Builder {
         camel::core::type::static_args_t normStatics,
         std::vector<std::pair<std::string, std::string>> &unmet,
         std::vector<std::string> *ambiguous     = nullptr,
-        const std::vector<Argument> *withInputs = nullptr);
+        const std::vector<Argument> *withInputs = nullptr, const GCT::node_ptr_t &origin = nullptr);
     /// The `with` types of a call as one declared rule reads them: the ones written, and the type
     /// of the default the rule registers for every parameter the call leaves out. Nothing when the
     /// rule has no default for such a parameter (completeWithFor says the same of the arguments).

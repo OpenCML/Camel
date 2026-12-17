@@ -1321,7 +1321,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
     const oper_group_ptr_t &ops, const type_vec_t &explicitTypes, Type *expectedResult,
     const type_vec_t &withTypes, const type_vec_t &normTypes, static_args_t normStatics,
     std::vector<std::pair<std::string, std::string>> &unmet, std::vector<std::string> *ambiguous,
-    const std::vector<Argument> *withInputs) {
+    const std::vector<Argument> *withInputs, const GCT::node_ptr_t &origin) {
     std::optional<oper_idx_ptr_t> chosen;
     // The candidates that write `when` and whose condition holds for these arguments. One of them
     // is a call that has an answer; two or more are a call that has none, and the writing order
@@ -1345,8 +1345,13 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
         if (declared != nullptr && withInputs != nullptr &&
             dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
                 nullptr) {
-            if (FunctionType *resolved = resolveDependentSignature(declared, *withInputs);
-                resolved != nullptr && resolved != declared) {
+            FunctionType *resolved = resolveDependentCallSignature(
+                declared,
+                *withInputs,
+                withTypes,
+                ops->name(),
+                origin);
+            if (resolved != nullptr && resolved != declared) {
                 declared = resolved;
                 active   = camel::core::type::DeclaredFuncTypeResolver::create(resolved);
             }

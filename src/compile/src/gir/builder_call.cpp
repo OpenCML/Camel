@@ -364,6 +364,43 @@ FunctionType *Builder::resolveDependentSignature(
     return result;
 }
 
+FunctionType *Builder::resolveDependentCallSignature(
+    FunctionType *funcType, const std::vector<Argument> &writtenWith, const type_vec_t &withTypes,
+    const std::string &callee, const GCT::node_ptr_t &origin,
+    camel::core::type::type_bindings_t *valueBindings) {
+    FunctionType *signature = resolveDependentSignature(funcType, writtenWith, valueBindings);
+    // A `with` parameter whose type reads `Match<rules>` and whose rule set this call leaves as a
+    // runtime value can only be null: the record has no set to be built from. Passing a metric
+    // there is refused by name here, before the parameter is matched, for a generic function and
+    // a native operator's declaration alike.
+    if (withTypes.size() != signature->withTypesCount()) {
+        return signature;
+    }
+    const camel::core::type::type_bindings_t noBindings;
+    const camel::core::type::type_bindings_t &bindings =
+        valueBindings != nullptr ? *valueBindings : noBindings;
+    for (size_t i = 0; i < signature->withTypesCount(); ++i) {
+        Type *pattern = signature->withTypeAt(i);
+        if (pattern == nullptr || !containsUnboundMatch(pattern, bindings)) {
+            continue;
+        }
+        Type *actual = withTypes[i] != nullptr ? valueTypeOf(withTypes[i]) : nullptr;
+        if (actual == nullptr || actual->code() == TypeCode::Void) {
+            continue;
+        }
+        const GCT::node_ptr_t &at =
+            i < writtenWith.size() && writtenWith[i].expr != nullptr ? writtenWith[i].expr : origin;
+        diags_->of(SemanticDiag::MetricRuleSetNotKnown)
+            .atOrigin(at->origin())
+            .commit(
+                callee,
+                i < signature->argNamesCount() ? std::string(signature->argNameAt(i))
+                                               : std::string("?"));
+        throw BuildAbortException();
+    }
+    return signature;
+}
+
 std::vector<camel::core::type::StaticArg> Builder::callStaticsFor(
     const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs) const {
     std::vector<camel::core::type::StaticArg> statics;
@@ -2613,7 +2650,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 resolutionInputs.statics,
                 unmetConditions,
                 &ambiguousConditions,
-                &withInputs);
+                &withInputs,
+                gct);
             if (res.has_value()) {
                 checkIndexAxis();
                 // A call that resolves in an `#impl` function's kernel group reaches the
@@ -2733,7 +2771,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         retriedStatics,
                         retriedUnmet,
                         &ambiguousConditions,
-                        &withInputs);
+                        &withInputs,
+                        gct);
                     if (retried.has_value()) {
                         normInputs     = std::move(retriedInputs);
                         normInputTypes = std::move(retriedTypes);
@@ -2767,7 +2806,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         sameStatics,
                         enteredUnmet,
                         &ambiguousConditions,
-                        &withInputs);
+                        &withInputs,
+                        gct);
                     if (answered.has_value()) {
                         res = answered;
                     } else {
@@ -2802,7 +2842,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         sameStatics,
                         formUnmet,
                         &ambiguousConditions,
-                        &withInputs);
+                        &withInputs,
+                        gct);
                     if (answered.has_value()) {
                         res = answered;
                     } else {

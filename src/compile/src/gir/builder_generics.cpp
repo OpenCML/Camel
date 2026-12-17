@@ -1821,33 +1821,13 @@ compile_graph_ptr_t Builder::instantiateForCallBinding(
     // declaration at this call: the instance is bound and checked against that signature, and the
     // value bindings at the end make the instance's own concrete type and key carry the choice.
     camel::core::type::type_bindings_t valueBindings;
-    FunctionType *signature = resolveDependentSignature(tmpl->funcType, withInputs, &valueBindings);
-    // A `with` parameter whose type reads `Match<rules>` and whose rule set this call leaves as a
-    // runtime value can only be null: the record has no set to be built from. Passing a metric
-    // there is refused by name here, before the empty type makes it an argument-shape mismatch.
-    if (withTypes.size() == signature->withTypesCount()) {
-        for (size_t i = 0; i < signature->withTypesCount(); ++i) {
-            Type *pattern = signature->withTypeAt(i);
-            if (pattern == nullptr || !containsUnboundMatch(pattern, valueBindings)) {
-                continue;
-            }
-            Type *actual = i < withTypes.size() && withTypes[i] != nullptr
-                               ? valueTypeOf(withTypes[i])
-                               : nullptr;
-            if (actual == nullptr || actual->code() == TypeCode::Void) {
-                continue;
-            }
-            const GCT::node_ptr_t &at =
-                i < withInputs.size() && withInputs[i].expr != nullptr ? withInputs[i].expr : call;
-            diags_->of(SemanticDiag::MetricRuleSetNotKnown)
-                .atOrigin(at->origin())
-                .commit(
-                    tmpl->name,
-                    i < signature->argNamesCount() ? std::string(signature->argNameAt(i))
-                                                   : std::string("?"));
-            throw BuildAbortException();
-        }
-    }
+    FunctionType *signature = resolveDependentCallSignature(
+        tmpl->funcType,
+        withInputs,
+        withTypes,
+        tmpl->name,
+        call,
+        &valueBindings);
     // A `constas n: T` parameter is bound by an argument written at its position, in the angle
     // brackets or the parentheses: a compile-time constant, not a runtime one. It selects the
     // instance and is then dropped from the call's inputs (design principles 5.4). A declaration
