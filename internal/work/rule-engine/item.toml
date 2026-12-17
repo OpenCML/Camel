@@ -1,7 +1,7 @@
 title = "规则引擎：引擎主线（语句块模式→右边实例化/调用/挑选参数→区域模式）与程序级事实"
 owner = "coordinator"
-stage = "验收（181/183 随 274/275 进 develop；182 const 匹配+算子规则路由修在办；3b 14 新例在）"
+stage = "验收（181/183 随 274/275 进 develop；182 const 匹配+算子规则路由修在办（读① 6 新红：5 条卡 C-1216-184、1 条 182 内补警告）；3b 14 新例在；180/176 已派（07:07）；184 等 182 落/276 发后起）"
 since = "2026-12-16T17:02+08:00"
-branches = []
+branches = ["lane/rule-engine-182-fold-const", "lane/rule-engine-180-diag-fail-kinds", "lane/rule-engine-176-ci-linux-llvm"]
 criteria = ["依据 `internal/work/graph-editing-design/designs/final.cn.md` 第 8.2、8.3 节（第 1 步索引与工作表已落）", "甲（引擎主线，按顺序）：第 2 步语句块模式（原则 9.11 连续段与锚点、写接出口 GATE，复用 `draft_inline` 的接线）→ 第 3 步右边实例化、调用与函数形参、挑选参数/`matches`/`at:`/`apply<r>(n)`（8.2 第 3、4、6 项；第 6 项里“同一处几条规则的挑选”那半边不做，牵连 2.12 正在重设计）→ 第 4 步区域模式与体变量；验收照 8.3：`opt.cml` 的 `fold`、`inline` 改写成规则加挑选参数、`cse` 改 `saturate->extract`，与 `std::cxx` 版比规范形与耗时", "乙（另起一线）：第 5 步程序级事实——函数值可能是谁（0-CFA 一类）、调用图、调用处常量，同一个不动点，按调用结构失效，上线前过差分检查", "第 6 步 represent 宿主在甲第 3 步之后开；第 7–9 步（多写法函数上的规矩、动作规则、带槽等价类）先不开，等决策者设计改完交负责人", "两条都先零构建交施工清单给决策者审再动手；经 camel-remote 在构建机上、报 hostname；点名计划，不整树/不整层；不改语义", "与 `loop-stream-delivery`/fold 族（都动 `opt.cml`？）重叠先对好并报"]
 links = ["internal/work/graph-editing-design/", "internal/work/release-0-3-0/", "docs/design/release/", "internal/plans/release-0-3-0-plan.cn.md"]
