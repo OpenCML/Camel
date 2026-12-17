@@ -1302,12 +1302,6 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             try {
                 result = invokeNativeOperator(*bc, *currFrame, pc);
-            } catch (const RuntimeFault &fault) {
-                OBSERVE_RUNTIME_FAULT(fault);
-                throw reportRuntimeFault(
-                    *context_,
-                    fault,
-                    makePcExecutionSite(context_->sourceContext(), currFrame, pc));
             } catch (const camel::core::mm::MemoryExhausted &e) {
                 // The allocator names the space and the size; the instruction names the place
                 // the program asked for it.
