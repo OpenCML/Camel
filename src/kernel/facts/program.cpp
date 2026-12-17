@@ -1485,7 +1485,10 @@ void solveValues(Program &program, const GraphAccess &graphs, ProgramState &stat
                                         std::span<const Anchor>(&anchor, 1),
                                         graphs,
                                         log);
-                                    if (!log.deferred() && computed) {
+                                    // A join of values that are all the top is the solver's
+                                    // null top, which the meet wrapper does not read; there is
+                                    // nothing to tighten, so leave that top as it is.
+                                    if (!log.deferred() && computed && acc.value) {
                                         const std::shared_ptr<const void> met =
                                             info.meet(acc.value.get(), computed.get());
                                         if (met) {

@@ -5435,7 +5435,9 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
-93866114336dd7fc ok test/cases/tools/facts/range_values.cml
+39bc3859c654d449 ok test/cases/tools/facts/range_integer_ops.cml
+2fd1573bc258bc05 ok test/cases/tools/facts/range_narrowing.cml
+ddedbc8cca3548fe ok test/cases/tools/facts/range_values.cml
 d925b325424b6a5c ok test/cases/tools/facts/range_widen.cml
 92d3642947f35c1e ok test/cases/tools/facts/tensors_and_loops.cml
 71e70ae6bd435db7 ok test/cases/tools/facts/two_functions.cml
