@@ -70,6 +70,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.broadcast_like_both_halves"
+desc = "`broadcast_like` -- the spread that undoes `sum_to`, exported and written by programs -- through both halves, with tensor and scalar first operands and against the engine's `broadcastLikeVjp`. The engine's reverse branches on the first operand (`sum_to` at a tensor's extents, `sum` at a number), and the library files a law per compiled parameter-type list (`broadcast_like_tensor_t`, `broadcast_like_scalar_to_tensor_t`, `broadcast_like_scalar_to_tensor_open_t`, `broadcast_like_scalar_t`) rather than one rule with a run-time branch; the forward laws (`jvp_broadcast_like_scalar`, `jvp_broadcast_like_scalar_to_tensor`, `jvp_broadcast_like_tensor`) likewise answer one compiled parameter-type list each. At `like = [[1, 2], [3, 4]]`, a tensor `[1, 2]` has cotangent `[4, 6]` and a number `2` has cotangent `10`; the JVP reads `[[1, 2], [1, 2]]` with tangent `[[0.5, -1], [0.5, -1]]` and `2` with tangent `0.5`. `sum(y * y)` gives gradient `[4, 8]` for the tensor and `16` for the number, the library's and the engine's first gradients agree, and the second derivative is read by `jvp(jvp(...))` on both shapes (`8` and `4`) and by the engine's `grad(grad(...))` for the scalar (`8`)."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_broadcast_like.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["broadcast_like direct tensor=[4.0, 6.0] scalar=10.0 tensor_ok=true scalar_ok=true", "broadcast_like jvp tensor_ok=true scalar_ok=true", "broadcast_like grad tensor=[4.0, 8.0] engine=[4.0, 8.0] ok=true scalar=16.0 library=16.0 ok=true", "broadcast_like second scalar=8.0 engine=8.0 ok=true tensor=4.0 ok=true", "broadcast_like all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.axis_reduction_flag_omitted"
 desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs. The call has one `<>` port, so the library's three-port laws cannot be filled from it; the one-axis laws answer it, and the numbers are the engine's. The lane result is squared so the cotangent each lane hands back is not uniform. `axis_flag_omitted all_same=true` is the reading, and the library's arrays are printed: `sum<0>` is `2 * lane` down the column (`[1.0, 1.75]` doubled), `mean<1>` is the lane divided by two at each of its two elements."
 kind = "behavior"
