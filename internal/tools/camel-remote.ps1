@@ -191,8 +191,12 @@
 # `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
 # `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
 # (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
-# two different configurations is exit 2 before anything runs. With neither named this builds
-# **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
+# two different configurations is exit 2 before anything runs. A run that reads a plan (`-Plan`,
+# `-Changed` or `-AsMerge`) must name `-Build` itself, `-NoBuild` runs included (there it names the
+# install tag read): without it the run is refused with exit 2 before anything is synced or built,
+# because the promotion's readings are `release` and a profile reading skips the entries that only run
+# on release. A run that reads no plan (`-RunCamel`, a pure build, `-Check`, ...) with neither named
+# builds **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
 # Release build, so a gate that only ever built Release read the diagnostic promises in their
 # refusal branch alone and never in their accepting one -- the merge gate now reads the profile
 # build, and `-Build release` is how a caller that wants the faster Release build says so. The
@@ -472,12 +476,12 @@
 #
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree>
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
-#        -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
+#        -Build release -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
-#        -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
-#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan smoke -NoBuild
+#        -Build release -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build release -Plan smoke -NoBuild
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build debug -Plan smoke
-#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build release -Plan feat/opt -Check plan-debt
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild `
 #        -RunCamel 'test/cases/foo.cml std::jgir canonical=true'
@@ -531,7 +535,9 @@ param(
     # layer never chooses the build (the runner has no debug layer: an entry that needs Debug says
     # `build = ["debug"]`). `profile` (the default) builds RelWithDebInfo into out/latest, and no
     # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
-    # own choice reaches the same install (see "another configuration" above).
+    # own choice reaches the same install (see "another configuration" above). A run that reads a
+    # plan (`-Plan`, `-Changed`, `-AsMerge`), `-NoBuild` included, must name it: it is refused with
+    # exit 2 otherwise, and the promotion's readings are `release`.
     [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
@@ -1200,6 +1206,17 @@ if (-not $planRunNamed) {
         Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed, -AsMerge or -RunCamel this run starts neither. Give one, or drop -Env.'
         exit 2
     }
+}
+# A run that reads a plan names its build. The default build is `profile`, and the reading a plan run
+# is compared with (the promotion's red table) is a `release` one: entries that only run on release
+# are skipped on profile, so an unnamed build reads cleaner than it is and cannot be compared. `-NoBuild`
+# is no exception, since there `-Build` names which install tag is read.
+if ($planRunNamed -and -not $script:namedBuild) {
+    $buildChoices = @($MyInvocation.MyCommand.Parameters['Build'].Attributes |
+        Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
+        ForEach-Object { $_.ValidValues }) -join ', '
+    Write-Host ("[camel-remote] A run that reads a plan must name its build with -Build ({0}); the promotion's readings are release, so -Build release is the one they are compared with. Nothing was pushed or built." -f $buildChoices)
+    exit 2
 }
 if ($CancelCheckout -ne '' -and -not $Cancel) {
     Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
@@ -5646,6 +5663,10 @@ R=`$HOME/camel-work/$name
 # concurrent run exit 1 with a plan half-run). The key is a checksum of the path, so a name with
 # spaces or a longer path cannot produce an invalid lock file name.
 tree_key=`$(printf '%s' "`$R" | cksum | cut -d' ' -f1)
+# The same notion of "this tree" names the install a build keeps for it (`internal/tools/host-slots.sh`:
+# `retain`): the checkout's name and the checksum of its path, taken here, before a build moves `R` into
+# a slot's tree.
+retain_key="`$(basename "`$R")-`$tree_key"
 tree_lock="/tmp/camel-tree-`$tree_key.lock"
 # Opened for append: opening must not erase the record of the run that holds the lock, which is what
 # a waiter reads. The record carries the host, the holder's pid, when it took the lock, the run it
@@ -6310,8 +6331,12 @@ if [ '$NoBuild' = 'True' ]; then
     # check, because a check that passes everything would take the first candidate in directory order
     # (an old slot) instead of the one built from these sources. The first candidate whose stamp
     # matches is the install; the others are only listed, with the reason each one was not it.
-    wait_notice_begin "the install search for out/$verifyTag" "this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
-    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
+    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
+    # The install a build of this very tree kept comes first: it is the one no slot's next build can have
+    # written over (host-slots.sh: `retain`), and it is judged by the same stamp as every other candidate.
+    retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
+    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
+        [ -n "`$cand" ] || continue
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
         if [ -n "`$cand_real" ] && [ -n "`$own_real" ] && [ "`$cand_real" = "`$own_real" ] && [ "`$cand" != "out/$verifyTag" ]; then
@@ -6830,6 +6855,10 @@ build_started_s=`$(date +%s)
     # build's write and this run's reads of it.
     build_install_dir="`$R/out/$verifyTag"
     build_install_locked=''
+    # Installs kept for trees that have not been built for a week are let go first; one that a reading
+    # holds is left.
+    bash "`$install_lock_tool" retained-clean 7 ||
+        echo "[camel-remote] WARNING: the installs kept for earlier builds could not be cleaned up"
     if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
         export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
         build_install_locked=1
@@ -6980,6 +7009,14 @@ build_started_s=`$(date +%s)
         unset CAMEL_INSTALL_LOCK_FD CAMEL_INSTALL_LOCK_TOOL CAMEL_INSTALL_LOCK_DIR
         bash "`$install_lock_tool" install-lock shared 5 "`$build_install_dir" ||
             echo "[camel-remote] WARNING: the install `$build_install_dir could not be locked shared after the build; a build in its slot could write over it while it is read"
+    fi
+    # The slot is given back when this run ends and the next lane to take it builds over this install,
+    # so a `-NoBuild` run that follows later would find it gone. A copy of the install is kept for this
+    # tree, where no slot writes, and that run looks there first.
+    if bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"; then
+        echo "[camel-remote] kept a copy of this build's install for this tree: `$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag")"
+    else
+        echo "[camel-remote] WARNING: this build's install could not be kept for this tree; a later -NoBuild run reads whatever the slot holds then"
     fi
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from

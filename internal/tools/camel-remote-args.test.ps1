@@ -398,9 +398,13 @@ $cfgTree = Join-Path $scratch 'config-tree'
 $cfgSettings = Join-Path $scratch 'config-settings.json'
 New-Item -ItemType Directory -Force -Path $cfgTree | Out-Null
 Set-Content -LiteralPath $cfgSettings -Value '{}' -Encoding utf8
+$script:psExe = if (Get-Command pwsh -ErrorAction SilentlyContinue) { 'pwsh' } else { 'powershell.exe' }
 function Invoke-ConfigRun {
     param([string[]]$Extra)
-    $lines = & pwsh -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $cfgSettings @Extra 2>&1
+    # The child's stderr (git noting the scratch tree is no repository) is text here, not an error:
+    # Windows PowerShell 5.1 turns it into one under `Stop`.
+    $ErrorActionPreference = 'Continue'
+    $lines = & $script:psExe -NoProfile -File (Join-Path $PSScriptRoot 'camel-remote.ps1') -Path $cfgTree -LocalConfig $cfgSettings @Extra 2>&1
     [pscustomobject]@{ Text = (@($lines) -join "`n"); Code = $LASTEXITCODE }
 }
 $cfgDefault = Invoke-ConfigRun @()
@@ -412,6 +416,23 @@ $cfgDebug = Invoke-ConfigRun @('-Config', 'Debug')
 Check '-Config Debug alone derives the build name it belongs to' ($cfgDebug.Text -like '*build configuration: Debug (-Build debug)*') $cfgDebug.Text
 $cfgConflict = Invoke-ConfigRun @('-Build', 'release', '-Config', 'Debug')
 Check 'naming both and meaning two configurations is refused, before anything runs' ($cfgConflict.Code -eq 2 -and $cfgConflict.Text -like '*one build, two names for it*' -and $cfgConflict.Text -notlike '*build configuration:*') "$($cfgConflict.Code) $($cfgConflict.Text)"
+# A run that reads a plan names its build: the promotion's readings are release, and the unnamed default
+# (profile) skips the entries that only run on release. The refusal is exit 2 before a host is needed,
+# so a refused run never reaches the host settings; the accepted ones print their configuration line.
+$planNoBuild = Invoke-ConfigRun @('-Plan', 'smoke')
+Check 'a plan run without -Build is refused with exit 2, naming the choice, the values and release' ($planNoBuild.Code -eq 2 -and $planNoBuild.Text -like '*must name its build with -Build (release, debug, profile)*' -and $planNoBuild.Text -like '*promotion''s readings are release*') "$($planNoBuild.Code) $($planNoBuild.Text)"
+Check 'and the refusal does nothing else: no host settings read, nothing pushed or built' ($planNoBuild.Text -notlike '*sshHost*' -and $planNoBuild.Text -like '*Nothing was pushed or built*') $planNoBuild.Text
+$planNoBuildNb = Invoke-ConfigRun @('-Plan', 'smoke', '-NoBuild')
+Check 'a -NoBuild plan run without -Build is refused the same way' ($planNoBuildNb.Code -eq 2 -and $planNoBuildNb.Text -like '*must name its build with -Build*') "$($planNoBuildNb.Code) $($planNoBuildNb.Text)"
+$changedNoBuild = Invoke-ConfigRun @('-Changed')
+Check '-Changed without -Build is refused the same way' ($changedNoBuild.Code -eq 2 -and $changedNoBuild.Text -like '*must name its build with -Build*') "$($changedNoBuild.Code) $($changedNoBuild.Text)"
+$planRelease = Invoke-ConfigRun @('-Plan', 'smoke', '-Build', 'release')
+Check 'the same plan run with -Build release passes the argument stage' ($planRelease.Text -notlike '*must name its build*' -and $planRelease.Text -like '*build configuration: Release (-Build release)*')"$($planRelease.Code) $($planRelease.Text)"
+$planReleaseNb = Invoke-ConfigRun @('-Plan', 'smoke', '-Build', 'release', '-NoBuild')
+Check 'and so does a -NoBuild plan run that names -Build' ($planReleaseNb.Text -notlike '*must name its build*' -and $planReleaseNb.Text -like '*build configuration: Release (-Build release)*') "$($planReleaseNb.Code) $($planReleaseNb.Text)"
+$runCamelOnly = Invoke-ConfigRun @('-RunCamel', 'inspect --facts')
+Check 'a -RunCamel-only run without -Build is not refused, and keeps the profile default' ($runCamelOnly.Text -notlike '*must name its build*' -and $runCamelOnly.Text -like '*build configuration: RelWithDebInfo (-Build profile)*') "$($runCamelOnly.Code) $($runCamelOnly.Text)"
+
 # --- a run that built nothing says which way, and never `state=read` -----------
 # The summary used to print `state=read buildJobs=not built planJobs=no plan` and exit 4: "read" about a
 # run that read nothing. Three ways "nothing was built" differ in what a caller does next (re-run the

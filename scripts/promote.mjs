@@ -1155,7 +1155,7 @@ function deathOf(row) {
  * how many of those a known-failure mark took in, and how many the table keeps.
  * Readers take the first two cells of a line and skip the lines that start with `#`.
  */
-function redTableText(rows, red, hostFate = {}, unjudgeable = []) {
+function redTableText(rows, red, hostFate = {}, unjudgeable = [], unread = []) {
     const count = (status) => rows.filter((row) => row.status === status).length
     const known = count('xfail')
     const passedAlone = hostFate.passed || []
@@ -1168,6 +1168,10 @@ function redTableText(rows, red, hostFate = {}, unjudgeable = []) {
     // table by becoming a reading nobody can judge. Nothing here decides anything -- the verdict is the
     // runner's, and this row is its name on the record.
     const third = [...new Set(unjudgeable)].filter((key) => !red.has(key)).sort()
+    // A baseline red this reading did not read at all (a back end it was not asked for) is not fixed
+    // either: it keeps its row, so the next promotion still holds it as a red of the baseline and
+    // does not count it as new when a reading finds it red again.
+    const carried = [...new Set(unread)].filter((key) => !red.has(key) && !third.includes(key)).sort()
     const lines = [
         ...[...red].sort().map((key) => {
             const { cls, evidence } = redClass(byKey.get(key))
@@ -1178,11 +1182,20 @@ function redTableText(rows, red, hostFate = {}, unjudgeable = []) {
             cls: 'notcomparable',
             evidence: 'the baseline held this as a red; this reading read it as not comparable, so it is neither confirmed nor refuted here',
         })),
+        ...carried.map((key) => ({
+            key,
+            cls: 'unread',
+            evidence: 'the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green',
+        })),
     ]
         .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
         .map((one) => `${one.key}\t${one.cls}\t${one.evidence}`)
-    const left = red.size + third.length
-    const leftSentence = third.length === 0 ? `${left} left in this table` : `${left} left in this table, ${third.length} read as not comparable`
+    const left = red.size + third.length + carried.length
+    const notes = [
+        third.length === 0 ? null : `${third.length} read as not comparable`,
+        carried.length === 0 ? null : `${carried.length} not read here and carried from the baseline`,
+    ].filter(Boolean)
+    const leftSentence = notes.length === 0 ? `${left} left in this table` : `${left} left in this table, ${notes.join(', ')}`
     // The denominator says what happened to every case that failed, including the ones this table
     // does not hold: the host ended them and the record says which passed once they were alone and
     // which could not be read at all. A denominator that counted only this table would report a
@@ -2270,6 +2283,7 @@ async function runWorker(flags) {
                     unmeasured: unmeasured.map((one) => one.case),
                 },
                 unjudgeable,
+                unreadReds,
             ),
         )
         const numeric = (value) => (typeof value === 'number' ? value : '')
