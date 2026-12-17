@@ -24,6 +24,15 @@
 
 namespace camel::transforms {
 
+bool loopsBehind(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::vector<gc_node_ref_t> &roots, const std::unordered_set<gc_node_ref_t> &excluded,
+    std::ostream &os, std::vector<LoopCut> &loops, std::string &why, uint32_t allowedRegion);
+
+bool planInnerLoops(
+    const rt::GCGraph *function, const rt::Program *program, LoopCut &cut, std::ostream &os,
+    std::string &why);
+
 // ---------------------------------------------------------------------------------------------
 // A loop's cut (design 4.2; design principles 3.10 and 9.9).
 //
@@ -443,6 +452,13 @@ bool readLoopCut(
     if (cut.elementPaired) {
         cut.tangentPorts.insert(cut.elementTangent);
     }
+    {
+        std::string innerWhy;
+        if (!planInnerLoops(function, program, cut, os, innerWhy)) {
+            cut.stop.why = innerWhy;
+            return false;
+        }
+    }
     const auto joinReaderFor = [&](bool tangentSide) -> JoinReader {
         return [&cut, function, program, tangentSide](
                    gc_node_ref_t ref,
@@ -466,6 +482,52 @@ bool readLoopCut(
     };
     const JoinReader valueReader   = joinReaderFor(false);
     const JoinReader tangentReader = joinReaderFor(true);
+    // A loop in the round is a leaf of the round's closures, as a branch is: what crosses from its
+    // cell is what its forward/backward loop hands the readers (a value projection, a tangent
+    // projection seeded by its own backward loop, or its tape artifact), never a walk into its
+    // body. Its guards -- the values its states start from, the array it walks, and the invariants
+    // its rounds read -- are the reads the outer closure has to reach. The tangent projections are
+    // leaves too: the outer round computes them from the inner tape, not from the outer forward
+    // value.
+    const auto innerLoopLeaf = [&](gc_node_ref_t ref, std::vector<gc_node_ref_t> &inputs) -> bool {
+        if (function->nodeRegion(ref) != cut.bodyRegion) {
+            return false;
+        }
+        const auto addGuards = [&](const InnerLoopCut &inner) {
+            for (gc_node_ref_t input : function->normInputsOf(inner.loop)) {
+                inputs.push_back(input);
+            }
+            // Both the invariants the inner rounds read and the values the inner backward half
+            // takes above the inner loop: at this level those are values of the outer round, and
+            // the closure has to reach what computes them.
+            for (const Residual &one : inner.cut->outside) {
+                inputs.push_back(one.node);
+            }
+        };
+        for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+            if (inner->loop == ref) {
+                addGuards(*inner);
+                return true;
+            }
+            for (const LoopProjection &one : inner->cut->projections) {
+                if (one.tangent && one.node == ref) {
+                    addGuards(*inner);
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const JoinReader valueReaderWithLoops =
+        [&valueReader,
+         &innerLoopLeaf](gc_node_ref_t ref, std::vector<gc_node_ref_t> &inputs) -> bool {
+        return valueReader(ref, inputs) || innerLoopLeaf(ref, inputs);
+    };
+    const JoinReader tangentReaderWithLoops =
+        [&tangentReader,
+         &innerLoopLeaf](gc_node_ref_t ref, std::vector<gc_node_ref_t> &inputs) -> bool {
+        return tangentReader(ref, inputs) || innerLoopLeaf(ref, inputs);
+    };
     // The loop is the exit itself only when it carries one state: its value is then the pair the
     // function answers. A loop of several states answers a tuple, and the function reads a member
     // of it through a chain above the loop (`exitValueRoot`).
@@ -545,7 +607,7 @@ bool readLoopCut(
             state.nextValue,
             valueInside,
             valueOutside,
-            valueReader);
+            valueReaderWithLoops);
     }
     for (gc_node_ref_t collected : cut.collectedValue) {
         regionClosure(
@@ -555,7 +617,7 @@ bool readLoopCut(
             collected,
             valueInside,
             valueOutside,
-            valueReader);
+            valueReaderWithLoops);
     }
     std::unordered_set<gc_node_ref_t> tangentInside;
     std::vector<gc_node_ref_t> tangentOutside;
@@ -569,7 +631,7 @@ bool readLoopCut(
             cut.states[j].nextTangent,
             tangentInside,
             tangentOutside,
-            tangentReader);
+            tangentReaderWithLoops);
     }
     for (gc_node_ref_t collected : cut.collectedTangent) {
         tangentRoots.push_back(collected);
@@ -580,7 +642,7 @@ bool readLoopCut(
             collected,
             tangentInside,
             tangentOutside,
-            tangentReader);
+            tangentReaderWithLoops);
     }
     std::unordered_set<gc_node_ref_t> roundValues; // the element and the state values
     if (cut.elementPaired) {
@@ -600,6 +662,24 @@ bool readLoopCut(
             skipped.insert(state.bodyTangent);
         }
     }
+    const auto innerLoopAt = [&cut](gc_node_ref_t ref) -> const InnerLoopCut * {
+        for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+            if (inner->loop == ref) {
+                return inner.get();
+            }
+        }
+        return nullptr;
+    };
+    const auto isInnerTangentRead = [&cut](gc_node_ref_t ref) -> bool {
+        for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+            for (const LoopProjection &one : inner->cut->projections) {
+                if (one.tangent && one.node == ref) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
     std::vector<gc_node_ref_t> tape;
     for (gc_node_ref_t ref : tangentInside) {
         if (isPairMemberRead(function, ref)) {
@@ -610,6 +690,12 @@ bool readLoopCut(
         if (skipped.contains(ref)) {
             // The state's tangent is not a residual: it is what the backward half's loop carries,
             // and the pair port itself is not a value a round reads -- the round reads its halves.
+            continue;
+        }
+        if (innerLoopAt(ref) != nullptr || isInnerTangentRead(ref)) {
+            // The inner loop's cell is not a value of the round; its tape is the field this loop's
+            // tape carries for it, and its tangent is what the inner backward loop computes, not
+            // what the forward round produces.
             continue;
         }
         if (roundValues.contains(ref) || valueInside.contains(ref)) {
@@ -682,6 +768,14 @@ bool readLoopCut(
         }
     }
     cut.tape = std::move(tape);
+    // The inner loops' tapes ride as the fields this loop's tape carries for them, after the
+    // values of the round. Position decides which field a backward round reads, so this order is
+    // the one the tape type and both loops are built from.
+    for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+        if (std::find(cut.tape.begin(), cut.tape.end(), inner->loop) == cut.tape.end()) {
+            cut.tape.push_back(inner->loop);
+        }
+    }
     // The parameter a graph port is the *value* of, or `kNotAParameter`. A port at a tangent
     // position is the half's own parameter, not a value anything carries, and a port that is no
     // parameter's (a seeded value, a round port) answers `kNotAParameter` too.
@@ -966,6 +1060,12 @@ loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os) {
         if (const auto enumAt = cut.branchEnum.find(ref); enumAt != cut.branchEnum.end()) {
             return enumAt->second;
         }
+        // An inner loop's field is its tape array, not the type of its cell.
+        for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+            if (inner->loop == ref) {
+                return inner->tape.arrayType;
+            }
+        }
         const rt::GCNode *node = function->node(ref);
         return node != nullptr ? const_cast<Type *>(node->dataType()) : nullptr;
     };
@@ -996,11 +1096,13 @@ loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os) {
 /// with the loop's own components -- so that the value of the first loop is an ordinary value of
 /// the forward half and its tangent an ordinary value of the backward half when the second loop is
 /// built. `excluded` are loops the caller already holds: the cut's own loop, or none for outer
-/// roots. False, after saying why, when one of them is not a loop the cut can read.
+/// roots. `allowedRegion` is the region the loops are planned in: the graph's own region for the
+/// straight body outside every loop, or a loop body's region for the loops in its round. False,
+/// after saying why, when one of them is not a loop the cut can read.
 bool loopsBehind(
     const rt::GCGraph *function, const rt::Program *program,
     const std::vector<gc_node_ref_t> &roots, const std::unordered_set<gc_node_ref_t> &excluded,
-    std::ostream &os, std::vector<LoopCut> &loops, std::string &why) {
+    std::ostream &os, std::vector<LoopCut> &loops, std::string &why, uint32_t allowedRegion) {
     const camel::graph::GraphView &view = function->view();
     std::unordered_set<gc_node_ref_t> seenNodes;
     std::unordered_set<gc_node_ref_t> seenLoops = excluded;
@@ -1021,8 +1123,9 @@ bool loopsBehind(
                     continue;
                 }
                 // An arm is its own region: a loop inside one is left to the branch's cut, not
-                // planned as a loop of the straight body outside it.
-                if (function->nodeRegion(ref) != 0) {
+                // planned as a loop of the straight body outside it. The same holds for the loops a
+                // loop body contains when the caller is planning the straight body at the top.
+                if (function->nodeRegion(ref) != allowedRegion) {
                     continue;
                 }
                 LoopCut prior;
@@ -1112,6 +1215,46 @@ bool loopsBehind(
     return ok;
 }
 
+/// Plans the loops that run in `cut`'s rounds, reading each as a loop of its own before the round's
+/// closures are taken: the loops are read from the values the round's states end on (and collect),
+/// in the region the round owns. Each one's tape type is fixed here and its tape becomes a field of
+/// this loop's tape, so the outer tape's type is known before either half is built.
+bool planInnerLoops(
+    const rt::GCGraph *function, const rt::Program *program, LoopCut &cut, std::ostream &os,
+    std::string &why) {
+    cut.innerLoops.clear();
+    std::vector<gc_node_ref_t> roots;
+    for (const LoopState &state : cut.states) {
+        roots.push_back(state.nextValue);
+        if (state.paired) {
+            roots.push_back(state.nextTangent);
+        }
+    }
+    for (gc_node_ref_t collected : cut.collectedValue) {
+        roots.push_back(collected);
+    }
+    for (gc_node_ref_t collected : cut.collectedTangent) {
+        roots.push_back(collected);
+    }
+    std::vector<LoopCut> innerCuts;
+    if (!loopsBehind(function, program, roots, {cut.loop}, os, innerCuts, why, cut.bodyRegion)) {
+        return false;
+    }
+    for (LoopCut &inner : innerCuts) {
+        const std::optional<LoopTape> tape = loopTapeOf(function, inner, os);
+        if (!tape.has_value()) {
+            why = "a loop in the round has a tape whose members have no type";
+            return false;
+        }
+        std::shared_ptr<InnerLoopCut> one = std::make_shared<InnerLoopCut>();
+        one->loop                         = inner.loop;
+        one->tape                         = *tape;
+        one->cut                          = std::make_shared<LoopCut>(std::move(inner));
+        cut.innerLoops.push_back(std::move(one));
+    }
+    return true;
+}
+
 /// The loops a loop's cut reads values from: the loops the cut's loop (its array, its first states,
 /// what its rounds read from outside) depends on through the function's own body.
 bool priorLoopsOf(
@@ -1136,14 +1279,14 @@ bool priorLoopsOf(
         roots.push_back(cut.valueIterable);
         roots.push_back(cut.tangentIterable);
     }
-    return loopsBehind(function, program, roots, {cut.loop}, os, priors, why);
+    return loopsBehind(function, program, roots, {cut.loop}, os, priors, why, 0);
 }
 
 bool loopsBehindRoots(
     const rt::GCGraph *function, const rt::Program *program,
     const std::vector<gc_node_ref_t> &roots, std::ostream &os, std::vector<LoopCut> &loops,
     std::string &why) {
-    return loopsBehind(function, program, roots, {}, os, loops, why);
+    return loopsBehind(function, program, roots, {}, os, loops, why, 0);
 }
 
 bool planOuterLoops(
@@ -1288,6 +1431,52 @@ std::vector<Type *> loopTangentTypes(const LoopCut &cut) {
     return types;
 }
 
+/// The inner loop this cut carries for a source loop node, or null when the node is not one.
+static const InnerLoopCut *innerLoopOf(const LoopCut &cut, gc_node_ref_t loop) {
+    for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+        if (inner->loop == loop) {
+            return inner.get();
+        }
+    }
+    return nullptr;
+}
+
+/// Seeds the value projections of a loop's cell with the components its forward loop answers: the
+/// state's value, or the collected array's value. The outer body then reads the projections as the
+/// values the round computed, without reaching the loop cell.
+static void
+seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out) {
+    for (const LoopProjection &one : cut.projections) {
+        if (one.tangent) {
+            continue;
+        }
+        const gc_node_ref_t value = one.collection >= 0
+                                        ? out.collected[static_cast<size_t>(one.collection)]
+                                        : out.values[one.state];
+        forward.seed(one.node, value);
+    }
+}
+
+/// Seeds the tangent projections of a loop's cell with the tangent states its tangent loop ends
+/// on, in the order `paired` numbers them (the collected arrays after the states).
+static void seedBackwardProjections(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
+    gc_node_ref_t backwardLoop) {
+    const std::vector<gc_node_ref_t> tangentValues =
+        LoopSubCut::tangentValues(draft, function, cut, backwardLoop);
+    for (const LoopProjection &one : cut.projections) {
+        if (!one.tangent) {
+            continue;
+        }
+        const size_t tangentAt =
+            one.collection >= 0 ? cut.paired.size() + static_cast<size_t>(one.collection)
+                                : static_cast<size_t>(
+                                      std::find(cut.paired.begin(), cut.paired.end(), one.state) -
+                                      cut.paired.begin());
+        backward.seed(one.node, tangentValues[tangentAt]);
+    }
+}
+
 bool LoopSubCut::buildForward(
     rt::GraphDraft &draft, Half &forward, SplitGraph &built, const rt::GCGraph *function,
     LoopCut &cut, const LoopTape &tape, ForwardOut &out, const std::function<void()> &stop) {
@@ -1371,6 +1560,28 @@ bool LoopSubCut::buildForward(
         forward.seed(state.bodyValue, port);
         regionPorts.push_back(port);
     }
+    // The loops that run in this round: each forward loop is built here, in the round's region, so
+    // it runs once per outer round; its tape is held for this loop's tape to carry as one field,
+    // and its value projections are the values the rest of the round reads.
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> innerTapeValues;
+    for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+        LoopSubCut::ForwardOut innerOut;
+        if (!LoopSubCut::buildForward(
+                draft,
+                forward,
+                built,
+                function,
+                *inner->cut,
+                inner->tape,
+                innerOut,
+                stop)) {
+            draft.setInsertRegion(0);
+            return false;
+        }
+        draft.setInsertRegion(region);
+        innerTapeValues[inner->loop] = innerOut.tapeValue;
+        seedForwardProjections(forward, *inner->cut, innerOut);
+    }
     // A value of the round that is a branch's Join whole (the lift writes the pair a branch
     // yields as the Join itself) is read from the forward half's Join as its first member:
     // the forward Join answers (value, enum).
@@ -1407,6 +1618,18 @@ bool LoopSubCut::buildForward(
         tapeMembers.push_back(draft.materializeStaticValue(toSlot<int64_t>(1), Type::Int64()));
     } else {
         for (gc_node_ref_t ref : cut.tape) {
+            if (innerLoopOf(cut, ref) != nullptr) {
+                // The inner loop's tape is the field this loop carries for it, not the inner
+                // loop's cell.
+                const auto value = innerTapeValues.find(ref);
+                if (value == innerTapeValues.end()) {
+                    draft.setInsertRegion(0);
+                    stop();
+                    return false;
+                }
+                tapeMembers.push_back(value->second);
+                continue;
+            }
             const auto enumAt = forward.branchEnum.find(ref);
             tapeMembers.push_back(
                 cut.branchEnum.contains(ref) && enumAt != forward.branchEnum.end()
@@ -1596,16 +1819,27 @@ bool LoopSubCut::buildBackward(
     std::vector<gc_node_ref_t> regionPorts{tapeElement};
     // The round's residuals, read out of the tape's element by position, and the tangent
     // states.
+    std::unordered_map<gc_node_ref_t, gc_node_ref_t> innerTapeParts;
     for (size_t i = 0; i < cut.tape.size(); ++i) {
-        const auto enumAt = cut.branchEnum.find(cut.tape[i]);
-        Type *type = enumAt != cut.branchEnum.end() ? enumAt->second
-                                                    : function->node(cut.tape[i])->dataType();
+        const gc_node_ref_t member = cut.tape[i];
+        if (const InnerLoopCut *inner = innerLoopOf(cut, member)) {
+            // The inner loop's tape is this field. Its tangent loop is built in this round and
+            // walks the field itself; the inner loop's cell is not a value of the round.
+            const gc_node_ref_t part =
+                draft.addMemberReadNode(inner->tape.arrayType, static_cast<uint32_t>(i));
+            draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
+            innerTapeParts[member] = part;
+            continue;
+        }
+        const auto enumAt = cut.branchEnum.find(member);
+        Type *type =
+            enumAt != cut.branchEnum.end() ? enumAt->second : function->node(member)->dataType();
         const gc_node_ref_t part = draft.addMemberReadNode(type, static_cast<uint32_t>(i));
         draft.setNormInputs(part, std::span<const gc_node_ref_t>(&tapeElement, 1));
         if (enumAt != cut.branchEnum.end()) {
-            backward.branchEnum[cut.tape[i]] = part;
+            backward.branchEnum[member] = part;
         } else {
-            backward.seed(cut.tape[i], part);
+            backward.seed(member, part);
         }
     }
     // A paired element: the element's tangent is the tangent array read at the round's own
@@ -1646,6 +1880,34 @@ bool LoopSubCut::buildBackward(
         backward.seed(state.bodyTangent, port);
         regionPorts.push_back(port);
         tangentPorts.push_back(port);
+    }
+    // The loops that run in this round: each tangent loop is built here from the tape field this
+    // round read and the tangent states the round starts from. Its tangent projections are the
+    // values the rest of the tangent body reads, so the outer tangent loop never enters the inner
+    // loop's cell either.
+    for (const std::shared_ptr<InnerLoopCut> &inner : cut.innerLoops) {
+        const auto field = innerTapeParts.find(inner->loop);
+        if (field == innerTapeParts.end()) {
+            draft.setInsertRegion(0);
+            stop();
+            return false;
+        }
+        LoopSubCut::BackwardOut innerOut;
+        if (!LoopSubCut::buildBackward(
+                draft,
+                backward,
+                built,
+                function,
+                *inner->cut,
+                inner->tape,
+                field->second,
+                innerOut,
+                stop)) {
+            draft.setInsertRegion(0);
+            return false;
+        }
+        draft.setInsertRegion(region);
+        seedBackwardProjections(draft, backward, function, *inner->cut, innerOut.loop);
     }
     std::vector<gc_node_ref_t> nextTangents;
     for (size_t j : cut.paired) {

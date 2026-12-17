@@ -44,6 +44,7 @@
 #include "camel/core/operator_table.h"
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <numeric>
 #include <span>
 #include <string>
@@ -1649,6 +1650,11 @@ struct LoopProjection {
     int collection = -1;
 };
 
+/// A loop that runs in another loop's round: its cut and the tape type that rides in the outer
+/// round's tape. The cut is owned here so a loop in a loop is the same `LoopCut` again, one level
+/// down; `tape` is its own tape, an array carried as one field of the outer tape's element.
+struct InnerLoopCut;
+
 /// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the states it
 /// carries, and what the backward half reads from a round (the tape) and from outside the loop (the
 /// invariants that cross the cut).
@@ -1672,6 +1678,11 @@ struct LoopCut {
     std::vector<size_t> paired;
     /// What the backward half reads from the round: this is the tape, in node order.
     std::vector<gc_node_ref_t> tape;
+    /// The loops that run in this loop's round. Each one's tape is a field of this loop's tape (its
+    /// loop node is the field's name), and the rounds' closures stop at the loop cell and its
+    /// tangent projections: the forward round builds the inner forward loop and the backward round
+    /// builds the inner backward loop from the field.
+    std::vector<std::shared_ptr<InnerLoopCut>> innerLoops;
     /// What the backward half reads from outside the loop: the invariants that cross the cut, then
     /// the values it reads *above* the loop -- the ones computed from the loop's own result, marked
     /// `afterLoop`. One list because both cross the cut
@@ -1801,6 +1812,14 @@ struct LoopTape {
 /// The tape of one loop's cut, or nothing after saying why not.
 std::optional<LoopTape>
 loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os);
+
+/// A loop that runs in another loop's round: its cut and its own tape. `cut` is the same cut a
+/// loop at the top of a straight body has; its tape type is a field of the outer round's tape.
+struct InnerLoopCut {
+    gc_node_ref_t loop = rt::kInvalidNodeRef;
+    std::shared_ptr<LoopCut> cut;
+    LoopTape tape;
+};
 
 /// The forward and backward loops one `LoopCut` builds, in the shared sub-cut every reader of a
 /// loop uses: the program's own loop cut and a loop in an outer straight body or branch alike.
