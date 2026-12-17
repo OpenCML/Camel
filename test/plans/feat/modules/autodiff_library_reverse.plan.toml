@@ -2,7 +2,7 @@ id = "modules.autodiff_library_reverse"
 order = 380
 tier = "fast"
 tags = ["feat", "modules", "autodiff", "library", "rules"]
-desc = "The eight reverse laws this change added (`lib/rulesets/transpose.cml`: `softmax_t`, `layer_norm_t`, `pow_t`, `conv2d_t`, `max_pool2d_t`, `avg_pool2d_t`, `embedding_t`, `sum_to_t`, with `lib/rulesets/jvp.cml#jvp_sum_to` as the forward half `sum_to` was missing), each read against the engine's rule for the same key, in one program per family. Every key here was the parity check's `forward-only` or `engine-only` column. A case says per operator whether the library's own composition walks the law or stops before it, and the stop is measured rather than assumed (`skip=law-reads-a-value`, `skip=call-no-transpose`), because a transposed map is handed the cotangent and nothing else. The four keys that were tried and taken back out (`abs`, `log`, `maximum`, `minimum`) are read by `autodiff.elementwise_forward_both_legs` instead: for those the library's answer is the forward half's mask, and a transpose law would be one no walk can reach -- `lib/rulesets/transpose.cml` carries the two measurements."
+desc = "The reverse laws (`lib/rulesets/transpose.cml`: `softmax_t`, `layer_norm_t`, `pow_t`, `conv2d_t`, `max_pool2d_t`, `avg_pool2d_t`, `embedding_t`, `sum_to_t`, `softmax_cross_entropy_t` and `softmax_cross_entropy_labels_t`, with `lib/rulesets/jvp.cml#jvp_sum_to` and the `softmax_cross_entropy` forward laws as the forward halves), each read against the engine's rule or pullback for the same key, in one program per family. Every key here was the parity check's `forward-only` or `engine-only` column. A case says per operator whether the library's own composition walks the law or stops before it, and the stop is measured rather than assumed (`skip=law-reads-a-value`, `skip=call-no-transpose`), because a transposed map is handed the cotangent and nothing else. The four keys that were tried and taken back out (`abs`, `log`, `maximum`, `minimum`) are read by `autodiff.elementwise_forward_both_legs` instead: for those the library's answer is the forward half's mask, and a transpose law would be one no walk can reach -- `lib/rulesets/transpose.cml` carries the two measurements. `autodiff.softmax_cross_entropy_both_forms` reads the two `softmax_cross_entropy` overloads: both first derivatives against the engine and a central difference, the target's zero cotangent, and the direct transpose of the one-hot form in its target."
 
 [[tests]]
 name = "autodiff.elementwise_forward_both_legs"
@@ -29,6 +29,19 @@ expect_exit = 0
 expect_stdout_contains = ["cube grad engine=", "softmax engine=", "layer_norm engine=", "softmax_layer_norm_pow all_same=true"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.softmax_cross_entropy_both_forms"
+desc = "Both forms of `softmax_cross_entropy` through their first derivatives, the engine and a central difference. The one-hot target form is read in the logits and in the target: its logits cotangent from the library's `grad` and `vjp` and from the engine's `grad` agree, the directional derivative matches the difference, and the target's cotangent is zero in `vjp`, in the library's `grad` and in the engine's `grad` -- the engine's pullback accumulates `inputs[0]` alone. The label form is read the same way in the logits, through `grad`, `vjp`, the engine and a difference, and its gradient is the one the equivalent one-hot target gives. `transpose` of the one-hot form in its target walks the new reverse law and answers the target's zero cotangent; the label form has no float linear input, so its reverse law is filed for the key's parity and read through `vjp` rather than a bare transpose. `softmax_cross_entropy both_forms ok=true` is the reading."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["softmax_cross_entropy target grad library=", "softmax_cross_entropy target_zero library=", "softmax_cross_entropy labels grad library=", "softmax_cross_entropy direct_transpose target=", "softmax_cross_entropy both_forms ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
 
 [[tests]]
 name = "autodiff.nn_reverse_laws"

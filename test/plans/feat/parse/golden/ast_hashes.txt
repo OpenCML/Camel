@@ -763,7 +763,7 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 22402365ecdd4498 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-8e0324d8a00858f1 ok src/stdlib/rulesets/transpose.cml
+31533ee21219deed ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -3786,6 +3786,7 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
+b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 cab6a281085251c0 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
 0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
