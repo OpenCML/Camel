@@ -1590,12 +1590,15 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         if (outcome_.answer != WalkAnswer::Yielded) {
                             frames_->markNormalEnd();
+                        } else {
+                            noteDelivered();
                         }
                         return;
                     }
                     pending_ =
                         camel::execute::detail::beginDeliveringRun(*walk_.frame, *walk_.producing);
                     if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                        noteDelivered();
                         return;
                     }
                     if (yieldPendingRun()) {
@@ -1658,6 +1661,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                 return false;
             }
             outcome_ = WalkOutcome{WalkAnswer::Yielded, element};
+            noteDelivered();
             return true;
         }
 
@@ -1732,6 +1736,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     if (child_->delivered(value)) {
                         element_    = value;
                         hasElement_ = true;
+                        noteDelivered();
                         return;
                     }
                     if (!child_->done()) {
@@ -1750,6 +1755,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                         element_ = camel::execute::loopRoundValue(array_, arrayIndex_, nullptr);
                         ++arrayIndex_;
                         hasElement_ = true;
+                        noteDelivered();
                         return;
                     }
                     array_              = nullptr;
@@ -1783,6 +1789,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     hasElement_         = true;
                     hasPendingTerminal_ = false;
                     pendingTerminal_    = NullSlot;
+                    noteDelivered();
                     return;
                 }
                 const auto *object =
@@ -1810,6 +1817,9 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     if (segment_ == join_->segments.size()) {
                         // The last segment is a stream: the consumer takes the child over and this
                         // activity ends (the chain costs one activity, not one frame per join).
+                        // The child's terminal read reports the whole joined stream's count, so it
+                        // carries the elements this join delivered before the child took over.
+                        opened->addPriorRounds(deliveredRounds());
                         handoverChild_ = std::move(opened);
                         frames_->markNormalEnd();
                         return;
@@ -1836,6 +1846,18 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                 return false;
             }
             element = element_;
+            return true;
+        }
+        bool endedWith(slot_t &value) const override {
+            if (!finished_ || hasElement_ || handoverChild_ != nullptr) {
+                return false;
+            }
+            // The last segment was an array, a sequence or a single value: the joined stream's
+            // terminal is the empty tuple. A last segment that is a stream is handed over to the
+            // consumer, which reads that child's terminal with this join's delivered count added.
+            Tuple *tuple = Tuple::create(0, camel::core::mm::autoSpace());
+            tuple->setType(TupleType::create());
+            value = toSlot(tuple);
             return true;
         }
         std::unique_ptr<camel::core::exec::StreamActivity> handover() override {

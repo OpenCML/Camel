@@ -154,6 +154,12 @@ enum GCNodeFlag : uint8_t {
     /// and a call through a function value (a CALL) carry the same mark, and so it survives the
     /// graph's encoding.
     kGCNodeFlagStaticCall = 1 << 3,
+    /// A LOOP or EACH whose value is the terminal record `(terminal, delivered rounds)` instead of
+    /// the sequence of the values its rounds deliver (`camel/execute/loop_frame.h`,
+    /// `ExecLoop::terminalRecord`). The producer that gives a loop this form sets the mark beside
+    /// the record type it writes; the plan reads the mark, not the type, so a terminal record is
+    /// never mistaken for an ordinary tuple or array value.
+    kGCNodeFlagTerminalRecord = 1 << 4,
 };
 
 class GCGraph;
@@ -364,6 +370,9 @@ struct GCNode {
     /// Whether the value this node makes is held by the program's static area (a module's top-level
     /// value): kGCNodeFlagStaticHold.
     constexpr bool isStaticHold() const { return hasFlag(kGCNodeFlagStaticHold); }
+    /// Whether a LOOP or EACH makes the terminal record `(terminal, delivered rounds)` instead of
+    /// the sequence of its rounds' values: kGCNodeFlagTerminalRecord.
+    constexpr bool isTerminalRecord() const { return hasFlag(kGCNodeFlagTerminalRecord); }
     constexpr bool hasPayload() const { return payload != kNoPayload; }
 };
 static_assert(sizeof(GCNode) == 28, "A frozen node record is 28 bytes.");

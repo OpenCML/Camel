@@ -1258,6 +1258,7 @@ bool buildTransposeMember(
         // tangents with a cotangent space), the places in `stops` whose cotangent each arm answers,
         // in the order of the tuple the arm yields; empty when an arm answers one cotangent.
         std::vector<size_t> armStopAnswers;
+        Type *branchAnswerType = nullptr;
         const std::function<std::vector<gc_node_ref_t>(
             uint32_t,
             const std::vector<ArmSeed> &,
@@ -2109,14 +2110,25 @@ bool buildTransposeMember(
                     if (!armsOk || branchCotangent == rt::kInvalidNodeRef) {
                         return {};
                     }
-                    // The stops the branch answers: every one, or the ones the enclosing branch
-                    // answers as a tuple (`armStopAnswers`) -- a branch nested in an arm answers
-                    // the same tuple its arm does, so a stop with no cotangent space is no part of
-                    // it.
+                    // The stops the branch answers: the tuple the enclosing branch answers
+                    // (`armStopAnswers`), or -- when the enclosing arm answers one value -- the
+                    // first stop of that arm. A nested branch whose answer is one value therefore
+                    // answers the first stop, the stop `armCotangentOf` reads an arm's answer from,
+                    // and not every stop the region has: the region's other stops can be closure
+                    // captures the answer never reaches.
                     std::vector<size_t> answered;
                     if (armStopAnswers.empty()) {
-                        for (size_t i = 0; i < stops.size(); ++i) {
-                            answered.push_back(i);
+                        const std::optional<size_t> answerParts =
+                            camel::core::type::tree::arity(draft.header(branchCotangent)->dataType);
+                        // A scalar names no parts (`arity` answers nothing for it), and a tuple of
+                        // one names one: both are one answer.
+                        const bool oneAnswer = !answerParts.has_value() || *answerParts <= 1;
+                        if (oneAnswer && stops.size() > 1) {
+                            answered.push_back(0);
+                        } else {
+                            for (size_t i = 0; i < stops.size(); ++i) {
+                                answered.push_back(i);
+                            }
                         }
                     } else {
                         answered = armStopAnswers;
@@ -2136,7 +2148,11 @@ bool buildTransposeMember(
                         if (!producedArity.has_value() || *producedArity != answered.size()) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " kind=join why=a-branch-answers-a-different-number-of-parts-"
+                               << " kind=join parts="
+                               << (producedArity.has_value() ? std::to_string(*producedArity)
+                                                             : std::string("?"))
+                               << " places=" << answered.size()
+                               << " why=a-branch-answers-a-different-number-of-parts-"
                                   "than-this-region-places\n";
                             armsOk = false;
                             return {};
@@ -2173,6 +2189,75 @@ bool buildTransposeMember(
                             return {};
                         }
                         portCotangents[answered[i]] = summed;
+                    }
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Loop) {
+                    // A loop inside an arm is transposed by the loop member, one layer at a time:
+                    // the member builds the reverse loop in this arm and hands the values it
+                    // answers for back through this arm's delivery, so they take the stops and the
+                    // escape channel of the arm. Its body runs the seeded walk again, so an inner
+                    // loop in that body reaches this case for the next layer. The loop member's own
+                    // escapes are its body's; what it hands the enclosing arm leaves through the
+                    // enclosing arm's channel, which is why the arm's escape pointer is moved aside
+                    // for it.
+                    const bool savedAllowEscapes                           = allowEscapes;
+                    std::unordered_map<gc_node_ref_t, Escape> savedEscapes = std::move(escapes);
+                    escapes.clear();
+                    auto *const savedArmEscapes = arm.escapes;
+                    arm.escapes                 = &savedEscapes;
+                    allowEscapes                = true;
+                    gc_node_ref_t loopResult    = rt::kInvalidNodeRef;
+                    MemberWalk loopMembers{
+                        .walkCtx                 = walkCtx,
+                        .state                   = state,
+                        .group                   = group,
+                        .function                = function,
+                        .os                      = os,
+                        .participates            = participates,
+                        .reachesAParticipant     = reachesAParticipant,
+                        .draft                   = draft,
+                        .cotangent               = local,
+                        .hasCotangent            = hasLocal,
+                        .constantOf              = constantOf,
+                        .forwardOf               = forwardOf,
+                        .memberCotangents        = memberCotangents,
+                        .extentsValue            = extentsValue,
+                        .portParameter           = portParameter,
+                        .walkOrder               = walkOrder,
+                        .closurePorts            = closurePorts,
+                        .armStopAnswers          = armStopAnswers,
+                        .pendingHome             = pendingHome,
+                        .escapes                 = escapes,
+                        .carriesClosure          = carriesClosure,
+                        .bundlesResiduals        = bundlesResiduals,
+                        .nodeCount               = nodeCount,
+                        .paramCount              = paramCount,
+                        .result                  = loopResult,
+                        .complete                = complete,
+                        .allowEscapes            = allowEscapes,
+                        .armsOk                  = armsOk,
+                        .stoppedAtARegion        = stoppedAtARegion,
+                        .lastValueCall           = lastValueCall,
+                        .branchAnswerType        = branchAnswerType,
+                        .forward                 = forward,
+                        .runSeeded               = runSeeded,
+                        .parameterOwnValue       = parameterOwnValue,
+                        .askForParameterValue    = askForParameterValue,
+                        .shapeWitnessOfParameter = shapeWitnessOfParameter,
+                        .knownValue              = knownValue,
+                        .transposeBranchInRegion = transposeBranchInRegion,
+                        .answerCotangent =
+                            [&](gc_node_ref_t target, gc_node_ref_t cotangent) {
+                                deliver(target, cotangent, ref);
+                            },
+                    };
+                    const bool loopOk = loopMembers.nodeLoop(ref, node);
+                    arm.escapes       = savedArmEscapes;
+                    allowEscapes      = savedAllowEscapes;
+                    escapes           = std::move(savedEscapes);
+                    if (!loopOk || !armsOk) {
+                        return {};
                     }
                     continue;
                 }
@@ -2444,7 +2529,6 @@ bool buildTransposeMember(
         // What the arms of the branch being reversed answer: the cotangent of the stop they end
         // at. It is the join's own cotangent type when the join yields one value, and the stop's
         // when the join yields a tuple of tangents of which each arm answers one stop.
-        Type *branchAnswerType  = nullptr;
         transposeBranchInRegion = [&](gc_node_ref_t joinRef,
                                       gc_node_ref_t ctIn,
                                       const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
@@ -2550,7 +2634,37 @@ bool buildTransposeMember(
                     escapes.clear();
                 }
                 gc_node_ref_t armCotangent = rt::kInvalidNodeRef;
-                if (armStopAnswers.empty()) {
+                const rt::GCNode *armNode  = function->node(arms[k]);
+                const bool armFaults =
+                    armNode != nullptr && armNode->dataType() != nullptr &&
+                    armNode->dataType()->code() == camel::core::type::TypeCode::Never;
+                if (armFaults) {
+                    // An arm that faults answers no value, so nothing it computes has a
+                    // cotangent: it contributes the zero of the arm's answer space. The
+                    // arriving cotangent gives that space's shape where the type does not
+                    // state one.
+                    if (armStopAnswers.empty()) {
+                        armCotangent = zeroOfSpaceOf(draft, joinType, ctIn);
+                        if (armCotangent == rt::kInvalidNodeRef) {
+                            armCotangent = zeroOfType(joinType, joinType);
+                        }
+                    } else {
+                        std::vector<gc_node_ref_t> parts;
+                        std::vector<Type *> partTypes;
+                        bool complete = true;
+                        for (const size_t at : armStopAnswers) {
+                            Type *const space = cotangentTypeOf(stops[at]);
+                            const gc_node_ref_t got =
+                                space != nullptr ? zeroOf(stops[at]) : rt::kInvalidNodeRef;
+                            complete = complete && got != rt::kInvalidNodeRef;
+                            parts.push_back(got);
+                            partTypes.push_back(space);
+                        }
+                        if (complete) {
+                            armCotangent = tupleOf(parts, partTypes).first;
+                        }
+                    }
+                } else if (armStopAnswers.empty()) {
                     armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
                 } else {
                     // The arm answers a tuple: the cotangent of each tangent port that has a space,

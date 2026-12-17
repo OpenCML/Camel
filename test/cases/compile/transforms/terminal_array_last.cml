@@ -1,0 +1,17 @@
+// A range loop collects the states of its rounds and its value is read only through the count and
+// the last element. The count scales the final state, so the derivative has one term from each:
+// at x = 2 the three rounds end at 1.0, 0.5 and 0.25, the value is 3 * 0.25 = 0.75, and the
+// derivative is 3 * 0.125 = 0.375. A lift that paired the loop's value a second time would not get
+// past the loop body's exit; one that lost the collection's tangent would lose the derivative.
+import { with_grad } from vjp
+
+with <x: float>
+func last_scaled_by_rounds() => float {
+    let rounds = loop h = x for i in range(0, 3, 1) do h * 0.5
+    return float(len(rounds)) * rounds->last
+}
+
+func main() sync {
+    let (value, gradient) = with_grad(last_scaled_by_rounds)<2.0>()
+    'terminal_array_last value={} gradient={}'->format<value, gradient>->println
+}

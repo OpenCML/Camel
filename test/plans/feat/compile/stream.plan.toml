@@ -1904,3 +1904,31 @@ expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n2\n1\n2\n1\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.ending_rounds"
+desc = "A delivering loop's terminal read carries the terminal value beside the number of elements its consumption delivered: `(terminal, rounds)`. The loop's terminal is its state tuple `(i, state)`; a zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and three, and a condition that stops after two rounds leaves `(2, 10)` and two. `test::loop_terminal_record` exposes the whole ending record to the state read's consumer. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/ending_rounds.cml"
+args = ["${case}", "test::loop_terminal_record", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "((0, 0), 0)\n[]\n((3, 20), 3)\n[(1, 0), (2, 10), (3, 20)]\n((2, 10), 2)\n[(1, 0), (2, 10)]\n"
+expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.ending_rounds_join"
+desc = "A followed-by JOIN's ending record reports the joined stream: the terminal the last segment ends with and the sum of every segment's delivered elements. The first segment delivers two elements and ends at `(2, 10)`; the last segment is a stream of two more elements ending at `(2, 200)`. The state read after the first loop makes the ending's `(terminal, rounds)` type; `test::loop_terminal_record` points that read at the JOIN, so the joined record is `((2, 200), 4)` and the JOIN delivers four elements. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/ending_rounds_join.cml"
+args = ["${case}", "test::loop_terminal_record", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "((2, 200), 4)\n4\n"
+expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

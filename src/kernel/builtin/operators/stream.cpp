@@ -3,6 +3,8 @@
 
 #include "stream.h"
 
+#include <cstdint>
+
 #include "camel/core/error/runtime.h"
 #include "camel/core/exec/stream_activity.h"
 #include "camel/core/mm.h"
@@ -67,6 +69,24 @@ slot_t emptyEnding() {
     return toSlot(tuple);
 }
 
+/// One terminal read: the terminal value and the number of elements this consumption delivered.
+/// The record is the operator's result type `(terminal, int)`, built by the compiler.
+slot_t
+endingRecord(slot_t terminal, std::int64_t rounds, const camel::core::type::TupleType *recordType) {
+    if (recordType == nullptr || recordType->size() != 2 || recordType->typeAt(0) == nullptr ||
+        recordType->typeAt(1) == nullptr ||
+        recordType->typeAt(1)->code() != camel::core::type::TypeCode::Int64) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"ending did not receive its (terminal, rounds) result type"});
+    }
+    Tuple *record = Tuple::create(2, camel::core::mm::autoSpace());
+    record->setType(recordType);
+    record->set<slot_t>(0, terminal);
+    record->set<std::int64_t>(1, rounds);
+    return toSlot(record);
+}
+
 } // namespace
 
 slot_t __ending__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
@@ -78,8 +98,29 @@ slot_t __ending__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
             camel::core::error::RuntimeDiag::RuntimeError,
             {"ending read a stream that holds no recipe"});
     }
+    const camel::core::type::Type *resultType = norm.resultType();
+    const auto *recordType =
+        resultType != nullptr && resultType->code() == camel::core::type::TypeCode::Tuple
+            ? static_cast<const camel::core::type::TupleType *>(resultType)
+            : nullptr;
+    if (recordType == nullptr || recordType->size() != 2) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"ending did not receive its (terminal, rounds) result type"});
+    }
+    const camel::core::type::Type *terminalType = recordType->typeAt(0);
+    const bool emptyTerminal =
+        terminalType != nullptr && terminalType->code() == camel::core::type::TypeCode::Tuple &&
+        static_cast<const camel::core::type::TupleType *>(terminalType)->size() == 0;
     if (recipe->isSequence()) {
-        return emptyEnding();
+        // A sequence's terminal is the empty tuple, and consuming it delivers every element it
+        // holds. Nothing was started, so its count is the whole sequence.
+        if (!emptyTerminal) {
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"the stream ended without the terminal its type states"});
+        }
+        return endingRecord(emptyEnding(), static_cast<std::int64_t>(recipe->count()), recordType);
     }
     const camel::core::exec::RegionOpener opener = camel::core::exec::regionOpener();
     if (opener == nullptr) {
@@ -107,14 +148,13 @@ slot_t __ending__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
             break;
         }
     }
-    slot_t terminal = NullSlot;
+    const std::int64_t rounds = activity->deliveredRounds();
+    slot_t terminal           = NullSlot;
     if (activity->endedWith(terminal)) {
-        return terminal;
+        return endingRecord(terminal, rounds, recordType);
     }
-    const camel::core::type::Type *resultType = norm.resultType();
-    if (resultType != nullptr && resultType->code() == camel::core::type::TypeCode::Tuple &&
-        static_cast<const camel::core::type::TupleType *>(resultType)->size() == 0) {
-        return emptyEnding();
+    if (emptyTerminal) {
+        return endingRecord(emptyEnding(), rounds, recordType);
     }
     throw camel::core::error::RuntimeFault(
         camel::core::error::RuntimeDiag::RuntimeError,

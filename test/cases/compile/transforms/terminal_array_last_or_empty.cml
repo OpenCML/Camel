@@ -1,0 +1,16 @@
+// A loop over an empty range whose collected states are read through last_or. The loop makes no
+// round, so the reader answers the default state x = 2.0 and the derivative is 1.0, not the zero
+// tangent of an empty collection. A lift that treated the empty loop as having no final state
+// would refuse or take the tangent from the wrong place.
+import { with_grad } from vjp
+
+with <x: float>
+func default_of_an_empty_loop() => float {
+    let rounds = loop h = x for i in range(0, 0, 1) do h * 0.5
+    return rounds->last_or<x>
+}
+
+func main() sync {
+    let (value, gradient) = with_grad(default_of_an_empty_loop)<2.0>()
+    'terminal_array_last_or_empty value={} gradient={}'->format<value, gradient>->println
+}

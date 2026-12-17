@@ -708,6 +708,16 @@ bool planBranch(
         arm.memberSlot.clear();
         arm.region = region;
         arm.index  = one->index;
+        arm.result                   = one->result;
+        const rt::GCNode *resultNode = function->node(one->result);
+        arm.fault = resultNode != nullptr && resultNode->dataType() != nullptr &&
+                    resultNode->dataType()->code() == camel::core::type::TypeCode::Never;
+        if (arm.fault) {
+            // A fault does not answer a value; the branch's type still says what a non-faulting
+            // arm would have answered. Each half rebuilds the fault in its own arm.
+            plan.arms.push_back(arm);
+            continue;
+        }
         if (plan.shape == BranchShape::Pure) {
             arm.value = one->result;
         } else if (plan.shape == BranchShape::Pair) {
@@ -825,11 +835,22 @@ bool planBranch(
                                      plan.pairTangentTypes.begin(),
                                      plan.pairTangentTypes.end()));
     } else if (plan.shape == BranchShape::Pair) {
-        plan.valueType   = function->node(plan.arms.front().value) != nullptr
-                               ? function->node(plan.arms.front().value)->dataType()
+        const ArmCut *typed = nullptr;
+        for (const ArmCut &arm : plan.arms) {
+            if (!arm.fault) {
+                typed = &arm;
+                break;
+            }
+        }
+        if (typed == nullptr) {
+            why = "every arm of the branch faults, so the branch has no value to cut";
+            return false;
+        }
+        plan.valueType   = function->node(typed->value) != nullptr
+                               ? function->node(typed->value)->dataType()
                                : nullptr;
-        plan.tangentType = function->node(plan.arms.front().tangent) != nullptr
-                               ? function->node(plan.arms.front().tangent)->dataType()
+        plan.tangentType = function->node(typed->tangent) != nullptr
+                               ? function->node(typed->tangent)->dataType()
                                : nullptr;
         if (plan.valueType == nullptr || plan.tangentType == nullptr) {
             why = "an arm's half of the pair has no type";
@@ -955,6 +976,12 @@ bool planBranch(
         }
     };
     for (const ArmCut &arm : plan.arms) {
+        if (arm.fault) {
+            plan.fields.push_back({});
+            plan.fieldTypes.push_back({});
+            fieldTypes.push_back({});
+            continue;
+        }
         std::vector<gc_node_ref_t> fields;
         std::unordered_set<gc_node_ref_t> visited;
         std::vector<gc_node_ref_t> stack;
@@ -2100,7 +2127,7 @@ bool buildForwardBranch(
                     roots.push_back(member);
                 }
             }
-        } else if (!plan.tangentOnly) {
+        } else if (!plan.tangentOnly && !plan.arms[i].fault) {
             roots.push_back(plan.arms[i].value);
         }
         roots.insert(roots.end(), plan.fields[i].begin(), plan.fields[i].end());
@@ -2130,6 +2157,18 @@ bool buildForwardBranch(
         const ArmCut &arm     = plan.arms[i];
         const uint32_t region = branch.addArm(home);
         draft.setInsertRegion(region);
+        if (arm.fault) {
+            if (!half.copyHalf(arm.result, refusal)) {
+                draft.setInsertRegion(home);
+                branch.discard();
+                return false;
+            }
+            const gc_node_ref_t fault = half.copyOf[arm.result];
+            draft.setInsertRegion(home);
+            draft.setRegionResult(region, fault);
+            branch.setArmResult(region, fault);
+            continue;
+        }
         std::unordered_map<gc_node_ref_t, gc_node_ref_t> armTapeValues;
         for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
             LoopSubCut::ForwardOut loopOut;
@@ -2294,6 +2333,9 @@ bool buildBackwardBranch(
     }
     const auto tangentRootsOf = [&](const ArmCut &arm) {
         std::vector<gc_node_ref_t> roots;
+        if (arm.fault) {
+            return roots;
+        }
         if (plan.shape == BranchShape::Pair) {
             roots.push_back(arm.tangent);
         } else {
@@ -2330,6 +2372,18 @@ bool buildBackwardBranch(
         const ArmCut &arm     = plan.arms[i];
         const uint32_t region = branch.addArm(home);
         draft.setInsertRegion(region);
+        if (arm.fault) {
+            if (!half.copyHalf(arm.result, refusal)) {
+                draft.setInsertRegion(home);
+                branch.discard();
+                return false;
+            }
+            const gc_node_ref_t fault = half.copyOf[arm.result];
+            draft.setInsertRegion(home);
+            draft.setRegionResult(region, fault);
+            branch.setArmResult(region, fault);
+            continue;
+        }
         std::unordered_map<gc_node_ref_t, const InnerLoopCut *> armLoops;
         for (const std::shared_ptr<InnerLoopCut> &loop : arm.loops) {
             armLoops[loop->loop] = loop.get();
@@ -2859,12 +2913,21 @@ SplitGraph cutBranchGraph(
         noteRefusal(RefusalReading("split", function->name(), RefusalCause::Signature));
         return built;
     }
-    Type *valueType   = function->node(arms.front().value) != nullptr
-                            ? function->node(arms.front().value)->dataType()
-                            : nullptr;
-    Type *tangentType = function->node(arms.front().tangent) != nullptr
-                            ? function->node(arms.front().tangent)->dataType()
-                            : nullptr;
+    Type *valueType   = armPlan.valueType;
+    Type *tangentType = armPlan.tangentType;
+    if (valueType == nullptr || tangentType == nullptr) {
+        for (const ArmCut &arm : arms) {
+            if (arm.value == rt::kInvalidNodeRef || arm.tangent == rt::kInvalidNodeRef) {
+                continue;
+            }
+            valueType = function->node(arm.value) != nullptr ? function->node(arm.value)->dataType()
+                                                             : nullptr;
+            tangentType = function->node(arm.tangent) != nullptr
+                              ? function->node(arm.tangent)->dataType()
+                              : nullptr;
+            break;
+        }
+    }
     if (valueType == nullptr || tangentType == nullptr) {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Arm)
@@ -3268,6 +3331,9 @@ bool classifyLoopReads(
     // `TupleIndex j` of the loop. They are never seeded (every reader of one reads a half of it),
     // so a node that reads one any other way is the whole pair read, which is refused.
     std::unordered_map<gc_node_ref_t, size_t> memberOf;
+    // A terminal record's first member is the terminal tuple itself: the state pairs for a loop
+    // with several states, or the one state's pair. The second is the count of the rounds.
+    std::unordered_set<gc_node_ref_t> terminalTupleReads;
     for (gc_node_ref_t ref : reach.visited) {
         for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
             if (input != reach.loop) {
@@ -3276,6 +3342,25 @@ bool classifyLoopReads(
             const std::optional<MemberRead> read = memberReadOf(*function, ref);
             if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex) {
                 return false;
+            }
+            if (cut.terminalRecord) {
+                if (read->place == 1) {
+                    reads.push_back(LoopProjection{ref, 0, false, -1, true});
+                    continue;
+                }
+                if (read->place != 0) {
+                    return false;
+                }
+                if (stateCount == 1) {
+                    if (cut.states[0].paired) {
+                        memberOf.emplace(ref, 0);
+                    } else {
+                        reads.push_back(LoopProjection{ref, 0, false});
+                    }
+                } else {
+                    terminalTupleReads.insert(ref);
+                }
+                continue;
             }
             if (cut.collected > 0) {
                 // The loop's value is the states, the arrays of what it collected, and the arrays
@@ -3316,6 +3401,25 @@ bool classifyLoopReads(
             }
         }
     }
+    if (cut.terminalRecord && !terminalTupleReads.empty()) {
+        for (gc_node_ref_t ref : reach.visited) {
+            for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
+                if (!terminalTupleReads.contains(input)) {
+                    continue;
+                }
+                const std::optional<MemberRead> read = memberReadOf(*function, ref);
+                if (!read.has_value() || read->kind != rt::MemberKind::TupleIndex ||
+                    read->place >= stateCount) {
+                    return false;
+                }
+                if (cut.states[read->place].paired) {
+                    memberOf.emplace(ref, read->place);
+                } else {
+                    reads.push_back(LoopProjection{ref, read->place, false});
+                }
+            }
+        }
+    }
     for (gc_node_ref_t ref : reach.visited) {
         for (gc_node_ref_t input : dataInputsOf(function->view(), ref)) {
             const auto member = memberOf.find(input);
@@ -3352,7 +3456,15 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
             const std::vector<gc_node_ref_t> halves     = fill->values;
             const LoopReach value                       = loopBehindExit(function, halves[0]);
             const LoopReach tangent                     = loopBehindExit(function, halves[1]);
-            if (!value.ok || !tangent.ok || value.loop != tangent.loop) {
+            if (!value.ok) {
+                return ExitShape::Straight;
+            }
+            const rt::GCNode *valueLoopNode = function->node(value.loop);
+            const bool terminalLoop = valueLoopNode != nullptr && valueLoopNode->isTerminalRecord();
+            if (!tangent.ok && !terminalLoop) {
+                return ExitShape::Straight;
+            }
+            if (tangent.ok && value.loop != tangent.loop) {
                 return ExitShape::Straight;
             }
             std::string why;
@@ -3362,7 +3474,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
             std::vector<LoopProjection> valueReads;
             std::vector<LoopProjection> tangentReads;
             if (!classifyLoopReads(function, value, cut, valueReads) ||
-                !classifyLoopReads(function, tangent, cut, tangentReads)) {
+                (tangent.ok && !classifyLoopReads(function, tangent, cut, tangentReads))) {
                 return ExitShape::Straight;
             }
             // What each chain must answer: the value chain the cell's value and nothing of its
@@ -3377,7 +3489,7 @@ ExitShape exitShapeOf(const rt::GCGraph *function, gc_node_ref_t exit, LoopCut &
                 });
             };
             const bool valueIsTheValue     = !readsTangent(valueReads);
-            const bool tangentIsTheTangent = readsTangent(tangentReads);
+            const bool tangentIsTheTangent = !tangent.ok || readsTangent(tangentReads);
             if (valueIsTheValue && tangentIsTheTangent) {
                 cut.loop            = value.loop;
                 cut.exitValueRoot   = halves[0];

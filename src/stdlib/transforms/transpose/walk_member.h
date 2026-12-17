@@ -159,6 +159,11 @@ struct MemberWalk {
     /// A branch met inside a region, reversed by the one place that reverses a branch.
     const std::function<gc_node_ref_t(
         gc_node_ref_t, gc_node_ref_t, const std::vector<gc_node_ref_t> &)> &transposeBranchInRegion;
+    /// Where an answer built inside an arm is delivered. Empty at the top of the graph, where an
+    /// answer is the walk's own cotangent; inside an arm it is the arm's delivery, so the values a
+    /// loop answers for -- the values its states start from and the values it read outside its
+    /// body -- take the path any other cotangent of that arm takes.
+    std::function<void(gc_node_ref_t, gc_node_ref_t)> answerCotangent;
 
     // ---- the spellings every arm already called, one line each ----
     // Each is the body the prologue writes for the same name (`transpose/walk.cpp`), kept here so a
@@ -219,6 +224,14 @@ struct MemberWalk {
     bool wantsCotangent(gc_node_ref_t target) { return wantsCotangentAt(walkCtx, target); }
 
     void addCotangent(gc_node_ref_t ref, gc_node_ref_t node) { addCotangentTo(walkCtx, ref, node); }
+
+    void addAnswer(gc_node_ref_t ref, gc_node_ref_t node) {
+        if (answerCotangent) {
+            answerCotangent(ref, node);
+            return;
+        }
+        addCotangentTo(walkCtx, ref, node);
+    }
 
     void noteRule(const std::string &name, std::string_view uri) {
         noteRuleUsed(walkCtx, name, uri);

@@ -426,6 +426,7 @@ void validateRuntimeLoopInterface(
         }
     }
     Type *valueType     = graph->node(node)->dataType();
+    const bool terminalRecord = graph->node(node)->isTerminalRecord();
     const size_t s      = graph->loopCollectionCountOf(node);
     // A head of no state hands out what its body gives (design/release reference `repetition` 3.1):
     // where it delivers a stream, that value is the stream's element, not a state -- there is no
@@ -450,6 +451,24 @@ void validateRuntimeLoopInterface(
     if (s == 0) {
         expected = k == 1 ? stateTypes.front() : static_cast<Type *>(TupleType::create(stateTypes));
         expectedValue = expected;
+    } else if (terminalRecord) {
+        // A terminal-record LOOP's node value is `(terminal, rounds)`, not the collecting form's
+        // `(state..., array...)`; the state and collection layout it runs with is the body's
+        // result, the same answer `exec_plan.cpp` takes for the plan (`ExecLoop::valueType`). The
+        // body still returns the k state values and the s collected values.
+        const auto *bodyTuple = dynamic_cast<const TupleType *>(bodyExit);
+        if (bodyTuple == nullptr || bodyTuple->size() != k + s) {
+            loopFails(
+                graph,
+                node,
+                std::format(
+                    "its body graph returns a '{}', the next state and collected values need {} "
+                    "components",
+                    typeText(bodyExit),
+                    k + s));
+        }
+        expected      = bodyExit;
+        expectedValue = bodyExit;
     } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
         // A loop that delivers its sequence as a stream and hands out runs: its own value is the
         // stream of the runs' elements, while its body's result is still the k state values and
@@ -589,7 +608,27 @@ void validateRuntimeLoopInterface(
                 s == 0 ? "state" : "next state and collected values",
                 typeText(expected)));
     }
-    if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
+    if (terminalRecord) {
+        // The terminal record replaces the loop's own value only: `(terminal, rounds)`, where the
+        // terminal is the final state (the state itself for one state, the tuple of states for
+        // several) and the rounds member is an `int`. The state and its collection layout are
+        // still the body's and were checked above.
+        Type *terminal =
+            k == 1 ? stateTypes.front() : static_cast<Type *>(TupleType::create(stateTypes));
+        const auto *record = dynamic_cast<const TupleType *>(valueType);
+        if (terminal == nullptr || record == nullptr || record->size() != 2 ||
+            record->typeAt(0) == nullptr || !record->typeAt(0)->equals(terminal) ||
+            record->typeAt(1) == nullptr || record->typeAt(1)->code() != TypeCode::Int64) {
+            loopFails(
+                graph,
+                node,
+                std::format(
+                    "its value is a '{}', a terminal record is '(terminal, int)' with terminal "
+                    "'{}'",
+                    typeText(valueType),
+                    typeText(terminal)));
+        }
+    } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
         // A repetition whose own value is a stream delivers the values of its rounds as positions
         // instead of collecting them (design/release streams 1.1): what a round hands out is the
         // element type, which is the state this check already compares. Whether a loop may deliver
