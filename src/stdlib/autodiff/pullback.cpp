@@ -105,8 +105,7 @@ using type::TypeCode;
 /// (`docs/design/gpu/README.cn.md` 2.6).
 bool isDeviceBlockOfTilesCompile(std::string_view uri) {
     return uri == "tiles:upload_block" || uri == "tiles:download_block" ||
-           uri == "tiles:exec_block" || uri == "tiles:retain_block" || uri == "tiles:upload" ||
-           uri == "tiles:download";
+           uri == "tiles:exec_block" || uri == "tiles:retain_block";
 }
 
 /// The type of a graph the transform built (the forward graph, a tape loop's body, the pullback,

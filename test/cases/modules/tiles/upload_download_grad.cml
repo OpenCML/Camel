@@ -21,11 +21,16 @@
  * one multiply and one sum, the moved one has those and the two transfers, so an implementation
  * that drops a cotangent in the transfer, or sends it through the same direction twice, cannot
  * print both columns as `[4.0, 5.0, 6.0]`.
+ *
+ * The same function is also differentiated by the engine's `with_grad`. Its rules for the two
+ * transfers send the cotangent back through the opposite transfer too, so the value and gradient
+ * it answers agree with the library's (`engine_gap = 0`, `engine_agrees = true`).
  */
 
+import { with_grad as engine_with_grad } from autodiff
 import rulesets.jvp
 import rulesets.transpose
-import { sum } from tensor
+import { abs, sum } from tensor
 import { download, upload } from tiles
 import { grad } from vjp
 
@@ -44,7 +49,13 @@ func main() sync {
     let x = [4.0, 5.0, 6.0] as f32[3]
     let moved_gradient = grad(moved)<w>(x)
     let plain_gradient = grad(plain)<w>(x)
+    let (engine_value, engine_gradient) = engine_with_grad(moved)<w>(x)
+    let engine_gap = float(sum(abs(engine_gradient - moved_gradient)))
     println(`moved = [${moved_gradient[0]:.1f}, ${moved_gradient[1]:.1f}, ${moved_gradient[2]:.1f}]`)
     println(`plain = [${plain_gradient[0]:.1f}, ${plain_gradient[1]:.1f}, ${plain_gradient[2]:.1f}]`)
+    println(`engine = [${engine_gradient[0]:.1f}, ${engine_gradient[1]:.1f}, ${engine_gradient[2]:.1f}]`)
+    println(`engine_value = ${engine_value:.1f}`)
+    println(`engine_gap = ${engine_gap:.6f}`)
+    println(`engine_agrees = ${engine_gap == 0.0}`)
     println(`analytic = [4.0, 5.0, 6.0]`)
 }

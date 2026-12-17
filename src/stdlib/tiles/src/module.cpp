@@ -3,6 +3,7 @@
 
 // Public module boundary: function graphs are inspected, never traced by executing the body.
 
+#include "camel/core/derivative.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/mm/root_handle.h"
@@ -57,6 +58,36 @@ using namespace core::type;
 using namespace core::context;
 using namespace core::module;
 namespace td = core::rtdata;
+
+/// The reverse rule of `tiles:upload`: the transfer is a value identity, so the cotangent of the
+/// result goes back across the same boundary in the opposite direction. The cotangent is the
+/// gradient of the result, and uploading the primal put it on the device, so the adjoint returns
+/// to the host with `tiles:download`.
+void uploadVjp(core::VjpBuilder &builder, const core::VjpCall &call) {
+    if (call.inputs.empty()) {
+        return;
+    }
+    if (auto dy = builder.gradientOf(call.output)) {
+        const core::vjp_node_t input[] = {*dy};
+        builder.accumulateGradient(
+            call.inputs[0],
+            builder.addOper(builder.nodeType(*dy), "tiles:download", input));
+    }
+}
+
+/// The reverse rule of `tiles:download`: its cotangent returns to the device with
+/// `tiles:upload`, the transfer that inverts the download.
+void downloadVjp(core::VjpBuilder &builder, const core::VjpCall &call) {
+    if (call.inputs.empty()) {
+        return;
+    }
+    if (auto dy = builder.gradientOf(call.output)) {
+        const core::vjp_node_t input[] = {*dy};
+        builder.accumulateGradient(
+            call.inputs[0],
+            builder.addOper(builder.nodeType(*dy), "tiles:upload", input));
+    }
+}
 
 // What a kernel asks the device for, so a miss can name the operator the user called and the
 // graph it was given. `unit` is that graph, when the ask was about one.
@@ -1247,6 +1278,12 @@ class TilesModule final : public BuiltinModule {
                          .externalEffect = true}},
                 });
         }
+        // The reverse engine's rules for the two public transfers. Each rule is filed under the
+        // operator's id at module load, so the engine asks the same operator table the program
+        // does; no URI is matched by the reverse walk. The transfer is a value identity whose
+        // adjoint is the opposite transfer, the same law the ruleset files for the library.
+        core::DerivativeRegistry::instance().setRule("tiles:upload", &uploadVjp);
+        core::DerivativeRegistry::instance().setRule("tiles:download", &downloadVjp);
         // The driver asks this before the first graph runs; the selection is the run's, and this
         // module is the one that owns the CUDA ordinals it names.
         execute::registerDeviceValidator("tiles", validateCudaDevices);
