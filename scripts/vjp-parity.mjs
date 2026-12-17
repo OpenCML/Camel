@@ -812,6 +812,16 @@ function conversionTargets() {
 // Asked for while the engine's table is read, which is before the declarations are read for the
 // answer types below, so the map is built on the first question and kept.
 const WRITTEN_NAMES = new Map()
+// The same declarations keyed by the last word of the URI: a module operator can implement an
+// operation the core declares under a different URI (`tensor:idx_take` and `std:op/idx_take` both
+// spell `idx_take`, while the declaration that names the operation is `index_take`). The family
+// files the law under the word the declaration states, so a module URI with no declaration of its
+// own resolves through the declaration sharing its last word.
+const WRITTEN_NAMES_BY_LAST = new Map()
+function lastWordOf(uri) {
+    const cut = Math.max(uri.lastIndexOf(':'), uri.lastIndexOf('/'))
+    return cut === -1 ? uri : uri.slice(cut + 1)
+}
 function writtenNameOf(uri) {
     if (WRITTEN_NAMES.size === 0) {
         // Sorted, so a URI more than one declaration names (`scatter_add_arr` is written
@@ -826,7 +836,12 @@ function writtenNameOf(uri) {
                 if (/^\s*(?:\/\/|\*|\/\*)/.test(lines[at])) {
                     continue
                 }
-                const declaration = lines[at].match(/export\s+native\s+func\s+([A-Za-z_][A-Za-z0-9_]*)/)
+                // An operator token declaration (`export native func operator + ...`) names no call
+                // word: the token is read from the operator itself, and its `operator` keyword is
+                // not the operator's name.
+                const declaration = lines[at].match(
+                    /export\s+native\s+func\s+(?!operator\b)([A-Za-z_][A-Za-z0-9_]*)/
+                )
                 if (declaration === null) {
                     continue
                 }
@@ -841,10 +856,51 @@ function writtenNameOf(uri) {
                 if (from !== undefined && !WRITTEN_NAMES.has(from)) {
                     WRITTEN_NAMES.set(from, declaration[1])
                 }
+                // Only a core operator's declaration names a spelling another module can share: a
+                // module operator's last word is already its own (`tangent/add_arr` must not
+                // become `add_arr` because some unrelated declaration ends that way).
+                if (
+                    from !== undefined &&
+                    from.startsWith(OPERATOR_NAMESPACE + 'op/') &&
+                    !WRITTEN_NAMES_BY_LAST.has(lastWordOf(from))
+                ) {
+                    WRITTEN_NAMES_BY_LAST.set(lastWordOf(from), declaration[1])
+                }
             }
         }
     }
     return WRITTEN_NAMES.get(uri)
+}
+
+// The operators an implementation writes in place are filed under their plain form
+// (`OperatorTable::setInPlaceForm`): the same operation, the same rules, one spelling in the
+// engine's table and the plain one in the rulesets. Read from the registrations, so a new in-place
+// form is part of the key model without another list here.
+const IN_PLACE_FORMS = new Map()
+function plainFormOf(uri) {
+    if (IN_PLACE_FORMS.size === 0) {
+        const text = withoutComments(read('src/kernel/builtin/executors/builtin.cpp'))
+        for (const match of text.matchAll(
+            /setInPlaceForm\(\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\)/g
+        )) {
+            IN_PLACE_FORMS.set(match[2], match[1])
+        }
+    }
+    return IN_PLACE_FORMS.get(uri)
+}
+
+/// The keys a written name resolves to in the ruleset family: one key when the family files that
+/// name at one count, every key when it files it at several (`linear(x, w)` and
+/// `linear(x, w, b)`), and null when it files no rule under the name.
+function keysOfWrittenName(name, library) {
+    const arities = library.keysByHead.get(name)
+    if (arities === undefined) {
+        return null
+    }
+    if (arities.size !== 1) {
+        return [...arities].sort((a, b) => a - b).map((arity) => ({ head: name, arity }))
+    }
+    return { head: name, arity: [...arities][0] }
 }
 
 /// The key an operator URI reduces to, as `src/kernel/core/forward.cpp#ruleKeyOf` states it. A `:op/`
@@ -853,54 +909,64 @@ function writtenNameOf(uri) {
 /// for them is "no key at all", which is a fact about the library's table (it files nothing the
 /// compiler would ask for there) and is reported as such rather than dropped.
 ///
-/// A module operator's name is the one its declaration states (`writtenNameOf`): the URI names the
-/// implementation, and a law is filed under the word a program writes.
+/// The name is the one a declaration states (`writtenNameOf`), through the same declaration a
+/// module implementation shares by its last word; an operator registered as the in-place form of
+/// another is read as its plain form first. The family's index supplies the operand count.
 function keyOfUri(uri, library, conversions) {
     for (const exception of RULE_KEY_EXCEPTIONS) {
         if (exception.uri === uri) {
             return { head: exception.head, arity: exception.arity }
         }
     }
-    if (uri.startsWith(OPERATOR_NAMESPACE + 'op/')) {
+    const target = plainFormOf(uri) ?? uri
+    if (target.startsWith(OPERATOR_NAMESPACE + 'op/')) {
         // The name *inside* the namespace: `:op/add_d` gives `add_d`. The type suffix is whatever
         // follows the first `_`, so the operation is `add`; the prefix's own colon is not the
         // separator `nameOf` cuts at, which is why the namespace is stripped first.
-        const inside = uri.slice((OPERATOR_NAMESPACE + 'op/').length)
+        const inside = target.slice((OPERATOR_NAMESPACE + 'op/').length)
         const underscore = inside.indexOf('_')
         const operation = underscore === -1 ? inside : inside.slice(0, underscore)
         const written = WRITTEN_OPERATIONS.find((entry) => entry.name === operation)
         if (written) {
             return { head: written.head, arity: written.arity }
         }
-        const target = conversions.get(uri)
-        if (target !== undefined) {
-            const spelling = TYPE_CODE_SPELLING.get(target)
+        const conversion = conversions.get(target)
+        if (conversion !== undefined) {
+            const spelling = TYPE_CODE_SPELLING.get(conversion)
             if (spelling === undefined) {
-                fail(`a conversion to TypeCode::${target} has no spelling this reader knows`)
+                fail(`a conversion to TypeCode::${conversion} has no spelling this reader knows`)
             }
             return { head: spelling, arity: 1 }
+        }
+        // An operator the declaration names differently from its URI (`std:op/idx_take` is
+        // `index_take`, `std:op/slice_sub` is `slice`) is filed under the declared word at every
+        // count the family files it at. Without a declaration the URI's own inside word is the
+        // only name there is.
+        const declared = writtenNameOf(target)
+        if (declared !== undefined) {
+            const keys = keysOfWrittenName(declared, library)
+            if (keys !== null) {
+                return keys
+            }
         }
         return { head: inside, arity: null }
     }
     // The name a program writes. A declaration states it where the URI does not (`std:struct/last_arr`
-    // is `last`), and the family's index is keyed by that name; the URI's own last word is the answer
-    // only when no declaration names the operator (`tensor:matmul` is `matmul` both ways).
-    const written = writtenNameOf(uri)
-    const colon = uri.lastIndexOf(':')
-    const name = written ?? (colon === -1 ? uri : uri.slice(colon + 1))
-    const arities = library.keysByHead.get(name)
-    if (arities === undefined) {
+    // is `last`), and the family's index is keyed by that name; a module implementation with no
+    // declaration of its own shares the declaration of the operator it spells (`tensor:idx_take` is
+    // the `idx_take` the core declares as `index_take`); the URI's own last word is the answer only
+    // when no declaration names the operator (`tensor:matmul` is `matmul` both ways).
+    const written = writtenNameOf(target) ?? WRITTEN_NAMES_BY_LAST.get(lastWordOf(target))
+    const colon = target.lastIndexOf(':')
+    const name = written ?? (colon === -1 ? target : target.slice(colon + 1))
+    const keys = keysOfWrittenName(name, library)
+    if (keys === null) {
         // The family's index is where the compiler takes the operand count from, so a name the
         // rulesets file no rule under is a key that does not exist: the engine answers a step the
         // library was never asked about. Kept as a key-less row rather than dropped.
         return { head: name, arity: null }
     }
-    // A spelling filed at two operand counts (`linear(x, w)` and `linear(x, w, b)`) is two keys, and the
-    // engine's one registration answers both: the compiler picks the key by the node's own count.
-    if (arities.size !== 1) {
-        return [...arities].sort((a, b) => a - b).map((arity) => ({ head: name, arity }))
-    }
-    return { head: name, arity: [...arities][0] }
+    return keys
 }
 
 // ---- the exemption list -----------------------------------------------------------------------
@@ -1701,48 +1767,109 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
 //
 // Two differences in this file used to be debt no law could ever answer: a member read. The member
 // of `a.0`/`a."x"` is a template the front end builds the operator with, and the transform reads
-// that template off the node and projects the tangent itself -- `transforms/jvp.cpp` asks
-// `memberReadOf` **before** it looks a rule up, and `transforms/node_operator.h#memberReadOf`
-// answers for exactly the URIs it compares against. A key the transform recognises that way is
-// handled by construction: no ruleset law could be the answer, so demanding one is not a defect of
-// the library.
+// that template off the node and projects the tangent itself -- `runtime/node_operator.h#memberReadOf`
+// answers for the operators `memberReadOf` compares against. A key the transform recognises that way
+// is handled by construction: no ruleset law could be the answer, so demanding one is not a defect
+// of the library. The transpose walk's Cast/Copy case is the same kind of recognition: it handles a
+// cast or a copy structurally through `nodeCastCopy`, before a law could answer it.
 //
-// The set is **read out of that function**, not written here: the file is opened, the function's
-// body is cut out, and the `:op/` literals it compares the node's URI against are collected. A
-// URI added to the recognition appears here without this file changing, and a URI removed from it
-// leaves this class again -- the list below stays the account of what is *left*.
+// The set is **read out of those sources**, not written here. `memberReadOf` compares the node's
+// operator against the fields `constructedOperators` builds (`known.access`, `known.accessKey`), and
+// `operator_table.cpp#constructedOperators` maps each field to the URI constant in
+// `operator_names.h`; the Cast/Copy case and its `nodeCastCopy` call are read from the transpose
+// walk, and their URIs are the cast and copy constants in the same header. A source that stops
+// naming one of them leaves the key out, so it falls back to `engineOnly` and the list below stays
+// the account of what is *left*.
 //
 // `tensor:idx_take` is deliberately **not** here: the module registers its own `setVjp`
 // (`src/stdlib/tensor/ops/layout_ops.cpp`), which is the engine's machinery answering, not the
-// transform recognising the key before the lookup. That difference stays in `engineOnly` with
-// its exemption row.
+// transform recognising the key before the lookup. Its engine registration is read through the
+// declaration's key by `keyOfUri`, which is where the library's `index_take` law answers it.
 const transformRecognised = (() => {
-    const header = path.join(ROOT, 'src', 'kernel', 'include', 'camel', 'runtime', 'node_operator_view.h')
-    let source
+    const recognised = new Set()
+    const constants = new Map()
     try {
-        source = fs.readFileSync(header, 'utf8')
+        const names = fs.readFileSync(
+            path.join(ROOT, 'src', 'kernel', 'include', 'camel', 'core', 'operator_names.h'),
+            'utf8'
+        )
+        for (const match of names.matchAll(
+            /inline\s+constexpr\s+std::string_view\s+(k[A-Za-z0-9_]+)\s*=\s*"([^"]+)"/g
+        )) {
+            constants.set(match[1], match[2])
+        }
     } catch {
-        return new Set()
+        return recognised
     }
-    const at = source.indexOf('inline std::optional<MemberRead> memberReadOf(')
-    if (at < 0) {
-        return new Set()
-    }
-    let depth = 0
-    let end = at
-    for (let cursor = source.indexOf('{', at); cursor < source.length; cursor += 1) {
-        if (source[cursor] === '{') {
-            depth += 1
-        } else if (source[cursor] === '}') {
-            depth -= 1
-            if (depth === 0) {
-                end = cursor
-                break
+    const uriOf = (constant) => constants.get(constant)
+    // `memberReadOf` names the constructed operator fields it reads; `constructedOperators` says
+    // which URI each field stands for.
+    try {
+        const header = fs.readFileSync(
+            path.join(ROOT, 'src', 'kernel', 'include', 'camel', 'runtime', 'node_operator.h'),
+            'utf8'
+        )
+        const at = header.indexOf('inline std::optional<MemberRead> memberReadOf(')
+        if (at >= 0) {
+            let depth = 0
+            let end = at
+            for (let cursor = header.indexOf('{', at); cursor < header.length; cursor += 1) {
+                if (header[cursor] === '{') {
+                    depth += 1
+                } else if (header[cursor] === '}') {
+                    depth -= 1
+                    if (depth === 0) {
+                        end = cursor
+                        break
+                    }
+                }
+            }
+            const fields = new Set(
+                [...header.slice(at, end).matchAll(/\bknown\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(
+                    (one) => one[1]
+                )
+            )
+            const table = fs.readFileSync(
+                path.join(ROOT, 'src', 'kernel', 'core', 'operator_table.cpp'),
+                'utf8'
+            )
+            for (const match of table.matchAll(
+                /\.([A-Za-z_][A-Za-z0-9_]*)\s*=\s*table\.intern\(\s*(k[A-Za-z0-9_]+)\s*\)/g
+            )) {
+                if (!fields.has(match[1])) {
+                    continue
+                }
+                const uri = uriOf(match[2])
+                if (uri !== undefined) {
+                    recognised.add(uri)
+                }
             }
         }
+    } catch {
+        // No member-read source: no operator is recognised through it.
     }
-    const body = source.slice(at, end)
-    return new Set([...body.matchAll(/"(:op\/[A-Za-z0-9_]+)"/g)].map((one) => one[1]))
+    // Cast/Copy: the transpose walk's two case labels and the `nodeCastCopy` call that handles them.
+    try {
+        const walk = fs.readFileSync(
+            path.join(ROOT, 'src', 'stdlib', 'transforms', 'transpose', 'walk.cpp'),
+            'utf8'
+        )
+        if (
+            /case\s+NodeCase::Cast\s*:\s*case\s+NodeCase::Copy\s*:\s*if\s*\(\s*!members\.nodeCastCopy\b/.test(
+                walk
+            )
+        ) {
+            for (const constant of ['kCastOperatorUri', 'kCopyOperatorUri']) {
+                const uri = uriOf(constant)
+                if (uri !== undefined) {
+                    recognised.add(uri)
+                }
+            }
+        }
+    } catch {
+        // No transpose walk: no operator is recognised through Cast/Copy.
+    }
+    return recognised
 })()
 
 // Which keys the general step covers, and for the rest, the registrations whose type could not be
