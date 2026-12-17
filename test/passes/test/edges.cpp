@@ -286,7 +286,8 @@ EdgesOrderScheduleTestPass::apply(const camel::runtime::Program *program, std::o
         const Program *next = session.commit();
         const auto *root    = next->graph(rootId);
         os << "EDGES accepted\n";
-        const auto &topo    = root->execPlan().topo;
+        const auto heldPlan = root->execPlan();
+        const auto &topo    = heldPlan->topo;
         const auto position = [&](gc_node_ref_t ref) {
             const auto found = std::ranges::find(topo, ref);
             return found == topo.end() ? topo.size() : static_cast<size_t>(found - topo.begin());

@@ -105,7 +105,8 @@ PlanForkWritesTestPass::apply(const camel::runtime::Program *program, std::ostre
     std::vector<GCGraph *> allGraphs = collectReachableGraphs(*program, program->root());
     size_t records                    = 0;
     for (auto *graph : allGraphs) {
-        const ExecPlan &plan = graph->execPlan();
+        const auto heldPlan  = graph->execPlan();
+        const ExecPlan &plan = *heldPlan;
         for (const ExecPlan::ForkShared &shared : plan.forkShared) {
             ++records;
             os << "FORKSHARED graph=" << graph->mangledName();
