@@ -565,6 +565,21 @@ constexpr bool isControlRegionKind(GCRegionKind kind) {
            kind == GCRegionKind::JoinSegment;
 }
 
+/// Whether a control region's result adds its owner to the use relation as an ordinary reader.
+///
+/// A control region's owner is a reader of the region's result (edges.cn.md 6.1). Where the owner
+/// already reads that value as an input -- a PICK's arm result, a LOOP's or EACH's body result --
+/// the input is that use and the owner is already in the user lists; where it does not, as for a
+/// loop filter's test or a segment of a region JOIN, the plan reads the result and no port states
+/// it. The read is still a use of the value, so both user indexes (the draft's lists and the frozen
+/// graph's `GCUseIndex`) add the owner as a Normal reader when this returns true. One rule, asked
+/// by both, keeps the two readings of "who used this value" the same.
+inline bool controlRegionResultAddsNormalReader(
+    GCRegionKind kind, gc_node_ref_t result, gc_node_ref_t owner, bool ownerReadsResult) {
+    return isControlRegionKind(kind) && result != kInvalidNodeRef && owner != kInvalidNodeRef &&
+           !ownerReadsResult;
+}
+
 /// Whether `kind` is one of the two regions a repetition carries a round through: the condition a
 /// round is tested at and the body a round runs (a LOOP's and an EACH's alike). The two kinds of
 /// repetition state the pair the same way, so a reader that walks a repetition's regions asks this

@@ -701,6 +701,14 @@ void GraphDraft::rollbackTo(const Savepoint &mark) {
     // rollback bumps the revision below and a cache of the abandoned shape cannot answer.
     const bool hadRollback = mutations_ != mark.mutations;
     mutations_ = mark.mutations;
+    // The edit counter goes back with the draft, so it is not by itself a cache generation: an
+    // entry recorded at this count before the abandoned edit answers for a shape that is gone.
+    // Drop the use-relation caches with the rollback; the next query builds them from the restored
+    // tables.
+    regionResultReadersBuilt_ = ~uint64_t{0};
+    regionResultNormalReaders_.clear();
+    normUsersWithRegionReaders_.clear();
+    normUsersWithRegionReadersBuilt_.clear();
     GUARD(
         regions_.size() == mark.regions,
         std::format(

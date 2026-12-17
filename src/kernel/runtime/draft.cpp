@@ -607,12 +607,71 @@ std::vector<gc_node_ref_t> &GraphDraft::userListOf(gc_node_ref_t id, DraftEdgeSl
     return users_[id]->of(slot);
 }
 
+void GraphDraft::cacheRegionResultReaders() const {
+    if (regionResultReadersBuilt_ == mutations_ &&
+        regionResultNormalReaders_.size() >= nodesById_.size()) {
+        return;
+    }
+    regionResultReadersBuilt_ = mutations_;
+    regionResultNormalReaders_.assign(nodesById_.size(), {});
+    // The normal-user lists are kept per node so a span a caller still holds for another node
+    // stays valid across an edit; only the node asked for after the edit is rebuilt.
+    if (normUsersWithRegionReaders_.size() < nodesById_.size()) {
+        normUsersWithRegionReaders_.resize(nodesById_.size());
+        normUsersWithRegionReadersBuilt_.resize(nodesById_.size(), ~uint64_t{0});
+    }
+    const auto ownerReadsResult = [&](gc_node_ref_t owner, gc_node_ref_t result) {
+        const auto reads = [&](std::span<const gc_node_ref_t> inputs) {
+            return std::find(inputs.begin(), inputs.end(), result) != inputs.end();
+        };
+        return reads(normInputsOf(owner)) || reads(withInputsOf(owner));
+    };
+    for (uint32_t region = 1; region < regions_.size(); ++region) {
+        const GCRegion &record = regions_[region];
+        if (!isControlRegionKind(record.kind) || record.result == kInvalidNodeRef ||
+            record.owner == kInvalidNodeRef || record.result >= nodesById_.size() ||
+            record.owner >= nodesById_.size()) {
+            continue;
+        }
+        if (node(record.result) == nullptr || node(record.owner) == nullptr) {
+            continue;
+        }
+        if (!controlRegionResultAddsNormalReader(
+                record.kind,
+                record.result,
+                record.owner,
+                ownerReadsResult(record.owner, record.result))) {
+            continue;
+        }
+        auto &owners = regionResultNormalReaders_[record.result];
+        if (std::find(owners.begin(), owners.end(), record.owner) == owners.end()) {
+            owners.push_back(record.owner);
+        }
+    }
+}
+
 std::span<const gc_node_ref_t> GraphDraft::normUsersOf(gc_node_ref_t id) const {
-    return usersOf(id, DraftEdgeSlot::NormalPorts);
+    if (id >= nodesById_.size() || node(id) == nullptr) {
+        return {};
+    }
+    cacheRegionResultReaders();
+    if (normUsersWithRegionReadersBuilt_[id] != mutations_) {
+        auto &list = normUsersWithRegionReaders_[id];
+        list.clear();
+        const auto direct = usersOf(id, DraftEdgeSlot::NormalPorts);
+        list.insert(list.end(), direct.begin(), direct.end());
+        for (const gc_node_ref_t owner : regionResultNormalReaders_[id]) {
+            if (std::find(list.begin(), list.end(), owner) == list.end()) {
+                list.push_back(owner);
+            }
+        }
+        normUsersWithRegionReadersBuilt_[id] = mutations_;
+    }
+    return normUsersWithRegionReaders_[id];
 }
 
 std::span<const gc_node_ref_t> GraphDraft::normUsersOf(const DraftNode *nodePtr) const {
-    return containsNode(nodePtr) ? usersOf(nodePtr->header.selfId, DraftEdgeSlot::NormalPorts)
+    return containsNode(nodePtr) ? normUsersOf(nodePtr->header.selfId)
                                  : std::span<const gc_node_ref_t>{};
 }
 
@@ -2501,10 +2560,18 @@ void GraphDraft::replaceUsesInList(
         std::vector<gc_node_ref_t> replaced(
             initSlot(init, slot).begin(),
             initSlot(init, slot).end());
+        bool readsOwner = false;
         for (gc_node_ref_t &item : replaced) {
             if (item == oldId) {
-                item = newId;
+                item       = newId;
+                readsOwner = true;
             }
+        }
+        // A control region's owner is a reader of its result without a port for it
+        // (`controlRegionResultAddsNormalReader`); `replaceValueStructuralRefs` moves the region's
+        // result, and there is no input edge here to rewrite.
+        if (!readsOwner) {
+            continue;
         }
         initSlot(init, slot) = replaced;
         replaceNodeStorage(userId, rebuildNode(userId, init));
