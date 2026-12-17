@@ -160,7 +160,7 @@ timeout_ms = 20000
 [[tests]]
 name = "facts.arrangeable_answers"
 tier = "slow"
-desc = "`core.arrangeable` read as a census of its own answers: at every node of a program the fact answers either freely arrangeable (all four terms of design principles 3.4) or not, and never answers nothing. The tables under the total are the same answers cut by node kind, by the family the answer comes from, and by node kind and operator together, so a case can name the row it is about instead of reading one total. This program's two loops carry their order inside them -- a `while` whose condition is read again on every pass -- so the loop row is two nodes kept and none free, and the free nodes of the program are its values and its pure operators."
+desc = "`core.arrangeable` read as a census of its own answers: at every node of a program the fact answers either freely arrangeable (all four terms of design principles 3.4) or not, and never answers nothing. The tables under the total are the same answers cut by node kind, by the family the answer comes from, and by node kind and operator together, so a case can name the row it is about instead of reading one total. This program's two loops carry their order inside them -- a `while` whose condition is read again on every pass -- and the stream the `while` loop hands out is read through `prelude::last`, whose `s as T[]` conversion builds one EACH; the loop family row, which counts that EACH beside the two loops, is three nodes kept and none free -- and the free nodes of the program are its values and its pure operators."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_compare"]
@@ -198,7 +198,7 @@ assert(cell.reduce((acc, l) => acc + num(l, 'nodes'), 0) === nodes, 'a (kind, op
 // The row this program is here for: a loop that carries its order is kept, by name.
 const loop = fam.find(l => l.includes(' family=loop '))
 assert(loop, `the program loops and there is no loop row: ${fam.join(' ; ')}`)
-assert(num(loop, 'nodes') === 2 && num(loop, 'kept') === 2, `a loop that carries its order was called freely arrangeable: ${loop}`)
+assert(num(loop, 'nodes') === 3 && num(loop, 'kept') === 3, `a loop that carries its order was called freely arrangeable: ${loop}`)
 assert(/^FACTS_COMPARE answers_family family=loop .*kept_example=[^\\s:]+:[0-9]+/.test(loop),
     `the kept row names no node to look at: ${loop}`)
 // The draft answers the same way: the graph an editing session holds is a graph the fact is about.
