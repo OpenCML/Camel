@@ -135,7 +135,11 @@ std::optional<std::pair<slot_t, camel::core::type::Type *>>
 DraftWritings::constantOf(gc_node_ref_t node) {
     const camel::core::sem::PermissionMask context = contextOf(node);
     const auto members                             = store_.members(context, node);
-    const auto look                                = [&](gc_node_ref_t candidate)
+    // A pattern reads the value in the static slot, not where that value lives or whether the node
+    // takes part in a writing class: a GC-traced constant is a constant like a scalar one, though
+    // its writing class is not a store class. A slot a write may land in is not a rule's constant:
+    // the value a replacement would share is the one a run writes.
+    const auto look = [&](gc_node_ref_t candidate)
         -> std::optional<std::pair<slot_t, camel::core::type::Type *>> {
         const auto *h = draft_.header(candidate);
         if (h == nullptr || !draft_.alive(candidate) || h->kind != GCNodeKind::Data ||
@@ -143,7 +147,7 @@ DraftWritings::constantOf(gc_node_ref_t node) {
             return std::nullopt;
         }
         const auto index = static_cast<size_t>(-h->dataIndex);
-        if (index >= draft_.staticSlots().size() || !takesPart(candidate)) {
+        if (index >= draft_.staticSlots().size() || writtenInPlace(candidate)) {
             return std::nullopt;
         }
         camel::core::type::Type *slotType = draft_.staticSlotTypes()[index];
@@ -733,6 +737,7 @@ gc_node_ref_t DraftWritings::build(
         }
         const auto *calleeHeader = draft_.header(callee);
         gc_node_ref_t node       = kInvalidNodeRef;
+        const size_t nodeBefore  = draft_.nodeSlotCount();
         if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Func) {
             const GraphId targetGraph = draft_.calleeIdOf(callee);
             if (targetGraph == kInvalidGraphId) {
@@ -787,6 +792,21 @@ gc_node_ref_t DraftWritings::build(
                 // lands at the call site.
                 const gc_node_ref_t expanded = staticCallExpander_(node);
                 if (expanded != kInvalidNodeRef) {
+                    // An operator static call is built as the operator node first and folded
+                    // by the expander; the temporary node is not part of the replacement.
+                    const auto *folded = draft_.header(node);
+                    if (node >= nodeBefore && folded != nullptr &&
+                        folded->kind == GCNodeKind::Oper) {
+                        auto &ix = *index_;
+                        if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
+                            auto found = ix.byKey.find(*ix.keyOf[node]);
+                            if (found != ix.byKey.end() && found->second == node) {
+                                ix.byKey.erase(found);
+                            }
+                            ix.keyOf[node].reset();
+                        }
+                        draft_.eraseNode(node);
+                    }
                     return expanded;
                 }
             }

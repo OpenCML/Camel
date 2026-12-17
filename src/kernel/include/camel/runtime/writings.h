@@ -587,7 +587,9 @@ class DraftWritings : private WritingObserver {
     gc_node_ref_t constantNode(
         slot_t value, camel::core::type::Type *type, camel::core::sem::PermissionMask perms,
         uint32_t region);
-    /// The constant (bits and type) a writing of the value of `node` is, if any is.
+    /// The constant (bits and type) a writing of the value of `node` is, if any is. A constant held
+    /// through the GC heap is read from its static slot like a scalar one: a pattern reads the
+    /// value, not the node's class. A value a write may land in is no rule's constant.
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constantOf(gc_node_ref_t node);
     /// Closes the classes over congruence: nodes whose inputs changed class are looked up again.
     void rebuild();

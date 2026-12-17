@@ -738,7 +738,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 73 name(s)
+**`graph`** — import { ... } from graph — 72 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -769,7 +769,6 @@ reaches: (a: Node, b: Node) => bool
 control_regions: (n: Node) => int[]
 attributes_merge: (a: Node, b: Node) => bool
 is_constant: (n: Node) => bool
-is_gc_traced: (n: Node) => bool
 constant_bytes: (n: Node) => int
 bit_pattern: (n: Node) => int?
 size: (g: Graph) => int
