@@ -1,5 +1,5 @@
 /**
- * The program of R1's second half: a fold whose residue is a control edge on structure. The outer
+ * The program of a fold whose residue is a control edge on structure. The outer
  * condition is `(if (if (x2 <= x1) then x2 else 3) > 3)`: both arms of the inner branch are `3`, so
  * the inner comparison reads `3 <= 8` -- true -- and the outer one reads `3 > 3` -- false. The fold
  * takes the `else` arm, and the inner branch's comparison, its `PICK` and its `JOIN` are freely
@@ -7,13 +7,16 @@
  *
  * They should go with the arm, and they do not: the nodes the dropped branch had waited on inherit
  * its control edge, that edge counts as a use, and the inner three stay alive and appear in the run.
- * Removing the edge is not this change's to do yet -- the division case next door shows what breaking
- * the edge costs, `std::cxx::fold` over `fold_keeps_inner_fault.cml` losing a fault that must happen
- * -- so what this case pins is the folding itself: the two observations run, in order, and the value
+ * Removing the edge is not this case's to do -- the division case next door shows what breaking the
+ * edge costs, `std::cxx::fold` over `fold_keeps_inner_fault.cml` losing a fault that must happen --
+ * so what this case pins is the folding itself: only the taken arms' observations run, and the value
  * is the taken arm's.
  *
- * `debug::print` gives the observed value back, so the arms still hand the branch a value and the
- * observations still stand inside it; `println` gives back nothing and could not.
+ * The observation in the untaken `else` arm is passive: the branch never runs that arm, so the
+ * observation and its input do not run either; a passive observation never makes a branch run
+ * (design release principles 121; evaluation/resources 66-67). `debug::print` still gives the
+ * observed value back, so the arms hand the branch a value; `println` gives back nothing and could
+ * not.
  */
 
 import debug

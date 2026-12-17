@@ -1,0 +1,4 @@
+# The C++ standalone agreement list for the debug observation's non-faulting format failure: its
+# stdout and exit code are the interpreter's (the explanatory line goes to the standard error, which
+# a differential test does not compare).
+test/cases/modules/debug/format_failure.cml

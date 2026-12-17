@@ -1,0 +1,33 @@
+/**
+ * Passive observations whose value inputs are already available still run. A constant, a parameter
+ * and a value the region computes are available; two equal observations are both observations and
+ * must not be merged; an observation in a taken branch runs with the branch's value. `std::opt` may
+ * neither drop an unused one nor merge the equal pair (`debug::print` is not recomputable, design
+ * release principles 121; evaluation/resources 66-67).
+ *
+ * The reading is the set of values on the standard error (7, 7, 5, 5, 3, 9), not their order.
+ */
+
+import debug
+
+func watch(x: int) => int {
+    // An unused observation over a parameter: x is available from the call, so this runs.
+    debug::print(x)
+    return 41
+}
+
+func observe(x: int) => int {
+    let a = debug::print(5)
+    let b = debug::print(5)
+    let c = if x > 0 then debug::print(x) else 0
+    return a + b + c
+}
+
+func main() {
+    // Unused observations over a constant: the value is already available, so both run.
+    debug::print(7)
+    debug::print(7)
+    let seen = observe(3)
+    let watched = watch(9)
+    println(seen + watched)
+}

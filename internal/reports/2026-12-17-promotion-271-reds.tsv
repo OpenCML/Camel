@@ -1,10 +1,18 @@
-# 241 failed in this layer; 5 taken in as known; 236 left in this table
+# 235 failed in this layer; 5 taken in as known; 230 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
+compile.join	fibs.fvm	exit	expected exit 0, got exit 1
+compile.join	fibs.jit	exit	expected exit 0, got exit 1
+compile.join	fibs.nvm	exit	expected exit 0, got exit 1
+compile.join	fibs.prl	exit	expected exit 0, got exit 1
+compile.join	join_order.fvm	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 42 chars, got 48 chars): expected "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\n[0, 1]\n", got "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\nlater\n[0, 1]\n"
+compile.join	join_order.jit	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 42 chars, got 48 chars): expected "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\n[0, 1]\n", got "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\nlater\n[0, 1]\n"
+compile.join	join_order.nvm	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 42 chars, got 48 chars): expected "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\n[0, 1]\n", got "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\nlater\n[0, 1]\n"
+compile.join	join_order.prl	assertion	expect_stdout_exact differs: first difference at offset 35 (expected 42 chars, got 48 chars): expected "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\n[0, 1]\n", got "[0, 1, 2, 3, 4, 5, 6]\n[0, 1, 2, 9]\nlater\n[0, 1]\n"
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
@@ -38,6 +46,7 @@ feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, go
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
+gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.jit_framed	framed.loops.regions.compiled	assertion	output does not contain 'compiled & cached graph 'countdown' as framed code'
 linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'compiled & cached graph 'main' as framed code'
@@ -58,8 +67,6 @@ linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact di
 linear.loops	loops.macro	exit	expected exit 0, got exit 1
 linear.loops	loops.while_var_round_value	assertion	expect_stdout_exact differs: first difference at offset 3 (expected 36 chars, got 81 chars): expected "3 [1, 2, 3] [0, 1, 2]\n3 [1, 2, 3] 3\n", got "3 [(1, [0]), (2, [0, 1]), (3, [0, 1, 2])] [0, 1, 2]\n3 [(1, 0), (2, 1), (3, 3)] 3\n"
 linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
-linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
-linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
 linear.var_reference	path_assigned.allocs.fvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.jit	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.nvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
@@ -128,8 +135,6 @@ modules.autodiff_library_reverse	autodiff.tuple_state_while_write.nvm	exit	expec
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
-modules.graph_function	graph_function.fuse_jgir	assertion	stdout does not contain '[jgir] loops=1'
-modules.graph_function	graph_function.fuse_primitive	assertion	stdout does not contain '[one] before loops=2 consumers=1'
 modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
@@ -147,13 +152,7 @@ modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0,
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
-modules.stdlib_faults	stdlib.fault.index.opt	assertion	stdout does not start with "before\n"
-modules.stdlib_faults	stdlib.fault.index_empty.opt	assertion	stdout does not start with "before\n"
-modules.stdlib_faults	stdlib.fault.index_negative.opt	assertion	stdout does not start with "before\n"
-modules.stdlib_faults	stdlib.fault.repeat_huge.opt	assertion	stdout does not start with "before\n"
 modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
-modules.stdlib_values	stdlib.str_chars.inline_opt	exit	expected exit 0, got exit 1
-modules.stdlib_values	stdlib.utf8_string.inline_opt	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -170,16 +169,11 @@ opt.camel_optimize	camel_optimize.rounds.max_rounds	assertion	stdout does not co
 opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdout does not contain '"nodes":18,'
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
-opt.commit_refusal	commit_refusal.loop_body_read	assertion	stdout does not contain 'refused at the commit: Runtime graph 'main' breaks the branch-arm invariant: OPER 25 (std:op/copy) runs in the body (region 0) and reads OPER 16 (std:op/fill), which lies in the body of LOOP 17 (region 2): a node reads only the values that run whenever it runs (see docs/technical/17_graph_rewrite_api_contracts.md, 4.1).'
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
-opt.stream_fuse	stream_diff.chunks_shapes.base	assertion	expect_stdout_exact differs: first difference at offset 7 (expected 28 chars, got 61 chars): expected "[[1, 2]]\n[[1, 2], [3, 4]]\n0\n", got "[[1, 2], [3]]\n[[1, 2], [3, 4]]\n[[1, 2, 3], [4, 5, 6], [7]]\n0\n"
-opt.stream_fuse	stream_diff.chunks_shapes.opt	exit	exited exit 1, and this entry says nothing about the exit code: an entry expects the ordinary end of a process unless it writes `expect_exit`
-opt.stream_fuse	stream_fuse.effects.graph	assertion	verification exited 1
-opt.stream_fuse	stream_fuse.fanout.graph	assertion	verification exited 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.plain	exit	expected exit 0, got exit 1
@@ -194,9 +188,9 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
+runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
-runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_optimizer	exit	expected exit 0, got exit 1
 runtime.program_graphs	runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1

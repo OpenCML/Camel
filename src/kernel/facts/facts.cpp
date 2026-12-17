@@ -1848,8 +1848,18 @@ bool operatorHasResourceAccesses(camel::ops::OperId oper) {
     // The declaration (`declaresAccesses`), not `accessList()` alone: an operator that declares
     // nothing touches nothing, while `accessList()` fills in the conservative global write for it.
     // The answer is "it declares an access", not "the resource is written": that second answer has
-    // one place in the model (`Record::accessesWritableResource`) and is not computed here.
-    return table.declaresAccesses(oper) && !table.accessList(oper).empty();
+    // one place in the model (`Record::accessesWritableResource`) and is not computed here. An
+    // `observed` access is not one for order: it enters no resource set and orders nothing
+    // (design release principles 121; evaluation/resources 66-67), so it keeps no place in a chain.
+    if (!table.declaresAccesses(oper)) {
+        return false;
+    }
+    for (const camel::core::sem::ResourceAccess &access : table.accessList(oper)) {
+        if (!access.modifiers.observed) {
+            return true;
+        }
+    }
+    return false;
 }
 Arrangeable nodeArrangeable(const graph::GraphView &view, NodeId node, ReadLog &log) {
     ArrangeWalk walk{log};

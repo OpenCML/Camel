@@ -47,10 +47,12 @@ std::unordered_map<std::string, operator_t> operatorKernels() {
 
 void registerOperatorMetadata() {
     auto &table = camel::core::OperatorTable::instance();
-    // Pure: the write names an `observed` resource, so in the semantics it changes nothing -- it
-    // does not enter a function's resource set and does not make the function impure -- and the
-    // value it gives back is its argument's (design principles 3.1).
-    table.set("debug:print", {.pure = true, .elementwise = false});
+    // Pure at the semantic layer: the write names an `observed` resource, so it changes nothing --
+    // it does not enter a function's resource set and does not make the function impure -- and the
+    // value it gives back is its argument's (design principles 3.1). It never faults: a value the
+    // format cannot render writes one explanatory debug line and returns the value (evaluation/
+    // resources 66-67), so no program result depends on the debug formatter.
+    table.set("debug:print", {.pure = true, .elementwise = false, .mayFault = false});
     table.declareResources(
         "debug",
         {{"print",

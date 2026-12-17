@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 268,
-  "tip": "4272882e99ecc0d5921855d1a7dadd568d780806",
+  "promotion": 271,
+  "tip": "96469866683353fab8b82760369d7f340ff3dd84",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/exec/exec_plan.cpp (exec), src/stdlib/std/exec/include/camel/execute/graph_runtime_support.h (exec), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec) and 15 more changed)",
-    "note": "1189 entries of the fast layer declare more than one back end (4024 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1189,
-    "copies": 4024,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/cpp/include/camel/standalone/format.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx), src/stdlib/std/cml/cml.cpp (cml) and 20 more changed)",
+    "note": "1208 entries of the fast layer declare more than one back end (4088 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1208,
+    "copies": 4088,
     "names": [
       "fvm",
       "inline_fvm",
@@ -387,6 +387,7 @@
       "test/plans/feat/opt/inline_rule_tag.plan.toml",
       "test/plans/feat/opt/jit_compile.plan.toml",
       "test/plans/feat/opt/loop_collect_copy.plan.toml",
+      "test/plans/feat/opt/loop_filter.plan.toml",
       "test/plans/feat/opt/never_exit.plan.toml",
       "test/plans/feat/opt/node_ports.plan.toml",
       "test/plans/feat/opt/operator_records.plan.toml",
@@ -501,18 +502,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 473,
-    "hash": "45920221322f07aa549109dc83f28f230623a4ba87198ff3aaa7d627d1c3a3c6"
+    "count": 474,
+    "hash": "4754b1d521b9b6cf00ff46b8ef03cb23318681e59b366249792dcc489faddac4"
   },
   "jobs": 8,
-  "measured_at": "2026-12-17T05:21:41.506Z",
+  "measured_at": "2026-12-17T11:42:25.440Z",
   "readings": {
-    "total": 8744,
-    "pass": 8428,
-    "fail": 236,
-    "red": 236,
+    "total": 8818,
+    "pass": 8517,
+    "fail": 230,
+    "red": 230,
     "not_run": 0,
-    "skip": 75,
+    "skip": 66,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -524,129 +525,145 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-267-reds.tsv",
+    "against": "2026-12-17-promotion-270-reds.tsv",
     "baseline_note": null,
-    "new_reds": 9,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "linear.order_edges_regions order_edges_regions.interp",
-      "linear.order_edges_regions order_edges_regions.nvm",
-      "modules.graph_function graph_function.fuse_jgir",
-      "modules.graph_function graph_function.fuse_primitive",
-      "opt.commit_refusal commit_refusal.loop_body_read",
-      "opt.stream_fuse stream_diff.chunks_shapes.base",
-      "opt.stream_fuse stream_diff.chunks_shapes.opt",
-      "opt.stream_fuse stream_fuse.effects.graph",
-      "opt.stream_fuse stream_fuse.fanout.graph"
-    ],
-    "vanished_reds": 9,
-    "unread_reds": 2,
-    "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda",
-      "gpu.block_residency adam_zero_rounds_cuda"
-    ],
-    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
+    "unattributed_reds": [],
+    "vanished_reds": 1,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [
       {
-        "case": "modules.stdlib_registry registry.verify_ops",
-        "card": "C-1216-101"
+        "case": "compile.join fibs.fvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.jit",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.nvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.prl",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.fvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.jit",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.nvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.prl",
+        "card": "C-1216-164"
       }
     ],
     "turned_red_with_card": [
       {
-        "case": "modules.stdlib_registry registry.verify_ops",
-        "card": "C-1216-101"
+        "case": "compile.join fibs.fvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.jit",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.nvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join fibs.prl",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.fvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.jit",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.nvm",
+        "card": "C-1216-164"
+      },
+      {
+        "case": "compile.join join_order.prl",
+        "card": "C-1216-164"
       }
     ],
-    "red_names_file": "internal/reports/2026-12-17-promotion-268-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-17-promotion-271-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 1,
+    "count": 0,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [
-      "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.prl"
-    ],
+    "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-17-promotion-268-reds.tsv",
-  "red_table_rows": 236,
-  "durations_file": "internal/reports/2026-12-17-promotion-268-durations.tsv",
-  "durations_on": "record/promotion-268-4272882e99ec",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-268-reds.tsv",
-  "new_red_names": [
-    "linear.order_edges_regions order_edges_regions.interp",
-    "linear.order_edges_regions order_edges_regions.nvm",
-    "modules.graph_function graph_function.fuse_jgir",
-    "modules.graph_function graph_function.fuse_primitive",
-    "opt.commit_refusal commit_refusal.loop_body_read",
-    "opt.stream_fuse stream_diff.chunks_shapes.base",
-    "opt.stream_fuse stream_diff.chunks_shapes.opt",
-    "opt.stream_fuse stream_fuse.effects.graph",
-    "opt.stream_fuse stream_fuse.fanout.graph"
-  ],
-  "merges_in_range": [
-    "4272882e99 Record the midday rulings, the exemption-row rule, the sequence-library work and the parity reader hand-back in the backlog and history",
-    "7447be78a2 generated files checked and regenerated on the merged tree",
-    "11c6d693f5 Merge lane/release-0-3-0-ending-uri-constant into integration",
-    "ca6bc366ac Merge lane/stream-ending-value-first into integration",
-    "21f9418df6 Merge lane/release-0-3-0-vjp-parity-stale-rows into integration",
-    "bcde364215 Merge fsh-dev into integration",
-    "340d1837fa Merge lane/release-0-3-0-route-five-reader into integration",
-    "27c263fd41 Merge record/promotion-267-5afcdda6055b into integration"
-  ],
-  "cards_read_at": "d75d02c6ba854510d12bc7a395b082638974eb0d",
+  "red_table": "internal/reports/2026-12-17-promotion-271-reds.tsv",
+  "red_table_rows": 230,
+  "durations_file": "internal/reports/2026-12-17-promotion-271-durations.tsv",
+  "durations_on": "record/promotion-271-964698666833",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-271-reds.tsv",
+  "cards_read_at": "96469866683353fab8b82760369d7f340ff3dd84",
   "cards_at_publish": {
-    "read_at": "d75d02c6ba854510d12bc7a395b082638974eb0d",
+    "read_at": "96469866683353fab8b82760369d7f340ff3dd84",
     "known_by_card": [
       {
-        "case": "linear.order_edges_regions order_edges_regions.interp",
-        "card": "C-1216-151"
+        "case": "compile.join fibs.fvm",
+        "card": "C-1216-164"
       },
       {
-        "case": "linear.order_edges_regions order_edges_regions.nvm",
-        "card": "C-1216-151"
+        "case": "compile.join fibs.jit",
+        "card": "C-1216-164"
       },
       {
-        "case": "modules.graph_function graph_function.fuse_jgir",
-        "card": "C-1216-151"
+        "case": "compile.join fibs.nvm",
+        "card": "C-1216-164"
       },
       {
-        "case": "modules.graph_function graph_function.fuse_primitive",
-        "card": "C-1216-151"
+        "case": "compile.join fibs.prl",
+        "card": "C-1216-164"
       },
       {
-        "case": "opt.commit_refusal commit_refusal.loop_body_read",
-        "card": "C-1216-151"
+        "case": "compile.join join_order.fvm",
+        "card": "C-1216-164"
       },
       {
-        "case": "opt.stream_fuse stream_diff.chunks_shapes.base",
-        "card": "C-1216-151"
+        "case": "compile.join join_order.jit",
+        "card": "C-1216-164"
       },
       {
-        "case": "opt.stream_fuse stream_diff.chunks_shapes.opt",
-        "card": "C-1216-151"
+        "case": "compile.join join_order.nvm",
+        "card": "C-1216-164"
       },
       {
-        "case": "opt.stream_fuse stream_fuse.effects.graph",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "opt.stream_fuse stream_fuse.fanout.graph",
-        "card": "C-1216-151"
+        "case": "compile.join join_order.prl",
+        "card": "C-1216-164"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "5afcdda6055bd169021a5e902e97078ff74066c2",
-  "pushed_develop_sha": "4272882e99ecc0d5921855d1a7dadd568d780806",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "a175aa8a5832d34c8df5dc0813eea92a6799777b",
+  "pushed_develop_sha": "96469866683353fab8b82760369d7f340ff3dd84",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }

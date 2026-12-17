@@ -522,7 +522,10 @@ Resolver::fromFootprint(const GraphFootprint &fp, size_t normCount, Bind &&bind)
         r.result = ResultAlias{.kind = ResultAlias::Kind::Unknown};
     }
     for (const sem::ResourceAccess &access : fp.accesses) {
-        NodeAccess a{.resource = access.resource, .mode = access.mode};
+        NodeAccess a{
+            .resource  = access.resource,
+            .mode      = access.mode,
+            .modifiers = access.modifiers};
         if (access.binding.kind != sem::ResourceBinding::Kind::Ambient) {
             a.value    = bind(access.binding);
             a.anyValue = a.value == kInvalidNodeRef;
@@ -591,6 +594,12 @@ closureAt(const Program &program, const GCGraph &graph, gc_node_ref_t ref, size_
 
 NodeResources Resolver::node(const GCGraph &graph, gc_node_ref_t ref) const {
     NodeResources r = accessesOf(graph, ref);
+    // An observed access is the debug channel's write: in the semantics it changes nothing, enters
+    // no footprint and orders nothing (resource_semantics: `observed` erases the access). The
+    // declaration keeps it so the operator still names its channel, but every commit reading of
+    // resources -- order completeness, effect containment, conflict and new-access checks -- must
+    // see the node as touching nothing.
+    std::erase_if(r.accesses, [](const NodeAccess &access) { return access.modifiers.observed; });
     // An effect outside the program that names no resource at all -- an operator whose declaration
     // gives it an external effect and no access, or the conservative reading of an undeclared one
     // with nothing to bind to -- is the "global" resource: it may be any resource, so it keeps its
@@ -784,7 +793,10 @@ NodeResources Resolver::fromFunctionOperand(
             for (const sem::ResourceAccess &access : measured.accesses) {
                 if (access.binding.kind == sem::ResourceBinding::Kind::Ambient) {
                     r.accesses.push_back(
-                        NodeAccess{.resource = access.resource, .mode = access.mode});
+                        NodeAccess{
+                            .resource  = access.resource,
+                            .mode      = access.mode,
+                            .modifiers = access.modifiers});
                     continue;
                 }
                 if (access.binding.kind == sem::ResourceBinding::Kind::Capture) {
@@ -798,15 +810,20 @@ NodeResources Resolver::fromFunctionOperand(
                         at < closure.captures.size() ? closure.captures[at] : kInvalidNodeRef;
                     r.accesses.push_back(
                         NodeAccess{
-                            .resource = access.resource,
-                            .mode     = access.mode,
-                            .value    = captured,
-                            .anyValue = captured == kInvalidNodeRef});
+                            .resource  = access.resource,
+                            .mode      = access.mode,
+                            .value     = captured,
+                            .anyValue  = captured == kInvalidNodeRef,
+                            .modifiers = access.modifiers});
                     r.declared = r.declared && captured != kInvalidNodeRef;
                     continue;
                 }
                 r.accesses.push_back(
-                    NodeAccess{.resource = access.resource, .mode = access.mode, .anyValue = true});
+                    NodeAccess{
+                        .resource  = access.resource,
+                        .mode      = access.mode,
+                        .anyValue  = true,
+                        .modifiers = access.modifiers});
                 r.declared = false;
             }
             for (ResourceClass cls : measured.anyOf) {

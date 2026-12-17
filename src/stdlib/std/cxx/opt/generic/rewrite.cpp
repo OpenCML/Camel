@@ -128,8 +128,10 @@ bool isValueOnly(const camel::runtime::GraphTransaction &transaction, gc_node_re
         // The operator's own two answers: a pass may arrange it (`core.arrangeable`) and it may be
         // computed ahead of time (`OperatorTable::mayBeRecomputed`). An unfoldable, infallible
         // operator is arrangeable and still not a value -- a `sync` chain orders it, so it is a
-        // statement, and this answers the same `false` for it that the chain does.
-        return camel::facts::nodeIsFreelyArrangeable(draft, id) &&
+        // statement, and this answers the same `false` for it that the chain does. A passive
+        // observation is the exception to "the chain says it": it carries no order and is still not
+        // recomputable, so its value may not be dropped or merged; ask `mayBeRecomputed` itself.
+        return isPureOper(transaction, id) && camel::facts::nodeIsFreelyArrangeable(draft, id) &&
                !camel::runtime::isChainStatement(draft, id);
     case camel::graph::NodeKind::Port:
     case camel::graph::NodeKind::Func:

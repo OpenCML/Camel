@@ -40,8 +40,10 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 # (`rule-conditions-and-policy` items 2 and 3): the one left in this corpus is the anchored form --
 # the C++ pass's `isReplaceable` refuses to rewrite the graph's exit, output and returned value,
 # while the engine rewrites the matched node and moves the anchor onto the replacement, as the
-# rule's item 3 says the engine must. The observation below is kept because that is what a write to
-# an `observed` resource means (design principles 3.1), not because a rule's right side is examined.
+# rule's item 3 says the engine must. A debug observation is not such a difference: its write is
+# `observed`, so it enters no resource set and orders nothing (evaluation/resources 66-67), and it
+# is passive: it runs when its input is available and its function runs, and a rule or pass may not
+# delete or merge it (design release principles 121), not because a rule's right side is examined.
 #
 #   `by_cpp`     the reference side of this tree, recorded as a golden: its graph (`std::gir` /
 #                `std::jgir`) and its table.
@@ -163,12 +165,16 @@ compare_fields = ["exit_code", "stdout_normalized"]
 # exit, output and returned value, so `anchor_add` and `anchor_mul32` keep their operation as the
 # named node there; the engine rewrites the matched node and moves the anchor onto the replacement,
 # which is what the rule gives the engine as its job and not as a rule condition, so those two graphs
-# exit at the port the rule's right side wrote. `effect_mul_zero` is an agreement: `debug::print`
-# writes to the library's `channel` resource, declared `observed` -- the write enters no resource set,
-# orders nothing and a differential test compares nothing of it, but a pass must not delete it or
-# merge two of them into one (design principles 3.1 and the `observed` resource modifier) -- so the
-# product stands with the observation as its operand. `library_runs` and `differs` below pin that
-# agreement, and a rule or a pass that drops the observation again turns them red.
+# exit at the port the rule's right side wrote. `effect_mul_zero` is an agreement: `debug::print(5)`
+# is a passive observation whose input is already available and whose function runs, so it runs
+# whether or not the product reads its value, and a rule or pass may not delete an observation or
+# merge two of them into one (design release principles 121; evaluation/resources 66-67). The
+# library's `int_mul_zero` rewrites `x * 0 => 0` only when the rule's deletion guard accepts dropping
+# `x`; the guard refuses to drop a passive observation because its value is not one a pass may
+# recompute, so the product stands with the observation as its operand. The observation's write is
+# `observed`: it enters no resource set and orders nothing (evaluation/resources 66-67), and both
+# sides draw the same graph. `library_runs` and `differs` below pin that agreement, and a rule or a
+# pass that drops the observation again turns them red.
 
 [[tests]]
 name = "algebra_rules.divergence.by_cpp"
@@ -181,7 +187,7 @@ golden = "./golden/algebra_rules.divergence.cpp.jgir"
 
 [[tests]]
 name = "algebra_rules.divergence.differs"
-desc = "The rule library's graph against the reference mode's, every graph examined. `anchor_add` and `anchor_mul32` are the difference the rule leaves open and this entry holds to the relation, not to a size: the reference keeps the operation as the graph's exit, its output and its returned value (its `isReplaceable` refuses to rewrite those three nodes) and that exit reads the port and the neutral constant, while the rule engine rewrites the matched node and moves the anchor onto what the rule's right side wrote, which for `x + 0 => x` is the port -- the operation and its constant are gone from the graph, not merely unreached. That is the handover the rule makes the engine's job and not a rule condition, and the same rewriting of a return expression the `rules` lane holds (`coefficients` and `chain` fold there). `effect_mul_zero` is not a difference any more: the product stands with the observation as its operand, because a write to an `observed` resource enters no resource set, orders nothing and is still never deleted or merged by a pass (design principles 3.1 and the resource modifier `observed`). `pairs.mjs` examines all four graphs; no node count is pinned."
+desc = "The rule library's graph against the reference mode's, every graph examined. `anchor_add` and `anchor_mul32` are the difference the rule leaves open and this entry holds to the relation, not to a size: the reference keeps the operation as the graph's exit, its output and its returned value (its `isReplaceable` refuses to rewrite those three nodes) and that exit reads the port and the neutral constant, while the rule engine rewrites the matched node and moves the anchor onto what the rule's right side wrote, which for `x + 0 => x` is the port -- the operation and its constant are gone from the graph, not merely unreached. That is the handover the rule makes the engine's job and not a rule condition, and the same rewriting of a return expression the `rules` lane holds (`coefficients` and `chain` fold there). `effect_mul_zero` is not a difference: `debug::print(5)` is a passive observation whose input is available and whose function runs, so it runs, and a rule or pass may not delete or merge it (design release principles 121; evaluation/resources 66-67); the library's rule leaves the product with the observation as its operand, as the C++ side does, and the observed write enters no resource set and orders nothing (evaluation/resources 66-67). `pairs.mjs` examines all four graphs; no node count is pinned."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::cxx::dce values_only=true", "std::jgir", "std::nop"]
 verify_script_path = "../../../cases/opt/algebra_rules/pairs.mjs"
@@ -189,7 +195,7 @@ verify_script_path = "../../../cases/opt/algebra_rules/pairs.mjs"
 [[tests]]
 name = "algebra_rules.divergence.source_runs"
 tier = "slow"
-desc = "The corpus with no pass: `debug::print(5)` is read by the product, so it runs and the observation reaches the standard error before the console gets the 0 the product computes."
+desc = "The corpus with no pass: `debug::print(5)` is a passive observation whose input is available, so it runs; the observation reaches the standard error and the product computes 0."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
@@ -198,7 +204,7 @@ expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 [[tests]]
 name = "algebra_rules.divergence.cxx_runs"
 tier = "slow"
-desc = "The legacy side keeps every effect the source runs: the reference mode has no `x * 0` law, so the product stands and the observation runs, exactly as without the pass."
+desc = "The legacy side keeps the observation: the reference mode has no `x * 0` law, so the product stands and the passive observation runs, exactly as without the pass."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
@@ -207,7 +213,7 @@ expect_stderr_contains = ["[divergence.cml:31:13] 5"]
 [[tests]]
 name = "algebra_rules.divergence.library_runs"
 tier = "slow"
-desc = "The library keeps the observation, so it agrees with the source and with the C++ side on this corpus. `int_mul_zero` is still in the library and still rewrites `x * 0 => 0`; what makes the product stand is the write `debug::print` makes to the library's `channel` resource, declared `observed`: the write enters no resource set, orders nothing and a differential test compares nothing of it, but a pass must not delete it or merge two of them into one (design principles 3.1 and the `observed` resource modifier). The console carries the four lines the program prints and `expect_stderr_contains` holds the observation with the place the call was written, so a rule or a pass that drops the observation again turns this red."
+desc = "The library keeps the observation and the product, so it agrees with the source and with the C++ side on this corpus. `int_mul_zero` is still in the library and still rewrites `x * 0 => 0`, but its match cannot drop the passive observation: `debug::print(5)` has its input available and runs with the function, and a rule or pass may not delete it (design release principles 121; evaluation/resources 66-67), so the library's deletion guard leaves the product with the observation as its operand, and the observed write enters no resource set and orders nothing (evaluation/resources 66-67). The console carries the four lines the program prints and `expect_stderr_contains` holds the observation with the place the call was written, so a rule or a pass that drops the observation again turns this red."
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"

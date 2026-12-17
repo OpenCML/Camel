@@ -377,10 +377,9 @@ OperatorRule debugPrinting() {
                 return std::format("rt::debugPrint({}, {})", place, values);
             }
             return std::format(
-                "rt::debugPrintFormatted({}, {}, {}{}{})",
+                "rt::debugPrintFormatted({}, {}{}{})",
                 place,
                 c.with(0).text,
-                c.site(RuntimeDiag::FormatFailed, marks(2)),
                 values.empty() ? "" : ", ",
                 values);
         },

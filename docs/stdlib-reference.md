@@ -2110,14 +2110,19 @@ they write the console and give back nothing, because output is an effect and no
 The write names the resource `channel`, declared `observed`: only written, and in the semantics
 the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
 differential test compares nothing of it -- while in the build it is the output the debugger
-asked for, so a pass may move it but must not delete it or merge two of them into one
-(docs/design/effects/README.cn.md, "调试观察").
+asked for (docs/design/effects/README.cn.md, "调试观察"). The observation is passive: it runs
+only when the region it stands in already runs and its value inputs are already computed, and
+it never makes a computation run (design release principles 121; evaluation/resources 66-67).
+A pass must not delete it or merge two of them into one.
+
+A failure to format the value changes no program result: one explanatory line is written to
+the debug channel, the value is returned as it was, and no fault enters the program.
 
 #### `print`
 
 ```camel
-print: <fmt: string> (x: T, place: string = '') => T panic
-print: (x: T, place: string = '') => T panic
+print: <fmt: string> (x: T, place: string = '') => T
+print: (x: T, place: string = '') => T
 ```
 
 Writes the value to the standard error with the place of the call in front of it, and gives
