@@ -426,8 +426,10 @@ void addTangentArrayVjp(VjpBuilder &b, const VjpCall &call) {
 // along `axis`. The gradient of `base` is the upstream gradient, unchanged; the gradient of
 // `delta` is what `i` names on that axis of the *upstream gradient* -- the positions of a scatter
 // are a gather of the gradient that reaches it, and it is the same position read, along the same
-// axis, that took `delta` in the forward. The index is discrete, so no gradient reaches it
-// (design principles 9.9); what the accumulator materializes for it is the zero of its own type.
+// axis, that took `delta` in the forward. The gradient has `delta`'s own shape: an element in the
+// three-word call and the slab along the axis in the four-word one. The index is discrete, so no
+// gradient reaches it (design principles 9.9); what the accumulator materializes for it is the zero
+// of its own type.
 void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (call.inputs.size() < 3 || call.inputs.size() > 4) {
         throw std::runtime_error(
@@ -439,13 +441,13 @@ void scatterAddArrayVjp(VjpBuilder &b, const VjpCall &call) {
     if (auto dy = b.gradientOf(call.output)) {
         b.accumulateGradient(call.inputs[0], *dy);
         if (b.isActive(call.inputs[2])) {
-            Type *const element =
-                tt::as_ptr<type::ArrayType>(b.nodeType(call.inputs[0]))->elemType();
             std::vector<vjp_node_t> gather{*dy, call.inputs[1]};
             if (call.inputs.size() > 3) {
                 gather.push_back(call.inputs[3]);
             }
-            b.accumulateGradient(call.inputs[2], b.addOper(element, "std:op/idx_arr", gather));
+            b.accumulateGradient(
+                call.inputs[2],
+                b.addOper(b.nodeType(call.inputs[2]), "std:op/idx_arr", gather));
         }
     }
 }
