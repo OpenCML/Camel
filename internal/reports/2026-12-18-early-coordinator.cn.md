@@ -1,6 +1,6 @@
 # 2026-12-18 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-17 22:00 之后的这一段）
 
-上一页（`2026-12-17-evening-coordinator.cn.md`）停在 22:00：272 因 2 新崩 + 13 新红被拒，63C 的终值缺陷刚分诊。此后四个小时：**22:18 guard ratchet 停批 → docs 清理批后 173 落；22:32–22:50 63C+165+167+fsh-dev 落 `7a05f04b0a`；23:07 170/171 崩修落 `0a14c7fe72`；23:19 273 被拒（4 新崩 + 89 新红，根因 63C 终值/JOIN 缝）；23:51 p4c+57a 落 `44c554b074`；00:00–00:55 终值/JOIN/内联修、167 拷贝修、161 call-boundary 三枝交回并成批落 `f082546b75d7`（00:57）；01:01 晋级 274 起、01:10 读完被拒（4 新红 + 5 新崩，全在 nvm/prl；三点定位：5 例归 161 归属层、vmap 归 44c554 层，分别派修）**；3b 第 4 次（末次）Release 读在途；日终 CI `50097994449` 读完（同历次 failure）。**裁定**：D-1217-78/79/80、D-1218-1/2/3（第四节）。
+上一页（`2026-12-17-evening-coordinator.cn.md`）停在 22:00：272 因 2 新崩 + 13 新红被拒，63C 的终值缺陷刚分诊。此后四个小时：**22:18 guard ratchet 停批 → docs 清理批后 173 落；22:32–22:50 63C+165+167+fsh-dev 落 `7a05f04b0a`；23:07 170/171 崩修落 `0a14c7fe72`；23:19 273 被拒（4 新崩 + 89 新红，根因 63C 终值/JOIN 缝）；23:51 p4c+57a 落 `44c554b074`；00:00–00:55 终值/JOIN/内联修、167 拷贝修、161 call-boundary 三枝交回并成批落 `f082546b75d7`（00:57）；01:01 晋级 274 起、01:10 读完被拒（4 新红 + 5 新崩，全在 nvm/prl；三点定位：5 例归 161 归属层、vmap 归 44c554 层，分别派修）**；3b 第 4 次（末次）Release 读在途；日终 CI `50097994449` 读完（同历次 failure）。**裁定**：D-1217-78/79/80、D-1218-1/2/3/4/5（第四节）。
 
 ## 一、位置（02:00 落笔时）
 
@@ -8,6 +8,7 @@
 integration   f082546b75d7（批落，00:57:46；p1 29f706994e7e + p2 e83715f89a03）
               first-parent 44c554b07408 → a5fc2d0a5248（167 拷贝修）→ c49df0a6e5db（终值/JOIN/内联/夹具）
               → 29f706994e7e（161 call-boundary）→ f082546b75d7（seal；docs/diagnostics.md + coverage-table.json +2/−2）
+              文档批 f6cf2e836d（= f082 + 本页/backlog/卡表/README/事项 history；只 internal/，01:44 推）
 develop       96469866683353fab8b82760369d7f340ff3dd84（271 发布，19:43；274 未发布，仍是它）
 271 红表      internal/reports/2026-12-17-promotion-271-reds.tsv（230 行）
 274           读数 01:10:25 读完（job 20261217-170105-f082546b，tip f082546b75d7；记录号 2026-12-18-promotion-272）：
@@ -27,7 +28,7 @@ CI            50097994449（develop 96469866，00:13:30 派，01:0x 读完）：
   - `modules.rules_libraries rules.accuracy_scalar_log1p_rule`、`rules.accuracy_scalar_expm1_rule`（`std::nvm`；原挂 C-1216-103 的旧红，**现在变新崩**）；
   - `compile.rulesets vmap_transform_prl_linear`（`std::prl linear=true`）。
   - **4 新红** = 前三条崩 + `tools.debugger debugger.explain`（exit 1，debugger 全在回 “No task selected or target invalid”，14/21 checks fail）。
-  - **归因（01:15–01:25，三点定位用各自现有 build 零构建跑这 6 例）**：161 树 `publish-2`（`44c554+161`，无 a5fc/c49）**6 例全红**；`split-branch-ports` 树（`44c554+a5fc`，无 c49/161）**只红 `vmap_transform_prl_linear`，其余 5 例 PASS**（run `20261218_011531_30424_wlge`）。⇒ **5 例（`rc04_seed251`×2 nvm、`rules.accuracy_scalar_{log1p,expm1}_rule` nvm、`debugger.explain`）归 161 的 `29f706994e7e`（调用边界归属：`exec_plan.cpp`/`nodevm.cpp`/`gotovm.cpp`/`taskflow.cpp`）**，`debugger.explain` 是 “Target unreachable (connection failed or timeout)”——被调试的运行进程起不来，同源；**a5fc 排除**；**`vmap_transform_prl_linear` 归 44c554 层**（0a14 绿、44c554 起红；与 161 无关）＝ p4c 3 笔（`e647720a2d`/`aa42f0883f`/`33a73534ea`：jvp/transpose/fill）或 57a 4 笔（`4f9019dbb6`/`5c4600f4d1`/`6183fda08b`/`1dcc9eb344`：range fact、`operator_semantics.h`、`writings_driver.cpp`、`graph.cml`）；该条 desc 写 “a branch merge reads the plan its scheduler holds … the graph's fact slot may release”，崩在 f 的 `REINTERP` 印完、g 的 trace 未出 → 57a 的 `writings_driver.cpp`（规则改写“调用穿过同一函数值”，`xs->map<func … f(x)>` 正是）头号；已派 lane-rule-engine-b 用现有 build 在 57a 树 `1dcc9eb344` 单跑这条：FAIL→57a、PASS→p4c。
+  - **归因（01:15–01:25，三点定位用各自现有 build 零构建跑这 6 例）**：161 树 `publish-2`（`44c554+161`，无 a5fc/c49）**6 例全红**；`split-branch-ports` 树（`44c554+a5fc`，无 c49/161）**只红 `vmap_transform_prl_linear`，其余 5 例 PASS**（run `20261218_011531_30424_wlge`）。⇒ **5 例（`rc04_seed251`×2 nvm、`rules.accuracy_scalar_{log1p,expm1}_rule` nvm、`debugger.explain`）归 161 的 `29f706994e7e`（调用边界归属：`exec_plan.cpp`/`nodevm.cpp`/`gotovm.cpp`/`taskflow.cpp`）**，`debugger.explain` 是 “Target unreachable (connection failed or timeout)”——被调试的运行进程起不来，同源；**a5fc 排除**；**`vmap_transform_prl_linear` 归 44c554 层**（0a14 绿、44c554 起红；与 161 无关）＝ p4c 3 笔（`e647720a2d`/`aa42f0883f`/`33a73534ea`：jvp/transpose/fill）或 57a 4 笔（`4f9019dbb6`/`5c4600f4d1`/`6183fda08b`/`1dcc9eb344`：range fact、`operator_semantics.h`、`writings_driver.cpp`、`graph.cml`）；该条 desc 写 “a branch merge reads the plan its scheduler holds … the graph's fact slot may release”，崩在 f 的 `REINTERP` 印完、g 的 trace 未出 → 57a 的 `writings_driver.cpp`（规则改写“调用穿过同一函数值”，`xs->map<func … f(x)>` 正是）头号；已派 lane-rule-engine-b 用现有 build 在 57a 树 `1dcc9eb344` 单跑这条（run `20261218_012002_28784_uape`）：**SIGSEGV 复现 → vmap 归 57a**（p4c 3 笔无调用路径进该用例；lane-on-place 零构建核过）。
   - **修的口径（D-1218-5）**：275 **只带定位出的那一枝的修**（单枝单趟）；161 修 `29f706994e7e` 的 5 例；vmap 若是 57a/p4c 的另起单枝、单独落批/换一趟。**修后起 275**。
 
 ## 三、落批（22:00 之后）
@@ -40,7 +41,7 @@ CI            50097994449（develop 96469866，00:13:30 派，01:0x 读完）：
 | p4c+57a · `44c554b074` · 23:51 | p4c `lane/release-0-3-0-nested-loop-cut-p4c`、57a `lane/rule-engine-57-range-facts @ 1dcc9eb344`；fsh-dev inTip 跳过 | 见 161 读数与 274 基 |
 | **`f082546b75d7`** · 00:57:46 | merge-seat-1：`a5fc2d0a5248`（loop-copy@`18fb720555f2`，只 `storage_reuse.cpp` +49/−48）→ `c49df0a6e5db`（loop-terminal-fix@`feaa9afcefaa`，19 文件 +204/−79；63C `loop.cpp` 未动）→ `29f706994e7e`（call-boundary@`3150380337a9`，16 文件 +1231/−239）→ seal；base→tip **37 文件 +1485/−367**；builds 1/203.4 s、total 686 s；**guards 14 全过**（internal 298/300、84527/85000）；moved 8560→8560；porcelain 0；覆盖重生成 82.4 s、diagnostics 7.1 s、host regen 85.8 s；三枝 `merge-base --is-ancestor` rc=0、第二父==枝尖 | 各枝：167 拷贝 122=114/8/0；lane-misc 673=646/27/0；161 Final A 667=595/67/4 崩/5 skip、Final B 147/147；**274 整层拒**（见第二节） |
 
-## 四、裁定（D-1217-78/79/80、D-1218-1/2/3）
+## 四、裁定（D-1217-78/79/80、D-1218-1/2/3/4/5）
 
 - **D-1217-78**：63C `loop.cpp` 的检查**正确、不放松/不删**；错在产出处（类型标注透明度把 `T..` 写成 LOOP 节点类型）。
 - **D-1217-79**：3b 加 1 次 Release；夹具改动须引出设计原句；条件只拒写（第一处写是 `println`）；“仍红就停手交回、带卡”；不靠改期望通过。
@@ -53,15 +54,15 @@ CI            50097994449（develop 96469866，00:13:30 派，01:0x 读完）：
 
 ## 五、读数与在办
 
-- **161（lane-loop-delivery）**：交回认（`3150380337a9`，2 笔基 `44c554b07408`；窄 4 plan 231=229/0/2；Final A 667=595/67/4 崩/5 skip；Final B 147/147；目标 20/20；7 个 `jvp_loop` 崩消；67 红 = 271 表 25 + 273 新红 34 + 273 新崩 4 + `join_order`×4 有卡）。**274 新崩头号嫌疑**：`29f706994e7e` 改 `exec_plan.cpp`（866 行）、`nodevm.cpp`（115）、`gotovm.cpp`（65）、`taskflow.cpp`（63）——崩只在 nvm/prl。
-- **3b（lane-fmt）**：第 3 次读 `20261218_005717_13340_4mah`（11 plans，430 pass/48 fail/4 crash，预算 4）：己红 7 = `compile.match.generic_dependent_types_per_instance`×4 + `opt.camel_optimize.pass_word`×2 + `camel_inline.two_level_call.by_camel`×1；已清 cost/key 8、`result` 4、conditions 1。后三条是 3b `127a8cb30c` 改写 `opt::optimize`/`opt::inline` 规则后不触发（271/273 皆绿，非旧红）。第 4 次（末次）只修返回类型实例化（`instantiateForCallBinding → resolveDependentSignature → instantiateGeneric` 同入口；只在 bindings 带 `$value:rules` 时替换结果里的 `Match<rules>?`），并先零构建看优化器三条是否与实例化同源；读完 generic 绿而优化器三条仍红 → 停手交回带根因（`127a8cb30c`）；不做第 5 次。
+- **161（lane-loop-delivery）**：交回认（`3150380337a9`，2 笔基 `44c554b07408`；窄 4 plan 231=229/0/2；Final A 667=595/67/4 崩/5 skip；Final B 147/147；目标 20/20；7 个 `jvp_loop` 崩消；67 红 = 271 表 25 + 273 新红 34 + 273 新崩 4 + `join_order`×4 有卡）。**274 判词定位**：5 例（`rc04_seed251`×2 nvm、`rules.accuracy_scalar_{log1p,expm1}_rule` nvm、`debugger.explain`）归它的 `29f706994e7e`（`exec_plan.cpp` 866 行、`nodevm.cpp` 115、`gotovm.cpp` 65、`taskflow.cpp` 63；fvm/jit 同例过、nvm/prl 崩）；这是 161 与终值/拷贝修同批同趟的代价（D-1218-5）。修枝 `lane/release-0-3-0-call-boundary-nvm-crash`（基 `f082546b75d7`）在改。
+- **3b（lane-fmt）**：第 3 次读 `20261218_005717_13340_4mah`（11 plans，430 pass/48 fail/4 crash，预算 4）：己红 7 = `compile.match.generic_dependent_types_per_instance`×4 + `opt.camel_optimize.pass_word`×2 + `camel_inline.two_level_call.by_camel`×1；已清 cost/key 8、`result` 4、conditions 1。后三条是 3b `127a8cb30c` 改写 `opt::optimize`/`opt::inline` 规则后不触发（271/273 皆绿，非旧红）。**建前零构建（01:30）**：返回类型根因在 `typevar.cpp` `substituteTypeVars`——`$value:` 查表嵌在 `asTypeApplication` 分支内而被 `paramCount()>0` 挡住，提到其前即同时服务形参与返回类型；`c`（`read_match` 取 `Match` 在 `view` 块外）→ `HandleOutsideBlock`（`final.cn.md:490`“句柄出不了 view 块”），包进 `view` 即可（仍是 outside rewrite）；`d`（`read_metric<rs>` 变量规则集）with 形参函数类型留未定 `Match<rules>` → 运行期“Every type on a committed graph is determined”拒——**设计问**，第 4 次不碰；**优化器 3 条不同源**：`pass_word*` = `opt::algebra → rules::simplify → native rewrite` 改了 `main` 可达的 `subject` 图；`two_level_call.by_camel` = `opt::inline` 新 unfold 规则一趟只展一层、两趟才成。第 4 次（末次）带 `typevar.cpp` + `c` 夹具最小改；**读完仍红即停手、留枝不落、交回根因；不做第 5 次**（D-1218-4）。
 - **日终 CI `50097994449`**（develop `96469866`，`workflow_dispatch`，00:13:30 派）：**conclusion failure**（历次皆 failure；上次 12-13 `49129294698` 也 failure）。Source headers success（12-13 失败）。linux-x64 `Build (Release)` 失败：`CMakeLists.txt:622 (find_program)` `Could not find CAMEL_EXPORTS_NM … llvm-nm`（要求自 10-21 `97ae8c4b68`，runner 镜像缺 `llvm-nm`；12-13 同样失败）——CI 基础设施，非代码。mac `Test (smoke + feat)`：total 9782 / pass 5475 / **fail 192** / skip 4112（back end not selected 3863）；win：total 9782 / pass 5697 / **fail 178** / skip 3904；较 12-13（mac 194 / win 180）：mac +30/−32、win +31/−33；新增以 271 表/卡表已知红为主（63C/fannkuch/join 族，`f082546b75d7` 已修）；不在 271 表也不在卡表的 mac 40 / win 22（`selfchecks.lib_args`、`runner.timeout_records_the_cpu_of_a_*`、`facts.self_check` 等）——平台/CI 专有，无 CI 基线可比。**卡 C-1216-176**（CI 基线 + runner 补 `llvm-nm`，归决策者/工具）。
-- **待派/新卡**：C-1216-174 Help 旧文本（小构建枝，3b 落后第一批）；C-1216-175 slow 残 4 条（不在 12-11 基线；slow 不入 fast 闸）；C-1216-176 CI 读数；274 的 4 新红/5 新崩在归因后开卡（172 的 11 条仍按卡带）。
-- **在办**：lane-loop-delivery 修 161 的 5 例（单枝）；lane-rule-engine-b 在 57a 树单跑 `vmap_transform_prl_linear` 判 57a/p4c → 归谁谁修（另起单枝）；3b 第 4 次读回；02:00 文档批（本页 + backlog + 卡表 + 事项 history）。
+- **新卡**：C-1216-174（Help 旧文本，小构建枝，3b 落后第一批）、C-1216-175（slow 残 4 条，不在 12-11 基线；slow 不入 fast 闸）、C-1216-176（CI 读数/基线，归决策者/工具）、**C-1216-177**（274 的 4 新红/5 新崩：161 与 57a 各修一枝；新崩不入表，卡表只放 `tools.debugger debugger.explain` 一行，修绿即删）。**172** 的 11 条仍按卡带，lane-misc 在做零构建诊断。
+- **在办**：lane-loop-delivery 修 161 的 5 例（`publish-2`，新枝 `lane/release-0-3-0-call-boundary-nvm-crash`，基 `f082546b75d7`）；lane-rule-engine-b 修 57a 的 vmap（`lane/rule-engine-57-vmap-crash`，基同）；lane-fmt 第 4 次（末次）读 → 按 D-1218-4 交回；lane-misc 零构建诊断 C-1216-172；02:00 文档批已推 `f6cf2e836d`。
 
 ## 六、下一步
 
-- **274 修**：三 owner 读数回来即判层；owner 修（不许靠改期望/绕过）；修后单枝预检、落批（merge-seat-1）、`promote.mjs start --publish` 起 275（仍 0 新崩 + 新红有卡；若拒逐条报、不重跑）。落 develop 后再做清理：先树后枝、归档标签、事项 `branches` 更新。
-- **3b**：第 4 次读回 → generic 绿则进下一小批（3b 单枝；Help 小构建枝紧随其后）；仍红按卡/留枝报决策者定。
-- **02:00 文档批**：本页 + `internal/backlog.md` + `internal/reports/2026-12-17-promotion-reds-cards.tsv`（172 行保留）+ 事项 history（`release-0-3-0`、`loop-stream-delivery`）；`node scripts/reports-index.mjs` 重生成 README；待晋级不发布、无在编批时推 integration（合并形状）。
-- **下一条回报**：06:00 报点（或 274 修/275 判词一出来当轮报决策者）。
+- **274 修**：两枝**各单批单趟**（D-1218-5）：**275 只带 161 的修**（`lane/release-0-3-0-call-boundary-nvm-crash` 落批 → `promote.mjs start --publish` 起 275；vmap 新崩仍在，若拒属预期——逐条报、不重跑）；275 读完后落 57a 的 vmap 修枝，再起 276（0 新崩 + 新红有卡才过）。落 develop 后清理（先树后枝、归档标签、事项 `branches` 更新）。
+- **3b**：第 4 次读回 → 按 D-1218-4 留枝不落、交回根因（`d` 设计问 + 优化器两条）；等决策者看根因再批下一趟；Help 小构建枝等 3b 定。
+- **02:00 文档批**：已推 `f6cf2e836d`；归因确认、D-1218-4/5、3b 建前零构建与 C-1216-177 的补充随本页同一批追加一笔文档提交。
+- **下一条回报**：06:00 报点（或 275 判词 / 3b 交回出来当轮报决策者）。
