@@ -4944,7 +4944,7 @@ e50e1c83b55de0d3 ok test/cases/modules/tiles/nested_capture_upload.cml
 4fe5a454363f7246 ok test/cases/modules/tiles/nested_closure_placement.cml
 537157fb2376a0d5 ok test/cases/modules/tiles/numeric_benchmark.cml
 cfd81567c2ff8713 ok test/cases/modules/tiles/numeric_permissions.cml
-aee0a9da42b00d94 ok test/cases/modules/tiles/ordinary_adam_loop.cml
+51692b9dacb4e9b8 ok test/cases/modules/tiles/ordinary_adam_loop.cml
 9d3e1f705c0ede15 ok test/cases/modules/tiles/ordinary_block_observation.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
 b5a2c5bdee4991a1 ok test/cases/modules/tiles/place_foreign.cml
