@@ -1546,7 +1546,8 @@ size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t pick
             return node->dataIndex;
         },
         frame);
-    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    const auto heldPlan                  = graph->execPlan();
+    const camel::runtime::ExecPlan &plan = *heldPlan;
     if (const camel::runtime::ExecBranch *branch = plan.branchOfNode(pickRef)) {
         camel::runtime::releaseUnselectedArmRefs(plan, frame, *branch, chosen);
     }

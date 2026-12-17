@@ -38,7 +38,8 @@ inline std::vector<GCGraph *> reachableGraphs(const Program &program, GCGraph *r
 /// missing overload but a missing question.
 template <class Visit> void forEachNodeInExecutionOrder(GCGraph &graph, Visit &&visit) {
     const camel::graph::GraphView &view = graph.view();
-    for (gc_node_ref_t ref : graph.execPlan().topo) {
+    const auto plan                     = graph.execPlan();
+    for (gc_node_ref_t ref : plan->topo) {
         if (graph.node(ref) != nullptr) {
             visit(
                 NodeView{

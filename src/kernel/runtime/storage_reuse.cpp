@@ -203,7 +203,8 @@ void dumpStorageReuse(
             os << "COPIES " << graph->name() << " no-plan\n";
             continue;
         }
-        const ExecPlan &plan = graph->execPlan();
+        const auto heldPlan  = graph->execPlan();
+        const ExecPlan &plan = *heldPlan;
         size_t inPlace       = 0;
         size_t byCount       = 0;
         size_t declared      = 0;
@@ -265,7 +266,8 @@ void dumpOperatorReuse(
             os << "REUSE " << graph->name() << " no-plan\n";
             continue;
         }
-        const ExecPlan &plan    = graph->execPlan();
+        const auto heldPlan     = graph->execPlan();
+        const ExecPlan &plan    = *heldPlan;
         const GCUseIndex &users = graph->uses();
         size_t operators        = 0;
         for (size_t index = 0; index < plan.topo.size(); ++index) {
@@ -974,7 +976,8 @@ void dumpLoopStateReuse(
         if (graph == nullptr || !graph->hasNodePayload() || !graph->executable()) {
             continue;
         }
-        const ExecPlan &plan = graph->execPlan();
+        const auto heldPlan  = graph->execPlan();
+        const ExecPlan &plan = *heldPlan;
         for (size_t index = 0; index < plan.topo.size(); ++index) {
             const gc_node_ref_t ref = plan.topo[index];
             const GCNode *node      = graph->node(ref);

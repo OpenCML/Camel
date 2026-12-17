@@ -3801,18 +3801,13 @@ const GCUseIndex &GCGraph::uses() const {
     return *built;
 }
 
-const ExecPlan &GCGraph::execPlan() const {
+std::shared_ptr<const ExecPlan> GCGraph::execPlan() const {
     // The plan is the fact `std.execPlan` of the module that reads it: the store answers, and a
     // kind that is not registered is an error about the kind rather than a plan computed here
-    // (camel/runtime/exec_plan.h, `execPlanOf`). What the graph keeps itself is the slot the
-    // store published the plan into, so the ask every call and every operator makes is one
-    // indexed load: a frozen graph does not change, so a plan in its slot cannot be stale, and a
-    // cleared slot means "ask the store" (which computes it and publishes it here).
-    const camel::facts::KindId kind = execPlanKind();
-    if (const void *published = factSlot(kind)) {
-        return *static_cast<const ExecPlan *>(published);
-    }
-    return *execPlanOf(*this);
+    // (camel/runtime/exec_plan.h, `execPlanOf`). The store's answer is a share of the published
+    // plan: a worker that reads the fact slot directly could lose the plan to another worker's
+    // publication, so the graph hands the share on and the reader keeps it while it reads.
+    return execPlanOf(*this);
 }
 
 namespace {

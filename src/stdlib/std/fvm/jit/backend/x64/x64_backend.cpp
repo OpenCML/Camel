@@ -143,7 +143,8 @@ std::vector<JitBlocker> collectBlockers(const CompilationUnit &unit, bool firstO
     // failure and which positions take one are the gate's two questions (`fault_inputs.h`,
     // `inputMayHoldFailure`, `inputPositionTakesFailure`); the scan asks them and keeps no
     // statement of its own.
-    const camel::runtime::ExecPlan &plan = unit.runtimeGraph->execPlan();
+    const auto heldPlan                         = unit.runtimeGraph->execPlan();
+    const camel::runtime::ExecPlan &plan        = *heldPlan;
     const auto holdsFailureTheCalleeDoesNotTake = [&](camel::runtime::gc_node_ref_t ref,
                                                       bool with,
                                                       std::span<const camel::runtime::gc_node_ref_t>
@@ -857,7 +858,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (!unit.runtimeGraph) {
             return false;
         }
-        const camel::runtime::ExecPlan &plan     = unit.runtimeGraph->execPlan();
+        const auto heldPlan                      = unit.runtimeGraph->execPlan();
+        const camel::runtime::ExecPlan &plan     = *heldPlan;
         const camel::runtime::ExecBranch *branch = plan.branchByChoiceSlot(pick.result);
         if (branch == nullptr) {
             return false;

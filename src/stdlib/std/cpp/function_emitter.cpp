@@ -182,8 +182,9 @@ OperatorRuleLookup operatorRuleOf(const GCGraph *graph, gc_node_ref_t ref) {
     const bool namesAnOperator = body != nullptr && body->oper != camel::core::kNoOper &&
                                  body->oper < camel::core::OperatorTable::instance().size() &&
                                  body->uri().data() != nullptr;
+    const auto plan = graph->execPlan();
     const std::string running =
-        namesAnOperator ? graph->execPlan().operatorUriFor(ref) : operatorUri(graph, ref);
+        namesAnOperator ? plan->operatorUriFor(ref) : operatorUri(graph, ref);
     return {namesAnOperator, findOperatorRule(running)};
 }
 
@@ -465,11 +466,9 @@ Block FunctionEmitter::lowerMember(const Member &member) {
         top.values[p.port] =
             CppValue{p.local, false, cell ? CppValue::Cell::Shared : CppValue::Cell::None};
     }
-    Block body = lowerSequence(
-        top,
-        member.graph->execPlan().topo,
-        resultOf(member.graph),
-        Tail{Tail::Kind::Return, {}});
+    const auto plan = member.graph->execPlan();
+    Block body =
+        lowerSequence(top, plan->topo, resultOf(member.graph), Tail{Tail::Kind::Return, {}});
     current_ = nullptr;
     return body;
 }
@@ -527,7 +526,8 @@ size_t FunctionEmitter::liveUses(const GCGraph *graph, gc_node_ref_t ref) {
     if (table.empty()) {
         auto &order = orders_[graph];
         if (order.empty()) {
-            order = graph->execPlan().topo;
+            const auto plan = graph->execPlan();
+            order           = plan->topo;
         }
         std::unordered_set<gc_node_ref_t> live(order.begin(), order.end());
         for (gc_node_ref_t n : order) {
@@ -628,6 +628,7 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         ownedByLoops.insert(frame.graph->view().inputs(each, PortGroup::Context).back());
     }
+    const auto graphPlan = frame.graph->execPlan();
     for (size_t i = 0; i < order.size(); ++i) {
         const gc_node_ref_t ref = order[i];
         if (frame.consumed.contains(ref) || ownedByLoops.contains(ref)) {
@@ -677,7 +678,7 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         const bool isTailResult = ref == result && tail.kind != Tail::Kind::Discard &&
                                   nothingAfter(frame, order, i) && !isEntryGraph(frame.graph) &&
-                                  frame.graph->execPlan().isTailCallAt(ref);
+                                  graphPlan->isTailCallAt(ref);
         done = lowerNode(frame, ref, out, isTailResult, tail);
     }
     if (done) {
@@ -1223,8 +1224,9 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
     // same `storageReuseAt`, so the call and the reading cannot name different answers for one
     // node.
     const OperatorRuleLookup lookup = operatorRuleOf(g, ref);
+    const auto plan                 = g->execPlan();
     const std::optional<camel::runtime::UpdateVerdict> reuse =
-        lookup.namesAnOperator ? updateVerdictOf(g->execPlan(), ref) : std::nullopt;
+        lookup.namesAnOperator ? updateVerdictOf(*plan, ref) : std::nullopt;
     const OperatorRule *rule = lookup.rule;
     // `std::mem::blocks()` reads the runtime's own block space, which is an introspection of this
     // runtime: a program std::cpp writes has no block space of the runtime at all, so on this

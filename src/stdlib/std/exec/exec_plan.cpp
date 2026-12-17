@@ -3709,7 +3709,8 @@ void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {
     if (graph == nullptr) {
         return;
     }
-    const ExecPlan &plan = graph->execPlan();
+    const auto heldPlan  = graph->execPlan();
+    const ExecPlan &plan = *heldPlan;
     for (const ExecLoop &loop : plan.loops) {
         if (loop.roundSlot == 0) {
             continue;
@@ -4186,7 +4187,8 @@ void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t 
         return;
     }
     const auto *version  = static_cast<const GCGraph *>(graph);
-    const ExecPlan &plan = version->execPlan();
+    const auto heldPlan  = version->execPlan();
+    const ExecPlan &plan = *heldPlan;
     // A node the plan names no position for is not a producing row either: the same answer an
     // unknown pc gets, and not an excuse to skip the question.
     const size_t position =

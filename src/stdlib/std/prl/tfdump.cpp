@@ -84,8 +84,8 @@ void dumpPredecessors(
     using camel::runtime::gc_node_ref_t;
     os << "# predecessors: what each node that runs waits for, and the edge that says so\n";
     for (auto *graph : camel::runtime::reachableGraphs(programs.of(root), root)) {
-        std::vector<gc_node_ref_t> nodes(
-            graph->execPlan().topo.begin(), graph->execPlan().topo.end());
+        const auto plan = graph->execPlan();
+        std::vector<gc_node_ref_t> nodes(plan->topo.begin(), plan->topo.end());
         std::sort(nodes.begin(), nodes.end());
         // A branch stands twice in the plan, and is one node that runs.
         nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());

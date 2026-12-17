@@ -108,7 +108,8 @@ static bytecode_vec_t compileRuntimeGraph(
         graph->hasNodePayload(),
         std::format("Runtime graph '{}' has no node payload.", graph->name()));
 
-    const auto &plan = graph->execPlan();
+    const auto heldPlan = graph->execPlan();
+    const auto &plan    = *heldPlan;
     // A loop that delivers its product as a stream is not run where it stands: the image skips the
     // whole construct, writes the recipe of its product in the node's own slot (LBEG below, and
     // `FastVMSchedPass::openRegion` in gotovm.cpp), and the rounds run when a consumer pulls, in a
