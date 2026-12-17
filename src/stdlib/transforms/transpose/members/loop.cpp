@@ -1042,12 +1042,12 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             if (stateComponent[i] == kNoComponent || stateInitials[i] == rt::kInvalidNodeRef) {
                 continue;
             }
-            addCotangent(
+            addAnswer(
                 stateInitials[i],
                 component(static_cast<uint32_t>(roundComponent + stateComponent[i])));
         }
         for (size_t i = 0; i < caught.size(); ++i) {
-            addCotangent(
+            addAnswer(
                 caught[i].first,
                 component(static_cast<uint32_t>(roundComponent + carriedCount + i)));
         }
@@ -1079,7 +1079,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         const gc_node_ref_t initial =
             singleState < stateInitials.size() ? stateInitials[singleState] : rt::kInvalidNodeRef;
         if (initial != rt::kInvalidNodeRef) {
-            addCotangent(initial, loopNode);
+            addAnswer(initial, loopNode);
         }
         const camel::runtime::GCNode *const start =
             initial < nodeCount ? function->node(initial) : nullptr;

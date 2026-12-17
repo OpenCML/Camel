@@ -1258,6 +1258,7 @@ bool buildTransposeMember(
         // tangents with a cotangent space), the places in `stops` whose cotangent each arm answers,
         // in the order of the tuple the arm yields; empty when an arm answers one cotangent.
         std::vector<size_t> armStopAnswers;
+        Type *branchAnswerType = nullptr;
         const std::function<std::vector<gc_node_ref_t>(
             uint32_t,
             const std::vector<ArmSeed> &,
@@ -2176,6 +2177,75 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
+                if (node->kind == rt::GCNodeKind::Loop) {
+                    // A loop inside an arm is transposed by the loop member, one layer at a time:
+                    // the member builds the reverse loop in this arm and hands the values it
+                    // answers for back through this arm's delivery, so they take the stops and the
+                    // escape channel of the arm. Its body runs the seeded walk again, so an inner
+                    // loop in that body reaches this case for the next layer. The loop member's own
+                    // escapes are its body's; what it hands the enclosing arm leaves through the
+                    // enclosing arm's channel, which is why the arm's escape pointer is moved aside
+                    // for it.
+                    const bool savedAllowEscapes                           = allowEscapes;
+                    std::unordered_map<gc_node_ref_t, Escape> savedEscapes = std::move(escapes);
+                    escapes.clear();
+                    auto *const savedArmEscapes = arm.escapes;
+                    arm.escapes                 = &savedEscapes;
+                    allowEscapes                = true;
+                    gc_node_ref_t loopResult    = rt::kInvalidNodeRef;
+                    MemberWalk loopMembers{
+                        .walkCtx                 = walkCtx,
+                        .state                   = state,
+                        .group                   = group,
+                        .function                = function,
+                        .os                      = os,
+                        .participates            = participates,
+                        .reachesAParticipant     = reachesAParticipant,
+                        .draft                   = draft,
+                        .cotangent               = local,
+                        .hasCotangent            = hasLocal,
+                        .constantOf              = constantOf,
+                        .forwardOf               = forwardOf,
+                        .memberCotangents        = memberCotangents,
+                        .extentsValue            = extentsValue,
+                        .portParameter           = portParameter,
+                        .walkOrder               = walkOrder,
+                        .closurePorts            = closurePorts,
+                        .armStopAnswers          = armStopAnswers,
+                        .pendingHome             = pendingHome,
+                        .escapes                 = escapes,
+                        .carriesClosure          = carriesClosure,
+                        .bundlesResiduals        = bundlesResiduals,
+                        .nodeCount               = nodeCount,
+                        .paramCount              = paramCount,
+                        .result                  = loopResult,
+                        .complete                = complete,
+                        .allowEscapes            = allowEscapes,
+                        .armsOk                  = armsOk,
+                        .stoppedAtARegion        = stoppedAtARegion,
+                        .lastValueCall           = lastValueCall,
+                        .branchAnswerType        = branchAnswerType,
+                        .forward                 = forward,
+                        .runSeeded               = runSeeded,
+                        .parameterOwnValue       = parameterOwnValue,
+                        .askForParameterValue    = askForParameterValue,
+                        .shapeWitnessOfParameter = shapeWitnessOfParameter,
+                        .knownValue              = knownValue,
+                        .transposeBranchInRegion = transposeBranchInRegion,
+                        .answerCotangent =
+                            [&](gc_node_ref_t target, gc_node_ref_t cotangent) {
+                                deliver(target, cotangent, ref);
+                            },
+                    };
+                    const bool loopOk = loopMembers.nodeLoop(ref, node);
+                    arm.escapes       = savedArmEscapes;
+                    allowEscapes      = savedAllowEscapes;
+                    escapes           = std::move(savedEscapes);
+                    if (!loopOk || !armsOk) {
+                        return {};
+                    }
+                    continue;
+                }
                 if (node->kind != rt::GCNodeKind::Oper) {
                     // Named, not silent: an arm whose body holds something other than an operator
                     // with a transpose rule stops here, and the line says which node and which
@@ -2444,7 +2514,6 @@ bool buildTransposeMember(
         // What the arms of the branch being reversed answer: the cotangent of the stop they end
         // at. It is the join's own cotangent type when the join yields one value, and the stop's
         // when the join yields a tuple of tangents of which each arm answers one stop.
-        Type *branchAnswerType  = nullptr;
         transposeBranchInRegion = [&](gc_node_ref_t joinRef,
                                       gc_node_ref_t ctIn,
                                       const std::vector<gc_node_ref_t> &stops) -> gc_node_ref_t {
