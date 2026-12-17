@@ -110,6 +110,7 @@
  */
 
 import { spawnSync } from './lib/child-process.mjs'
+import { ALLOW_STALE_TOOL_FLAG, guardToolVersion } from './lib/tool-self-version.mjs'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -301,7 +302,7 @@ function parseArgs(argv) {
         'layer-timeout', 'short-timeout', 'list-cases-command', 'approved-by', 'unread',
         'reread-command', 'rerun-alone-command', 'promotion',
     ])
-    const bare = new Set(['publish', 'no-fetch', 'json'])
+    const bare = new Set(['publish', 'no-fetch', 'json', ALLOW_STALE_TOOL_FLAG.slice(2)])
     for (let i = 0; i < argv.length; i += 1) {
         const word = argv[i]
         if (!word.startsWith('--')) {
@@ -3214,6 +3215,13 @@ function doTag(flags) {
 // ---------------------------------------------------------------- dispatch
 
 const [command, ...rest] = process.argv.slice(2)
+// A command whose output a program reads (`status`, `cancel`) and the detached worker (started by a run that
+// passed this check) do not print the version line; `start`, `publish` and `tag` do, on standard output.
+if (command === 'run') {
+    // started by a checked `start`: the worker does not decide again
+} else {
+    guardToolVersion({ tool: 'promote', scriptPath: SCRIPT, argv: rest, refuseCode: 2, stream: process.stdout, quiet: command === 'status' || command === 'cancel' })
+}
 const { positional, flags } = parseArgs(rest)
 if (command === 'start') doStart(flags)
 else if (command === 'status') doStatus(flags, positional)

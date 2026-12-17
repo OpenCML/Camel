@@ -571,6 +571,9 @@ param(
     # own out/<tag> only: an install it finds in another checkout or in a slot's tree is refused by
     # path (exit 4), because a number read from another tree's build is not this tree's number.
     [switch]$AllowStale,
+    # Run although this checkout's tool files are behind origin/integration's. The run prints a loud
+    # warning; never implied (see camel-tool-version.ps1).
+    [switch]$AllowStaleTool,
     # Push from a tree that has no push hook anyway. The push is then unguarded -- no arrival rule, no
     # develop lock, no merge record, no trace check -- and the warning says so. This is never implied,
     # and it exists because a machine that cannot install the hook must still be able to take a
@@ -843,6 +846,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# The first thing a run does: say which version of this tool it is, and refuse a stale one.
+. (Join-Path $PSScriptRoot 'camel-tool-version.ps1')
+if (-not (Test-ToolVersion -ScriptDir $PSScriptRoot -Allow:$AllowStaleTool)) { exit 2 }
 
 # A build's width has a floor of four. `-BuildJobs` is the one place a caller may name a
 # narrower build, and 1..3 is refused here rather than honoured: a build at width one is
