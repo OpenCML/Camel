@@ -208,3 +208,10 @@ opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	C-1216-113
 compile.ref	ref.fold_takes_its_initial.count.nvm	C-1216-90
 # C-1216-124: V3-1 (M76 3c83cf0327) makes compile.loop_filter/loop_filter.nvm.nvm print [] six times (expected six arrays), exit 0; green on 6d1197 (C-1216-91 reading), red on 78fd (lane-oper-guard run at 361fb5c4d1); root cause open (V3-2 family).
 compile.loop_filter	loop_filter.nvm.nvm	C-1216-124
+
+# C-1216-141: 267 new reds (5) at the 81+docs tip cf557799 (8722 cases, 237 red, 5 new, 0 new crash): all five fail inside std::opt, "Pass 'std::opt' failed with an internal error: Runtime graph 'str::split' has region 6 whose result is not a node of the graph." (validateRuntimeRegions, src/kernel/runtime/graph.cpp:521-568: a loop filter's result is read from the region, so nothing downstream asks for it; liveness dropped it). Most likely source: c6b-263 (d7f5fac844, merged f876341439) rewrote src/stdlib/str.cml cut and src/stdlib/re.cml find_all loops from loop ... while cond to for step in 0 .. len+1 if cond, a form with a loop filter; second candidate 110 (facts/range/operator_semantics, merged 7478e3db45); fix lane: lane-prl-each (C-1216-141). The two turned-red opt cases under C-1216-63 (stdlib.fault.index.opt, stdlib.fault.index_negative.opt) fail with the same str::split message and the same fix covers them.
+modules.stdlib_faults	stdlib.fault.index_empty.opt	C-1216-141
+modules.stdlib_faults	stdlib.fault.repeat_huge.opt	C-1216-141
+modules.stdlib_values	stdlib.str_chars.inline_opt	C-1216-141
+modules.stdlib_values	stdlib.utf8_string.inline_opt	C-1216-141
+runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_optimizer	C-1216-141
