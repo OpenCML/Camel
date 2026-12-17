@@ -5893,7 +5893,7 @@ None: choice: the repair is a decision only the writer can make
 A rule's condition decides whether the rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten: a commit or a rewrite there acts inside that session, and a commit replaces the program the engine is reading. Keep the condition a predicate over the values the rule matched, and write the effect in the rule's right side or in the program around the rewrite.
 ```
 
-**Example** (`test/cases/modules/rules/condition_rewrite.cml`, run as `camel test/cases/modules/rules/condition_rewrite.cml`)
+**Example** (`test/cases/modules/rules/condition_writes.cml`, run as `camel test/cases/modules/rules/condition_writes.cml`)
 
 ```camel
 import { rewrite } from rewrite

@@ -1,0 +1,12 @@
+/**
+ * The target of the result metric: a function with a parameter, so the two roots have no
+ * control waits and a right side that is a constant can replace the plus.
+ */
+
+func pick_me(x: int) => int {
+    return (x + 0) + (x * 1)
+}
+
+func main() sync {
+    println(pick_me(2))
+}

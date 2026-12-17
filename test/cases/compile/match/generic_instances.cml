@@ -4,9 +4,11 @@
  * each instance uses. Two rule sets give two instances; a rule set held in a variable still
  * works when no metric reads the record. The calls are in a module helper, where the concrete
  * helper they use is reachable, and the pass only calls that helper and hands its function on.
+ * A value parameter is a handle for asking facts of the graph, not the value itself: the
+ * `plus_zero` score asks `is_constant` of `m.x` as a `Node`.
  */
 
-import { Graph, Node } from graph
+import { Graph, Node, is_constant } from graph
 import { Rule } from rewrite
 
 rule add_const(x: int, const k: int) { x + k => x + 1000 }
@@ -30,7 +32,7 @@ export func dependent_checks() => int sync {
     let rs: Rule[] = [plus_zero]
     let a = subject->read_metric<[add_const], score: func (m: Match<add_const>) => int { m.k }>
     let b = subject->read_metric<[plus_zero]>
-    let c = subject->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { m.x }>
+    let c = subject->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { if is_constant(m.x) then 1 else 0 }>
     let d = subject->read_metric<rs>
     return 5
 }
