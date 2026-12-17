@@ -138,6 +138,7 @@ enum class RuntimeDiag : uint32_t {
     JitExecHasNoKernel         = 0x000228,
     PassExclusiveOutsideAtomic = 0x0001B3,
     PassAtomicOutsideEachBody  = 0x000229,
+    RangeWithoutEnd            = 0x00022A,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

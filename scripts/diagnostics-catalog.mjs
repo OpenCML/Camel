@@ -802,6 +802,150 @@ function errorValueKinds(root) {
     return kinds
 }
 
+// The kinds the standard library's own `fail('Kind', message)` calls raise. A fail kind is not an
+// error value's kind: the error value is data, while a fail kind is the name a runtime report is
+// printed under, so it belongs in the registry's runtime names. Only a real call counts: a Camel
+// lexer keeps comments (`/// @example fail('Kind', message)` is documentation), the contents of
+// strings and backtick formatted strings out of the code, so a name written in prose is not read.
+function stdlibFailKinds(root) {
+    const found = new Map()
+    for (const file of walk(path.join(root, 'src', 'stdlib'), (f) => f.endsWith('.cml')).sort()) {
+        const tokens = camelCodeTokens(fs.readFileSync(file, 'utf8'))
+        for (let i = 0; i < tokens.length; i++) {
+            if (tokens[i].kind !== 'ident' || tokens[i].text !== 'fail') continue
+            if (tokens[i - 1]?.kind === 'punct' && tokens[i - 1].text === '.') continue
+            if (tokens[i + 1]?.kind !== 'punct' || tokens[i + 1].text !== '(') continue
+            const kind = tokens[i + 2]
+            if (kind?.kind !== 'string') continue
+            const next = tokens[i + 3]
+            // The kind is the first argument; the message is the second, or it is left out.
+            if (!next || next.kind !== 'punct' || (next.text !== ',' && next.text !== ')')) continue
+            if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(kind.text)) continue
+            const where = `${path.relative(root, file).split(path.sep).join('/')}:${kind.line}`
+            if (!found.has(kind.text)) found.set(kind.text, [])
+            found.get(kind.text).push(where)
+        }
+    }
+    return found
+}
+
+// A small Camel lexer: enough to tell code from comments and strings. Block comments do not nest
+// (the language says so); triple-quoted, raw and backtick strings are skipped as whole tokens.
+function camelCodeTokens(text) {
+    const tokens = []
+    let line = 1
+    const advanceLine = (from, to) => {
+        for (let k = from; k < to; k++) if (text[k] === '\n') line++
+    }
+    let i = 0
+    while (i < text.length) {
+        const ch = text[i]
+        if (ch === '\n') {
+            line++
+            i++
+            continue
+        }
+        if (/\s/.test(ch)) {
+            i++
+            continue
+        }
+        if (ch === '/' && text[i + 1] === '/') {
+            while (i < text.length && text[i] !== '\n') i++
+            continue
+        }
+        if (ch === '/' && text[i + 1] === '*') {
+            let j = i + 2
+            while (j < text.length && !(text[j] === '*' && text[j + 1] === '/')) j++
+            advanceLine(i, j)
+            i = Math.min(j + 2, text.length)
+            continue
+        }
+        if (ch === 'r' && /^r#*"/.test(text.slice(i))) {
+            let hashes = 0
+            while (text[i + 1 + hashes] === '#') hashes++
+            const open = i + 1 + hashes
+            let j = open + 1
+            while (j < text.length) {
+                if (text[j] === '"') {
+                    let seen = 0
+                    while (seen < hashes && text[j + 1 + seen] === '#') seen++
+                    if (seen === hashes) break
+                }
+                j++
+            }
+            const valueLine = line + (text.slice(i, open + 1).match(/\n/g)?.length ?? 0)
+            tokens.push({ kind: 'string', text: text.slice(open + 1, j), line: valueLine })
+            const end = Math.min(j + 1 + hashes, text.length)
+            advanceLine(i, end)
+            i = end
+            continue
+        }
+        if (ch === '"' || ch === "'" || ch === '`') {
+            const startLine = line
+            const delimiter = ch !== '`' && text.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch
+            let j = i + delimiter.length
+            let closed = false
+            if (delimiter.length === 3) {
+                while (j < text.length) {
+                    if (text.startsWith(delimiter, j)) {
+                        j += 3
+                        closed = true
+                        break
+                    }
+                    j++
+                }
+            } else {
+                while (j < text.length) {
+                    if (text[j] === ch) {
+                        j++
+                        closed = true
+                        break
+                    }
+                    if (text[j] === '\\' && j + 1 < text.length) {
+                        j += 2
+                        continue
+                    }
+                    j++
+                }
+            }
+            tokens.push({
+                kind: 'string',
+                text: text.slice(i + delimiter.length, closed ? j - delimiter.length : j),
+                line: startLine,
+            })
+            advanceLine(i, j)
+            i = j
+            continue
+        }
+        if (/[A-Za-z_]/.test(ch)) {
+            let j = i + 1
+            while (j < text.length && /[A-Za-z0-9_]/.test(text[j])) j++
+            tokens.push({ kind: 'ident', text: text.slice(i, j), line })
+            i = j
+            continue
+        }
+        tokens.push({ kind: 'punct', text: ch, line })
+        i++
+    }
+    return tokens
+}
+
+// A fail kind the standard library raises must be a runtime name the registry declares. `fail`
+// travels as `ProgramFault`, and the report takes the program's kind as its name, so the registry
+// row is the declaration; the message is the program's own (`{0}`), not a sentence of the catalogue.
+function stdlibFailKindProblems(root, records) {
+    const declared = new Set(records.filter((r) => r.section.id === 'runtime').map((r) => r.name))
+    const problems = []
+    for (const [name, places] of stdlibFailKinds(root)) {
+        if (declared.has(name)) continue
+        problems.push(
+            `the standard library raises fail('${name}', ...) at ${places.join(', ')}, and `
+                + 'src/kernel/diagnostics/registry.tsv declares no runtime diagnostic of that name'
+        )
+    }
+    return problems
+}
+
 // The codes some code constructs. A producer is an occurrence of the name in the compiler's own
 // sources -- the block directories `kernel`, `compile`, `parse` and the modules under `lib` -- with
 // comments removed and the message table left out (the table names every code, including one
@@ -834,6 +978,11 @@ function producedNames(root) {
         // appears under one cannot make a code of another look alive.
         for (const m of text.matchAll(/\b([A-Za-z]+Diag)::([A-Za-z0-9_]+)/g)) names.add(`${m[1]}::${m[2]}`)
     }
+    // A `fail('Kind', message)` the standard library raises produces `RuntimeDiag::<kind>`: the
+    // fault travels as `ProgramFault` and the report is named after the kind the program wrote, so
+    // the call is the producer of the registered runtime name, as a `RuntimeDiag::X` occurrence in
+    // C++ is. The same lexer as the registry check reads only real calls.
+    for (const name of stdlibFailKinds(root).keys()) names.add(`RuntimeDiag::${name}`)
     return names
 }
 
@@ -1886,6 +2035,7 @@ for (const section of SECTIONS) {
 if (mode === '--check') {
     const verifyProblems = []
     for (const [rel, text] of emitted) verifyFile(root, rel, text, verifyProblems)
+    verifyProblems.push(...stdlibFailKindProblems(root, records))
     if (verifyProblems.length) fail(verifyProblems)
     console.log(
         `diagnostics registry: ${records.length} codes, every one with a name, a message and what it ` +
