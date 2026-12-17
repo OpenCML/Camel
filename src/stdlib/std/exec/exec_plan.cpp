@@ -1965,6 +1965,13 @@ void planValueUses(
             place.has_value() && *place < nodeCount) {
             carried[at] = carried[*place];
             further[at] = further[*place];
+            // The read that hands the caller's place back is still a read: the plan takes a
+            // reference for what it answers (`takesTheReferenceForItsValue`), and the reads of the
+            // part are the uses of that reference. Without this the reads belong to the place
+            // alone and the reference the read took has no use to come back at.
+            if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
+                further[at].push_back(at);
+            }
             continue;
         }
         if (!forwardsItsValue(graph.view(), at)) {
