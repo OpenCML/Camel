@@ -91,6 +91,52 @@ const camel::parse::ast::RuleMatchShape *ruleShapeOfName(const std::string &name
     return nullptr;
 }
 
+/// Whether `type` still contains a `Match<rules>` whose rule set the call did not settle. A
+/// default `null` stays an untyped `void` value: it is no value of the deferred record, and
+/// turning it into the unsettled parameter would put an unresolved type into a runtime slot.
+bool containsDeferredMatch(const Type *type, int depth = 0) {
+    if (type == nullptr || depth > 16) {
+        return false;
+    }
+    if (type->code() == TypeCode::Tuple) {
+        const auto *tuple = static_cast<const TupleType *>(type);
+        for (Type *member : tuple->types()) {
+            if (containsDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    if (type->code() == TypeCode::Function) {
+        const auto *function = static_cast<const FunctionType *>(type);
+        for (Type *member : function->withTypesSpan()) {
+            if (containsDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        for (Type *member : function->normTypesSpan()) {
+            if (containsDeferredMatch(member, depth + 1)) {
+                return true;
+            }
+        }
+        return function->hasExitType() && containsDeferredMatch(function->exitType(), depth + 1);
+    }
+    if (type->code() == TypeCallType::typeCode()) {
+        const auto *call = static_cast<const TypeCallType *>(type);
+        for (const TypeValue &value : call->valuesSpan()) {
+            if (value.isParam()) {
+                return true;
+            }
+        }
+        for (Type *argument : call->paramsSpan()) {
+            if (containsDeferredMatch(argument, depth + 1)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 /*
  * The rule names a with argument written as a literal rule set carries. The GCT reads a rule name
  * in value position as a reference, so `[a, b]` arrives as the array data whose elements are the
@@ -98,6 +144,31 @@ const camel::parse::ast::RuleMatchShape *ruleShapeOfName(const std::string &name
  * shape answers no static value. The value layer learns the call-time value from this literal and
  * resolves the declaration's deferred types (`Match<rules>`) before the arguments are matched.
  */
+bool ruleSetNamesOfData(const data_ptr_t &data, std::vector<std::string> &names) {
+    if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
+        return false;
+    }
+    const auto array = std::dynamic_pointer_cast<ArrayData>(data);
+    if (array == nullptr) {
+        return false;
+    }
+    const std::vector<std::string> refs = array->refs();
+    if (refs.empty() || refs.size() != array->raw().size()) {
+        return false;
+    }
+    std::vector<std::string> resolved;
+    resolved.reserve(refs.size());
+    for (const std::string &name : refs) {
+        const auto *shape = ruleShapeOfName(name);
+        if (shape == nullptr) {
+            return false;
+        }
+        resolved.push_back(shape->name);
+    }
+    names.insert(names.end(), resolved.begin(), resolved.end());
+    return true;
+}
+
 bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &names) {
     if (expr == nullptr) {
         return false;
@@ -112,29 +183,7 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
     // (not their display text); the hole count must cover the whole array, so a computed or
     // non-reference element makes the literal something other than a rule set this call gives.
     if (expr->type() == GCT::NodeKind::DATA) {
-        const data_ptr_t &data = expr->data();
-        if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
-            return false;
-        }
-        const auto array = std::dynamic_pointer_cast<ArrayData>(data);
-        if (array == nullptr) {
-            return false;
-        }
-        const std::vector<std::string> refs = array->refs();
-        if (refs.empty() || refs.size() != array->raw().size()) {
-            return false;
-        }
-        std::vector<std::string> resolved;
-        resolved.reserve(refs.size());
-        for (const std::string &name : refs) {
-            const auto *shape = ruleShapeOfName(name);
-            if (shape == nullptr) {
-                return false;
-            }
-            resolved.push_back(shape->name);
-        }
-        names.insert(names.end(), resolved.begin(), resolved.end());
-        return true;
+        return ruleSetNamesOfData(expr->data(), names);
     }
     if (expr->type() == GCT::NodeKind::DREF) {
         const auto *shape = ruleShapeOfName(expr->name());
@@ -181,6 +230,57 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
 
 } // namespace
 
+/*
+ * The rule names a call's `with` value gives when it is known at compile time. A literal rule set
+ * (`[a, b]`, `a`) is read as written; a top-level constant array of rules is its constant value;
+ * and `concat` of two such values is their concatenation. Every operand must be a full rule name:
+ * the rule set selects the `Match<rules>` record the call's types are made with, so a value only
+ * the program can compute has no answer here.
+ */
+bool Builder::compileTimeRuleSetOf(
+    const GCT::node_ptr_t &expr, std::vector<std::string> &names, int depth) {
+    if (expr == nullptr || depth > 8) {
+        return false;
+    }
+    switch (expr->type()) {
+    case GCT::NodeKind::NREF:
+    case GCT::NodeKind::CAST:
+        return expr->size() == 1 && compileTimeRuleSetOf(expr->at(0), names, depth + 1);
+    case GCT::NodeKind::DREF:
+        if (literalRuleSetOf(expr, names)) {
+            return true;
+        }
+        if (data_ptr_t data = tagTopLevelConstant(expr->name()); data != nullptr) {
+            return ruleSetNamesOfData(data, names);
+        }
+        return false;
+    case GCT::NodeKind::LINK: {
+        if (expr->size() != 3 || expr->at(0) == nullptr ||
+            expr->at(0)->type() != GCT::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &callee = expr->at(0)->name();
+        const bool concat =
+            callee == "concat" ||
+            (callee.size() >= 8 && callee.compare(callee.size() - 8, 8, "::concat") == 0);
+        if (!concat) {
+            return false;
+        }
+        std::vector<std::string> left;
+        std::vector<std::string> right;
+        if (!compileTimeRuleSetOf(expr->at(1), left, depth + 1) ||
+            !compileTimeRuleSetOf(expr->at(2), right, depth + 1)) {
+            return false;
+        }
+        names.insert(names.end(), left.begin(), left.end());
+        names.insert(names.end(), right.begin(), right.end());
+        return true;
+    }
+    default:
+        return literalRuleSetOf(expr, names);
+    }
+}
+
 // Whether an interval is written with an end left out: the `..` link of `a..b`, `a..`, `..b` or
 // `..`, whose missing end is the word the AST put in the tree with no type of its own (`a..`/`..b`/
 // `..` are values with one end, or both, left out; design principles 4.2). The place the word
@@ -205,7 +305,7 @@ bool Builder::isOpenIntervalExpr(const GCT::node_ptr_t &expr) {
 
 FunctionType *Builder::resolveDependentSignature(
     FunctionType *funcType, const std::vector<Argument> &writtenWith,
-    camel::core::type::type_bindings_t *valueBindings) const {
+    camel::core::type::type_bindings_t *valueBindings) {
     std::map<std::string, TypeValue> values;
     for (size_t i = 0; i < funcType->withTypesCount() && i < writtenWith.size(); ++i) {
         if (writtenWith[i].left || writtenWith[i].expr == nullptr) {
@@ -216,7 +316,7 @@ FunctionType *Builder::resolveDependentSignature(
             continue;
         }
         std::vector<std::string> ruleNames;
-        if (!literalRuleSetOf(writtenWith[i].expr, ruleNames)) {
+        if (!compileTimeRuleSetOf(writtenWith[i].expr, ruleNames)) {
             continue;
         }
         const TypeValue value = camel::compile::gct::ruleSetValue(ruleNames, ruleNames.size() == 1);
@@ -1771,6 +1871,14 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 }
                 if (isVar || param == nullptr || containsTypeVar(param) ||
                     (param->assignableFrom(types[i]) && !isRankZeroEdge(param, types[i]))) {
+                    continue;
+                }
+                // A default `null` for a dependent parameter stays the untyped null it is: the
+                // call did not settle the rule set, so the parameter's `Match<rules>` is still a
+                // deferred type and must not become the type of a runtime slot. The nullable
+                // form takes the untyped null as it stands.
+                if (types[i] != nullptr && types[i]->code() == TypeCode::Void &&
+                    asNullable(param) != nullptr && containsDeferredMatch(param)) {
                     continue;
                 }
                 node_handle_t &linked = linkedNode(inputs[i]);
@@ -3509,6 +3617,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     }
                 }
                 if (param == nullptr || actual == nullptr || param->equals(actual)) {
+                    continue;
+                }
+                // The untyped null of a dependent default is no value of the deferred record the
+                // parameter names while its rule set is unresolved; the nullable form takes it
+                // without a conversion, so the slot keeps the determined `void` type.
+                if (actual->code() == TypeCode::Void && asNullable(param) != nullptr &&
+                    containsDeferredMatch(param)) {
                     continue;
                 }
                 const bool structEnters =
