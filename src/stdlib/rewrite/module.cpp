@@ -1111,13 +1111,15 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
     return function;
 }
 
-/// The graphs a rewrite may edit: the function it starts from, the graphs that function calls or
-/// writes inside itself, and the graphs the transaction made. A graph the function only holds as a
-/// value in a static slot is not a target: reading that value (`describe(subject)`) reads the
-/// program's value, and a rewrite hands out a new graph, leaving the value it was
-/// (principles 9.12). A graph the root calls is a target by that call edge even when a static slot
-/// also names it; the call's version is the new graph the new program carries, and the old value
-/// stays as it was.
+/// The graphs a rewrite may edit: the function it starts from, the graphs that function calls,
+/// the graphs written inside it, and the graphs the transaction made. A graph the function only
+/// names as a value is not a target: the graph dependencies of a function include the graph of
+/// every function constant it holds (`describe(subject)` holds `subject`), while a call is a FUNC
+/// node or a CALL whose callee value is a function of a graph. Reading that value (`describe`)
+/// reads the program's value, and a rewrite hands out a new graph, leaving the value it was
+/// (principles 9.12). A graph the root calls is a target by that call edge even when a function
+/// constant also names it; the call's version is the new graph the new program carries, and the old
+/// value stays as it was.
 std::vector<camel::runtime::GCGraph *>
 rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *root) {
     // Adopt the programs the closure names and make the graphs the transaction made visible.
@@ -1137,18 +1139,75 @@ rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime
     for (size_t head = 0; head < queue.size(); ++head) {
         auto *graph = queue[head];
         targets.push_back(graph);
-        const auto pushRefs = [&](const std::vector<camel::runtime::GraphId> &refs) {
-            for (const auto id : refs) {
-                push(session.work().graph(id));
+        auto &draft        = session.edit(graph).edit();
+        const size_t count = draft.nodeSlotCount();
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
+            if (!draft.alive(ref)) {
+                continue;
             }
-        };
-        if (session.hasDraft(graph)) {
-            const auto &draft = session.tryDraft(graph)->graph();
-            pushRefs(draft.dependencies());
-            pushRefs(draft.subGraphs());
-        } else {
-            pushRefs(graph->dependencies());
-            pushRefs(graph->subGraphs());
+            const auto *header = draft.header(ref);
+            if (header == nullptr) {
+                continue;
+            }
+            if (header->kind == camel::runtime::GCNodeKind::Func) {
+                push(session.work().graph(draft.calleeIdOf(ref)));
+                continue;
+            }
+            if (header->kind != camel::runtime::GCNodeKind::Call) {
+                continue;
+            }
+            // A CALL's callee is the function value it carries: follow the graph of that value when
+            // the value is a function constant (or a bound function), so a call through a value is
+            // a call edge while a value only passed as an argument is not.
+            const auto with = draft.withInputsOf(ref);
+            if (with.empty()) {
+                continue;
+            }
+            camel::runtime::gc_node_ref_t value = with.front();
+            for (size_t depth = 0; depth < 8; ++depth) {
+                const auto *valueHeader = draft.header(value);
+                if (valueHeader == nullptr ||
+                    valueHeader->kind != camel::runtime::GCNodeKind::Gate) {
+                    break;
+                }
+                const auto forwarded = draft.normInputsOf(value);
+                if (forwarded.empty()) {
+                    break;
+                }
+                value = forwarded.front();
+            }
+            const auto *valueHeader = draft.header(value);
+            if (valueHeader == nullptr) {
+                continue;
+            }
+            if (valueHeader->kind == camel::runtime::GCNodeKind::Bind) {
+                push(session.work().graph(draft.namedGraphOf(value)));
+                continue;
+            }
+            if (valueHeader->kind != camel::runtime::GCNodeKind::Data ||
+                valueHeader->dataIndex >= 0) {
+                continue;
+            }
+            const size_t index = static_cast<size_t>(-static_cast<int64_t>(valueHeader->dataIndex));
+            const auto slots   = draft.staticSlots();
+            const auto types   = draft.staticSlotTypes();
+            if (index >= slots.size() || index >= types.size()) {
+                continue;
+            }
+            const auto *type = types[index];
+            if (type == nullptr || type->code() != TypeCode::Function) {
+                continue;
+            }
+            ::Function *function = fromSlot<::Function *>(slots[index]);
+            if (function == nullptr || function->graph() == nullptr ||
+                function->program() == nullptr) {
+                continue;
+            }
+            session.adoptProgram(*function->program());
+            push(session.work().graph(function->graph()->id()));
+        }
+        for (const auto id : draft.subGraphs()) {
+            push(session.work().graph(id));
         }
     }
     return targets;
