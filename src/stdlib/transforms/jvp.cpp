@@ -1881,6 +1881,17 @@ struct JvpLift {
         }
         return camel::core::SequenceUse::None;
     }
+    /// A call of a reader whose question only a final state and a count can answer. Its callee's
+    /// own lift would ask for a tangent of the collection the call never builds; the reader is
+    /// lifted at the call instead, so the callee is left for that call to handle.
+    bool terminalReaderCall(gc_node_ref_t ref) {
+        const camel::core::SequenceUse use = terminalReaderUse(ref);
+        if (use != camel::core::SequenceUse::Last && use != camel::core::SequenceUse::LastOr &&
+            use != camel::core::SequenceUse::Count) {
+            return false;
+        }
+        return !function.normInputsOf(ref).empty();
+    }
     /// The lifted type a loop state has in the terminal record's first member: the state's interior
     /// pair when it has one, its tuple of member lifts when it is carried member by member, and the
     /// state itself otherwise.
@@ -2235,15 +2246,22 @@ struct JvpLift {
         return fault;
     }
     gc_node_ref_t terminalBranch(
-        gc_node_ref_t condition, gc_node_ref_t whenTrue, gc_node_ref_t whenFalse, Type *resultType,
-        uint32_t region) {
+        gc_node_ref_t condition, const std::function<gc_node_ref_t()> &whenTrue,
+        const std::function<gc_node_ref_t()> &whenFalse, Type *resultType, uint32_t region) {
         auto &draft             = transaction.edit();
         const uint32_t outer    = region < liftedRegion.size() ? liftedRegion[region] : 0;
         auto branch             = rt::beginBranch(draft);
         const uint32_t trueArm  = branch.addArm(outer);
         const uint32_t falseArm = branch.addArm(outer);
-        branch.setArmResult(trueArm, whenTrue);
-        branch.setArmResult(falseArm, whenFalse);
+        // The arm values are built in their arms: a reader that faults when the loop delivered
+        // nothing must not run the fault outside the arm that chooses it.
+        draft.setInsertRegion(trueArm);
+        const gc_node_ref_t trueValue = whenTrue();
+        draft.setInsertRegion(falseArm);
+        const gc_node_ref_t falseValue = whenFalse();
+        draft.setInsertRegion(outer);
+        branch.setArmResult(trueArm, trueValue);
+        branch.setArmResult(falseArm, falseValue);
         return branch.finishBranch(resultType, condition);
     }
     /// Lift a call of a terminal reader (`last`, `last_or`, `len`, `is_empty`) of a loop this lift
@@ -2372,7 +2390,13 @@ struct JvpLift {
                 return std::optional<bool>(fail(refusal));
             }
             const gc_node_ref_t condition = intEqualsZero(rounds);
-            answer = terminalBranch(condition, *defaulted, answer, shape.type, region);
+            const gc_node_ref_t fallback  = answer;
+            answer                        = terminalBranch(
+                condition,
+                [&] { return *defaulted; },
+                [&] { return fallback; },
+                shape.type,
+                region);
             if (answer == rt::kInvalidNodeRef) {
                 refusal.stop.construct = "a last_or whose branch has no value";
                 refusal.stop.why = "the default and the loop's final state have no common arm";
@@ -2380,7 +2404,13 @@ struct JvpLift {
             }
         } else {
             const gc_node_ref_t condition = intEqualsZero(rounds);
-            answer = terminalBranch(condition, terminalLastFault(), answer, shape.type, region);
+            const gc_node_ref_t stateAnswer = answer;
+            answer                          = terminalBranch(
+                condition,
+                [&] { return terminalLastFault(); },
+                [&] { return stateAnswer; },
+                shape.type,
+                region);
             if (answer == rt::kInvalidNodeRef) {
                 refusal.stop.construct = "a last whose empty branch has no value";
                 refusal.stop.why = "the empty branch and the loop's final state have no common arm";
@@ -3691,6 +3721,11 @@ std::optional<bool> JvpLift::liftFunc(
         if (handled) {
             return terminal;
         }
+    }
+    if (liftedCalleeOf.find(ref) == liftedCalleeOf.end() && terminalReaderCall(ref) &&
+        !liftFuncValue(ref)) {
+        discardBranches();
+        return std::optional<bool>(fail(refusal));
     }
     if (constantCalls.contains(ref)) {
         // A call to a function of no ordinary parameters: the value the call answers is
@@ -5347,6 +5382,11 @@ bool JvpLift::run() {
             }
             implCalleeAt[ref] = body->id();
         } else if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
+            continue;
+        }
+        if (terminalReaderCall(ref)) {
+            // The call is lifted where it stands, as a final state and a count; lifting its callee
+            // first would ask that callee's body for a lift of the collection it casts.
             continue;
         }
         if (!liftFuncValue(ref)) {
