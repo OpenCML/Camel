@@ -271,7 +271,7 @@ struct MemberWalk {
     // `Call`/`Func` are one entry each, and the entry that reads which label it is gets the case.
 
     bool nodePort(gc_node_ref_t ref, const camel::runtime::GCNode *node);
-    bool nodeData(const camel::runtime::GCNode *node);
+    bool nodeData(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeAccess(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeFill(gc_node_ref_t ref, const camel::runtime::GCNode *node);
     bool nodeCastCopy(gc_node_ref_t ref, const camel::runtime::GCNode *node);

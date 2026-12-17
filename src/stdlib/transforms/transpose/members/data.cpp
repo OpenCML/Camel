@@ -3,13 +3,8 @@
 
 /*
  * A `Data` node is a constant the walk reads and never places a cotangent on: the arm is
- * empty on purpose. It is a file rather than an omission so that the seven kinds below it
- * read as families and this one reads as the family with nothing to do.
- *
- * The arm of `buildTransposeMember`'s switch for this family, moved here whole: the same lines, the
- * same comments, the same order, indented one level less (the project formatter joins the few
- * continuations that then fit). Nothing was deleted and nothing was merged with a neighbour -- the
- * duplication this file makes visible beside its siblings is the next step's subject.
+ * empty on purpose. The one statement of that kind is `isConstantNode`, which both the member
+ * walk and a seeded arm walk ask before they pass the node over.
  */
 
 #include "transpose/walk_member.h"
@@ -34,6 +29,8 @@ using camel::core::type::Type;
 using camel::runtime::gc_node_ref_t;
 using camel::runtime::GraphId;
 
-bool MemberWalk::nodeData(const camel::runtime::GCNode *node) { return true; }
+bool MemberWalk::nodeData(gc_node_ref_t ref, const camel::runtime::GCNode *) {
+    return isConstantNode(walkCtx, ref);
+}
 
 } // namespace camel::transforms
