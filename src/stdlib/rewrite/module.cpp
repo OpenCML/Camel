@@ -1441,7 +1441,19 @@ makeRewriteSelection(Context &ctx, ArgsView &with, const camel::runtime::Program
         if (with.size() <= index) {
             return nullptr;
         }
-        return with.get<::Function *>(index);
+        // A metric parameter is `((m: Match<rules>) => int)?`: the value a call writes for it is
+        // the one-slot tuple the nullable form puts around the function, or the null slot when
+        // it is left out. Read the payload, not the tuple's address as a function value.
+        slot_t slot = with.slot(index);
+        if (asNullable(with.type(index)) != nullptr) {
+            if (isNullWord(slot)) {
+                return nullptr;
+            }
+            slot = nullablePayload(slot);
+        } else if (with.type(index) == nullptr || with.type(index)->code() == TypeCode::Void) {
+            return nullptr;
+        }
+        return fromSlot<::Function *>(slot);
     };
     ::Function *score    = optionalFunction(5);
     ::Function *cost     = optionalFunction(6);
