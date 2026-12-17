@@ -63,3 +63,16 @@ args = ["${case}", "generic_variable::bad_generic", "std::nvm"]
 expect_exit = 1
 expect_stderr_contains = ["a rule set held in a variable"]
 expect_output_not_contains = ["__Match"]
+
+[[tests]]
+name = "match.generic_variable_rule_set_metric_passed_is_refused"
+desc = "A metric whose rule set the call leaves in a variable has no `Match` record to read: passing a metric is refused by name, while `null` or no metric is legal; the refusal is the same on every back end."
+kind = "behavior"
+case = "../../../cases/compile/match/generic_variable_metric_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "generic_variable_metric::bad_generic", "${backend}"]
+backends_agree = ["exit_code", "stderr_normalized"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::MetricRuleSetNotKnown"
+expect_stderr_contains = ["the rule set its parameter 'score' names is not known at compile time"]
+expect_output_not_contains = ["__Match"]

@@ -94,6 +94,7 @@
 #include <span>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -1110,8 +1111,51 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
     return function;
 }
 
+/// The graphs a rewrite may edit: the function it starts from, the graphs that function calls or
+/// writes inside itself, and the graphs the transaction made. A graph the function only holds as a
+/// value in a static slot is not a target: reading that value (`describe(subject)`) reads the
+/// program's value, and a rewrite hands out a new graph, leaving the value it was
+/// (principles 9.12). A graph the root calls is a target by that call edge even when a static slot
+/// also names it; the call's version is the new graph the new program carries, and the old value
+/// stays as it was.
+std::vector<camel::runtime::GCGraph *>
+rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *root) {
+    // Adopt the programs the closure names and make the graphs the transaction made visible.
+    session.collectReachableRuntimeGraphs();
+    std::vector<camel::runtime::GCGraph *> targets;
+    std::unordered_set<const camel::runtime::GCGraph *> seen;
+    std::vector<camel::runtime::GCGraph *> queue;
+    const auto push = [&](camel::runtime::GCGraph *graph) {
+        if (graph != nullptr && seen.insert(graph).second) {
+            queue.push_back(graph);
+        }
+    };
+    push(root);
+    for (auto *made : session.madeGraphs()) {
+        push(made);
+    }
+    for (size_t head = 0; head < queue.size(); ++head) {
+        auto *graph = queue[head];
+        targets.push_back(graph);
+        const auto pushRefs = [&](const std::vector<camel::runtime::GraphId> &refs) {
+            for (const auto id : refs) {
+                push(session.work().graph(id));
+            }
+        };
+        if (session.hasDraft(graph)) {
+            const auto &draft = session.tryDraft(graph)->graph();
+            pushRefs(draft.dependencies());
+            pushRefs(draft.subGraphs());
+        } else {
+            pushRefs(graph->dependencies());
+            pushRefs(graph->subGraphs());
+        }
+    }
+    return targets;
+}
+
 /// Specializes one round of the calls that pass a constant `with` argument, over every graph the
-/// commit will encode: the copy of the callee the call names has that formal erased and the value
+/// rewrite may edit: the copy of the callee the call names has that formal erased and the value
 /// written as a constant.
 ///
 /// This is the half `bindCapturedValues` cannot reach. `f<w>` is a `BIND` over the declaration's
@@ -1122,21 +1166,21 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
 /// Two entries, one rule each. A call the *subject* makes on a value it carries (its own closure,
 /// the functor's `this`) goes through `specializeBoundFuncCallInDraft`
 /// (`src/kernel/include/camel/runtime/draft_inline.h#specializeBoundFuncCallInDraft`), which bakes
-/// it although it is GC-managed: the value belongs to that function value, and the carrier keeps the
-/// same object. Everything else goes through the optimizer's own entry
-/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeDirectFuncInDraft`), which keeps every
-/// GC-managed argument of a shared call dynamic -- a computed value another name also sees is never
-/// frozen here.
+/// it although it is GC-managed: the value belongs to that function value, and the carrier keeps
+/// the same object. Everything else goes through the optimizer's own entry
+/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeDirectFuncInDraft`), which keeps
+/// every GC-managed argument of a shared call dynamic -- a computed value another name also sees is
+/// never frozen here.
 ///
-/// Only a call whose every `with` argument is a constant (or one of the subject's captured values) is
-/// specialized: a call carrying a value the program computes is left as it is. Answers whether it
-/// specialized one, which is what makes the caller loop to a fixpoint: a copy made here can hold a
-/// call of its own.
+/// Only a call whose every `with` argument is a constant (or one of the subject's captured values)
+/// is specialized: a call carrying a value the program computes is left as it is. Answers whether
+/// it specialized one, which is what makes the caller loop to a fixpoint: a copy made here can hold
+/// a call of its own.
 bool specializeConstantCalls(
     camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *subject,
     ::Function *function, bool bound) {
     bool specialized = false;
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }
@@ -1704,7 +1748,7 @@ Application applyRewrite(
     // what `std::opt` folds; the same fold reading "everything" here keeps the one implementation.
     // Folding repeats until it stops, because folding one read can expose another (a field of a
     // struct the fold held back before the struct itself was folded).
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }
@@ -1721,9 +1765,10 @@ Application applyRewrite(
             }
         }
     }
-    // The rules run over everything the commit encodes -- the subject's reachable graphs and the
-    // specialized copies, which are no longer graphs of `base` and are not in its reach set.
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    // The rules run over the graphs the rewrite may edit -- the subject, the graphs its calls and
+    // nested values reach, and the specialized copies, which are no longer graphs of `base` and
+    // are not in its reach set. A value only held in a static slot is not one of them.
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }

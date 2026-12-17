@@ -2094,6 +2094,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::MetricRuleSetNotKnown,
+            {
+                "MetricRuleSetNotKnown",
+                "The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time.",
+                "A 'Match<rules>' record is built from the rule set the call writes as a literal rule name or an array of rule names. A rule set held in a variable or computed is not known while the program is compiled, so the metric type can only be null. Pass a literal rule set, leave the metric out, or write 'null'.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",

@@ -186,6 +186,7 @@ SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
 SemanticDiag::MatchWildcardRedundant	test/cases/compile/enum/warn_redundant_wildcard.cml
 SemanticDiag::MatchWithoutDefault	test/cases/compile/match_guard/not_exhaustive.cml
+SemanticDiag::MetricRuleSetNotKnown	test/cases/compile/match/generic_variable_metric_target.cml
 SemanticDiag::ModuleNotFound	test/cases/compile/diag_options/missing_module.cml
 SemanticDiag::ModuleParseFailed	test/cases/modules/graph_pass/imports_unparsable.cml
 SemanticDiag::ModuleTypeCycle	test/cases/compile/semantic/type_contains_itself.cml

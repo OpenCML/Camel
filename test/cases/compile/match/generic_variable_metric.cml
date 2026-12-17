@@ -1,0 +1,16 @@
+/**
+ * A metric passed to a variable rule set: `Match<rules>` has no record to be built from, and the
+ * metric's own literal rule set does not make the call's set known. Writing a metric there is a
+ * compile-time refusal naming the rule set parameter.
+ */
+
+import { Rule, rewrite } from rewrite
+
+rule plus_zero(x: int) { x + 0 => x }
+
+export func bad_generic::<F>(f: F) => F! sync {
+    let rs: Rule[] = [plus_zero]
+    return f->rewrite<rs,
+        score: func (m: Match<[plus_zero]>) => int { 1 },
+        budget: 1>
+}

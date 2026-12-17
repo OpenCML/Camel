@@ -1624,6 +1624,14 @@ RewriteStats DraftWritings::rewrite(
             // The nodes this round made join the table at the end, where walking every slot would
             // have reached them: their ids are larger than every id it holds.
             appendRootCandidates(slots);
+            // A call a right side built (and the callee it calls) is a term the next round has to
+            // ask: the application marks its replacement and the nodes that read it, but not the
+            // terms it made underneath. They are exactly the slots this round added.
+            for (gc_node_ref_t at = slots; at < draft_.nodeSlotCount(); ++at) {
+                if (draft_.alive(at)) {
+                    markDirty(at);
+                }
+            }
             // The next round's roots: the dirty nodes that can be a rule's root, ascending. A node
             // the walk would have reached and found nothing to do with is not listed again -- its
             // terms did not move, so its answer did not either.

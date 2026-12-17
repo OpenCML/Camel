@@ -1,0 +1,5 @@
+/** A small program for the variable-rule-set metric test; the pass fails before it runs. */
+
+func main() sync {
+    println(5)
+}
