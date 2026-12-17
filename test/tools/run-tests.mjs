@@ -3944,8 +3944,19 @@ function sameDiagnosticFile(reported, wanted) {
     return fold(reportedAt) === fold(suffix) || fold(reportedAt).endsWith(fold(`/${suffix}`))
 }
 
+/**
+ * The reason a comparing test is skipped when the test it compares to was skipped in this run: a
+ * condition of the host that kept the target from running says nothing about the comparison.
+ */
+function compareTargetSkipReason(targetName, target) {
+    return `the test it compares to (${targetName}) was skipped: ${target.reason}`
+}
+
 async function validateTest(test, result, context) {
     const failures = []
+    // Set when a comparison cannot be made because its target was skipped; `runOneTest` turns it
+    // into a skip when nothing else failed.
+    let skipReason = null
     const scope = context.scope || {}
     // Which kind of check said no, for the row's `red_reason`: the three below are about how the
     // process ended (`exit` -- the code or the signal the entry expected), and the checks after them
@@ -4165,7 +4176,9 @@ async function validateTest(test, result, context) {
     }
     if (test.kind === 'differential') {
         const base = lookupCompleted(context, test.compare_to)
-        if (!base) {
+        if (base && base.status === 'skip') {
+            skipReason = compareTargetSkipReason(test.compare_to, base)
+        } else if (!base) {
             failures.push(`compare_to target not found: ${test.compare_to}`)
         } else {
             for (const field of test.compare_fields || []) {
@@ -4179,7 +4192,9 @@ async function validateTest(test, result, context) {
         // A test with `backends`: every back end after the first must agree with the first on
         // the listed fields.
         const base = lookupCompleted(context, test.__backendReference)
-        if (!base) {
+        if (base && base.status === 'skip') {
+            skipReason = skipReason ?? compareTargetSkipReason(test.__backendReference, base)
+        } else if (!base) {
             failures.push(`reference back end did not run: ${test.__backendReference}`)
         } else {
             for (const field of test.backends_agree || []) {
@@ -4241,6 +4256,7 @@ async function validateTest(test, result, context) {
         failures.push(...verifyFailureLines(result.verification))
     }
     failures.kind = failures.length > 0 ? kind : null
+    failures.skipReason = skipReason
     return failures
 }
 
@@ -4643,6 +4659,11 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
                           describeExit(result)),
               ]
         : await validateTest(test, result, { ...logContext, scope })
+    if (failures.length === 0 && failures.skipReason) {
+        // The target of the comparison was skipped, so there is nothing to compare with: this test is
+        // skipped for the same host condition, not failed for a missing target.
+        return { ...result, failures: [], status: 'skip', reason: failures.skipReason, notComparable: null }
+    }
     // A timeout is a pass condition, so it is only a real bound when the test finishes with room to
     // spare. The room is measured in the work's own currency -- the CPU time the kernel charged this
     // test's process tree -- and not in the wall clock, which on a shared host belongs to whoever
@@ -7288,6 +7309,10 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     entry.outcome = cappedOutcome()
                     return
                 }
+                if (result.status === 'skip') {
+                    entry.outcome = { status: 'skip', reason: result.reason }
+                    return
+                }
                 completed.set(`${entry.plan.id}/${entry.test.name}`, result)
                 completed.set(entry.test.name, result)
                 if (entry.test.__knownFail) {
@@ -7390,6 +7415,14 @@ async function executePlans(plans, options, sharedVars, logDir) {
             })
             .finally(() => {
                 clock.settledAt = performance.now()
+                // A skipped test is recorded where a later comparison looks for it (`lookupCompleted`),
+                // with its status and reason, so a test that compares to it is skipped too. Its status
+                // is `skip`, which no reader of `completed` takes for a pass.
+                if (entry.outcome && entry.outcome.status === 'skip') {
+                    const record = { status: 'skip', reason: entry.outcome.reason }
+                    completed.set(`${entry.plan.id}/${entry.test.name}`, record)
+                    completed.set(entry.test.name, record)
+                }
                 entry.timing = slotTiming(entry, clock, marks, logWindows)
                 entry.settled = true
                 drain()

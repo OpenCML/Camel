@@ -39,3 +39,15 @@ expect_exit = 0
 expect_stdout_contains = ["plan-launch: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+[[tests]]
+name = "plan_launch.compare_to_skipped_target"
+desc = "A nested run of fixture plans: a `differential` entry whose `compare_to` target was skipped is skipped too, with the target's name and its own reason; a target that ran and failed is still compared with, and a target that is not in the run stays a failure."
+kind = "behavior"
+tool = "node"
+case = "../../../tools/compare-to-skipped-target.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["compare-to-skipped-target: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 180000
