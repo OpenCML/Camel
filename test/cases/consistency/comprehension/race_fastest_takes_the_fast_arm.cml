@@ -17,8 +17,8 @@
 // one that reads the EACH the program wrote.
 
 func spin(n: int) => int {
-    let states = loop s = 0, i = 0 while i < n do (s + i, i + 1)
-    return (states->last_or<(0, 0)>).0
+    let states = loop s = 0 for i in 0 .. n do s + i
+    return states->last_or<0>
 }
 
 func run() => int? panic {

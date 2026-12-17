@@ -6,9 +6,9 @@ type Nest = enum { Leaf(int), More(Nest[]) }
 
 func main() sync {
     let n = 100000
-    let rows_a = loop i = 0, a = Nest::Leaf(7) while i < n do (i + 1, Nest::More([a]))
+    let rows_a = loop i = 0, a = Nest::Leaf(7) for round in 0 .. n do (i + 1, Nest::More([a]))
     let (i, a) = rows_a->last
-    let rows_b = loop j = 0, b = Nest::Leaf(7) while j < n do (j + 1, Nest::More([b]))
+    let rows_b = loop j = 0, b = Nest::Leaf(7) for round in 0 .. n do (j + 1, Nest::More([b]))
     let (j, b) = rows_b->last
     println(a == b)
     println(len(string(a)))

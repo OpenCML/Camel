@@ -22,10 +22,10 @@ func main(steps: int) sync {
     let x = zeros::<f32>([64]) + 0.25
     let model: Model = { w: zeros::<f32>([64]) + 1.5 }
     let grad = with_grad(loss)
-    let (trained, done) = loop m = model, step = 0 while step < steps do {
+    let (trained, done) = (loop m = model, done = 0 for step in 0 .. steps do {
         let (value, gradient) = grad<m>(x)
         let next = { w: m.w - 0.1 * gradient.w }
-        (next, step + 1)
-    }
+        (next, done + 1)
+    })->last
     'none steps={} w={} value={}'->format<done, sum(trained.w), sum(x)>->println
 }

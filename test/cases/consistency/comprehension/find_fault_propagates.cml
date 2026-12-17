@@ -11,7 +11,7 @@ func burn(n: int) => int {
     // A loop's value is the sequence of the states after its rounds, not the state it ends at
     // (`docs/design/release/reference/repetition.cn.md` 36); the case's old claim was the other one.
     // The space can be empty, so the empty sequence answers the initial state -- the old value.
-    let states = loop i = 0 while i < n do i + 1
+    let states = loop s = 0 for i in 0 .. n do s + 1
     return states->last_or<0>
 }
 
