@@ -14,13 +14,16 @@ class Frame;
 
 /// The activities one frame has opened: one per stream its loops are reading. The plan gives each
 /// such loop a place in this table (`ExecLoop::cursorSlot`, the ordinal of the stream loops), so a
-/// read is an array subscript, not a lookup: a loop asks for its activity once a round and a round
-/// is where a stream is read.
+/// read chooses the activity by a subscript, not by a search through the shared table: a loop asks
+/// for its activity once a round and a round is where a stream is read. A worker keeps the frames
+/// it has looked at in a thread-local cache, so that read takes no shared lock; opening, closing,
+/// replacing and releasing take only the bucket the frame belongs to.
 ///
 /// Two frames running the same loop -- the same node in two activations -- have a table each, so a
 /// consumption never reads another's position, and a recursive call of the same function reads its
-/// own. The table dies with the frame: the pools release it on the same line that destroys the
-/// frame, and a frame handed to another activation starts with none.
+/// own. The table dies with the frame: every pool releases it when the frame goes back, before the
+/// frame can be handed to another activation, and a frame handed to another activation starts with
+/// none. A frame can go back on a worker other than the one that ran it.
 class FrameActivities {
   public:
     /// Opens `activity` at `place` in this frame's table, growing the table to that place.
@@ -38,7 +41,9 @@ class FrameActivities {
         const Frame *frame, std::size_t place,
         std::unique_ptr<camel::core::exec::StreamActivity> activity);
     /// Drops everything this frame opened: the frame is going back to the pool, whether the run
-    /// reached the end of its loops or a fault abandons them.
+    /// reached the end of its loops or a fault abandons them. Safe from any worker that gives the
+    /// frame back; activities are destroyed outside the table's lock, so an activity freeing a
+    /// suspended frame may drop that frame's activities through here again.
     static void releaseAll(const Frame *frame);
     /// Drops every activity: a run that gave up never reached the ends of its loops, so the frames
     /// it abandoned are gone while their activities are still here, and each of them owns the frame

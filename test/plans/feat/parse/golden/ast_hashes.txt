@@ -1535,7 +1535,9 @@ a206740de1564514 ok test/cases/compile/module_root/diamond_d.cml
 bc38b063172c4a00 ok test/cases/compile/module_root/geometry.cml
 fddbcc17eeb861a1 ok test/cases/compile/module_root/lib_uses.cml
 5273ea767aef6e37 ok test/cases/compile/module_root/private_result_omitted.cml
+4a033eb207a0a653 ok test/cases/compile/module_root/top_level_effect_generic_refused.cml
 fefde9d9434369aa ok test/cases/compile/module_root/top_level_effect_in_function.cml
+4d9868a1f84aa6b7 ok test/cases/compile/module_root/top_level_effect_open_function_refused.cml
 7a86847461b43cc8 ok test/cases/compile/module_root/top_level_effect_refused.cml
 0fa6a754a6f06fcf ok test/cases/compile/module_root/top_level_var_refused.cml
 008564647fc67bed ok test/cases/compile/module_root/value_conflict.cml
@@ -3200,6 +3202,7 @@ f08258a678a5350d ok test/cases/consistency/values/structs_tuples.cml
 a21bcae0fbe4614b ok test/cases/consistency/values/tagged_values.cml
 55b771fb29ef7c0a ok test/cases/consistency/values/tail_deep.cml
 4c93fe73cfd50eb1 ok test/cases/consistency/values/tail_mutual.cml
+8a6b7b3f8585d659 ok test/cases/consistency/values/tail_value.cml
 57f072492bbc6420 ok test/cases/consistency/values/with_params.cml
 4b7cc034ac8afa18 ok test/cases/effects/a_wait_statement_is_kept.cml
 7061717bb2950bd5 ok test/cases/effects/atomic_block.cml
@@ -5639,6 +5642,7 @@ ef9087c186317b16 ok test/cases/trans/spelling/greedy.cml
 a94c4bde08147cd7 ok test/cases/trans/split/split_branch_arms.cml
 b88925d13c7437f9 ok test/cases/trans/split/split_branch_author.cml
 8078a9e27154948a ok test/cases/trans/split/split_branch_author_vjp.cml
+79e6fdd8066ee56e ok test/cases/trans/split/split_branch_with.cml
 0343130cb9493926 ok test/cases/trans/split/split_call_one.cml
 afc9cf60e268bf58 ok test/cases/trans/split/split_capture_of_a_tensor.cml
 d0978c1bdad6a52e ok test/cases/trans/split/split_forward_half.cml

@@ -552,6 +552,24 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
             badCallSite,
             "that names a node the graph does not have");
     }
+    // 6c. A control region is run as a whole and yields a value, so its result is a node of the
+    //     graph. `inGraph` reads kInvalidNodeRef as "no result", which is right for an annotation
+    //     region; a control region whose result liveness dropped is not a region with no result.
+    //     A loop filter's result is read from the region itself rather than through a LOOP input,
+    //     so dropping it leaves nothing for the run to read.
+    {
+        GCGraphPayloadShape shape;
+        shape.nodeCount          = 2;
+        shape.regionCount        = 2;
+        const auto *missing      = frozenCase(shape, [](GCGraphPayloadArena &arena) {
+            arena.regionTable[1].kind  = GCRegionKind::LoopFilter;
+            arena.regionTable[1].owner = 0;
+        });
+        reading(
+            "control_result_missing_refused",
+            missing,
+            "whose result is not a node of the graph");
+    }
 
     // The largest graph that has arms, if any has, so that they are among the regions it keeps.
     GCGraph *largest   = nullptr;
@@ -652,9 +670,22 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     RuntimeGraphDraftSession moved(context_, last);
     auto &subject = moved.edit(const_cast<GCGraph *>(last->graph(largest->id()))).edit();
     const uint32_t part = subject.addRegion(GCRegionKind::LoopBody, 0);
+    // Each control region names a node the graph keeps as its result; only the owner is missing.
+    // The gates added here are plain forwarding, so the commit dissolves them; a region naming one
+    // would be refused for a result that names no node, not for its owner.
+    gc_node_ref_t controlResult = kInvalidNodeRef;
+    for (gc_node_ref_t id = 0; id < subject.nodeSlotCount(); ++id) {
+        const DraftNodeHeader *header = subject.header(id);
+        if (header != nullptr && header->kind != GCNodeKind::Gate &&
+            header->kind != GCNodeKind::Dead) {
+            controlResult = id;
+            break;
+        }
+    }
     const gc_node_ref_t inside =
         subject.addGateNode(camel::core::type::Type::Float32());
     subject.setNodeRegion(inside, part);
+    subject.setRegionResult(part, controlResult);
     const gc_node_ref_t ordered = subject.addGateNode(camel::core::type::Type::Float32());
     (void)subject.appendOrderDependency(ordered, inside);
     os << "REGIONS order_moved=" << (subject.nodeRegion(ordered) == part ? 1 : 0);
@@ -665,6 +696,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     const gc_node_ref_t unowned =
         subject.addGateNode(camel::core::type::Type::Float32());
     subject.setNodeRegion(unowned, ownerless);
+    subject.setRegionResult(ownerless, controlResult);
     const gc_node_ref_t waiting = subject.addGateNode(camel::core::type::Type::Float32());
     (void)subject.appendOrderDependency(waiting, unowned);
     (void)subject.rehomeOrderEdges();
@@ -685,7 +717,11 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // draft: the graph is refused, and the reading says which rule said so.
     const bool ownerRule =
         refusal.find("whose owner does not fit its kind") != std::string::npos;
-    os << " refused=" << (refused ? 1 : 0) << " rule=" << (ownerRule ? 1 : 0) << "\n";
+    os << " refused=" << (refused ? 1 : 0) << " rule=" << (ownerRule ? 1 : 0);
+    if (refused && !ownerRule) {
+        os << " said=\"" << refusal.substr(0, 140) << "\"";
+    }
+    os << "\n";
     return last;
 }
 

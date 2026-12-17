@@ -847,7 +847,7 @@ python3 test/tools/jitcov/jitcov.py --progen 1-300              # 随机程序
 - 有帧图之间的原生调用与解释器一侧热度记账的精简（见 17.6）；算子的原生下降（整数取模、数组长度与下标等仍经辅助函数）。
 - `CALL` 与 `SCHD` 由驱动循环按解释器的方式嵌套执行，深度受机器栈限制，与 `std::fvm` 相同。
 - 为 JIT 代码注册展开信息（16.5）。
-- 循环事件的原生下降（17.9）：`LBEG`/`LTST`/`LEND` 仍是每轮两次辅助函数调用，代价还要再降；带 `if` 筛选的循环没有原生回合下降（`x64_backend.cpp` 404-405）。
+- 循环事件的原生下降（17.9）：`LBEG`/`LTST`/`LEND` 仍是每轮两次辅助函数调用，代价还要再降；带 `if` 筛选的循环没有原生回合下降（`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`）。
 
 ### 17.9 循环：`LBEG` / `LTST` / `LEND`
 
@@ -859,7 +859,7 @@ python3 test/tools/jitcov/jitcov.py --progen 1-300              # 随机程序
 | `LTST` | `jitHelperLoopTest` → `loopTest` | 返回 1：`JneRel32(getJumpTargetPc)`，跳到它的 `LEND`；否则落到循环体的第一条 |
 | `LEND` | `jitHelperLoopEnd` → `loopEnd` | 返回 1（还有一轮）：`JneRel32(getJumpTargetPc)`，跳回一轮的开头；否则落到循环之后 |
 
-表里的 `LTST` 是不带筛选的那一个。带 `if` 筛选的循环还发出一个带 `kLoopFilter` 标记的 `LTST`（`src/stdlib/std/fvm/compile.cpp` 404-418）：它只问筛选，拒绝时跳到同一个 `LEND`；解释器在 `gotovm.cpp` 578-580 按这个标记调用 `loopFilter`。JIT 没有这个事件的辅助函数，也不把带筛选的循环的回合原生下降：`x64_backend.cpp` 404-405 记下的原因是 `the loop has an if filter`。
+表里的 `LTST` 是不带筛选的那一个。带 `if` 筛选的循环还发出一个带 `kLoopFilter` 标记的 `LTST`（`src/stdlib/std/fvm/compile.cpp#compileRuntimeGraph`）：它只问筛选，拒绝时跳到同一个 `LEND`；解释器在 `src/stdlib/std/fvm/gotovm.cpp#FastVMSchedPass::callBorrowed` 按这个标记调用 `loopFilter`。JIT 没有这个事件的辅助函数，也不把带筛选的循环的回合原生下降：`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf` 记下的原因是 `the loop has an if filter`。
 
 与解释器（`gotovm.cpp`）里这三条字节码逐句相同（对没有 `if` 筛选的循环）。含循环的图因此是有帧代码（`collectRuntimeConstructs` 的 `LOOP`）。两个跳转都是一轮的边界：目标是 `blockStarts` 的一项（`slotCache` 在这里清空），事件之后也清空缓存，寄存器分配还不允许值跨过 `CallHelper`，所以每一轮都从帧重新读写状态。
 

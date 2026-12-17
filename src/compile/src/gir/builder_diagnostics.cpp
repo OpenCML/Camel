@@ -217,10 +217,38 @@ bool Builder::writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node) 
     // reaches outside the program or of a `Handle`, and neither a read nor the allocation of a
     // fresh resource -- `signatureOf` keeps `allocates` beside the accesses rather than in them
     // (resource_semantics.cpp, `signatureOf`), so `state::ref` passes as the shape of the rule and
-    // not as an exception to it. What runs a body -- a call, a loop, a branch -- keeps the effect
-    // summary's answer: a body that writes is a write, and the summary is what a call site can
-    // read of one.
-    if (nodeKindOf(node) != runtime::GCNodeKind::Oper) {
+    // not as an exception to it. A call asks the same write question of the signature it runs: a
+    // callee that only reads an ambient resource -- a pass reading the graph it is told about, for
+    // one -- is a value the top level may build, although the wider effect question
+    // (`isEffectNode`) answers that it has an effect. The effect orders the call; a write is what
+    // the top level cannot run at load. A loop or a branch keeps the wider answer.
+    const runtime::GCNodeKind kind = nodeKindOf(node);
+    if (kind == runtime::GCNodeKind::Func) {
+        const compile_graph_ptr_t callee = graph->funcTarget(node);
+        if (callee == nullptr) {
+            return false;
+        }
+        const FunctionType *type = callee->funcType();
+        if (type != nullptr && type->resources().mode == sem::ResourceSignature::Mode::Concrete) {
+            return sem::writesForTheRegion(type->resources());
+        }
+        // A signature the builder could not write down is not evidence of a read-only body.
+        return isEffectNode(graph, node);
+    }
+    if (kind == runtime::GCNodeKind::Call) {
+        const auto at = functionValueAt(
+            graph->transaction(),
+            nodeIdOf(node),
+            camel::core::sem::ResourceBinding{.kind = sem::ResourceBinding::Kind::With});
+        if (!at.has_value()) {
+            return false; // no value at `with` 0, or a value that is not a function
+        }
+        if (!at->site.clause.has_value()) {
+            return true; // no clause written: the conservative answer, a write
+        }
+        return sem::writesForTheRegion(*at->site.clause);
+    }
+    if (kind != runtime::GCNodeKind::Oper) {
         return isEffectNode(graph, node);
     }
     const oper_idx_ptr_t *op = graph->operTarget(node);

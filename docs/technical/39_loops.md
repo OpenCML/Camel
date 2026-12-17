@@ -208,7 +208,7 @@ capture's gradient zero. A body whose pullback reads no residual still collects 
 round, so that the reverse pass knows how many rounds ran; that slot is not one of its inputs.
 `LoopView` (`camel/runtime/loop.h`) is how the rewrite reads a decoded loop and writes the two
 loops it builds: the same class and the same accessors a consumer reads, over the draft instead of
-the decoded graph. A loop with an `if` filter is refused (`jvp.cpp` 3715-3719), so it never reaches
+the decoded graph. A loop with an `if` filter is refused (`src/stdlib/transforms/jvp.cpp#JvpLift::liftLoop`), so it never reaches
 this rewrite.
 
 An array has a tangent of its own: the array of its elements' tangents (design principles 9.9). A
@@ -226,13 +226,13 @@ contribution would be dropped without a sign of it.
 | Consumer | How it runs a LOOP |
 |---|---|
 | `std::nvm` | natively, in the frame of the function: the plan lays the nodes of the condition, the filter (when present), those of the body and the LOOP node out as one range (`ExecLoop`), and the interpreter starts, tests, filters and ends rounds at the positions the plan names (`ExecLoopEvent`); the state is in the node's slot |
-| `std::fvm` | natively, as bytecode: the plan's events are `LBEG` (the loop starts), `LTST` (the condition has run: stop, or bind the body's ports; a loop with an `if` filter has an additional `LTST` marked `kLoopFilter`, which runs only the filter after the head test and jumps to the same `LEND` when it refuses: `src/stdlib/std/fvm/compile.cpp` 404-418) and `LEND` (the body has run: the next state, and a backward jump to the start of a round). The interpreter runs these events through `loopBegin`, `loopTest`, `loopFilter` and `loopEnd` (`camel/execute/loop_frame.h`); `gotovm.cpp` 578-580 dispatches the marked `LTST` to `loopFilter`, and `LEND` polls the round safepoint |
-| `std::jit` | the same bytecode and events. A loop without an `if` filter is compiled as framed code (`07_jit_architecture.md`, 17.9): its rounds are lowered natively, or through the three helpers when the shape does not allow native lowering, and `LEND` polls the round safepoint. The native round lowering does not take a loop with an `if` filter (`x64_backend.cpp` 404-405: "the loop has an if filter") |
+| `std::fvm` | natively, as bytecode: the plan's events are `LBEG` (the loop starts), `LTST` (the condition has run: stop, or bind the body's ports; a loop with an `if` filter has an additional `LTST` marked `kLoopFilter`, which runs only the filter after the head test and jumps to the same `LEND` when it refuses: `src/stdlib/std/fvm/compile.cpp#compileRuntimeGraph`) and `LEND` (the body has run: the next state, and a backward jump to the start of a round). The interpreter runs these events through `loopBegin`, `loopTest`, `loopFilter` and `loopEnd` (`camel/execute/loop_frame.h`); `src/stdlib/std/fvm/gotovm.cpp#FastVMSchedPass::callBorrowed` dispatches the marked `LTST` to `loopFilter`, and `LEND` polls the round safepoint |
+| `std::jit` | the same bytecode and events. A loop without an `if` filter is compiled as framed code (`07_jit_architecture.md`, 17.9): its rounds are lowered natively, or through the three helpers when the shape does not allow native lowering, and `LEND` polls the round safepoint. The native round lowering does not take a loop with an `if` filter (`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`: "the loop has an if filter") |
 | `std::macro` evaluator | natively, in the frame of the function (`stepLoops`), at most 1,000,000 rounds |
 | `std::prl` | a graph with a loop is evaluated node by node, with the same events as NodeVM's (`stepLoops`), or, when it is serial, run as bytecode |
-| `std::cpp` | a `for (;;)` of its own: the state in variables, the condition and the body in the loop, the next components computed before any variable is assigned (`FunctionEmitter::lowerLoop`); a loop with an `if` filter is refused (`stdlib/std/cpp/function_emitter.cpp` 1680-1681) |
-| ONNX export | one ONNX `Loop` whose condition and body are one subgraph (`Evaluator::evalLoopNode`, `src/stdlib/onnx/exporter.cpp`): the state is what the Loop carries, the sequence its trip count. A loop that collects a value every round is that Loop's scan outputs, one row a round, the collected array's first dimension being the trip count when the export knows it (`modules.onnx_loop_collect`). A loop with an `if` filter is refused (`stdlib/onnx/exporter.cpp` 2998-2999). A `while` that collects is refused, naming the graph: how many values it collects is decided while it runs, and the collected array's length would have to be a dimension the model states (`loop_collect_while_refused`) |
-| autodiff | differentiated through a synthesized reverse loop (section 3.2); the forward loop collects the tape; a loop with an `if` filter is refused (`stdlib/transforms/jvp.cpp` 3715-3719) |
+| `std::cpp` | a `for (;;)` of its own: the state in variables, the condition and the body in the loop, the next components computed before any variable is assigned (`FunctionEmitter::lowerLoop`); a loop with an `if` filter is refused (`src/stdlib/std/cpp/function_emitter.cpp#FunctionEmitter::lowerLoop`) |
+| ONNX export | one ONNX `Loop` whose condition and body are one subgraph (`Evaluator::evalLoopNode`, `src/stdlib/onnx/exporter.cpp`): the state is what the Loop carries, the sequence its trip count. A loop that collects a value every round is that Loop's scan outputs, one row a round, the collected array's first dimension being the trip count when the export knows it (`modules.onnx_loop_collect`). A loop with an `if` filter is refused (`src/stdlib/onnx/exporter.cpp#Evaluator::evalLoopNode`). A `while` that collects is refused, naming the graph: how many values it collects is decided while it runs, and the collected array's length would have to be a dimension the model states (`loop_collect_while_refused`) |
+| autodiff | differentiated through a synthesized reverse loop (section 3.2); the forward loop collects the tape; a loop with an `if` filter is refused (`src/stdlib/transforms/jvp.cpp#JvpLift::liftLoop`) |
 | debugger | the condition, the filter and the body are regions of the graph of their function: part of its frame, with the names of their ports |
 
 **The range of a loop.** The plan (`ExecPlan`, `lib/std/exec/exec_plan.cpp`) lays a loop out as one
@@ -280,12 +280,12 @@ function value it receives instead of calling it (Tiles' `run_preferred_resident
 `inspect`, `benchmark`; `onnx:export_model`; `autodiff:grad`, `with_grad`) declares
 `OperatorTraits::readsGraphs`. It sees a function's LOOP and its regions (`modules.tiles`
 `loop_structure_*`); Tiles' region extraction refuses a loop with an `if` filter
-(`src/stdlib/tiles/src/region_extract.cpp` 257-259), and the ONNX export reads the LOOP as an ONNX
+(`src/stdlib/tiles/src/region_extract.cpp#extractRegion`), and the ONNX export reads the LOOP as an ONNX
 `Loop` (`linear.loops` `loops.onnx_exported_prl`: the export sees the same LOOP whichever back end
 schedules the program). autodiff differentiates a function's own LOOP node instead of refusing it:
 the forward loop collects each round's residuals in its collection slots and the reverse pass is a
 loop over those arrays (section 3.2, `linear.loops` `loops.grad_through_loop_fvm`); a loop with an
-`if` filter is refused (`jvp.cpp` 3715-3719), because the lift copies the condition and body only.
+`if` filter is refused (`src/stdlib/transforms/jvp.cpp#JvpLift::liftLoop`), because the lift copies the condition and body only.
 
 **Recursion limit.** A round runs the condition, the filter and the body one level deep and
 returns before the next round; no number of rounds takes depth (`--max-recursion-depth 3` runs a
@@ -424,7 +424,7 @@ the test, the filter when present and the body of a loop whose regions are strai
 run by one instruction — the interpreter's remaining 16 ns a round, of which two dispatches and one
 back jump are the part this removes); the native lowering of the common loop shape (LTST/LEND
 inline, state in registers; a loop with an `if` filter is not lowered natively today,
-`x64_backend.cpp` 404-405); the k values of the state passed as arguments to a compiled loop body;
+`src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp#loopRoundsOf`); the k values of the state passed as arguments to a compiled loop body;
 autodiff through a loop with an `if` filter.
 
 ## 6. Tests
