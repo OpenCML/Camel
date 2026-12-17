@@ -122,7 +122,13 @@ export type CheckReport = { rows: CheckRow[] }
 ///     let rules = [int_add_zero]
 ///     let g = f->rewrite<rules> !! f
 ///     g(3)    // 3
-with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
+/// A candidate is measured after its right side is instantiated: `score` orders the candidates by
+/// descending value (equal by default), `cost` is the budget it spends (1 by default), `key` makes
+/// candidates with equal keys spend the budget only the first time one is selected (each its own
+/// by default), and `budget` is the total spent across rounds (-1 means unlimited).
+/// `Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
+/// `Match<[rule, ...]>` is the enum of those records, one variant per rule.
+with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1>
 export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
 
 /// Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with

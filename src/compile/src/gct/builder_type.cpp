@@ -18,6 +18,7 @@
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/collection.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/enum.h"
 #include "camel/core/type/native.h"
 #include "camel/core/type/other.h"
@@ -34,6 +35,9 @@
 
 #include "builder_internal.h"
 #include "const_value.h"
+
+#include "camel/compile/gct/value_type_functions.h"
+#include "camel/parse/ast/rule_match.h"
 
 #define DEBUG_LEVEL -1
 
@@ -427,6 +431,23 @@ Type *Builder::visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults
         dimUses_   = std::make_shared<std::map<std::string, size_t>>();
         // The names recorded belong to the declaration this signature is the signature of.
         signatureConstasNames_.clear();
+        signatureValueParamNames_.clear();
+        // Every value parameter of the declaration, ordinary and `with`, can be the value a
+        // type function in the signature reads (`Match<rules>`). Nested function types in the
+        // signature keep these names: a callback's parameter type may name a value of the
+        // function it is handed to.
+        for (size_t group = 0; group < 2; ++group) {
+            const auto &params = *ast->atAs<AST::RepeatedLoad>(group);
+            for (const auto &paramPair : params) {
+                if (paramPair == nullptr || paramPair->size() == 0) {
+                    continue;
+                }
+                if (const auto paramLoad = paramPair->loadAs<AST::NamedPairLoad>();
+                    paramLoad != nullptr) {
+                    signatureValueParamNames_.insert(paramLoad->getRef().ident());
+                }
+            }
+        }
     }
     dimBindAllowed_ = false;
     if (signature) {
@@ -1181,10 +1202,255 @@ std::optional<bool> Builder::foldGuard(
 /*
 SpecType : Type base, RepeatedLoad typeOrData ;
 */
+namespace {
+
+const camel::parse::ast::RuleMatchShape *ruleShapeOf(const std::string &name) {
+    if (const auto *shape = camel::parse::ast::findRuleMatchShape(name); shape != nullptr) {
+        return shape;
+    }
+    const size_t split = name.rfind("::");
+    if (split != std::string::npos) {
+        return camel::parse::ast::findRuleMatchShape(name.substr(split + 2));
+    }
+    return nullptr;
+}
+
+} // namespace
+
+Type *Builder::matchTypeForRuleSet(
+    const std::vector<std::string> &ruleNames, bool single, const std::string &text,
+    const AST::node_ptr_t &ast) {
+    ensureValueTypeFunctionsRegistered();
+    const camel::core::type::TypeValue value = ruleSetValue(ruleNames, single, text);
+    if (Type *existing = findMatchType(value); existing != nullptr) {
+        return existing;
+    }
+    std::vector<const camel::parse::ast::RuleMatchShape *> shapes;
+    shapes.reserve(ruleNames.size());
+    for (const std::string &name : ruleNames) {
+        const auto *shape = ruleShapeOf(name);
+        if (shape == nullptr) {
+            diags_->of(SemanticDiag::InvalidTypeArgument)
+                .at(ast->load()->tokenRange())
+                .commit(
+                    "Match",
+                    std::format(
+                        "no rule named '{}' is read; a rule set names a rule the program "
+                        "declares or imports",
+                        name));
+            throw BuildAbortException();
+        }
+        shapes.push_back(shape);
+    }
+
+    Type *nodeType         = nullptr;
+    Type *graphType        = nullptr;
+    const auto handleTypes = [&]() {
+        if (nodeType == nullptr) {
+            nodeType  = lookupType(Reference("Node"), ast);
+            graphType = lookupType(Reference("Graph"), ast);
+        }
+    };
+    const auto recordOf = [&](const camel::parse::ast::RuleMatchShape &shape) -> Type * {
+        handleTypes();
+        camel::core::type::StructTypeFactory factory;
+        for (const camel::parse::ast::RuleMatchField &field : shape.fields) {
+            Type *fieldType = nullptr;
+            if (shape.generic) {
+                fieldType =
+                    field.kind == camel::parse::ast::RuleFieldKind::Function ? graphType : nodeType;
+            } else if (field.kind == camel::parse::ast::RuleFieldKind::Value) {
+                fieldType = nodeType;
+            } else if (field.type != nullptr) {
+                fieldType = visitType(field.type);
+            }
+            if (fieldType == nullptr) {
+                fieldType = nodeType;
+            }
+            factory.add(field.name, fieldType);
+        }
+        factory.add("result", nodeType);
+        return factory.build();
+    };
+
+    Type *result = nullptr;
+    if (shapes.size() == 1) {
+        result = recordOf(*shapes.front());
+    } else {
+        std::string enumName = "Match<";
+        for (size_t i = 0; i < shapes.size(); ++i) {
+            enumName += (i == 0 ? "" : ", ") + shapes[i]->name;
+        }
+        enumName += ">";
+        auto *declaration = camel::core::type::EnumDecl::create(enumName, {}, module_.get());
+        std::vector<camel::core::type::EnumVariant> variants;
+        variants.reserve(shapes.size());
+        for (const auto *shape : shapes) {
+            camel::core::type::EnumVariant variant;
+            variant.name  = shape->name;
+            variant.shape = camel::core::type::VariantShape::Tuple;
+            variant.fieldTypes.push_back(recordOf(*shape));
+            variants.push_back(std::move(variant));
+        }
+        declaration->define(std::move(variants));
+        result = camel::core::type::EnumType::get(declaration, std::span<Type *const>());
+    }
+    rememberMatchType(value, result);
+    return result;
+}
+
+Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std::string &name) {
+    ensureValueTypeFunctionsRegistered();
+    const auto &args = ast->atAs<AST::RepeatedLoad>(1);
+    const auto fail  = [&](const std::string &why) -> Type  *{
+        diags_->of(SemanticDiag::InvalidTypeArgument)
+            .at(ast->load()->tokenRange())
+            .commit(name, why);
+        throw BuildAbortException();
+    };
+    if (args->size() != 1) {
+        return fail(
+            std::format(
+                "it takes one rule set; a rule set is a literal rule name or a literal array of "
+                "rule "
+                "names (`{}<rule>`, `{}<[rule,...]>`)",
+                name,
+                name));
+    }
+    const auto &first = args->at(0);
+    std::vector<std::string> ruleNames;
+    bool single        = false;
+    bool valueRef      = false;
+    bool literal       = false;
+    const auto addName = [&](const std::string &written) -> bool {
+        if (written.empty()) {
+            return false;
+        }
+        ruleNames.push_back(written);
+        return true;
+    };
+    if (first->type() == AST::LoadType::Type) {
+        const auto &type = first->loadAs<AST::TypeLoad>();
+        if (type->typeType() == AST::TypeType::Ref) {
+            const std::string written = first->loadAs<AST::RefTypeLoad>()->ref().toString();
+            if (signatureVisit_ && signatureValueParamNames_.contains(written)) {
+                const TypeValue parameterValue = TypeValue::ofParam(written);
+                return TypeCallType::create(
+                    "Match",
+                    {},
+                    std::span<const TypeValue>(&parameterValue, 1));
+            }
+            single  = true;
+            literal = addName(written);
+        } else if (type->typeType() == AST::TypeType::Array) {
+            // `[unfold, unfold2]` is an ArrayType with one dimension whose extents are the
+            // rule references.
+            const auto &dims = first->loadAs<AST::ArrayTypeLoad>()->dims();
+            if (dims.size() == 1 && dims[0].pack == AST::DimPack::None &&
+                !dims[0].extents.empty()) {
+                literal = true;
+                for (const auto &extent : dims[0].extents) {
+                    if (extent == nullptr || extent->type() != AST::LoadType::Data ||
+                        extent->loadAs<AST::DataLoad>()->dataType() != AST::DataType::Ref) {
+                        literal = false;
+                        break;
+                    }
+                    if (!addName(extent->loadAs<AST::RefDataLoad>()->ref().toString())) {
+                        literal = false;
+                        break;
+                    }
+                }
+            }
+        } else if (type->typeType() == AST::TypeType::ArrayDim) {
+            // The parser may read `[unfold, ...]` as a shape argument rather than an array type;
+            // its extents are the same rule references.
+            const AST::DimGroup &group = first->loadAs<AST::ArrayDimLoad>()->dim();
+            if (group.pack == AST::DimPack::None && !group.extents.empty()) {
+                literal = true;
+                for (const auto &extent : group.extents) {
+                    if (extent == nullptr || extent->type() != AST::LoadType::Data ||
+                        extent->loadAs<AST::DataLoad>()->dataType() != AST::DataType::Ref) {
+                        literal = false;
+                        break;
+                    }
+                    if (!addName(extent->loadAs<AST::RefDataLoad>()->ref().toString())) {
+                        literal = false;
+                        break;
+                    }
+                }
+            }
+        }
+    } else if (
+        first->type() == AST::LoadType::Data &&
+        first->loadAs<AST::DataLoad>()->dataType() == AST::DataType::Ref) {
+        // A rule name or a declaration's value parameter written as a value reference.
+        const std::string written = first->loadAs<AST::RefDataLoad>()->ref().toString();
+        if (signatureVisit_ && signatureValueParamNames_.contains(written)) {
+            const TypeValue parameterValue = TypeValue::ofParam(written);
+            return TypeCallType::create(
+                "Match",
+                {},
+                std::span<const TypeValue>(&parameterValue, 1));
+        }
+        valueRef = addName(written);
+        single   = valueRef;
+        literal  = valueRef;
+    }
+    if (!literal || ruleNames.empty()) {
+        return fail(
+            "its argument is a rule set written as a literal rule name or a literal array of rule "
+            "names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
+            "computed is not supported");
+    }
+    if (valueRef && ruleNames.size() == 1 && ruleShapeOf(ruleNames.front()) == nullptr) {
+        // A name written as a value that is neither a rule nor a value parameter of the
+        // declaration is a local variable (or another value computed at run time).
+        return fail(
+            "its argument is a rule set written as a literal rule name or a literal array of rule "
+            "names (`Match<rule>`, `Match<[rule,...]>`); a rule set held in a variable or "
+            "computed is not supported");
+    }
+    std::vector<std::string> canonical;
+    canonical.reserve(ruleNames.size());
+    for (const std::string &written : ruleNames) {
+        const auto *shape = ruleShapeOf(written);
+        if (shape == nullptr) {
+            return fail(
+                std::format(
+                    "no rule named '{}' is read; a rule set names a rule the program declares or "
+                    "imports",
+                    written));
+        }
+        canonical.push_back(shape->name);
+    }
+    std::string display;
+    if (canonical.size() == 1) {
+        display = canonical.front();
+    } else {
+        display = "[";
+        for (size_t i = 0; i < canonical.size(); ++i) {
+            display += (i == 0 ? "" : ", ") + canonical[i];
+        }
+        display += "]";
+    }
+    return matchTypeForRuleSet(canonical, canonical.size() == 1, display, ast);
+}
+
 Type *Builder::visitSpecType(const AST::node_ptr_t &ast) {
     ENTER("SpecType");
     GUARD(ast->type() == AST::LoadType::Type, "Expected TypeLoad type for SpecType");
     GUARD(ast->size() >= 1, "SpecType must have base type");
+    if (ast->size() >= 2 && ast->at(0)->type() == AST::LoadType::Type) {
+        const auto &baseType = ast->at(0)->loadAs<AST::TypeLoad>();
+        if (baseType->typeType() == AST::TypeType::Ref) {
+            const std::string name = ast->at(0)->loadAs<AST::RefTypeLoad>()->ref().toString();
+            if (findValueTypeFunction(name) != nullptr) {
+                Type *valueType = visitValueTypeFunctionType(ast, name);
+                LEAVE("SpecType");
+                return valueType;
+            }
+        }
+    }
     typeFunctionBase_ = ast->size() >= 2;
     Type *base        = visitType(ast->atAs<AST::TypeLoad>(0));
     if (ast->size() < 2) {

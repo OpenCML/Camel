@@ -1,0 +1,73 @@
+/**
+ * Two rules at two different roots: a plus with a constant zero and a times with a constant one.
+ * The passes choose between them with the rewrite selection measures and a budget of one, so the
+ * printed value tells which candidate was selected.
+ */
+
+import { Graph, Node } from graph
+import { rewrite } from rewrite
+
+rule plus_ten(x: int) { x + 0 => x + 10 }
+rule times_twenty(x: int) { x * 1 => x * 20 }
+
+export func pick_plus::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_ten, times_twenty],
+        score: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 1
+                case times_twenty(t) => 0
+            }
+        },
+        budget: 1>
+}
+
+export func pick_times::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_ten, times_twenty],
+        score: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 0
+                case times_twenty(t) => 1
+            }
+        },
+        budget: 1>
+}
+
+export func pick_cost::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_ten, times_twenty],
+        score: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 1
+                case times_twenty(t) => 0
+            }
+        },
+        cost: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 2
+                case times_twenty(t) => 1
+            }
+        },
+        budget: 1>
+}
+
+export func pick_key::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_ten, times_twenty],
+        score: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 1
+                case times_twenty(t) => 0
+            }
+        },
+        key: func (m: Match<[plus_ten, times_twenty]>) => int { 0 },
+        budget: 1>
+}
+
+export func pick_none::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_ten, times_twenty],
+        score: func (m: Match<[plus_ten, times_twenty]>) => int {
+            match m {
+                case plus_ten(p) => 1
+                case times_twenty(t) => 0
+            }
+        },
+        budget: 0>
+}

@@ -1,0 +1,11 @@
+/**
+ * The target of `record::pick_const`: `id(2) + 42` is the only sum whose constant parameter is 42.
+ */
+
+func id(x: int) => int {
+    return x
+}
+
+func main() sync {
+    println(id(2) + 42)
+}

@@ -1,0 +1,18 @@
+/**
+ * The record of one rule in a metric: `Match<add_const>` exposes the value parameter `x`, the
+ * constant parameter `k` as its value, and the candidate result. `pick_const` selects only when
+ * the matched constant is 42.
+ */
+
+import { Graph, Node } from graph
+import { rewrite } from rewrite
+
+rule add_const(x: int, const k: int) { x + k => x + 1000 }
+
+export func pick_const::<F>(f: F) => F! sync {
+    return f->rewrite<[add_const],
+        score: func (m: Match<add_const>) => int {
+            if m.k == 42 then 1 else 0
+        },
+        budget: 1>
+}

@@ -767,21 +767,24 @@ gc_node_ref_t DraftWritings::build(
             node = lookupOrAdd(init, inputs, std::span<const gc_node_ref_t>(&callee, 1));
         }
         if (staticCallExpander_ && pattern.staticCall) {
-            if (greedy_) {
+            const auto *header = draft_.header(node);
+            const bool deferred =
+                greedy_ && header != nullptr &&
+                (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Call);
+            if (deferred) {
                 // A rewrite expands the call after the application has placed it at the call
                 // site. Expanding here, while the right side is still being built, would splice
                 // the callee's statements into a chain the call is not in yet; the chain around
                 // the call is the one the replacement takes. The flag names the call as static
                 // for that later step (the same flag the front end puts on a source `static`).
-                const auto *header = draft_.header(node);
-                if (header != nullptr &&
-                    (header->kind == GCNodeKind::Func || header->kind == GCNodeKind::Call)) {
-                    draft_.setNodeRuntimeFlags(
-                        node,
-                        static_cast<uint8_t>(header->runtimeFlags | kGCNodeFlagStaticCall));
-                }
+                draft_.setNodeRuntimeFlags(
+                    node,
+                    static_cast<uint8_t>(header->runtimeFlags | kGCNodeFlagStaticCall));
                 staticCalls_.push_back(node);
             } else {
+                // An operator has no statements to splice: it is folded now, by the expander, in
+                // every mode. A call still defers while a rewrite applies it, so its expansion
+                // lands at the call site.
                 const gc_node_ref_t expanded = staticCallExpander_(node);
                 if (expanded != kInvalidNodeRef) {
                     return expanded;

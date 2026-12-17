@@ -31,7 +31,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, constant, replace, erase, eval, inline_call, alive, fuse as fuse_loop } from graph
+import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, constant, replace, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
 import { Rule, rewrite as rewrite_rules, saturate as saturate_rules, extract as extract_choice } from rewrite
 import { algebra as algebra_laws, distribution, optimizer_rules, simplify, nodes as nodes_cost } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -143,7 +143,7 @@ export func dce::<F>(f: F) => F! when is_function::<F>() {
 // is also the graph's exit and output value, and `replace` refuses a node that anchors its graph,
 // so a returned constant expression is left as written. A value that may be written in place is
 // left too: a constant replacing it would share one object between every run of the graph.
-func foldable(n: Node) => bool {
+func fold_target(n: Node) => bool {
     return !is_anchor(n) && !is_written_slot(n)
 }
 
@@ -189,7 +189,7 @@ func evaluated(n: Node) => bool {
 // arm of a `match` is a graph of its own, so the edit is a call of its own: a statement inside an
 // arm has nothing that depends on it and does not run.
 func put_value(n: Node, value: Node, budget: int) => bool sync {
-    return if foldable(n) && constant_bytes(value) < budget then replaced(n, value) else false
+    return if fold_target(n) && constant_bytes(value) < budget then replaced(n, value) else false
 }
 
 func replaced(n: Node, value: Node) => bool sync {
@@ -243,15 +243,38 @@ func has_evaluated::<F>(f: F) => bool {
 }
 
 /// A pure operation whose operands are all constants is the value they compute, until none is
-/// left. A function that holds no node to evaluate at all is answered without opening a draft.
+/// left. The rules are written once, by arity: the function is a parameter, so the same rule folds
+/// every element type's operator (`constant_budget` is the same measure as `std::cxx::fold`).
 /// @example (func (x: int) { 1 + 2 + x })->fold
+rule fold_unary::<A, R>(op: (a: A) => R, const x: A) when foldable(op) {
+    op(x) => static op(x)
+}
+rule fold_binary::<A, B, R>(op: (a: A, b: B) => R, const x: A, const y: B) when foldable(op) {
+    op(x, y) => static op(x, y)
+}
+rule fold_ternary::<A, B, C, R>(op: (a: A, b: B, c: C) => R, const x: A, const y: B, const z: C) when foldable(op) {
+    op(x, y, z) => static op(x, y, z)
+}
+rule fold_quaternary::<A, B, C, D, R>(op: (a: A, b: B, c: C, d: D) => R, const x: A, const y: B, const z: C, const w: D) when foldable(op) {
+    op(x, y, z, w) => static op(x, y, z, w)
+}
+
 #macro
 with </// Bytes of constants this pass may materialize in a graph: the same measure and the same
 /// default as `std::cxx::fold` (`constantBytesOf`), read through `constant_bytes`; a value
 /// above it is left as the computation that builds it, and 0 materializes none.
 constant_budget: int = 8388608>
 export func fold::<F>(f: F) => F! when is_function::<F>() {
-    return if has_evaluated(f) then fold_rounds(f, constant_budget) else f
+    return f->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
+        cost: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
+            match m {
+                case fold_unary(u) => constant_bytes(u.result)
+                case fold_binary(b) => constant_bytes(b.result)
+                case fold_ternary(t) => constant_bytes(t.result)
+                case fold_quaternary(q) => constant_bytes(q.result)
+            }
+        },
+        budget: constant_budget>
 }
 
 // ---- algebraic simplification ----
@@ -444,19 +467,74 @@ func inline_rounds::<F>(f: F, remaining: int) => F! when is_function::<F>() sync
     return if read_cell(left) < remaining then g->inline_rounds(read_cell(left)) else f
 }
 
-/// Calls are expanded at their call sites (`inline_call`), round after round, until a round expands
-/// nothing: the body stands where the call stood, its parameters bound to the call's arguments and
-/// its captures carried in by the function value. The selection rules are `std::cxx::inline`'s as far
-/// as this module can read them (see the four unaligned items above).
+/// A call to a non-recursive function value is replaced by the same call written `static`: the
+/// expander splices its body at the call site. This is the `unfold` rule of graph-editing design
+/// 2.11; the metric orders the small copies first and charges the growth budget by the callee's
+/// nodes. `unfold_k` is the same rule for a call with `k` arguments: a pattern names one argument
+/// list, so inlining every direct call needs one rule for each arity it expands (one through eight
+/// here; a zero-argument call is left as written).
+rule unfold::<P, R>(x: P, h: (p: P) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(x) => static h(x)
+}
+rule unfold_2::<A, B, R>(x: A, y: B, h: (a: A, b: B) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(x, y) => static h(x, y)
+}
+rule unfold_3::<A, B, C, R>(x: A, y: B, z: C, h: (a: A, b: B, c: C) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(x, y, z) => static h(x, y, z)
+}
+rule unfold_4::<A, B, C, D, R>(x: A, y: B, z: C, w: D, h: (a: A, b: B, c: C, d: D) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(x, y, z, w) => static h(x, y, z, w)
+}
+rule unfold_5::<A, B, C, D, E, R>(a0: A, a1: B, a2: C, a3: D, a4: E, h: (p0: A, p1: B, p2: C, p3: D, p4: E) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4) => static h(a0, a1, a2, a3, a4)
+}
+rule unfold_6::<A, B, C, D, E, F, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5) => static h(a0, a1, a2, a3, a4, a5)
+}
+rule unfold_7::<A, B, C, D, E, F, G, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6) => static h(a0, a1, a2, a3, a4, a5, a6)
+}
+rule unfold_8::<A, B, C, D, E, F, G, H, R>(a0: A, a1: B, a2: C, a3: D, a4: E, a5: F, a6: G, a7: H, h: (p0: A, p1: B, p2: C, p3: D, p4: E, p5: F, p6: G, p7: H) => R) when kind(h) != NodeKind::Oper && callee(h) != null && !recursive(h) && len(declaration_tags(h)) == 0 {
+    h(a0, a1, a2, a3, a4, a5, a6, a7) => static h(a0, a1, a2, a3, a4, a5, a6, a7)
+}
+
+/// Calls are expanded at their call sites, round after round, until nothing is left or the growth
+/// budget is spent: the body stands where the call stood, its parameters bound to the call's
+/// arguments and its captures carried in by the function value. The order is the callee's size,
+/// smallest first. A call whose callee recurses is left as it is.
 /// @fails fault `InvalidArgument` when a selected call is one `inline_call` refuses
 /// @example (func (x: int) { x + 1 })->inline
 #macro
-with </// Nodes a run may copy: one pool for the whole run, each expansion paying for the nodes its copy
-/// carries (`copy_cost`) -- the way `std::cxx::inline` spends one `growthSpent` (its default 4096);
-/// 0 expands nothing at all.
+with </// Nodes a run may copy: one pool for the whole run, each expansion paying for the callee's
+/// nodes (`size`); 0 expands nothing at all.
 growth_budget: int = 4096>
 export func inline::<F>(f: F) => F! when is_function::<F>() {
-    return inline_rounds(f, growth_budget)
+    return f->rewrite_rules<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8],
+        score: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
+            match m {
+                case unfold(u) => 0 - size(u.h)
+                case unfold_2(u) => 0 - size(u.h)
+                case unfold_3(u) => 0 - size(u.h)
+                case unfold_4(u) => 0 - size(u.h)
+                case unfold_5(u) => 0 - size(u.h)
+                case unfold_6(u) => 0 - size(u.h)
+                case unfold_7(u) => 0 - size(u.h)
+                case unfold_8(u) => 0 - size(u.h)
+            }
+        },
+        cost: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
+            match m {
+                case unfold(u) => size(u.h)
+                case unfold_2(u) => size(u.h)
+                case unfold_3(u) => size(u.h)
+                case unfold_4(u) => size(u.h)
+                case unfold_5(u) => size(u.h)
+                case unfold_6(u) => size(u.h)
+                case unfold_7(u) => size(u.h)
+                case unfold_8(u) => size(u.h)
+            }
+        },
+        budget: growth_budget>
 }
 
 /// Whether the two function values are one function: the graph of the one is the graph of the other.

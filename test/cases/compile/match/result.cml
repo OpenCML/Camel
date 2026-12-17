@@ -1,0 +1,23 @@
+/**
+ * A metric reads the candidate's instantiated right side through `result`. `plus_to_const`
+ * builds the constant 7, while `times_to_sum` builds a sum of the operand; only the first result
+ * answers `is_constant`, so the first candidate wins despite the second being at a higher number
+ * of bytes.
+ */
+
+import { Graph, Node, is_constant } from graph
+import { rewrite } from rewrite
+
+rule plus_to_const(x: int) { x + 0 => 7 }
+rule times_to_sum(x: int) { x * 1 => x + 1 }
+
+export func pick_result::<F>(f: F) => F! sync {
+    return f->rewrite<[plus_to_const, times_to_sum],
+        score: func (m: Match<[plus_to_const, times_to_sum]>) => int {
+            match m {
+                case plus_to_const(p) => if is_constant(p.result) then 5 else 0
+                case times_to_sum(t) => 3
+            }
+        },
+        budget: 1>
+}

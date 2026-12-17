@@ -207,6 +207,12 @@ class Builder {
     // (visitSpecType, `TypeValue::ofParam`). Only a bool parameter is read this way, because a
     // number can stand as an extent where the type writes it. Empty outside a signature.
     std::set<std::string> signatureConstasNames_;
+    // The value parameters of the declaration whose signature is being visited (the ordinary and
+    // `with` parameters alike). A type function that reads a compile-time value (`Match<rules>`)
+    // names one of them in the signature; a name outside this set is a local variable or a rule,
+    // never a value the call will bind. Nested function types keep the enclosing declaration's
+    // names, because a callback's parameter type may name a value of the function it is passed to.
+    std::set<std::string> signatureValueParamNames_;
 
     // Where the value of what is being lowered goes, as far as the warning
     // ExitInUnusedBranch needs it. A `return` in a branch arm ends the arm and
@@ -498,6 +504,14 @@ class Builder {
     Type *visitFuncType(const AST::node_ptr_t &ast, Tree::ParameterDefaults *defaultsOut = nullptr);
     Type *visitRefType(const AST::node_ptr_t &ast);
     Type *visitSpecType(const AST::node_ptr_t &ast);
+    /// A type function that reads its compile-time value argument (`Match<[rules]>`), whether the
+    /// argument is a value parameter of the enclosing declaration or a literal rule set.
+    Type *visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std::string &name);
+    /// The record or enum a rule set stands for, built once per canonical rule set and kept for
+    /// the GIR to resolve a deferred declaration to the same type.
+    Type *matchTypeForRuleSet(
+        const std::vector<std::string> &ruleNames, bool single, const std::string &text,
+        const AST::node_ptr_t &ast);
     Type *visitMatchTypeType(const AST::node_ptr_t &ast);
     /// Whether a `match type` case pattern writes the rest of a pack (`case (W, ...Rest)`), which
     /// is how a case takes the subject pack apart (design principles 5.6): a tuple type whose last

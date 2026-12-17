@@ -1,0 +1,36 @@
+id = "compile.match"
+order = 945
+tier = "fast"
+tags = ["feat", "compile", "rules", "rewrite", "match"]
+desc = "`Match<rule>` records and `Match<[rule, ...]>` enums give rewrite metrics the matched parameters and the candidate result; a variable rule set has no record to measure."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "match.record_exposes_const_parameter"
+desc = "`Match<add_const>` gives the metric the constant parameter `k` as its value; the pass selects only when `k` is 42 and replaces the sum (`1002`)."
+kind = "behavior"
+case = "../../../cases/compile/match/record_target.cml"
+args = ["${case}", "record::pick_const", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "1002\n"
+
+[[tests]]
+name = "match.result_is_the_instantiated_right_side"
+desc = "The metric reads `m.result`; only the candidate whose right side is the constant 7 answers `is_constant`, so it wins the budget (`9`)."
+kind = "behavior"
+case = "../../../cases/compile/match/pick_target.cml"
+args = ["${case}", "result::pick_result", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "9\n"
+
+[[tests]]
+name = "match.variable_rule_set_is_refused"
+desc = "A rule set held in a local variable has no `Match` record; writing `Match<rs>` in a metric is a compile-time error."
+kind = "behavior"
+case = "../../../cases/compile/match/variable_target.cml"
+args = ["${case}", "variable_rules::bad", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["a rule set held in a variable"]

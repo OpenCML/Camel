@@ -315,6 +315,40 @@ struct Rule {
     std::function<bool(const Match &)> when;
     /// The rule comes from a `<=>`: it holds both ways, which only a saturation can use.
     bool twoWay = false;
+    /// The rule's own parameters, for the value a metric reads: the type of each and whether it is
+    /// `const`; the generic flag says whether a handle or the actual value stands for the parameter
+    /// in `Match<rules>` (graph-editing design 2.11).
+    std::vector<camel::core::type::Type *> paramTypes;
+    std::vector<uint8_t> constParams;
+    bool generic = false;
+};
+
+/// One candidate of a selected rewrite, measured after its right side is instantiated: the rule,
+/// the bindings it found, and the candidate value the right side built. `result` is a node of the
+/// draft while the measurement runs and goes back with the preview; a metric reads it through the
+/// handles `match.writings` makes, not by keeping it.
+struct RewriteCandidate {
+    const Rule &rule;
+    const Match &match;
+    gc_node_ref_t result = kInvalidNodeRef;
+};
+
+/// What a metric answers about one candidate: `score` orders candidates descending (equal by
+/// default), `cost` is the budget it spends (1 by default), and `key` makes equal keys share one
+/// charge (each candidate its own key when absent). A key is an opaque id the metric callback
+/// assigns: equal keys from that callback have equal ids.
+struct RewriteMeasure {
+    double score = 0.0;
+    int64_t cost = 1;
+    bool hasKey  = false;
+    uint64_t key = 0;
+};
+
+/// The selection a rewrite performs: the measure of each candidate, and the total budget (-1 is
+/// unlimited). With no measure the rewrite keeps the one-way first-match behaviour.
+struct RewriteSelection {
+    std::function<RewriteMeasure(const RewriteCandidate &)> measure;
+    int64_t budget = -1;
 };
 
 /// Why a rule does or does not fire at one node, for `why_not` (rewrite design 8.7). `detail` is
@@ -536,8 +570,9 @@ class DraftWritings : private WritingObserver {
     /// engine) takes the draft back to what the call found, so a caller that runs the rewrite again
     /// over the same draft gets the result of a run that never failed. The draft's journal is what
     /// makes that possible; one application's all-or-nothing is the inner case of the same thing.
-    RewriteStats
-    rewrite(std::span<const Rule> rules, size_t maxRounds = 16, RewriteLog *log = nullptr);
+    RewriteStats rewrite(
+        std::span<const Rule> rules, size_t maxRounds = 16, RewriteLog *log = nullptr,
+        const RewriteSelection &selection = {});
     /// Why `rule` does or does not fire at `node`, as one sentence for `why_not` (rewrite design
     /// 8.7): it matches the left side the way the engine does — an operator's declared
     /// commutativity is tried when the written order fails — but does not rewrite, and reports the
