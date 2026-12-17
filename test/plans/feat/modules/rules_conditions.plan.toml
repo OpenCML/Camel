@@ -52,6 +52,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "rules.graph_read_in_condition_runs"
+desc = "A condition that calls `graph::recursive` on the function its rule matched reads the graph and writes nothing: the module loads and the rule runs. This is the positive half for graph reads in a condition, beside the pure predicate case and the refused writes."
+kind = "behavior"
+case = "../../../cases/modules/rules/condition_reads_graph.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "rules.pure_condition_runs"
 desc = "A condition that is an ordinary predicate over the constant the rule matched (the shape every law of the standard library writes): the coefficient's value is read and nothing else happens, so the rule applies and the program is rewritten. This is the check's positive half: reading the same kind of condition it refuses above reports nothing."
 kind = "behavior"
