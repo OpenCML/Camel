@@ -258,3 +258,9 @@ gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
 # comparing case fail, so it is not a code regression. The plan tool should skip the comparing
 # case with that reason (D-1217-47); the card below holds the red until that change lands.
 gpu.tiles	devices.omitted_prefers_device_zero	C-1216-163
+# Red at the 89 landing not in the 270 table (found by a zero-build reading of the landing's tree):
+# compile.join join_order prints one extra "later" line and fibs reaches the recursion limit, on all
+# four back ends. The control region's result counting as a use by its owner (C-1216-153) is the
+# suspect; C-1216-164 holds them until a fix lands.
+compile.join	join_order	C-1216-164
+compile.join	fibs	C-1216-164
