@@ -105,9 +105,13 @@ MCTS 的取值方式，不是算错（`test/plans/feat/showcase_d4.plan.toml` �
 | 孩子 | `children: Node[]`（递归结构体） | `node.children` 列表 |
 | 走一步 | `var next = state; next.board[place] = …` | `played = list(board); played[place] = …` |
 | 展开 | `grow(node, child)` 返回新结点 | `node.children.append(child)` |
-| 试走 | `loop current = state, draw = key while … do { … }` | `while win == 0 and not full(...)` |
-| 选着法 | `loop chosen = 0, index = 1 while … do { … }` | `for index in range(1, …)` |
+| 试走 | `(loop current = state, draw = key while … do { … })->last_or<(state, key)>` | `while win == 0 and not full(...)` |
+| 选着法 | `(loop chosen = 0, index = 1 while … do { … })->last_or<(0, 1)>` | `for index in range(1, …)` |
 | 生成器 | `(key * 48271) % 2147483647` | 同一个式子 |
+
+`loop` 交出的是各轮状态的序列；`last_or` 读出最终状态，默认值是循环写下的初值，给一轮都不跑的
+循环用（终局，或只有一个孩子的结点）。表中的试走与选着法就是可能一轮都不跑的两个，所以用
+`last_or` 而不是 `last`。
 
 用 Camel 的习惯写法：改树的四个辅助函数（`apply_move`、`record`、`grow`、`put_child`）把路径赋值
 写在自己的同步函数体（`: T sync`）里，调用方按书写顺序执行即可（探针验证过）。`visit`/`search` 是纯的：

@@ -119,9 +119,14 @@ example is here to show is that the same search is the same tree on both sides, 
 | children | `children: Node[]` (a recursive struct) | a `node.children` list |
 | a move | `var next = state; next.board[place] = …` | `played = list(board); played[place] = …` |
 | expansion | `grow(node, child)` returns a new node | `node.children.append(child)` |
-| a playout | `loop current = state, draw = key while … do { … }` | `while win == 0 and not full(...)` |
-| the move | `loop chosen = 0, index = 1 while … do { … }` | `for index in range(1, …)` |
+| a playout | `(loop current = state, draw = key while … do { … })->last_or<(state, key)>` | `while win == 0 and not full(...)` |
+| the move | `(loop chosen = 0, index = 1 while … do { … })->last_or<(0, 1)>` | `for index in range(1, …)` |
 | the generator | `(key * 48271) % 2147483647` | the same expression |
+
+A loop hands out the sequence of its states; `last_or` reads the final state, and its default is
+the state the loop was written with, for a loop that runs no round (a finished position, or a
+node with a single child). The playout and the move shown above may make no round, hence
+`last_or` rather than `last`.
 
 In Camel's own idiom the four helpers that change a tree (`apply_move`, `record`, `grow`,
 `put_child`) write their path assignments in a sync body (`: T sync`), so their callers just
