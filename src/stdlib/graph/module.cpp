@@ -244,6 +244,7 @@ class GraphModule final : public BuiltinModule {
                 {"effects", true},
                 {"shape_text", true},
                 {"permissions", true},
+                {"range", true},
                 // equality of two handles
                 {"eq", true},
                 {"ne", true},
@@ -378,6 +379,7 @@ class GraphModule final : public BuiltinModule {
                     {"effects", readsDraft},
                     {"shape_text", readsDraft},
                     {"permissions", readsDraft},
+                    {"range", readsDraft},
                 });
         }
         // What the operators that read the *spelling* of the program say about themselves (design

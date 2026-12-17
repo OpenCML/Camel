@@ -1978,3 +1978,36 @@ args = ["${case}", "abandoned_match::measure_faulting_then_zero", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["faulting_zero rewrites 1\n3\n"]
 timeout_ms = 10000
+
+[[tests]]
+name = "rules.range_condition_reads_the_loop_element"
+desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the parameter of a function nobody calls has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. A second rule asks range of a Range value: the call to count_range with the small range becomes 7 while the call with the large range keeps 9."
+kind = "behavior"
+case = "../../../cases/modules/rules/range_when.cml"
+args = ["${case}", "range_when::report", "range_when::apply", "range_when::report", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["adds 1 1 1\nadds 0 1 1\n4 8 7 9\n"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules.range_of_a_new_node_has_no_value"
+desc = "A rule rewrites x * 1 to x + 2, a new node, and a second rule asks the range of that node. The current value of x + 2 at x = 3 would be [5, 5], but the new node is not in the program the rewrite started from, so range finds nothing and the second rule's condition is false. The outer add of `0 + (x * 1)` survives: the count is one add before, two after."
+kind = "behavior"
+case = "../../../cases/modules/rules/range_new_node.cml"
+args = ["${case}", "range_new_node::report", "range_new_node::apply", "range_new_node::report", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["adds 1\nadds 2\n5\n"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules.range_of_a_changed_base_node_is_its_old_value"
+desc = "An edit replaces the constant 1 of subject's `x + 1` with 5, changing the add's operand in place; the add's current value would be 8, but its range is read from the program the edit started from and stays [4, 4]. The edited function still runs to 8, which proves the operand changed."
+kind = "behavior"
+case = "../../../cases/modules/rules/range_draft.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["before 4 4\nafter 4 4\nvalue 8\n"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

@@ -1,0 +1,54 @@
+/**
+ * A rule condition asks the range of a node the same rewrite created. `one_to_plus_two` rewrites
+ * the `x * 1` child of `0 + (x * 1)` to a new `x + 2`; the outer add is a base node whose input now
+ * points at the new node. In the program the rewrite started from, `nested(3)` gives that new
+ * `x + 2` the point [5, 5], but the new node has no fact there -- only the old `x * 1`, whose
+ * fact is [3, 3], did. `range(a).hi == 5` would therefore hold if the draft's current value were
+ * read and is false when the frozen base fact is read, so the outer add stays.
+ *
+ * The count is one add before the rewrite, two after (the new inner `x + 2` and the outer add),
+ * and still two if the outer add survives. If the new node answered the query, the outer add
+ * would be replaced and the count would be one.
+ */
+
+import { Node, Graph, nodes, op, op_name, name, graphs, range } from graph
+import { rewrite } from rewrite
+
+rule one_to_plus_two(x: int) { x * 1 => x + 2 }
+
+rule drop_outer_when_five(a: int) when range(a).hi == 5 { 0 + a => a }
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func countOf::<F>(p: F, function: string, operator: string) => int spelling {
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
+}
+
+export func report::<F>(p: F) => F! spelling sync {
+    println('adds', countOf(p, 'nested', 'std:op/add_l'))
+    return p
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[one_to_plus_two, drop_outer_when_five]>
+}
+
+func nested(x: int) => int {
+    return 0 + (x * 1)
+}
+
+func main() sync {
+    println(nested(3))
+}

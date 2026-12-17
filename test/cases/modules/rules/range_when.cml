@@ -1,0 +1,82 @@
+/**
+ * A rule condition asks `range` of the redex's operand. `range(x).hi <= 4` holds for the element
+ * of a loop `for i in 0 .. 5`, whose span is [0, 4], and does not hold for `for i in 0 .. 9`,
+ * whose span is [0, 8]. An operand with no range fact -- the parameter of a function nobody calls
+ * -- makes the query find nothing, and a condition that finds nothing is false. The pass removes
+ * only the add-by-zero of the small loop, so the counts and the value the small loop prints are
+ * the same number either way.
+ *
+ * A second rule asks `range` of a `Range` value: the elements of `0 .. 5` are [0, 4] and `0 .. 9`
+ * are [0,8], so the call to `count_range` with the small range becomes 7 while the call with the
+ * large range keeps its 9. The query has no value for a range whose ends are not known, so a call
+ * with an unknown range would stay too.
+ */
+
+import { Node, Graph, nodes, op, op_name, name, graphs, range } from graph
+import { rewrite } from rewrite
+
+rule add_zero_in_small(x: int) when range(x).hi <= 4 { x + 0 => x }
+
+rule small_range_count(r: Range) when range(r).hi <= 5 { count_range(r) => 7 }
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func countOf::<F>(p: F, function: string, operator: string) => int spelling {
+    return view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == function
+        }>
+        len(nodes(found[0])->filter<func (n: Node) => bool {
+            opText(n) == operator
+        }>)
+    }
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[add_zero_in_small, small_range_count]>
+}
+
+export func report::<F>(p: F) => F! spelling sync {
+    println(
+        'adds',
+        countOf(p, 'small', 'std:op/add_l'),
+        countOf(p, 'big', 'std:op/add_l'),
+        countOf(p, 'unknown', 'std:op/add_l')
+    )
+    return p
+}
+
+func small() => int {
+    return (loop acc = 0 for i in 0 .. 5 do i + 0)->last
+}
+
+func big() => int {
+    return (loop acc = 0 for i in 0 .. 9 do i + 0)->last
+}
+
+func unknown(x: int) => int {
+    return x + 0
+}
+
+func count_range(r: Range) => int {
+    return range_count(r)
+}
+
+func range_small() => int {
+    let r = 0 .. 5
+    return count_range(r)
+}
+
+func range_big() => int {
+    let r = 0 .. 9
+    return count_range(r)
+}
+
+func main() sync {
+    println(small(), big(), range_small(), range_big())
+}

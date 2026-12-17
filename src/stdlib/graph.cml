@@ -36,7 +36,7 @@
 // OperatorNotOverloadable), and a declared `==` is negated by the compiler -- the graph holds
 // this declaration and the negation -- so no entry in `__neq__` is needed for the handle types.
 
-import { is_function, is_ordered } from types
+import { is_function, is_ordered, is_same } from types
 
 /// The types of the module are provided by it (design principles 10.4); a handle names a thing
 /// inside the graphs of one function and compares with `==` and `!=`.
@@ -55,6 +55,8 @@ export type NodeKind
 export type RegionKind
 export type Effects
 export type Value = Node
+/// The bounds of a value as the range fact reads them: an interval of the node's value type.
+export type Interval<T> = { lo: T, hi: T }
 
 // ---- the two readonly resources (design principles 9.5, 9.12; design 15.5) ----
 // Reading the graph a function is, and reading its spelling (a name, a source position, the number
@@ -466,6 +468,17 @@ export func shape_text(n: Node) => string?
 /// @example-fragment n is a node of the surrounding pass
 /// @example permissions(n)
 export func permissions(n: Node) => int
+
+/// The range of the integers a node's scalar value can take, in its own type: the bounds the
+/// program's value facts give the node, or the range of the elements a `Range` value names. A
+/// query with no value answers no value, which a rule's `when` reads as a false condition.
+/// @example-fragment n is a node of the surrounding pass
+/// @example range::<int>(n)
+export func range::<T>(n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
+
+/// The interval of the integers a `Range` value names: the element domain of the value, not the
+/// bounds of the record's fields.
+export func range(n: Node<Range>) => Interval<int>
 
 /// How dear one run of the node is, as its operator states it in the operator's record: a division
 /// states more than a multiplication and a multiplication more than an addition, and a node whose

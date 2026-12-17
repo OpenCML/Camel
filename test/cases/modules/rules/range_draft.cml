@@ -1,0 +1,44 @@
+/**
+ * A base node whose operand an edit changed still answers its range from the program the edit
+ * started from. `subject` returns `x + 1` with `x` the constant 3, so its add has the point fact
+ * [4, 4]. The edit replaces the constant 1 with 5, which changes the add's input in place; its
+ * current value would be 8, but the frozen base fact is still [4, 4]. The edited function runs to
+ * 8, which shows the operand really changed.
+ */
+
+import { Graph, Node, nodes, inputs, add_constant, replace, op, op_name, range } from graph
+
+func subject() => int {
+    let x = 3
+    return x + 1
+}
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func addOf(g: Graph) => Node {
+    return nodes(g)->filter<func (n: Node) => bool opText(n) == 'std:op/add_l'>[0]
+}
+
+func reportRange(label: string, n: Node) => void spelling sync {
+    println(label, range::<int>(n).lo, range::<int>(n).hi)
+}
+
+func main() spelling sync {
+    view h = subject {
+        reportRange('before', addOf(h))
+    }
+    let made = edit d = subject {
+        let n = addOf(d)
+        let old = inputs(n)[1]
+        let five = add_constant::<int>(d, 5)
+        replace(old, five)
+        reportRange('after', n)
+    }
+    let edited = made !! subject
+    println('value', edited())
+}

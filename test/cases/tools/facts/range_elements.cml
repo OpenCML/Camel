@@ -1,0 +1,54 @@
+// Range facts for the elements of a counted interval loop and for the element domain of a Range
+// value: a Range literal, a stepped constructor, a descending and an empty range, and the Range
+// value a call result and a parameter carry. The program is inspected, not run.
+func counted() => int {
+    return (loop acc = 0 for i in 0 .. 5 do i * 2)->last
+}
+
+func counted_n(n: int) => int {
+    return (loop acc = 0 for i in 0 .. n do i * 2)->last
+}
+
+func closed_value() => int {
+    let r = 2 .. 7
+    return len(r)
+}
+
+func stepped_value() => int {
+    let r = range(2, 8, 2)
+    return len(r)
+}
+
+func descending_value() => int {
+    let r = range(5, 0, -1)
+    return len(r)
+}
+
+func empty_value() => int {
+    let r = range(5, 1, 1)
+    return len(r)
+}
+
+func make_range() => Range {
+    return 2 .. 5
+}
+
+func use_call() => int {
+    let r = make_range()
+    return len(r)
+}
+
+func take_range(r: Range) => int {
+    return len(r)
+}
+
+func pass_range() => int {
+    let r = 1 .. 4
+    return take_range(r)
+}
+
+func main() sync {
+    println(counted(), counted_n(5), counted_n(7))
+    println(closed_value(), stepped_value(), descending_value(), empty_value())
+    println(use_call(), pass_range())
+}
