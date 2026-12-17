@@ -1314,6 +1314,12 @@ class GraphDraft : public camel::graph::Graph {
     void setNodeDataType(gc_node_ref_t id, camel::core::type::Type *type);
     void setNodeDataIndex(gc_node_ref_t id, gc_slot_idx_t dataIndex);
     void setNodeRuntimeFlags(gc_node_ref_t id, uint8_t runtimeFlags);
+    /// Marks LOOP or EACH node `id` as making the terminal record `(terminal, delivered rounds)`
+    /// instead of the sequence of its rounds' values (kGCNodeFlagTerminalRecord). The node's value
+    /// type is the record type, `(terminalType, int64)`; the loop's state storage and body result
+    /// stay what they were. A producer that builds a terminal-mode loop calls this; the source
+    /// syntax never does. Asserts that `id` is a LOOP or EACH node.
+    void markTerminalRecord(gc_node_ref_t id);
     /// Gives LOOP node `id` `count` collection slots (camel/runtime/loop.h): its body must then
     /// return the next state followed by the values to collect, and its value type must name the
     /// state and one array per slot. A graph producer that builds such a node calls this; the

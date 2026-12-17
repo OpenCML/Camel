@@ -271,6 +271,13 @@ struct ExecLoop {
         bool isConstant    = false;
     };
     gc_data_idx_t stateSlot    = 0; // the slot of the LOOP node: the state, a tuple if it wraps
+    /// Whether the node makes the terminal record `(terminal, delivered rounds)` instead of the
+    /// sequence of its rounds' values (`kGCNodeFlagTerminalRecord`): the node's slot `stateSlot`
+    /// holds that record for the whole run, and `roundValueSlot` holds the state (a LOOP's state,
+    /// tuple of states, or an EACH's last delivered value) while it is not a delivered sequence.
+    /// The rounds are the elements actually delivered; a filtered-out round, or an EACH whose body
+    /// kept nothing, is not one. The value has no delivery stream.
+    bool terminalRecord = false;
     /// Where a running repetition keeps the value of its current round when it delivers that
     /// sequence as a stream: its state (a tuple if it wraps), or an EACH's element. The node's
     /// own slot `stateSlot` is then its value, the recipe of the delivered sequence, declared

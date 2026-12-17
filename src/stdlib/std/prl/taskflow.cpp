@@ -2781,6 +2781,14 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         return false;
     }
 
+    // A terminal-record EACH's value is the `(last delivered, delivered rounds)` record the linear
+    // walk keeps in its frame, not an array the blocks collect and the merge joins: the rounds'
+    // results are not gathered. Running its rounds in the linear walk keeps that record in one
+    // place, with the same `joinEachRound`/`loopEnd` a LOOP uses.
+    if (loop.terminalRecord) {
+        return false;
+    }
+
     // How many rounds run at once is the pool's answer, not a multiple of it: one block per worker
     // that is free right now, the caller's own among them (it waits for the rest and helps with
     // it). Nothing is measured and nothing is multiplied: a repetition that would get one block

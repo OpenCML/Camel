@@ -104,6 +104,7 @@ std::size_t installAll() {
     camelRegisterPass_leakBranchArmKernel();
     camelRegisterPass_loopCollectKernel();
     camelRegisterPass_loopInputsKernel();
+    camelRegisterPass_loopTerminalRecordKernel();
     camelRegisterPass_nativeCallbackKernel();
     camelRegisterPass_nestedBreakKernel();
     camelRegisterPass_noValueReturnKernel();
