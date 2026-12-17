@@ -251,3 +251,10 @@ compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1216-154
 # Rehomed from C-1216-155, which is withdrawn:
 gpu.block_residency	adam_three_rounds_cuda	C-1210-1280
 gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
+# Measured tip a175aa8a58 (reading 2026-12-17-promotion-270): one new red, gpu.tiles
+# devices.omitted_prefers_device_zero, 0 new crashes. The case compares with
+# devices.ordinal_runs_on_device_zero, which the plan skipped because no CUDA card on the host was
+# idle (free-device.mjs: all 8 cards held by another process); the missing target makes the
+# comparing case fail, so it is not a code regression. The plan tool should skip the comparing
+# case with that reason (D-1217-47); the card below holds the red until that change lands.
+gpu.tiles	devices.omitted_prefers_device_zero	C-1216-163
