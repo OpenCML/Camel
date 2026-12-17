@@ -446,6 +446,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::RangeWithoutEnd,
+            {
+                "RangeWithoutEnd",
+                "{0}",
+                "The fault is raised when a range whose start or stop has no value reaches a reader that counts its integers or turns it into an array through a name: the compiler cannot see the missing end where the range is written, so the reader stops at run time, and the program's own message names the end that is left out (start or stop). The same open range written directly at the reader is refused at compile time by SyntaxDiag::OpenIntervalHasNoFinishedEnd.",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",
