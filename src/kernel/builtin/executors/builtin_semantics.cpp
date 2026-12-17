@@ -177,6 +177,22 @@ RangeComparison comparisonOf(const std::string &name) {
     return RangeComparison::None;
 }
 
+/// The element range of the two operators that build a `Range` value from its bounds: the closed
+/// `a..b` form and the form that writes a step. The declaration says their ordinary operands are
+/// the bounds, so a range reader asks the operator table for the meaning of the value's elements
+/// instead of the operator's name.
+void declareRangeConstructors() {
+    auto &table = OperatorTable::instance();
+    for (const char *uri : {"std:range/to_range", "std:struct/range"}) {
+        table.declareSemantics(
+            uri,
+            OperatorSemantics{
+                .key           = OperatorKey::of(uri),
+                .rangeElements = RangeElements::FromBounds,
+            });
+    }
+}
+
 /// Declares `:op/<name>_<suffix>` with the given numeric semantics and faults.
 void declare(
     const std::string &name, const NumericType &t, NumericSemantics numeric,
@@ -655,6 +671,7 @@ void declareBuiltinOperatorSemantics() {
     declareConversionRanges();
     declareBuiltinOperatorFaults();
     declareElementCalls();
+    declareRangeConstructors();
 }
 
 bool storesIntoCell(std::string_view name) { return name.starts_with("op/assn"); }

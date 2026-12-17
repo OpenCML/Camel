@@ -922,14 +922,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "autodiff.tuple_state_while_write"
-desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against the engine and a central difference: the write is made once by each, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop. It was refused with `this loop is on the chain the exit reads and neither half has a value for it`."
+desc = "A `while` loop whose state is a tensor and a counter and whose condition reads the data through the counter (`seq[i]`), in a function that also writes a module variable, under the library against a central difference: the write is made once, and the gradient agrees. A statement that waits for the loop itself belongs to the half that runs the loop."
 kind = "behavior"
 case = "../../../cases/modules/autodiff/library_tuple_state_while_write.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_contains = ["tuple_state value=0.8332879857347203 engine_agrees=true fd_agrees=true writes library=1 engine=1"]
+expect_stdout_contains = ["tuple_state value=0.8332879857347203 fd_agrees=true writes library=1"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

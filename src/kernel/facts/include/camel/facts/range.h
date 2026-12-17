@@ -24,10 +24,11 @@
  * both are values of the kind, so the shared solver can store "no information" as an answer.
  *
  * A node whose type is not a scalar number has no fact, except a loop node whose single scalar
- * state it anchors. A scalar numeric node of an unsupported family (`f16`, `bf16`, a complex
- * number) and a numeric aggregate are the top, because the value is numeric but outside the
- * interval domain. A `Data` node is a point interval when it holds a constant; a parameter and a
- * call result are the joins the shared solver already performs.
+ * state it anchors and a `Range` value, whose fact is the integer domain of the elements it names.
+ * A scalar numeric node of an unsupported family (`f16`, `bf16`, a complex number) and a numeric
+ * aggregate are the top, because the value is numeric but outside the interval domain. A `Data`
+ * node is a point interval when it holds a constant; a parameter and a call result are the joins
+ * the shared solver already performs.
  */
 
 #pragma once
@@ -82,9 +83,9 @@ struct Interval {
 /// The kind `core.range`.
 KindId rangeKind();
 
-/// The range fact of `node` in `graph`, if the node has one. A node with no fact (its type is not
-/// numeric) and a node whose answer could not be solved both come back empty; callers that need to
-/// tell those apart read the store directly.
+/// The range fact of `node` in `graph`, if the node has one. A node with no fact (its type is
+/// neither numeric nor a `Range` value) and a node whose answer could not be solved both come back
+/// empty; callers that need to tell those apart read the store directly.
 std::optional<Interval> rangeOf(Store &store, const graph::Graph &graph, NodeId node);
 
 } // namespace camel::facts

@@ -346,6 +346,15 @@ enum class RangeTransfer : uint8_t {
     Cast,
 };
 
+/// How an operator builds a value whose elements are a range of integers from its ordinary
+/// operands. `FromBounds` declares the operands are `(start, stop, step)`: the elements are the
+/// integers a closed range names, in the direction its step gives. The declaration is what lets a
+/// range reader compute the value's element domain without knowing the operator's name.
+enum class RangeElements : uint8_t {
+    None = 0,
+    FromBounds,
+};
+
 /// The ordering comparison an operator performs between its two ordinary operands. A range reader
 /// states the narrowing a true or false condition gives its operands from this declaration, not
 /// from the operator's name. `None` is every operator that is not an ordering comparison.
@@ -520,6 +529,8 @@ struct OperatorSemantics {
     RangeTransfer range = RangeTransfer::None;
     /// The ordering comparison a declaration states; None when it is not an ordering comparison.
     RangeComparison comparison = RangeComparison::None;
+    /// The element range a declaration states for a value it builds; None when it declares none.
+    RangeElements rangeElements = RangeElements::None;
     /// A higher-order operator's use of the function it calls; nullopt: not one.
     std::optional<ElementCalls> elementCalls;
     /// The faults the operator can raise. nullopt: not declared, the operator's mayFault trait
