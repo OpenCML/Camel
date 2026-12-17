@@ -233,7 +233,8 @@ are the expression's operators, and `A & B` where a type is expected is a syntax
 ### The `loop` expression
 
 ```
-loopExpr  : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
+loopExpr  : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
+         | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
          | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
 loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor   : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
@@ -261,10 +262,11 @@ expression). The AST node is `AST::LoopExprLoad`
 | child 3, Optional Data | the filter of `if`: present only with an `if`; evaluated after the condition holds and the element is taken, with the state names and the binders in scope; a round whose filter does not hold runs no body, leaves the state where it was and hands out no value |
 | child 3 or 4, StmtBlock | the body; child 3 without `if`, 4 with it; evaluated each round with the state names and the binders in scope; with a state its value is the state of the next round, a k-tuple when k > 1; without one it is the value the round hands out |
 
-A head declares a state or opens with `for`, and it writes at least one of `for`, `while`, `if`
-(`parseLoop`); only `for` may open a head with no state. The parser counts `if` as a clause, so a
-state head with only `if` passes syntax, although the language requires `for` or `while` (design
-principles 3.10 and the language reference). The GCT builder turns it into the `LOOP` node
+A head declares a state or opens with `for`, and it writes at least one of `for` and `while`
+(`parseLoop`); only `for` may open a head with no state. `if` filters the rounds and is allowed
+only after a `for` or `while`: a state head with only `if` is refused at that `if` with
+`expected 'for' or 'while'` (design principles 3.10 and the language reference). The GCT builder
+turns it into the `LOOP` node
 (`src/compile/src/gct/builder_expr.cpp#Builder::visitLoopExpr`), and [39](39_loops.md) describes
 the node and how each back end runs it; the formatter, the syntax index (scopes and bindings) and
 the editor grammar know the form.
@@ -277,8 +279,8 @@ Three details of the syntax are worth remembering:
    assignment or lambda with an expression body in one of those positions goes in parentheses.
 2. **The order of the clauses is fixed.** `for`, then `while`, then `if`; a clause in another
    order is a syntax error. A head with no state must open with `for`, so `loop while … do …`
-   and `loop if … do …` are syntax errors; in the parser a state may be followed by any non-empty
-   subset of the three clauses.
+   and `loop if … do …` are syntax errors. A state may be followed by `for`, `while`, or both,
+   in that order, and then an optional `if`; an `if` alone is not a head.
 3. **`loop` and `while` as keywords** take two common names away. 18 files of the repository
    (57 places) named a function `loop` (the usual name of a tail-recursive helper); they were
    renamed to `spin`.

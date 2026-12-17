@@ -1,0 +1,4 @@
+func main() sync {
+    let total = loop count = 0 if count < 3 do count + 1
+    println(total)
+}
