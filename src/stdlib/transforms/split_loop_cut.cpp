@@ -1520,13 +1520,15 @@ bool LoopSubCut::buildForward(
     Type *forwardLoopType                     = TupleType::create(forwardLoopMembers);
     const gc_node_ref_t forwardLoop           = draft.addLoopNode(forwardBody, forwardLoopType);
     const camel::graph::GraphView &sourceView = function->view();
+    // The regions of a loop are regions of where the loop sits: a loop built in another
+    // loop's round has that round as their parent, not the function.
     // The condition of a `while`, in a region of its own: its ports are the value states,
     // and the half reads each state's value through the port.
     gc_node_ref_t condResult = rt::kInvalidNodeRef;
     if (cut.condRegion != 0) {
         const uint32_t region = draft.addRegion(
             rt::GCRegionKind::LoopCond,
-            0,
+            draft.nodeRegion(forwardLoop),
             forwardLoop,
             sourceView.region(cut.condRegion).index);
         draft.setInsertRegion(region);
@@ -1551,7 +1553,7 @@ bool LoopSubCut::buildForward(
     }
     const uint32_t region = draft.addRegion(
         rt::GCRegionKind::LoopBody,
-        0,
+        draft.nodeRegion(forwardLoop),
         forwardLoop,
         sourceView.region(cut.bodyRegion).index);
     draft.setInsertRegion(region);
@@ -1819,7 +1821,11 @@ bool LoopSubCut::buildBackward(
         backwardResultType = TupleType::create(roundMembers);
     }
     const gc_node_ref_t backwardLoop = draft.addLoopNode(backwardBody, backwardLoopType);
-    const uint32_t region = draft.addRegion(rt::GCRegionKind::LoopBody, 0, backwardLoop, 1);
+    const uint32_t region            = draft.addRegion(
+        rt::GCRegionKind::LoopBody,
+        draft.nodeRegion(backwardLoop),
+        backwardLoop,
+        1);
     gc_node_ref_t backwardRoundPort =
         draft.addPortNode(Type::Int64(), draft.allocateRuntimeSlot(Type::Int64()));
     if (const gc_node_ref_t sourceRound = sourceRoundOf(function, cut);
