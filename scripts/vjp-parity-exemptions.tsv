@@ -37,6 +37,7 @@ tangent/zeros_arr	engine-autodiff	the tangent space's own zero: only a rule buil
 scatter_into	engine-autodiff	the tangent space's own scatter: only a rule builds one, no program writes one
 scatter_slice	engine-autodiff	the tangent space's own slice scatter: only a rule builds one
 scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule builds one
+struct/append_arr_owned	engine-autodiff	the in-place form of that append: the same rewritten loop, same machinery
 
 # ---- 乙: the tensor module's gradient operators ------------------------------------------------
 #
@@ -85,6 +86,9 @@ permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `per
 # (design principles 9.9): `memberReadVjp` and `castVjp` (src/kernel/builtin/operators/
 # derivative.cpp) are the engine's own rules for them, and the engine's leg is the only leg there is.
 
+cast	engine-autodiff	the conversion the front end introduces (`:op/cast`); the destination is a fact of the node, and no source operator names it, so the engine's `castVjp` is the reverse rule
+access	engine-autodiff	the read of a tuple element by place that the front end introduces (`:op/access`; `.0` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule
+access_key	engine-autodiff	the same read by name for a struct field (`:op/access_key`; `.x` on a value): no source construct has that name, and `memberReadVjp` is the engine's reverse rule for both spellings
 
 # ---- 乙: locally constant, or a value with no tangent space -----------------------------------
 #
@@ -126,6 +130,8 @@ permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `per
 # they were recording a file no line of the comparison opened.
 
 
+slice_sub	lane-rulesets	no `jvp_slice_sub`: the library's forward half stops a program before the reverse is asked
+idx_take	lane-rulesets	the subscript read's forward law is `jvp_idx_arr` for the two-word form; the slab form has no `jvp_*`
 
 # ---- 甲, settled elsewhere: the rows another lane owns ----------------------------------------
 
