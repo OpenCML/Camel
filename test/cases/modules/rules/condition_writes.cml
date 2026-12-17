@@ -1,6 +1,6 @@
 /**
- * A rule whose condition runs a rewrite of its own: the nested rewrite commits a new program
- * while the outer rewrite is still working on the old one.
+ * A rule whose condition reads the graph with a nested rewrite (a read, a dependency it may
+ * have) and then writes the console in its error branch; the `println` there is its first write.
  */
 
 import { rewrite } from rewrite

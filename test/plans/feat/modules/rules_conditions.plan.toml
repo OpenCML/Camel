@@ -2,20 +2,20 @@ id = "modules.rules_conditions"
 order = 394
 tier = "fast"
 tags = ["feat", "modules", "rules", "rewrite"]
-desc = "The purity of a rule's condition: a condition decides whether a rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten, so an effect in it (a rewrite, a commit, a print) acts inside that session and is refused where the rule is written. A rule's right side is a term over what the rule matched, so a call there is not a term at all, and a program that interleaves a transaction with a rewrite without a condition leaves the engine working rather than crashing."
+desc = "The purity of a rule's condition: a condition decides whether a rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten, so a write in it (a commit, a print) acts inside that session and is refused where the rule is written; a read, such as a nested `rewrite`, is a dependency and is allowed. A rule's right side is a term over what the rule matched, so a call there is not a term at all, and a program that interleaves a transaction with a rewrite without a condition leaves the engine working rather than crashing."
 
 [[tests]]
-name = "rules.condition_that_rewrites_is_refused"
-desc = "A rule whose condition calls a function that rewrites: the nested rewrite opens a session of its own and commits a new program while the outer rewrite is still reading the old one. The effect is in `publish_now`, not in the condition's own body, and the report names it, the rule it belongs to, and the position of the rewrite call. The module does not load."
+name = "rules.condition_that_writes_is_refused"
+desc = "A rule whose condition calls a function that first reads the graph with a nested `p->rewrite<[drop_one]>` (a read, allowed as a dependency) and then writes the console with `println` in its error branch. The report names the first write, the function it is in, the rule it belongs to, and the position of the `println` call. The module does not load."
 kind = "negative"
-case = "../../../cases/modules/rules/condition_rewrite.cml"
+case = "../../../cases/modules/rules/condition_writes.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::EffectInRuleCondition"
 expect_diagnostic_code = "0x030001AD"
-expect_diagnostic_line = 13
-expect_diagnostic_column = 28
-expect_output_contains = ["The call of 'rewrite' in the function 'publish_now' has an effect, and it is inside the condition of the rule 'add_zero'"]
+expect_diagnostic_line = 15
+expect_diagnostic_column = 13
+expect_output_contains = ["The call of 'println' in the function 'publish_now' has an effect, and it is inside the condition of the rule 'add_zero'"]
 expect_output_not_contains = ["RewriteConflict"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
@@ -52,6 +52,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 10000
 
 [[tests]]
+name = "rules.graph_read_in_condition_runs"
+desc = "A condition that calls `graph::recursive` on the function its rule matched reads the graph and writes nothing: the module loads and the rule runs. This is the positive half for graph reads in a condition, beside the pure predicate case and the refused writes."
+kind = "behavior"
+case = "../../../cases/modules/rules/condition_reads_graph.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
 name = "rules.pure_condition_runs"
 desc = "A condition that is an ordinary predicate over the constant the rule matched (the shape every law of the standard library writes): the coefficient's value is read and nothing else happens, so the rule applies and the program is rewritten. This is the check's positive half: reading the same kind of condition it refuses above reports nothing."
 kind = "behavior"
@@ -59,6 +70,20 @@ case = "../../../cases/modules/rules/condition_pure.cml"
 args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "rewritten\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.condition_that_rewrites_is_allowed"
+desc = "A condition that calls a function running `p->rewrite<[drop_one]>` on another function: the nested rewrite reads the graph and writes nothing, so it is a dependency the condition may have. The module loads, the rule applies (`bump_zero` changes the outer root), and the run prints `17`. This is the positive half of the write check, beside the refused `condition_that_writes_is_refused`."
+kind = "behavior"
+case = "../../../cases/modules/rules/condition_rewrite_allowed.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "rewritten\n17\n"
+expect_output_not_contains = ["RewriteConflict", "PassInternalError", "outer error value"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

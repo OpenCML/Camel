@@ -1198,6 +1198,32 @@ class Builder {
     bool completeWithFor(
         const void *owner, const std::string &uri, FunctionType *signature,
         std::vector<Argument> &inputs, camel::core::type::type_vec_t &types);
+    /// The rule names a `with` value gives when it is known at compile time: a literal rule set,
+    /// a top-level constant array of rules, or `concat` of two such values. False when the value
+    /// is computed at run time (a variable, a call whose result is not a constant); the call then
+    /// keeps the deferred type, and a use that needs the record is refused there.
+    bool compileTimeRuleSetOf(
+        const GCT::node_ptr_t &expr, std::vector<std::string> &names, int depth = 0);
+    /// `funcType` with the dependent types a call's compile-time `with` values decide
+    /// (`Match<rules>`) resolved to their concrete record or enum. A value the program computes
+    /// rather than writes as a rule set leaves its type as written; the call is refused at the use
+    /// that needs the record. When `valueBindings` is given, it receives one binding per resolved
+    /// value parameter: `$value:<name>` for the concrete type, and `$valuekey:<name>` for the
+    /// canonical rule-set key, so two instances of a generic declaration that differ only in their
+    /// rule set are two instances.
+    FunctionType *resolveDependentSignature(
+        FunctionType *funcType, const std::vector<Argument> &writtenWith,
+        camel::core::type::type_bindings_t *valueBindings = nullptr);
+    /// The signature a call is held to once its compile-time `with` values have instantiated the
+    /// dependent types, shared by a generic function and a native operator's declaration: a
+    /// `Match<rules>` position whose rule set this call leaves as a runtime value can hold only
+    /// null, so a non-null metric there is refused by name (`MetricRuleSetNotKnown`) before the
+    /// parameter is matched. A literal rule set the call writes resolves its record here, as in
+    /// `resolveDependentSignature`; an omitted or null metric is legal.
+    FunctionType *resolveDependentCallSignature(
+        FunctionType *funcType, const std::vector<Argument> &writtenWith,
+        const camel::core::type::type_vec_t &withTypes, const std::string &callee,
+        const GCT::node_ptr_t &origin, camel::core::type::type_bindings_t *valueBindings = nullptr);
     /// The argument a declaration's default gives a call that leaves the parameter at `index`
     /// out: one static node holding the constant the declaration evaluated, shared by the calls
     /// of a graph that leave the same parameter out (design principles 4.4). False when the
@@ -2193,7 +2219,7 @@ class Builder {
         camel::core::type::static_args_t normStatics,
         std::vector<std::pair<std::string, std::string>> &unmet,
         std::vector<std::string> *ambiguous     = nullptr,
-        const std::vector<Argument> *withInputs = nullptr);
+        const std::vector<Argument> *withInputs = nullptr, const GCT::node_ptr_t &origin = nullptr);
     /// The `with` types of a call as one declared rule reads them: the ones written, and the type
     /// of the default the rule registers for every parameter the call leaves out. Nothing when the
     /// rule has no default for such a parameter (completeWithFor says the same of the arguments).
@@ -3342,10 +3368,13 @@ class Builder {
     std::vector<RuleCondition> ruleConditionsIn(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
         bool ownedByUnit) const;
-    // The node of `graph` (or of a function it calls) that makes running the graph an effect,
-    // null when there is none. `inside` names the function the node was found in, or the graph
-    // itself. A call of an effectful function is not the effect: the effect is what that function
-    // does, which is what the report has to point at.
+    // The node of `graph` (or of a function it calls) that makes running the graph a write the
+    // region owes, null when there is none. A read of an ambient resource or a handle is a
+    // dependency, not an effect, so a pass reading the graph it was handed is no reason to refuse
+    // the condition. `inside` names the function the node was found in, or the graph itself. A
+    // call of a writing function is not the write: the write is what that function does, which is
+    // what the report has to point at; a signature that promises a write without a body to show
+    // it is reported at the call.
     node_handle_t effectOfGraph(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
         compile_graph_ptr_t &inside) const;
@@ -3362,8 +3391,10 @@ class Builder {
     // Whether the name is a call of a generic function: its body exists per type tuple, and only
     // the type arguments of an instance say which candidate it takes.
     bool calleeIsGeneric(const std::string &name) const;
-    // Whether an overload of the operator group `name` has an effect.
-    bool operatorGroupHasEffect(const std::string &name) const;
+    // Whether an overload of the operator group `name` writes a resource its region owes. A read
+    // is not a write; an operator whose signature leaves its function operand open is read
+    // conservatively, since the template has no value to ask.
+    bool operatorGroupWrites(const std::string &name) const;
     // The wording of the report: what the effect is and, when it was found in a function the
     // condition calls, which function that is.
     std::string

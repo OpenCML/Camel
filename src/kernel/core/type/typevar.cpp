@@ -9,6 +9,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
@@ -410,6 +411,32 @@ bool takeArrayApart(
     return true;
 }
 
+namespace {
+
+/// Whether `type` is nullable once the type variables `bindings` settle are followed: the empty
+/// type an unbound `Match` leaves keeps its position's nullability, so a parameter declared `T?`
+/// stays nullable and still takes `null`.
+bool nullableAfterBindings(Type *type, const type_bindings_t &bindings, size_t depth = 0) {
+    while (type != nullptr && type->code() == TypeCode::TypeVar && depth < 64) {
+        Type *bound = findTypeBinding(bindings, asVar(type)->name());
+        if (bound == nullptr || bound == type) {
+            break;
+        }
+        type = bound;
+        ++depth;
+    }
+    return type != nullptr && asNullable(type) != nullptr;
+}
+
+/// The type a position whose `Match` cannot be built takes: a nullable position keeps only `null`
+/// (`Never?`), and a position that was not nullable keeps no value (`Never`).
+Type *emptyTypeForUnboundMatch(Type *type, const type_bindings_t &bindings) {
+    return nullableAfterBindings(type, bindings) ? TupleType::nullable(Type::Never())
+                                                 : Type::Never();
+}
+
+} // namespace
+
 /// A factory holding `func` with the variables (and, when `extents` is not null, the named
 /// extents) replaced; `changed` tells whether anything was. A `constas` parameter is part of the
 /// declaration's identity, not a runtime argument: it is dropped when `dropConstas` says the
@@ -420,8 +447,26 @@ FunctionTypeFactory rebuildFunctionType(
     bool dropConstas, bool &changed) {
     FunctionTypeFactory factory;
     factory.setHasCompileInfo(func->hasArgNames());
+    // `expandTypePacks` substitutes with the `$unbound` placeholder alone: it lays out a written
+    // type and binds nothing, so a `Match<rules>` there is still a parameter a call may bind and
+    // must stay a `Match`, not become the empty type a call's unknown rule set leaves.
+    const bool packExpansion =
+        !bindings.empty() && std::all_of(bindings.begin(), bindings.end(), [](const auto &binding) {
+            return binding.first == "$unbound" && binding.second == nullptr;
+        });
     const auto replaced = [&](Type *type) {
-        Type *result = substituteTypeVars(type, bindings);
+        // A `Match<rules>` whose rule set is not bound at this call has no record to be built from:
+        // the position it stands in can hold only what its nullability allows, so the whole
+        // member becomes `Never?` (or `Never` where no `null` was allowed). The empty type is
+        // decided before substituting inside the member: replacing the application alone would
+        // leave a function type that still names the unbound record.
+        Type *result = nullptr;
+        if (!packExpansion && containsUnboundMatch(type, bindings)) {
+            result  = emptyTypeForUnboundMatch(type, bindings);
+            changed = true;
+        } else {
+            result = substituteTypeVars(type, bindings);
+        }
         if (extents != nullptr) {
             result = substituteExtentValues(result, *extents);
         }
@@ -716,6 +761,103 @@ bool containsTypeVar(Type *type) {
     return false;
 }
 
+bool containsUnboundMatch(Type *type, const type_bindings_t &bindings) {
+    const auto contains = [&](auto &&self, Type *held, size_t depth) -> bool {
+        if (held == nullptr || depth > 64) {
+            return false;
+        }
+        switch (held->code()) {
+        case TypeCode::TypeVar: {
+            Type *bound = findTypeBinding(bindings, asVar(held)->name());
+            return bound != nullptr && bound != held && self(self, bound, depth + 1);
+        }
+        case TypeCode::Array:
+            return self(self, static_cast<ArrayType *>(held)->elemType(), depth + 1);
+        case TypeCode::Stream: {
+            auto *stream = static_cast<StreamType *>(held);
+            return self(self, stream->elemType(), depth + 1) ||
+                   (stream->terminalType() != nullptr &&
+                    self(self, stream->terminalType(), depth + 1));
+        }
+        case TypeCode::Tuple: {
+            for (Type *member : static_cast<TupleType *>(held)->types()) {
+                if (self(self, member, depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case TypeCode::Struct: {
+            auto *record       = static_cast<StructType *>(held);
+            const auto members = record->named() ? record->typeArgs() : record->types();
+            for (Type *member : members) {
+                if (self(self, member, depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        case TypeCode::Function: {
+            const auto *func = static_cast<FunctionType *>(held);
+            for (Type *member : func->withTypesSpan()) {
+                if (self(self, member, depth + 1)) {
+                    return true;
+                }
+            }
+            for (Type *member : func->normTypesSpan()) {
+                if (self(self, member, depth + 1)) {
+                    return true;
+                }
+            }
+            return func->hasExitType() && self(self, func->exitType(), depth + 1);
+        }
+        default:
+            break;
+        }
+        if (held->code() == MatchTypeType::typeCode()) {
+            auto *match = static_cast<MatchTypeType *>(held);
+            if (self(self, match->subject(), depth + 1)) {
+                return true;
+            }
+            for (Type *param : match->paramsSpan()) {
+                if (self(self, param, depth + 1)) {
+                    return true;
+                }
+            }
+            for (size_t arm = 0; arm < match->armCount(); ++arm) {
+                if (self(self, match->armResult(arm), depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (held->code() == TypeCallType::typeCode()) {
+            const auto *call      = static_cast<const TypeCallType *>(held);
+            const auto heldValues = call->valuesSpan();
+            if (call->name() == "Match" && call->paramCount() == 0 && heldValues.size() == 1 &&
+                heldValues.front().isParam() &&
+                findTypeBinding(bindings, "$value:" + heldValues.front().parameter) == nullptr) {
+                return true;
+            }
+            for (Type *param : call->paramsSpan()) {
+                if (self(self, param, depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (held->isOtherType()) {
+            for (Type *param : static_cast<OtherType *>(held)->paramsSpan()) {
+                if (self(self, param, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    return contains(contains, type, 0);
+}
+
 Type *expandTypePacks(Type *type) {
     // Nothing is bound; the placeholder only keeps the substitution from returning at once.
     static const type_bindings_t kNothingBound{{"$unbound", nullptr}};
@@ -1002,6 +1144,23 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             return match->cloneWithParams(params);
         }
     }
+    // An application whose single value parameter a call has resolved (`Match<rules>`) is that
+    // resolved type: the instance key carries the value and the build has computed the record or
+    // enum the application stands for. This is the same answer the value layer gives with
+    // `substituteTypeValues`, read from the bindings the instance is built at. It is asked before
+    // `asTypeApplication`: a value-only application has no type parameters, and that test admits
+    // only applications that have them. The substitution runs over the whole function type
+    // (`instantiateFunctionType`), so parameters and the result are resolved together.
+    if (type->code() == TypeCallType::typeCode()) {
+        const auto *call = static_cast<const TypeCallType *>(type);
+        const auto held  = call->valuesSpan();
+        if (call->paramCount() == 0 && held.size() == 1 && held.front().isParam()) {
+            if (Type *bound = findTypeBinding(bindings, "$value:" + held.front().parameter);
+                bound != nullptr) {
+                return bound;
+            }
+        }
+    }
     if (OtherType *applied = asTypeApplication(type)) {
         bool changed = false;
         std::vector<Type *> params;
@@ -1050,6 +1209,15 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
     // arguments mean is the type's own business, so variables are not accepted among them in
     // the first place.
     return type;
+}
+
+FunctionType *substituteFunctionType(FunctionType *func, const type_bindings_t &bindings) {
+    if (func == nullptr) {
+        return nullptr;
+    }
+    bool changed         = false;
+    FunctionType *result = rebuildFunctionType(func, bindings, nullptr, false, changed).build();
+    return changed ? result : func;
 }
 
 OpenFunctionType *instantiateFunctionType(
@@ -1866,6 +2034,35 @@ Type *substituteTypeValues(
         return elem == stream->elemType() && terminal == stream->terminalType()
                    ? type
                    : StreamType::create(elem, stream->resources(), terminal);
+    }
+    case TypeCode::Function: {
+        // A value the signature waits for can stand in a parameter or the result of another
+        // function type (`((m: Match<rules>) => int)?`): a call that binds it gives the whole
+        // signature its concrete type, and every interior function type follows.
+        auto *function       = static_cast<FunctionType *>(type);
+        FunctionType *result = function;
+        for (size_t i = 0; i < function->withTypesCount(); ++i) {
+            Type *held = function->withTypeAt(i);
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withWithTypeAt(i, next);
+            }
+        }
+        for (size_t i = 0; i < function->normTypesCount(); ++i) {
+            Type *held = function->normTypeAt(i);
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withNormTypeAt(i, next);
+            }
+        }
+        if (function->hasExitType()) {
+            Type *held = function->exitType();
+            Type *next = substituteTypeValues(held, values, compute, used);
+            if (next != held) {
+                result = result->withExitType(next);
+            }
+        }
+        return result;
     }
     case TypeCode::Tuple: {
         auto *tuple  = static_cast<TupleType *>(type);

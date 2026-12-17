@@ -1,0 +1,42 @@
+/**
+ * A rule whose condition calls a function that rewrites another function and writes nothing:
+ * `reads_with_rewrite` runs `p->rewrite<[drop_one]>`, which reads the graph. A read is a
+ * dependency, not an effect, so the condition is accepted and the rule applies; the printed value
+ * shows the rule changed the outer function.
+ */
+
+import { rewrite } from rewrite
+
+rule bump_zero(x: int) when reads_with_rewrite() { x + 0 => x + 10 }
+rule drop_one(x: int) { x * 1 => x }
+
+func reads_with_rewrite() => bool {
+    let p = redex
+    match p->rewrite<[drop_one]> {
+        case error e => false
+        case q => true
+    }
+}
+
+func redex(x: int) => int {
+    return x * 1
+}
+
+func main() sync {
+    let p = outer
+    match p->rewrite<[bump_zero]> {
+        case error e => sync {
+            println('outer error value: ', e.kind)
+            1
+        }
+        case q => sync {
+            println('rewritten')
+            println(q(7))
+            0
+        }
+    }
+}
+
+func outer(x: int) => int {
+    return x + 0
+}

@@ -1,0 +1,12 @@
+/**
+ * The target of the selection passes: one `x + 0` root and one `x * 1` root, each under an
+ * identifier call so neither side is constant at compile time.
+ */
+
+func id(x: int) => int {
+    return x
+}
+
+func main() sync {
+    println((id(2) + 0) + (id(2) * 1))
+}

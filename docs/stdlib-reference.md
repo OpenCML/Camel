@@ -7534,6 +7534,48 @@ one has to say which part of it it means.
 - Example (a fragment, not compiled): `bit_pattern(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `size`
+
+```camel
+size: (g: Graph) => int
+```
+
+How many nodes the graph has, the whole body of a function: the size a rewrite metric uses to
+order candidates and to charge the budget of an expansion (graph-editing design 2.11).
+
+- Example: `view d = (func (x: int) => int { x + 1 }) { size(d) }`
+
+#### `foldable`
+
+```camel
+foldable: (n: Node) => bool
+```
+
+Whether an operator node is a computation a pass may replace by a constant: pure and foldable,
+not one whose result is its holder's private storage, and not an anchor or a value written in
+place. This is the condition the fold rules use to recognise an operation they may evaluate
+(graph-editing design 2.3).
+
+- Example (a fragment, not compiled): `foldable(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `recursive`
+
+```camel
+recursive: (g: Graph) => bool
+```
+
+#### `recursive`
+
+```camel
+recursive: (n: Node) => bool
+```
+
+The same for a call or function node: whether the graph of its callee reaches itself.
+
+- Example (a fragment, not compiled): `recursive(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `type_of`
 
 ```camel
@@ -7601,6 +7643,18 @@ for a declaration that writes none. The declaration's facts travel with the grap
 reads them without the module that declares the function.
 
 - Example: `view d = (func (x: int) => int { x + 1 }) { len(declaration_tags(d)) }`
+
+#### `declaration_tags`
+
+```camel
+declaration_tags: (n: Node) => Tag[]
+```
+
+The same for a call or function node: the tags of the graph of its callee, or none when the
+callee names no graph.
+
+- Example (a fragment, not compiled): `declaration_tags(n)`
+- Why it is not compiled: n is a call node of the surrounding pass
 
 #### `tag_name`
 
@@ -8143,7 +8197,7 @@ no callable Camel name, so they are not declared here.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -8157,6 +8211,12 @@ variable that outlives the call may be dropped: the graph that holds them keeps 
 (design principles 9.7), so no choice here removes one, while remaining users and
 synchronization can still demand the input.
 These choices do not disable structural validation or prove whole-program equivalence.
+A candidate is measured after its right side is instantiated: `score` orders the candidates by
+descending value (equal by default), `cost` is the budget it spends (1 by default), `key` makes
+candidates with equal keys spend the budget only the first time one is selected (each its own
+by default), and `budget` is the total spent across rounds (-1 means unlimited).
+`Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
+`Match<[rule, ...]>` is the enum of those records, one variant per rule.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:

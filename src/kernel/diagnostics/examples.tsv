@@ -111,7 +111,7 @@ SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type
 SemanticDiag::EachRoundWritesOutside	test/cases/consistency/comprehension/err_each_writes_outside.cml
 SemanticDiag::EditBlockTypeNotAFunction	test/cases/compile/edit_view/block_type_not_a_function.cml
 SemanticDiag::EditNeedsEditBlock	test/cases/modules/graph_scope/edit_in_view.cml
-SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_rewrite.cml
+SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_writes.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
 SemanticDiag::EntryModuleMissingMain	docs/tutorial/examples/shapes.cml
@@ -186,6 +186,7 @@ SemanticDiag::MatchCaseAfterWildcard	test/cases/compile/enum/warn_after_wildcard
 SemanticDiag::MatchCaseTypeMismatch	test/cases/compile/match_guard/case_type_mismatch.cml
 SemanticDiag::MatchWildcardRedundant	test/cases/compile/enum/warn_redundant_wildcard.cml
 SemanticDiag::MatchWithoutDefault	test/cases/compile/match_guard/not_exhaustive.cml
+SemanticDiag::MetricRuleSetNotKnown	test/cases/compile/match/generic_variable_metric_target.cml
 SemanticDiag::ModuleNotFound	test/cases/compile/diag_options/missing_module.cml
 SemanticDiag::ModuleParseFailed	test/cases/modules/graph_pass/imports_unparsable.cml
 SemanticDiag::ModuleTypeCycle	test/cases/compile/semantic/type_contains_itself.cml

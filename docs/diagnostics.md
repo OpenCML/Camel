@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-366 diagnostics: 342 errors, 24 warnings. 15 carry a machine-applicable edit, 351 say why they carry none.
+367 diagnostics: 343 errors, 24 warnings. 15 carry a machine-applicable edit, 352 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -310,6 +310,7 @@ prints one entry.
 | `0x03000240` | [SemanticDiag::LoopStateBodySpread](#loopstatebodyspread) | Error | no |
 | `0x03000241` | [SemanticDiag::ArrayLiteralSpreadNotSequence](#arrayliteralspreadnotsequence) | Error | no |
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
+| `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -5893,7 +5894,7 @@ None: choice: the repair is a decision only the writer can make
 A rule's condition decides whether the rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten: a commit or a rewrite there acts inside that session, and a commit replaces the program the engine is reading. Keep the condition a predicate over the values the rule matched, and write the effect in the rule's right side or in the program around the rewrite.
 ```
 
-**Example** (`test/cases/modules/rules/condition_rewrite.cml`, run as `camel test/cases/modules/rules/condition_rewrite.cml`)
+**Example** (`test/cases/modules/rules/condition_writes.cml`, run as `camel test/cases/modules/rules/condition_writes.cml`)
 
 ```camel
 import { rewrite } from rewrite
@@ -10107,6 +10108,34 @@ A stream is read one element at a time by the region that consumes it; a value p
 func main() sync {
     let s = stream([1, 2, 3])
     println(s)
+}
+```
+
+### MetricRuleSetNotKnown
+
+`0x03000243` · Error · `SemanticDiag::MetricRuleSetNotKnown`
+
+**Fix**
+
+None: choice: whether the rule set is made literal or the metric left out is the writer's
+
+**Message**
+
+```text
+The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time.
+```
+
+**Help**
+
+```text
+A 'Match<rules>' record is built from the rule set the call writes as a literal rule name or an array of rule names. A rule set held in a variable or computed is not known while the program is compiled, so the metric type can only be null. Pass a literal rule set, leave the metric out, or write 'null'.
+```
+
+**Example** (`test/cases/compile/match/generic_variable_metric_target.cml`, run as `camel test/cases/compile/match/generic_variable_metric_target.cml generic_variable_metric::bad_generic std::fvm`)
+
+```camel
+func main() sync {
+    println(5)
 }
 ```
 

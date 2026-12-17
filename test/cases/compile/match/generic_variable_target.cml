@@ -1,0 +1,5 @@
+/** A subject for the variable-rule-set metric test on a dependent generic; the pass fails first. */
+
+func main() sync {
+    println(5)
+}

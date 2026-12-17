@@ -738,7 +738,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 67 name(s)
+**`graph`** — import { ... } from graph — 72 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -771,11 +771,16 @@ attributes_merge: (a: Node, b: Node) => bool
 is_constant: (n: Node) => bool
 constant_bytes: (n: Node) => int
 bit_pattern: (n: Node) => int?
+size: (g: Graph) => int
+foldable: (n: Node) => bool
+recursive: (g: Graph) => bool
+recursive: (n: Node) => bool
 type_of: (n: Node) => TypeRef?
 type_name: (t: TypeRef) => string
 callee: (n: Node) => Graph?
 tags: (n: Node) => string
 declaration_tags: (g: Graph) => Tag[]
+declaration_tags: (n: Node) => Tag[]
 tag_name: (t: Tag) => string
 tag_graphs: (t: Tag) => Graph[]
 rule_of: (g: Graph, name: string) => Graph?
@@ -815,7 +820,7 @@ check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 **`rewrite`** — import { ... } from rewrite — 15 name(s)
 
 ```text
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1> (f: F) => F! panic when is_function::<F>()
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 extract: <cost: (n: Node, inputs: float[]) => float> (f: F) => F! when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => Run<F>! panic when is_function::<F>()

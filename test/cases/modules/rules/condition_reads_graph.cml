@@ -1,0 +1,34 @@
+/**
+ * A rule whose condition reads a graph: `recursive(h)` asks whether the function the matched
+ * call names reaches itself. Reading the graph writes nothing, so the condition is accepted and
+ * the rule runs; only a condition that promises a write is refused.
+ */
+
+import { recursive } from graph
+import { rewrite } from rewrite
+
+func id(x: int) => int {
+    return x
+}
+
+rule guarded_call(x: int, h: (p: int) => int) when !recursive(h) {
+    h(x) => x
+}
+
+func redex(x: int) => int {
+    return id(x)
+}
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[guarded_call]> {
+        case error e => sync {
+            println('outer error value: ', e.kind)
+            1
+        }
+        case q => sync {
+            println('rewritten')
+            0
+        }
+    }
+}

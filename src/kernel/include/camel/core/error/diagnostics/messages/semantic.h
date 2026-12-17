@@ -531,6 +531,9 @@ enum class SemanticDiag : uint32_t {
     /// hands on the next state, and a state is one value, so there is no position a segment could stand in
     /// (docs/design/release/pick-join/join.cn.md 2).
     LoopStateBodySpread = 0x000240,
+    /// A metric whose Match record names a rule set held in a value the call does not write as a literal
+    /// set: the record cannot be built from a set that is not known at compile time.
+    MetricRuleSetNotKnown = 0x000243,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

@@ -32,6 +32,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace camel::runtime {
 
@@ -131,8 +132,9 @@ void DraftWritings::appendRootCandidates(size_t from) {
     }
 }
 
-RewriteStats
-DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog *log) {
+RewriteStats DraftWritings::rewrite(
+    std::span<const Rule> rules, size_t maxRounds, RewriteLog *log,
+    const RewriteSelection &selection) {
     for (const Rule &rule : rules) {
         if (rule.twoWay) {
             throw std::invalid_argument(
@@ -336,6 +338,10 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             std::vector<gc_node_ref_t> terms;
             std::vector<gc_node_ref_t> segment;
             MatchRemainder remainder;
+            double score = 0.0;
+            int64_t cost = 1;
+            bool hasKey  = false;
+            uint64_t key = 0;
         };
         // The value a rule side is rooted at: a statement block's value is its one argument, and an
         // expression side is the pattern itself.
@@ -685,7 +691,22 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             return found;
         };
 
+        // The selection's budget and the keys it has charged live across rounds: a key is charged
+        // the first time a candidate with it is selected, not once per round.
+        int64_t budgetSpent = 0;
+        std::unordered_set<uint64_t> paidKeys;
+        const bool selected   = selection.measure != nullptr;
+        const auto budgetLeft = [&]() -> int64_t {
+            return selection.budget < 0 ? std::numeric_limits<int64_t>::max()
+                                        : selection.budget - budgetSpent;
+        };
         for (; stats.rounds < maxRounds;) {
+            if (selected && selection.budget >= 0 && budgetLeft() <= 0) {
+                // The budget is spent: a selected rewrite does not borrow from a later one, and
+                // a budget of zero selects nothing at all.
+                stats.fixpoint = false;
+                break;
+            }
             ++stats.rounds;
             size_t appliedInRound = 0;
             const size_t slots    = draft_.nodeSlotCount();
@@ -783,6 +804,130 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                 if (!entry.matches.empty()) {
                     plan.push_back(std::move(entry));
                 }
+            }
+            // Two different rules matching the same root are a collision: `by:` would choose
+            // between their ways to write the value, and that is 2.12. With no `by:` here the
+            // rewrite has no answer, so it says so instead of silently taking the first rule.
+            for (const RootPlan &entry : plan) {
+                for (size_t a = 0; a < entry.matches.size(); ++a) {
+                    for (size_t b = a + 1; b < entry.matches.size(); ++b) {
+                        const Rule *left  = entry.matches[a].rule;
+                        const Rule *right = entry.matches[b].rule;
+                        if (left == right) {
+                            continue;
+                        }
+                        throw RuleCompileError(
+                            std::format(
+                                "Rules '{}' and '{}' both match the same node in one rewrite, and "
+                                "the rewrite has no 'by:' to choose between their writings (that "
+                                "choice is part of 2.12). Write one rule for the site or split the "
+                                "rewrites.",
+                                left->name,
+                                right->name));
+                    }
+                }
+            }
+            if (selected) {
+                struct Pick {
+                    size_t entry = 0;
+                    size_t match = 0;
+                    double score = 0.0;
+                    int64_t cost = 1;
+                    bool hasKey  = false;
+                    uint64_t key = 0;
+                };
+                std::vector<Pick> picks;
+                const auto measureMatch =
+                    [&](const RootMatch &match, gc_node_ref_t node, RewriteMeasure &out) -> bool {
+                    const auto *h = draft_.header(node);
+                    if (h == nullptr || !draft_.alive(node)) {
+                        return false;
+                    }
+                    DraftNodeInit base;
+                    base.dataType              = h->dataType;
+                    base.permissions           = h->permissions;
+                    base.region                = draft_.nodeRegion(node);
+                    base.origin                = draft_.nodeOrigin(node);
+                    base.attrs                 = draft_.nodeAttrs(node);
+                    matchPerms_                = h->permissions;
+                    const ApplicationMark mark = markApplication();
+                    const bool savedGreedy     = greedy_;
+                    std::vector<gc_node_ref_t> rhsStatements;
+                    gc_node_ref_t made = kInvalidNodeRef;
+                    try {
+                        // The candidate is measured after its right side is instantiated. Static
+                        // calls expand now, as they would when the right side is built outside a
+                        // rewrite, and the preview goes back before the next candidate is measured.
+                        greedy_ = false;
+                        Match buildMatch{*this, node, match.bind, match.remainder, match.segment};
+                        made    = build(match.rule->rhs, buildMatch, base, &rhsStatements);
+                        greedy_ = savedGreedy;
+                        if (made == kInvalidNodeRef || made == node) {
+                            abandonApplication(mark);
+                            return false;
+                        }
+                        const RewriteCandidate candidate{*match.rule, buildMatch, made};
+                        out = selection.measure(candidate);
+                    } catch (const RuleSkipped &) {
+                        greedy_ = savedGreedy;
+                        abandonApplication(mark);
+                        return false;
+                    } catch (...) {
+                        greedy_ = savedGreedy;
+                        abandonApplication(mark);
+                        throw;
+                    }
+                    abandonApplication(mark);
+                    return true;
+                };
+                for (size_t entryAt = 0; entryAt < plan.size(); ++entryAt) {
+                    const gc_node_ref_t node = plan[entryAt].node;
+                    for (size_t matchAt = 0; matchAt < plan[entryAt].matches.size(); ++matchAt) {
+                        RewriteMeasure measure;
+                        if (!measureMatch(plan[entryAt].matches[matchAt], node, measure)) {
+                            continue;
+                        }
+                        picks.push_back(
+                            Pick{
+                                entryAt,
+                                matchAt,
+                                measure.score,
+                                measure.cost,
+                                measure.hasKey,
+                                measure.key});
+                    }
+                }
+                std::stable_sort(picks.begin(), picks.end(), [](const Pick &a, const Pick &b) {
+                    return a.score > b.score;
+                });
+                std::vector<RootPlan> chosenPlan;
+                for (const Pick &pick : picks) {
+                    const RootMatch &match = plan[pick.entry].matches[pick.match];
+                    if (selection.budget >= 0) {
+                        // The cost and the key are what the candidate measured, not the defaults
+                        // the plan was collected with: a metric may charge more than one unit, and
+                        // two candidates may name the same key and pay for it only once.
+                        const bool charge   = !(pick.hasKey && paidKeys.contains(pick.key));
+                        const int64_t spend = charge ? std::max<int64_t>(0, pick.cost) : 0;
+                        if (spend > budgetLeft()) {
+                            continue;
+                        }
+                        if (charge && pick.hasKey) {
+                            paidKeys.insert(pick.key);
+                        }
+                        budgetSpent += spend;
+                    }
+                    RootPlan chosen;
+                    chosen.node    = plan[pick.entry].node;
+                    RootMatch copy = match;
+                    copy.score     = pick.score;
+                    copy.cost      = pick.cost;
+                    copy.hasKey    = pick.hasKey;
+                    copy.key       = pick.key;
+                    chosen.matches.push_back(std::move(copy));
+                    chosenPlan.push_back(std::move(chosen));
+                }
+                plan = std::move(chosenPlan);
             }
             // The apply pass: the collected matches in the order the collection found them, each
             // re-checked against the draft as it stands now -- the applications before it may have
@@ -889,6 +1034,7 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                     base.origin                = draft_.nodeOrigin(node);
                     base.attrs                 = draft_.nodeAttrs(node);
                     const size_t before        = draft_.nodeSlotCount();
+                    const size_t staticBefore  = staticCalls_.size();
                     const ApplicationMark mark = markApplication();
                     gc_node_ref_t made         = kInvalidNodeRef;
                     std::vector<gc_node_ref_t> rhsStatements;
@@ -903,6 +1049,16 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                         continue;
                     }
                     if (made == node) {
+                        // A rule whose right side is the same call written `static` (the inline
+                        // rule's `h(x) => static h(x)`) makes no new node: the call is expanded
+                        // after the applications of the round, and the round is one that changed
+                        // the graph. The other statements of such a right side are abandoned with
+                        // the application; the pending static call is the call itself, not a node
+                        // that application made.
+                        if (staticCalls_.size() > staticBefore) {
+                            ++appliedInRound;
+                            ++stats.applied;
+                        }
                         abandonApplication(mark);
                         continue;
                     }
@@ -1468,6 +1624,14 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
             // The nodes this round made join the table at the end, where walking every slot would
             // have reached them: their ids are larger than every id it holds.
             appendRootCandidates(slots);
+            // A call a right side built (and the callee it calls) is a term the next round has to
+            // ask: the application marks its replacement and the nodes that read it, but not the
+            // terms it made underneath. They are exactly the slots this round added.
+            for (gc_node_ref_t at = slots; at < draft_.nodeSlotCount(); ++at) {
+                if (draft_.alive(at)) {
+                    markDirty(at);
+                }
+            }
             // The next round's roots: the dirty nodes that can be a rule's root, ascending. A node
             // the walk would have reached and found nothing to do with is not listed again -- its
             // terms did not move, so its answer did not either.

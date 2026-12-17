@@ -1,0 +1,15 @@
+/**
+ * A rule set held in a variable has no `Match` record at compile time: a metric that names it is
+ * refused when the pass is compiled, before any rewrite runs.
+ */
+
+import { Rule, rewrite } from rewrite
+
+rule plus_zero(x: int) { x + 0 => x }
+
+export func bad::<F>(f: F) => F! sync {
+    let rs: Rule[] = [plus_zero]
+    return f->rewrite<rs,
+        score: func (m: Match<rs>) => int { 1 },
+        budget: 1>
+}

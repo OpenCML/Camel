@@ -230,6 +230,7 @@ class GraphModule final : public BuiltinModule {
                 {"attributes_merge", true},
                 {"ungated", true},
                 {"reaches", true},
+                {"recursive_graph", true},
                 {"control_regions", true},
                 {"origin", true},
                 {"show", true},
