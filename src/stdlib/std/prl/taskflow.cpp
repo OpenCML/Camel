@@ -1400,10 +1400,12 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
                     return;
                 }
                 if (!(loop_->delivers && loop_->handsOutARun)) {
+                    noteDelivered();
                     return;
                 }
                 pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
                 if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                    noteDelivered();
                     return;
                 }
                 if (yieldPendingRun()) {
@@ -1440,6 +1442,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             }
             walk_.answer  = element;
             walk_.yielded = true;
+            noteDelivered();
             return true;
         }
 

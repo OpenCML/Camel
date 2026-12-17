@@ -801,9 +801,10 @@ void registerBuiltinOperatorTraits() {
     registry.set("std:op/followed_by", {.pure = true, .elementwise = false, .mayFault = false});
     // Reading the terminal a delivering loop's stream ends with (`std:op/ending`): the builder
     // emits it when a state name is read after the loop, so the read is a consumer of the stream
-    // and runs it to its end once. The call's own type carries the stream's resources, as a
-    // consumer's does; the operator itself only reads the terminal that run produces, which is
-    // the sequence question `Last` it declares here.
+// and runs it to its end once, answering the terminal together with the number of elements
+    // that consumption delivered. The call's own type carries the stream's resources, as a
+    // consumer's does; the operator itself only reads the terminal and the count of that run, which
+    // is the sequence question `Last` it declares here.
     registry.set("std:op/ending", {.pure = true, .elementwise = false, .mayFault = false});
     registry.declareSequenceUse("std:op/ending", camel::core::SequenceUse::Last);
     // The record's `panic` for `:op/copy` is one entry of the same list

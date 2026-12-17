@@ -1904,3 +1904,31 @@ expect_stdout_exact = "3\n2\n1\n3\n2\n1\n3\n2\n1\n3\n2\n1\n2\n1\n2\n1\n"
 expect_output_not_contains = ["UnknownInternalError", "[Error]"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.ending_rounds"
+desc = "A terminal read carries the terminal value beside the number of elements its consumption delivered: `(terminal, rounds)`. A zero-round delivering loop ends with its initial state and zero rounds; an n-round loop has n; `each` reports its delivered outputs, counts only rounds whose filter holds, carries the space's terminal (including a tuple space's tuple of terminals), and an array stream ends with the empty tuple and its length. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/ending_rounds.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n0\n3\n3\n3\n3\n3\n2\n2\n0\n3\n(2, 12)\n2\n"
+expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.ending_rounds_join"
+desc = "A followed-by JOIN's terminal read reports the joined stream: the terminal its last segment ends with and the sum of every segment's delivered elements, not only the first or last. A zero-round first segment and an empty last segment each add nothing; a chain adds all three segments. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/ending_rounds_join.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "5\n3\n6\n2\n3\n8\n"
+expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
