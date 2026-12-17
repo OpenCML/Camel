@@ -731,7 +731,7 @@ d9868e3d875fa4a3 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-12b85c6b2cd52d4f ok src/stdlib/prelude.cml
+df25845c09252947 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -2904,6 +2904,11 @@ c5ffa859fd038293 ok test/cases/consistency/comprehension/find_for_one_or_none.cm
 1d7c7d638417d0f6 ok test/cases/consistency/comprehension/find_round_runs_its_nested_each.cml
 8393c2aa3aa34fe0 ok test/cases/consistency/comprehension/find_runs_every_round.cml
 32e8644d98cd79fd ok test/cases/consistency/comprehension/find_zero_is_a_value.cml
+e89823b254c4a4b8 ok test/cases/consistency/comprehension/first_arrived_array.cml
+b51b45094a54b864 ok test/cases/consistency/comprehension/first_fault_before_hit.cml
+b5a6f583401498bf ok test/cases/consistency/comprehension/first_library.cml
+db15d9298d0f83a0 ok test/cases/consistency/comprehension/first_over_sequence.cml
+86d14acf006d9dbe ok test/cases/consistency/comprehension/first_stops_and_array_is_eager.cml
 82863dd37459b972 ok test/cases/consistency/comprehension/graph_comprehension.cml
 f6fcf21f7aecb45e ok test/cases/consistency/comprehension/graph_written_out.cml
 f92266650fd5233b ok test/cases/consistency/comprehension/interval_values.cml

@@ -1,0 +1,26 @@
+/**
+ * A stream is read only as far as `->first` asks. A round that prints in its body is called only
+ * for the first element, and a round after the first hit that would fault is never started. An
+ * array is a whole value: every round runs before `->first` reads its first element, so all three
+ * bodies print.
+ */
+func late_fault(x: int) => int {
+    if x == 2 then fail('AfterTheFirst', 'a round after the first hit was started') else x
+}
+
+func main() sync {
+    let first_stream = (each for x in [1, 2, 3]->stream do {
+        println(x)
+        x
+    })->first
+    println(first_stream)
+
+    let first_array = (each for x in [1, 2, 3] do {
+        println(x)
+        x
+    })->first
+    println(first_array)
+
+    let after = (each for x in [1, 2, 3]->stream do late_fault(x))->first
+    println(after)
+}

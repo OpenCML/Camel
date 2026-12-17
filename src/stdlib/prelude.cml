@@ -1021,7 +1021,7 @@ export func count(r: Range) => int {
 /// no order among them.
 /// @example (0 .. 5)->find<func (x: int) => bool { x > 2 }>    // 3
 with <pred: (item: int) => bool>
-export func find(r: Range) => int? {
+export func find::<R>(r: R) => int? when is_same::<R, Range>() {
     let hits = filter<pred>(r)
     return if len(hits) == 0 then null else hits[0]
 }
@@ -1175,6 +1175,29 @@ export func last_or::<T>(s: T..) => T {
     return (s as T[])->last_or<dflt>
 }
 
+/// The first element of an array, or `null` when the array has none. An array is a whole value:
+/// this reads the first position the array already holds and computes no round of it.
+/// @example [1, 2, 3]->first    // 1
+/// @example ([] as int[])->first    // null
+export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
+    return if xs->is_empty() then null else xs[0]
+}
+
+/// The first element a stream hands out, or `null` when it hands out none. A stream is read only
+/// to its first position: it is asked for the element at position 0 and not for the position after
+/// it, so the rounds a producer would start for the later positions do not start.
+/// @example stream([1, 2, 3])->first    // 1
+/// @example stream([] as int[])->first    // null
+export func first::<T>(s: T..) => T? {
+    // The one position this asks for is cut out by the same tuple space `stream::take` uses: the
+    // range ends the repetition after one round, so the source is pulled once. Reading that one
+    // position as an array is the conversion a consumer already has; it materializes the one
+    // element, not the stream.
+    let one = each for (x, i) in (s, 0..1) do x
+    let xs: T[] = one as T[]
+    return if xs->is_empty() then null else xs[0]
+}
+
 /// All the elements of a stream, as an array. The stream must end: a stream without end never
 /// returns.
 /// @example stream([1, 2, 3])->collect    // [1, 2, 3]
@@ -1289,6 +1312,80 @@ export func map::<T, U>(s: T..) => U.. {
 with <pred: (x: T) => bool>
 export func filter::<T>(s: T..) => T.. {
     return each for x in s if pred(x) do x
+}
+
+/// The element of `xs` for which pred is true with the smallest position, or `null` when no
+/// element is. Written as a repetition over a stream, so a position after the first that pred keeps
+/// is never asked for: the stream is driven only as far as that kept round.
+/// @example [3, 9, 2]->find<func (x: int) => bool { x > 4 }>    // 9
+/// @example [3, 9, 2]->find<func (x: int) => bool { x > 9 }>    // null
+with <pred: (x: T) => bool>
+export func find::<T>(xs: T[]) => T? when is_array::<T[]>() {
+    return (each for x in xs->stream if pred(x) do x)->first
+}
+
+/// The first element of a stream for which pred is true, or `null` when no element is. The stream
+/// is pulled only to the round that first keeps a value; the positions after it are not asked for.
+/// @example stream([3, 9, 2])->find<func (x: int) => bool { x > 4 }>    // 9
+/// @example stream([3, 9, 2])->find<func (x: int) => bool { x > 9 }>    // null
+with <pred: (x: T) => bool>
+export func find::<T>(s: T..) => T? {
+    return (each for x in s if pred(x) do x)->first
+}
+
+/// Whether pred holds for at least one element of `xs`; false when `xs` has none. The search stops
+/// at the first element pred holds for, so later elements are not asked.
+/// @example [3, 9, 2]->any<func (x: int) => bool { x > 4 }>    // true
+/// @example [3, 9, 2]->any<func (x: int) => bool { x > 9 }>    // false
+with <pred: (x: T) => bool>
+export func any::<T>(xs: T[]) => bool when is_array::<T[]>() {
+    return xs->find<pred> != null
+}
+
+/// Whether pred holds for at least one element of a stream; false when the stream hands out none.
+/// The stream is pulled only to the first element pred holds for.
+/// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>    // true
+/// @example stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>    // false
+with <pred: (x: T) => bool>
+export func any::<T>(s: T..) => bool {
+    return s->find<pred> != null
+}
+
+/// Whether pred holds for every element of `xs`; true when `xs` has none. The search stops at the
+/// first element pred refuses, so later elements are not asked.
+/// @example [3, 9, 2]->all<func (x: int) => bool { x > 1 }>    // true
+/// @example [3, 9, 2]->all<func (x: int) => bool { x > 2 }>    // false
+with <pred: (x: T) => bool>
+export func all::<T>(xs: T[]) => bool when is_array::<T[]>() {
+    return xs->find<func (x) { !pred(x) }> == null
+}
+
+/// Whether pred holds for every element a stream hands out; true when the stream hands out none.
+/// The stream is pulled only to the first element pred refuses.
+/// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>    // true
+/// @example stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>    // false
+with <pred: (x: T) => bool>
+export func all::<T>(s: T..) => bool {
+    return s->find<func (x) { !pred(x) }> == null
+}
+
+/// The value f gives the first round of `xs` to finish, or `null` when `xs` has no round. The input
+/// is walked as a stream, so the rounds after the first one to answer are not asked for; an array's
+/// rounds are its elements, read through that same stream.
+/// @example [1]->first_of<func (x: int) => int { x * 10 }>    // 10
+/// @example ([] as int[])->first_of<func (x: int) => int { x * 10 }>    // null
+with <f: (x: T) => U>
+export func first_of::<T, U>(xs: T[]) => U? when is_array::<T[]>() {
+    return (each arrived for x in xs->stream do f(x))->first
+}
+
+/// The value f gives the first round of the stream to finish, or `null` when the stream hands out
+/// none. The rounds after the first one to answer are not asked for.
+/// @example stream([1])->first_of<func (x: int) => int { x * 10 }>    // 10
+/// @example stream([] as int[])->first_of<func (x: int) => int { x * 10 }>    // null
+with <f: (x: T) => U>
+export func first_of::<T, U>(s: T..) => U? {
+    return (each arrived for x in s do f(x))->first
 }
 
 /// The element of `xs` that position `i` takes: the element itself when `xs` holds one, the `i`th one

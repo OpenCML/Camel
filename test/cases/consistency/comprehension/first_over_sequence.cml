@@ -1,0 +1,34 @@
+/**
+ * `->first` is the first element of a sequence and `null` when it has none. A positional `each`
+ * over an array computes the whole array and the first kept round is the one at the smallest
+ * position; over a stream the same round is read and the stream is not asked for the rest. A map
+ * is read in key order and a string's code points in order. The requested type is nullable, so an
+ * empty answer is a value the program can bind and test.
+ */
+func main() sync {
+    // Positional each over an array: the whole array is computed, then the first kept round.
+    println((each for x in [3, 9, 2] if x > 4 do x)->first)
+    // Positional each over a stream: the same first kept round.
+    println((each for x in [3, 9, 2]->stream if x > 4 do x)->first)
+    // A map walks its pairs in key order: ('a', 1), ('b', 2), ('c', 3).
+    let m = [('b', 2), ('a', 1), ('c', 3)] as Map<string, int>
+    println((each for p in m if p.1 > 1 do p.0)->first)
+    // A string walks its code points in order.
+    println((each for c in 'h€a' if c > 'i' do c)->first)
+    // No kept round answers null for arrays, streams, maps and strings alike.
+    println((each for x in [3, 9, 2]->stream if x > 9 do x)->first)
+    println((each for x in ([] as int[]) if x > 0 do x)->first)
+    println((each for x in ([] as int[])->stream if x > 0 do x)->first)
+    println((each for p in m if p.1 > 9 do p.0)->first)
+    println((each for c in 'h€a' if c == 'z' do c)->first)
+    // The value itself is read by the same word on both sequence forms.
+    println(([3, 9, 2] as int[])->first)
+    println(([] as int[])->first)
+    println(stream([3, 9, 2])->first)
+    println(stream([] as int[])->first)
+    // The answer is T?: binding it to a nullable and testing it is part of the value.
+    let hit: int? = (each for x in [3, 9, 2]->stream if x > 9 do x)->first
+    println(hit == null)
+    let found: int? = ([3, 9, 2] as int[])->first
+    println(found == null)
+}

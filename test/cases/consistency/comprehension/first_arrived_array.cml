@@ -1,0 +1,18 @@
+/**
+ * An `each arrived` over an array keeps its results in the order their rounds finish, and `->first`
+ * reads the first element of that array: the round that finishes first. With three threads the
+ * four rounds are two blocks of two; delays 900, 100, 600, 200 finish in the arrived order
+ * [600, 200, 900, 100], so the first element is 600, while a sequential back end keeps index order
+ * and answers 900. The array is fully computed either way: `->first` reads one element after the
+ * EACH, it does not stop the rounds.
+ */
+
+import { sleep } from time
+
+func main() sync {
+    let first_finished = (each arrived for ms in [900, 100, 600, 200] do {
+        sleep(float(ms) / 1000.0)
+        ms
+    })->first
+    println(first_finished)
+}

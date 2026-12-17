@@ -899,6 +899,93 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 15000
 
+# `->first` is a value read after the EACH, not a join: the graph keeps the EACH and reads its
+# first element. Over an array the EACH is eager and `->first` reads the first position; over a
+# stream the EACH is driven only far enough to answer the first position. The cases below read the
+# value, the stopping, the arrival order of an array of `each arrived`, a fault before the first
+# hit, and the library words built on the same shape.
+[[tests]]
+name = "first.over_sequence"
+desc = "`->first` answers the first element of a sequence and null when there is none. A positional `each` over an array computes the whole array and answers the first kept round; over a stream it answers the same first kept round. A map is walked in key order and a string's code points in order; no kept round answers null; the array and stream forms of the read agree; the value is T? and can be bound and tested. The four back ends give the same fifteen lines."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_over_sequence.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "9\n9\nb\n€\nnull\nnull\nnull\nnull\nnull\n3\nnull\n3\nnull\ntrue\nfalse\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "first.stops_and_array_is_eager"
+desc = "A stream is read only as far as `->first` asks: only the first round's body prints, and a later round that would fault is never started. An array is a whole value: all three round bodies print before `->first` reads the first element, and the round after the first hit in the stream does not fault. Two sequential back ends give the same seven lines."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_stops_and_array_is_eager.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "1\n1\n1\n2\n3\n1\n1\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "first.arrived_array"
+desc = "An `each arrived` over an array keeps the arrival order and `->first` reads its first element. On a sequential back end the rounds finish in index order, so the first element is 900. The array is fully computed; the read does not stop the rounds."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "900\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "first.arrived_array.parallel"
+sweep = false
+desc = "On `std::prl` the four rounds of the counted space are two blocks of two under three threads; delays 900, 100, 600, 200 finish in the arrived order [600, 200, 900, 100], so `->first` reads 600, not index order's 900. The array is eagerly computed and the first element is its first arrived round."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
+args = ["--threads", "3", "${case}", "${backend}"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "600\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+# prl is left out: a stream EACH whose early round faults fails with PassInternalError there even
+# with ->collect, so the fault is a prl defect outside `first`.
+[[tests]]
+name = "first.fault_before_hit"
+desc = "A round before the first hit that faults ends `->first` with that fault, not with null and not with the later round's element. Round 0's condition holds and its body fails; round 1 would answer. The two sequential back ends report exit 1 and the failed round's message."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/first_fault_before_hit.cml"
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_output_contains = ["a round before the first hit faults"]
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "first.library"
+desc = "`find`, `any`, `all` and `first_of` have one definition over an array and over a stream: find is the first kept round, any is whether a kept round exists, all is whether no round is refused, first_of is the first round to answer. Each stops at the first answer: the later elements/rounds that would fault if asked are not asked. The four back ends give the same twenty-two lines."
+kind = "behavior"
+case = "../../../cases/consistency/comprehension/first_library.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_stdout_exact = "9\n-1\n9\nnull\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\ntrue\nfalse\n10\n10\nnull\nnull\n1\n1\ntrue\nfalse\n10\n10\n"
+expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
 [[tests]]
 name = "find.over_string"
 desc = "`find for c in s` walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
