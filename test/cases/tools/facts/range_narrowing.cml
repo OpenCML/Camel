@@ -1,5 +1,7 @@
 // Range facts for loop state bounds and branch arms narrowed by ordering conditions; the
-// conditions that are not ordering comparisons on the state leave it alone.
+// conditions that are not ordering comparisons on the state leave it alone. The last element of
+// a collecting loop keeps the loop's state range; a stream's last, a non-last read and the last
+// of an ordinary array literal stay at the top.
 func loop_to_ten(n: int) => int {
     return (loop i = 0 while i < 10 do i + 1)->last
 }
@@ -18,6 +20,23 @@ func loop_for_ten() => int {
 
 func loop_for_plain() => int {
     return (loop acc = 0 for x in [1, 2, 3] do acc + 0)->last
+}
+
+func loop_for_ten_result() => int {
+    return loop_for_ten()
+}
+
+func loop_for_plain_result() => int {
+    return loop_for_plain()
+}
+
+func loop_for_first() => int {
+    let xs = loop acc = 0 for x in [1, 2, 3] do acc + 0
+    return xs[0]
+}
+
+func literal_last() => int {
+    return [1, 2, 3]->last
 }
 
 func branch_upper(x: int) => int {
@@ -50,6 +69,10 @@ func main() sync {
     println(loop_from_ten())
     println(loop_for_ten())
     println(loop_for_plain())
+    println(loop_for_ten_result())
+    println(loop_for_plain_result())
+    println(loop_for_first())
+    println(literal_last())
     println(branch_upper(3))
     println(branch_upper(8))
     println(branch_lower(0))
