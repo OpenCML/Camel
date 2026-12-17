@@ -2,7 +2,8 @@
  * A dependent type in a generic declaration, outside rewrite: `Match<rules>` is written on a
  * parameter and on a result, and the call's literal rule set decides the record or enum each
  * instance uses. Two rule sets give two instances; a rule set held in a variable still works
- * when no metric reads the record.
+ * when no metric reads the record. The calls are in a module helper, where the concrete helper
+ * they use is reachable, and the pass only calls that helper and hands its function on.
  */
 
 import { Graph, Node } from graph
@@ -25,11 +26,16 @@ func read_match::<F>(f: F) => Match<rules>? sync {
     return null
 }
 
-export func general_marker::<F>(f: F) => F! sync {
+export func dependent_checks() => int sync {
     let rs: Rule[] = [plus_zero]
     let a = subject->read_metric<[add_const], score: func (m: Match<add_const>) => int { m.k }>
     let b = subject->read_metric<[plus_zero]>
     let c = subject->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { m.x }>
     let d = subject->read_metric<rs>
+    return 5
+}
+
+export func general_marker::<F>(f: F) => F! sync {
+    let checked = dependent_checks()
     return f
 }
