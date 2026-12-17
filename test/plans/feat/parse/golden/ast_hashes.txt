@@ -3478,7 +3478,7 @@ cc70c9e07769ef04 ok test/cases/linear/loops/collection.cml
 1dbee0a4d1153481 ok test/cases/linear/loops/collection_in_place.cml
 80b5dc38a0b87056 ok test/cases/linear/loops/collection_large.cml
 69c5640f8d3ac0dd ok test/cases/linear/loops/collection_oom.cml
-600605db640e4ee3 ok test/cases/linear/loops/compiled.cml
+1cc388f1314ad426 ok test/cases/linear/loops/compiled.cml
 14195ebb82ef0cf7 ok test/cases/linear/loops/compiled_churn.cml
 23a3a1a860e6879c ok test/cases/linear/loops/compiled_fault.cml
 27d7abb2cd163c57 ok test/cases/linear/loops/compiled_native.cml
@@ -3512,7 +3512,7 @@ b1b4732326d1a7d6 ok test/cases/linear/loops/iterate_tensor.cml
 6f2902beeb36d72e ok test/cases/linear/loops/let_loop_then_statement.cml
 ce0018b12e245e3c ok test/cases/linear/loops/loop_collect_multi.cml
 875b67c0089956a5 ok test/cases/linear/loops/loop_value_with_a_constant_element.cml
-f3810125f181136a ok test/cases/linear/loops/macro.cml
+ca549178023913b0 ok test/cases/linear/loops/macro.cml
 187ab7f288051f02 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 fda0cd8a8d413667 ok test/cases/linear/loops/nested_loop_counter_in_index.cml
@@ -5648,7 +5648,7 @@ b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
 7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
-803e9656f5a2dd3e ok test/cases/trans/macro/round_budget.cml
+c161c4946e9a5845 ok test/cases/trans/macro/round_budget.cml
 ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml
