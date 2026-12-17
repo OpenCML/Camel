@@ -3843,14 +3843,15 @@ expect_diagnostic_name = "SemanticDiag::ArgumentsRejected"
 expect_output_contains = ["`jvp` takes a function whose result has a tangent space", "which has none"]
 
 # C4: `grad` (and `with_grad`, which shares `gradFunction`) does not run the library fusion stage
-# itself. The while-form stream producer and the for consumer that reads its value are not a shape
-# the 0.3.0 primitive fuses (the consumer has a state value); a program that wants a derivative of
-# a stream runs `opt::fuse` (or `std::opt`) over the function first, and a stream construct still
-# in the graph is refused by name with that pass named (streams note 2.10/R7). Until the stream
-# chain's fusion lands this is the refusal, not a gradient over a stream.
+# itself. The value-reading hop is now fused by `opt::fuse` into one loop and an EACH projection;
+# the derivative still reads only fused streams, and the stream read the derivative needs for this
+# hop waits for the shape that supports it. A program therefore runs `opt::fuse` (or `std::opt`)
+# over the function first, and the derivative entry, which does not run the pass for the caller,
+# refuses the stream construct still in the graph by name with that pass named (streams note
+# 2.10/R7). Without the fuse the same refusal meets the two unfused loops.
 [[tests]]
 name = "grad_through_stream.refused_by_name"
-desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over the function: the library pass leaves the construct because the consumer's value is read, and the derivative entry does not run the pass again; it refuses the unfused stream by name (`a stream-delivering loop`) and names `opt::fuse` as the pass that did not reduce it. The program does not print a gradient."
+desc = "`grad` of a function whose while-form loop delivers a stream to a value-reading for loop, after the program itself runs `opt::fuse` over the function: that hop is now fused into one loop and an EACH projection, but the derivative entry does not run the library pass itself and still refuses the stream construct it finds (`a stream-delivering loop`) by name, naming `opt::fuse`; the derivative's stream read for this hop waits for the shape that supports it. The program does not print a gradient."
 kind = "negative"
 case = "../../../cases/modules/autodiff/grad_through_stream.cml"
 args = ["${case}"]

@@ -1,7 +1,7 @@
 // `graph::fuse` joins a for loop with the stream-delivering loop it ranges over. The stream producer
-// has state and hands its state after each round; the consumer has no value the program reads, so
-// its effects become the producer's rounds and the consumer's place becomes the fused loop. The
-// producer's effect is before the consumer's in each round, an effect-only consumer still runs, a
+// has state and hands its state after each round; an effect-only consumer's effects become the
+// producer's rounds, and a stateful consumer whose value is read keeps that value through an EACH
+// projection over the fused loop. The producer's effect is before the consumer's in each round, a
 // producer read by another consumer stays, and one read by nothing is taken out.
 
 import { Node, Graph, NodeKind, nodes, kind, inputs, fuse, value_users, alive, with_inputs, type_of, type_name } from graph
@@ -141,9 +141,9 @@ func main() spelling sync {
     println('[two] after')
     twoEdited()
 
-    let valuedBefore = view g = valued { len(nodes(g)) }
     let valuedNull = ref(false)
-    let valuedMid = ref(0)
+    let valuedLoops = ref(0)
+    let valuedConsumers = ref(0)
     let valuedShaped = edit d = valued {
         let cs = consumers(d)
         let fused = fuse(cs[0])
@@ -151,11 +151,10 @@ func main() spelling sync {
             case null => true
             case n => false
         })
-        set(valuedMid, len(nodes(d)))
+        set(valuedLoops, loops(d))
+        set(valuedConsumers, len(consumers(d)))
     }
     let valuedEdited = valuedShaped !! valued
-    let valuedAfter = view g = valuedEdited { len(nodes(g)) }
-    let valuedSame = valuedBefore == get(valuedMid) && get(valuedMid) == valuedAfter
-    println(`[valued] null=${get(valuedNull)} same=${valuedSame} nodes=${valuedBefore}->${get(valuedMid)}->${valuedAfter}`)
+    println(`[valued] null=${get(valuedNull)} loops=${get(valuedLoops)} consumers=${get(valuedConsumers)}`)
     println(`[valued] run=${valuedEdited()}`)
 }

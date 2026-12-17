@@ -534,10 +534,12 @@ func fuse_rounds::<F>(f: F) => F! when is_function::<F>() sync {
 
 /// Fuses a stream-delivering loop into the `for` loop that ranges over it, until no consumer of
 /// a loop is left that the primitive recognizes. The consumer's effects become the producer's
-/// rounds and the consumer's place becomes the fused loop; a producer read by another consumer
-/// stays, and one read by nothing is taken out (`graph::fuse`). `EACH`, a producer or consumer
-/// with no loop form, and a stateful producer whose consumer value is read are left as they are
-/// here; a shape the primitive refuses with a fault stops the pass with that fault.
+/// rounds; the consumer's place becomes the fused loop, and a stateful consuming loop whose value
+/// is read keeps that value through an EACH projection over the fused loop. A producer read by
+/// another consumer stays, and one read by nothing is taken out (`graph::fuse`). `EACH`, a
+/// producer or consumer with no loop form, a for-while consumer, a consumer whose stream the graph
+/// returns or a JOIN receives, and a chain of loops are left as they are here; a shape the
+/// primitive refuses with a fault stops the pass with that fault.
 /// @fails fault `InvalidArgument` when a candidate is not a for loop or its draft is over
 /// @example-fragment f is a function with a for loop over a stream-delivering loop
 /// @example f->fuse

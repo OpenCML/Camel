@@ -4,9 +4,12 @@
 #include "camel/runtime/draft_fuse.h"
 
 #include "camel/core/loop_kind.h"
+#include "camel/core/mm.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/type_agreement.h"
@@ -145,6 +148,21 @@ gc_node_ref_t addPort(
         draft.setNodeOrigin(id, origin);
     }
     return id;
+}
+
+/// A tuple construction of `members` in the target region: the static template is the shape the
+/// fill copies, and the values follow it. A fused body whose state is kept as separate state values
+/// folds its next state with this, the one order the loop layout reads.
+gc_node_ref_t tupleOf(
+    GraphDraft &draft, camel::core::type::Type *type, std::span<const gc_node_ref_t> members,
+    uint32_t region) {
+    ::Tuple *emptyMembers = ::Tuple::create(members.size(), camel::core::mm::autoSpace());
+    const gc_node_ref_t templateNode = draft.materializeStaticValue(
+        camel::core::rtdata::toSlot<camel::core::rtdata::Object *>(emptyMembers),
+        type);
+    const gc_node_ref_t made = draft.addConstruction(type, templateNode, members);
+    draft.setNodeRegion(made, region);
+    return made;
 }
 
 /// Clones a flat region's nodes, remapping their value slots and the ports the caller already
@@ -447,8 +465,57 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
     const size_t ps   = producer.stateCount();
     const bool shape1 = ps == 0;
     const bool shape2 = ps > 0 && cs == 0;
-    if (!shape1 && !shape2) {
+    const bool shape3 = ps > 0 && cs > 0;
+    if (!shape1 && !shape2 && !shape3) {
         return std::nullopt;
+    }
+
+    camel::core::type::Type *consumerStateType = nullptr;
+    if (shape3) {
+        if (producer.kind() != camel::core::LoopKind::While ||
+            consumer.kind() != camel::core::LoopKind::For || producer.condRegion() == 0 ||
+            consumer.condRegion() != 0 || producer.collectionCount() != 0 ||
+            consumer.collectionCount() != 0 || producerNorm.size() != ps) {
+            return std::nullopt;
+        }
+        if (consumerHeader->dataType == nullptr ||
+            consumerHeader->dataType->code() != camel::core::type::TypeCode::Stream) {
+            return std::nullopt;
+        }
+        consumerStateType =
+            static_cast<const camel::core::type::StreamType *>(consumerHeader->dataType)
+                ->elemType();
+        if (consumerStateType == nullptr ||
+            draft.regionExit(producer.bodyRegion()) != GCRegionExit::Value ||
+            draft.regionExit(consumer.bodyRegion()) != GCRegionExit::Value ||
+            !typesCompatible(
+                declaredType(draft, producerResult),
+                declaredType(draft, *consumerElement))) {
+            return std::nullopt;
+        }
+        // A stream the graph hands out carries the terminal a reader can still ask for; the
+        // projection below hands on the consumer's positions only, so a consumer the graph returns
+        // or a JOIN receives as a segment keeps both loops until the terminal is carried too.
+        if (draft.outputNode() == consumerRef || draft.returnNode() == consumerRef ||
+            draft.exitNode() == consumerRef) {
+            return std::nullopt;
+        }
+        for (uint32_t region = draft.nodeRegion(consumerRef); region != 0;
+             region          = draft.region(region).parent) {
+            if (draft.region(region).kind == GCRegionKind::JoinSegment) {
+                return std::nullopt;
+            }
+        }
+        // One layer: a loop that reads this consumer's value is another layer's consumer and is
+        // left for the shape that handles chains.
+        for (const auto users : {draft.normUsersOf(consumerRef), draft.withUsersOf(consumerRef)}) {
+            for (const gc_node_ref_t user : users) {
+                const DraftNodeHeader *userHeader = draft.header(user);
+                if (userHeader != nullptr && userHeader->kind == GCNodeKind::Loop) {
+                    return std::nullopt;
+                }
+            }
+        }
     }
 
     if (shape1) {
@@ -476,7 +543,7 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
                 declaredType(draft, *consumerElement))) {
             return std::nullopt;
         }
-    } else {
+    } else if (shape2) {
         if (consumer.condRegion() != 0 || consumer.collectionCount() != 0) {
             return std::nullopt;
         }
@@ -505,8 +572,9 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         consumerEndpoints = effectEndpoints(draft, consumerResult, consumer.bodyRegion());
     }
     // Shape two drops the consumer body when it has no effect the result waits on; its value is
-    // not read, and its pure nodes would end as unread nodes of the fused region.
-    const bool cloneConsumerBody = shape1 || !consumerEndpoints.empty();
+    // not read, and its pure nodes would end as unread nodes of the fused region. The other shapes
+    // keep the consumer's value, so its body stays: the fused loop's value has to carry it.
+    const bool cloneConsumerBody = shape1 || shape3 || !consumerEndpoints.empty();
 
     // Copying the headers, because adding the new loop and its regions may move the header table
     // the pointers above point into.
@@ -519,9 +587,32 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         static_cast<uint8_t>(producerHeader->runtimeFlags | consumerHeader->runtimeFlags);
     // A stateful producer over an effect-only consumer is a plain loop whose value no one reads:
     // the producer's state value, not its stream, so the rounds run instead of standing as a
-    // stream recipe. The stateless-producer shape keeps the value the consumer hands on.
-    camel::core::type::Type *const fusedType =
-        shape2 ? producerStateType : consumerHeader->dataType;
+    // stream recipe. The stateless-producer shape keeps the value the consumer hands on. The
+    // stateful-producer / stateful-consumer shape hands out the round's producer state and
+    // consumer state together; an EACH projection below keeps the consumer's own value.
+    camel::core::type::Type *fusedType      = nullptr;
+    camel::core::type::Type *fusedStateType = nullptr;
+    std::vector<camel::core::type::Type *> fusedStateTypes;
+    if (shape2) {
+        fusedType = producerStateType;
+    } else if (shape3) {
+        fusedStateTypes.reserve(ps + cs);
+        for (size_t j = 0; j < ps; ++j) {
+            fusedStateTypes.push_back(producer.stateType(j));
+        }
+        for (size_t j = 0; j < cs; ++j) {
+            fusedStateTypes.push_back(consumer.stateType(j));
+        }
+        camel::core::type::Type *const stateTuple =
+            camel::core::type::TupleType::create(fusedStateTypes);
+        fusedStateType = stateTuple;
+        fusedType      = camel::core::type::StreamType::create(
+            stateTuple,
+            camel::core::sem::ResourceSignature{},
+            stateTuple);
+    } else {
+        fusedType = consumerHeader->dataType;
+    }
     if (fusedType == nullptr) {
         return std::nullopt;
     }
@@ -532,26 +623,30 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         GCLoopBody fusedBody = shape2 ? producerBody : consumerBody;
         if (shape1) {
             fusedBody.iterableForm = producerBody.iterableForm;
+        } else if (shape3) {
+            fusedBody = producerBody;
         }
         const gc_node_ref_t newLoop = draft.addLoopNode(fusedBody, fusedType, 0);
         draft.setNodeRegion(newLoop, targetRegion);
-        draft.setNodeName(newLoop, consumerName);
+        draft.setNodeName(newLoop, shape3 ? 0 : consumerName);
         draft.setNodeOrigin(newLoop, consumerOrigin);
         draft.setNodePermissions(newLoop, fusedPermissions);
         draft.setNodeAttrs(newLoop, fusedAttrs);
         draft.setNodeRuntimeFlags(newLoop, fusedFlags);
 
         const uint32_t sourceConditionRegion =
-            shape2 ? producer.condRegion() : consumer.condRegion();
+            (shape2 || shape3) ? producer.condRegion() : consumer.condRegion();
         const uint32_t sourceConditionResult =
-            shape2 ? producer.condResult() : consumer.condResult();
-        const uint32_t bodySourceRegion = shape2 ? producer.bodyRegion() : consumer.bodyRegion();
+            (shape2 || shape3) ? producer.condResult() : consumer.condResult();
+        const uint32_t bodySourceRegion =
+            (shape2 || shape3) ? producer.bodyRegion() : consumer.bodyRegion();
+        const gc_node_ref_t roundSource = shape3 ? producerRound : consumerRound;
         const gc_node_ref_t newRound    = addPort(
             draft,
-            declaredType(draft, consumerRound),
+            declaredType(draft, roundSource),
             targetRegion,
-            draft.nodeName(consumerRound),
-            draft.nodeOrigin(consumerRound));
+            draft.nodeName(roundSource),
+            draft.nodeOrigin(roundSource));
 
         const uint32_t newBodyRegion = draft.addRegion(
             draft.region(bodySourceRegion).kind,
@@ -582,6 +677,33 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
                 draft.nodeOrigin(*producerElement));
             bodyCloner.mapping()[*producerElement] = newElementPort;
         }
+        if (shape3) {
+            // The fused body keeps the producer and consumer states side by side: the producer's
+            // states first, the consumer's after them, so both bodies' state ports keep their
+            // meaning without reading a tuple apart.
+            for (size_t j = 0; j < ps; ++j) {
+                const gc_node_ref_t sourceState = producer.bodyStateParam(j);
+                const gc_node_ref_t statePort   = addPort(
+                    draft,
+                    producer.stateType(j),
+                    newBodyRegion,
+                    draft.nodeName(sourceState),
+                    draft.nodeOrigin(sourceState));
+                bodyCloner.mapping()[sourceState] = statePort;
+                newBodyPorts.push_back(statePort);
+            }
+            for (size_t j = 0; j < cs; ++j) {
+                const gc_node_ref_t sourceState = consumer.bodyStateParam(j);
+                const gc_node_ref_t statePort   = addPort(
+                    draft,
+                    consumer.stateType(j),
+                    newBodyRegion,
+                    draft.nodeName(sourceState),
+                    draft.nodeOrigin(sourceState));
+                bodyCloner.mapping()[sourceState] = statePort;
+                newBodyPorts.push_back(statePort);
+            }
+        }
 
         std::vector<gc_node_ref_t> createdProducerPorts;
         bodyCloner.cloneRegion(producer.bodyRegion(), newBodyRegion, createdProducerPorts);
@@ -589,6 +711,9 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         const gc_node_ref_t clonedProducerResult = mapped(bodyCloner.mapping(), producerResult);
         if (clonedProducerResult == kInvalidNodeRef) {
             throw std::runtime_error("fuse: the producer's body result was not copied");
+        }
+        if (shape3 && !createdProducerPorts.empty()) {
+            throw std::runtime_error("fuse: the producer's body kept a port it was not given");
         }
 
         if (shape1) {
@@ -604,7 +729,7 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
                 bodyCloner.mapping()[sourceState] = statePort;
                 newBodyPorts.push_back(statePort);
             }
-        } else {
+        } else if (!shape3) {
             newBodyPorts = createdProducerPorts;
         }
 
@@ -622,6 +747,39 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
             cloneConsumerBody ? mapped(bodyCloner.mapping(), consumerResult) : kInvalidNodeRef;
         if (cloneConsumerBody && clonedConsumerResult == kInvalidNodeRef) {
             throw std::runtime_error("fuse: the consumer's body result was not copied");
+        }
+
+        gc_node_ref_t fusedValue = shape2 ? clonedProducerResult : clonedConsumerResult;
+        if (shape3) {
+            std::vector<gc_node_ref_t> components;
+            components.reserve(ps + cs);
+            const auto appendStateComponents =
+                [&](const LoopView &view, size_t count, const char *who) {
+                    const gc_node_ref_t whole = mapped(bodyCloner.mapping(), view.nextState());
+                    if (whole == kInvalidNodeRef) {
+                        throw std::runtime_error(
+                            std::format("fuse: the {} next state was not copied", who));
+                    }
+                    if (count == 1) {
+                        components.push_back(whole);
+                        return;
+                    }
+                    for (size_t j = 0; j < count; ++j) {
+                        const gc_node_ref_t read = draft.addMemberReadNode(view.stateType(j), j);
+                        draft.setNodeRegion(read, newBodyRegion);
+                        draft.setNormInputs(read, std::span<const gc_node_ref_t>(&whole, 1));
+                        components.push_back(read);
+                    }
+                };
+            appendStateComponents(producer, ps, "producer's");
+            appendStateComponents(consumer, cs, "consumer's");
+            if (fusedStateType == nullptr) {
+                throw std::runtime_error("fuse: the fused state has no type");
+            }
+            fusedValue = tupleOf(draft, fusedStateType, components, newBodyRegion);
+        }
+        if (fusedValue == kInvalidNodeRef) {
+            throw std::runtime_error("fuse: the fused body has no value");
         }
 
         // Every producer effect is before every consumer effect. The producer's wait endpoints
@@ -653,11 +811,7 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
             }
         }
 
-        const gc_node_ref_t value = shape2 ? clonedProducerResult : clonedConsumerResult;
-        if (value == kInvalidNodeRef) {
-            throw std::runtime_error("fuse: the fused body has no value");
-        }
-
+        const gc_node_ref_t value = fusedValue;
         std::vector<gc_node_ref_t> waits;
         for (const gc_node_ref_t endpoint : producerEndpoints) {
             const gc_node_ref_t target = mapped(bodyCloner.mapping(), endpoint);
@@ -716,6 +870,23 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
             draft.setRegionOrigin(newBodyRegion, draft.region(consumer.bodyRegion()).origin);
             draft.setRegionAttrs(newBodyRegion, draft.region(consumer.bodyRegion()).attrs);
             draft.setRegionExit(newBodyRegion, draft.region(consumer.bodyRegion()).exit);
+        } else if (shape3) {
+            const auto *producerParams = draft.region(producer.bodyRegion()).params;
+            const auto *consumerParams = draft.region(consumer.bodyRegion()).params;
+            camel::core::type::FunctionTypeFactory params;
+            for (size_t j = 0; j < ps; ++j) {
+                params.addNormArg(argName(producerParams, j), producer.stateType(j), false);
+            }
+            for (size_t j = 0; j < cs; ++j) {
+                params.addNormArg(argName(consumerParams, j), consumer.stateType(j), false);
+            }
+            params.setExitType(
+                producerParams != nullptr ? producerParams->exitType()
+                                          : camel::core::type::Type::Void());
+            draft.setRegionParams(newBodyRegion, params.build());
+            draft.setRegionOrigin(newBodyRegion, draft.region(producer.bodyRegion()).origin);
+            draft.setRegionAttrs(newBodyRegion, draft.region(producer.bodyRegion()).attrs);
+            draft.setRegionExit(newBodyRegion, draft.region(producer.bodyRegion()).exit);
         } else {
             draft.setRegionParams(newBodyRegion, draft.region(producer.bodyRegion()).params);
             draft.setRegionOrigin(newBodyRegion, draft.region(producer.bodyRegion()).origin);
@@ -728,15 +899,63 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         if (newCondRegion != 0) {
             std::vector<gc_node_ref_t> createdCondPorts;
             RegionCloner condCloner(draft);
-            condCloner.mapping()[shape2 ? producerRound : consumerRound] = newRound;
+            condCloner.mapping()[producerRound] = newRound;
+            condCloner.mapping()[consumerRound] = newRound;
+            std::vector<gc_node_ref_t> conditionPorts;
+            if (shape3) {
+                // The condition sees both states. The producer's condition reads the producer's
+                // states through the ports it already had; the consumer's states are extra ports
+                // it does not read, kept so the condition has one entry per state.
+                for (size_t j = 0; j < ps; ++j) {
+                    const gc_node_ref_t sourceState = producer.condStateParam(j);
+                    const gc_node_ref_t statePort   = addPort(
+                        draft,
+                        producer.stateType(j),
+                        newCondRegion,
+                        draft.nodeName(sourceState),
+                        draft.nodeOrigin(sourceState));
+                    condCloner.mapping()[sourceState] = statePort;
+                    conditionPorts.push_back(statePort);
+                }
+                for (size_t j = 0; j < cs; ++j) {
+                    const gc_node_ref_t sourceState = consumer.bodyStateParam(j);
+                    const gc_node_ref_t statePort   = addPort(
+                        draft,
+                        consumer.stateType(j),
+                        newCondRegion,
+                        draft.nodeName(sourceState),
+                        draft.nodeOrigin(sourceState));
+                    conditionPorts.push_back(statePort);
+                }
+            }
             condCloner.cloneRegion(sourceConditionRegion, newCondRegion, createdCondPorts);
             condCloner.finish();
             newCondResult = mapped(condCloner.mapping(), sourceConditionResult);
             if (newCondResult == kInvalidNodeRef) {
                 throw std::runtime_error("fuse: the condition result was not copied");
             }
-            draft.setRegionPorts(newCondRegion, createdCondPorts);
-            draft.setRegionParams(newCondRegion, draft.region(sourceConditionRegion).params);
+            if (shape3) {
+                if (!createdCondPorts.empty()) {
+                    throw std::runtime_error("fuse: the condition kept a port it was not given");
+                }
+                const auto *producerParams = draft.region(producer.condRegion()).params;
+                const auto *consumerParams = draft.region(consumer.bodyRegion()).params;
+                camel::core::type::FunctionTypeFactory params;
+                for (size_t j = 0; j < ps; ++j) {
+                    params.addNormArg(argName(producerParams, j), producer.stateType(j), false);
+                }
+                for (size_t j = 0; j < cs; ++j) {
+                    params.addNormArg(argName(consumerParams, j), consumer.stateType(j), false);
+                }
+                params.setExitType(
+                    producerParams != nullptr ? producerParams->exitType()
+                                              : camel::core::type::Type::Bool());
+                draft.setRegionPorts(newCondRegion, conditionPorts);
+                draft.setRegionParams(newCondRegion, params.build());
+            } else {
+                draft.setRegionPorts(newCondRegion, createdCondPorts);
+                draft.setRegionParams(newCondRegion, draft.region(sourceConditionRegion).params);
+            }
             draft.setRegionOrigin(newCondRegion, draft.region(sourceConditionRegion).origin);
             draft.setRegionAttrs(newCondRegion, draft.region(sourceConditionRegion).attrs);
             draft.setRegionExit(newCondRegion, draft.region(sourceConditionRegion).exit);
@@ -753,6 +972,13 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         std::vector<gc_node_ref_t> normInputs;
         if (shape2) {
             normInputs.assign(producerNorm.begin(), producerNorm.end());
+        } else if (shape3) {
+            for (size_t j = 0; j < ps; ++j) {
+                normInputs.push_back(producer.initialState(j));
+            }
+            for (size_t j = 0; j < cs; ++j) {
+                normInputs.push_back(consumer.initialState(j));
+            }
         } else {
             const auto iterable = producer.iterable();
             if (!iterable.has_value()) {
@@ -771,9 +997,70 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         draft.setNormInputs(newLoop, normInputs);
         draft.setWithInputs(newLoop, withInputs);
 
+        gc_node_ref_t newEach = kInvalidNodeRef;
+        if (shape3) {
+            // The loop hands out `(producer state, consumer state)` round by round. The consumer's
+            // readers expect only its own state, so an EACH over that stream projects the consumer
+            // half out; the consumer's value keeps its type and reading it does not change.
+            newEach = draft.addEachNode(
+                GCEachBody{.join = EachJoin::Collect, .spaceForm = 0},
+                consumerHeader->dataType);
+            draft.setNodeRegion(newEach, targetRegion);
+            draft.setNodeName(newEach, consumerName);
+            draft.setNodeOrigin(newEach, consumerOrigin);
+            draft.setNodePermissions(newEach, consumerHeader->permissions);
+            const uint32_t eachBodyRegion =
+                draft.addRegion(GCRegionKind::EachBody, targetRegion, newEach, 1);
+            const gc_node_ref_t elementPort = addPort(draft, fusedStateType, eachBodyRegion, 0, 0);
+            std::vector<gc_node_ref_t> projected;
+            projected.reserve(cs);
+            for (size_t j = 0; j < cs; ++j) {
+                const gc_node_ref_t read =
+                    draft.addMemberReadNode(consumer.stateType(j), static_cast<uint32_t>(ps + j));
+                draft.setNodeRegion(read, eachBodyRegion);
+                draft.setNormInputs(read, std::span<const gc_node_ref_t>(&elementPort, 1));
+                projected.push_back(read);
+            }
+            gc_node_ref_t projection = projected.front();
+            if (cs > 1) {
+                projection = tupleOf(draft, consumerStateType, projected, eachBodyRegion);
+            }
+            draft.setRegionPorts(eachBodyRegion, std::span<const gc_node_ref_t>(&elementPort, 1));
+            camel::core::type::FunctionTypeFactory projectionParams;
+            projectionParams.addNormArg("$element", fusedStateType, false);
+            projectionParams.setExitType(camel::core::type::Type::Void());
+            draft.setRegionParams(eachBodyRegion, projectionParams.build());
+            draft.setRegionOrigin(eachBodyRegion, consumerOrigin);
+            draft.setRegionExit(eachBodyRegion, GCRegionExit::Value);
+            draft.setRegionResult(eachBodyRegion, projection);
+            const gc_node_ref_t eachCount =
+                addPort(draft, camel::core::type::Type::Int64(), 0, 0, 0);
+            draft.setNormInputs(newEach, std::span<const gc_node_ref_t>(&newLoop, 1));
+            const std::vector<gc_node_ref_t> eachWith{projection, eachCount};
+            draft.setWithInputs(newEach, eachWith);
+        }
+
         draft.takeStatementPlace(consumerRef, newLoop);
-        draft.replaceAllValueUses(consumerRef, newLoop);
         draft.replaceCompletionRefs(consumerRef, newLoop);
+        if (shape3) {
+            draft.replaceAllValueUses(consumerRef, newEach);
+            if (draft.outputNode() == consumerRef) {
+                draft.setOutputNode(newEach);
+            }
+            if (draft.exitNode() == consumerRef) {
+                draft.setExitNode(newEach);
+            }
+            if (draft.returnNode() == consumerRef) {
+                draft.setReturnNode(newEach, draft.returnKind());
+            }
+            for (uint32_t region = 0; region < draft.regionCount(); ++region) {
+                if (draft.region(region).result == consumerRef) {
+                    draft.setRegionResult(region, newEach);
+                }
+            }
+        } else {
+            draft.replaceAllValueUses(consumerRef, newLoop);
+        }
         draft.eraseNode(consumerRef);
 
         const bool producerKept = draft.namesNode(producerRef) ||

@@ -8011,9 +8011,14 @@ fuses with a consumer that iterates it and hands on a value: the fused loop carr
 state and hands on the consumer's value. A producer with state fuses with a consumer that has no
 state, no collected value and no value reader -- a loop written for its effects: the fused loop
 carries the producer's state as a plain loop value (no one reads it), and each round runs the
-producer's body before the consumer's. A stateful producer with a consumer whose value is read
-needs a state the producer's value does not hand out, and is not fused. Any shape the operator
-does not recognise answers no node and changes nothing.
+producer's body before the consumer's. A stateful while producer with a stateful for consumer
+that reads its value fuses into one loop carrying the producer's state and the consumer's state
+side by side; the loop hands out the pair of round states and an EACH over it projects the
+consumer's state out. The consumer's value keeps its positions and its type, and each round runs
+the producer's body before the consumer's. The projection answers positions, not the terminal a
+reader of the consumer's stream can ask for: a consumer whose value the graph returns or a JOIN
+receives as a segment, and a consumer another loop reads, stay as they are. Any shape the
+operator does not recognise answers no node and changes nothing.
 
 - Failure: fault `InvalidArgument` when the node is not a for loop, when it was removed, when it belongs to another graph, or when the draft is over.
 - Example (a fragment, not compiled): `fuse(c)`
