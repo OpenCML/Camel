@@ -235,8 +235,14 @@ faultOfInputs(const OperatorCallSite &site) {
 /// it then: the count's last reference was already given back (and in Count mode the value is
 /// gone). The node VM's operator path is the one that stores after the rows; its call and
 /// construction paths store before the rows run and clear the slot there.
+///
+/// Only a value the count owns has rows that run (`isCountedType`); a row at the position of any
+/// other value is inert and the value is still live in its slot. The frame's slot type is the
+/// authority, the same question `applyRefEntriesAtPosition` asks; the node's type is the fallback
+/// only when the frame or the slot is unavailable.
 inline bool nodeReleasesProducedValue(
-    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node,
+    const camel::core::context::Frame *frame = nullptr) {
     if (node >= plan.topoIndexByRef.size()) {
         return false;
     }
@@ -245,10 +251,26 @@ inline bool nodeReleasesProducedValue(
         return false;
     }
     for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {
-        if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
-            action.usesProduced && action.releasesSlot) {
-            return true;
+        if (action.kind != camel::runtime::ExecPlan::RefEntryKind::GiveBack ||
+            !action.usesProduced || !action.releasesSlot) {
+            continue;
         }
+        if (frame != nullptr && node < plan.dataIndexByRef.size()) {
+            const camel::runtime::gc_data_idx_t slot = plan.dataIndexByRef[node];
+            if (slot != 0) {
+                const auto *slotType = frame->typeAt<camel::core::type::Type>(slot);
+                if (slotType != nullptr) {
+                    return camel::runtime::isCountedType(slotType);
+                }
+            }
+        }
+        if (plan.graph != nullptr) {
+            if (const camel::runtime::GCNode *graphNode = plan.graph->node(node);
+                graphNode != nullptr) {
+                return camel::runtime::isCountedType(graphNode->dataType());
+            }
+        }
+        return true;
     }
     return false;
 }
