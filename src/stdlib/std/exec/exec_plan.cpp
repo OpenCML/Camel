@@ -1144,6 +1144,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
 /// Declared here because planStorageReuse runs the walk and both of its tables are filled from it.
 struct ValueUses {
     std::vector<std::vector<gc_node_ref_t>> carried; // by node ref
+    /// By node ref: the values read out of a container by this node
+    /// (`takesTheReferenceForItsValue`) and the carriers that pass them on. A further holder's uses
+    /// are not the reader of the read node alone: a GATE or a merge hands the slot on, and the hold
+    /// comes back at the last reader the chain reaches, not at the first carrier. The read node's
+    /// own value is not one of `carried`: it is not the operand's value, so it travels in this
+    /// second column beside it.
+    std::vector<std::vector<gc_node_ref_t>> further; // by node ref
     std::vector<std::vector<uint32_t>> usesAt;       // by node ref, topo positions
     std::vector<uint8_t> keptByProgram;              // by node ref
 };
@@ -1920,9 +1927,11 @@ void planValueUses(
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
     auto &carried          = uses.carried;
+    auto &further          = uses.further;
     auto &usesAt           = uses.usesAt;
     auto &keptByProgram    = uses.keptByProgram;
     carried.assign(nodeCount, {});
+    further.assign(nodeCount, {});
     usesAt.assign(nodeCount, {});
     keptByProgram.assign(nodeCount, 0);
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
@@ -1955,6 +1964,7 @@ void planValueUses(
         if (const auto place = runtime::handedBackPlaceOf(graph, at, calleeOf);
             place.has_value() && *place < nodeCount) {
             carried[at] = carried[*place];
+            further[at] = further[*place];
             continue;
         }
         if (!forwardsItsValue(graph.view(), at)) {
@@ -1967,6 +1977,19 @@ void planValueUses(
                     carried[at].push_back(value);
                 }
             }
+            for (const gc_node_ref_t value : further[predecessor]) {
+                if (std::find(further[at].begin(), further[at].end(), value) == further[at].end()) {
+                    further[at].push_back(value);
+                }
+            }
+        }
+        // A read of a member or an element answers a value the operand's container holds, and the
+        // operator takes no reference for it: the value is a further holder the plan took a
+        // reference for at this node. It is handed on by the carriers above (a GATE or a merge
+        // forwards the slot without reading it), so it travels beside the operand's value until a
+        // reader that is not a carrier consumes it.
+        if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
+            further[at].push_back(at);
         }
     }
 
@@ -2023,6 +2046,9 @@ void planValueUses(
         }
         for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, at)) {
             for (const gc_node_ref_t value : carried[predecessor]) {
+                usesAt[value].push_back(static_cast<uint32_t>(idx));
+            }
+            for (const gc_node_ref_t value : further[predecessor]) {
                 usesAt[value].push_back(static_cast<uint32_t>(idx));
             }
         }
@@ -2247,27 +2273,11 @@ void planRefRows(
         if (!made && !takesIt) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
-        // The uses of the value. The table names them for a value it carries; for a value only the
-        // reader makes (a further holder) the uses are the nodes that read what it handed on, and
-        // they are read off the same edges the walk above reads.
-        std::vector<uint32_t> usePositions = usesAt[value];
-        if (!made) {
-            for (size_t reader = 0; reader < count; ++reader) {
-                const gc_node_ref_t user = plan.topo[reader];
-                if (user >= nodeCount) {
-                    continue;
-                }
-                for (const camel::execute::ExecutionPredecessor &predecessor :
-                     camel::execute::executionPredecessorsOf(graph, user)) {
-                    if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Data &&
-                        predecessor.node == value) {
-                        usePositions.push_back(static_cast<uint32_t>(reader));
-                        break;
-                    }
-                }
-            }
-        }
-        const uint32_t uses = static_cast<uint32_t>(usePositions.size());
+        // The uses of the value, from the same walk that filled `usesAt`: a further holder's value
+        // is carried by the read's carriers beside the operand, so its uses are the readers the
+        // chain reaches and not only the first carrier that takes the read's slot.
+        const std::vector<uint32_t> &usePositions = usesAt[value];
+        const uint32_t uses                       = static_cast<uint32_t>(usePositions.size());
         // A use the plan runs more than once while the value it reads is made outside that
         // repetition cannot have its row at the use: the round would run it again and give the
         // reference back at the end of the first round. It is due at the exit of the outermost
