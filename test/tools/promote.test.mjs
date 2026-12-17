@@ -529,7 +529,7 @@ if (want('worker')) {
     check('the readings count the final verdicts of the layer', record.readings?.total === 5 && record.readings.pass === 2 && record.readings.fail === 1 && record.readings.skip === 1 && record.readings.known === 1, JSON.stringify(record.readings))
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     const durations = files['promotion-5-durations.tsv'] ? fs.readFileSync(files['promotion-5-durations.tsv'], 'utf8') : ''
-    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known; 1 left in this table\n# plan\ttest\tclass\tevidence\np\told_red\tassertion\tverification exited 1\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
+    check('the red table holds plan id and case, and the durations hold every case', reds === '# 2 failed in this layer; 1 taken in as known; 2 left in this table, 1 not read here and carried from the baseline\n# plan\ttest\tclass\tevidence\np\told_red\tassertion\tverification exited 1\nq\tother_old_red\tunread\tthe baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green\n' && durations.split('\n').filter((l) => l && !l.startsWith('#')).length === 5, `${JSON.stringify(reds)} / ${durations.split('\n').length} lines`)
     check('the lock is free and no publish happened', !fs.existsSync(path.join(s.state, 'promotion', 'lock')) && !fs.existsSync(s.file('published.json')))
 }
 
@@ -569,7 +569,7 @@ if (want('worker')) {
     const reds = files['promotion-5-reds.tsv'] ? fs.readFileSync(files['promotion-5-reds.tsv'], 'utf8') : ''
     check(
         'the red table keeps its row, marked with the verdict the runner gave it',
-        /^p\told_red\tnotcomparable\t/m.test(reds) && /1 left in this table, 1 read as not comparable/.test(reds),
+        /^p\told_red\tnotcomparable\t/m.test(reds) && /2 left in this table, 1 read as not comparable, 1 not read here and carried from the baseline/.test(reds),
         JSON.stringify(reds),
     )
     // The gate itself, on this one-off fixture: the same promotion that names an unjudgeable red
@@ -1229,7 +1229,7 @@ if (want('compare')) {
         !['assertion', 'cpu-margin', 'timeout', 'signal', 'exit'].includes(cells.get('r/old_record')?.cls || ''),
         JSON.stringify(cells.get('r/old_record')),
     )
-    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 9 failed in this layer; 1 taken in as known; 8 left in this table', table[0])
+    check('the table opens with the denominator: failed in the layer, taken in as known, left', table[0] === '# 9 failed in this layer; 1 taken in as known; 9 left in this table, 1 not read here and carried from the baseline', table[0])
 }
 
 }
@@ -1932,7 +1932,7 @@ if (want('compare')) {
         )
         check(
             'the red table counts the cases the host took and says none of them were judged',
-            /^# 6 failed in this layer; 1 taken in as known; 2 ended by the host and not reds here \(0 passed once alone, 1 read as the window's, 1 unmeasured\); 3 left in this table$/m.test(
+            /^# 6 failed in this layer; 1 taken in as known; 2 ended by the host and not reds here \(0 passed once alone, 1 read as the window's, 1 unmeasured\); 4 left in this table, 1 not read here and carried from the baseline$/m.test(
                 reds,
             ),
             JSON.stringify(reds.split('\n')[0]),
