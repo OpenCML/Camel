@@ -447,3 +447,58 @@ expect_output_contains = ["the axis -1 is negative: an axis is a position counte
 expect_output_not_contains = ["skip="]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# The direct transpose of a slice and of an index-take, where the parent extents are in the operand's
+# type. Each reverse law names one port more than its operator, and the walk hands it `extent_of`
+# from the type; the arrays below are the non-uniform seeds scattered back into zeros, with the
+# repeated position of `x[[3, 1, 1]]` summed and the positions nobody read left zero.
+[[tests]]
+name = "transpose_slice_and_index_take_from_type"
+desc = "Three direct transposes on a float[4, 3] whose parent extents are stated only in the type: the five-word `slice(x, 0, 0, 4, 2)` (rows 0 and 2), the four-word `slice(x, 1, 0, 2)` (columns 0 and 1, step 1), and `x[[3, 1, 1]]` (rows 3, 1 and 1). The seeds are not uniform, so the printed answers pin order, values and zeros: `slice five=([[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [4.0, 5.0, 6.0], [0.0, 0.0, 0.0]])`, `slice four=([[1.0, 2.0, 0.0], [3.0, 4.0, 0.0], [5.0, 6.0, 0.0], [7.0, 8.0, 0.0]])`, and `index take=([[0.0, 0.0, 0.0], [11.0, 13.0, 15.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])` -- row 1 sums the second and third seed rows because position 1 repeats. The trace names the laws the walk applied (`rhs=slice_t`, `rhs=slice_four_t`, `rhs=index_take_t`), so an answer that came through a value-reading route or an older law would not satisfy the entry. No array in the program holds the parent's shape, and the two slice answers are different arrays from each other, so a guessed extent or a shared scatter cannot pass both."
+kind = "behavior"
+case = "../../../cases/compile/transforms/transpose_slice_and_index_take_from_type.cml"
+args = ["--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 0
+expect_stdout_contains = ["slice five=([[1.0, 2.0, 3.0], [0.0, 0.0, 0.0], [4.0, 5.0, 6.0], [0.0, 0.0, 0.0]])", "slice four=([[1.0, 2.0, 0.0], [3.0, 4.0, 0.0], [5.0, 6.0, 0.0], [7.0, 8.0, 0.0]])", "index take=([[0.0, 0.0, 0.0], [11.0, 13.0, 15.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]])"]
+expect_stderr_contains = ["rhs=slice_t", "rhs=slice_four_t", "rhs=index_take_t"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+# The same three laws when the parent's declaration leaves its extents open: the extra port the law
+# needs has nothing to be materialized from, so a bare transpose is refused by name while `vjp` still
+# answers through the stated forward call. These two cases are the open-shape half of the pair.
+[[tests]]
+name = "transpose_of_an_open_slice_is_refused"
+desc = "A direct `transpose` of `sliced(x: float[...]) = slice(x, 0, 0, 2, 1)` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `sliced`, its parameter `x` and `float[...]`; the law's extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`value=[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]`, `dL/dx=[[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [0.0, 0.0, 0.0]]`), because the stated forward call carries the shape, so the refusal is the direct law's and not the open shape's."
+kind = "behavior"
+case = "../../../cases/compile/transforms/transpose_of_an_open_slice_is_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TransposeNeedsParameterShape"
+expect_stdout_contains = ["open slice vjp value=[[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] dL/dx=[[1.0, 1.0, 1.0], [2.0, 2.0, 2.0], [0.0, 0.0, 0.0]]"]
+expect_output_contains = ["The transpose of 'sliced' needs the shape of the parameter 'x', and the type 'float[...]' does not state it."]
+expect_output_not_contains = ["open slice transpose answered", "compiler defect"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "transpose_of_an_open_index_take_is_refused"
+desc = "A direct `transpose` of `gathered(xs: float[...]) = xs[[2, 0]]` is refused with `RuntimeDiag::TransposeNeedsParameterShape`, naming `gathered`, its parameter `xs` and `float[...]`; `index_take_t`'s extra port is the extents of the parent and an open type states none. The same body through `vjp` answers first in the same run (`value=[[7.0, 8.0, 9.0], [1.0, 2.0, 3.0]]`, `dL/dx=[[4.0, 5.0, 6.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]`), because `jvp_idx_take` states the shape as a value, so the refusal is the direct law's and not the open shape's."
+kind = "behavior"
+case = "../../../cases/compile/transforms/transpose_of_an_open_index_take_is_refused.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TransposeNeedsParameterShape"
+expect_stdout_contains = ["open index take vjp value=[[7.0, 8.0, 9.0], [1.0, 2.0, 3.0]] dL/dx=[[4.0, 5.0, 6.0], [0.0, 0.0, 0.0], [1.0, 2.0, 3.0]]"]
+expect_output_contains = ["The transpose of 'gathered' needs the shape of the parameter 'xs', and the type 'float[...]' does not state it."]
+expect_output_not_contains = ["open index take transpose answered", "compiler defect"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+

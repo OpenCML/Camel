@@ -26,7 +26,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { concat_arr, copy_arr, index_into_axis, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
+import { concat_arr, copy_arr, index_into_axis, index_take, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
 import {
     add_cotangent,
     add_cotangent_c,
@@ -1494,6 +1494,22 @@ export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, en
     scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
 } }
 
+// ---- the transpose of a slice whose extents are in its type ----
+//
+// A direct transpose walks the call the program wrote, `slice(t, axis, start, end, step)` or the
+// four-word form with the step left out. The parent's extents are not an operand of that call, so
+// each law names one port more than its operator; the step materializes `extent_of` from the
+// operand's type (`lib/transforms/rule_expand.cpp#statedExtentsValue`). An open-rank operand has
+// no extents to materialize and stays a named refusal; a vjp still reaches the stated slice through
+// the forward law and `slice_stated_t`.
+export rule slice_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, end: int?, step: S, extents: L) when is_float::<T>() && (is_same::<B, int?>() || is_same::<B, int>() || is_same::<B, void>()) && (is_same::<E, int?>() || is_same::<E, int>() || is_same::<E, void>()) { slice(t, axis, start, end, step) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
+} }
+
+export rule slice_four_t::<T, X, A, B, E, L>(t: X, axis: A, start: int?, end: int?, extents: L) when is_float::<T>() && (is_same::<B, int?>() || is_same::<B, int>() || is_same::<B, void>()) && (is_same::<E, int?>() || is_same::<E, int>() || is_same::<E, void>()) { slice(t, axis, start, end) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, 1)
+} }
+
 // ---- the transpose rule of `tensor:take` ----
 //
 // A take picks rows, so its adjoint puts each row's cotangent back where that row came from and
@@ -1760,6 +1776,28 @@ func take_cotangent_from_type::<T>(
 /// right side answers one value, and the extents it scatters into are the operand's own.
 export rule take_from_type_t::<T, X, I, A>(t: X, indices: I, at: A) when is_float::<T>() { take(t, indices) => func (ct: T[...]) {
     take_cotangent_from_type(ct, indices, at)
+} }
+
+// ---- the transpose of `index_take` with the row count in its type ----
+//
+// `index_take(t, positions)` is the read at several positions of the first dimension; its adjoint
+// puts each selected row's cotangent back at the positions stated, summing where a position repeats,
+// and the parent's row count is not an operand of the read. The law names one port more than the
+// operator, the extents its operand's type states. An open-rank operand has no extents to
+// materialize and remains a named refusal; the forward law and `take_from_type_t` answer the vjp.
+func index_take_cotangent_from_type::<T>(
+    ct: T[...],
+    positions: int[...],
+    at: int[]
+) => T[...]
+    when is_float::<T>() {
+    let base = zeros_of_shape(ct, at)
+    return scatter_rows(base, positions, ct, 0)
+}
+
+/// The transpose of `index_take(t, positions)`.
+export rule index_take_t::<T, X, I, A>(t: X, positions: I, at: A) when is_float::<T>() { index_take(t, positions) => func (ct: T[...]) {
+    index_take_cotangent_from_type(ct, positions, at)
 } }
 
 /// The cotangent of `mean<axis, keepdims>(t)`: each lane's `ct` spread back over the lane it was

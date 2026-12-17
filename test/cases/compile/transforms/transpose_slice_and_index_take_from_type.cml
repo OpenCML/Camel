@@ -1,0 +1,53 @@
+// The transpose of a slice and of an index-take whose parent extents are in the type.
+//
+// A direct `transpose` walks the call the program wrote: `slice(t, axis, start, end, step)` or
+// its four-word form, and `index_take(t, positions)` for `t[[...]]`. The parent's extents are not
+// operands of those calls, so each reverse law names one port more than its operator and is handed
+// the extents the operand's type states (`slice_t`, `slice_four_t`, `index_take_t`). The cotangent
+// is scattered into zeros of that shape; repeated positions add, and a position nobody read stays
+// zero.
+//
+// The seeds are not uniform, so each answer says both where the values went and that they arrived
+// unchanged:
+//
+//   sliced  `slice(x, 0, 0, 4, 2)` reads rows 0 and 2 of a float[4, 3]; the two rows of the seed go
+//           back there, with rows 1 and 3 zero.
+//   four    `slice(x, 1, 0, 2)` reads columns 0 and 1 of all four rows; the seed's two columns go
+//           back there, with column 2 zero.
+//   gather  `x[[3, 1, 1]]` reads row 3 once and row 1 twice; row 1's cotangent is the sum of the
+//           seed's second and third rows, and rows 0 and 2 stay zero.
+//
+//     camel test/cases/compile/transforms/transpose_slice_and_index_take_from_type.cml
+import rulesets.transpose
+import { slice } from tensor
+import { transpose } from transforms
+
+/// Five words: rows 0 and 2 (step 2), parent float[4, 3], answer float[2, 3].
+func sliced(x: float[4, 3]) => float[2, 3] {
+    return slice(x, 0, 0, 4, 2)
+}
+
+/// Four words: the step is left out and reads as one; columns 0 and 1, answer float[4, 2].
+func four(x: float[4, 3]) => float[4, 2] {
+    return slice(x, 1, 0, 2)
+}
+
+/// The read of rows 3, 1 and 1, in that order; the answer type is the open rank the declaration
+/// gives every take of a run of positions.
+func gather(x: float[4, 3]) => float[...] {
+    return x[[3, 1, 1]]
+}
+
+func main() sync {
+    let seedFive = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let seedFour = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]] as float[4, 2]
+    let seedGather = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]] as float[3, 3]
+
+    let gFive = transpose(sliced)(seedFive)
+    let gFour = transpose(four)(seedFour)
+    let gGather = transpose(gather)(seedGather)
+
+    `slice five={}`->format<gFive>->println
+    `slice four={}`->format<gFour>->println
+    `index take={}`->format<gGather>->println
+}
