@@ -5246,6 +5246,12 @@ bool JvpLift::run() {
             break;
         }
         std::vector<gc_node_ref_t> loopInputs;
+        // The values a loop starts from are those of the place the loop sits in: a state
+        // pair's value reads the state the round carries, so a loop inside another loop's
+        // round builds its inputs in that round, not at the function's own region.
+        const uint32_t loopParentRegion = function.nodeRegion(ref);
+        transaction.edit().setInsertRegion(
+            loopParentRegion < liftedRegion.size() ? liftedRegion[loopParentRegion] : 0);
         // The inputs are the state values and, before them, the array a `for` loop walks
         // (`LoopView::iterable` and `LoopView::initialState` name the two). The array is not a
         // state: the loop still iterates the values it was given, and no derivative flows
@@ -5318,7 +5324,12 @@ bool JvpLift::run() {
                     loopGiveUp = "the state has no lifted pair (no tangent)";
                     break;
                 }
-                loopInputs.push_back(liftedPair(in->dataType(), copy, tangentOf[input]));
+                // A loop's state input is the pair of the value it starts from and that
+                // value's tangent.  A state the round carries is copied as its pair, so the
+                // value half is the half the body reads, not the pair again.
+                const gc_node_ref_t stateValue =
+                    valueOf[input] != rt::kInvalidNodeRef ? valueOf[input] : copy;
+                loopInputs.push_back(liftedPair(in->dataType(), stateValue, tangentOf[input]));
             } else {
                 loopInputs.push_back(copy);
             }
@@ -5347,6 +5358,7 @@ bool JvpLift::run() {
             break;
         }
         transaction.edit().setWithInputs(loopCopy, loopWith);
+        transaction.edit().setInsertRegion(0);
     }
     if (!complete) {
         if (refusal.stop.construct.empty()) {
