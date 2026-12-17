@@ -3344,12 +3344,13 @@ class Builder {
         DraftGraphBuilder *rightOwner);
     // Then warns for each body of the current module.
     void reportDroppedEffectsOfBodies();
-    // Reports EffectInRuleCondition: a rule's condition may not have an effect. The condition is
-    // evaluated by the rewrite engine while it holds a session on the program it is rewriting, so
-    // a commit or a rewrite in it acts inside that session (see the diagnostic). The rule is a
-    // value of the module's top level, whose maker call the condition (and the effect) hangs
-    // below. Reported once per module, like the warnings above, so that the position and the
-    // module are the ones the rule is written in.
+    // Reports EffectInRuleCondition: a rule's condition is refused only when it writes. The
+    // condition is evaluated by the rewrite engine while it holds a session on the program it is
+    // rewriting, so a write in it would act inside that session; reading the graph or its facts is
+    // a dependency and is allowed (see the diagnostic). The rule is a value of the module's top
+    // level, whose maker call the condition (and any write in it) hangs below. Reported once per
+    // module, like the warnings above, so that the position and the module are the ones the rule is
+    // written in.
     void reportEffectfulConditions();
     // The condition graphs of the `rule ... when ...` declarations written in `graph`, with the
     // place each rule is written. A maker call the front end wrote for a rule whose head has no

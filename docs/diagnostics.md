@@ -5891,7 +5891,7 @@ None: choice: the repair is a decision only the writer can make
 **Help**
 
 ```text
-A rule's condition decides whether the rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten: a commit or a rewrite there acts inside that session, and a commit replaces the program the engine is reading. Keep the condition a predicate over the values the rule matched, and write the effect in the rule's right side or in the program around the rewrite.
+A rule's condition decides whether the rule applies to a redex, and the engine evaluates it while it holds a session on the program being rewritten. Reading the graph or its facts is a dependency of the rule and is allowed; a nested 'rewrite' declares only graph reads. A condition is refused only when it writes: a call that writes a 'Ref' or an external resource would change the program the engine is reading. Keep the condition a query over the values the rule matched, and put the write in the rule's right side or in the program around the rewrite.
 ```
 
 **Example** (`test/cases/modules/rules/condition_writes.cml`, run as `camel test/cases/modules/rules/condition_writes.cml`)

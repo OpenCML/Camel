@@ -144,9 +144,10 @@ calls a user function. A `<=>` rule gives two `Rule`s.
 
 `rewrite` and `saturate` leave the functions that are the sides of rules (`__lhs`, `__rhs`, and
 `__when`) alone. The result is the function it was given, `F!`; the errors are `RuleInvalid` and
-`RuleTwoWay`. A rule's condition may not have an effect: a condition is evaluated while the engine
-holds a session on the program it is rewriting, so a rewrite or a commit there replaces the program
-the rewrite started from while it runs, and the rule is refused where it is written. A pass is
+`RuleTwoWay`. A rule's condition is refused only when it writes: a condition is evaluated while the
+engine holds a session on the program it is rewriting, so a write there would replace the program
+the rewrite started from while it runs, and the rule is refused where it is written. Reading the
+graph or its facts is a dependency and is allowed. A pass is
 a function `(f: F) => F!` (`camel prog.cml mod::pass std::nvm`):
 
 ```camel
@@ -407,8 +408,6 @@ libcamel function the module calls is exported without a hand edit; `rewrite` li
 
 ## 7. Open
 
-- The condition's side effects are not enforced statically (there is no purity annotation for
-  arbitrary functions); `when` must be pure by contract, and `check` is the guard.
 - `const` parameters match a *constant writing*, while `graph::is_constant` asks whether the
   matched *node* is a constant; a condition that needs the value of a `const` parameter should use
   the literal or `graph::constant` on the node that is the literal.

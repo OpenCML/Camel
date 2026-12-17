@@ -47,8 +47,8 @@ A rule also carries its name and its requirements: `rule_name`, `rule_two_way`, 
 `when` is **a query about the place that was matched**: the engine has found a match and asks the rule whether it holds there.
 
 - The parameters of the condition are the rule's own: an ordinary parameter is a **node** there, a `const` parameter is a **value** (so a guard is arithmetic on values and need not take the node apart first). To read the node a `const` parameter was bound to, write `node_of(c)`.
-- A condition holds only expressions with **no external effect**. A call that does IO, such as `println`, is refused when written in a condition (`SemanticDiag::EffectInRuleCondition`): the engine evaluates the condition with the rewrite session in hand, and a commit or a rewrite there would move the program the engine is reading. An effect belongs on the right side of a rule, or in the program outside the rewrite.
-- A condition may call other functions and other `fact`s like any expression; whether the function it calls has an external effect is checked all the same.
+- The engine evaluates a condition while it holds a session on the program being rewritten. A condition is refused only when it **writes**: a call that writes a `Ref` or an external resource, such as `println`, is refused where the rule is written (`SemanticDiag::EffectInRuleCondition`). Reading the graph or its facts is a dependency of the rule and is allowed; a nested `rewrite` declares only graph reads. A write belongs on the right side of a rule, or in the program outside the rewrite.
+- A condition may call other functions and other `fact`s like any expression; whether the function it calls writes is checked all the same.
 
 Counter-example: the condition calls a function that prints, and the compiler refuses it at the declaration.
 
