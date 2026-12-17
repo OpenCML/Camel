@@ -2594,7 +2594,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         retriedTypes,
                         retriedStatics,
                         retriedUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (retried.has_value()) {
                         normInputs     = std::move(retriedInputs);
                         normInputTypes = std::move(retriedTypes);
@@ -2627,7 +2628,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         normInputTypes,
                         sameStatics,
                         enteredUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (answered.has_value()) {
                         res = answered;
                     } else {
@@ -2661,7 +2663,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         normInputTypes,
                         sameStatics,
                         formUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (answered.has_value()) {
                         res = answered;
                     } else {
