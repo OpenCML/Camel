@@ -13,11 +13,13 @@ amespace camel::execute\, where a
 #pragma once
 
 #include "camel/core/context/context.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/detail/pass_spec.h"
 #include "camel/execute/pass/params.h"
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -30,9 +32,11 @@ struct ResolvedPass {
     /// A parameter the call wrote wrongly: unknown, written twice, of the wrong type, or a
     /// required one left out.
     std::optional<camel::execute::detail::ParamProblem> paramProblem;
-    /// A pass module that does not compile: its first error, as a secondary location.
+    /// A pass module that does not compile: its first error, as a secondary location and as the
+    /// full diagnostic the report carries as the cause of its own.
     std::optional<std::string> problem;
     std::optional<DiagLabel> errorLocation;
+    std::shared_ptr<const ::camel::core::error::Diagnostic> errorCause;
     /// A `<module>::<pass>` whose module is there and compiles but provides no such pass: the
     /// module, the name, what the module does provide, and whether it declares the name without
     /// exporting it.

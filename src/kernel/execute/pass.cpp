@@ -886,11 +886,15 @@ std::string moduleOf(const std::string &spec) {
 
 Diagnostic invalidParameterDiagnostic(
     const std::string &spec, const std::string &problem,
-    const std::optional<DiagLabel> &errorLocation = std::nullopt) {
+    const std::optional<DiagLabel> &errorLocation = std::nullopt,
+    std::shared_ptr<const Diagnostic> errorCause  = nullptr) {
     setPipelineStage("pass:" + specName(spec));
     auto diag = DiagnosticBuilder::of(RuntimeDiag::InvalidPassParameter).commit(spec, problem);
     if (errorLocation) {
         diag.related.push_back(*errorLocation);
+    }
+    if (errorCause) {
+        diag.cause = std::move(errorCause);
     }
     // A module that did not load gets its own help: the paragraph about how to write parameters is
     // the answer to a problem this run does not have.
@@ -1009,7 +1013,11 @@ std::string providedPassesText(const std::vector<std::string> &passes) {
         throw parameterDiagnostic(spec, *resolved.paramProblem, line);
     }
     if (resolved.problem) {
-        throw invalidParameterDiagnostic(spec, *resolved.problem, resolved.errorLocation);
+        throw invalidParameterDiagnostic(
+            spec,
+            *resolved.problem,
+            resolved.errorLocation,
+            resolved.errorCause);
     }
     if (resolved.missingPass) {
         const auto &missing        = *resolved.missingPass;
@@ -1080,7 +1088,11 @@ PassFactory findPassFactory(const std::string &name, const context_ptr_t &ctx) {
         throw parameterDiagnostic(name, *resolved.paramProblem, 0);
     }
     if (resolved.problem) {
-        throw invalidParameterDiagnostic(name, *resolved.problem);
+        throw invalidParameterDiagnostic(
+            name,
+            *resolved.problem,
+            std::nullopt,
+            resolved.errorCause);
     }
     if (!resolved.factory) {
         listAvailablePasses(name, ctx);
@@ -1119,6 +1131,7 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
     // A function written in Camel: the module is a library of its own, compiled now.
     std::string problem;
     std::optional<DiagLabel> errorLocation;
+    std::shared_ptr<const Diagnostic> errorCause;
     MissingCamelPass missing;
     registerCamelPass(
         ctx,
@@ -1126,12 +1139,16 @@ ResolvedPass resolvePassWithModule(const std::string &spec, const context_ptr_t 
         name.substr(sep + 2),
         problem,
         &errorLocation,
-        &missing);
+        &missing,
+        &errorCause);
     resolved = ::resolvePass(spec, ctx);
     if (!resolved.factory) {
         if (!problem.empty()) {
             resolved.problem       = problem;
             resolved.errorLocation = errorLocation;
+            if (errorLocation) {
+                resolved.errorCause = std::move(errorCause);
+            }
         } else if (missing.moduleHasNoSuchPass) {
             resolved.missingPass = ResolvedPass::MissingPass{
                 name.substr(0, sep),
