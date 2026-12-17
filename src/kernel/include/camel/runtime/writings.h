@@ -344,11 +344,14 @@ struct RewriteMeasure {
     uint64_t key = 0;
 };
 
-/// The selection a rewrite performs: the measure of each candidate, and the total budget (-1 is
-/// unlimited). With no measure the rewrite keeps the one-way first-match behaviour.
+/// The selection a rewrite performs: the measure of each candidate, the total budget (-1 is
+/// unlimited), and the local `by:` cost used when different rules collide at one root (2.12).
+/// With no measure the rewrite keeps the one-way first-match behaviour; with no `byCost` a
+/// collision of several additive writings is an error.
 struct RewriteSelection {
     std::function<RewriteMeasure(const RewriteCandidate &)> measure;
     int64_t budget = -1;
+    std::function<double(const RewriteCandidate &)> byCost;
 };
 
 /// Why a rule does or does not fire at one node, for `why_not` (rewrite design 8.7). `detail` is
