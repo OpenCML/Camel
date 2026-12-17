@@ -1,0 +1,21 @@
+/**
+ * A reference made before a branch and read only inside the arm the branch does not take. The
+ * arm's give-back row is the box's last use, and that row is laid inside the arm, so when the
+ * arm is not chosen the row never runs. The branch head must return the arm's rows and clear
+ * the slot before the chosen arm starts; the Count entry reads `released=1 live=0 disposed=0`.
+ */
+
+import state
+
+func pick(take: bool) {
+    let r = state::ref(1)
+    if take then {
+        println("taken")
+    } else {
+        println(state::get(r))
+    }
+}
+
+func main() {
+    pick(true)
+}

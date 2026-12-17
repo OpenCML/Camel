@@ -849,6 +849,26 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     const uint64_t helperLoopTest   = reinterpret_cast<uint64_t>(&jitHelperLoopTest);
     const uint64_t helperLoopFilter = reinterpret_cast<uint64_t>(&jitHelperLoopFilter);
     const uint64_t helperLoopEnd    = reinterpret_cast<uint64_t>(&jitHelperLoopEnd);
+    // A PICK's chosen arm may have references that only the arm not taken would have used. A
+    // fused compare-branch does not materialize the arm index, so it cannot release them; such a
+    // branch is lowered through the helper below, which asks the same arm selector as the
+    // interpreter and reaches the same release entry.
+    const auto pickHasArmRelease = [&](const Bytecode &pick) {
+        if (!unit.runtimeGraph) {
+            return false;
+        }
+        const camel::runtime::ExecPlan &plan     = unit.runtimeGraph->execPlan();
+        const camel::runtime::ExecBranch *branch = plan.branchByChoiceSlot(pick.result);
+        if (branch == nullptr) {
+            return false;
+        }
+        for (size_t arm = 0; arm < branch->armCount; ++arm) {
+            if (!plan.armReleasesAt(*branch, arm).empty()) {
+                return true;
+            }
+        }
+        return false;
+    };
     // Owns the parameter blocks the NativeJitFuncCall MIRs point to, until encoding is done.
     std::vector<std::unique_ptr<NativeJitCallParams>> callParams;
 
@@ -1345,7 +1365,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         int32_t imm;                                                                               \
         if (nextPc < pcEnd && base[nextPc].opcode == OpCode::PICK &&                               \
             base[nextPc].withCnt() == 0 && base[nextPc].nargs()[0] == bc.result &&                 \
-            tryGetStaticImm32(bc, 1, staticBase, imm)) {                                           \
+            !pickHasArmRelease(base[nextPc]) && tryGetStaticImm32(bc, 1, staticBase, imm)) {       \
             fuse           = true;                                                                 \
             x64::VRegId v0 = nextVReg++;                                                           \
             loadOperandToVReg(bc, 0, slotDisp(bc.fastop[0]), staticBase, v0, build);               \
@@ -1378,6 +1398,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             int dr    = slotDisp(bc.result);
             size_t t0 = pc + bc.opsize;
             size_t t1 = pc + bc.opsize + 1;
+            const bool needsArmRelease = pickHasArmRelease(bc);
             if (bc.withCnt() != 0) {
                 // A match (framed code only): the helper compares the value with the case
                 // values, as the interpreter does, stores the index of the arm and returns it;
@@ -1396,6 +1417,11 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             if (fusedCmp.active) {
                 // Fused compare-branch: CPU flags already set by preceding cmp. The branch
                 // index is not computed here; see joinsTakingArm1 / armIndexWrites.
+                if (needsArmRelease) {
+                    return fail(
+                        "pc=" + std::to_string(pc) +
+                        " fused compare-branch has references for the arm not taken");
+                }
                 size_t joinPc = pcEnd;
                 for (size_t p = t1 + 1; p < pcEnd; p += base[p].opsize) {
                     if (base[p].opcode == OpCode::JOIN && base[p].normCnt() > 0 &&
@@ -1439,6 +1465,16 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 }
                 // Fall through to t0 (then body)
                 fusedCmp.active = false;
+            } else if (needsArmRelease) {
+                // The chosen arm's helper asks the interpreter's selector and releases what the
+                // unchosen arm would have used; it also stores the arm index in the choice slot.
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperBranchArm);
+                x64::VRegId vArm = nextVReg++;
+                build.emitVMovFromRax(vArm);
+                build.emitVCmpRegImm(vArm, 0);
+                build.emitJeRel32(static_cast<uint32_t>(t0));
+                build.emitJmpRel32(static_cast<uint32_t>(t1));
+                slotCache.clear();
             } else {
                 // Generic lowering keeps PICK as a data-flow construct:
                 // materialize the branch index into the result slot, then emit

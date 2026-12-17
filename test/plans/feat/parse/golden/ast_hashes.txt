@@ -1891,7 +1891,7 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 42d2409c81969c3b ok test/cases/compile/ref/ref_closure_in_container_control.cml
 37e5990f4209bfaa ok test/cases/compile/ref/ref_content_survives.cml
 4f1c0971795a576e ok test/cases/compile/ref/ref_float.cml
-414b33844b1e9a64 ok test/cases/compile/ref/ref_fold_takes_its_initial.cml
+de61506778daf174 ok test/cases/compile/ref/ref_fold_takes_its_initial.cml
 3d4fc831663c7e82 ok test/cases/compile/ref/ref_foreach_gives_back.cml
 aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 b9ecd536c1168918 ok test/cases/compile/ref/ref_one_box_two_names.cml
@@ -1899,6 +1899,7 @@ de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 46654139253589d0 ok test/cases/compile/ref/ref_struct_field_read_twice.cml
 ba64a5b5ebecda38 ok test/cases/compile/ref/ref_tuple_member_read_twice.cml
 cf3eb17546070ae0 ok test/cases/compile/ref/ref_two_tuples_one_box.cml
+85127d745d60168b ok test/cases/compile/ref/ref_unselected_arm_use.cml
 05687a0bf61837b2 ok test/cases/compile/ref/ref_var_param_alias.cml
 b5a9a2d9538046b8 ok test/cases/compile/ref/ref_var_param_not_written.cml
 a928f6ded3297a17 ok test/cases/compile/ref/ref_var_param_plain.cml

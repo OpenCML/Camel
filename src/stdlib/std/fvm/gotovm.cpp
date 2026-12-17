@@ -647,12 +647,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
         opperf::ScopeTimer _timer(bc->opcode);
 
-        size_t jumpIdx;
-        if (bc->withCnt() == 0) {
-            jumpIdx = fastFrameGet<bool>(currFrame, bc->operands()[0]) ? 0 : 1;
-        } else {
-            jumpIdx = camel::passes::sched::fastvm::selectBranchArm(*bc, currFrame);
-        }
+        const size_t jumpIdx = camel::passes::sched::fastvm::selectBranchArm(*bc, currFrame);
 
         fastFrameSet(currFrame, bc->result, fromSlot<Int32>(jumpIdx));
         pc += bc->opsize + jumpIdx;
