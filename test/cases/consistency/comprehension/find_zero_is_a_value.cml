@@ -18,7 +18,7 @@ func main() sync {
     println((each for x in [0, 1, 2]->stream if x > 0 do x)->first)
     // `each arrived` takes the round that hands a value over first, and 0 is one: a round that
     // hands out null is not kept.
-    println((each arrived for x in [0, 1]->stream if x == 0 do x)->first)
+    println((each arrived for x in [0, 1] if x == 0 do x)->first)
     // Nothing found is null, not 0.
     println((each for x in [0, 1, 2]->stream if x > 99 do x)->first)
 }

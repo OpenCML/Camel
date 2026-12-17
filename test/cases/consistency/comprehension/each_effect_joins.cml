@@ -1,7 +1,7 @@
 /**
  * The four shapes, with a round that prints. An EACH says its rounds have no order among them, and
  * nothing else (design principles 3.6): a repetition keeps that shape whatever its rounds write, and
- * its join is the library word composed on the stream -- `->first` takes the first kept round, the
+ * its join is the library word composed on the space -- `->first` takes the first kept round, the
  * arrived shape takes the first round that answers, `each ... if` keeps the rounds that hold, and
  * `each` collects every round.
  *
@@ -23,7 +23,7 @@ func only_three(x: int) => bool {
 func main() sync {
     let xs = [1, 2, 3, 4]
     println((each for x in xs->stream if only_three(x) do x)->first)
-    println((each arrived for x in xs->stream do x * 10)->first)
+    println((each arrived for x in xs do x * 10)->first)
     println(each for x in xs if only_three(x) do note(x))
     println(each for x in xs do note(x))
 }

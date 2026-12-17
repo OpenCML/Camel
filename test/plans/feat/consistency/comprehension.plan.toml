@@ -485,7 +485,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # The join a repetition is written under, for the rounds that print: an EACH says its rounds have no
 # order among them, and nothing else, so a repetition keeps that shape whatever its rounds write, and
-# the join composed on its stream decides what the rounds' results become. The by-position shapes
+# the join composed on its space decides what the rounds' results become. The by-position shapes
 # print one line per round in no promised order, so this entry reads their lines as one set rather
 # than as a sequence; the values are the join's and are read exactly.
 [[tests]]
@@ -560,7 +560,7 @@ assert(values[i] === expected[i], `value ${i + 1} is ${values[i]}, expected ${ex
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-# The arrived shape over a stream with `->first`, and the first two readings below are the same
+# The arrived shape over a counted space with `->first`, and the first two readings below are the same
 # program at two thread counts: the arm written first spins for tens of milliseconds in a plain
 # (non-recursive) function and answers its sum, the arm written second answers 987 at once, and the
 # run repeats five times so a winner that is only sometimes the fast arm shows as a mixed column. The
@@ -570,7 +570,7 @@ timeout_ms = 30000
 [[tests]]
 cores = 8
 name = "each.race_fastest_takes_the_fast_arm"
-desc = "The arrived shape of `each` over a stream with `->first` answers with the first round that finishes, and at eight threads that is the arm written second: it answers at once while the arm written first spins, so all five lines are `987`. The entry pins that value, not a set of the arms' values -- the slow arm's value here is the round that cannot win at this thread count, and accepting it would let a run that took the wrong arm pass. What makes it red: any line that is not `987`, which is what a fallback to program order, a serial walk or a join that handed the wrong round its answer would print. The graph shape is read by the nvm entry `each.race_is_one_each_with_the_fastest_join`, which is an `EACH[fastest]`."
+desc = "The arrived shape of `each` over a counted space with `->first` answers with the first round that finishes, and at eight threads that is the arm written second: it answers at once while the arm written first spins, so all five lines are `987`. The entry pins that value, not a set of the arms' values -- the slow arm's value here is the round that cannot win at this thread count, and accepting it would let a run that took the wrong arm pass. The space is an array of two rounds and both run; what makes it red: any line that is not `987`, which is what a fallback to program order, a serial walk or a join that handed the wrong round its answer would print."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -594,7 +594,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: there is no worker to finish a round early, so the stream is read in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose program-order fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
+desc = "The same program on one thread: there is no worker to finish a round early, so the rounds are read in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose program-order fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -602,8 +602,8 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// One thread: no round can finish before the round started earlier, so `first` decides, and the arm
-// written first spins and answers its sum. The fast arm's value cannot appear here.
+// One thread: no round can finish before the round started earlier, so the first completion is the arm
+// written first, which spins and answers its sum. The fast arm's value cannot appear here.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 5, `${lines.length} result(s), expected 5`)
 const allowed = ['1124999250000']
@@ -1020,7 +1020,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "race.over_map"
-desc = "The arrived shape over a map's stream walks the same pairs and answers the round the condition keeps: a map where exactly one round answers has one answer on every back end. The value is that round's, and null when no round answers."
+desc = "The arrived shape over a map's iteration space walks the same pairs and answers the round the condition keeps: a map where exactly one round answers has one answer on every back end. The value is that round's, and null when no round answers."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1039,7 +1039,7 @@ timeout_ms = 60000
 # agreement is pinned on the entry itself (`expect_stdout_exact` for every one of them).
 [[tests]]
 name = "race.over_string"
-desc = "The arrived shape over a string's stream walks the space `for` and `each` walk -- a string's code points in order -- and answers the round the condition keeps: a string where exactly one round answers has one answer on every back end, and null when none does. The value is that round's, and its type is the round's; the three answers run on the four back ends with one output."
+desc = "The arrived shape over a string's code points walks the space `for` and `each` walk -- in order -- and answers the round the condition keeps: a string where exactly one round answers has one answer on every back end, and null when none does. The value is that round's, and its type is the round's; the three answers run on the four back ends with one output."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

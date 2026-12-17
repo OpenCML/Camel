@@ -9,7 +9,7 @@
 
 func main() sync {
     let s = 'h€a'
-    println((each arrived for c in s->stream if c == '€' do c)->first)
-    println((each arrived for c in s->stream if c == 'z' do c)->first)
-    println((each arrived for c in s->stream if c > 'i' do len(c))->first)
+    println((each arrived for c in s if c == '€' do c)->first)
+    println((each arrived for c in s if c == 'z' do c)->first)
+    println((each arrived for c in s if c > 'i' do len(c))->first)
 }
