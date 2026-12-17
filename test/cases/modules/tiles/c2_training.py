@@ -79,9 +79,16 @@ def train(exe, env, data, name, device, safe, folder):
     for scope in SCOPES:
         assert f'Function(graph={scope}/tiles.region/' in result, (name, scope)
     assert 'tiles:exec_block' in result, name
+    # The training loop stays on the host: `last_or` reads arrays through
+    # `std::struct/is_empty_arr` and `std::struct/last_arr`, which have no device program.
+    # The `#on(tiles::gpu(0))` functions run as whole device scopes, so calls from that loop
+    # transfer their results at the call boundary: `initial_state` returns `(Mlp, Mlp)`, and
+    # `update_model` returns a model on the loop's later calls.  The old `#gpu` typed call
+    # and loop ports kept these values in device blocks; with `#gpu` gone, each transfer is
+    # an explicit download in the graph.
     downloads = [line for line in result.splitlines() if 'label="tiles:download_block"' in line]
-    assert sum('value_type="Mlp"' in line for line in downloads) == 1, (name, downloads)
-    assert not any('value_type="(Mlp, Mlp)"' in line for line in downloads), (name, downloads)
+    assert sum('value_type="Mlp"' in line for line in downloads) == 3, (name, downloads)
+    assert sum('value_type="(Mlp, Mlp)"' in line for line in downloads) == 1, (name, downloads)
     assert 'no device for a #on(tiles::gpu(0)) scope' not in result, name
     if profile.exists():
         device_work = json.loads(profile.read_text(encoding='utf-8'))['device_work']

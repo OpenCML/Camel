@@ -663,7 +663,7 @@ c7fb7f85517cd1e8 ok examples/text/csv_parse.cml
 6da1587380648832 ok examples/tty/snake.cml
 2dc20727d46b324f ok examples/wordcount/step5.cml
 f2c58744215199eb ok showcase/c1-linear-logistic/train.cml
-3d032f7704ba8963 ok showcase/c2-mlp-mnist/train.cml
+5c6be27a132eeb65 ok showcase/c2-mlp-mnist/train.cml
 9fc702591097e37f ok showcase/c3-char-transformer/block_engine_grad.cml
 5fd0a674032c4621 ok showcase/c3-char-transformer/block_forward.cml
 50fb97f27be7ef97 ok showcase/c3-char-transformer/block_library_grad.cml
@@ -703,12 +703,12 @@ e3947d63ab0f6c2a ok showcase/c3-char-transformer/probes/14_jvp_call.cml
 d4ec5d442d87347f ok showcase/c3-char-transformer/probes/17_draw_dtype.cml
 c66977b797b7e879 ok showcase/c3-char-transformer/probes/18_take_dtype.cml
 9b869091744e9f6e ok showcase/c6-vae/train.cml
-2ca5a68ad1c7d725 ok showcase/d4-mcts/search.cml
-4389ff11c3bca387 ok showcase/d4-mcts/selfplay.cml
+83cffbd2bb5cbb94 ok showcase/d4-mcts/search.cml
+42fa517f5e34d31d ok showcase/d4-mcts/selfplay.cml
 c3d2562a748da29c ok showcase/d5-tree-lstm/train.cml
-1b5c84cc6b557502 ok showcase/i2-diffusion-step/step.cml
+85128266c13d4718 ok showcase/i2-diffusion-step/step.cml
 fbe3cc322f6d79e8 ok showcase/i2-diffusion-step/step_gpu.cml
-9e0597ace561f311 ok showcase/s1-stream-fib/fib.cml
+597c17fd8f3e9d49 ok showcase/s1-stream-fib/fib.cml
 7225d50c12c4200f ok src/stdlib/analysis.cml
 7db02a76093eac8e ok src/stdlib/array.cml
 c19567558a98bee2 ok src/stdlib/autodiff.cml
@@ -3845,7 +3845,7 @@ b6175dc3be3ac67d ok test/cases/modules/autodiff/slice_open_end.cml
 4ef501b4419fba9b ok test/cases/modules/autodiff/struct_member_read_grad.cml
 354a6f2a4e5fd997 ok test/cases/modules/autodiff/tensor_grad_check.cml
 8113c790a800a726 ok test/cases/modules/autodiff/top_level_uses_the_rule.cml
-59b7eb78dac6f0af ok test/cases/modules/autodiff/train_curve.cml
+6577b111e8057d88 ok test/cases/modules/autodiff/train_curve.cml
 dfbcd918ed836e24 ok test/cases/modules/autodiff/transform_rules.cml
 981e55b0cfde1e3b ok test/cases/modules/autodiff/transformer_step.cml
 b0e4d8c40f8aa8fa ok test/cases/modules/autodiff/transpose_needs_parameter_shape.cml

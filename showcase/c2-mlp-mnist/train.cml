@@ -21,6 +21,7 @@
 import { with_grad } from autodiff
 import { load_tree, save_tree } from ckpt
 import { read_text } from fs
+import tiles
 import { OptimizerState, adam, adam_state, softmax_cross_entropy } from nn
 import { trim } from str
 import { abs, argmax, load_npy, numel, relu, set_num_threads, shape, sum, take } from tensor
@@ -38,7 +39,7 @@ type Mlp = {
 
 // == model ==
 // x: [batch, 784] -> hidden: [batch, 128] -> logits: [batch, 10].
-#gpu
+#on(tiles::gpu(0))
 with <m: Mlp>
 func logits(x: f32[...]) => f32[...] {
     let hidden = relu(x @ m.w1 + m.b1)
@@ -48,7 +49,7 @@ func logits(x: f32[...]) => f32[...] {
 // == loss ==
 // The training loss of one minibatch.  Its `with` parameter is the whole parameter tree, so
 // `with_grad` gives back a tree of the same shape.  The targets are integer class labels.
-#gpu
+#on(tiles::gpu(0))
 with <m: Mlp>
 func loss(x: f32[...], labels: int[...]) => float {
     return float(softmax_cross_entropy(logits<m>(x), labels))
@@ -86,12 +87,12 @@ func report(losses: float[], steps: int, log_every: int) {
     }>
 }
 
-#gpu
+#on(tiles::gpu(0))
 func initial_state(m: Mlp) => OptimizerState {
     return adam_state(m)
 }
 
-#gpu
+#on(tiles::gpu(0))
 func update_model(m: Mlp, gradient: Mlp, opt: OptimizerState, lr: float) => (Mlp, OptimizerState) {
     return adam(m, gradient, opt, lr)
 }
