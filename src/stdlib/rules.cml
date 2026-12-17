@@ -38,7 +38,8 @@
  * is no rule per operand order and no rule for commutation or association (rewrite design 6).
  */
 
-import { Node, relative_cost } from graph
+import { Node } from graph
+import std
 import { abs, exp, expm1, log, log1p, trunc } from math
 import { Proof, Rule, Run, rewrite, saturate, extract, run } from rewrite
 import { exp as exp_array, log as log_array, log_softmax, sigmoid, softmax } from tensor
@@ -405,7 +406,7 @@ export func optimizer_rules() => Rule[] {
 /// @example (func (x: int) { x + 0 })->simplify
 with <strict: bool = false>
 export func simplify::<F>(f: F) => F! when is_function::<F>() {
-    return f->rewrite<concat(algebra, accuracy_laws), strict: strict>
+    return f->rewrite<concat(algebra, accuracy_laws), strict: strict, by: std::cost>
 }
 
 /// Every rule of `algebra` and `distribution`, applied both ways to the writings of every value,
@@ -443,19 +444,14 @@ export func nodes(n: Node, inputs: float[]) => float {
     }, 0.0>
 }
 
-/// The default cost an extraction uses when the pipeline does not name another one: what one run of
-/// the node costs, as the operator states it in its record (`relative_cost`), plus the costs of the
-/// values it reads -- a division dearer than a multiplication, dearer than an addition. The operator
-/// is read through its record and never by its name, so renaming an operator changes nothing, and a
-/// target library that prices its own operators (CPU, tiles, GPU) gets its own numbers into the same
-/// function by stating them at registration. A target with a different measure writes its own
-/// function and names it in `rewrite::extract cost=<module>::<function>`.
+/// The default cost an extraction uses when the pipeline does not name another one: the standard
+/// model `std::cost`, which adds the operator's stated `relative_cost` to the costs of the values it
+/// reads. It is an alias, not a second implementation, so `extract<default>`, `extract<std::cost>`,
+/// and `rewrite<..., by: std::cost>` all judge a writing by the same numbers.
 /// @example-fragment used as the cost of an extraction
 /// @example f->extract<default>
 export func default(n: Node, inputs: float[]) => float {
-    return relative_cost(n) + inputs->fold<func (a, b) {
-        a + b
-    }, 0.0>
+    return std::cost(n, inputs)
 }
 
 // ---- scheduling rule sets (rewrite design 8.5) ----

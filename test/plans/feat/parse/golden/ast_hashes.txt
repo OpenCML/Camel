@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-0c149aceaa934c9b ok src/stdlib/graph.cml
+8d0a5df40097ae0d ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -728,7 +728,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-fc6a2df7c03fee5a ok src/stdlib/opt.cml
+f720f4098cee1ace ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -738,12 +738,12 @@ fc6a2df7c03fee5a ok src/stdlib/opt.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
 4c7343db4bdae85a ok src/stdlib/re.cml
-f37ad140d883f51f ok src/stdlib/rewrite.cml
-0b4d1dd0910a8943 ok src/stdlib/rules.cml
+0c346f7f59c7a0e2 ok src/stdlib/rewrite.cml
+9291575c4b687897 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-d2d6166eb9dda1e6 ok src/stdlib/std.cml
+7e2975458bde9965 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -4429,7 +4429,7 @@ db514888d12570b3 ok test/cases/modules/rules/err_requires_on_func.cml
 5a1c22e899c13806 ok test/cases/modules/rules/err_rule_with_not_constant.cml
 c9bd2e75add1f620 ok test/cases/modules/rules/err_rule_with_unbound.cml
 c4681c675aa30173 ok test/cases/modules/rules/err_when_unknown_name.cml
-4fbaaaff9d4ca1b2 ok test/cases/modules/rules/explain_pass.cml
+d490793c20420d3a ok test/cases/modules/rules/explain_pass.cml
 eae180262fb47364 ok test/cases/modules/rules/explain_target.cml
 0eeb7894616e3aa1 ok test/cases/modules/rules/explain_twice.cml
 0fd3937c200aa729 ok test/cases/modules/rules/extract_boundary.cml
@@ -4497,7 +4497,7 @@ b6609688449ad9be ok test/cases/modules/rules/saturate_loop_unread_state.cml
 d68fc8ad0ccbe86d ok test/cases/modules/rules/saturate_outer_operand.cml
 e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 53b92c5c3490c334 ok test/cases/modules/rules/schedule_target.cml
-42079c808ce4fbdc ok test/cases/modules/rules/schedulers.cml
+4a11c301f0339d5e ok test/cases/modules/rules/schedulers.cml
 154c955201414573 ok test/cases/modules/rules/simplify.cml
 5bceed60431f5907 ok test/cases/modules/rules/static_call.cml
 5448d15283172482 ok test/cases/modules/rules/static_call_order_target.cml

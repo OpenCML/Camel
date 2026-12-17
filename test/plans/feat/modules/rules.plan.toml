@@ -945,12 +945,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.rule_values_are_values"
-desc = "A rule is a `Rule` value, not a function: the pass picks a rule at run time (pick), puts it in a `Rule[]` built at run time (choose), concatenates two sets, reads the names back and applies the set. The set is `[bump_one, int_add_zero, int_add_zero]`, so the run-time built order decides the rewrite: order(5) becomes 5+1 and prints 6."
+desc = "A rule is a `Rule` value, not a function: the pass picks a rule at run time (pick), puts it in a `Rule[]` built at run time (choose), concatenates two sets, reads the names back and applies the set. The set is `[bump_one, int_add_zero, int_add_zero]`, and both `bump_one` and `int_add_zero` match `x + 0`: under design 2.12 the collision is settled by the local `by: std::cost`, whose cheaper writing is `int_add_zero` (`x`), so order(5) prints 5 rather than the first rule's 6."
 kind = "behavior"
 case = "../../../cases/modules/rules/schedule_target.cml"
 args = ["${case}", "schedulers::values", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["values bump_one int_add_zero int_add_zero 3\n", "\n6\n"]
+expect_stdout_contains = ["values bump_one int_add_zero int_add_zero 3\n", "\n5\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
@@ -1128,7 +1128,7 @@ timeout_ms = 30000
 
 [[tests]]
 name = "rules.explain_names_the_rule_that_fired"
-desc = "Attribution (rewrite design 8.7): two rules match the same `x + 0` and only the first fires. The record `explain_all` prints names `zero_to_one`, the rule that made the rewrite, and never `zero_to_two`, the rule that could have matched but did not."
+desc = "Attribution (rewrite design 8.7): two rules match the same `x + 0`; both add a writing, so `by: std::cost` chooses one locally and the equal-cost tie takes the earlier canonical result, `x + 1`. The record `explain_all` prints names `zero_to_one`, the rule that made the rewrite, and never `zero_to_two`, the rule that could have matched but did not."
 kind = "behavior"
 case = "../../../cases/modules/rules/explain_target.cml"
 args = ["${case}", "explain_pass::two_rules", "std::nvm"]

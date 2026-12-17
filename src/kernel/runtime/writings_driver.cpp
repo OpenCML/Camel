@@ -10,6 +10,7 @@
 #include "writings_internal.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/base.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
@@ -109,6 +110,38 @@ bool rootedOperator(const GraphDraft &draft, gc_node_ref_t node) {
     const auto *h = draft.header(node);
     return h != nullptr && (h->kind == GCNodeKind::Oper || h->kind == GCNodeKind::Call ||
                             h->kind == GCNodeKind::Func);
+}
+
+/// Whether a rule side builds or arranges anything beyond a value writing (2.12): a statement
+/// block, a resource access, or a call whose callee is expanded rather than folded as a static
+/// pure computation. Such an instance is a rewrite (`改写型`), not an additive writing.
+bool patternRewrites(const Pattern &pattern) {
+    if (pattern.kind == Pattern::Kind::Segment || !pattern.accesses.empty()) {
+        return true;
+    }
+    if (pattern.kind == Pattern::Kind::Call && !pattern.staticCall) {
+        return true;
+    }
+    for (const Pattern &arg : pattern.args) {
+        if (patternRewrites(arg)) {
+            return true;
+        }
+    }
+    for (const Pattern &statement : pattern.statements) {
+        if (patternRewrites(statement)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool ruleAdditive(const Rule &rule) {
+    // A call root is an effect of its own; replacing the call itself is not merely adding a
+    // writing, so a rule rooted at one is conservative (rewrite-type).
+    if (rule.lhs.kind == Pattern::Kind::Call || rule.lhs.kind == Pattern::Kind::Segment) {
+        return false;
+    }
+    return !patternRewrites(rule.lhs) && !patternRewrites(rule.rhs);
 }
 
 } // namespace
@@ -805,27 +838,191 @@ RewriteStats DraftWritings::rewrite(
                     plan.push_back(std::move(entry));
                 }
             }
-            // Two different rules matching the same root are a collision: `by:` would choose
-            // between their ways to write the value, and that is 2.12. With no `by:` here the
-            // rewrite has no answer, so it says so instead of silently taking the first rule.
-            for (const RootPlan &entry : plan) {
-                for (size_t a = 0; a < entry.matches.size(); ++a) {
-                    for (size_t b = a + 1; b < entry.matches.size(); ++b) {
-                        const Rule *left  = entry.matches[a].rule;
-                        const Rule *right = entry.matches[b].rule;
-                        if (left == right) {
-                            continue;
+            // Two different rules matching the same root collide (2.12). Instantiate the candidates
+            // in one temporary area: the draft's node index merges structurally equal results, so
+            // two candidates with one canonical form are one writing. A candidate that abandons or
+            // faults is no match. One writing left applies. Several rewrites are ambiguous; several
+            // additive writings are chosen locally by `by:`, or are an error when it is absent.
+            const auto canonicalResultLess = [&](gc_node_ref_t left, gc_node_ref_t right) {
+                if (left == right) {
+                    return false;
+                }
+                const auto leftConstant  = constantOf(left);
+                const auto rightConstant = constantOf(right);
+                if (leftConstant && rightConstant && leftConstant->second != nullptr &&
+                    rightConstant->second != nullptr &&
+                    leftConstant->second->code() == rightConstant->second->code()) {
+                    const auto code = leftConstant->second->code();
+                    if (code == camel::core::type::TypeCode::Int32) {
+                        const auto a = camel::core::rtdata::fromSlot<camel::core::rtdata::Int32>(
+                            leftConstant->first);
+                        const auto b = camel::core::rtdata::fromSlot<camel::core::rtdata::Int32>(
+                            rightConstant->first);
+                        if (a != b) {
+                            return a < b;
                         }
-                        throw RuleCompileError(
-                            std::format(
-                                "Rules '{}' and '{}' both match the same node in one rewrite, and "
-                                "the rewrite has no 'by:' to choose between their writings (that "
-                                "choice is part of 2.12). Write one rule for the site or split the "
-                                "rewrites.",
-                                left->name,
-                                right->name));
+                    } else if (code == camel::core::type::TypeCode::Int64) {
+                        const auto a = camel::core::rtdata::fromSlot<camel::core::rtdata::Int64>(
+                            leftConstant->first);
+                        const auto b = camel::core::rtdata::fromSlot<camel::core::rtdata::Int64>(
+                            rightConstant->first);
+                        if (a != b) {
+                            return a < b;
+                        }
+                    } else if (code == camel::core::type::TypeCode::Bool) {
+                        const auto a = camel::core::rtdata::fromSlot<camel::core::rtdata::Bool>(
+                            leftConstant->first);
+                        const auto b = camel::core::rtdata::fromSlot<camel::core::rtdata::Bool>(
+                            rightConstant->first);
+                        if (a != b) {
+                            return a < b;
+                        }
                     }
                 }
+                // A tie between two non-scalar results is settled by the order the candidates
+                // were built, which is the rule set's order; the candidates are otherwise equal
+                // in cost and both are writings of the same value.
+                return left < right;
+            };
+            for (RootPlan &entry : plan) {
+                bool collides = false;
+                for (size_t i = 1; i < entry.matches.size(); ++i) {
+                    if (entry.matches[i].rule != entry.matches[0].rule) {
+                        collides = true;
+                        break;
+                    }
+                }
+                if (!collides) {
+                    continue;
+                }
+                const gc_node_ref_t node = entry.node;
+                const auto *head         = draft_.header(node);
+                if (head == nullptr || !draft_.alive(node)) {
+                    entry.matches.clear();
+                    continue;
+                }
+                DraftNodeInit base;
+                base.dataType              = head->dataType;
+                base.permissions           = head->permissions;
+                base.region                = draft_.nodeRegion(node);
+                base.origin                = draft_.nodeOrigin(node);
+                base.attrs                 = draft_.nodeAttrs(node);
+                matchPerms_                = head->permissions;
+                const ApplicationMark mark = markApplication();
+                const bool savedGreedy     = greedy_;
+                struct Built {
+                    size_t at          = 0;
+                    const Rule *rule   = nullptr;
+                    gc_node_ref_t made = kInvalidNodeRef;
+                    double cost        = 0.0;
+                };
+                std::vector<Built> built;
+                try {
+                    greedy_ = false;
+                    for (size_t at = 0; at < entry.matches.size(); ++at) {
+                        RootMatch &match = entry.matches[at];
+                        std::vector<gc_node_ref_t> rhsStatements;
+                        gc_node_ref_t made = kInvalidNodeRef;
+                        Match buildMatch{*this, node, match.bind, match.remainder, match.segment};
+                        try {
+                            made = build(match.rule->rhs, buildMatch, base, &rhsStatements);
+                        } catch (const RuleSkipped &) {
+                            continue;
+                        }
+                        if (made == kInvalidNodeRef || made == node) {
+                            continue;
+                        }
+                        const double cost =
+                            selection.byCost
+                                ? selection.byCost(RewriteCandidate{*match.rule, buildMatch, made})
+                                : 0.0;
+                        built.push_back(Built{at, match.rule, made, cost});
+                    }
+                    greedy_ = savedGreedy;
+                } catch (...) {
+                    greedy_ = savedGreedy;
+                    abandonApplication(mark);
+                    throw;
+                }
+                abandonApplication(mark);
+                std::vector<Built> unique;
+                for (const Built &candidate : built) {
+                    bool same = false;
+                    for (const Built &kept : unique) {
+                        if (kept.made == candidate.made) {
+                            same = true;
+                            break;
+                        }
+                    }
+                    if (!same) {
+                        unique.push_back(candidate);
+                    }
+                }
+                if (unique.empty()) {
+                    entry.matches.clear();
+                    continue;
+                }
+                std::vector<const Rule *> rulesLeft;
+                for (const Built &candidate : unique) {
+                    if (std::find(rulesLeft.begin(), rulesLeft.end(), candidate.rule) ==
+                        rulesLeft.end()) {
+                        rulesLeft.push_back(candidate.rule);
+                    }
+                }
+                if (rulesLeft.size() == 1) {
+                    std::vector<RootMatch> kept;
+                    for (RootMatch &match : entry.matches) {
+                        if (match.rule == rulesLeft.front()) {
+                            kept.push_back(std::move(match));
+                        }
+                    }
+                    entry.matches = std::move(kept);
+                    continue;
+                }
+                std::string names;
+                for (size_t i = 0; i < rulesLeft.size(); ++i) {
+                    if (i != 0) {
+                        names += (i + 1 == rulesLeft.size() ? " and '" : ", '");
+                    }
+                    names += rulesLeft[i]->name;
+                    names += "'";
+                }
+                for (const Built &candidate : unique) {
+                    if (!ruleAdditive(*candidate.rule)) {
+                        throw RuleCompileError(
+                            std::format(
+                                "Rules {} both match the same node in one rewrite, and at least "
+                                "one of "
+                                "them rewrites the skeleton or a value; this site is ambiguous "
+                                "(2.12). "
+                                "Narrow the rules with 'when' or split the rewrites.",
+                                names));
+                    }
+                }
+                if (!selection.byCost) {
+                    throw RuleCompileError(
+                        std::format(
+                            "Rules {} both match the same node in one rewrite, and the rewrite has "
+                            "no "
+                            "'by:' to choose between their writings (that choice is part of 2.12). "
+                            "Write one rule for the site or split the rewrites.",
+                            names));
+                }
+                const Built *best = &unique.front();
+                for (const Built &candidate : unique) {
+                    if (candidate.cost < best->cost ||
+                        (candidate.cost == best->cost &&
+                         canonicalResultLess(candidate.made, best->made))) {
+                        best = &candidate;
+                    }
+                }
+                std::vector<RootMatch> kept;
+                for (RootMatch &match : entry.matches) {
+                    if (match.rule == best->rule) {
+                        kept.push_back(std::move(match));
+                    }
+                }
+                entry.matches = std::move(kept);
             }
             if (selected) {
                 struct Pick {
