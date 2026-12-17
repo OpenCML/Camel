@@ -185,6 +185,25 @@ void declareStandardTags() {
         recompute.on    = Func;
         standard.push_back(declare(std::move(recompute)));
 
+        // `#sequence(use)` on a function declaration: the function is one of the terminal readers
+        // of a sequence (`camel/core/sequence_use.h`). The value is the symbol naming the
+        // question; a pass that lifts a loop reads it off the callee graph's declaration facts.
+        // Operators state the same fact in the operator table, where they are registered.
+        const attr::AttrKey sequenceKey = attr::registerKey(
+            "sequence",
+            attr::KeySpec{
+                attr::ValueKind::Symbol,
+                attr::rules::inner(),
+                attr::rules::equalOnly(),
+            });
+        Decl sequence;
+        sequence.name   = "sequence";
+        sequence.ident  = "sequence";
+        sequence.on     = Func;
+        sequence.key    = sequenceKey;
+        sequence.params = {{"use", "string"}};
+        standard.push_back(declare(std::move(sequence)));
+
         // `#resource` on a type declaration (design effects plan 3.1): a value of the type is a
         // handle, one resource per value, named by the declaration. It is a standard tag, so a
         // program writes it without an import, and it is declaration-only: it says nothing about
@@ -578,6 +597,18 @@ attr::AttrKey recomputeKey() {
     return decl != nullptr ? decl->key : attr::kNoKey;
 }
 
+// `sequence` is a standard tag with one symbol argument, declared in declareStandardTags.
+constexpr std::string_view kSequence = "sequence";
+
+attr::AttrKey sequenceKey() {
+    const auto id = find(std::string_view{}, kSequence);
+    if (!id.has_value()) {
+        return attr::kNoKey;
+    }
+    const Decl *decl = get(*id);
+    return decl != nullptr ? decl->key : attr::kNoKey;
+}
+
 } // namespace
 
 bool declaresIndependentElements(const camel::runtime::GraphDraft &draft) {
@@ -692,6 +723,22 @@ bool declaresRecompute(const camel::runtime::GCGraph &graph) {
         return false;
     }
     return attr::valueOf(facts, key) != attr::kNoValue;
+}
+
+SequenceUse sequenceUseOfDeclaration(attr::AttrSetId declaration) {
+    const attr::AttrKey key = sequenceKey();
+    if (key == attr::kNoKey || declaration == attr::kNoAttrs) {
+        return SequenceUse::None;
+    }
+    const attr::AttrValueId value = attr::valueOf(declaration, key);
+    if (value == attr::kNoValue) {
+        return SequenceUse::None;
+    }
+    const attr::Value decoded = attr::value(value);
+    if (decoded.kind != attr::ValueKind::Symbol) {
+        return SequenceUse::None;
+    }
+    return sequenceUseFromName(decoded.text);
 }
 
 void attachToField(

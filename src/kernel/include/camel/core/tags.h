@@ -49,6 +49,7 @@
 #include "camel/core/node_attrs.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/ref.h"
+#include "camel/core/sequence_use.h"
 
 namespace camel::runtime {
 class GCGraph;
@@ -284,6 +285,12 @@ void markJit(camel::runtime::GraphDraft &draft, attr::AttrSetId declaration);
 /// a graph whose declaration writes no such tag.
 bool declaresRecompute(const camel::runtime::GraphDraft &draft);
 bool declaresRecompute(const camel::runtime::GCGraph &graph);
+
+/// What a function declaration says it asks of a sequence, written `#sequence("last")`,
+/// `#sequence("last_or")`, `#sequence("count")` or `#sequence("first")`; `SequenceUse::None` when
+/// the declaration carries no such fact. It is a declaration fact, read off the graph a call's
+/// callee names, so a pass decides what a call is without spelling its name.
+SequenceUse sequenceUseOfDeclaration(attr::AttrSetId declaration);
 
 /// The facts attached to the declaration `name` of `module` (`on func`, `on type`).
 attr::AttrSetId ofDeclaration(const module::Module &module, const Reference &name);

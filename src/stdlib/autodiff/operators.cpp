@@ -19,6 +19,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/stream_constructs.h"
+#include "camel/runtime/terminal_readers.h"
 #include "camel/utils/type.h"
 
 #include <string>
@@ -221,10 +222,13 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     }
     // Every derivative reads only fused streams (streams note 2.10/R7). Running the library pass
     // is the caller's step (`opt::fuse` or `std::opt`): the entry does not run it, and a stream
-    // construct still in the graph is refused with the pass to run first.
+    // construct still in the graph is refused with the pass to run first. A loop that delivers
+    // only to terminal readers is carried as its final state, so the shared reader question is
+    // asked here and in the JVP entry.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
-    if (const auto stream = camel::runtime::firstStreamConstruct(*graph); stream.found()) {
+    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(*graph, program);
+        stream.found()) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             std::string("autodiff: grad cannot differentiate ") + stream.construct +

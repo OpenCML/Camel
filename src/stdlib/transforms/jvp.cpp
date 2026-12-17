@@ -5,6 +5,7 @@
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/stream_constructs.h"
+#include "camel/runtime/terminal_readers.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -812,10 +813,13 @@ JvpGraph buildJvpGraph(
     }
     // Differentiation reads only fused streams (streams note 2.10/R7): a stream still delivered by
     // its own construct, or a loop/EACH whose iteration space is a stream, is refused by name
-    // before the walk reaches a primitive it has no rule for. Running the library pass is the
-    // caller's step (`opt::fuse` or `std::opt`); the entry does not run it, and the refusal names
-    // the pass to run first.
-    if (const auto stream = camel::runtime::firstStreamConstruct(*function); stream.found()) {
+    // before the walk reaches a primitive it has no rule for. A loop whose delivered sequence is
+    // read only by terminal readers is not such a construct: its rounds reach the cut as the final
+    // state, and the shared reader question is asked by the lift's loop-value rule too.
+    // Running the library pass is the caller's step (`opt::fuse` or `std::opt`); the entry does
+    // not run it, and the refusal names the pass to run first.
+    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(*function, program);
+        stream.found()) {
         WalkStop stop;
         stop.origin    = function->nodeOrigin(stream.node);
         stop.construct = stream.construct;
@@ -5189,10 +5193,16 @@ bool JvpLift::run() {
             };
             newState = liftTheBodyState(exitValue);
             if (newState != rt::kInvalidNodeRef && exitIsAGate) {
-                Type *forwardedType = valueTypeOf(exitValue);
-                Type *gateType      = forwardedType != nullptr ? pairOf(forwardedType) : nullptr;
-                newState =
-                    addCopiedGate(exit, gateType != nullptr ? gateType : forwardedType, newState);
+                // The gate forwards what the loop body actually yields, which for a loop with
+                // collection slots is the flat lifted tuple `(state pairs…, values…, tangents…)`
+                // and not the pair of the original tuple. Its type is the type the lifted result
+                // was given, the same rule `newState` was made by; pairing the original value
+                // type again would invent a nested pair the result does not have.
+                Type *gateType = transaction.edit().node(newState)->header.dataType;
+                if (gateType == nullptr) {
+                    gateType = valueTypeOf(exitValue);
+                }
+                newState = addCopiedGate(exit, gateType, newState);
             }
             if (newState == rt::kInvalidNodeRef && exitIsAGate && complete) {
                 loopGiveUp = "the gate that hands the round's state on has no lifted copy";
