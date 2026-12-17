@@ -1701,15 +1701,21 @@ bool Builder::calleeIsGeneric(const std::string &name) const {
     return !name.empty() && templateScope_ != nullptr && templateScope_->get(name).has_value();
 }
 
-bool Builder::operatorGroupHasEffect(const std::string &name) const {
+bool Builder::operatorGroupWrites(const std::string &name) const {
     const auto &table = camel::core::OperatorTable::instance();
     for (const std::string &uri : table.groupOperators(name)) {
-        // The record's answer for each overload, as `nodeHasEffect` reads it: `Effectful` reaches
-        // outside the program and an operator nobody declared a clause for is read the same way.
-        const camel::core::sem::Effect effect = table.effectOf(uri);
-        if (effect == camel::core::sem::Effect::Effectful ||
-            effect == camel::core::sem::Effect::Undeclared) {
+        // A read of an ambient resource or a handle is a dependency, not a write: the same
+        // question the region and top-level checks ask (`sem::writesForTheRegion`). An operator
+        // whose own declaration writes nothing but whose function operand decides what it reaches
+        // has no value here to ask, so the template answers conservatively.
+        if (table.writesForTheRegion(uri)) {
             return true;
+        }
+        if (const auto id = table.lookup(uri); id.has_value()) {
+            if (const auto *facts = table.semantics(*id);
+                facts != nullptr && facts->resources && facts->resources->functionOperand) {
+                return true;
+            }
         }
     }
     return false;
@@ -1723,10 +1729,11 @@ Builder::TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntr
     }
     // The condition of a rule whose head declares type parameters is a template: its body is
     // built once per type tuple, and where the rule is written only the tree the declaration
-    // wrote exists. Reading that tree is what finds the effects the rule itself writes: a call of
+    // wrote exists. Reading that tree is what finds the writes the rule itself commits: a call of
     // a function that is not generic is followed into the graph of that function (the same
     // question `effectOfGraph` asks of a built body), and a call of a generic function is left to
-    // the instance, where the type arguments decide which candidate it takes.
+    // the instance, where the type arguments decide which candidate it takes. A read of the
+    // program is not a write.
     std::unordered_set<const void *> visited;
     std::function<bool(const GCT::node_ptr_t &)> walk = [&](const GCT::node_ptr_t &node) {
         if (node == nullptr) {
@@ -1735,17 +1742,26 @@ Builder::TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntr
         if (node->type() == GCT::NodeKind::LINK) {
             const std::string callee = writtenCallName(node);
             if (!callee.empty() && !calleeIsGeneric(callee)) {
-                if (operatorGroupHasEffect(callee)) {
+                if (operatorGroupWrites(callee)) {
                     effect.found   = true;
                     effect.subject = std::format("The call of '{}'", callee);
                     effect.origin  = node->origin();
                     return true;
                 }
                 if (const auto graphs = graphsAt(callee); graphs.has_value()) {
+                    bool promisesWrite = false;
                     for (const compile_graph_ptr_t &graph : *graphs.value()) {
                         compile_graph_ptr_t inside;
                         const node_handle_t found = effectOfGraph(graph, visited, inside);
                         if (found == nullptr) {
+                            const FunctionType *type =
+                                graph != nullptr ? graph->funcType() : nullptr;
+                            const auto &declared =
+                                type != nullptr ? type->resources() : sem::ResourceSignature{};
+                            promisesWrite =
+                                promisesWrite ||
+                                declared.mode != sem::ResourceSignature::Mode::Concrete ||
+                                sem::writesForTheRegion(declared);
                             continue;
                         }
                         effect.found   = true;
@@ -1754,6 +1770,12 @@ Builder::TemplateEffect Builder::effectOfConditionTemplate(const GenericRuleEntr
                         if (effect.origin == camel::source::kInvalidOriginId) {
                             effect.origin = node->origin();
                         }
+                        return true;
+                    }
+                    if (promisesWrite) {
+                        effect.found   = true;
+                        effect.subject = std::format("The call of '{}'", callee);
+                        effect.origin  = node->origin();
                         return true;
                     }
                 }
@@ -1777,28 +1799,49 @@ node_handle_t Builder::effectOfGraph(
         return nullptr;
     }
     const auto &draft = graph->transaction().graph();
-    // The calls of the graph come first: what the graph itself does is a closer answer than what
-    // a function it calls does.
-    std::vector<compile_graph_ptr_t> calls;
+    // A node's own write: the region and top-level question `writesOutsideAtLoad` asks of the
+    // node's declaration or inferred signature. A read of the graph or of a fact is a dependency,
+    // not a write, so it is not an effect of the condition. A branch and a loop own regions whose
+    // writes are nodes of their own in the same draft, and are found by the walk below: the
+    // branch itself is not a write.
+    struct PendingCall {
+        node_handle_t node;
+        compile_graph_ptr_t callee;
+    };
+    std::vector<PendingCall> calls;
     for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         if (!draft.alive(id)) {
             continue;
         }
         const node_handle_t node = draft.ref(id);
-        if (nodeIsKind(node, runtime::GCNodeKind::Func)) {
+        const runtime::GCNodeKind kind = nodeKindOf(node);
+        if (kind == runtime::GCNodeKind::Func) {
             if (const compile_graph_ptr_t callee = graph->funcTarget(node); callee != nullptr) {
-                calls.push_back(callee);
+                calls.push_back(PendingCall{node, callee});
             }
             continue;
         }
-        if (isEffectNode(graph.get(), node)) {
+        if (kind == runtime::GCNodeKind::Pick || kind == runtime::GCNodeKind::Loop) {
+            continue;
+        }
+        if (writesOutsideAtLoad(graph.get(), node)) {
             inside = graph;
             return node;
         }
     }
-    for (const compile_graph_ptr_t &callee : calls) {
-        if (const node_handle_t node = effectOfGraph(callee, visited, inside); node != nullptr) {
+    // The write a call runs is in the function it calls, and that node is what the report points
+    // at. A signature that promises a write and a body the walk cannot show one in (a declared
+    // write, or a signature the builder could not write down) is the write at the call itself.
+    for (const PendingCall &call : calls) {
+        if (const node_handle_t node = effectOfGraph(call.callee, visited, inside);
+            node != nullptr) {
             return node;
+        }
+    }
+    for (const PendingCall &call : calls) {
+        if (writesOutsideAtLoad(graph.get(), call.node)) {
+            inside = graph;
+            return call.node;
         }
     }
     return nullptr;

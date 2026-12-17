@@ -3358,10 +3358,13 @@ class Builder {
     std::vector<RuleCondition> ruleConditionsIn(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
         bool ownedByUnit) const;
-    // The node of `graph` (or of a function it calls) that makes running the graph an effect,
-    // null when there is none. `inside` names the function the node was found in, or the graph
-    // itself. A call of an effectful function is not the effect: the effect is what that function
-    // does, which is what the report has to point at.
+    // The node of `graph` (or of a function it calls) that makes running the graph a write the
+    // region owes, null when there is none. A read of an ambient resource or a handle is a
+    // dependency, not an effect, so a pass reading the graph it was handed is no reason to refuse
+    // the condition. `inside` names the function the node was found in, or the graph itself. A
+    // call of a writing function is not the write: the write is what that function does, which is
+    // what the report has to point at; a signature that promises a write without a body to show
+    // it is reported at the call.
     node_handle_t effectOfGraph(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,
         compile_graph_ptr_t &inside) const;
@@ -3378,8 +3381,10 @@ class Builder {
     // Whether the name is a call of a generic function: its body exists per type tuple, and only
     // the type arguments of an instance say which candidate it takes.
     bool calleeIsGeneric(const std::string &name) const;
-    // Whether an overload of the operator group `name` has an effect.
-    bool operatorGroupHasEffect(const std::string &name) const;
+    // Whether an overload of the operator group `name` writes a resource its region owes. A read
+    // is not a write; an operator whose signature leaves its function operand open is read
+    // conservatively, since the template has no value to ask.
+    bool operatorGroupWrites(const std::string &name) const;
     // The wording of the report: what the effect is and, when it was found in a function the
     // condition calls, which function that is.
     std::string
