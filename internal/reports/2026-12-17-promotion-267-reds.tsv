@@ -1,47 +1,24 @@
-# 278 failed in this layer; 5 taken in as known; 273 left in this table
+# 242 failed in this layer; 5 taken in as known; 237 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
-benchmarks.smoke	benchmarks.rq1.a2_binary_trees	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.a3_queens	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.a4_permute	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.b1_mandelbrot	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.b2_nbody	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.b3_spectral_norm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.b4_sieve	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.c0_markov_chain	assertion	expect_stdout_matches: /^135999967$/ (a legal regular expression) matches no line of the normalized stdout
-benchmarks.smoke	benchmarks.rq1.c2_mandelbrot_rows	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq1.fannkuch_redux	exit	expected exit 0, got exit 1
 benchmarks.smoke	benchmarks.rq3.loop_output_times_weight	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual.fvm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual.jit	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual.prl	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.fvm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.jit	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	exit	expected exit 0, got exit 1
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.prl	exit	expected exit 0, got exit 1
+benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
+benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	exit	expected exit 0, got exit 1
-compile.gir	canonical.recursive_program_terminates	exit	expected exit 0, got exit 1
-compile.impl	impl.body_agrees_with_kernel.fvm	exit	expected exit 0, got exit 1
-compile.impl	impl.body_agrees_with_kernel.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.param_defaults	param_defaults.stdlib_named_args.prl	exit	expected exit 0, got exit 1
-compile.ssa_lowering	probe.corpus_arm.fannkuch_model	exit	expected exit 0, got exit 1
 compile.ssa_lowering	ssa_lowering.fannkuch	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
-compile.var_param_function	var_param.hot_stages_timed_permute	signal	expected exit 0, got signal SIGABRT (rc=134, 1.45 s)
-compile.var_param_function	var_param.hot_stages_timed_queens	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.fvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.jit	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.nvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.prl	exit	expected exit 0, got exit 1
-consistency.comprehension	each.race_reports_the_fault_before_the_winner_not_the_lowest_round.parallel.prl	assertion	output does not contain 'the fault before the winner'
 consistency.comprehension	each.range_rounds_are_walked.fvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.nvm	assertion	verification exited 1
 consistency.comprehension	each.range_rounds_are_walked.prl	assertion	verification exited 1
@@ -57,9 +34,6 @@ consistency.function_value_sites	function_value_sites.callees_built_at_run_time.
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
-feat.capture.lang_column	lang_column.reads	exit	expected exit 0, got exit 1
-feat.capture.lang_column	odeint_adaptive.fvm	exit	expected exit 0, got exit 1
-feat.capture.lang_column	reinforce_episode.fvm	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
@@ -88,7 +62,7 @@ linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact di
 linear.loops	loops.macro	exit	expected exit 0, got exit 1
 linear.loops	loops.state_in_place.prl	exit	expected exit 0, got exit 1
 linear.loops	loops.while_var_round_value	assertion	expect_stdout_exact differs: first difference at offset 3 (expected 36 chars, got 74 chars): expected "3 [1, 2, 3] [0, 1, 2]\n3 [1, 2, 3] 3\n", got "3 [(1, [0]), (2, [0, 1]), (3, [0, 1, 2])] []\n3 [(1, 0), (2, 1), (3, 3)] 0\n"
-linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'the condition and the body of a loop are regions of where the loop is'
+linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
 linear.var_reference	path_assigned.allocs.fvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.jit	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.nvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
@@ -128,8 +102,6 @@ modules.autodiff	loop_grad_tuple_state	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.macro.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.runtime.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_forward	autodiff.fold_statement_keeps_the_fold.fvm	assertion	stderr does not contain '"construct":"a linear half"'
-modules.autodiff_library_forward	autodiff.fold_statement_keeps_the_fold.nvm	assertion	stderr does not contain '"construct":"a linear half"'
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.fvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.nvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
 modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	assertion	output does not contain 'split does not build this function'
@@ -158,12 +130,9 @@ modules.autodiff_library_reverse	autodiff.tuple_state_while_write.fvm	exit	expec
 modules.autodiff_library_reverse	autodiff.tuple_state_while_write.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.fusion_group	fusion_group.profile.group	exit	expected exit 0, got exit 1
-modules.fusion_group	fusion_group.profile.none	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
-modules.graph_function	graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks	exit	expected exit 0, got exit 1
-modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
-modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=88 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
+modules.graph_outline	outline_delivers_a_graph_the_bytecode_vm_can_compile	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
+modules.graph_outline	outline_delivers_the_graph_it_makes	assertion	expect_stdout_exact differs: first difference at offset 208 (expected 666 chars, got 666 chars): expected "...\n[outline] graphs=1->2 new_id=92 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ...", got "...\n[outline] graphs=1->2 new_id=87 in_committed=true group=5:std:op/add_l\n[outline] call is_call=true ..."
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_collect_reverse_refused_by_name	assertion	output does not contain ''std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2'
@@ -177,15 +146,18 @@ modules.onnx_loop_collect	loop_collect_for_scan_output_shape	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
-modules.optim	optim.trajectory_matches_native.prl	exit	expected exit 0, got exit 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
-modules.rules_libraries	rules.accuracy_scalar_expm1_rule	exit	expected exit 0, got exit 1
-modules.rules_libraries	rules.accuracy_scalar_log1p_rule	exit	expected exit 0, got exit 1
+modules.stdlib_faults	stdlib.fault.index.opt	assertion	stdout does not start with "before\n"
 modules.stdlib_faults	stdlib.fault.index.prl	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 6
+modules.stdlib_faults	stdlib.fault.index_empty.opt	assertion	stdout does not start with "before\n"
 modules.stdlib_faults	stdlib.fault.index_empty.prl	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 6
+modules.stdlib_faults	stdlib.fault.index_negative.opt	assertion	stdout does not start with "before\n"
 modules.stdlib_faults	stdlib.fault.index_negative.prl	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 6
+modules.stdlib_faults	stdlib.fault.repeat_huge.opt	assertion	stdout does not start with "before\n"
+modules.stdlib_values	stdlib.str_chars.inline_opt	exit	expected exit 0, got exit 1
 modules.stdlib_values	stdlib.str_unicode.prl	exit	expected exit 0, got exit 1
+modules.stdlib_values	stdlib.utf8_string.inline_opt	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -202,16 +174,11 @@ opt.camel_optimize	camel_optimize.rounds.max_rounds	assertion	stdout does not co
 opt.camel_optimize	camel_optimize.rounds.one_round_is_not_enough	assertion	stdout does not contain '"nodes":18,'
 opt.camel_passes	camel_passes.cse.after_inline.by_cpp	assertion	stdout does not contain '"nodes":11'
 opt.camel_passes	camel_passes.dce.by_cpp	assertion	snapshot differs from golden
-opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	exit	expected exit 0, got exit 1
 opt.cxx_isolation	cxx_isolation.inline_figure1.by_cpp	assertion	verification exited 1
 opt.generic	fold_cast.failing_is_kept	assertion	verification exited 1
-opt.inline	b4_sieve.inline.commits	exit	expected exit 0, got exit 1
 opt.inline_cycle	inline_cycle.within_call_fold_then_inline	assertion	verification exited 1
 opt.inline_cycle	inline_cycle.within_call_no_pass	assertion	verification exited 1
 opt.regions	regions.owner_refused	assertion	output does not contain 'REGIONS owner_refused=1 port=8 owner=9 region=2 rule=1 named_port=1 named_reader=1 violations=1'
-para.core	file_chunk_hash.prl	exit	expected exit 0, got exit 1
-para.plan_counts	asks_stay_flat.large	exit	expected exit 0, got exit 1
-para.plan_counts	asks_stay_flat.tiny	exit	expected exit 0, got exit 1
 parse.rulings	rulings.import_rename.prl	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.default_cost	exit	expected exit 0, got exit 1
 regress.extract_cycle_wait_closure	extract.cycle_wait_closure.nodes	exit	expected exit 0, got exit 1
@@ -228,9 +195,9 @@ runtime.block_body	runtime.block_body.the_body_is_a_program_of_its_own	exit	expe
 runtime.block_body	runtime.block_body.the_cpp_export_refuses_a_block_operator	assertion	output does not contain 'calls the block operator 'block:'
 runtime.block_identity	runtime.block_identity.a_body_names_its_content	exit	expected exit 0, got exit 1
 runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_scheduler	exit	expected exit 0, got exit 1
-runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
+runtime.held_graphs	runtime.held_graphs.the_program_runs_after_the_optimizer	exit	expected exit 0, got exit 1
 runtime.program_graphs	runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches	exit	expected exit 0, got exit 1
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
@@ -262,7 +229,6 @@ transforms	transpose_loop_escape.names_the_value_one_read.nvm	exit	expected exit
 transforms	transpose_loop_escape.one_value_read_twice_is_one_capture.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.second_state_of_the_same_loop.nvm	exit	expected exit 0, got exit 1
 transforms	transpose_loop_escape.two_states_before_the_escape.nvm	exit	expected exit 0, got exit 1
-transforms	transpose_refuses_a_device_value_by_name.nvm	assertion	stderr does not contain 'no-tangent-space'
 transforms	transpose_refuses_a_nonlinear_operator	assertion	stderr does not contain 'operator `tensor:abs`'
 transforms	transpose_refuses_maximum	assertion	stderr does not contain 'operator `tensor:maximum`'
 transforms	transpose_runs_a_loop_rounds_backwards.nvm	exit	expected exit 0, got exit 1
@@ -271,5 +237,3 @@ transforms	transpose_unread_state_answers_zero.nvm	exit	expected exit 0, got exi
 transforms	vjp_loop.rounds_are_undone_in_reverse.nvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.fvm	exit	expected exit 0, got exit 1
 transforms	vjp_loop_escape.reads_outer.nvm	exit	expected exit 0, got exit 1
-vmap_rows	vmap_rows.loop_count_from_row.fvm	assertion	stderr does not contain 'vmap does not batch a loop whose round count depends on the example yet'
-vmap_rows	vmap_rows.loop_count_from_row.nvm	assertion	stderr does not contain 'vmap does not batch a loop whose round count depends on the example yet'
