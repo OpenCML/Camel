@@ -114,12 +114,13 @@ function lane(name, files, note) {
 lane('lane/tools', { 'test/tools/thing.mjs': 'export const thing = 1\n', 'internal/tools/other.ps1': '# a tool\n' }, 'a test tool and a host tool')
 lane('lane/script', { 'scripts/common.js': "export const stamp = 'a build, rebranded'\n" }, 'the build script the entry point loads')
 lane('lane/source', { 'src/thing.cpp': 'int thing() { return 1; }\n' }, 'a source file')
+lane('lane/pass-test', { 'test/passes/test/facts_compare.cpp': 'int factsCompare() { return 1; }\n' }, 'a pass test compiled into the build')
 
 git(maker, ['checkout', '--quiet', 'integration'])
 git(maker, ['push', '--quiet', 'origin', 'integration'])
 execFileSync('git', ['clone', '--quiet', '-c', 'core.autocrlf=false', remote, seat])
 identity(seat)
-for (const name of ['lane/tools', 'lane/script', 'lane/source']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`])
+for (const name of ['lane/tools', 'lane/script', 'lane/source', 'lane/pass-test']) git(seat, ['fetch', '--quiet', 'origin', `${name}:${name}`])
 
 function run(laneName, extra = []) {
     fs.rmSync(buildLog, { force: true })
@@ -158,6 +159,12 @@ check(
 const source = run('lane/source', [])
 check('a batch that changes a src/ file is compiled', source.status === 0 && source.builds > 0, `${source.builds} build(s): ${source.out}`)
 check('it names the source as a build input', /src\/thing\.cpp \(build-input\)/.test(source.out), source.out)
+
+// --- a pass test under test/passes/: compiled into the build, so the batch is compiled -----------
+const passTest = run('lane/pass-test', [])
+check('a batch that changes only a test/passes/ C++ file is compiled', passTest.status === 0 && passTest.builds > 0 && (passTest.result?.builds ?? 0) > 0, `${passTest.builds} build(s): ${passTest.out}`)
+check('it names the pass test as a build input', /test\/passes\/test\/facts_compare\.cpp \(build-input\)/.test(passTest.out), passTest.out)
+check('it does not skip the compile', !/no compile:/.test(passTest.out), passTest.out)
 
 fs.rmSync(root, { recursive: true, force: true })
 
