@@ -1268,6 +1268,30 @@ bool planInnerLoops(
     return true;
 }
 
+bool planArmLoops(
+    const rt::GCGraph *function, const rt::Program *program, uint32_t armRegion,
+    const std::vector<gc_node_ref_t> &roots, std::ostream &os,
+    std::vector<std::shared_ptr<InnerLoopCut>> &loops, std::string &why) {
+    loops.clear();
+    std::vector<LoopCut> cuts;
+    if (!loopsBehind(function, program, roots, {}, os, cuts, why, armRegion)) {
+        return false;
+    }
+    for (LoopCut &cut : cuts) {
+        const std::optional<LoopTape> tape = loopTapeOf(function, cut, os);
+        if (!tape.has_value()) {
+            why = "a loop in an arm has a tape whose members have no type";
+            return false;
+        }
+        std::shared_ptr<InnerLoopCut> one = std::make_shared<InnerLoopCut>();
+        one->loop                         = cut.loop;
+        one->tape                         = *tape;
+        one->cut                          = std::make_shared<LoopCut>(std::move(cut));
+        loops.push_back(std::move(one));
+    }
+    return true;
+}
+
 /// The loops a loop's cut reads values from: the loops the cut's loop (its array, its first states,
 /// what its rounds read from outside) depends on through the function's own body.
 bool priorLoopsOf(
@@ -1457,8 +1481,7 @@ static const InnerLoopCut *innerLoopOf(const LoopCut &cut, gc_node_ref_t loop) {
 /// Seeds the value projections of a loop's cell with the components its forward loop answers: the
 /// state's value, or the collected array's value. The outer body then reads the projections as the
 /// values the round computed, without reaching the loop cell.
-static void
-seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out) {
+void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out) {
     for (const LoopProjection &one : cut.projections) {
         if (one.tangent) {
             continue;
@@ -1472,7 +1495,7 @@ seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::Forw
 
 /// Seeds the tangent projections of a loop's cell with the tangent states its tangent loop ends
 /// on, in the order `paired` numbers them (the collected arrays after the states).
-static void seedBackwardProjections(
+void seedBackwardProjections(
     rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
     gc_node_ref_t backwardLoop) {
     const std::vector<gc_node_ref_t> tangentValues =

@@ -257,6 +257,8 @@ struct CutMember {
     Type *answer      = nullptr;
 };
 
+struct InnerLoopCut;
+
 /// One arm of a branch, as the cut needs it: the region it lives in, its number in the branch, and
 /// the two nodes that hold its halves of the pair. `value` is what the forward half answers with,
 /// `tangent` what the backward half answers with -- both read off the arm's yield, never guessed.
@@ -265,6 +267,9 @@ struct ArmCut {
     uint32_t index        = 0;
     gc_node_ref_t value   = rt::kInvalidNodeRef;
     gc_node_ref_t tangent = rt::kInvalidNodeRef;
+    /// The loops the arm runs: each forward loop is built in the arm, its tape is a field of the
+    /// arm's variant, and its backward loop is built in the matched backward arm from that field.
+    std::vector<std::shared_ptr<InnerLoopCut>> loops;
     /// A branch that yields a tuple of members (`BranchShape::Mixed`): each member's value, and its
     /// tangent where the member is a pair (`kInvalidNodeRef` where it is not).
     std::vector<gc_node_ref_t> memberValue;
@@ -1851,6 +1856,23 @@ struct LoopSubCut {
         rt::GraphDraft &draft, const rt::GCGraph *function, const LoopCut &cut,
         gc_node_ref_t backwardLoop);
 };
+
+/// Seeds the value projections of a loop's cell with the components its forward loop answers.
+void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out);
+
+/// Seeds the tangent projections of a loop's cell with the tangent states its backward loop ends
+/// on.
+void seedBackwardProjections(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
+    gc_node_ref_t backwardLoop);
+
+/// Plans the loops that run in a branch arm: the loops reachable from the arm's roots and standing
+/// in `armRegion`, in the order they run. A loop's tape becomes a field of the arm's variant; its
+/// cut stays owned here. False, after saying why, when one of them is not a loop the cut can read.
+bool planArmLoops(
+    const rt::GCGraph *function, const rt::Program *program, uint32_t armRegion,
+    const std::vector<gc_node_ref_t> &roots, std::ostream &os,
+    std::vector<std::shared_ptr<InnerLoopCut>> &loops, std::string &why);
 
 /// Plans the loops an outer cut's roots depend on, in the order they run, from the straight body
 /// outside any branch arm. Each loop is read as a loop of its own: its states, tape, invariants and

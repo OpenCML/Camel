@@ -1,0 +1,27 @@
+// `split` through a branch whose selected arm runs a loop.
+//
+//     f(x) = if x > 0.0 then (loop acc = x for k in [1.0, 2.0] do acc * k)->last else x * 3.0
+//
+// The loop is not the function's exit, not a loop of the straight body before the branch, and not a
+// loop of a branch round: it runs inside one arm. The arm's variant carries the loop's tape as a
+// field, the forward arm runs the forward loop and makes that variant, and the backward arm matches
+// the same arm, takes the field, and runs the backward loop there. The tape is not a straight
+// residual of the branch; only the branch's enum and the values the backward arm reads from outside
+// cross there.
+//
+// At x = 1.0 the selected arm multiplies the state by 1 and 2, so its value and direction are 2.0.
+// At x = -1.0 the other arm answers -3.0 and the direction 3.0, and the loop's tape is not built.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func f(x: float) => float {
+    return if x > 0.0 then (loop acc = x for k in [1.0, 2.0] do acc * k)->last else x * 3.0
+}
+
+func main() sync {
+    let forward = split(jvp(f))
+    let (selected, dSelected) = forward(1.0)
+    let (other, dOther) = forward(-1.0)
+    'arm selected y={} d={}'->format<selected, dSelected(1.0)>->println
+    'arm other y={} d={}'->format<other, dOther(1.0)>->println
+}
