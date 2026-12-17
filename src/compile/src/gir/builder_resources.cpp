@@ -1502,7 +1502,7 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
         return;
     }
     const sem::ResourceSignature resources = *resolved;
-    StreamType *filled = StreamType::create(open->elemType(), resources);
+    StreamType *filled = StreamType::create(open->elemType(), resources, open->terminalType());
     graph->setExitType(filled);
     const auto retypeOpenStream = [&](runtime::gc_node_ref_t id) {
         if (id == runtime::kInvalidNodeRef) {

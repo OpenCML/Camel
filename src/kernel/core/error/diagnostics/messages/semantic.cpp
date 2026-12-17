@@ -2213,6 +2213,22 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
                 "A wait is used in one of two ways: a value reads the moment it gives, or the wait is a statement of a 'sync' block, where the statements after it run after it. A wait that is neither is not executed (design principles 3.3). Remove it, or use it: bind what it gives, or write it in a 'sync' block.",
             },
         },
+        {
+            SemanticDiag::StreamConsumedTwice,
+            {
+                "StreamConsumedTwice",
+                "The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption.",
+                "A stream is a recipe: each consumer runs it, and a stream that writes a resource writes it again on every run. If the writes were meant once, consume the stream once and carry the values on; if two runs are intended, the type should say the stream is pure.",
+            },
+        },
+        {
+            SemanticDiag::StreamWritesUnread,
+            {
+                "StreamWritesUnread",
+                "The stream written here is never read, so the writes its elements would do never happen.",
+                "A stream is a recipe: it runs only where something consumes it. A loop or an each that reads it runs its writes; returning it hands it to another place. If the writes were meant to run, consume the stream or return it; if they were not, remove them.",
+            },
+        },
     };
     return infoMap;
 }

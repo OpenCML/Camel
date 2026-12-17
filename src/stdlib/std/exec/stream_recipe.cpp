@@ -369,6 +369,7 @@ void writeJoinRecipe(
                 captures,
                 captureType,
                 camel::core::mm::autoSpace())));
+
     camel::runtime::applyRefEntriesForDeliveredValue(
         plan,
         &frame,

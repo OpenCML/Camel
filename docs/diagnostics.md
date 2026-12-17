@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-364 diagnostics: 342 errors, 22 warnings. 15 carry a machine-applicable edit, 349 say why they carry none.
+366 diagnostics: 342 errors, 24 warnings. 15 carry a machine-applicable edit, 351 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -325,6 +325,8 @@ prints one entry.
 | `0x031001C3` | [SemanticDiag::UnusedAssignedValue](#unusedassignedvalue) | Warn | no |
 | `0x031001C4` | [SemanticDiag::AtomicListedUntouched](#atomiclisteduntouched) | Warn | no |
 | `0x031001C5` | [SemanticDiag::UnusedWait](#unusedwait) | Warn | no |
+| `0x031001C6` | [SemanticDiag::StreamConsumedTwice](#streamconsumedtwice) | Warn | no |
+| `0x031001C7` | [SemanticDiag::StreamWritesUnread](#streamwritesunread) | Warn | no |
 | `0x04000000` | [RuntimeDiag::RuntimeError](#runtimeerror) | Error | no |
 | `0x04000001` | [RuntimeDiag::DivisionByZero](#divisionbyzero) | Error | no |
 | `0x04000002` | [RuntimeDiag::IndexOutOfRange](#indexoutofrange) | Error | no |
@@ -10625,6 +10627,50 @@ func main() {
     until(now() + 0.01)
 }
 ```
+
+### StreamConsumedTwice
+
+`0x031001C6` · Warn · `SemanticDiag::StreamConsumedTwice`
+
+**Fix**
+
+None: choice: the stream can be consumed once and its values carried on, or its type can say it writes nothing
+
+**Message**
+
+```text
+The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption.
+```
+
+**Help**
+
+```text
+A stream is a recipe: each consumer runs it, and a stream that writes a resource writes it again on every run. If the writes were meant once, consume the stream once and carry the values on; if two runs are intended, the type should say the stream is pure.
+```
+
+*No example: no test small enough to show raises it.*
+
+### StreamWritesUnread
+
+`0x031001C7` · Warn · `SemanticDiag::StreamWritesUnread`
+
+**Fix**
+
+None: choice: consume or return the stream so its writes run, or remove the writes from its elements
+
+**Message**
+
+```text
+The stream written here is never read, so the writes its elements would do never happen.
+```
+
+**Help**
+
+```text
+A stream is a recipe: it runs only where something consumes it. A loop or an each that reads it runs its writes; returning it hands it to another place. If the writes were meant to run, consume the stream or return it; if they were not, remove them.
+```
+
+*No example: no test small enough to show raises it.*
 
 ## Run time and passes (`RuntimeDiag`)
 

@@ -1,0 +1,37 @@
+/**
+ * `followed_by<f>` hands out the stream's elements, runs `f` when the stream ends, and hands out
+ * what `f` answers: a literal, an array, or another stream (whose own terminal the chain carries).
+ * Taking one element does not end the stream, so `f` does not run; a second consumption runs the
+ * whole thing again. A stream whose terminal is written `T..` has no terminal to pass here and is
+ * refused at compile time (see the `diag_streams` plan).
+ */
+import stream
+
+func main() sync {
+    let src = loop i = 0 while i < 3 do i + 1
+    let out = src->followed_by<func (st: int) {
+        println('f called')
+        [st * 10]
+    }>
+    println(out->stream::take<1>->collect)
+    println(out->collect)
+
+    // An array in a stream position is a stream with the empty terminal, which `f` receives as `()`.
+    println([1, 2, 3]->followed_by<func (st: ()) {
+        [99]
+    }>->collect)
+
+    // `each` over a stream carries the space's terminal, so the terminal reaches `f` through it.
+    let mapped = each for x in src do x * 2
+    println(mapped->followed_by<func (st: int) {
+        [30]
+    }>->collect)
+
+    // A function value that answers a stream passes that stream's terminal to the next `f`.
+    let chained = src->followed_by<func (st: int) {
+        loop j = 0 while j < st do j + 1
+    }>->followed_by<func (st: int) {
+        [st * 10]
+    }>
+    println(chained->collect)
+}

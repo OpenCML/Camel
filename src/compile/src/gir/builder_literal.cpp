@@ -20,6 +20,7 @@
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/type/composite/stream.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/execute/entry_args.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
@@ -751,6 +752,11 @@ Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &o
         return nullptr;
     }
     node_handle_t streamNode = currGraph_->addOperNode(*op, 0);
+    // An array in a stream position is read as the elements already made; a stream that reaches
+    // its end there hands over the empty tuple.
+    setNodeType(
+        streamNode,
+        StreamType::create(stream->elemType(), stream->resources(), TupleType::create()));
     stampPermissions(streamNode);
     linkNodes(LinkType::Norm, array, streamNode);
     registerNodeOrigin(context_, streamNode, origin, "gir.stream");

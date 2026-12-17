@@ -228,6 +228,168 @@ Builder::callCandidateSignatures(node_handle_t target) const {
     return entries;
 }
 
+node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::node_ptr_t &callee) {
+    const GCT::node_ptr_t &receiver = gct->at(1);
+    const GCT::node_ptr_t &fExpr    = callee->at(1);
+    const size_t first              = currGraph_->transaction().edit().nodeSlotCount();
+    Type *receiverType              = nullptr;
+    const auto reject               = [&](const std::string &reason) {
+        diags_->of(SemanticDiag::ArgumentsRejected)
+            .atOrigin(gct->origin())
+            .commit(
+                "followed_by",
+                receiverType != nullptr ? receiverType->toString() : std::string("<none>"),
+                reason);
+        throw BuildAbortException();
+    };
+    node_handle_t receiverNode = valueNodeOf(visit(receiver));
+    if (receiverNode == nullptr) {
+        reject("the stream has no value");
+    }
+    receiverType       = valueTypeOf(nodeTypeOf(receiverNode));
+    StreamType *stream = receiverType != nullptr && receiverType->code() == TypeCode::Stream
+                             ? tt::as_ptr<StreamType>(receiverType)
+                             : nullptr;
+    const bool arraySource =
+        stream == nullptr && receiverType != nullptr && receiverType->code() == TypeCode::Array;
+    if (stream == nullptr && !arraySource) {
+        reject("the receiver of followed_by must be a stream or an array");
+    }
+    // An array in a stream position is a stream of its elements with the empty terminal: the
+    // first segment is the array itself, which the join spreads and ends, handing `()` on.
+    Type *terminal = arraySource ? TupleType::create() : stream->terminalType();
+    if (terminal == nullptr) {
+        reject(
+            "the terminal type cannot pass this annotation: a stream whose type is written 'T..' "
+            "or comes from another function has no terminal value here; read it at the later step");
+    }
+    const size_t afterReceiver = currGraph_->transaction().edit().nodeSlotCount();
+    FunctionTypeFactory parameters;
+    parameters.addNormArg("st", terminal, false);
+    Type *fExpected = parameters.buildOpen();
+    node_handle_t fNode;
+    {
+        ExpectedValueScope scope(fExpected, nullptr);
+        fNode = valueNodeOf(visit(fExpr));
+    }
+    if (fNode == nullptr) {
+        reject("followed_by needs a function value");
+    }
+    FunctionType *fType = tt::as_ptr<FunctionType>(valueTypeOf(nodeTypeOf(fNode)));
+    if (fType == nullptr) {
+        reject("the value given to followed_by is not a function");
+    }
+    if (fType->withTypesCount() != 0) {
+        reject("the function given to followed_by has unresolved generic parameters");
+    }
+    if (fType->normTypesCount() != 1 || fType->normIsVarAt(0)) {
+        diags_->of(SemanticDiag::ArgumentsMismatch)
+            .atOrigin(gct->origin())
+            .commit(fType->toString(), "(" + terminal->toString() + ")");
+        throw BuildAbortException();
+    }
+    Type *parameter = fType->normTypeAt(0);
+    if (parameter == nullptr || !parameter->equals(terminal)) {
+        reject(
+            "the function's only parameter must have the terminal type of the stream; the "
+            "terminal cannot be converted to another type here");
+    }
+    Type *answer = fType->hasExitType() ? fType->exitType() : nullptr;
+    if (answer == nullptr || answer->code() == TypeCode::Void || containsTypeVar(answer)) {
+        reject("the function given to followed_by must answer a known value type");
+    }
+    bool spread          = false;
+    Type *element        = nullptr;
+    Type *resultTerminal = TupleType::create();
+    if (answer->code() == TypeCode::Stream) {
+        auto *answerStream = tt::as_ptr<StreamType>(answer);
+        element            = answerStream->elemType();
+        resultTerminal     = answerStream->terminalType();
+        spread             = true;
+    } else if (answer->code() == TypeCode::Array) {
+        auto *answerArray = tt::as_ptr<ArrayType>(answer);
+        element           = answerArray->elemType();
+        spread            = true;
+    } else {
+        element = answer;
+    }
+    if (element == nullptr) {
+        reject("the function given to followed_by must answer a value");
+    }
+    Type *resultType = StreamType::create(
+        element,
+        arraySource ? camel::core::sem::ResourceSignature{} : stream->resources(),
+        resultTerminal);
+    node_handle_t joinNode = currGraph_->addRegionJoinNode(resultType);
+    registerNodeOrigin(context_, joinNode, gct, "gir.join");
+    stampPermissions(joinNode);
+    auto &draft          = currGraph_->transaction().edit();
+    const uint32_t outer = draft.insertRegion();
+    const uint32_t seg1 =
+        draft.addRegion(runtime::GCRegionKind::JoinSegment, outer, nodeIdOf(joinNode), 0);
+    const uint32_t seg2 =
+        draft.addRegion(runtime::GCRegionKind::JoinSegment, outer, nodeIdOf(joinNode), 1);
+    // The first segment is the stream the receiver wrote: whatever the receiver built now
+    // stands in the segment, and a control construct of its own takes its regions with it.
+    for (size_t id = first; id < afterReceiver; ++id) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        uint32_t top = 0;
+        for (uint32_t at = draft.nodeRegion(id); at != 0 && at != outer && at != seg1;
+             at          = draft.region(at).parent) {
+            if (runtime::isControlRegionKind(draft.region(at).kind)) {
+                top = at;
+            }
+        }
+        if (top != 0) {
+            const runtime::gc_node_ref_t owner = draft.region(top).owner;
+            if (owner != runtime::kInvalidNodeRef && static_cast<size_t>(owner) >= first &&
+                static_cast<size_t>(owner) < afterReceiver) {
+                draft.setRegionParent(top, seg1);
+            }
+            continue;
+        }
+        draft.setNodeRegion(id, seg1);
+    }
+    // A receiver that was already a value (`let s = ...; s->followed_by<f>`) stands outside the
+    // segment. A gate in the segment forwards it: the plan captures the outer value and the gate
+    // is the segment's result, so the segment still owns the node it hands out.
+    if (!draft.regionWithin(draft.nodeRegion(nodeIdOf(receiverNode)), seg1)) {
+        draft.setInsertRegion(seg1);
+        node_handle_t gate = currGraph_->addGateNode(nodeTypeOf(receiverNode));
+        registerNodeOrigin(context_, gate, receiver, "gir.followed_by.receiver");
+        stampPermissions(gate);
+        linkNodes(LinkType::Norm, receiverNode, gate);
+        receiverNode = gate;
+    }
+    draft.setRegionResult(seg1, nodeIdOf(receiverNode));
+    draft.setRegionExit(seg1, runtime::GCRegionExit::Spread);
+    // The JOIN hands out the terminal of the first segment through a port gate of its own: a gate
+    // with no data input that the join fills when the segment ends (exec_plan `joinTerminals`).
+    // The port stands in the first segment; the second reads it over an ordinary data edge.
+    draft.setInsertRegion(seg1);
+    node_handle_t terminalPort = currGraph_->addGateNode(terminal);
+    registerNodeOrigin(context_, terminalPort, gct, "gir.followed_by.terminal");
+    stampPermissions(terminalPort);
+    // The port is part of the first segment, after the stream it ends: the sync edge puts it in
+    // that segment's execution range, where the join fills it before the second segment runs.
+    linkNodes(LinkType::Sync, receiverNode, terminalPort);
+    // The second segment reads the terminal from that port and calls `f` with it.
+    draft.setInsertRegion(seg2);
+    node_handle_t callNode = addCallSite(currGraph_, fType->loweredExitType());
+    registerNodeOrigin(context_, callNode, fExpr, "gir.followed_by");
+    stampPermissions(callNode);
+    linkNodes(LinkType::With, fNode, callNode);
+    linkNodes(LinkType::Norm, terminalPort, callNode);
+    draft.setRegionResult(seg2, nodeIdOf(callNode));
+    draft.setRegionExit(
+        seg2,
+        spread ? runtime::GCRegionExit::Spread : runtime::GCRegionExit::Value);
+    draft.setInsertRegion(outer);
+    return joinNode;
+}
+
 node_handle_t
 Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::AssignmentForm> store) {
     // A call. `store` says this call is the store a write makes: the two arguments are the cell
@@ -255,6 +417,18 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         return visitPipeLink(gct, nullptr);
     }
     ENTER("LINK");
+    // `s->followed_by<f>`: the terminal `s` ends with is the argument of `f`, and the result is the
+    // stream `f`'s answer is spread from. The terminal is not a value the builder can write after
+    // the fact: it is the JOIN's second segment reading a gate the JOIN's runtime fills with the
+    // first segment's ending, so the two segments stay a JOIN on the graph and `f` runs only when
+    // `s` ends.
+    if (gct->size() == 2 && gct->at(0)->type() == GCT::NodeKind::WITH && gct->at(0)->size() == 2 &&
+        gct->at(0)->at(0)->type() == GCT::NodeKind::DREF &&
+        gct->at(0)->at(0)->name() == "followed_by") {
+        node_handle_t result = visitFollowedBy(gct, gct->at(0));
+        LEAVE("LINK");
+        return result;
+    }
     // A range with an end left out names no integers, and the prelude's two readers of a range's
     // ends are `to_array` and `len`: each of them is written over the value it reads, so the
     // mistake is named at the call that reads one (design principles 4.2). The value itself is not
@@ -2932,6 +3106,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 throw BuildAbortException();
             }
             targetNode = currGraph_->addOperNode(targetOperator, 0);
+            if (targetOperator->uri() == camel::core::kStreamOperatorUri) {
+                // A sequence read as a stream is the elements already made, and the stream ends
+                // with the empty tuple. The declaration's `T..` states no terminal; the operator's
+                // own value does.
+                if (auto *streamType = tt::as_ptr<StreamType>(nodeTypeOf(targetNode));
+                    streamType != nullptr) {
+                    setNodeType(
+                        targetNode,
+                        StreamType::create(
+                            streamType->elemType(),
+                            streamType->resources(),
+                            TupleType::create()));
+                }
+            }
             stampPermissions(targetNode);
             // An operator declared macro runs in std::macro once its inputs are static, like a call
             // of a macro function.

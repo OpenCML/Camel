@@ -2008,6 +2008,12 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
         // copy above: the group is empty and the signature is the declaration's
         // (`lib/std/prelude.cml`), and the operator's kernel is `operators/stream.cpp`.
         OperatorGroup::create("stream", {}),
+        // `followed_by::<T, U, E>(s: E..): U..` with `<f: (st: T) => U>`: the terminal a stream
+        // ends
+        // with is the argument of `f`, and the result is the stream `f` answers. The declaration
+        // states the operator; the builder lowers a call of it to a two-segment JOIN whose second
+        // segment reads a gate the first segment's ending fills (streams note 2.3).
+        OperatorGroup::create("followed_by", {}),
         // The other three shapes of plan 2.3, declared the same way and for the same reason. Their
         // compile-time parameters are the node's own -- a conversion's target is the call's result
         // type, a construction's kind is the type it makes and its field order is the call's, and a

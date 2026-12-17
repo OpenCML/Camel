@@ -579,6 +579,10 @@ enum class SemanticDiag : uint32_t {
     // the value it gives, or by standing in a `sync` block, whose statements run after it. A wait that
     // is neither is not executed (docs/language/04_execution_model.md, the bullets after the paragraph).
     UnusedWait = 0x1001C5,
+    /// A stream whose type carries resource writes consumed more than once: each consumption runs the stream, so its writes happen each time.
+    StreamConsumedTwice = 0x1001C6,
+    /// A stream whose type carries resource writes is a recipe no consumer runs: the writes its elements would do never happen.
+    StreamWritesUnread = 0x1001C7,
 };
 
 constexpr DiagType diagTypeOf(SemanticDiag) { return DiagType::SemanticDiag; }

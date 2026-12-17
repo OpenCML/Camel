@@ -42,6 +42,8 @@
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/tuple.h"
 
 #include <algorithm>
 #include <limits>
@@ -1140,17 +1142,23 @@ loop_start: {
         // this
         // walk. What the walk hands on at its first segment is the recipe, written into the node's
         // own slot; the join is skipped from there to the node that ends it.
-        if (!currPlan->joins.empty() && walk.stopPosition == NodeWalk::kNoPosition) [[unlikely]] {
+        if (!currPlan->joins.empty()) [[unlikely]] {
             if (const camel::runtime::ExecJoin *join =
                     camel::execute::deliveringJoinAt(*currPlan, i)) {
-                camel::execute::writeJoinRecipe(
-                    *currFrame,
-                    *currPlan,
-                    *join,
-                    currProgram,
-                    currRuntimeGraph);
-                tillPos = static_cast<size_t>(join->position) + 1;
-                continue;
+                // A segment walk runs inside one JOIN's segment: the JOIN whose range begins
+                // there is the one being run, not a recipe to write. A JOIN whose node stands
+                // inside the segment is a nested one and is delivered like any other.
+                const bool segmentWalk = walk.stopPosition != NodeWalk::kNoPosition;
+                if (!segmentWalk || join->position < walk.stopPosition) {
+                    camel::execute::writeJoinRecipe(
+                        *currFrame,
+                        *currPlan,
+                        *join,
+                        currProgram,
+                        currRuntimeGraph);
+                    tillPos = static_cast<size_t>(join->position) + 1;
+                    continue;
+                }
             }
         }
         // A loop of the graph starts, tests its round, or ends one here. These come before the
@@ -1616,6 +1624,12 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             element = outcome_.value;
             return true;
         }
+        bool endedWith(slot_t &value) const override {
+            if (!done() || walk_.producing == nullptr || walk_.frame == nullptr) {
+                return false;
+            }
+            return camel::execute::endedWithRepetition(*walk_.frame, *walk_.producing, value);
+        }
 
       private:
         /// Hands the next element of the round's run, or clears it when the run has no element
@@ -1678,9 +1692,10 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         JoinWalkActivity(
             std::shared_ptr<NodeVMSchedPass> owner, camel::runtime::GCGraph *graph,
             const camel::runtime::Program *program, const camel::runtime::ExecJoin *join,
-            std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
+            uint32_t joinIndex, std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
             : owner_(std::move(owner)), graph_(graph), program_(program), join_(join),
-              frames_(std::move(frames)), frame_(frame) {}
+              joinIndex_(joinIndex), plan_(&graph->execPlan()), frames_(std::move(frames)),
+              frame_(frame) {}
 
         void resume() override {
             hasElement_ = false;
@@ -1709,6 +1724,9 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     if (!child_->done()) {
                         continue;
                     }
+                    slot_t ended        = NullSlot;
+                    hasPendingTerminal_ = child_->endedWith(ended);
+                    pendingTerminal_    = ended;
                     child_.reset();
                 }
                 if (handoverChild_ != nullptr) {
@@ -1721,12 +1739,15 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                         hasElement_ = true;
                         return;
                     }
-                    array_ = nullptr;
+                    array_              = nullptr;
+                    hasPendingTerminal_ = false;
+                    pendingTerminal_    = NullSlot;
                 }
                 if (segment_ >= join_->segments.size()) {
                     finished_ = true;
                     return;
                 }
+                writeJoinTerminals(segment_);
                 const camel::runtime::ExecJoinSegment &segment = join_->segments[segment_];
                 if (segment.begin < segment.end) {
                     NodeWalk walk;
@@ -1744,8 +1765,10 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                     frame_->typeAt<camel::core::type::Type>(segment.resultSlot);
                 ++segment_;
                 if (!segment.spread) {
-                    element_    = result;
-                    hasElement_ = true;
+                    element_            = result;
+                    hasElement_         = true;
+                    hasPendingTerminal_ = false;
+                    pendingTerminal_    = NullSlot;
                     return;
                 }
                 const auto *object =
@@ -1805,10 +1828,41 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         }
 
       private:
+        /// The terminal a segment before this one ended with goes into the gate a terminal port
+        /// named: a gate with no input reads no value of its own, so the join writes it before the
+        /// segment runs. A segment whose result was an array or a single value ends with the empty
+        /// tuple; a gate of that type gets one made here.
+        void writeJoinTerminals(std::size_t segment) {
+            for (const auto &port : plan_->joinTerminals) {
+                if (port.join != joinIndex_ || port.segment != segment) {
+                    continue;
+                }
+                const Type *type      = frame_->typeAt<Type>(port.slot);
+                const bool emptyTuple = type != nullptr && type->code() == TypeCode::Tuple &&
+                                        static_cast<const TupleType *>(type)->size() == 0;
+                slot_t value          = NullSlot;
+                if (hasPendingTerminal_) {
+                    value = pendingTerminal_;
+                } else if (emptyTuple) {
+                    Tuple *tuple = Tuple::create(0, camel::core::mm::autoSpace());
+                    tuple->setType(TupleType::create());
+                    value = toSlot(tuple);
+                } else {
+                    throw camel::core::error::RuntimeFault(
+                        camel::core::error::RuntimeDiag::RuntimeError,
+                        {"a JOIN terminal gate expects a value the previous segment did not end "
+                         "with"});
+                }
+                frame_->set<slot_t>(port.slot, value);
+            }
+        }
+
         std::shared_ptr<NodeVMSchedPass> owner_;
         camel::runtime::GCGraph *graph_;
         const camel::runtime::Program *program_;
         const camel::runtime::ExecJoin *join_;
+        uint32_t joinIndex_ = 0;
+        const camel::runtime::ExecPlan *plan_;
         std::unique_ptr<ActiveFrameStore> frames_;
         Frame *frame_;
         std::size_t segment_    = 0;
@@ -1819,6 +1873,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         slot_t element_  = NullSlot;
         bool hasElement_ = false;
         bool finished_   = false;
+        slot_t pendingTerminal_  = NullSlot;
+        bool hasPendingTerminal_ = false;
     };
 
     return std::make_unique<JoinWalkActivity>(
@@ -1826,6 +1882,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         graph,
         program,
         join,
+        static_cast<uint32_t>(recipe.construct()),
         std::move(frames),
         held);
 }

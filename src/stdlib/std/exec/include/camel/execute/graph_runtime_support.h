@@ -71,6 +71,14 @@ class RunPrograms {
     void end();
     const camel::runtime::Program *main() const { return main_; }
 
+    /// Names the program of a run already open, for a pass that reads that run from inside it
+    /// without opening a run of its own. The caller keeps the program rooted; this run owns
+    /// nothing, so a pass that outlives the run cannot unroot it after the context is gone.
+    void borrow(const camel::runtime::Program *main) {
+        std::lock_guard lock(mutex_);
+        main_ = main;
+    }
+
     /// Whether `main` is already the program of the run that is open. A back end that runs one of
     /// the program's graphs from inside the run (an operator that asks the scheduler for a callee,
     /// as `#jit` does) nests its run in the one that is already open, and opening a second one

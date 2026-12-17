@@ -400,7 +400,10 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             pieces.push_back(std::move(piece));
         }
         GUARD(!pieces.empty(), "An array literal with a spread has at least one piece.");
-        Type *streamType       = StreamType::create(elemType);
+        Type *streamType = StreamType::create(
+            elemType,
+            camel::core::sem::ResourceSignature{},
+            TupleType::create());
         node_handle_t joinNode = currGraph_->addRegionJoinNode(streamType);
         registerNodeOrigin(context_, joinNode, gct, "gir.join");
         stampPermissions(joinNode);

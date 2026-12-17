@@ -2510,24 +2510,58 @@ node_handle_t Builder::attachSpreadLoopSequence(
     return value;
 }
 
+node_handle_t
+Builder::endingNodeOf(node_handle_t node, Type *terminal, const GCT::node_ptr_t &origin) {
+    // The compiler's own terminal read. The result type is the type the stream's producer states
+    // internally, so the operator is built here rather than declared in the library; the operator
+    // table entry and its kernel are the run's way to run one consumption to its end.
+    FunctionTypeFactory parameters;
+    parameters.addNormArg("s", nodeTypeOf(node), false);
+    parameters.setExitType(terminal);
+    if (auto *stream = tt::as_ptr<StreamType>(valueTypeOf(nodeTypeOf(node)))) {
+        parameters.setResources(stream->resources());
+    }
+    FunctionType *type = parameters.build();
+    auto op            = std::make_shared<OperatorIndex>(
+        "ending",
+        type,
+        "std:op/ending",
+        camel::core::OperatorTable::instance().intern("std:op/ending"));
+    node_handle_t read = currGraph_->addOperNode(op, 0);
+    registerNodeOrigin(context_, read, origin, "gir.ending");
+    stampPermissions(read);
+    linkNodes(LinkType::Norm, node, read);
+    return read;
+}
+
 void Builder::handCarriedStatesOut(
     node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
     const std::vector<Type *> &states, size_t firstState, uint32_t firstMember, bool wrapped,
-    const GCT::node_ptr_t &gct) {
+    const GCT::node_ptr_t &gct, bool terminalIsStream) {
     // A `var` the body wrote is a state of the loop, so a read written after the loop reads the
     // state the loop hands out: the component of the loop's value at the position the state has
     // among the loop's states. Whether that value is a tuple is not a question about the program's
     // states alone -- a loop of several states hands out a tuple -- so the caller says it, and this
     // reads the component out of the tuple it was told about; the read stands in the region the
     // loop is written in, which is where a read after the loop looks for it.
+    node_handle_t source = loopNode;
+    if (terminalIsStream) {
+        // A loop that delivers a stream is a recipe until something consumes it. A read of a state
+        // name after the loop is that consumer: it reads the loop's terminal, which runs the loop
+        // to its end once. The ending is its own node, so two reads of the name share one run, and
+        // an explicit consumer of the loop's value beside it is a second run.
+        Type *terminal = states.size() == 1 ? states.front() : TupleType::create(states);
+        source         = endingNodeOf(loopNode, terminal, gct);
+    }
     for (size_t j = 0; j < carried.size(); ++j) {
         const size_t index  = firstState + j;
-        node_handle_t value = loopNode;
+        node_handle_t value = source;
         if (wrapped) {
             value = memberReadNodeOf(
-                loopNode,
+                source,
                 states[index],
-                firstMember + static_cast<uint32_t>(index),
+                terminalIsStream ? static_cast<uint32_t>(index)
+                                 : firstMember + static_cast<uint32_t>(index),
                 gct);
             registerNodeOrigin(context_, value, gct, "gir.loop.value");
         }
@@ -3601,11 +3635,46 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // stream even over an array space: its value is the concatenation of the runs, in round order.
     const bool spreadStream =
         spreadBody && spreadRunType != nullptr && spreadRunType->code() == TypeCode::Stream;
+    // An EACH has no state of its own: the value a stream it delivers ends with is the one its
+    // iteration space ends with. A single stream hands its terminal over; a tuple space hands the
+    // tuple of its components' terminals, a counted component handing the empty tuple; a counted
+    // space itself ends with the empty tuple. An unstated terminal stays unstated.
+    const auto terminalOfSpace = [](Type *space) -> Type * {
+        if (space == nullptr) {
+            return nullptr;
+        }
+        if (space->code() == TypeCode::Stream) {
+            return static_cast<StreamType *>(space)->terminalType();
+        }
+        if (space->code() != TypeCode::Tuple) {
+            return TupleType::create();
+        }
+        const auto *tuple = static_cast<TupleType *>(space);
+        std::vector<Type *> parts;
+        parts.reserve(tuple->size());
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            Type *field = tuple->typeAt(i);
+            if (field != nullptr && field->code() == TypeCode::Stream) {
+                Type *terminal = static_cast<StreamType *>(field)->terminalType();
+                if (terminal == nullptr) {
+                    return nullptr;
+                }
+                parts.push_back(terminal);
+            } else {
+                parts.push_back(TupleType::create());
+            }
+        }
+        return TupleType::create(parts);
+    };
+    Type *valueTerminal = (streamWalk || spreadStream) ? terminalOfSpace(spaceType) : nullptr;
     Type *valueType =
         keepsNothing ? static_cast<Type *>(Type::Void())
         : runtime::eachJoinStopsWhenFound(join)
             ? static_cast<Type *>(TupleType::nullable(resultType))
-            : ((streamWalk || spreadStream) ? static_cast<Type *>(StreamType::create(valueElement))
+            : ((streamWalk || spreadStream) ? static_cast<Type *>(StreamType::create(
+                                                  valueElement,
+                                                  camel::core::sem::ResourceSignature{},
+                                                  valueTerminal))
                                             : static_cast<Type *>(ArrayType::create(valueElement)));
     // A counted tuple space walks the interval `0 .. shortest - 1`, so it is the interval form of
     // the EACH too: the round's element is the round's number, and the components are read at it in
@@ -5244,7 +5313,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     if (spreadBody) {
         if (spreadDeliversStream) {
             // The run is a stream: the loop's value is that stream, as a stream space's value is.
-            loopValueType = camel::core::type::StreamType::create(spreadRunElementType);
+            loopValueType = camel::core::type::StreamType::create(
+                spreadRunElementType,
+                camel::core::sem::ResourceSignature{},
+                stateType);
         } else {
             // The loop's value is the tuple of its states and its one run slot
             // (`LoopLayout{k, 1}`); the program reads the joined array the driver builds in that
@@ -5255,7 +5327,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // The positions are the states the head declares, or -- a head of no state -- the values
         // its body gives (design/release reference `repetition` 3.1).
         Type *positionType = stateTypes.empty() ? noStateBodyType : stateType;
-        loopValueType      = camel::core::type::StreamType::create(positionType);
+        loopValueType      = camel::core::type::StreamType::create(
+            positionType,
+            camel::core::sem::ResourceSignature{},
+            stateType);
     } else if (!collected.empty()) {
         std::vector<Type *> components = stateTypes;
         for (Type *element : collected) {
@@ -5392,6 +5467,16 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             0,
             stateTypes.size() > 1,
             gct);
+    } else if (!carried.empty()) {
+        handCarriedStatesOut(
+            loopNode,
+            carried,
+            stateTypes,
+            declaredStates,
+            0,
+            stateTypes.size() > 1,
+            gct,
+            true);
     }
     if (splitApplied) {
         // The programme sees the struct, not its parts, and the loop's value is already that

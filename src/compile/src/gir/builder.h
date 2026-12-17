@@ -3759,7 +3759,8 @@ class Builder {
     void handCarriedStatesOut(
         node_handle_t loopNode, const std::vector<LoopCarriedState> &carried,
         const std::vector<camel::core::type::Type *> &states, size_t firstState,
-        uint32_t firstMember, bool wrapped, const GCT::node_ptr_t &gct);
+        uint32_t firstMember, bool wrapped, const GCT::node_ptr_t &gct,
+        bool terminalIsStream = false);
     /// The tail every LOOP node shares once its node and its parts are built (visitLoopNode):
     /// the With inputs are the parts' results (the body's, then the condition's)
     /// and the slot the rounds are counted in, the parts are its regions, and running the loop is
@@ -4503,6 +4504,11 @@ class Builder {
     /// the way a program writes it (`to_array(r)`) except that its callee is the declaration
     /// itself and not a name of the program.
     node_handle_t rangeArrayNode(node_handle_t node, const GCT::node_ptr_t &origin);
+    /// `s->followed_by<f>`: the stream of what `f` answers for the terminal value of `s`, lowered
+    /// to a two-segment JOIN. The terminal is the value of a gate the second segment reads: the
+    /// JOIN writes the value the first segment ends with into that gate before the second segment
+    /// runs. `callee` is the `WITH` node that names `followed_by` and holds `f`.
+    node_handle_t visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::node_ptr_t &callee);
     /// An array `node` as the stream a position of `T..` accepts (design principles 5.4;
     /// design/release streams 3): the array is first read in the element type the position states
     /// (`T[]`), then wrapped by the prelude's `stream` declaration (`std:op/stream`), the node an
@@ -4511,6 +4517,10 @@ class Builder {
     /// array cannot be read in the element type or the declaration cannot be resolved.
     node_handle_t streamNodeOf(
         node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
+    /// The terminal of the stream `node`: `ending` is the compiler's own operator, with the
+    /// result type `terminal`, and running it is one consumption of `node`.
+    node_handle_t endingNodeOf(
+        node_handle_t node, camel::core::type::Type *terminal, const GCT::node_ptr_t &origin);
     /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on
     /// `args`, written the way `rangeArrayNode` writes its call.
     node_handle_t rangeHelperCall(

@@ -242,6 +242,20 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         }
         ~CurrentPassScope() { fastVmSetRunningPass(saved); }
     } currentPassScope(this);
+    // A stream recipe can be opened by an operator (`std:op/ending`) before the loop that produces
+    // it is reached: a delivering loop's construction hands out its recipe without entering it.
+    // The pass's opener must therefore be installed for the whole run, as the node VM and the
+    // parallel scheduler install theirs; the loop's own `loopBegin` sets the same one. The slot is
+    // per thread, and a run that borrowed this one (the parallel scheduler's hosted interpreter)
+    // still gets its opener back when this run returns.
+    struct RegionOpenerScope {
+        camel::core::exec::RegionOpener saved;
+        explicit RegionOpenerScope(camel::core::exec::RegionOpener next)
+            : saved(camel::core::exec::regionOpener()) {
+            camel::core::exec::setRegionOpener(next);
+        }
+        ~RegionOpenerScope() { camel::core::exec::setRegionOpener(saved); }
+    } regionOpenerScope(&openRegionOnFastVm);
 #if ENABLE_FASTVM_JIT
     const bool useJit = jitEnabled();
 #endif
@@ -1598,6 +1612,12 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
             }
             element = pull_.element;
             return true;
+        }
+        bool endedWith(slot_t &value) const override {
+            if (!done() || frame_ == nullptr || loop_ == nullptr) {
+                return false;
+            }
+            return camel::execute::endedWithRepetition(*frame_, *loop_, value);
         }
 
       private:

@@ -16,8 +16,8 @@
  * - What depends on the order of arrival or on time (merging streams, windows by time) is not
  *   here: those declare their non-determinism and belong to the libraries that own a clock.
  * - `map`, `filter`, `scan` and `collect` are declared in the prelude beside the array versions, so
- *   they are available without importing this module; the producers, `take`, `chunks` and `zip`
- *   remain here.
+ *   they are available without importing this module; the producers, `take`, `chunks`, `segments`
+ *   and `zip` remain here.
  */
 
 import state
@@ -99,21 +99,78 @@ func no_elements::<T>() => T[] {
     return none
 }
 
-/// The elements in arrays of k, in order: a segment is handed out on the round that fills it, so a
-/// stream that ends in the middle of one leaves it unsaid.
+/// The elements in arrays of k, in order: a full segment is handed out on the round that fills it,
+/// and a stream that ends in the middle of one hands that last, partial segment out when it ends.
 /// @example from_array([1, 2, 3, 4])->chunks<2>->collect    // [[1, 2], [3, 4]]
+/// @example from_array([1, 2, 3])->chunks<2>->collect    // [[1, 2], [3]]
 with <k: int>
 export func chunks::<T>(s: T..) => T[].. {
     // The state carries the segment the round just filled and the segment being filled: a round
     // hands both on, `filter` keeps the rounds that filled one, and `map` takes it out. The space is
     // a stream, so the repetition hands the stream of its states itself -- the conversion takes an
     // array and has nothing to add here -- and a segment is handed out on the round that fills it
-    // (design/release reference `repetition` 5).
-    let segments = loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
+    // (design/release reference `repetition` 5). The partial segment left when the stream ends is
+    // the terminal of that stream's loop, so it is handed out by `followed_by`.
+    let states = loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
         let filled = st.1->append<x>
         if len(filled) == k then (filled, no_elements::<T>()) else (no_elements::<T>(), filled)
     }
-    return each for st in segments if len(st.0) == k do st.0
+    return (each for st in states if len(st.0) == k do st.0)->followed_by<func (st: (T[], T[])) {
+        if len(st.1) > 0 then [st.1] else no_elements::<T[]>()
+    }>
+}
+
+func option_key::<K>(value: K?) => K {
+    return match value {
+        case null => fail('InvalidArgument', 'segments: a run with no key')
+        case key => key
+    }
+}
+
+func option_group::<K, T>(value: (K, T[])?) => (K, T[]) {
+    return match value {
+        case null => fail('InvalidArgument', 'segments: a completed run with no group')
+        case group => group
+    }
+}
+
+func no_key::<K>() => K? {
+    let none: K? = null
+    return none
+}
+
+func key_of::<K>(value: K) => K? {
+    let some: K? = value
+    return some
+}
+
+func no_group::<K, T>() => (K, T[])? {
+    let none: (K, T[])? = null
+    return none
+}
+
+func group_of::<K, T>(key: K, elements: T[]) => (K, T[])? {
+    let group = (key, elements)
+    let some: (K, T[])? = group
+    return some
+}
+
+/// Runs of adjacent elements with the same key, as `(key, elements)` pairs in stream order. The
+/// last run is handed out when the stream ends, before a fault if the stream faults.
+/// @example from_array([1, 1, 2, 2, 1])->segments<func (x: int) { x }>->collect    // [(1, [1, 1]), (2, [2, 2]), (1, [1])]
+with <key: (x: T) => K>
+export func segments::<K, T>(s: T..) => (K, T[]).. {
+    let initial = (no_group::<K, T>(), no_key::<K>(), no_elements::<T>())
+    let states = loop st = initial for x in s do {
+        let k = key(x)
+        if st.1 == null then (no_group::<K, T>(), key_of::<K>(k), [x])
+        else if option_key::<K>(st.1) == k then (no_group::<K, T>(), key_of::<K>(k), st.2->append<x>)
+        else (group_of::<K, T>(option_key::<K>(st.1), st.2), key_of::<K>(k), [x])
+    }
+    return (each for st in states if st.0 != null do option_group::<K, T>(st.0))
+        ->followed_by<func (st: ((K, T[])?, K?, T[])) {
+        if len(st.2) > 0 then [(option_key::<K>(st.1), st.2)] else no_elements::<(K, T[])>()
+    }>
 }
 
 /// The elements of two streams in pairs, until the shorter ends.

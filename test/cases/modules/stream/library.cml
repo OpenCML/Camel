@@ -1,6 +1,7 @@
-/// The stream library's producers, take, chunks and zip, with map, filter, scan and collect from the
-/// prelude: every example the declarations carry, and the edges (an empty stream, a stream that
-/// ends before `take` or a segment still being filled, streams of different lengths in `zip`).
+/// The stream library's producers, take, chunks, segments and zip, with map, filter, scan and
+/// collect from the prelude: every example the declarations carry, and the edges (an empty stream,
+/// a stream that ends before `take` or a segment still being filled, streams of different lengths in
+/// `zip`).
 import { sum } from array
 import stream
 

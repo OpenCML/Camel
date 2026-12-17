@@ -451,6 +451,11 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         // note 1.4). Its answer is the recipe that holds the sequence (`operators/stream.cpp`),
         // and a call of it runs nothing.
         {"op/stream", __stream__},
+        // Lowered to a JOIN in every call the builder sees; the entry names the operator the
+        // declaration is checked against (`op/followed_by`).
+        {"op/followed_by", __followed_by__},
+        // The compiler's own terminal read for a loop state name; not a declaration of the library.
+        {"op/ending", __ending__},
         // A second name of a mutable value (`copy` of `lib/std/prelude.cml`; plan 2.3, step 1): the
         // ordinary operator the COPY node kind becomes. Its answer is the one the three backends'
         // COPY arms already give (`operators/copy.cpp`).
@@ -790,6 +795,15 @@ void registerBuiltinOperatorTraits() {
     // no shape: what it answers is a value a loop reads through, not a slot a back end reads by
     // shape.
     registry.set("std:op/stream", {.pure = true, .elementwise = false, .mayFault = false});
+    // `s->followed_by<f>` (`stream` note 2.3): the builder lowers the call to a two-segment JOIN,
+    // so the registered operator names the declaration while the graph runs a JOIN. It is pure and
+    // cannot fault, and has no shape: what it answers is a stream the caller's consumer reads.
+    registry.set("std:op/followed_by", {.pure = true, .elementwise = false, .mayFault = false});
+    // Reading the terminal a delivering loop's stream ends with (`std:op/ending`): the builder
+    // emits it when a state name is read after the loop, so the read is a consumer of the stream
+    // and runs it to its end once. The call's own type carries the stream's resources, as a
+    // consumer's does; the operator itself only reads the terminal that run produces.
+    registry.set("std:op/ending", {.pure = true, .elementwise = false, .mayFault = false});
     // The record's `panic` for `:op/copy` is one entry of the same list
     // (`src/kernel/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
     // where the fault table and the record are stated from one list. The three shapes plan 2.3,
