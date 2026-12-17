@@ -417,7 +417,8 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///   - the state's round value is one chain of updates -- an operator that has an in-place form --
 ///     whose last link is the state's next value and whose first is the state's port;
 ///   - every value on the chain has one reader besides the loop node's handback of the state's
-///     next value, so no earlier value of the state is held anywhere else in the round;
+///     next value when the loop takes its state over, so no earlier value of the state is held
+///     anywhere else in the round;
 ///   - the port feeds nothing but that chain. A round that reads the state beside its update
 ///     answers "not in place": the update would write an array that read still sees, so the round
 ///     does not own it. That is a decision, not a refusal to answer, and it is the conservative
@@ -565,6 +566,46 @@ StateRead readLoopState(
         return view.shapeOf(node) == camel::ops::OperShape::Construction ||
                view.shapeOf(node) == camel::ops::OperShape::Access;
     };
+    // Whether the loop hands its state over: its first value is this graph's own update with no
+    // other reader. Only then is the loop node's handback of the state's next value the loop taking
+    // over the value it was handed, rather than another name of the state. A loop that has to make
+    // a second name of its first value leaves the loop's result as another name of the state, so
+    // its handback is a holder. The same facts are recorded for the reading's `initial=...` word.
+    const gc_node_ref_t handed = loop.initialState(j);
+    const GCNode *handedNode   = graph.node(handed);
+    if (handedNode != nullptr && handedNode->kind == GCNodeKind::Oper) {
+        const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(handed);
+        read.initialCopied     = body != nullptr && body->oper == camel::core::oper::CopyArray;
+    }
+    gc_node_ref_t first = handed;
+    if (read.initialCopied) {
+        const std::span<const gc_node_ref_t> copiedFrom =
+            view.inputs(handed, camel::graph::PortGroup::Normal);
+        if (copiedFrom.empty()) {
+            read.why = "the copy in front of the loop reads no value";
+            return read;
+        }
+        first = copiedFrom.front();
+    }
+    const GCNode *firstNode = graph.node(first);
+    bool firstIsUpdate      = false;
+    if (firstNode != nullptr && firstNode->kind == GCNodeKind::Oper) {
+        const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(first);
+        firstIsUpdate          = body != nullptr && (table.inPlaceForm(body->uri()).has_value() ||
+                                                     table.plainForm(body->uri()).has_value());
+    }
+    size_t otherReaders = 0;
+    for (const gc_node_ref_t reader : graph.uses().norm(first)) {
+        if (reader != loopRef && reader != handed) {
+            ++otherReaders;
+        }
+    }
+    for (const gc_node_ref_t reader : graph.uses().with(first)) {
+        if (reader != loopRef && reader != handed) {
+            ++otherReaders;
+        }
+    }
+    read.initialNeeded         = !firstIsUpdate || otherReaders != 0;
     const gc_node_ref_t result = loop.valueIsTuple() ? loop.bodyResult() : kInvalidNodeRef;
     const auto keepsIt         = [&](gc_node_ref_t from) {
         std::vector<gc_node_ref_t> work{from};
@@ -573,10 +614,12 @@ StateRead readLoopState(
             const gc_node_ref_t at = work.back();
             work.pop_back();
             for (const gc_node_ref_t reader : users.norm(at)) {
-                // The round's own result, the loop node handing the state's next value back, or a
-                // reader already answered for. The loop node is the handback and not another
-                // holder, even when a single-state loop's result is the update itself.
-                if (reader == result || reader == loopRef ||
+                // The round's own result, the loop node handing the state's next value back when
+                // the loop takes its state over, or a reader already answered for. The loop node is
+                // the handback and not another holder only when the state is the loop's own; a loop
+                // that needs a copy of its first value has the loop's result as another name of
+                // the state.
+                if (reader == result || (reader == loopRef && !read.initialNeeded) ||
                     std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
@@ -590,7 +633,7 @@ StateRead readLoopState(
                 }
             }
             for (const gc_node_ref_t reader : users.with(at)) {
-                if (reader == result || reader == loopRef ||
+                if (reader == result || (reader == loopRef && !read.initialNeeded) ||
                     std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
@@ -687,48 +730,6 @@ StateRead readLoopState(
     }
     // The rule's own answer is computed below in either case: `planLoopStateReuse` asks this
     // function for it with no plan to read back, and that answer is what the plan writes.
-    // The first value, printed beside the two answers as information and not compared: nothing puts
-    // a copy in front of the loop, so the graph holds a copy node only where one was written; what
-    // is printed is whether a copy stands between the first value and the loop
-    // (`initial=copied`) or not (`initial=reused`). The first value's own copy is the array's at
-    // run time -- an array another name holds is copied by the in-place update that would write it
-    // (`Array::writableInPlace`). Beside the copy question the reading also takes whether the value
-    // the loop would otherwise hold is an update of this graph.
-    const gc_node_ref_t handed = loop.initialState(j);
-    const GCNode *handedNode   = graph.node(handed);
-    if (handedNode != nullptr && handedNode->kind == GCNodeKind::Oper) {
-        const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(handed);
-        read.initialCopied     = body != nullptr && body->oper == camel::core::oper::CopyArray;
-    }
-    gc_node_ref_t first = handed;
-    if (read.initialCopied) {
-        const std::span<const gc_node_ref_t> copiedFrom =
-            view.inputs(handed, camel::graph::PortGroup::Normal);
-        if (copiedFrom.empty()) {
-            read.why = "the copy in front of the loop reads no value";
-            return read;
-        }
-        first = copiedFrom.front();
-    }
-    const GCNode *firstNode = graph.node(first);
-    bool firstIsUpdate      = false;
-    if (firstNode != nullptr && firstNode->kind == GCNodeKind::Oper) {
-        const GCOperBody *body = graph.nodeBodyAs<GCOperBody>(first);
-        firstIsUpdate          = body != nullptr && (table.inPlaceForm(body->uri()).has_value() ||
-                                                     table.plainForm(body->uri()).has_value());
-    }
-    size_t otherReaders = 0;
-    for (const gc_node_ref_t reader : graph.uses().norm(first)) {
-        if (reader != loopRef && reader != handed) {
-            ++otherReaders;
-        }
-    }
-    for (const gc_node_ref_t reader : graph.uses().with(first)) {
-        if (reader != loopRef && reader != handed) {
-            ++otherReaders;
-        }
-    }
-    read.initialNeeded = !firstIsUpdate || otherReaders != 0;
     // The loop's value is the sequence of the states its rounds leave only when it wraps its state
     // (several states or a collection) or delivers a stream: a reader that needs the rounds as a
     // sequence sees the same array in every position of a state written in place. A loop with one

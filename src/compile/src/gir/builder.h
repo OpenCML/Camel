@@ -866,6 +866,10 @@ class Builder {
     // bound the name, since another name of the same node may still hold the narrowed stream.
     std::map<node_scope_ptr_t, std::unordered_set<std::string>> terminalSealedNames_;
     bool isTerminalSealedName(const std::string &name) const;
+    // Values a call returned through a declaration that left the stream's terminal out: the call
+    // keeps the terminal its callee produced, while the terminal is not readable through the call's
+    // result. A name bound to one of these carries the same refusal (terminalSealedNames_).
+    std::unordered_set<node_handle_t> terminalSealedValues_;
 
     // ---- Facts for tools (camel/compile/semantic_recorder.h) ----
     // Null unless the context has a recorder; every report is guarded by it. The origin of
@@ -2699,6 +2703,10 @@ class Builder {
     // The FUNC node of a direct call of `callee` in the current graph: its type is the value
     // the call hands on, the callee's lowered exit.
     node_handle_t addCallNodeOf(const compile_graph_ptr_t &callee);
+    // The type a call of `callee` hands on: its declared exit, with the returned stream's own
+    // terminal when the declaration left the terminal out. `terminalSealed` says the declaration
+    // is the boundary, so a terminal read through the call's result is refused.
+    Type *callExitTypeOf(const compile_graph_ptr_t &callee, bool &terminalSealed);
     // The one place a CALL node is constructed: every construction site in the builder comes
     // through here and passes, as `exitType`, the type the call hands on exactly as that site
     // states it today -- the declared exit type at five of them, `pullType` (itself the exit type

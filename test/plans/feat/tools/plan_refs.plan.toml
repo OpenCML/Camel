@@ -17,7 +17,7 @@ desc = "The references the execution plan says come back, printed (test::plan_re
 
 [[tests]]
 name = "plan_refs.counted_box"
-desc = "The counted-box program, read through `test::plan_refs` twice in one pipeline: every graph balances (`produced + copies = give-backs + kept`), every reference that comes back belongs to a value the table counts, the two prints are the same bytes, and the program still prints what it printed."
+desc = "The counted-box program, read through `test::plan_refs` twice in one pipeline: every graph balances (`produced + copies + incoming = give-backs + handoffs + kept`), every reference that comes back belongs to a value the table counts, the two prints are the same bytes, and the program still prints what it printed."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 args = ["${case}", "test::plan_refs", "test::plan_refs"]
@@ -53,7 +53,7 @@ verify_script = '''
     'the program still prints what it printed, after the table: ' + said)
   // Every graph of the program is read, and the main one is among them: the table is per graph, a
   // program is several graphs, and a summary line naming no graph would be one table for all.
-  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ tail (none|\d+ tail-kind [A-Z]+) balanced yes$/
+  assert(summaries.every(l => / produced \d+ copies \d+ give-backs \d+ kept \d+ handoffs \d+ incoming \d+ tail (none|\d+ tail-kind [A-Z]+) balanced yes$/
       .test(l)), 'every summary line has its shape: ' + summaries.join(' | '))
   const main = summaries.find(l => l.startsWith('PLAN_REFS main '))
   assert(main !== undefined, 'the main graph is read: ' + summaries.join(' | '))
@@ -64,11 +64,12 @@ verify_script = '''
   // count, so the references the fields carried come back with it and there are no rows deferred to
   // its death. A change to the rule, to the walk, or to how many times a value is read moves one of
   // these numbers.
-  assert(/ produced 7 copies 6 give-backs 13 kept 0 /.test(main),
-    'the main graph counts seven values, six reads take a hold and thirteen references come back ' +
-      'at their last uses: ' + main)
+  assert(/ produced 7 copies 6 give-backs 13 kept 0 handoffs 0 incoming 0 /.test(main),
+    'the main graph counts seven values, six reads take a hold, thirteen references come back ' +
+      'at their last uses, and none is handed on: ' + main)
   const rootLine = summaries.find(l => l.startsWith('PLAN_REFS __root__ '))
-  assert(rootLine !== undefined && / produced 1 copies 0 give-backs 0 kept 1 /.test(rootLine),
+  assert(rootLine !== undefined &&
+    / produced 1 copies 0 give-backs 0 kept 1 handoffs 0 incoming 0 /.test(rootLine),
     'the root graph keeps what it makes: ' + (rootLine || 'none'))
 }
 '''
@@ -99,7 +100,7 @@ verify_script = '''
   // capture. A capture is a use at the BIND that builds the closure, and the closure holds its own
   // count on what it carries: the producer's reference comes back there and the closure keeps the
   // value live. Eleven values, four copies, fifteen references back at their last uses, nothing kept.
-  assert(/ produced 11 copies 4 give-backs 15 kept 0 /.test(main),
+  assert(/ produced 11 copies 4 give-backs 15 kept 0 handoffs 0 incoming 0 /.test(main),
     'the main graph counts eleven values, four of them read more than once: ' + main)
   // One of the box's references comes back at the BIND that captures it; the closure holds its own
   // count, and the later reads give their own references back.
@@ -109,17 +110,19 @@ verify_script = '''
   assert(Number.isFinite(bindAt) && captureRow !== undefined,
     'the captured value comes back where the closure captures it: the BIND at ' + bindAt +
       ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
-  // A graph that keeps its result and reads it once: one value, one copy, one reference back.
-  const keepsItsResult = summaries.filter(l => / produced 1 copies 1 give-backs 1 kept 1 /.test(l))
+  // A graph that keeps its result and hands two of its values on: one value it makes, three
+  // copies, one reference back, and two handoffs that move a reference without changing its count.
+  const keepsItsResult = summaries.filter(l =>
+    / produced 1 copies 3 give-backs 1 kept 1 handoffs 2 incoming 0 /.test(l))
   assert(keepsItsResult.length >= 1,
-    'a graph whose result is one of its values takes a reference for the use and keeps one: ' +
+    'a graph whose result is one of its values hands two references on and keeps one: ' +
       summaries.join(' | '))
 }
 '''
 
 [[tests]]
 name = "plan_refs.last_use_column"
-desc = "Route 4's column, pinned: for a value the plan counts, the position after which it is never read again. The `burn` graph of the counted-box case makes a box at position 1 and reads it at position 2, so the column answers 2 and the entry that hands the producing reference back sits there; the last value `main` makes has no reader at all and answers `none`, which is an answer: its reference comes back at its own position. The count reaches every value on the heap, so `main`'s column names the array it builds and the loop that builds it as well as the box; the entries printed beside the table must balance row by row (`produced + retains == give-backs + kept`)."
+desc = "Route 4's column, pinned: for a value the plan counts, the position after which it is never read again. The `burn` graph of the counted-box case makes a box at position 1 and reads it at position 2, so the column answers 2 and the entry that hands the producing reference back sits there; the last value `main` makes has no reader at all and answers `none`, which is an answer: its reference comes back at its own position. The count reaches every value on the heap, so `main`'s column names the array it builds and the loop that builds it as well as the box; the entries printed beside the table must balance row by row (`produced + incoming + retains == give-backs + handoffs + kept`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_boxes_made_per_call_ten.cml"
 args = ["${case}", "test::plan_refs"]

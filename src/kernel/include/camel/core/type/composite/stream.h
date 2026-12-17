@@ -113,4 +113,24 @@ class StreamType : public CompositeType {
 const StreamType *asStreamType(const Type *type);
 StreamType *asStreamType(Type *type);
 
+/// The stream type a position writes: the elements and resources of `declared`, with the terminal
+/// the value's own stream type carries. A written `T..` narrows how the value is read; the value
+/// node keeps the terminal its producer gave it so the step that consumes it can still see the
+/// end. A value whose own type states no terminal is read with the one the declaration states.
+/// `resources`, when given, replaces the declaration's (a return whose open resources were filled).
+inline StreamType *narrowStreamByDeclaration(
+    const StreamType *declared, const StreamType *value,
+    const sem::ResourceSignature *resources = nullptr) {
+    if (declared == nullptr) {
+        return nullptr;
+    }
+    Type *terminal = value != nullptr && value->terminalType() != nullptr
+                         ? value->terminalType()
+                         : declared->terminalType();
+    return StreamType::create(
+        declared->elemType(),
+        resources != nullptr ? *resources : declared->resources(),
+        terminal);
+}
+
 } // namespace camel::core::type

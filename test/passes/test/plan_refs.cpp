@@ -8,12 +8,13 @@
  * makes a change to it visible.
  *
  * One line per graph, which is the balance:
- *   PLAN_REFS <graph> produced <n> copies <n> give-backs <n> kept <n> tail <ref> ...
- *     ... tail-kind <KIND> balanced yes|no
- * then one line per producing position:
+ *   PLAN_REFS <graph> produced <n> copies <n> give-backs <n> kept <n> handoffs <n> incoming <n>
+ *     ... tail <ref> ... tail-kind <KIND> balanced yes|no
+ * then one line per value that is made, arrives as a formal, or is read from outside:
  *   PLAN_REFS <graph> at <position> value <ref> kind <KIND> copies <n> kept <0|1> uses <n>
  * and one line per reference that comes back: `give` at the position of the value's last use (or
- * at its own producing position when nothing reads it).
+ * at its own producing position when nothing reads it). A handoff moves a reference into a call's
+ * formal without changing the count and counts as a use of the value.
  *   PLAN_REFS <graph> at <position> give <ref> x<n>
  *
  * Route 4's column and the entries the same walk lays out are printed beside them, under their own
@@ -21,11 +22,14 @@
  *   PLAN_LAST_USE <graph> at <position> value <ref> last-use <position|none>
  *   PLAN_REF_ENTRIES <graph> at <position> retain <ref> x<n>
  *   PLAN_REF_ENTRIES <graph> at <position> give <ref> x<n>
- *   PLAN_REF_ENTRIES <graph> retains <n> give-backs <n> kept <n> balanced yes|no
+ *   PLAN_REF_ENTRIES <graph> at <position> handoff <ref> x<n>
+ *   PLAN_REF_ENTRIES <graph> retains <n> give-backs <n> handoffs <n> incoming <n> kept <n>
+ *     ... balanced yes|no
  * `last-use none` is an answer and not a gap: nothing reads that value, so its producing reference
  * comes back at its own position. The entries are the schedule one row per thing to do -- the holds
- * a producing node's output takes (`retain`) and the references that come back (`give`) -- and
- * their balance is `produced + retains == give-backs + kept`, recomputed here from the rows
+ * a producing node's output takes (`retain`), the references that come back (`give`) and the
+ * references a call moves into a formal (`handoff`) -- and their balance is
+ * `produced + incoming + retains == give-backs + handoffs + kept`, recomputed here from the rows
  * themselves.
  *
  * The marked operators are asked one question of their own, because they are the one kind of node
@@ -38,14 +42,15 @@
  * carry a row -- a `foreach` whose closure names a `state::Ref` -- because that is a counted
  * reference a back end can be caught being short.
  *
- * `produced` is the number of values the plan counts (ports, constants and nodes that only forward
- * a value are not among them), `copies` the references beyond each value's own, `give-backs` the
- * references that come back when a use ends, `kept` the values whose producing reference does not
- * come back inside the graph -- the program keeps it (the graph's result), or a loop reads it
- * again after the round that read it, so the round's give-back cannot be placed at the use
- * (exec_plan.cpp, `repeatsWithoutMakingIt`). The columns balance as
- * `produced + copies == give-backs + kept`, and `balanced` is that arithmetic recomputed here from
- * the numbers the plan reports, not from the plan's own answer.
+ * `produced` is the number of values the plan counts (ports and nodes that only forward a value are
+ * not among them), `copies` the references beyond each value's own, `give-backs` the references
+ * that come back when a use ends, `handoffs` the references a call moves into a formal without a
+ * count, `incoming` the values a graph's formals arrive owning, and `kept` the values whose
+ * producing reference does not come back inside the graph -- the program keeps it (the graph's
+ * result), or a loop reads it again after the round that read it, so the round's give-back cannot
+ * be placed at the use (exec_plan.cpp, `repeatsWithoutMakingIt`). The columns balance as
+ * `produced + copies + incoming == give-backs + handoffs + kept`, and `balanced` is that
+ * arithmetic recomputed here from the numbers the plan reports, not from the plan's own answer.
  *
  * A graph whose plan is empty prints only its summary line: a pass with nothing to say says it.
  */
@@ -72,12 +77,15 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const size_t produced  = plan.refProducedTotal();
         const size_t copies    = plan.refCopiesTotal();
         const size_t giveBacks = plan.refGiveBacksTotal();
+        const size_t handoffs  = plan.refHandoffsTotal();
+        const size_t incoming  = plan.refIncomingTotal();
         const size_t kept      = plan.refKeptTotal();
         bool balanced          = plan.refBalanceHolds();
         // The same arithmetic, from the numbers printed: a reader must be able to check the line.
-        balanced = balanced && produced + copies == giveBacks + kept;
+        balanced = balanced && produced + copies + incoming == giveBacks + handoffs + kept;
         os << "PLAN_REFS " << name << " produced " << produced << " copies " << copies
-           << " give-backs " << giveBacks << " kept " << kept;
+           << " give-backs " << giveBacks << " kept " << kept << " handoffs " << handoffs
+           << " incoming " << incoming;
         if (plan.tailValueRef == kInvalidNodeRef) {
             os << " tail none";
         } else {
@@ -97,6 +105,12 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
                 }
             }
         }
+        // A handoff is a use of the value: the reference stays alive, but its formal holds it now.
+        for (const ExecPlan::RefEntry &entry : plan.refEntries) {
+            if (entry.kind == ExecPlan::RefEntryKind::Handoff) {
+                usesOf[entry.value] += entry.count;
+            }
+        }
         // The copies of each value, read from the holds the plan takes for it: the plan has one
         // column of the holds (`refHoldsAt`, by the position that takes them) and the entries are
         // the same schedule as rows, so a value's copies are the `Retain` rows that name it. One
@@ -109,9 +123,14 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         }
         for (size_t i = 0; i < plan.topo.size(); ++i) {
             const gc_node_ref_t ref = plan.topo[i];
-            if (i < plan.refProducedAt.size() &&
-                (plan.refProducedAt[i] != 0 ||
-                 (i < plan.refTakesAt.size() && plan.refTakesAt[i] != 0))) {
+            const bool incoming =
+                ref < plan.refIncomingAt.size() && plan.refIncomingAt[ref] != 0;
+            const bool external =
+                ref < plan.refExternalAt.size() && plan.refExternalAt[ref] != 0;
+            if ((i < plan.refProducedAt.size() &&
+                 (plan.refProducedAt[i] != 0 ||
+                  (i < plan.refTakesAt.size() && plan.refTakesAt[i] != 0))) ||
+                incoming || external) {
                 const GCNode *node = graph->node(ref);
                 os << "PLAN_REFS " << name << " at " << i << " value " << ref << " kind "
                    << (node == nullptr ? std::string_view("NONE")
@@ -139,7 +158,12 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // which it is never read again. `none` is an answer (nothing reads the value) and not a
         // gap.
         for (size_t i = 0; i < plan.topo.size(); ++i) {
-            if (i >= plan.refProducedAt.size() || plan.refProducedAt[i] == 0) {
+            const bool producedHere =
+                i < plan.refProducedAt.size() && plan.refProducedAt[i] != 0;
+            const bool incomingHere =
+                plan.topo[i] < plan.refIncomingAt.size() &&
+                plan.refIncomingAt[plan.topo[i]] != 0;
+            if (!producedHere && !incomingHere) {
                 continue;
             }
             os << "PLAN_LAST_USE " << name << " at " << i << " value " << plan.topo[i]
@@ -157,16 +181,21 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // balance recomputed from the rows: `produced + retains == give-backs + kept`.
         for (size_t i = 0; i < plan.topo.size(); ++i) {
             for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(i)) {
-                os << "PLAN_REF_ENTRIES " << name << " at " << i << " "
-                   << (entry.kind == ExecPlan::RefEntryKind::Retain ? "retain" : "give")
-                   << " value " << entry.value << " x" << entry.count << "\n";
+                const std::string_view kind =
+                    entry.kind == ExecPlan::RefEntryKind::Retain ? "retain"
+                    : entry.kind == ExecPlan::RefEntryKind::Handoff ? "handoff"
+                                                                  : "give";
+                os << "PLAN_REF_ENTRIES " << name << " at " << i << " " << kind << " value "
+                   << entry.value << " x" << entry.count << "\n";
             }
         }
         os << "PLAN_REF_ENTRIES " << name << " retains "
            << plan.refEntriesOfKind(ExecPlan::RefEntryKind::Retain) << " give-backs "
-           << plan.refEntriesOfKind(ExecPlan::RefEntryKind::GiveBack) << " kept "
-           << plan.refKeptTotal() << " balanced " << (plan.refEntriesBalance() ? "yes" : "no")
-           << "\n";
+           << plan.refEntriesOfKind(ExecPlan::RefEntryKind::GiveBack) << " handoffs "
+           << plan.refEntriesOfKind(ExecPlan::RefEntryKind::Handoff) << " incoming "
+           << plan.refIncomingTotal() << " kept " << plan.refKeptTotal() << " balanced "
+           << (plan.refEntriesBalance() ? "yes" : "no") << "\n";
+        
         // Every marked operator of this graph, and how many references the plan says come back at
         // its position. A marked operator calls its function once per element, and a value an
         // element captures is held and given back at the operator's position like any other value's

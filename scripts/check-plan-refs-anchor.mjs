@@ -5,7 +5,8 @@
  * The external anchor for the count: what the table says a program produces, against what the
  * runtime actually made.
  *
- * The balance `produced + copies == give-backs + kept` is a property of the walk that
+ * The balance `produced + copies + incoming == give-backs + handoffs + kept` is a property of the
+ * walk that
  * produced it, so it is blind to a reference that is missed on both sides at once: a value whose
  * hold is not counted also has its give-back not counted, and the arithmetic still balances
  * (mechanism 20: an identity that holds when the object does not exist). The anchor is outside the
