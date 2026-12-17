@@ -1387,6 +1387,8 @@ a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
 0c6a509c38369d86 ok test/cases/compile/match/generic_instances.cml
 415195dcd74cc58c ok test/cases/compile/match/generic_target.cml
 1ab86cf21e9fc059 ok test/cases/compile/match/generic_variable.cml
+1c46b9c2f2845b95 ok test/cases/compile/match/generic_variable_metric.cml
+b1dce6b2bf6678a3 ok test/cases/compile/match/generic_variable_metric_target.cml
 c674f0be6cd7c4ce ok test/cases/compile/match/generic_variable_target.cml
 8599d8299d95cb2a ok test/cases/compile/match/pick.cml
 5c131fff23df4c2e ok test/cases/compile/match/pick_target.cml
