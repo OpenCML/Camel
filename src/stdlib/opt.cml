@@ -31,7 +31,7 @@
  */
 
 import { flatten, all, any, drop, flat_map, unique } from array
-import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, op_name, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, constant, replace, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
+import { Node, Graph, NodeKind, graphs, nodes, inputs, with_inputs, value_users, users, kind, op, callee, callee_is_self, may_be_recomputed, fresh_result, may_fault, may_be_rearranged, is_anchor, is_written_slot, declaration_tags, is_constant, constant_bytes, erase, eval, inline_call, alive, fuse as fuse_loop, size, foldable, recursive } from graph
 import { Rule, rewrite as rewrite_rules, saturate as saturate_rules, extract as extract_choice } from rewrite
 import { algebra as algebra_laws, distribution, optimizer_rules, simplify, nodes as nodes_cost } from rules
 import { ref, get as read_cell, set as write_cell } from state
@@ -139,15 +139,6 @@ export func dce::<F>(f: F) => F! when is_function::<F>() {
 
 // ---- constant folding ----
 
-// Whether the node is one this pass may put a value in the place of: not one that anchors its
-// graph, and not one whose value may be written in place. In a function graph the returned value
-// is also the graph's exit and output value, and `replace` refuses a node that anchors its graph,
-// so a returned constant expression is left as written. A value that may be written in place is
-// left too: a constant replacing it would share one object between every run of the graph.
-func fold_target(n: Node) => bool {
-    return !is_anchor(n) && !is_written_slot(n)
-}
-
 // Whether the node is an operation this pass evaluates: one whose operator a pass may compute
 // itself (`may_be_recomputed`: pure and foldable, the C++ pass's `isPureOper`), so folding it
 // cannot move a computation that must run where it is written. The conversions, copies, accesses
@@ -178,69 +169,12 @@ func constant_operands(n: Node) => bool {
     }>
 }
 
-// Whether the round evaluates this node: a pure operation whose operands are all constants. A
-// node the round may not replace is evaluated all the same, because `eval` is what warns about a
-// constant expression that can only fault: the C++ fold evaluates such a node "to tell the user
-// of a constant that faults where it is written" (`generic.cpp`) and leaves it where it is.
+// Whether a pure operation's operands are all constants: what the fold rules and the warning scan
+// ask. A node the rules may not replace is evaluated all the same, because `eval` is what warns
+// about a constant expression that can only fault: the C++ fold evaluates such a node "to tell the
+// user of a constant that faults where it is written" (`generic.cpp`) and leaves it where it is.
 func evaluated(n: Node) => bool {
     return is_operation(n) && constant_operands(n)
-}
-
-// Replaces one operation by the value its operator computes; the answer is whether it did. The
-// arm of a `match` is a graph of its own, so the edit is a call of its own: a statement inside an
-// arm has nothing that depends on it and does not run.
-func put_value(n: Node, value: Node, budget: int) => bool sync {
-    return if fold_target(n) && constant_bytes(value) < budget then replaced(n, value) else false
-}
-
-func replaced(n: Node, value: Node) => bool sync {
-    replace(n, value)
-    return true
-}
-
-// The value the round computes for this node, or null when there is nothing to compute or when
-// the expression can only fault, which is left as written and warned about.
-func fold_one(n: Node, budget: int) => bool sync {
-    return match eval(n) {
-        case null => false
-        case v => put_value(n, v, budget)
-    }
-}
-
-// One round over the nodes it visits: whether it replaced anything. A node is asked when the
-// sweep reaches it, not when the round starts, so an operand folded earlier in the same sweep makes
-// its users foldable here: the node order is a topological one (a node is made after what it reads,
-// `nodes` answers in that order), so the sweep that folds a chain visits it in the order that folds
-// it whole, and one transaction reaches the fixpoint of that order instead of one node per round.
-// The round below keeps its belt for a graph whose order is not topological (a rewrite may put a
-// user before its input): that order needs a second sweep, and the round recurses for it.
-func fold_round(visited: Node[], budget: int) => bool {
-    return visited->map<func (n: Node) => bool {
-        if evaluated(n) then fold_one(n, budget) else false
-    }>->any<func (did: bool) => bool {
-        did
-    }>
-}
-
-// Folds in one sweep of the node order until a sweep replaces nothing, which is the end (see
-// `fold_round` for why one sweep is the fixpoint of a topological order and the round recurses for
-// any other). A round whose nodes `eval` all refused (a constant expression that can only fault is
-// left as written and warned about) is such a round, and recursing on the function it started from
-// would not stop, so the function the round started from is the answer then. Whether the round
-// replaced anything is a plain value the block cannot hand on, so it is written to a cell of the
-// function and read after the block.
-func fold_rounds::<F>(f: F, budget: int) => F! when is_function::<F>() sync {
-    let changed = ref(false)
-    let g = edit d = f {
-        write_cell(changed, fold_round(all_nodes(graphs(d)), budget))
-    }
-    return if read_cell(changed) then g->fold_rounds(budget) else f
-}
-
-func has_evaluated::<F>(f: F) => bool {
-    return view d = f {
-        all_nodes(graphs(d))->any<evaluated>
-    }
 }
 
 /// A pure operation whose operands are all constants is the value they compute, until none is
