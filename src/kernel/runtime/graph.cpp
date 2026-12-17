@@ -3552,6 +3552,34 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
     // The four groups are the norm, with, sync and order runs of each node's inputs; the sync and
     // order runs are stored sorted by node number (docs/design/effects/edges.cn.md 1.5).
     const size_t count  = graph.nodeCount();
+    // A control region's result is read by its owner even when the owner has no input port for it
+    // (a loop filter's test, a region JOIN's segment). That read is an ordinary use of the value,
+    // listed for the owner in the Normal group; `controlRegionResultAddsNormalReader` is the one
+    // rule, shared with the draft's own list.
+    std::vector<std::vector<gc_node_ref_t>> regionResultNormals(count);
+    for (uint32_t r = 1; r < graph.regionCount(); ++r) {
+        const GCRegion *region = graph.region(r);
+        if (region == nullptr || !isControlRegionKind(region->kind) ||
+            region->result == kInvalidNodeRef || region->owner == kInvalidNodeRef ||
+            region->result >= count || region->owner >= count) {
+            continue;
+        }
+        const auto norm  = graph.normInputsOf(region->owner);
+        const auto with  = graph.withInputsOf(region->owner);
+        const bool reads = std::find(norm.begin(), norm.end(), region->result) != norm.end() ||
+                           std::find(with.begin(), with.end(), region->result) != with.end();
+        if (!controlRegionResultAddsNormalReader(
+                region->kind,
+                region->result,
+                region->owner,
+                reads)) {
+            continue;
+        }
+        auto &inputs = regionResultNormals[region->owner];
+        if (std::find(inputs.begin(), inputs.end(), region->result) == inputs.end()) {
+            inputs.push_back(region->result);
+        }
+    }
     const auto groupsOf = [&](gc_node_ref_t user) {
         return std::array<std::span<const gc_node_ref_t>, 4>{
             graph.normInputsOf(user),
@@ -3574,6 +3602,13 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
                 }
             }
         }
+        for (gc_node_ref_t input : regionResultNormals[user]) {
+            const size_t at = static_cast<size_t>(input) * kGroups;
+            if (lastUser[at] != user) {
+                lastUser[at] = user;
+                ++sizes[at];
+            }
+        }
     }
     begins_.resize(count * kGroups + 1);
     uint32_t total = 0;
@@ -3594,6 +3629,13 @@ GCUseIndex::GCUseIndex(const GCGraph &graph) {
                     lastUser[at]         = user;
                     users_[cursor[at]++] = user;
                 }
+            }
+        }
+        for (gc_node_ref_t input : regionResultNormals[user]) {
+            const size_t at = static_cast<size_t>(input) * kGroups;
+            if (lastUser[at] != user) {
+                lastUser[at]         = user;
+                users_[cursor[at]++] = user;
             }
         }
     }

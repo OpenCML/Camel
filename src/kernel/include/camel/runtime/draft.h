@@ -1609,6 +1609,14 @@ class GraphDraft : public camel::graph::Graph {
     /// where the write judgement lives (draft_writes.h), and a draft does not include that header.
     mutable std::shared_ptr<WrittenSlotsIndex> writtenSlots_;
     std::vector<std::unique_ptr<DraftUserLists>> users_; // by node id; null: no users
+    /// The control region results an owner reads without an input port (a loop filter's test, a
+    /// region JOIN's segment). Their owners are Normal readers of the result, as
+    /// `controlRegionResultAddsNormalReader` states; this is derived from `regions_` and `users_`
+    /// and rebuilt when either changes, so it is never journaled or rolled back.
+    mutable uint64_t regionResultReadersBuilt_ = ~uint64_t{0};
+    mutable std::vector<std::vector<gc_node_ref_t>> regionResultNormalReaders_;  // by result node
+    mutable std::vector<std::vector<gc_node_ref_t>> normUsersWithRegionReaders_; // by node id
+    mutable std::vector<uint64_t> normUsersWithRegionReadersBuilt_;
     std::vector<GCRegion> regions_; // region 0 (the body), made with the draft, then the others
     uint32_t insertRegion_ = 0;
     bool inheritsRegions_  = true;
@@ -1710,6 +1718,9 @@ class GraphDraft : public camel::graph::Graph {
     };
 
     bool journalOpen() const { return journalDepth_ != 0; }
+    /// Rebuilds the derived readers a control region result has when its owner has no input edge to
+    /// it, and the normal-user lists that add those readers to the draft's own answer.
+    void cacheRegionResultReaders() const;
     /// Records `id` as the segment found it, once per segment: the body and its user lists.
     void noteOriginalNode(gc_node_ref_t id);
     void noteOriginalRegions();
