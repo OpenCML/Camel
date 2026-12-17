@@ -1,0 +1,20 @@
+/**
+ * A loop that writes a resource makes a stream whose elements write it. Reading the carried state
+ * name after the loop is one consumer, and an explicit loop over the stream is a second: the
+ * compiler reports that the writes happen once per consumption and names both consumers.
+ */
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() sync {
+    var n = 0
+    let s = loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    println(n)
+    loop for x in s do println(x.1)
+}

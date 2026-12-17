@@ -1,0 +1,24 @@
+/**
+ * `segments` groups adjacent elements by a key: a run ends when the next element's key differs and
+ * is handed out there, and the run still open when the stream ends is handed out at the end. An
+ * empty stream has no segment, a single element is one segment, and a run can end on an infinite
+ * stream, so taking two segments from it finishes.
+ */
+import stream
+
+func main() {
+    println(stream::from_array([1, 1, 2, 2, 1])->stream::segments<func (x: int) {
+        x
+    }>->collect)
+    println(stream::empty::<int>()->stream::segments<func (x: int) {
+        x
+    }>->collect)
+    println(stream::from_array([5])->stream::segments<func (x: int) {
+        x
+    }>->collect)
+    println(1->stream::iterate<func (x: int) {
+        x + 1
+    }>->stream::segments<func (x: int) {
+        x / 2
+    }>->stream::take<2>->collect)
+}

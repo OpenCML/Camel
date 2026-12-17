@@ -1,0 +1,13 @@
+// A stream returned from a function has its declared `int..` type: the terminal the producer's
+// loop carries does not cross the function boundary, so reading it in the caller is refused.
+func make() => int.. {
+    return loop i = 0 while i < 3 do i + 1
+}
+
+func main() {
+    let s = make()
+    let out = s->followed_by<func (st: int) {
+        [st]
+    }>
+    println(out->collect)
+}

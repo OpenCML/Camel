@@ -1,0 +1,18 @@
+/**
+ * A loop that writes a resource delivers a stream, which is a recipe: no consumer, no write. Its
+ * carried state name is not read either, so nothing runs the loop, and the compiler says so.
+ */
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() {
+    var n = 0
+    let s = loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    println('done')
+}
