@@ -3271,6 +3271,23 @@ std::optional<bool> JvpLift::liftAccs(
     // a keyed access by the number the payload carries would project another member.
     const std::optional<MemberRead> read = memberReadOf(function, ref);
     const auto inputs                    = function.normInputsOf(ref);
+    // A terminal-record loop carries no delivered sequence: a projection that selected one of
+    // its sequence components reads the record itself. Its readers (`len`, `last`, `last_or`)
+    // are lifted from the record's terminal and rounds members; the projection must not be
+    // rebuilt over the record, whose member at that place is a different value.
+    if (read.has_value() && read->kind == rt::MemberKind::TupleIndex) {
+        const gc_node_ref_t base = rt::valueBehindGates(function, read->value);
+        if (const auto at = terminalLoops.find(base);
+            at != terminalLoops.end() &&
+            static_cast<size_t>(read->place) >= at->second.sequenceStart &&
+            (at->second.sequenceEnd == 0 ||
+             static_cast<size_t>(read->place) < at->second.sequenceEnd)) {
+            copyOf[ref] = at->second.record;
+            copied[ref] = true;
+            ++copiedKinds;
+            return std::nullopt;
+        }
+    }
     // The projection's aggregate is its first normal input: a member read is a call of
     // `:op/access` (by place) or `:op/access_key` (by name), whose only normal input is the
     // aggregate -- the member travels as that call's `with` argument -- so `front()` is the
