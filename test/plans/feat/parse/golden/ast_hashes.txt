@@ -760,10 +760,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-22402365ecdd4498 ok src/stdlib/rulesets/jvp.cml
+d476e47f890f5712 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-8e0324d8a00858f1 ok src/stdlib/rulesets/transpose.cml
+159743aad5f2349f ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -3771,6 +3771,7 @@ f563c4db2d3f69c8 ok test/cases/modules/autodiff/library_mixed_parameter.cml
 3a1896e7783f45ce ok test/cases/modules/autodiff/library_nested_model.cml
 bd898f5afcfc33ff ok test/cases/modules/autodiff/library_or_in_stop_condition.cml
 2d1bea9cb5cc8d79 ok test/cases/modules/autodiff/library_pool_both_legs.cml
+637a4945ac813c0b ok test/cases/modules/autodiff/library_print_identity.cml
 d8a1fecbe58ab053 ok test/cases/modules/autodiff/library_record_array.cml
 cb28c9da13f3c159 ok test/cases/modules/autodiff/library_refuses_fold.cml
 f5bd6b79bb6dec68 ok test/cases/modules/autodiff/library_refuses_nested_grad.cml
