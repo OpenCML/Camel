@@ -173,6 +173,28 @@ expect_diagnostic_line = 7
 expect_output_contains = ["declares values and constants", "belongs in a function or in the entry"]
 
 [[tests]]
+name = "root.top_level_effect_generic_refused"
+desc = "A generic function's write is fixed at its call: the top-level value instantiates `apply` with a function that prints, so loading the module would write. It is still refused, beside the concrete call above."
+kind = "negative"
+case = "../../../cases/compile/module_root/top_level_effect_generic_refused.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TopLevelValueHasEffect"
+expect_diagnostic_line = 16
+expect_output_contains = ["declares values and constants", "belongs in a function or in the entry"]
+
+[[tests]]
+name = "root.top_level_effect_open_function_refused"
+desc = "A call through a function value whose type writes no clause promises nothing: the top-level value could write when it runs, so it is refused rather than read as pure."
+kind = "negative"
+case = "../../../cases/compile/module_root/top_level_effect_open_function_refused.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::TopLevelValueHasEffect"
+expect_diagnostic_line = 16
+expect_output_contains = ["declares values and constants", "belongs in a function or in the entry"]
+
+[[tests]]
 name = "root.top_level_effect_in_function"
 desc = "The same call inside a function compiles and runs: a function's body runs when it is called, and that is where a write outside the program belongs (design principles 205)."
 kind = "behavior"

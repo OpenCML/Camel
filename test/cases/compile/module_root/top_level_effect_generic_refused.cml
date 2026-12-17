@@ -1,0 +1,20 @@
+/**
+ * A generic function's write is fixed at its call: `apply` instantiated with `mark` prints when
+ * called, so the top-level value below would write at load. It is refused like any other write.
+ */
+import { is_function } from types
+
+func apply::<F>(f: F, x: int) => int when is_function::<F>() sync {
+    return f(x)
+}
+
+func mark(x: int) => int sync {
+    println('making the unit vector')
+    return x
+}
+
+let unit = apply(mark, 0)
+
+func main() sync {
+    println(unit)
+}
