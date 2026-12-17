@@ -2467,7 +2467,7 @@ b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_t
 7ea7b98b06f06940 ok test/cases/compile/transforms/loop_array_append_gradient.cml
 b22ff67fa2e1832e ok test/cases/compile/transforms/loop_for_while_gradient.cml
 dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
-d02a0dbaebef0f63 ok test/cases/compile/transforms/loop_terminal_ending.cml
+877d73bc221c03a4 ok test/cases/compile/transforms/loop_terminal_ending.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 9306a3fd661040e3 ok test/cases/compile/transforms/loop_while_gradient.cml

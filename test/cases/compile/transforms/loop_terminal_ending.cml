@@ -11,11 +11,11 @@
  * contributes nothing; its last segment delivers two elements and ends at `(2, 200)`, so the
  * joined record is `((2, 200), 2)` and the JOIN delivers two elements.
  */
-import stream
+
 
 func showDelivered() sync {
     var kept = 0
-    let filtered = loop i = 0 for x in stream::from_array([0, 1, 2, 3, 4]) if x % 2 == 0 do {
+    let filtered = loop i = 0 for x in stream([0, 1, 2, 3, 4]) if x % 2 == 0 do {
         kept = x * 10
         i + 1
     }
