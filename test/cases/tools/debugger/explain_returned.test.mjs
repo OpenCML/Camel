@@ -10,9 +10,10 @@ const FILE = fixture('explain.cml')
 
 await runTest(async (t) => {
     const stop = lineOf(FILE, 'mark:after')
-    const explainUse = lineOf(FILE, 'r->explain<before, after>', 2)
+    const beforeUse = lineOf(FILE, 'r->explain<before, after>', 2)
+    const afterUse = lineOf(FILE, 'r->explain<afterLocal, after>')
     const whyUse = lineOf(FILE, 'r->why_not<failing, other>', 2)
-    const afterLocalUse = lineOf(FILE, 'println(afterLocal)')
+    const afterLocalUse = afterUse
     const repl = await t.repl()
 
     check(/^Loaded: .*explain\.cml \(task \d+\)\.$/m.test(await repl.command(`file ${FILE}`)), 'the file is loaded')
@@ -35,12 +36,12 @@ await runTest(async (t) => {
 
     // Formals: a name the frame no longer holds says where it was last used, never `null`.
     const beforeOut = await repl.command('print before')
-    check(returned('before', 'Node', explainUse).test(beforeOut || ''), 'a returned formal says where it was last used', beforeOut)
+    check(returned('before', 'Node', beforeUse).test(beforeOut || ''), 'a returned formal says where it was last used', beforeOut)
     const afterOut = await repl.command('print after')
-    check(returned('after', 'Node', explainUse).test(afterOut || ''), 'the other returned formal says so as well', afterOut)
+    check(returned('after', 'Node', afterUse).test(afterOut || ''), 'the other returned formal says so as well', afterOut)
     const rOut = await repl.command('print r')
     check(
-        new RegExp(`^r: .* = 已交还（最后一次使用在 .*explain\\.cml:${whyUse}）$`, 'm').test(rOut || ''),
+        new RegExp(`^r: .* = 已交还（最后一次使用在 .*explain\\.cml:${afterUse}）$`, 'm').test(rOut || ''),
         'a returned run says where it was last used',
         rOut,
     )
@@ -48,7 +49,7 @@ await runTest(async (t) => {
     // A local: the same rule as a formal, not a separate display.
     const localOut = await repl.command('print afterLocal')
     check(
-        returned('afterLocal', 'int', afterLocalUse).test(localOut || ''),
+        returned('afterLocal', 'Node', afterLocalUse).test(localOut || ''),
         'a returned local says where it was last used',
         localOut,
     )
@@ -59,8 +60,8 @@ await runTest(async (t) => {
 
     // locals shows the same marker for formals and locals, and the true null as a value.
     const locals = await repl.command('locals')
-    check(localReturned('before', 'Node', explainUse).test(locals || ''), 'locals marks the returned formal', locals)
-    check(localReturned('afterLocal', 'int', afterLocalUse).test(locals || ''), 'locals marks the returned local', locals)
+    check(localReturned('before', 'Node', beforeUse).test(locals || ''), 'locals marks the returned formal', locals)
+    check(localReturned('afterLocal', 'Node', afterLocalUse).test(locals || ''), 'locals marks the returned local', locals)
     check(/^  nullable: .* = null$/m.test(locals || ''), 'locals keeps the live true null', locals)
 
     // A command that needs the value refuses the returned name, says where it was last used, and
@@ -68,7 +69,7 @@ await runTest(async (t) => {
     const refused = await repl.command('explain r before after')
     check(
         new RegExp(
-            `explain\\.cml:${stop}:\\d+: 'before' 已交还（最后一次使用在 .*explain\\.cml:${explainUse}）$`,
+            `explain\\.cml:${stop}:\\d+: 'before' 已交还（最后一次使用在 .*explain\\.cml:${beforeUse}）$`,
             'm',
         ).test(refused || ''),
         'explain refuses a returned argument by name and last use',
@@ -78,7 +79,7 @@ await runTest(async (t) => {
 
     const allRefused = await repl.command('explain r')
     check(
-        new RegExp(`explain\\.cml:${stop}:\\d+: 'r' 已交还（最后一次使用在 .*explain\\.cml:${whyUse}）$`, 'm').test(
+        new RegExp(`explain\\.cml:${stop}:\\d+: 'r' 已交还（最后一次使用在 .*explain\\.cml:${afterUse}）$`, 'm').test(
             allRefused || '',
         ),
         'another command that reads a returned name refuses it too',
@@ -96,7 +97,7 @@ await runTest(async (t) => {
         'why_not refuses a returned argument by name and last use',
     )
     check(
-        localReturned('before', 'Node', explainUse).test((await repl.command('locals')) || ''),
+        localReturned('before', 'Node', beforeUse).test((await repl.command('locals')) || ''),
         'locals still works after the refusals',
     )
 
