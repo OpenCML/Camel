@@ -245,19 +245,28 @@ PlanBuildReport planBuildReport() {
 namespace camel::core::context {
 
 /// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
-/// them (`frameHeldSlots`); a slot a final give-back emptied is skipped. The plan is already built
-/// for every frame that can be running; a frame with no plan yet holds nothing this step knows
-/// about. Defining this here rather than in frame.cpp keeps the plan's types out of the core layer.
-void Frame::releaseHeldCounts() noexcept {
+/// them (`frameHeldSlots`); a slot a final give-back emptied is skipped. When the activation
+/// reached its own end (`normalEnd`), a slot the plan keeps for the program transferred its
+/// reference and is left in place; a fault or an abandoned activation gives every held slot back.
+/// The plan is already built for every frame that can be running; a frame with no plan yet holds
+/// nothing this step knows about. Defining this here rather than in frame.cpp keeps the plan's
+/// types out of the core layer.
+void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
         layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
         return;
     }
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
+    const auto heldSlots                 = plan.frameHeldSlots();
+    const auto heldKept                  = plan.frameHeldKept();
     const size_t slots                   = dynamicAreaType_->size();
-    for (const camel::runtime::gc_data_idx_t slot : plan.frameHeldSlots()) {
+    for (size_t held = 0; held < heldSlots.size(); ++held) {
+        const camel::runtime::gc_data_idx_t slot = heldSlots[held];
         if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
             continue;
+        }
+        if (normalEnd && held < heldKept.size() && heldKept[held] != 0) {
+            continue; // the program's reference; the caller takes it over on a normal end
         }
         const slot_t value = dynamicArea_[static_cast<size_t>(slot)];
         if (value == ::NullSlot || value == ::DeadSlot ||

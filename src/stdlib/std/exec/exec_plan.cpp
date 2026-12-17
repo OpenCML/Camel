@@ -2496,8 +2496,11 @@ void planRefRows(
     // The slots a frame holds a reference in: the value this graph makes (or the further holder the
     // plan takes), its slot, and the reference the plan hands back at its last use. A frame that
     // leaves before that row runs -- a fault, an abandoned activation -- gives these back; the
-    // slots the plan has already released are empty and are skipped.
+    // slots the plan has already released are empty and are skipped. A value the plan keeps for the
+    // program is recorded beside its slot: an activation that ends normally leaves that slot for
+    // the caller, where a fault or an abandoned one gives it back.
     plan.refFrameHeldSlots.clear();
+    plan.refFrameHeldKept.clear();
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0) {
             continue;
@@ -2512,6 +2515,7 @@ void planRefRows(
         const gc_data_idx_t slot = plan.dataIndexByRef[value];
         if (slot > 0) {
             plan.refFrameHeldSlots.push_back(slot);
+            plan.refFrameHeldKept.push_back(plan.refKeptAt[idx] != 0 ? 1 : 0);
         }
     }
 

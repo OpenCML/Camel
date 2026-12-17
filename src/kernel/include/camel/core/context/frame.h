@@ -64,8 +64,8 @@ class Frame : public rtdata::Object {
 
     /// Whether this frame's slots hold the producer references the plan's count gives back at each
     /// value's last use (design: value representation, section 1.4). Set by the frame pools of the
-    /// node VM, the macro evaluator and the stream core's active-frame store; fvm, JIT and prl
-    /// frames keep it unset until their own step.
+    /// node VM and the macro evaluator and by a counting active-frame store; fvm, JIT and prl
+    /// ordinary frames keep it unset until their own step.
     bool holdsCounts() const noexcept { return holdsCountsInFrame(); }
     void markHoldsCounts() noexcept { markHoldsCountsInFrame(); }
 
@@ -74,7 +74,11 @@ class Frame : public rtdata::Object {
     /// released is empty and is skipped; a slot that was never the frame's (an argument, a closure)
     /// is not named by the plan and is not touched. Defined in frame.cpp because only that unit
     /// reads the frame's execution plan.
-    void releaseHeldCounts() noexcept;
+    ///
+    /// `normalEnd` is the activation's own ending, including a graph result and a join handover:
+    /// a slot the plan keeps for the program transferred its reference to the caller and is not
+    /// given back. A fault or an abandoned activation passes false and gives every held slot back.
+    void releaseHeldCounts(bool normalEnd = false) noexcept;
 
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one
@@ -721,26 +725,35 @@ class FramePool {
 /// to is the suspended activation (a `Stream`, or the activation object the stream runtime keeps),
 /// not the call that started it: the frame goes with the walk that stopped.
 ///
-/// Nothing creates one yet: every walk in this tree runs to its end before it returns. The
-/// allocation and the tracing are here together and nothing else is, so that the suspended walk of
-/// the stream runtime is the first user and needs no second frame kind.
+/// The allocation and the tracing are here together and nothing else is, so that the suspended walk
+/// of the stream runtime needs no second frame kind.
+///
+/// `holdsCounts` says whether the frames of this store hold the producer references the plan's
+/// count gives back at each value's last use, the same choice a `FramePool` makes for its frames.
 class ActiveFrameStore {
   public:
-    ActiveFrameStore()                                    = default;
+    explicit ActiveFrameStore(bool holdsCounts = false) : holdsCounts_(holdsCounts) {}
     ActiveFrameStore(const ActiveFrameStore &)            = delete;
     ActiveFrameStore &operator=(const ActiveFrameStore &) = delete;
     ~ActiveFrameStore() {
         unregisterGcTracer();
-        // A frame still here when the store goes belongs to an activation that was never resumed.
-        // It is not in any arena, so the store is the only thing that can free it.
+        // A frame still here when the store goes belongs to an activation that ended. When its
+        // activity recorded a normal end, the slots the plan keeps for the program were transferred
+        // and are left alone; otherwise the activation was abandoned and every held slot comes
+        // back. The store is the only thing that can free the frame.
         for (Frame *frame : frames_) {
             camel::core::context::FrameActivities::releaseAll(frame);
-            frame->releaseHeldCounts();
+            frame->releaseHeldCounts(normalEnd_);
             frame->~Frame();
             std::free(frame);
         }
         frames_.clear();
     }
+
+    /// Records that the activity this store belongs to reached its own end, including a join
+    /// handover. The destructor then leaves the kept slots transferred; without this call the
+    /// activation is treated as abandoned and every held slot is given back.
+    void markNormalEnd() noexcept { normalEnd_ = true; }
 
     /// Registers this store as a root of the collector. A store that holds frames without being
     /// registered holds them where the collector cannot see them, so the two are always done
@@ -782,6 +795,9 @@ class ActiveFrameStore {
         Frame *frame = new (storage) Frame(layout, layout->staticArea, layout->runtimeDataType);
         if (UNLIKELY(FramePool::hasGcSlots(frame))) {
             FramePool::clearGcSlots(frame);
+        }
+        if (holdsCounts_) {
+            frame->markHoldsCounts();
         }
         frames_.push_back(frame);
         return frame;
@@ -825,15 +841,16 @@ class ActiveFrameStore {
     }
 
     /// Gives back a frame `acquire` made, and whatever it held. One frame at a time: the pool's
-    /// order is not this store's.
-    inline void release(Frame *frame) {
+    /// order is not this store's. `normalEnd` says the activation reached its own end; the default
+    /// abandons it and gives every held slot back.
+    inline void release(Frame *frame, bool normalEnd = false) {
         const auto found = std::find(frames_.begin(), frames_.end(), frame);
         GUARD(
             found != frames_.end(),
             "Releasing a suspended-activation frame this store does not hold.");
         frames_.erase(found);
         camel::core::context::FrameActivities::releaseAll(frame);
-        frame->releaseHeldCounts();
+        frame->releaseHeldCounts(normalEnd);
         frame->~Frame();
         std::free(frame);
     }
@@ -851,6 +868,8 @@ class ActiveFrameStore {
     }
 
     std::vector<Frame *> frames_;
+    bool holdsCounts_        = false;
+    bool normalEnd_          = false;
     bool gcTracerRegistered_ = false;
 };
 

@@ -1547,7 +1547,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
     // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
-    auto frames = std::make_unique<ActiveFrameStore>();
+    auto frames = std::make_unique<ActiveFrameStore>(true);
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     // What the run starts with, put back where the graph's constructs read it: the graph's
@@ -1589,6 +1589,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
             for (;;) {
                 pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
                 if (!pull_.delivered) {
+                    frames_->markNormalEnd();
                     return;
                 }
                 pc_ = pull_.resumePc;
