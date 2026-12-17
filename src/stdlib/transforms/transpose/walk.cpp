@@ -1437,6 +1437,63 @@ bool buildTransposeMember(
                         }
                         continue;
                     }
+                    if (fill && wholeType != nullptr &&
+                        wholeType->code() == camel::core::type::TypeCode::Array) {
+                        // An array construction in an arm is a member-wise projection too. A tuple
+                        // or struct is read by place; an array has no place, it has an index, and
+                        // its count is the extent its type states or -- for an open `T[]` -- the
+                        // operands the construction lists. The main walk's Fill case projects the
+                        // same shape; the arm's walk must read the element at each written slot.
+                        const auto *const arrayType = tt::as_ptr<ArrayType>(wholeType);
+                        const auto extents          = camel::core::type::statedExtentsOf(wholeType);
+                        if (arrayType != nullptr && arrayType->elemType() != nullptr &&
+                            arrayType->rank() == 1 &&
+                            (!extents.has_value() || extents->size() == 1)) {
+                            const size_t memberCount = extents.has_value()
+                                                           ? static_cast<size_t>((*extents)[0])
+                                                           : fill->values.size();
+                            bool fits = extents.has_value() ? (*extents)[0] >= 0 : true;
+                            fits      = fits && fill->values.size() <= memberCount;
+                            for (size_t i = 0; fits && i < fill->values.size(); ++i) {
+                                fits = static_cast<size_t>(fill->slotOf(i)) < memberCount;
+                            }
+                            if (!fits || local[ref] == rt::kInvalidNodeRef) {
+                                os << "TRANSPOSE function=" << function->name()
+                                   << " arm-stop region=" << oldRegion << " node=" << ref
+                                   << " kind=fill why=a-member-could-not-be-read\n";
+                                armsOk = false;
+                                return {};
+                            }
+                            Type *const indexedElement = arrayType->elemType();
+                            for (size_t i = 0; i < fill->values.size(); ++i) {
+                                if (isConstant(fill->values[i])) {
+                                    continue;
+                                }
+                                const gc_node_ref_t at = draft.materializeStaticValue(
+                                    camel::core::rtdata::toSlot<camel::core::rtdata::Int64>(
+                                        static_cast<int64_t>(fill->slotOf(i))),
+                                    Type::Int64(),
+                                    rt::kGCNodeFlagConstant);
+                                const gc_node_ref_t member = draft.addOperNode(
+                                    indexedElement,
+                                    nullptr,
+                                    camel::core::uri::IndexArr);
+                                if (at == rt::kInvalidNodeRef || member == rt::kInvalidNodeRef) {
+                                    os << "TRANSPOSE function=" << function->name()
+                                       << " arm-stop region=" << oldRegion << " node=" << ref
+                                       << " kind=fill why=a-member-could-not-be-read\n";
+                                    armsOk = false;
+                                    return {};
+                                }
+                                const gc_node_ref_t indexed[2] = {local[ref], at};
+                                draft.setNormInputs(
+                                    member,
+                                    std::span<const gc_node_ref_t>(indexed, indexed + 2));
+                                deliver(fill->values[i], member, ref);
+                            }
+                            continue;
+                        }
+                    }
                 }
                 if (node->kind == rt::GCNodeKind::Port) {
                     for (size_t i = 0; i < stops.size(); ++i) {
@@ -2259,6 +2316,16 @@ bool buildTransposeMember(
                     if (!loopOk || !armsOk) {
                         return {};
                     }
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Data) {
+                    // A constant takes no cotangent, the same statement the main walk's `Data` case
+                    // makes. A branch's normal arm may answer a value outside its own region -- a
+                    // terminal reader's arm hands out the loop's state answer -- so this seeded
+                    // walk follows that answer into the outer loop, where the loop delivers a
+                    // cotangent to its constant state initial. What the round read from outside
+                    // leaves through the loop's escape channel; the constant contributes nothing.
+                    // Passing over it is not a refusal of the arm's region.
                     continue;
                 }
                 if (node->kind != rt::GCNodeKind::Oper) {
