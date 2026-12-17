@@ -184,7 +184,7 @@ expect_output_contains = ["compiled & cached graph 'churn' as framed code", "com
 
 [[tests]]
 name = "framed.loops.regions.compiled"
-desc = "A loop of regions (LBEG/LTST/LEND) runs as framed code now instead of leaving the graph to the interpreter: the functions of this program (one state over an array, two states under a condition, `for ... while`, an empty array, a nested loop, a collecting loop, a loop in a called function, a body that calls a function, a `sync` body whose effects run every round, a block whose `return` ends it) are compiled, and each of them executes no bytecode in the interpreter; `std::jit stats=...` reports them `compiled`/`framed` with `executed` 0 and the LOOP runtime construct."
+desc = "A loop of regions (LBEG/LTST/LEND) runs as framed code now instead of leaving the graph to the interpreter: the functions of this program (one state over an array, two states over a range, `for ... while`, an empty array, a nested loop, a collecting loop, a loop in a called function, a body that calls a function, a `sync` body whose effects run every round, a block whose `return` ends it) are compiled, and each of them executes no bytecode in the interpreter; `std::jit stats=...` reports them `compiled`/`framed` with `executed` 0 and the LOOP runtime construct."
 case = "../../../cases/linear/loops/compiled.cml"
 backends = false
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
