@@ -44,6 +44,7 @@
 #include "camel/core/operator_table.h"
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <numeric>
 #include <span>
 #include <string>
@@ -256,6 +257,8 @@ struct CutMember {
     Type *answer      = nullptr;
 };
 
+struct InnerLoopCut;
+
 /// One arm of a branch, as the cut needs it: the region it lives in, its number in the branch, and
 /// the two nodes that hold its halves of the pair. `value` is what the forward half answers with,
 /// `tangent` what the backward half answers with -- both read off the arm's yield, never guessed.
@@ -264,6 +267,9 @@ struct ArmCut {
     uint32_t index        = 0;
     gc_node_ref_t value   = rt::kInvalidNodeRef;
     gc_node_ref_t tangent = rt::kInvalidNodeRef;
+    /// The loops the arm runs: each forward loop is built in the arm, its tape is a field of the
+    /// arm's variant, and its backward loop is built in the matched backward arm from that field.
+    std::vector<std::shared_ptr<InnerLoopCut>> loops;
     /// A branch that yields a tuple of members (`BranchShape::Mixed`): each member's value, and its
     /// tangent where the member is a pair (`kInvalidNodeRef` where it is not).
     std::vector<gc_node_ref_t> memberValue;
@@ -1649,6 +1655,11 @@ struct LoopProjection {
     int collection = -1;
 };
 
+/// A loop that runs in another loop's round: its cut and the tape type that rides in the outer
+/// round's tape. The cut is owned here so a loop in a loop is the same `LoopCut` again, one level
+/// down; `tape` is its own tape, an array carried as one field of the outer tape's element.
+struct InnerLoopCut;
+
 /// The loop a lifted graph's exit is, as the cut needs it: the node, its regions, the states it
 /// carries, and what the backward half reads from a round (the tape) and from outside the loop (the
 /// invariants that cross the cut).
@@ -1672,6 +1683,11 @@ struct LoopCut {
     std::vector<size_t> paired;
     /// What the backward half reads from the round: this is the tape, in node order.
     std::vector<gc_node_ref_t> tape;
+    /// The loops that run in this loop's round. Each one's tape is a field of this loop's tape (its
+    /// loop node is the field's name), and the rounds' closures stop at the loop cell and its
+    /// tangent projections: the forward round builds the inner forward loop and the backward round
+    /// builds the inner backward loop from the field.
+    std::vector<std::shared_ptr<InnerLoopCut>> innerLoops;
     /// What the backward half reads from outside the loop: the invariants that cross the cut, then
     /// the values it reads *above* the loop -- the ones computed from the loop's own result, marked
     /// `afterLoop`. One list because both cross the cut
@@ -1787,6 +1803,118 @@ std::vector<gc_node_ref_t> armOutsideOf(
 /// True for a read of a member of a branch's tuple that is a pair: such a member is read half by half
 /// and never carried itself.
 bool isPairMemberRead(const rt::GCGraph *function, gc_node_ref_t ref);
+
+/// What a loop's tape is made of: the element type (one tuple per round) and the array of them. A
+/// body whose tangent half reads nothing from the round still has to say how many rounds ran
+/// (design principles 9.9: 循环体回传不读残差时仍收一个 常量 1，反向循环靠它知道轮数), so the tape
+/// is then one `1` per round.
+struct LoopTape {
+    Type *elementType = nullptr;
+    Type *arrayType   = nullptr;
+    bool countingOnly = false;
+};
+
+/// The tape of one loop's cut, or nothing after saying why not.
+std::optional<LoopTape>
+loopTapeOf(const rt::GCGraph *function, const LoopCut &cut, std::ostream &os);
+
+/// A loop that runs in another loop's round: its cut and its own tape. `cut` is the same cut a
+/// loop at the top of a straight body has; its tape type is a field of the outer round's tape.
+struct InnerLoopCut {
+    gc_node_ref_t loop = rt::kInvalidNodeRef;
+    std::shared_ptr<LoopCut> cut;
+    LoopTape tape;
+};
+
+/// The forward and backward loops one `LoopCut` builds, in the shared sub-cut every reader of a
+/// loop uses: the program's own loop cut and a loop in an outer straight body or branch alike.
+struct LoopSubCut {
+    struct ForwardOut {
+        std::vector<gc_node_ref_t> values;
+        std::vector<gc_node_ref_t> collected;
+        gc_node_ref_t tapeValue = rt::kInvalidNodeRef;
+        gc_node_ref_t loop      = rt::kInvalidNodeRef;
+    };
+    struct BackwardOut {
+        gc_node_ref_t loop = rt::kInvalidNodeRef;
+    };
+
+    /// The forward loop over the value states, with one collection slot for the tape. `stop` is
+    /// called before a false return, so a caller that names its refusal does so once.
+    static bool buildForward(
+        rt::GraphDraft &draft, Half &forward, SplitGraph &built, const rt::GCGraph *function,
+        LoopCut &cut, const LoopTape &tape, ForwardOut &out, const std::function<void()> &stop);
+
+    /// The backward loop over the tape. `tapePort` is the closure port the tape arrives on.
+    static bool buildBackward(
+        rt::GraphDraft &draft, Half &backward, SplitGraph &built, const rt::GCGraph *function,
+        LoopCut &cut, const LoopTape &tape, gc_node_ref_t tapePort, BackwardOut &out,
+        const std::function<void()> &stop);
+
+    /// The tangent states a backward loop ends on, as the readers of its cell see them.
+    static std::vector<gc_node_ref_t> tangentValues(
+        rt::GraphDraft &draft, const rt::GCGraph *function, const LoopCut &cut,
+        gc_node_ref_t backwardLoop);
+};
+
+/// Seeds the value projections of a loop's cell with the components its forward loop answers.
+void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out);
+
+/// Seeds the tangent projections of a loop's cell with the tangent states its backward loop ends
+/// on.
+void seedBackwardProjections(
+    rt::GraphDraft &draft, Half &backward, const rt::GCGraph *function, const LoopCut &cut,
+    gc_node_ref_t backwardLoop);
+
+/// Plans the loops that run in a branch arm: the loops reachable from the arm's roots and standing
+/// in `armRegion`, in the order they run. A loop's tape becomes a field of the arm's variant; its
+/// cut stays owned here. False, after saying why, when one of them is not a loop the cut can read.
+bool planArmLoops(
+    const rt::GCGraph *function, const rt::Program *program, uint32_t armRegion,
+    const std::vector<gc_node_ref_t> &roots, std::ostream &os,
+    std::vector<std::shared_ptr<InnerLoopCut>> &loops, std::string &why);
+
+/// Plans the loops an outer cut's roots depend on, in the order they run, from the straight body
+/// outside any branch arm. Each loop is read as a loop of its own: its states, tape, invariants and
+/// the projections its readers seed. False, after saying why, when one of them is not a loop the
+/// cut can read. `roots` are the exit's value roots, the values the cut carries and the condition
+/// the branch reads; loops in an arm are not planned here.
+bool loopsBehindRoots(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::vector<gc_node_ref_t> &roots, std::ostream &os, std::vector<LoopCut> &loops,
+    std::string &why);
+
+/// The loops an outer cut plans, with the residuals they add to its residual tuple: each loop's
+/// invariants (once per node, in the order its cut lists them) and then its tape.
+struct OuterLoopPlan {
+    std::vector<LoopCut> cuts;
+    std::vector<LoopTape> tapes;
+    std::vector<Residual> residuals;
+    /// Where each loop's tape sits in `residuals`.
+    std::vector<size_t> tapeResidual;
+};
+
+bool planOuterLoops(
+    const rt::GCGraph *function, const rt::Program *program,
+    const std::vector<gc_node_ref_t> &roots, std::ostream &os, OuterLoopPlan &plan,
+    std::string &why);
+
+/// Adds the plan's residuals to a cut's list and answers where each tape landed in it.
+void mergeLoopResiduals(
+    const OuterLoopPlan &plan, std::vector<Residual> &residuals, std::vector<size_t> &tapeAt);
+
+/// Builds the plan's forward loops in order, with the invariants each loop reads before it and the
+/// values taken after it after it; seeds every value projection its readers use. `tapeValues` is
+/// each loop's tape, in the plan's order, for the closure the outer cut builds.
+bool buildOuterLoopsForward(
+    const OuterLoopPlan &plan, rt::GraphDraft &draft, Half &forward, SplitGraph &built,
+    const rt::GCGraph *function, std::vector<gc_node_ref_t> &tapeValues);
+
+/// Builds the plan's backward loops in order from their closure tapes, and seeds every tangent
+/// projection. `tapeAt` says where each tape sits in the backward half's closure ports.
+bool buildOuterLoopsBackward(
+    const OuterLoopPlan &plan, const std::vector<size_t> &tapeAt, rt::GraphDraft &draft,
+    Half &backward, SplitGraph &built, const rt::GCGraph *function);
 
 /// The whole cut of a loop: the forward half runs the primal loop and tapes each round, the
 /// backward half loops over that tape and hands the tangent on.

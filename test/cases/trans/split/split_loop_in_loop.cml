@@ -1,0 +1,27 @@
+// `split` through a loop that runs in another loop's round.
+//
+//     f(x) = let s = loop acc = x for step in [1.0, 2.0] do
+//                (loop a = acc for k in [2.0, 3.0] do a * k)->last
+//            s->last
+//
+// The outer loop's round runs the inner loop and hands on its last state. The inner loop is not
+// the function's exit and not a loop the outer straight body runs before it: its forward loop
+// belongs inside each outer round, its tape is a field of the outer round's tape, and the outer
+// backward round takes that field and runs the inner backward loop there.
+//
+// Each round of the inner loop multiplies the state by 2 and 3; each outer round multiplies by
+// 2 and 3 again. At x = 1.0 the value is 36.0 and the direction is 36.0.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func f(x: float) => float {
+    let s = loop acc = x for step in [1.0, 2.0] do
+        (loop a = acc for k in [2.0, 3.0] do a * k)->last
+    return s->last
+}
+
+func main() sync {
+    let forward = split(jvp(f))
+    let (value, lin) = forward(1.0)
+    'in loop y={} d={}'->format<value, lin(1.0)>->println
+}
