@@ -50,7 +50,7 @@ verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '9 | 1 | 2 | 0 | 1', `unexpected output: ${out}`)
+assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '56', `the value main returns, read from -o: ${value}`)
@@ -66,7 +66,7 @@ verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '9 | 1 | 2 | 0 | 1', `unexpected output: ${out}`)
+assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '56', `the value main returns, read from -o: ${value}`)
@@ -83,7 +83,7 @@ verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '9 | 1 | 2 | 0 | 1', `unexpected output: ${out}`)
+assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '56', `the value main returns, read from -o: ${value}`)
@@ -100,7 +100,7 @@ verify_script = """
 async ({ input, assert }) => {
 const fs = await import('node:fs')
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
-assert(out === '9 | 1 | 2 | 0 | 1', `unexpected output: ${out}`)
+assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '56', `the value main returns, read from -o: ${value}`)
@@ -119,7 +119,7 @@ async ({ input, assert }) => {
 const fs = await import('node:fs')
 const out = input.normalized.stdout.trim().split('\n').join(' | ')
 assert(input.exit_code === 0, `unexpected exit ${input.exit_code}`)
-assert(out === '9 | 1 | 2 | 0 | 1', `unexpected output: ${out}`)
+assert(out === '9 | 1 | 2 | 0 | 1 | 0 | 1', `unexpected output: ${out}`)
 const value = fs.readFileSync(input.test_tmp + '/entry.txt', 'utf8').trim()
 assert(value === '56', `the value main returns, read from -o: ${value}`)
 }

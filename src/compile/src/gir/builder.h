@@ -860,6 +860,13 @@ class Builder {
     std::map<node_scope_ptr_t, std::unordered_set<std::string>> poisonedNames_;
     bool isPoisonedName(const std::string &name) const;
 
+    // Names whose stream value carries a terminal the written `T..` type does not: the
+    // annotation is a view of the same value, so its node keeps the terminal a later step
+    // needs, while a read of the terminal through this name is refused. Kept by the scope that
+    // bound the name, since another name of the same node may still hold the narrowed stream.
+    std::map<node_scope_ptr_t, std::unordered_set<std::string>> terminalSealedNames_;
+    bool isTerminalSealedName(const std::string &name) const;
+
     // ---- Facts for tools (camel/compile/semantic_recorder.h) ----
     // Null unless the context has a recorder; every report is guarded by it. The origin of
     // the declaration that bound each name, by the scope it was bound in, so that a reference
@@ -3176,6 +3183,11 @@ class Builder {
     // every arm, recursively through nested joins, because the selector does not narrow what the
     // chosen arm may reach. A value whose own type is still open keeps the open signature.
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
+    // A repetition whose space is a stream and whose body and condition reach nothing has pulls
+    // that reach what the space's pulls reach. Its delivered stream is no longer open about its
+    // resources: the type names the space's resources. A JOIN after such producers can then be
+    // measured when it is the value a function returns.
+    void resolvePureStreamProducers(const compile_graph_ptr_t &graph);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
     // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its

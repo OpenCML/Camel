@@ -214,6 +214,10 @@ void adoptRegions(
         const uint32_t made = owner.addRegion(from.kind, regionMap[from.parent], mapNode(from.owner), from.index);
         regionMap[r]        = made;
         owner.setRegionResult(made, mapNode(from.result));
+        // The kind of value a region's exit hands on is part of the region: a JOIN segment that
+        // spreads a stream and a body that hands out a run are read from it, and a copy that left
+        // it at the default would run that segment or round as a single value.
+        owner.setRegionExit(made, from.exit);
         owner.setRegionOrigin(made, from.origin);
         owner.setRegionAttrs(made, from.attrs);
         owner.setRegionParams(made, from.params);
