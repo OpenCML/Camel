@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 263,
-  "tip": "e45c9ee4175c46063a8f0a02a1068d4a5b244bfd",
+  "promotion": 266,
+  "tip": "209d39bfe514137107c0abf4955c92ff9c545cee",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bytecode.h (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm) and 80 more changed)",
-    "note": "1178 entries of the fast layer declare more than one back end (3984 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1178,
-    "copies": 3984,
+    "why": "all (because src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm), src/stdlib/std/prl/taskflow.cpp (prl) changed)",
+    "note": "1184 entries of the fast layer declare more than one back end (4004 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1184,
+    "copies": 4004,
     "names": [
       "fvm",
       "inline_fvm",
@@ -93,6 +93,7 @@
       "test/plans/feat/compile/literals.plan.toml",
       "test/plans/feat/compile/long_expression.plan.toml",
       "test/plans/feat/compile/loop_filter.plan.toml",
+      "test/plans/feat/compile/loop_filter_jit.plan.toml",
       "test/plans/feat/compile/loop_value_stateless.plan.toml",
       "test/plans/feat/compile/loop_value_states.plan.toml",
       "test/plans/feat/compile/match_guard.plan.toml",
@@ -314,11 +315,13 @@
       "test/plans/feat/modules/resources.plan.toml",
       "test/plans/feat/modules/rewrite_function.plan.toml",
       "test/plans/feat/modules/rules.plan.toml",
+      "test/plans/feat/modules/rules_calls.plan.toml",
       "test/plans/feat/modules/rules_conditions.plan.toml",
       "test/plans/feat/modules/rules_differential.plan.toml",
       "test/plans/feat/modules/rules_libraries.plan.toml",
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
+      "test/plans/feat/modules/rules_statement_blocks.plan.toml",
       "test/plans/feat/modules/selected_protection.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
       "test/plans/feat/modules/stdlib_faults.plan.toml",
@@ -498,16 +501,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 470,
-    "hash": "712ddf2b7374d064f4c770ef2822fa9463800746b1339749ae2ee3bf70a96cc0"
+    "count": 473,
+    "hash": "abe253c82daf566dd22c071a51e7745fdd0c04cbe3e0367efd76e668c87caeb9"
   },
   "jobs": 8,
-  "measured_at": "2026-12-16T21:19:16.964Z",
+  "measured_at": "2026-12-17T02:37:57.667Z",
   "readings": {
-    "total": 8680,
-    "pass": 8337,
-    "fail": 272,
-    "red": 272,
+    "total": 8719,
+    "pass": 8409,
+    "fail": 239,
+    "red": 239,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -518,51 +521,26 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 1,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-262-reds.tsv",
+    "against": "2026-12-17-promotion-265-reds.tsv",
     "baseline_note": null,
-    "new_reds": 7,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "linear.loops_in_arms loops_in_arms.regions",
-      "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.fvm",
-      "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.nvm",
-      "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-      "modules.rules_libraries rules.accuracy_scalar_expm1_rule",
-      "modules.rules_libraries rules.accuracy_scalar_log1p_rule",
-      "transforms transpose_refuses_a_device_value_by_name.nvm"
-    ],
-    "vanished_reds": 1,
-    "unread_reds": 2,
-    "unread_red_names": [
-      "modules.autodiff_library_forward autodiff.reduce_statement_keeps_the_fold.fvm",
-      "modules.autodiff_library_forward autodiff.reduce_statement_keeps_the_fold.nvm"
-    ],
-    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
+    "unattributed_reds": [],
+    "vanished_reds": 26,
+    "unread_reds": 0,
+    "unread_red_names": [],
+    "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises",
-        "card": "C-1216-49"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises",
-        "card": "C-1216-49"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-17-promotion-263-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-17-promotion-266-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -573,143 +551,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "compile.var_param_function/var_param.hot_stages_timed_permute",
-        "signal": "SIGABRT"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
-  },
-  "missing_cases": [
-    "compile.spread_literal/array_spread_stream",
-    "modules.tiles/device_tree_rejects_unsupported_leaf_with_path"
-  ],
-  "renamed_cases": [
-    "compile.lambda_inference/foreach_lambda_family.array_reduce -> compile.lambda_inference/foreach_lambda_family.array_fold",
-    "compile.lambda_inference/foreach_lambda_family.range_reduce -> compile.lambda_inference/foreach_lambda_family.range_fold",
-    "compile.overload_guard/overload_guard.array_reduce_control -> compile.overload_guard/overload_guard.array_fold_control",
-    "compile.overload_guard/overload_guard.range_reduce_legal -> compile.overload_guard/overload_guard.range_fold_legal",
-    "compile.overload_guard/overload_guard.range_reduce_literal_initial -> compile.overload_guard/overload_guard.range_fold_literal_initial",
-    "compile.overload_guard/overload_guard.retry_range_reduce -> compile.overload_guard/overload_guard.retry_range_fold",
-    "compile.range_functions/range_reduce -> compile.range_functions/range_fold",
-    "consistency.faults/fault.in_reduce.fvm -> consistency.faults/fault.in_fold.fvm",
-    "consistency.faults/fault.in_reduce.jit -> consistency.faults/fault.in_fold.jit",
-    "consistency.faults/fault.in_reduce.nvm -> consistency.faults/fault.in_fold.nvm",
-    "consistency.faults/fault.in_reduce.prl -> consistency.faults/fault.in_fold.prl",
-    "consistency.faults_optimized/fault.in_reduce.fvm -> consistency.faults_optimized/fault.in_fold.fvm",
-    "consistency.faults_optimized/fault.in_reduce.jit -> consistency.faults_optimized/fault.in_fold.jit",
-    "consistency.faults_optimized/fault.in_reduce.nvm -> consistency.faults_optimized/fault.in_fold.nvm",
-    "consistency.faults_optimized/fault.in_reduce.prl -> consistency.faults_optimized/fault.in_fold.prl",
-    "linear.loops/loops.reduce_element_view.fvm -> linear.loops/loops.fold_element_view.fvm",
-    "linear.loops/loops.reduce_element_view.jit -> linear.loops/loops.fold_element_view.jit",
-    "linear.loops/loops.reduce_element_view.nvm -> linear.loops/loops.fold_element_view.nvm",
-    "linear.loops/loops.reduce_element_view.prl -> linear.loops/loops.fold_element_view.prl",
-    "modules.array_reduction_kernels/array_reduction_complex_reduce.fvm -> modules.array_reduction_kernels/array_reduction_complex_fold.fvm",
-    "modules.array_reduction_kernels/array_reduction_complex_reduce.jit -> modules.array_reduction_kernels/array_reduction_complex_fold.jit",
-    "modules.array_reduction_kernels/array_reduction_complex_reduce.nvm -> modules.array_reduction_kernels/array_reduction_complex_fold.nvm",
-    "modules.array_reduction_kernels/array_reduction_complex_reduce.prl -> modules.array_reduction_kernels/array_reduction_complex_fold.prl",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_before_the_fold.fvm -> modules.autodiff_library_forward/autodiff.fold_fault_before_the_fold.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_before_the_fold.nvm -> modules.autodiff_library_forward/autodiff.fold_fault_before_the_fold.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_in_the_step.fvm -> modules.autodiff_library_forward/autodiff.fold_fault_in_the_step.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_in_the_step.nvm -> modules.autodiff_library_forward/autodiff.fold_fault_in_the_step.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_order_is_the_calls.fvm -> modules.autodiff_library_forward/autodiff.fold_fault_order_is_the_calls.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_order_is_the_calls.nvm -> modules.autodiff_library_forward/autodiff.fold_fault_order_is_the_calls.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_order_plain_call.fvm -> modules.autodiff_library_forward/autodiff.fold_fault_order_plain_call.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_fault_order_plain_call.nvm -> modules.autodiff_library_forward/autodiff.fold_fault_order_plain_call.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_is_lifted_as_the_loop_it_is.nvm -> modules.autodiff_library_forward/autodiff.fold_is_lifted_as_the_loop_it_is.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_statement_keeps_the_fold.fvm -> modules.autodiff_library_forward/autodiff.fold_statement_keeps_the_fold.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_statement_keeps_the_fold.nvm -> modules.autodiff_library_forward/autodiff.fold_statement_keeps_the_fold.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_statement_plain_call.fvm -> modules.autodiff_library_forward/autodiff.fold_statement_plain_call.fvm",
-    "modules.autodiff_library_forward/autodiff.reduce_statement_plain_call.nvm -> modules.autodiff_library_forward/autodiff.fold_statement_plain_call.nvm",
-    "modules.autodiff_library_forward/autodiff.reduce_with_a_function_parameter_is_refused_not_zeroed.nvm -> modules.autodiff_library_forward/autodiff.fold_with_a_function_parameter_is_refused_not_zeroed.nvm",
-    "modules.autodiff_value_with/value_with.reduce_initial -> modules.autodiff_value_with/value_with.fold_initial",
-    "modules.ckpt/type_directed_map_unzip_and_ordered_reduce -> modules.ckpt/type_directed_map_unzip_and_ordered_fold",
-    "para.core/unordered_foreach_smoke.fvm -> para.core/each_smoke.fvm",
-    "para.core/unordered_foreach_smoke.nvm -> para.core/each_smoke.nvm",
-    "para.core/unordered_foreach_timing.prl -> para.core/each_timing.prl",
-    "para.core/unordered_reduce_sum.fvm -> para.core/pairwise_fold_sum.fvm",
-    "para.core/unordered_reduce_sum.nvm -> para.core/pairwise_fold_sum.nvm"
-  ],
-  "red_table": "internal/reports/2026-12-17-promotion-263-reds.tsv",
-  "red_table_rows": 272,
-  "durations_file": "internal/reports/2026-12-17-promotion-263-durations.tsv",
-  "durations_on": "record/promotion-263-e45c9ee4175c",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-263-reds.tsv",
-  "new_red_names": [
-    "linear.loops_in_arms loops_in_arms.regions",
-    "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.fvm",
-    "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.nvm",
-    "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-    "modules.rules_libraries rules.accuracy_scalar_expm1_rule",
-    "modules.rules_libraries rules.accuracy_scalar_log1p_rule",
-    "transforms transpose_refuses_a_device_value_by_name.nvm"
-  ],
-  "merges_in_range": [
-    "e45c9ee417 generated files checked and regenerated on the merged tree",
-    "ac86611a72 Merge lane/release-0-3-0-stream-fuse-driver into integration",
-    "5b2f44e789 Merge lane/release-0-3-0-loop-for-stream-value into integration",
-    "c22e2b348c Merge lane/release-0-3-0-fold-family into integration",
-    "a3f1998c6d Merge lane/C-1216-62-prl-exit-crash into integration",
-    "517c06c566 Merge lane/C-1216-101-tiles-exceptions into integration",
-    "958cc6bb75 generated files checked and regenerated on the merged tree",
-    "abe5126fa7 Merge lane/release-0-3-0-loop-collect-slow-cases into integration",
-    "9cf955d96b Merge lane/release-0-3-0-activity-release-contract into integration",
-    "80c9943684 generated files checked and regenerated on the merged tree",
-    "d725eb3958 Merge lane/release-0-3-0-array-to-stream into integration",
-    "d7000795c3 Merge lane/release-0-3-0-tail-call-a2-a4 into integration",
-    "e15ad77a03 Merge lane/release-0-3-0-join-one into integration",
-    "54d0d07fad Merge lane/rule-engine-b-range-analysis into integration",
-    "fa70f84c56 Merge lane/release-0-3-0-on-place-c3-c4 into integration",
-    "9aa9a9d06e Merge lane/release-0-3-0-opt-stream-effect-pins into integration",
-    "2fa346ae0a generated files checked and regenerated on the merged tree",
-    "2184d97bba Merge lane/test-corpus-audit-d-dedup into integration",
-    "afce901d8b Merge record/promotion-262-535495fffea6 into integration"
-  ],
-  "cards_read_at": "939ffc41f3bc7c568c960599da89c93773b7ceb2",
+  "red_table": "internal/reports/2026-12-17-promotion-266-reds.tsv",
+  "red_table_rows": 239,
+  "durations_file": "internal/reports/2026-12-17-promotion-266-durations.tsv",
+  "durations_on": "record/promotion-266-209d39bfe514",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-266-reds.tsv",
+  "cards_read_at": "209d39bfe514137107c0abf4955c92ff9c545cee",
   "cards_at_publish": {
-    "read_at": "939ffc41f3bc7c568c960599da89c93773b7ceb2",
-    "known_by_card": [
-      {
-        "case": "linear.loops_in_arms loops_in_arms.regions",
-        "card": "C-1216-103"
-      },
-      {
-        "case": "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.fvm",
-        "card": "C-1216-102"
-      },
-      {
-        "case": "modules.autodiff_library_forward autodiff.fold_statement_keeps_the_fold.nvm",
-        "card": "C-1216-102"
-      },
-      {
-        "case": "modules.graph_function graph_function.return_in_a_loop_or_a_lambda_is_not_the_blocks",
-        "card": "C-1216-103"
-      },
-      {
-        "case": "modules.rules_libraries rules.accuracy_scalar_expm1_rule",
-        "card": "C-1216-103"
-      },
-      {
-        "case": "modules.rules_libraries rules.accuracy_scalar_log1p_rule",
-        "card": "C-1216-103"
-      },
-      {
-        "case": "transforms transpose_refuses_a_device_value_by_name.nvm",
-        "card": "C-1216-105"
-      }
-    ],
+    "read_at": "209d39bfe514137107c0abf4955c92ff9c545cee",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "535495fffea6b357df83bc42e1586f1de69e79e8",
-  "pushed_develop_sha": "e45c9ee4175c46063a8f0a02a1068d4a5b244bfd",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "a8656410d44f72a138866d9d533713db31cf0be4",
+  "pushed_develop_sha": "209d39bfe514137107c0abf4955c92ff9c545cee",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
