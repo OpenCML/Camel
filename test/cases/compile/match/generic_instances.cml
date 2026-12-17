@@ -1,9 +1,9 @@
 /**
  * A dependent type in a generic declaration, outside rewrite: `Match<rules>` is written on a
- * parameter and on a result, and the call's literal rule set decides the record or enum each
- * instance uses. Two rule sets give two instances; a rule set held in a variable still works
- * when no metric reads the record. The calls are in a module helper, where the concrete helper
- * they use is reachable, and the pass only calls that helper and hands its function on.
+ * metric parameter and on a result, and the call's literal rule set decides the record or enum
+ * each instance uses. Two rule sets give two instances; a rule set held in a variable still
+ * works when no metric reads the record. The calls are in a module helper, where the concrete
+ * helper they use is reachable, and the pass only calls that helper and hands its function on.
  */
 
 import { Graph, Node } from graph
@@ -17,8 +17,8 @@ func subject(x: int) => int sync {
 }
 
 with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
-func read_metric::<F>(f: F) => F sync {
-    return f
+func read_metric::<F>(f: F) => int sync {
+    return 1
 }
 
 with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
