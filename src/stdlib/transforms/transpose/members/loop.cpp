@@ -51,6 +51,12 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // the order -- and it is not enough when a rule needs the round's own state, which
     // is refused by name rather than answered with a cotangent from nowhere.
     const gc_node_ref_t ctLoop = cotangent[ref];
+    // The region the loop runs in. A loop at the top of the graph has region 0, and a loop in
+    // an arm or in another loop's body runs where that region runs: the reverse loop, its
+    // body and the values it reads outside the body all belong to that region, not to the
+    // graph's body. The walk keeps the insertion region at the loop's own region when it
+    // hands the loop over, so this is the region the old loop ran in.
+    const uint32_t parentRegion = draft.insertRegion();
     // The origin a refusal names is the region's: it is where the round was written.
     const uint32_t regionOrigin =
         static_cast<uint32_t>(function->region(function->nodeRegion(ref))->origin);
@@ -194,7 +200,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
               "iterates-and-this-one-iterates-none\n";
         return false;
     }
-    const uint32_t newRegion = draft.addRegion(rt::GCRegionKind::LoopBody, 0);
+    const uint32_t newRegion = draft.addRegion(rt::GCRegionKind::LoopBody, parentRegion);
     draft.setInsertRegion(newRegion);
     // The body takes the round number first and the states after it; each state becomes
     // one cotangent, so the region grows one port per state and, later, one per escaped
@@ -777,7 +783,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         loopType        = pair.second;
     }
     draft.setRegionResult(newRegion, regionResult);
-    draft.setInsertRegion(0);
+    draft.setInsertRegion(parentRegion);
     const gc_node_ref_t loopNode = draft.addLoopNode(
         [&] {
             rt::GCLoopBody payload = rt::loopBodyOf(*function, ref);
@@ -800,7 +806,7 @@ bool MemberWalk::nodeLoop(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // no condition, and its rounds are the elements the sequence handed it.
     uint32_t condRegion = 0;
     if (!iterates) {
-        condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, 0);
+        condRegion = draft.addRegion(rt::GCRegionKind::LoopCond, parentRegion);
         // The condition reads the loop's own states, in the order the loop passes them:
         // the round first (`regionParts` was opened with `round - 1`), then one value
         // per component. So its ports are exactly the types of those states -- the
