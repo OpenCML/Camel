@@ -245,12 +245,15 @@ PlanBuildReport planBuildReport() {
 namespace camel::core::context {
 
 /// The slots a frame still holds when it leaves before the plan's last-use rows ran. The plan names
-/// them (`frameHeldSlots`); a slot a final give-back emptied is skipped. When the activation
-/// reached its own end (`normalEnd`), a slot the plan keeps for the program transferred its
-/// reference and is left in place; a fault or an abandoned activation gives every held slot back.
-/// The plan is already built for every frame that can be running; a frame with no plan yet holds
-/// nothing this step knows about. Defining this here rather than in frame.cpp keeps the plan's
-/// types out of the core layer.
+/// them (`frameHeldSlots`), says whether each slot's own reference is the producing reference
+/// (`frameHeldBase`) or one the plan took at a further holder, and how many prefetched copies the
+/// frame's leave-unreturned-copy tail still counts for that slot. The number of references to give
+/// back is `base + copies`: a frame that reached its own normal end and keeps the value leaves one
+/// transferred reference and gives back the rest (`base + copies - 1`); a fault or an abandoned
+/// activation gives all of them back and empties the slot. A slot a final give-back already emptied
+/// has no value to give back, so its count is cleared and it is skipped. The plan is already built
+/// for every frame that can be running; a frame with no plan yet holds nothing this step knows
+/// about. Defining this here rather than in frame.cpp keeps the plan's types out of the core layer.
 void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     if (!holdsCounts() || layout_ == nullptr || dynamicAreaType_ == nullptr ||
         layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
@@ -259,25 +262,42 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
     const auto heldSlots                 = plan.frameHeldSlots();
     const auto heldKept                  = plan.frameHeldKept();
+    const auto heldBase                  = plan.frameHeldBase();
     const size_t slots                   = dynamicAreaType_->size();
     for (size_t held = 0; held < heldSlots.size(); ++held) {
         const camel::runtime::gc_data_idx_t slot = heldSlots[held];
         if (slot <= 0 || static_cast<size_t>(slot) >= slots) {
             continue;
         }
-        if (normalEnd && held < heldKept.size() && heldKept[held] != 0) {
-            continue; // the program's reference; the caller takes it over on a normal end
-        }
-        const slot_t value = dynamicArea_[static_cast<size_t>(slot)];
+        const uint32_t copies   = takeUnreturnedCopies(slot);
+        const uint32_t base     = held < heldBase.size() && heldBase[held] != 0 ? 1u : 0u;
+        const uint32_t total    = base + copies;
+        const bool keepOnNormal = normalEnd && held < heldKept.size() && heldKept[held] != 0;
+        const size_t slotIndex  = static_cast<size_t>(slot);
+        const slot_t value      = dynamicArea_[slotIndex];
         if (value == ::NullSlot || value == ::DeadSlot ||
             value == camel::core::mm::kDebugUninitializedSlot) {
-            dynamicArea_[static_cast<size_t>(slot)] = ::NullSlot;
+            dynamicArea_[slotIndex] = ::NullSlot;
             continue;
         }
         auto *object = camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
-        dynamicArea_[static_cast<size_t>(slot)] = ::NullSlot;
+        if (keepOnNormal) {
+            // The caller takes the one reference the slot holds over; the rest of what the frame
+            // still counted comes back. A producing value's base is that one reference; a further
+            // holder's own reference is among its copies.
+            const uint32_t giveBacks = total > 0 ? total - 1 : 0;
+            if (object != nullptr) {
+                for (uint32_t i = 0; i < giveBacks; ++i) {
+                    camel::core::rtdata::giveBackTracedCount(object);
+                }
+            }
+            continue;
+        }
+        dynamicArea_[slotIndex] = ::NullSlot;
         if (object != nullptr) {
-            camel::core::rtdata::giveBackTracedCount(object);
+            for (uint32_t i = 0; i < total; ++i) {
+                camel::core::rtdata::giveBackTracedCount(object);
+            }
         }
     }
 }
