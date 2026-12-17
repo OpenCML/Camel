@@ -10664,7 +10664,7 @@ func main() sync {
         i + 1
     }
     println(n)
-    loop for x in s do println(x.1)
+    loop for x in s do println(x)
 }
 ```
 
