@@ -198,12 +198,28 @@ class TypeFunctionType : public Type {
 /// Whether a type variable occurs anywhere in `type`.
 bool containsTypeVar(Type *type);
 
+/// Whether `type` holds a `Match<rules>` whose rule set is a declaration's value parameter that
+/// `bindings` leaves unbound: at this call the record has no set to be built from (design
+/// principles 5.5, the dependent types a value parameter selects). A `Match<rules>` that a call
+/// resolved through `$value:rules` is not unbound, and neither is one a declaration wrote as a
+/// literal set.
+bool containsUnboundMatch(Type *type, const type_bindings_t &bindings);
+
 /**
  * `type` with every variable that `bindings` binds replaced by its binding; a variable they do
  * not bind stays. Returns `type` itself (the same object) when nothing in it was replaced, so
  * code that holds no bindings is not affected.
  */
 Type *substituteTypeVars(Type *type, const type_bindings_t &bindings);
+
+/**
+ * `func` with its members substituted as `substituteTypeVars` does, rebuilding the function even
+ * when `bindings` is empty: at an instantiation a `Match<rules>` whose rule set the call leaves
+ * unbound becomes the empty type its position's nullability allows, and that has to happen even
+ * when no type variable is bound. A declaration being laid out is not this call: `expandTypePacks`
+ * keeps its `Match<rules>` parameters as they are.
+ */
+FunctionType *substituteFunctionType(FunctionType *func, const type_bindings_t &bindings);
 
 /**
  * `type` with the type packs it writes expanded where they are known already: `(..ParamsOf<F>)`

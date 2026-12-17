@@ -40,6 +40,9 @@ struct RuleSource {
     GraphId rhs            = kInvalidGraphId;
     /// Per parameter: `const x: T`, which only matches a constant.
     std::vector<uint8_t> constParams;
+    /// One of the instances of a generic rule: its fields in `Match<rules>` are handles even where
+    /// an ordinary rule's field is the actual value (design 2.11).
+    bool generic = false;
     /// The condition, if the declaration has one.
     std::function<bool(const Match &)> when;
     /// The condition's parameter count, when it has one: the sides' parameters, each `const` one

@@ -46,12 +46,14 @@
 #include "camel/utils/assert.h"
 
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <stdexcept>
+#include <unordered_set>
 
 using namespace camel::core::context;
 using namespace camel::core::type;
@@ -519,6 +521,80 @@ slot_t constantBytesKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::passes::opt::constantBytesOf(*value, type, std::numeric_limits<size_t>::max());
     return toSlot<Int64>(static_cast<Int64>(bytes));
 }
+/// Whether a graph is recursive: a call in it reaches the graph itself through the graphs its
+/// calls name. The facts of the graph module (`recursive`), used by the inline rule's condition.
+slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
+    const auto *handle     = norm.get<Handle *>(0);
+    const GCGraph &graph   = graphOf(handle, "graph.recursive");
+    const Program *program = handle->program();
+    if (program == nullptr || graph.id() == kInvalidGraphId) {
+        return toSlot<Bool>(false);
+    }
+    const GraphId start = graph.id();
+    std::unordered_set<uint32_t> seen;
+    std::function<bool(GraphId)> reachesStart;
+    reachesStart = [&](GraphId current) -> bool {
+        if (current == start) {
+            return true;
+        }
+        if (!seen.insert(camel::runtime::toValue(current)).second) {
+            return false;
+        }
+        const GCGraph *at = program->graph(current);
+        if (at == nullptr) {
+            return false;
+        }
+        for (gc_node_ref_t ref = 0; ref < at->nodeCount(); ++ref) {
+            const GCNode *node = at->node(ref);
+            if (node == nullptr) {
+                continue;
+            }
+            GraphId callee = kInvalidGraphId;
+            if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
+                callee = at->calleeIdOf(ref);
+            } else if (node->kind == GCNodeKind::Call) {
+                const auto with = at->withInputsOf(ref);
+                if (!with.empty()) {
+                    const GCNode *target = at->node(with[0]);
+                    if (target != nullptr &&
+                        (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
+                        callee = at->calleeIdOf(with[0]);
+                    }
+                }
+            }
+            if (callee != kInvalidGraphId && reachesStart(callee)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    // A direct callee equal to the graph is a self call; every other path asks whether it reaches
+    // the start. Walking from the start itself would answer true immediately and say nothing.
+    for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+        const GCNode *node = graph.node(ref);
+        if (node == nullptr) {
+            continue;
+        }
+        GraphId callee = kInvalidGraphId;
+        if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
+            callee = graph.calleeIdOf(ref);
+        } else if (node->kind == GCNodeKind::Call) {
+            const auto with = graph.withInputsOf(ref);
+            if (!with.empty()) {
+                const GCNode *target = graph.node(with[0]);
+                if (target != nullptr &&
+                    (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
+                    callee = graph.calleeIdOf(with[0]);
+                }
+            }
+        }
+        if (callee != kInvalidGraphId && reachesStart(callee)) {
+            return toSlot<Bool>(true);
+        }
+    }
+    return toSlot<Bool>(false);
+}
+
 /// The bit pattern of a scalar float constant, as an integer: `f64` read as its 64 bits, `f32` as
 /// its 32, `f16` and `bf16` as their 16. Two constants of one type with one pattern are one value
 /// of the graph, whatever their spelling -- `1.0` and `1e0` are one pattern -- while `0.0` and
@@ -1493,6 +1569,7 @@ const std::vector<ReadOp> &readOps() {
         {"attributes_merge", attributesMergeKernel},
         {"ungated", ungatedKernel},
         {"reaches", reachesKernel},
+        {"recursive_graph", recursiveGraphKernel},
         {"control_regions", controlRegionsKernel},
         {"origin", originKernel},
         {"show", showKernel},

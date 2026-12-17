@@ -8,6 +8,7 @@
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/execute/executor.h"
 #include "camel/graph/graph_view.h"
 
@@ -522,6 +523,13 @@ Rule compileDirection(
     rule.rhs   = right.read();
     rule.when  = source.when;
     rule.twoWay = source.bidirectional;
+    rule.generic     = source.generic;
+    rule.constParams = source.constParams;
+    if (const auto *functionType = pattern.funcType(); functionType != nullptr) {
+        for (Type *type : functionType->normTypesSpan()) {
+            rule.paramTypes.push_back(type);
+        }
+    }
     if (left.isBlock() || right.isBlock()) {
         checkEffects(source, left, right);
     }

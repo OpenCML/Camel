@@ -189,9 +189,14 @@ void Builder::checkHandleScopes() {
                 // (the view case below reports it where the body is); what is left of a handle
                 // type here is a value that is held where no block runs.
                 // A function value is not a handle: the closure of a block takes its root as a
-                // parameter, and what a closure captured is not in its type.
-                if (Type *type = valueTypeOf(nodeTypeOf(node));
-                    type != nullptr && type->code() != TypeCode::Function &&
+                // parameter, and what a closure captured is not in its type. A tagged function
+                // (`F?`, `F!`) is a function value too: the tag is about a missing or failed
+                // result, not about a handle the value holds.
+                Type *type = valueTypeOf(nodeTypeOf(node));
+                while (TupleType *tagged = asTagged(type)) {
+                    type = tagged->payloadType();
+                }
+                if (type != nullptr && type->code() != TypeCode::Function &&
                     mentionsGraphHandle(type)) {
                     report(
                         SemanticDiag::HandleOutsideBlock,

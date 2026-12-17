@@ -68,6 +68,11 @@ std::map<std::string, TypeCallType::TypeFunctionEvaluator, std::less<>> &registr
     return table;
 }
 
+std::map<std::string, TypeCallType::ValueTypeFunctionEvaluator, std::less<>> &valueRegistry() {
+    static std::map<std::string, TypeCallType::ValueTypeFunctionEvaluator, std::less<>> table;
+    return table;
+}
+
 /// The evaluator a module registered under `name`; empty when there is none.
 TypeCallType::TypeFunctionEvaluator registeredEvaluator(std::string_view name) {
     std::lock_guard<std::mutex> lock(registryMutex());
@@ -75,11 +80,39 @@ TypeCallType::TypeFunctionEvaluator registeredEvaluator(std::string_view name) {
     return found == registry().end() ? TypeCallType::TypeFunctionEvaluator{} : found->second;
 }
 
+TypeCallType::ValueTypeFunctionEvaluator registeredValueEvaluator(std::string_view name) {
+    std::lock_guard<std::mutex> lock(registryMutex());
+    const auto found = valueRegistry().find(name);
+    return found == valueRegistry().end() ? TypeCallType::ValueTypeFunctionEvaluator{}
+                                          : found->second;
+}
+
 } // namespace
 
 void TypeCallType::registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator) {
     std::lock_guard<std::mutex> lock(registryMutex());
     registry()[std::string(name)] = std::move(evaluator);
+}
+
+void TypeCallType::registerValueTypeFunction(
+    std::string_view name, ValueTypeFunctionEvaluator evaluator) {
+    std::lock_guard<std::mutex> lock(registryMutex());
+    valueRegistry()[std::string(name)] = std::move(evaluator);
+}
+
+Type *TypeCallType::evaluateWithValues(
+    std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
+    std::string &error) {
+    if (name == kTypeApplyName) {
+        // A source type function is evaluated by the application that holds its declaration.
+        error = "a source type function is evaluated from its declaration";
+        return nullptr;
+    }
+    if (auto evaluator = registeredValueEvaluator(name)) {
+        return evaluator(arguments, values, error);
+    }
+    error = "it is not a type function that reads compile-time values";
+    return nullptr;
 }
 
 Type *TypeCallType::evaluate(
@@ -306,7 +339,7 @@ TypeCallType *TypeCallType::create(
     std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values) {
     const std::string *text = TypeTable::instance().internText(name);
     std::vector<uintptr_t> parts;
-    parts.reserve(2 + arguments.size() + values.size() * 2);
+    parts.reserve(2 + arguments.size() + values.size() * 4);
     parts.push_back(reinterpret_cast<uintptr_t>(text));
     // The word after the name says whether the application keeps values, so that one applied to
     // types only and one that also states values can never intern as the same type.
@@ -315,15 +348,27 @@ TypeCallType *TypeCallType::create(
         parts.push_back(typeKeyWord(TypeTable::instance().canonical(argument)));
     }
     for (const TypeValue &value : values) {
-        // Three kinds of value: a number, a bool, and the name of a `constas` parameter a
-        // deferred application waits for. The kind is a word of the key, and a name is interned
-        // like the name of the application: two applications that wait for two parameters differ.
-        parts.push_back(value.isParam() ? 2 : (value.isBool() ? 1 : 0));
-        parts.push_back(
-            value.isParam()
-                ? reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.parameter))
-                : (value.isBool() ? static_cast<uintptr_t>(value.truth)
-                                  : static_cast<uintptr_t>(value.number)));
+        // Four kinds of value: a number, a bool, the name of a value parameter a deferred
+        // application waits for, and a static value. The kind is a word of the key; names and
+        // the two halves of a static value are interned by content, so two applications that
+        // give different values are two types.
+        parts.push_back(value.isParam() ? 2 : (value.isBool() ? 1 : (value.isStatic() ? 3 : 0)));
+        if (value.isParam()) {
+            parts.push_back(
+                reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.parameter)));
+        } else if (value.isStatic()) {
+            parts.push_back(
+                reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.staticKind)));
+            parts.push_back(
+                reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.staticKey)));
+            // A static value's printed text is not part of its identity: the same value can be
+            // written two ways (`Match<r>` and `Match<[r]>`) and be one type.
+            parts.push_back(0);
+        } else {
+            parts.push_back(
+                value.isBool() ? static_cast<uintptr_t>(value.truth)
+                               : static_cast<uintptr_t>(value.number));
+        }
     }
     return static_cast<TypeCallType *>(
         TypeTable::instance().internOther(typeCode(), parts, [&]() -> Type * {
@@ -347,8 +392,18 @@ TypeCallType *TypeCallType::makeTypeFunctionCall(
 }
 
 Type *TypeCallType::evaluateWithValues(std::span<const TypeValue> values) const {
-    if (*name_ != kTypeApplyName || paramCount_ == 0 || params_[0] == nullptr ||
-        params_[0]->code() != TypeCode::TypeFunc) {
+    if (*name_ != kTypeApplyName) {
+        // A type function a module computes from compile-time values (`Match<[rules]>`): its
+        // evaluator is registered under the name it is written with, and receives the type
+        // arguments and the values the application keeps.
+        std::string error;
+        if (Type *computed =
+                TypeCallType::evaluateWithValues(*name_, paramsSpan(), values, error)) {
+            return computed;
+        }
+        return nullptr;
+    }
+    if (paramCount_ == 0 || params_[0] == nullptr || params_[0]->code() != TypeCode::TypeFunc) {
         return nullptr;
     }
     const auto *function = static_cast<const TypeFunctionType *>(params_[0]);
@@ -404,7 +459,9 @@ std::string describeTypeWithValues(const Type *type) {
     }
     for (size_t i = 0; i < values.size(); ++i) {
         text += (params.size() > first || i > 0 ? ", " : "");
-        text += "const " + values[i].toString();
+        // A static value (`Match<[rules]>`) is written as itself, without the `const` a
+        // compile-time extent parameter is written with.
+        text += (values[i].isStatic() ? "" : "const ") + values[i].toString();
     }
     return text + ">";
 }
@@ -449,6 +506,12 @@ std::string TypeCallType::mangle() const {
                     values_[i].parameter;
             continue;
         }
+        if (values_[i].isStatic()) {
+            text += std::string("_Vs") + std::to_string(values_[i].staticKind.size()) + "_" +
+                    values_[i].staticKind + "_" + std::to_string(values_[i].staticKey.size()) +
+                    "_" + values_[i].staticKey;
+            continue;
+        }
         text += std::string("_V") + (values_[i].isBool() ? "b" : "i") + values_[i].toString();
     }
     return text;
@@ -458,7 +521,47 @@ Type *TypeCallType::clone(bool) const { return const_cast<TypeCallType *>(this);
 
 bool TypeCallType::equals(Type *type) const { return type == this; }
 
-bool TypeCallType::assignableFrom(Type *sourceType) const { return sourceType == this; }
+bool TypeCallType::assignableFrom(Type *sourceType) const {
+    if (sourceType == this) {
+        return true;
+    }
+    if (sourceType == nullptr || sourceType->code() != typeCode()) {
+        return false;
+    }
+    const auto *source = static_cast<const TypeCallType *>(sourceType);
+    if (*name_ != *source->name_ || paramCount_ != source->paramCount_ ||
+        valueCount_ != source->valueCount_) {
+        return false;
+    }
+    for (size_t i = 0; i < paramCount_; ++i) {
+        if (params_[i] == nullptr || source->params_[i] == nullptr ||
+            !params_[i]->equals(source->params_[i])) {
+            return false;
+        }
+    }
+    // A deferred application (a value parameter where the value stands) is what a declaration
+    // writes before any call exists; a concrete application the call writes is compatible with
+    // it. The rest of the values have to be the same, and a deferred name only matches where the
+    // value actually is one of the kinds a call can give.
+    bool deferred = false;
+    for (size_t i = 0; i < valueCount_; ++i) {
+        const TypeValue &target = values_[i];
+        const TypeValue &given  = source->values_[i];
+        if (target == given) {
+            continue;
+        }
+        if (target.isParam() && given.isKnown()) {
+            deferred = true;
+            continue;
+        }
+        if (target.isKnown() && given.isParam()) {
+            deferred = true;
+            continue;
+        }
+        return false;
+    }
+    return deferred;
+}
 
 // A call is not the type of any value: nothing converts to it.
 CastSafety TypeCallType::castSafetyFrom(Type *) const { return CastSafety::Forbidden; }

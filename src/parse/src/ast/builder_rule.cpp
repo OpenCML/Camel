@@ -10,6 +10,7 @@
 #include "builder_internal.h"
 
 #include "camel/core/rule_index.h"
+#include "camel/parse/ast/rule_match.h"
 
 namespace {
 
@@ -163,6 +164,40 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         for (const auto ident : declared->all<cst::IdentDef>()) {
             typeParams.emplace_back(ident->text());
         }
+    }
+    {
+        // What `Match<rule>` reads from the declaration: the rule's parameters in order, each a
+        // handle, a constant or a function value. The type of a constant or function field is
+        // kept as the declaration wrote it; a generic rule reads those fields as handles, because
+        // what the type parameter is becomes known only at a match.
+        camel::parse::ast::RuleMatchShape shape;
+        shape.name    = name;
+        shape.generic = !typeParams.empty();
+        if (params) {
+            const auto paired = params->get<cst::PairedParams>();
+            if (paired) {
+                for (const auto pair : paired->all<cst::KeyParamPair>()) {
+                    camel::parse::ast::RuleMatchField field;
+                    const auto ident = pair->get<cst::IdentDef>();
+                    field.name       = ident ? std::string(ident->text()) : std::string("__pack");
+                    node_ptr_t typeNode;
+                    if (pair->type()) {
+                        typeNode = any2node(visitType(pair->type()));
+                    }
+                    const bool isFunction =
+                        typeNode != nullptr && typeNode->type() == AST::LoadType::Type &&
+                        typeNode->loadAs<AST::TypeLoad>()->typeType() == AST::TypeType::Func;
+                    field.kind = pair->has(TK::KwConst) ? camel::parse::ast::RuleFieldKind::Const
+                                 : isFunction           ? camel::parse::ast::RuleFieldKind::Function
+                                                        : camel::parse::ast::RuleFieldKind::Value;
+                    if (!shape.generic && field.kind != camel::parse::ast::RuleFieldKind::Value) {
+                        field.type = typeNode;
+                    }
+                    shape.fields.push_back(std::move(field));
+                }
+            }
+        }
+        camel::parse::ast::registerRuleMatchShape(name, ref.toString(), std::move(shape));
     }
     int64_t consts = 0;
     if (const auto paired = params ? params->get<cst::PairedParams>() : cst::PairedParams()) {

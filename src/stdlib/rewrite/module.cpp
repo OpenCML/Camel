@@ -36,6 +36,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/rtdata/array.h"
+#include "camel/core/rtdata/equality.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/rtdata/string.h"
@@ -45,11 +46,13 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
 #include "camel/execute/pass/registration.h"
+#include "camel/execute/pass/warnings.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
@@ -91,6 +94,7 @@
 #include <span>
 #include <stdexcept>
 #include <unordered_map>
+#include <unordered_set>
 
 using namespace camel::core::context;
 using namespace camel::core::module;
@@ -492,6 +496,7 @@ camel::runtime::RuleSource instanceOf(
     camel::runtime::RuleSource source;
     source.name          = instanceNameOf(rule, instance);
     source.id            = id;
+    source.generic       = true;
     source.needs         = rule.needs();
     source.bidirectional = rule.twoWay();
     source.program       = instance.program;
@@ -1106,8 +1111,110 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
     return function;
 }
 
+/// The graphs a rewrite may edit: the function it starts from, the graphs that function calls,
+/// the graphs written inside it, and the graphs the transaction made. A graph the function only
+/// names as a value is not a target: the graph dependencies of a function include the graph of
+/// every function constant it holds (`describe(subject)` holds `subject`), while a call is a FUNC
+/// node or a CALL whose callee value is a function of a graph. Reading that value (`describe`)
+/// reads the program's value, and a rewrite hands out a new graph, leaving the value it was
+/// (principles 9.12). A graph the root calls is a target by that call edge even when a function
+/// constant also names it; the call's version is the new graph the new program carries, and the old
+/// value stays as it was.
+std::vector<camel::runtime::GCGraph *>
+rewriteTargets(camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *root) {
+    // Adopt the programs the closure names and make the graphs the transaction made visible.
+    session.collectReachableRuntimeGraphs();
+    std::vector<camel::runtime::GCGraph *> targets;
+    std::unordered_set<const camel::runtime::GCGraph *> seen;
+    std::vector<camel::runtime::GCGraph *> queue;
+    const auto push = [&](camel::runtime::GCGraph *graph) {
+        if (graph != nullptr && seen.insert(graph).second) {
+            queue.push_back(graph);
+        }
+    };
+    push(root);
+    for (auto *made : session.madeGraphs()) {
+        push(made);
+    }
+    for (size_t head = 0; head < queue.size(); ++head) {
+        auto *graph = queue[head];
+        targets.push_back(graph);
+        auto &draft        = session.edit(graph).edit();
+        const size_t count = draft.nodeSlotCount();
+        for (camel::runtime::gc_node_ref_t ref = 0; ref < count; ++ref) {
+            if (!draft.alive(ref)) {
+                continue;
+            }
+            const auto *header = draft.header(ref);
+            if (header == nullptr) {
+                continue;
+            }
+            if (header->kind == camel::runtime::GCNodeKind::Func) {
+                push(session.work().graph(draft.calleeIdOf(ref)));
+                continue;
+            }
+            if (header->kind != camel::runtime::GCNodeKind::Call) {
+                continue;
+            }
+            // A CALL's callee is the function value it carries: follow the graph of that value when
+            // the value is a function constant (or a bound function), so a call through a value is
+            // a call edge while a value only passed as an argument is not.
+            const auto with = draft.withInputsOf(ref);
+            if (with.empty()) {
+                continue;
+            }
+            camel::runtime::gc_node_ref_t value = with.front();
+            for (size_t depth = 0; depth < 8; ++depth) {
+                const auto *valueHeader = draft.header(value);
+                if (valueHeader == nullptr ||
+                    valueHeader->kind != camel::runtime::GCNodeKind::Gate) {
+                    break;
+                }
+                const auto forwarded = draft.normInputsOf(value);
+                if (forwarded.empty()) {
+                    break;
+                }
+                value = forwarded.front();
+            }
+            const auto *valueHeader = draft.header(value);
+            if (valueHeader == nullptr) {
+                continue;
+            }
+            if (valueHeader->kind == camel::runtime::GCNodeKind::Bind) {
+                push(session.work().graph(draft.namedGraphOf(value)));
+                continue;
+            }
+            if (valueHeader->kind != camel::runtime::GCNodeKind::Data ||
+                valueHeader->dataIndex >= 0) {
+                continue;
+            }
+            const size_t index = static_cast<size_t>(-static_cast<int64_t>(valueHeader->dataIndex));
+            const auto slots   = draft.staticSlots();
+            const auto types   = draft.staticSlotTypes();
+            if (index >= slots.size() || index >= types.size()) {
+                continue;
+            }
+            const auto *type = types[index];
+            if (type == nullptr || type->code() != TypeCode::Function) {
+                continue;
+            }
+            ::Function *function = fromSlot<::Function *>(slots[index]);
+            if (function == nullptr || function->graph() == nullptr ||
+                function->program() == nullptr) {
+                continue;
+            }
+            session.adoptProgram(*function->program());
+            push(session.work().graph(function->graph()->id()));
+        }
+        for (const auto id : draft.subGraphs()) {
+            push(session.work().graph(id));
+        }
+    }
+    return targets;
+}
+
 /// Specializes one round of the calls that pass a constant `with` argument, over every graph the
-/// commit will encode: the copy of the callee the call names has that formal erased and the value
+/// rewrite may edit: the copy of the callee the call names has that formal erased and the value
 /// written as a constant.
 ///
 /// This is the half `bindCapturedValues` cannot reach. `f<w>` is a `BIND` over the declaration's
@@ -1118,21 +1225,21 @@ void bindCapturedValues(camel::runtime::GraphTransaction &transaction, ::Functio
 /// Two entries, one rule each. A call the *subject* makes on a value it carries (its own closure,
 /// the functor's `this`) goes through `specializeBoundFuncCallInDraft`
 /// (`src/kernel/include/camel/runtime/draft_inline.h#specializeBoundFuncCallInDraft`), which bakes
-/// it although it is GC-managed: the value belongs to that function value, and the carrier keeps the
-/// same object. Everything else goes through the optimizer's own entry
-/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeDirectFuncInDraft`), which keeps every
-/// GC-managed argument of a shared call dynamic -- a computed value another name also sees is never
-/// frozen here.
+/// it although it is GC-managed: the value belongs to that function value, and the carrier keeps
+/// the same object. Everything else goes through the optimizer's own entry
+/// (`src/kernel/include/camel/runtime/draft_inline.h#specializeDirectFuncInDraft`), which keeps
+/// every GC-managed argument of a shared call dynamic -- a computed value another name also sees is
+/// never frozen here.
 ///
-/// Only a call whose every `with` argument is a constant (or one of the subject's captured values) is
-/// specialized: a call carrying a value the program computes is left as it is. Answers whether it
-/// specialized one, which is what makes the caller loop to a fixpoint: a copy made here can hold a
-/// call of its own.
+/// Only a call whose every `with` argument is a constant (or one of the subject's captured values)
+/// is specialized: a call carrying a value the program computes is left as it is. Answers whether
+/// it specialized one, which is what makes the caller loop to a fixpoint: a copy made here can hold
+/// a call of its own.
 bool specializeConstantCalls(
     camel::runtime::RuntimeGraphDraftSession &session, camel::runtime::GCGraph *subject,
     ::Function *function, bool bound) {
     bool specialized = false;
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }
@@ -1174,6 +1281,474 @@ bool specializeConstantCalls(
     return specialized;
 }
 
+/// The value a metric reads as `Match<rules>`, with the roots of the handles and values in it.
+struct MetricMatchArg {
+    slot_t slot = NullSlot;
+    std::vector<std::unique_ptr<mm::RootHandle>> roots;
+};
+
+/// One parameter field of a `Match` record while it is being made. Handles and GC values are rooted
+/// before anything else is allocated, then read from the root after the last allocation: a slot
+/// written before a safepoint would name the old place of an object the collector moved.
+struct MetricField {
+    bool rooted   = false;
+    size_t rootAt = 0;
+    slot_t raw    = NullSlot;
+};
+
+/// Builds the `Match<rules>` value of one candidate for its metric. A `Node` field is a handle of
+/// the draft the candidate was matched in; a `Graph` field (a generic rule's function parameter) is
+/// a handle of the callee's graph, or the matched node's handle where the callee is an operator
+/// (the graph of an operator is not a graph, and a metric that does not read that field keeps
+/// working); a function value is the value itself; a plain constant field is the constant. The last
+/// field is the value the instantiated right side built.
+MetricMatchArg metricMatchOf(
+    const camel::runtime::Program *base, const camel::runtime::RewriteCandidate &candidate,
+    Type *matchType) {
+    MetricMatchArg out;
+    const camel::runtime::Rule &rule   = candidate.rule;
+    const camel::runtime::Match &match = candidate.match;
+    auto &writings  = const_cast<camel::runtime::DraftWritings &>(match.writings);
+    auto rootHandle = [&](Handle *handle, HandleKind kind) -> MetricField {
+        out.roots.push_back(
+            std::make_unique<mm::RootHandle>(
+                mm::autoSpace(),
+                handle,
+                HandleType::get(kind),
+                "rewrite.metric"));
+        return MetricField{true, out.roots.size() - 1, NullSlot};
+    };
+    auto rootValue = [&](slot_t value, Type *type) -> MetricField {
+        if (type != nullptr && type->isGCTraced()) {
+            out.roots.push_back(
+                std::make_unique<mm::RootHandle>(
+                    mm::autoSpace(),
+                    rtdata::fromSlot<rtdata::Object *>(value),
+                    type,
+                    "rewrite.metricValue"));
+            return MetricField{true, out.roots.size() - 1, NullSlot};
+        }
+        return MetricField{false, 0, value};
+    };
+    auto nodeOf = [&](camel::runtime::gc_node_ref_t ref) -> MetricField {
+        return rootHandle(nodeHandleOf(writings, ref), HandleKind::Node);
+    };
+    auto functionOf = [&](camel::runtime::gc_node_ref_t node, Type *fieldType) -> MetricField {
+        if (node == camel::runtime::kInvalidNodeRef) {
+            return MetricField{false, 0, NullSlot};
+        }
+        camel::runtime::GraphId callee = camel::runtime::kInvalidGraphId;
+        const auto *header             = writings.transaction().edit().header(node);
+        if (header != nullptr && (header->kind == camel::runtime::GCNodeKind::Func ||
+                                  header->kind == camel::runtime::GCNodeKind::Bind)) {
+            callee = writings.transaction().edit().calleeIdOf(node);
+        }
+        if (!camel::runtime::isValid(callee)) {
+            // An operator is not a graph: the field is a Node handle, which a metric that does
+            // not read the field never looks through. Reading it as a function faults with the
+            // mismatch named by the caller's type.
+            return nodeOf(node);
+        }
+        const camel::runtime::GCGraph *graph = base != nullptr ? base->graph(callee) : nullptr;
+        if (graph == nullptr) {
+            return nodeOf(node);
+        }
+        ::Function *function =
+            ::Function::create(base, callee, graph->closureTupleType(), mm::autoSpace());
+        out.roots.push_back(
+            std::make_unique<mm::RootHandle>(
+                mm::autoSpace(),
+                function,
+                fieldType != nullptr ? fieldType : graph->funcType(),
+                "rewrite.metricFunction"));
+        return MetricField{true, out.roots.size() - 1, NullSlot};
+    };
+    const auto *enumType = camel::core::type::asEnumType(matchType);
+    const auto *singleRecord =
+        enumType == nullptr ? dynamic_cast<const StructType *>(matchType) : nullptr;
+    // The variant of a rule set's enum is named by the rule, not by an instance (`fold_unary`, not
+    // `fold_unary<int>`): an instance name is its declaration's name and a suffix after `<` or `#`.
+    uint32_t tag             = 0;
+    const StructType *record = singleRecord;
+    if (enumType != nullptr) {
+        const auto &variants        = enumType->variants();
+        bool found                  = false;
+        const std::string_view name = rule.name;
+        for (uint32_t at = 0; at < variants.size(); ++at) {
+            const std::string_view variant = variants[at].name;
+            if (name == variant || name.starts_with(std::string(variant) + "<") ||
+                name.starts_with(std::string(variant) + "#")) {
+                tag   = at;
+                found = true;
+                break;
+            }
+        }
+        if (!found && !variants.empty()) {
+            // An instance name can be decorated in another way; the first variant whose name is
+            // the beginning of the rule's name still names the rule.
+            for (uint32_t at = 0; at < variants.size(); ++at) {
+                if (name.starts_with(variants[at].name)) {
+                    tag   = at;
+                    found = true;
+                    break;
+                }
+            }
+        }
+        const auto &variant = enumType->variant(tag);
+        if (variant.fieldTypes.empty()) {
+            throw camel::runtime::RuleCompileError(
+                std::format(
+                    "Rule '{}': the metric's Match enum has no field for the match.",
+                    rule.name));
+        }
+        record = dynamic_cast<const StructType *>(variant.fieldTypes[0]);
+        if (record == nullptr) {
+            throw camel::runtime::RuleCompileError(
+                std::format(
+                    "Rule '{}': the metric's Match enum variant is not a record of the match.",
+                    rule.name));
+        }
+    }
+    if (record == nullptr) {
+        throw camel::runtime::RuleCompileError(
+            std::format(
+                "Rule '{}': a metric's parameter is not a Match record or enum of rules.",
+                rule.name));
+    }
+    const size_t fieldCount = record->size();
+    if (fieldCount == 0) {
+        throw camel::runtime::RuleCompileError(
+            std::format("Rule '{}': the metric's Match record has no fields.", rule.name));
+    }
+    const size_t ownParams = fieldCount - 1;
+    std::vector<MetricField> values;
+    values.reserve(fieldCount);
+    for (size_t i = 0; i < fieldCount; ++i) {
+        Type *fieldType = record->typeAt(i);
+        if (i == ownParams) {
+            values.push_back(nodeOf(candidate.result));
+            continue;
+        }
+        const bool isNode     = HandleType::is(fieldType, HandleKind::Node);
+        const bool isGraph    = HandleType::is(fieldType, HandleKind::Graph);
+        const bool isFunction = fieldType != nullptr && fieldType->code() == TypeCode::Function;
+        const bool isConst    = i < rule.constParams.size() && rule.constParams[i] != 0;
+        const camel::runtime::gc_node_ref_t bound =
+            i < match.vars.size() ? match.vars[i] : camel::runtime::kInvalidNodeRef;
+        const auto constantOfField = [&]() -> std::optional<std::pair<slot_t, Type *>> {
+            if (i >= match.vars.size()) {
+                return std::nullopt;
+            }
+            return match.constant(static_cast<uint32_t>(i));
+        };
+        if (bound == camel::runtime::kInvalidNodeRef) {
+            values.push_back(MetricField{false, 0, NullSlot});
+            continue;
+        }
+        if (isNode) {
+            values.push_back(nodeOf(bound));
+        } else if (isGraph || isFunction) {
+            const auto constant = constantOfField();
+            if (isConst && constant.has_value() && constant->second != nullptr &&
+                constant->second->code() == TypeCode::Function) {
+                values.push_back(rootValue(constant->first, constant->second));
+            } else if (isFunction) {
+                values.push_back(functionOf(bound, fieldType));
+            } else {
+                // A generic rule's function parameter is a Graph handle. A callee graph gives one;
+                // an operator has no graph, so its node handle stands in (and is not read as a
+                // graph by a metric that does not use the field).
+                camel::runtime::GraphId callee = camel::runtime::kInvalidGraphId;
+                const auto *header             = writings.transaction().edit().header(bound);
+                if (header != nullptr && (header->kind == camel::runtime::GCNodeKind::Func ||
+                                          header->kind == camel::runtime::GCNodeKind::Bind)) {
+                    callee = writings.transaction().edit().calleeIdOf(bound);
+                }
+                if (camel::runtime::isValid(callee)) {
+                    Handle *handle = Handle::create(
+                        HandleKind::Graph,
+                        base,
+                        callee,
+                        0,
+                        nullptr,
+                        mm::autoSpace());
+                    values.push_back(rootHandle(handle, HandleKind::Graph));
+                } else {
+                    values.push_back(nodeOf(bound));
+                }
+            }
+        } else {
+            const auto constant = constantOfField();
+            if (!constant.has_value()) {
+                values.push_back(MetricField{false, 0, NullSlot});
+            } else {
+                values.push_back(rootValue(constant->first, constant->second));
+            }
+        }
+    }
+    auto materialize = [&](const std::vector<MetricField> &pending, size_t count) {
+        std::vector<slot_t> slots;
+        slots.reserve(count);
+        for (size_t i = 0; i < count; ++i) {
+            slots.push_back(
+                pending[i].rooted ? toSlot(out.roots[pending[i].rootAt]->get()) : pending[i].raw);
+        }
+        return slots;
+    };
+    if (singleRecord != nullptr) {
+        const auto slots    = materialize(values, fieldCount);
+        Struct *recordValue = Struct::create(fieldCount, mm::autoSpace());
+        for (size_t i = 0; i < slots.size(); ++i) {
+            recordValue->set(i, slots[i]);
+        }
+        out.roots.push_back(
+            std::make_unique<mm::RootHandle>(
+                mm::autoSpace(),
+                recordValue,
+                matchType,
+                "rewrite.metricMatch"));
+        out.slot = toSlot(out.roots.back()->get());
+        return out;
+    }
+    const auto slots = materialize(values, fieldCount);
+    Struct *payload  = Struct::create(fieldCount, mm::autoSpace());
+    for (size_t i = 0; i < slots.size(); ++i) {
+        payload->set(i, slots[i]);
+    }
+    out.roots.push_back(
+        std::make_unique<mm::RootHandle>(
+            mm::autoSpace(),
+            payload,
+            record,
+            "rewrite.metricPayload"));
+    const size_t payloadAt = out.roots.size() - 1;
+    Variant *variantValue  = Variant::create(tag, 1, mm::autoSpace());
+    variantValue->set(0, toSlot(out.roots[payloadAt]->get()));
+    out.roots.push_back(
+        std::make_unique<mm::RootHandle>(
+            mm::autoSpace(),
+            variantValue,
+            matchType,
+            "rewrite.metricMatch"));
+    out.slot = toSlot(out.roots.back()->get());
+    return out;
+}
+
+/// The selection a `rewrite` call asks for: the metrics the call wrote, read from its `with`
+/// parameters, and the one table of keys whose equality decides what shares a charge. The table
+/// lives in the closure for the whole rewrite (across rounds); it remembers a key's value, rooted,
+/// not its address.
+camel::runtime::RewriteSelection
+makeRewriteSelection(Context &ctx, ArgsView &with, const camel::runtime::Program *base) {
+    auto optionalFunction = [&](size_t index) -> ::Function * {
+        if (with.size() <= index) {
+            return nullptr;
+        }
+        // A metric parameter is `((m: Match<rules>) => int)?`: the value a call writes for it is
+        // the one-slot tuple the nullable form puts around the function, or the null slot when
+        // it is left out. Read the payload, not the tuple's address as a function value.
+        slot_t slot = with.slot(index);
+        if (asNullable(with.type(index)) != nullptr) {
+            if (isNullWord(slot)) {
+                return nullptr;
+            }
+            slot = nullablePayload(slot);
+        } else if (with.type(index) == nullptr || with.type(index)->code() == TypeCode::Void) {
+            return nullptr;
+        }
+        return fromSlot<::Function *>(slot);
+    };
+    ::Function *score    = optionalFunction(5);
+    ::Function *cost     = optionalFunction(6);
+    ::Function *key      = optionalFunction(7);
+    const int64_t budget = with.size() > 8 ? with.get<Int64>(8) : -1;
+    if (score == nullptr && cost == nullptr && key == nullptr && budget < 0) {
+        return {};
+    }
+    ::Function *primary = score != nullptr ? score : (cost != nullptr ? cost : key);
+    Type *matchType     = nullptr;
+    if (primary != nullptr && primary->graph() != nullptr &&
+        primary->graph()->funcType() != nullptr) {
+        const auto types = primary->graph()->funcType()->normTypesSpan();
+        if (!types.empty()) {
+            matchType = types[0];
+        }
+    }
+    struct KeyEntry {
+        slot_t slot = NullSlot;
+        Type *type  = nullptr;
+        std::unique_ptr<mm::RootHandle> root;
+    };
+    auto keys = std::make_shared<std::vector<KeyEntry>>();
+    auto vm   = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
+    camel::runtime::RewriteSelection selection;
+    selection.budget  = budget;
+    selection.measure = [base, score, cost, key, matchType, keys, vm](
+                            const camel::runtime::RewriteCandidate &candidate) {
+        camel::runtime::RewriteMeasure answer;
+        if (score == nullptr && cost == nullptr && key == nullptr) {
+            return answer;
+        }
+        if (matchType == nullptr || matchType->code() == TypeCode::TypeVar) {
+            throw camel::runtime::RuleCompileError(
+                "A rewrite metric's `Match` must name a literal rule set; a rule set held in a "
+                "variable or computed is not supported (`Match<[rule, ...]>` names the literal "
+                "array, `Match<rule>` one rule).");
+        }
+        MetricMatchArg argument = metricMatchOf(base, candidate, matchType);
+        const auto callMetric   = [&](::Function *function) -> slot_t {
+            if (function == nullptr) {
+                return NullSlot;
+            }
+            // The argument is a rooted value: a safepoint in the call moves it, so the slot is read
+            // from the root immediately before each call, not kept from before the last one.
+            std::vector<slot_t> args{toSlot(argument.roots.back()->get())};
+            return vm->callFunction(function, args);
+        };
+        const auto numberOf = [](slot_t slot, Type *type, double fallback) -> double {
+            if (type == nullptr) {
+                return fallback;
+            }
+            switch (type->code()) {
+            case TypeCode::Float64:
+                return rtdata::fromSlot<double>(slot);
+            case TypeCode::Float32:
+                return static_cast<double>(rtdata::fromSlot<float>(slot));
+            case TypeCode::Int32:
+                return static_cast<double>(rtdata::fromSlot<int32_t>(slot));
+            case TypeCode::Int64:
+                return static_cast<double>(rtdata::fromSlot<Int64>(slot));
+            default:
+                return fallback;
+            }
+        };
+        if (score != nullptr) {
+            const slot_t value = callMetric(score);
+            answer.score = numberOf(value, score->graph()->funcType()->exitType(), answer.score);
+        }
+        if (cost != nullptr) {
+            const slot_t value  = callMetric(cost);
+            const double number = numberOf(
+                value,
+                cost->graph()->funcType()->exitType(),
+                static_cast<double>(answer.cost));
+            answer.cost = static_cast<int64_t>(number);
+        } else {
+            answer.cost = 1;
+        }
+        if (answer.cost < 0) {
+            answer.cost = 0;
+        }
+        if (key != nullptr) {
+            const slot_t value = callMetric(key);
+            Type *keyType      = key->graph()->funcType()->exitType();
+            KeyEntry current{value, keyType, nullptr};
+            if (keyType != nullptr && keyType->isGCTraced()) {
+                current.root = std::make_unique<mm::RootHandle>(
+                    mm::autoSpace(),
+                    rtdata::fromSlot<rtdata::Object *>(value),
+                    keyType,
+                    "rewrite.metricKey");
+                current.slot = toSlot(current.root->get());
+            }
+            size_t id = 0;
+            for (size_t at = 0; at < keys->size(); ++at) {
+                const KeyEntry &known = (*keys)[at];
+                const slot_t a = known.root != nullptr ? toSlot(known.root->get()) : known.slot;
+                const slot_t b =
+                    current.root != nullptr ? toSlot(current.root->get()) : current.slot;
+                if (known.type != nullptr && keyType != nullptr &&
+                    camel::core::rtdata::valuesEqualByContent(a, b, keyType)) {
+                    id = at + 1;
+                    break;
+                }
+            }
+            if (id == 0) {
+                keys->push_back(std::move(current));
+                id = keys->size();
+            }
+            answer.hasKey = true;
+            answer.key    = id;
+        }
+        return answer;
+    };
+    return selection;
+}
+
+/// The argument view a constant-folding operator kernel reads: the operands are static slots, the
+/// way `eval` and the C++ fold read a constant expression.
+class RewriteStaticArgs final : public ArgsView {
+  public:
+    RewriteStaticArgs(std::vector<slot_t> slots, std::vector<Type *> types)
+        : slots_(std::move(slots)), types_(std::move(types)) {}
+    size_t size() const override { return slots_.size(); }
+    slot_t slot(size_t index) const override { return slots_[index]; }
+    void setSlot(size_t index, slot_t value) override { slots_[index] = value; }
+    TypeCode code(size_t index) const override { return types_[index]->code(); }
+    Type *type(size_t index) const override { return types_[index]; }
+
+  private:
+    std::vector<slot_t> slots_;
+    std::vector<Type *> types_;
+};
+
+/// Folds a static operator call (`op(x, y)` whose callee is matched as an operator) when all its
+/// operands are constants. The operator is the one node's record names, and its kernel is run with
+/// the operands as static slots; a fault leaves the call as written and warns once, as fold does
+/// (design principles 3.9). The result is a constant node in the draft.
+gc_node_ref_t foldStaticOperator(
+    Context &ctx, camel::runtime::DraftWritings &writings, camel::runtime::gc_node_ref_t node) {
+    auto &draft        = writings.transaction().edit();
+    const auto *header = draft.header(node);
+    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper ||
+        header->dataType == nullptr || !draft.withInputsOf(node).empty()) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    const auto *body =
+        reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(node).data());
+    if (body == nullptr || camel::core::OperatorTable::instance().effectOf(body->oper) !=
+                               camel::core::sem::Effect::Pure) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    std::vector<slot_t> slots;
+    std::vector<Type *> types;
+    for (camel::runtime::gc_node_ref_t input : draft.normInputsOf(node)) {
+        const auto value = writings.constantOf(input);
+        if (!value.has_value() || value->second == nullptr) {
+            return camel::runtime::kInvalidNodeRef;
+        }
+        slots.push_back(value->first);
+        types.push_back(value->second);
+    }
+    operator_t kernel = body->op;
+    if (kernel == nullptr) {
+        const auto found = ctx.execMgr().find(std::string(body->uri()));
+        if (!found) {
+            return camel::runtime::kInvalidNodeRef;
+        }
+        kernel = *found;
+    }
+    RewriteStaticArgs with({}, {});
+    RewriteStaticArgs norm(std::move(slots), std::move(types));
+    with.setResultType(header->dataType);
+    norm.setResultType(header->dataType);
+    slot_t result = NullSlot;
+    try {
+        result = kernel(with, norm, ctx);
+    } catch (const camel::core::error::RuntimeFault &fault) {
+        raisePassWarning(
+            ctx,
+            camel::core::error::RuntimeDiag::ConstantExpressionFaults,
+            draft.nodeOrigin(node),
+            fault.what());
+        return camel::runtime::kInvalidNodeRef;
+    } catch (...) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    return writings
+        .constantNode(result, header->dataType, header->permissions, draft.nodeRegion(node));
+}
+
 /// Applies `compiled` one way, in place, to a fixpoint over at most `maxRounds` rounds, to every
 /// graph of `base` that is not a side of a rule. A condition is Camel code, and so is a safepoint:
 /// every draft the session has opened must keep its static values relocatable until the commit
@@ -1188,9 +1763,11 @@ Application applyRewrite(
     Context &ctx, const camel::runtime::Program *base, ::Function *function,
     std::span<const camel::runtime::Rule> compiled, camel::core::sem::NumericPolicy policy,
     size_t maxRounds, RewriteRecord *record = nullptr,
-    camel::runtime::DeletionProtection protection = {}, bool ordered = false) {
+    camel::runtime::DeletionProtection protection = {}, bool ordered = false,
+    const camel::runtime::RewriteSelection &selection = {}) {
     camel::runtime::GCGraph *subject = function->graph();
     camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), base, subject);
+    session.setKeepValueHeldFunctions(true);
     camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
     camel::runtime::RewriteStats total;
     total.fixpoint                  = true;
@@ -1231,7 +1808,7 @@ Application applyRewrite(
     // what `std::opt` folds; the same fold reading "everything" here keeps the one implementation.
     // Folding repeats until it stops, because folding one read can expose another (a field of a
     // struct the fold held back before the struct itself was folded).
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }
@@ -1248,22 +1825,28 @@ Application applyRewrite(
             }
         }
     }
-    // The rules run over everything the commit encodes -- the subject's reachable graphs and the
-    // specialized copies, which are no longer graphs of `base` and are not in its reach set.
-    for (auto *graph : session.collectReachableRuntimeGraphs()) {
+    // The rules run over the graphs the rewrite may edit -- the subject, the graphs its calls and
+    // nested values reach, and the specialized copies, which are no longer graphs of `base` and
+    // are not in its reach set. A value only held in a static slot is not one of them.
+    for (auto *graph : rewriteTargets(session, subject)) {
         if (isRuleSide(*graph)) {
             continue;
         }
         auto &transaction = session.edit(graph);
         camel::runtime::DraftWritings writings(transaction, policy, protection, ordered);
-        writings.setStaticCallExpander([&session,
-                                        &transaction](camel::runtime::gc_node_ref_t node) {
+        writings.setStaticCallExpander([&ctx, &session, &transaction, &writings](
+                                           camel::runtime::gc_node_ref_t node) {
             if (node == camel::runtime::kInvalidNodeRef) {
                 return camel::runtime::kInvalidNodeRef;
             }
             const auto *header = transaction.edit().header(node);
             if (header == nullptr) {
                 return camel::runtime::kInvalidNodeRef;
+            }
+            if (header->kind == camel::runtime::GCNodeKind::Oper) {
+                // An operator's static call is folded as it is built; it has no statements to
+                // splice into a chain. A fault leaves the operator as written.
+                return foldStaticOperator(ctx, writings, node);
             }
             if (header->kind == camel::runtime::GCNodeKind::Call &&
                 !camel::runtime::devirtualizeStaticCallInDraft(session, transaction, node, true)) {
@@ -1278,7 +1861,8 @@ Application applyRewrite(
             return result ? result.valueExit : camel::runtime::kInvalidNodeRef;
         });
         const size_t from                        = log != nullptr ? log->size() : 0;
-        const camel::runtime::RewriteStats stats = writings.rewrite(compiled, maxRounds, log);
+        const camel::runtime::RewriteStats stats =
+            writings.rewrite(compiled, maxRounds, log, selection);
         if (log != nullptr) {
             for (size_t i = from; i < log->size(); ++i) {
                 (*log)[i].graph   = graph->name();
@@ -1323,7 +1907,8 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             16,
             nullptr,
             {with.get<Bool>(2), with.get<Bool>(3)},
-            with.get<Bool>(4));
+            with.get<Bool>(4),
+            makeRewriteSelection(ctx, with, base));
         return makeOk(
             toSlot(application.captured ? functionOverBound(norm, 0, application.program)
                                         : functionOver(norm, 0, application.program)),
@@ -1844,6 +2429,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 camel::runtime::RuntimeGraphDraftSession session(
                     ctx.shared_from_this(),
                     programNow());
+                session.setKeepValueHeldFunctions(true);
                 // A condition is Camel code, and so is a safepoint (see saturate): the draft
                 // this session opens must keep its static values relocatable until the commit reads
                 // it, and whyNot asks the condition while it is open.
@@ -1912,6 +2498,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return answer(std::format("`{}` compiles to no rule", ruleNow()->name()));
         }
         camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), programNow());
+        session.setKeepValueHeldFunctions(true);
         // A condition is Camel code, and so is a safepoint (see saturate): the draft this
         // session opens must keep its static values relocatable until the commit reads it, and
         // whyNot asks the condition while it is open.
@@ -1955,6 +2542,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             base,
             subjectOf(norm)->graph());
         session.setGraphState(camel::runtime::GraphState::Tabled);
+        session.setKeepValueHeldFunctions(true);
         // A condition is Camel code, and so is a safepoint: every draft this session has opened
         // must keep its static values relocatable until the commit reads them again, not only the
         // one the engine is saturating now.
@@ -4463,6 +5051,7 @@ void checkOneRule(
                 ctx.shared_from_this(),
                 program,
                 const_cast<camel::runtime::GCGraph *>(lhsGraph));
+            session.setKeepValueHeldFunctions(true);
             // A condition is Camel code, and so is a safepoint (see `saturate`): the draft this
             // session opens must keep its static values relocatable until the commit reads it, and
             // the condition below runs while it is open.

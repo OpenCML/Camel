@@ -63,6 +63,20 @@ class TypeCallType final : public OtherType {
     /// it is loaded, so the type a program writes and the type the transform builds are one
     /// definition. A name registered twice keeps the latest evaluator.
     static void registerTypeFunction(std::string_view name, TypeFunctionEvaluator evaluator);
+    /// A type function that reads compile-time values as well as types (`Match<[rules]>`): given
+    /// the concrete type arguments and the values in the order the declaration writes them, it
+    /// answers the type, or nullptr with `error` set. Registered beside the type-only evaluators;
+    /// a type function whose application keeps values reaches this one through
+    /// `evaluateWithValues`.
+    using ValueTypeFunctionEvaluator = std::function<Type *(
+        std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)>;
+    static void
+    registerValueTypeFunction(std::string_view name, ValueTypeFunctionEvaluator evaluator);
+    /// The type a registered value function computes from concrete arguments and values; nullptr
+    /// with `error` set when no such function is registered or it does not accept them.
+    static Type *evaluateWithValues(
+        std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
+        std::string &error);
     /// The type the function computes from concrete arguments; nullptr with `error` set when it
     /// does not accept them.
     static Type *

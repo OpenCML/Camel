@@ -1096,6 +1096,73 @@ void Builder::evaluateDefaults(
         }
         return false;
     };
+    // Whether a type waits for a compile-time value a call gives (`Match<rules>`): such a type
+    // has no value the declaration itself can make, because the value is not known until the
+    // call. A literal `null` default of a parameter of that type stays the untyped null literal;
+    // every nullable parameter takes it, and a call that passes the parameter fills it under the
+    // call's own concrete type.
+    const auto deferredValueType = [](camel::core::type::Type *type, const auto &self) -> bool {
+        if (type == nullptr) {
+            return false;
+        }
+        if (type->code() == camel::core::type::TypeCallType::typeCode()) {
+            const auto *call = static_cast<const camel::core::type::TypeCallType *>(type);
+            for (const camel::core::type::TypeValue &value : call->valuesSpan()) {
+                if (value.isParam()) {
+                    return true;
+                }
+            }
+            for (camel::core::type::Type *argument : call->paramsSpan()) {
+                if (self(argument, self)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        switch (type->code()) {
+        case camel::core::type::TypeCode::Array:
+            return self(static_cast<const camel::core::type::ArrayType *>(type)->elemType(), self);
+        case camel::core::type::TypeCode::Stream:
+            return self(static_cast<const camel::core::type::StreamType *>(type)->elemType(), self);
+        case camel::core::type::TypeCode::Tuple: {
+            const auto members = static_cast<const camel::core::type::TupleType *>(type)->types();
+            return std::any_of(members.begin(), members.end(), [&](auto *member) {
+                return self(member, self);
+            });
+        }
+        case camel::core::type::TypeCode::Struct: {
+            const auto *record = static_cast<const camel::core::type::StructType *>(type);
+            const auto members = record->named() ? record->typeArgs() : record->types();
+            return std::any_of(members.begin(), members.end(), [&](auto *member) {
+                return self(member, self);
+            });
+        }
+        case camel::core::type::TypeCode::Function: {
+            const auto *function = static_cast<const camel::core::type::FunctionType *>(type);
+            const auto with      = function->withTypesSpan();
+            const auto norm      = function->normTypesSpan();
+            return std::any_of(
+                       with.begin(),
+                       with.end(),
+                       [&](auto *member) { return self(member, self); }) ||
+                   std::any_of(
+                       norm.begin(),
+                       norm.end(),
+                       [&](auto *member) { return self(member, self); }) ||
+                   (function->hasExitType() && self(function->exitType(), self));
+        }
+        default:
+            break;
+        }
+        if (type->isOtherType()) {
+            const auto params =
+                static_cast<const camel::core::type::OtherType *>(type)->paramsSpan();
+            return std::any_of(params.begin(), params.end(), [&](auto *member) {
+                return self(member, self);
+            });
+        }
+        return false;
+    };
     // Evaluated here, where the declaration is, once: the value is remembered and filled into
     // every call that leaves the parameter out (design principles 4.4). A `with` parameter and
     // an ordinary one follow the same rule; only the diagnostic and the parameter list differ.
@@ -1110,6 +1177,15 @@ void Builder::evaluateDefaults(
             }
             const std::string name(funcType->argNameAt(isWith ? i : withCount + i));
             Type *paramType = isWith ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+            if (defaultNode.expr->type() == GCT::NodeKind::DATA &&
+                defaultNode.expr->data() != nullptr && defaultNode.expr->data()->isNull() &&
+                deferredValueType(paramType, deferredValueType)) {
+                // A dependent parameter's literal `null` stays untyped until the call gives the
+                // parameter its concrete type (or leaves it out, which every nullable parameter
+                // takes).
+                values[i] = ParameterDefaultValue{Data::null(), defaultNode.expr};
+                continue;
+            }
             if (!parametersInScope && readsParameter(defaultNode.expr, readsParameter)) {
                 diags_
                     ->of(

@@ -180,6 +180,81 @@ void visitGraphsInStaticSlot(
     }
 }
 
+// True when a function value in a static slot of this type can be rebound by cloneStaticSlot.
+bool staticTypeMayNameFunctions(Type *type) {
+    if (!shouldTraverseStaticSlotType(type)) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Function:
+        return true;
+    case TypeCode::Tuple: {
+        const auto *tupleType = static_cast<TupleType *>(type);
+        for (size_t i = 0; i < tupleType->size(); ++i) {
+            if (staticTypeMayNameFunctions(tupleType->typeAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+    case TypeCode::Array:
+        return staticTypeMayNameFunctions(static_cast<ArrayType *>(type)->elemType());
+    case TypeCode::Struct: {
+        const auto *structType = static_cast<StructType *>(type);
+        for (size_t i = 0; i < structType->size(); ++i) {
+            if (staticTypeMayNameFunctions(structType->typeAt(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+    default:
+        // A Map or a Set may hold function values; other objects (strings, tensors, ...) do not.
+        return camel::core::type::asCollectionType(type) != nullptr;
+    }
+}
+
+// The static slots this draft reads as values: a function value that is passed on, stored or
+// returned is a program value read through the static slot, so a new graph keeps that value in the
+// program it was (principles 9.12). A function constant used only as a CALL's callee is a call, not
+// a value read: the call follows the graph the new program holds. A slot both read and called is
+// kept as a value, and a direct call is a FUNC whose callee id follows the new program's graph.
+std::unordered_set<size_t> staticSlotsReadAsValues(const GraphDraft &draft) {
+    std::unordered_set<size_t> valueHeld;
+    const size_t count     = draft.nodeSlotCount();
+    const auto staticTypes = draft.staticSlotTypes();
+    for (gc_node_ref_t ref = 0; ref < count; ++ref) {
+        if (!draft.alive(ref)) {
+            continue;
+        }
+        const auto *header = draft.header(ref);
+        if (header == nullptr || header->kind != GCNodeKind::Data || header->dataIndex >= 0) {
+            continue;
+        }
+        const size_t index = static_cast<size_t>(-static_cast<int64_t>(header->dataIndex));
+        if (index == 0 || index >= staticTypes.size() ||
+            !staticTypeMayNameFunctions(staticTypes[index])) {
+            continue;
+        }
+        bool valueUse = !draft.normUsersOf(ref).empty();
+        for (const gc_node_ref_t user : draft.withUsersOf(ref)) {
+            const auto *userHeader = draft.header(user);
+            if (userHeader != nullptr && userHeader->kind == GCNodeKind::Call) {
+                const auto inputs = draft.withInputsOf(user);
+                if (!inputs.empty() && inputs.front() == ref) {
+                    continue;
+                }
+            }
+            valueUse = true;
+            break;
+        }
+        if (valueUse) {
+            valueHeld.insert(index);
+        }
+    }
+    return valueHeld;
+}
+
 // The copy of the static value `slot` for the graphs of `program`: a function value names its
 // graph by id there; one whose graph `program` does not hold stays in the program it is in.
 slot_t cloneStaticSlot(
@@ -511,7 +586,8 @@ uint64_t draftGraphOrigin(
 // or not -- is the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`).
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
-    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
+    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
+    bool keepValueHeldFunctions = false) {
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -603,9 +679,13 @@ GCGraph *encodeDraftGraph(
         if (staticSlots.size() < tupleType->size()) {
             staticSlots.resize(tupleType->size(), NullSlot);
         }
+        // A value-held function stays on its old program only when the pass that commits defines
+        // its scope over calls; every other commit clones the value with the graphs it names.
+        const std::unordered_set<size_t> valueHeldSlots =
+            keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
         ObjectCache objectCache;
         for (size_t i = 1; i < tupleType->size(); ++i) {
-            if (!shouldTraverseStaticSlotType(tupleType->typeAt(i))) {
+            if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
                 continue;
             }
             staticSlots[i] = cloneStaticSlot(
@@ -2127,7 +2207,8 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             *entry.transaction,
             committed,
             encoding.fresh.at(graph),
-            encoding.bytes.at(graph));
+            encoding.bytes.at(graph),
+            keepValueHeldFunctions_);
     };
 
     for (auto *graph : closure) {

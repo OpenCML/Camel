@@ -1,0 +1,78 @@
+id = "compile.match"
+order = 945
+tier = "fast"
+tags = ["feat", "compile", "rules", "rewrite", "match"]
+desc = "`Match<rule>` records and `Match<[rule, ...]>` enums give rewrite metrics the matched parameters and the candidate result; a variable rule set has no record to measure."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "match.record_exposes_const_parameter"
+desc = "`Match<add_const>` gives the metric the constant parameter `k` as its value; the pass selects only when `k` is 42 and replaces the sum (`1002`)."
+kind = "behavior"
+case = "../../../cases/compile/match/record_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "record::pick_const", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "1002\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "match.result_is_the_instantiated_right_side"
+desc = "The metric reads `m.result`; only the candidate whose right side is the constant 7 answers `is_constant`, so it wins the budget (`9`). The target's roots are in a function with a parameter, so they have no control waits: a constant right side, an existing writing, is not applied to a match with waits."
+kind = "behavior"
+case = "../../../cases/compile/match/result_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "result::pick_result", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "9\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "match.variable_rule_set_is_refused"
+desc = "A rule set held in a local variable has no `Match` record; writing `Match<rs>` in a metric is a compile-time error."
+kind = "behavior"
+case = "../../../cases/compile/match/variable_target.cml"
+args = ["${case}", "variable_rules::bad", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["a rule set held in a variable"]
+expect_output_not_contains = ["__Match"]
+
+[[tests]]
+name = "match.generic_dependent_types_per_instance"
+desc = "A dependent generic outside rewrite resolves `Match<rules>` in a parameter and in a result from the literal rule set of each call; two rule sets give two instances, and a variable rule set with no metric stays legal."
+kind = "behavior"
+case = "../../../cases/compile/match/generic_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "generic_instances::general_marker", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "5\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "match.generic_variable_rule_set_metric_is_refused"
+desc = "A dependent generic may declare `Match<rules>` symbolically, but a metric naming a rule set held in a variable is refused at the use."
+kind = "behavior"
+case = "../../../cases/compile/match/generic_variable_target.cml"
+args = ["${case}", "generic_variable::bad_generic", "std::nvm"]
+expect_exit = 1
+expect_stderr_contains = ["a rule set held in a variable"]
+expect_output_not_contains = ["__Match"]
+
+[[tests]]
+name = "match.generic_variable_rule_set_metric_passed_is_refused"
+desc = "A metric whose rule set the call leaves in a variable has no `Match` record to read: passing a metric is refused by name, while `null` or no metric is legal; the refusal is the same on every back end."
+kind = "behavior"
+case = "../../../cases/compile/match/generic_variable_metric_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stderr_normalized"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::MetricRuleSetNotKnown"
+expect_stderr_contains = ["the rule set its parameter 'score' names is not known at compile time"]
+expect_output_not_contains = ["__Match"]

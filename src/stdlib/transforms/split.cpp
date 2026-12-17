@@ -8,6 +8,7 @@
 #include "transpose/signature.h"
 
 #include "camel/core/derivative.h"
+#include "camel/core/loop_kind.h"
 #include "camel/core/source/ids.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/enum.h"
@@ -3246,6 +3247,31 @@ SplitGraph cutBranchGraph(
         os << " recompute=1";
     }
     os << '\n';
+    for (const LoopCut &cut : outerLoops.cuts) {
+        size_t takenAfterTheLoop = 0;
+        for (const Residual &one : cut.outside) {
+            takenAfterTheLoop += one.afterLoop ? 1 : 0;
+        }
+        // The branch cut folds the loop cut into the branch's own halves; its trace still names
+        // the loop's own residuals, tape, invariants and states, so the cut stays readable as the
+        // loop cut it is. Values taken after the loop belong to the branch's residuals, not this
+        // loop's count.
+        os << "REINTERP split function=" << function->name() << " embedded=1 type="
+           << (forwardMade != nullptr && forwardMade->funcType() != nullptr
+                   ? forwardMade->funcType()->toString()
+                   : std::string("-"))
+           << " residuals=" << (cut.outside.size() - takenAfterTheLoop + 1)
+           << " loop=1 tape=" << cut.tape.size()
+           << " invariants=" << (cut.outside.size() - takenAfterTheLoop);
+        if (takenAfterTheLoop != 0) {
+            os << " after=" << takenAfterTheLoop;
+        }
+        if (camel::core::tag::declaresRecompute(*function)) {
+            os << " recompute=1";
+        }
+        os << " kind=" << camel::core::loopKindName(cut.body.kind)
+           << " states=" << cut.states.size() << " tangents=" << cut.paired.size() << '\n';
+    }
     built.program  = rt::ProgramHold(*context, group.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);
@@ -4841,6 +4867,31 @@ SplitGraph buildSplitGraph(
         os << " recompute=1";
     }
     os << '\n';
+    for (const LoopCut &cut : outerLoops.cuts) {
+        size_t takenAfterTheLoop = 0;
+        for (const Residual &one : cut.outside) {
+            takenAfterTheLoop += one.afterLoop ? 1 : 0;
+        }
+        // The straight cut folds the loop cut into its two halves; its trace still names the loop's
+        // own residuals, tape, invariants and states, so the cut stays readable as the loop cut it
+        // is. Values taken after the loop belong to the straight cut's residuals, not this loop's
+        // count.
+        os << "REINTERP split function=" << function->name() << " embedded=1 type="
+           << (forwardMade != nullptr && forwardMade->funcType() != nullptr
+                   ? forwardMade->funcType()->toString()
+                   : std::string("-"))
+           << " residuals=" << (cut.outside.size() - takenAfterTheLoop + 1)
+           << " loop=1 tape=" << cut.tape.size()
+           << " invariants=" << (cut.outside.size() - takenAfterTheLoop);
+        if (takenAfterTheLoop != 0) {
+            os << " after=" << takenAfterTheLoop;
+        }
+        if (camel::core::tag::declaresRecompute(*function)) {
+            os << " recompute=1";
+        }
+        os << " kind=" << camel::core::loopKindName(cut.body.kind)
+           << " states=" << cut.states.size() << " tangents=" << cut.paired.size() << '\n';
+    }
     built.program  = rt::ProgramHold(*context, group.program());
     built.forward  = const_cast<rt::GCGraph *>(forwardMade);
     built.backward = const_cast<rt::GCGraph *>(backwardMade);

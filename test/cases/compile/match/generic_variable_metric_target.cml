@@ -1,0 +1,16 @@
+/**
+ * A program for the variable-rule-set metric test: `main` calls the generic with a function
+ * value, so its instance is built while this program is compiled and the metric refusal is a
+ * compile-time diagnostic of this program.
+ */
+
+import { bad_generic } from generic_variable_metric
+
+func subject(x: int) => int sync {
+    return x
+}
+
+func main() sync {
+    let g = bad_generic(subject) !!
+    println(g(1))
+}
