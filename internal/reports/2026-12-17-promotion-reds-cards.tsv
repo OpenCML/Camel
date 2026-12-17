@@ -284,3 +284,19 @@ gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
 # suspect; C-1216-164 holds them until a fix lands.
 compile.join	join_order	C-1216-164
 compile.join	fibs	C-1216-164
+# 272 读数（2026-12-17-promotion-272 @ 8dba575b8d，21:38:37 读完）的新红 12 行（271 表 0 行；93 落地 4c1c8cfbe5 带入）：
+# 库反传/切分/转置族 11 行挂 C-1216-172（transpose 无可转置形状 / record_array walk 缺 / loop 截断）；
+# facts 种类表 1 行挂 C-1216-173（新增 core.sequenceUse 未入期望表）。
+# 两条新崩 first.fault_before_hit.fvm / split_loop_two_collections_not_lifted.nvm 不入表：新崩须修好方可发（C-1216-170/171）。
+modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.record_array.fvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.record_array.nvm	C-1216-172
+transforms	transforms.with_grad_library_matches_engine.fvm	C-1216-172
+transforms	transforms.with_grad_library_matches_engine.nvm	C-1216-172
+transforms	vjp_loop_gradient.fvm	C-1216-172
+transforms	vjp_loop_gradient.nvm	C-1216-172
+transforms	vjp_loop_state_unread_answers_zero.fvm	C-1216-172
+transforms	vjp_loop_state_unread_answers_zero.nvm	C-1216-172
+split	split_loop_value_projected.nvm	C-1216-172
+tools.facts	facts.the_kind_list_is_one_set_in_one_order	C-1216-173
