@@ -9555,9 +9555,9 @@ An `atomic` block locks the resources it touches, and the compiler reads them fr
 
 ```camel
 func run_twice(f: (x: int) => int) => int? {
-    find for round in [0] do atomic {
+    (each for round in [0]->stream do atomic {
         f(1) + f(2)
-    }
+    })->first
 }
 
 func main() {
