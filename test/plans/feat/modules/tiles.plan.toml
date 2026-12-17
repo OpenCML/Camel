@@ -2225,14 +2225,14 @@ timeout_ms = 10000
 
 [[tests]]
 name = "upload_download_grad"
-desc = "A function that uploads its weight and its input, multiplies them, and downloads the product is differentiated by the library's `grad`; the same computation with no transfer is the CPU reference. `upload` and `download` are pure value identities, and their transpose laws are each other, so the cotangent goes back across both boundaries and the two gradients read `[4.0, 5.0, 6.0]` at every position. Under `--devices cpu` the transfers are value identities and the product stays on the host; the trace names `jvp_upload_tensor` and `jvp_download_tensor` in the forward walk and `download_tensor_t` and `upload_tensor_t` in the reverse walk, so a walk that dropped a transfer or used the forward direction twice cannot pass."
+desc = "A function that uploads its weight and its input, multiplies them, and downloads the product is differentiated by the library's `grad` and by the engine's `with_grad`; the same computation with no transfer is the CPU reference. `upload` and `download` are pure value identities, and their transpose laws are each other, so the cotangent goes back across both boundaries and the gradients read `[4.0, 5.0, 6.0]` at every position. The engine's native transfer rules send the cotangent through the opposite transfer too, and its value and gradient agree with the library's (`engine_gap = 0`, `engine_agrees = true`). Under `--devices cpu` the transfers are value identities and the product stays on the host; the trace names `jvp_upload_tensor` and `jvp_download_tensor` in the forward walk and `download_tensor_t` and `upload_tensor_t` in the reverse walk, so a walk that dropped a transfer or used the forward direction twice cannot pass."
 kind = "behavior"
 case = "../../../cases/modules/tiles/upload_download_grad.cml"
 args = ["--devices", "cpu", "--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "diagnostics"]
 expect_exit = 0
-expect_stdout_contains = ["moved = [4.0, 5.0, 6.0]", "plain = [4.0, 5.0, 6.0]", "analytic = [4.0, 5.0, 6.0]"]
+expect_stdout_contains = ["moved = [4.0, 5.0, 6.0]", "plain = [4.0, 5.0, 6.0]", "engine = [4.0, 5.0, 6.0]", "engine_value = 32.0", "engine_gap = 0.000000", "engine_agrees = true", "analytic = [4.0, 5.0, 6.0]"]
 expect_output_contains = ["\"law\":\"jvp_upload_tensor\"", "\"law\":\"jvp_download_tensor\"", "\"law\":\"download_tensor_t\"", "\"law\":\"upload_tensor_t\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

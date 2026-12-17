@@ -5002,7 +5002,7 @@ c22e3ac3b83382b6 ok test/cases/modules/tiles/stated_extents.cml
 9266ddc8a2f7f01d ok test/cases/modules/tiles/take_rows.cml
 570ad112c08cb5ea ok test/cases/modules/tiles/take_wait_only.cml
 a0e467dc550cd296 ok test/cases/modules/tiles/untaken_capture.cml
-e21199cc884d10fa ok test/cases/modules/tiles/upload_download_grad.cml
+54845a64d453ee5f ok test/cases/modules/tiles/upload_download_grad.cml
 8209b0231f54faf8 ok test/cases/modules/tiles/upload_download_jvp.cml
 a5f6e1309d8466f3 ok test/cases/modules/tiles/upload_large.cml
 663fc15d78629048 ok test/cases/modules/tiles/value_gradient.cml
