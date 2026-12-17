@@ -1,0 +1,54 @@
+# Fixture of test/tools/diagnostic-causes.test.mjs. It is not under test/plans: its entries that
+# fail on purpose are the readings of `expect_cause_name`, and the test file asserts which entries
+# pass and which fail. The case is a node script, so no build or compiler is started.
+id = "selftest.cause"
+order = 1
+tier = "fast"
+
+[defaults]
+tool = "node"
+kind = "behavior"
+case = "cause_echo.mjs"
+
+[[tests]]
+name = "cause_ok"
+args = ["${case}", "ok"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_cause_name = "SemanticDiag::InvalidTypeArgument"
+expect_stderr_contains = ["a rule set held in a variable", "caused by: SemanticDiag::InvalidTypeArgument:"]
+
+[[tests]]
+name = "cause_nested_ok"
+args = ["${case}", "nested"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_cause_name = "SemanticDiag::MetricRuleSetNotKnown"
+
+[[tests]]
+name = "cause_top_level_not_cause"
+args = ["${case}", "ok"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_cause_name = "RuntimeDiag::UnhandledError"
+
+[[tests]]
+name = "cause_wrong"
+args = ["${case}", "ok"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_cause_name = "SemanticDiag::NotThere"
+
+[[tests]]
+name = "cause_requires_matching_top_level"
+args = ["${case}", "ok"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SomethingElse"
+expect_cause_name = "SemanticDiag::InvalidTypeArgument"
+
+[[tests]]
+name = "cause_missing"
+args = ["${case}", "nocause"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"
+expect_cause_name = "SemanticDiag::InvalidTypeArgument"

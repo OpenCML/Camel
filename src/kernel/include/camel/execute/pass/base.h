@@ -43,9 +43,18 @@ class GraphIRPass {
     /// ran it or turn it into a diagnostic.** Setting it and continuing is how a pass's answer
     /// disappears; `applyRegisteredPass` and `applyPassesDetailed` are the two readers that make
     /// sure it does not.
-    void failWithErrorValue(slot_t error) { errorValue_ = error; }
+    void failWithErrorValue(
+        slot_t error, std::shared_ptr<const camel::core::error::Diagnostic> cause = nullptr) {
+        errorValue_ = error;
+        errorCause_ = std::move(cause);
+    }
     [[nodiscard]] bool hasErrorValue() const { return errorValue_ != NullSlot; }
     [[nodiscard]] slot_t errorValue() const { return errorValue_; }
+    /// The inner diagnostic that explains the error value, when the pass has one: it is handed on
+    /// with the error value so the report can print it as `caused by:` instead of only a sentence.
+    [[nodiscard]] std::shared_ptr<const camel::core::error::Diagnostic> errorCause() const {
+        return errorCause_;
+    }
 
     // A pass that reads or rewrites graphs with several writings (writings.h). The pass driver
     // extracts one writing per value before a pass that consumes the program (a back end, an
@@ -72,6 +81,8 @@ class GraphIRPass {
     /// The driver reads it in the same safepoint window as `apply`, so a value the pass made is
     /// still live when it is reported.
     slot_t errorValue_ = NullSlot;
+    /// The inner diagnostic that explains `errorValue_`, when there is one (failWithErrorValue).
+    std::shared_ptr<const camel::core::error::Diagnostic> errorCause_;
 };
 
 
@@ -108,6 +119,9 @@ struct PassApplyResult {
     /// The run reports it with `reportPassErrorValue` (camel/execute/entry_args.h) before the next
     /// safepoint: nothing roots the value but the frame the pass made it in.
     slot_t errorValue = NullSlot;
+    /// The inner diagnostic that explains `errorValue`, when the pass carried one; the driver hands
+    /// it to `reportPassErrorValue` so the outer report prints it as `caused by:`.
+    std::shared_ptr<const camel::core::error::Diagnostic> errorCause;
 
     /// The pass list did not finish: nothing after the pass that stopped it runs, the fallback
     /// list included.

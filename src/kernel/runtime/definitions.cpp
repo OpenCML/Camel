@@ -105,6 +105,31 @@ std::optional<core::error::DiagLabel> firstErrorLocation(const UserDefinedModule
         *range, first.name + ": " + first.message, core::error::diagnosticPath(first)};
 }
 
+/// The same first error as the full diagnostic, for a report that carries it as the cause of an
+/// outer one. The range is resolved with the module's tokens and the file is copied from the
+/// diagnostic that owned it (a CharRange no longer names a span, so this has to happen before the
+/// range is resolved); nothing when the module has no error.
+std::shared_ptr<const core::error::Diagnostic>
+firstErrorDiagnostic(const UserDefinedModule &module) {
+    const auto diags = module.diagnostics();
+    if (!diags) {
+        return nullptr;
+    }
+    const auto errors = diags->errors();
+    if (errors.empty()) {
+        return nullptr;
+    }
+    auto first             = std::make_shared<core::error::Diagnostic>(*errors.front());
+    const std::string path = core::error::diagnosticPath(*first);
+    if (const auto *positions = module.tokenPositions()) {
+        first->fetchRange(core::error::RangeConverter(*positions));
+    }
+    if (first->modulePath.empty() && !path.empty()) {
+        first->modulePath = path;
+    }
+    return first;
+}
+
 /// The operators whose OPER nodes appear in `graph` and every graph reachable from it.
 std::vector<core::OperId> operatorsUsedBy(const Program &program, GCGraph *graph) {
     std::vector<core::OperId> used;
@@ -258,7 +283,8 @@ DefinitionStore::library(const std::string &name, std::string &problem) {
 std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction(
     const std::string &moduleName, const std::string &functionName, std::string &problem,
     std::optional<core::error::DiagLabel> *errorLocation, LibraryLookup *lookup,
-    core::type::FunctionType *expected) {
+    core::type::FunctionType *expected,
+    std::shared_ptr<const core::error::Diagnostic> *errorCause) {
     std::lock_guard lock(mutex_);
     std::string key = moduleName + "::" + functionName;
     if (expected != nullptr) {
@@ -272,19 +298,27 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         if (errorLocation != nullptr) {
             *errorLocation = it->second.errorLocation;
         }
+        if (errorCause != nullptr) {
+            *errorCause = it->second.errorCause;
+        }
         return it->second.found;
     }
-    const auto remember = [&](
-                              std::optional<LibraryFunction> found, bool isAbsent,
-                              std::optional<core::error::DiagLabel> location,
-                              const LibraryLookup &what) {
+    const auto remember = [&](std::optional<LibraryFunction> found,
+                              bool isAbsent,
+                              std::optional<core::error::DiagLabel>
+                                  location,
+                              const LibraryLookup &what,
+                              std::shared_ptr<const core::error::Diagnostic> cause = nullptr) {
         if (lookup != nullptr) {
             *lookup = what;
         }
         if (errorLocation != nullptr) {
             *errorLocation = location;
         }
-        functions_[key] = {found, problem, isAbsent, location, what};
+        if (errorCause != nullptr) {
+            *errorCause = cause;
+        }
+        functions_[key] = {found, problem, isAbsent, location, std::move(cause), what};
         return found;
     };
     const LibraryEntry &library = importLibrary(moduleName);
@@ -333,6 +367,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
         // failed instead of stitching that text into its message. A failure with no
         // position (an imported module that does not compile) keeps its reason in the message.
         auto location = firstErrorLocation(*module);
+        auto cause    = firstErrorDiagnostic(*module);
         if (expected != nullptr && !problem.empty() && !location) {
             // A generic pass has no instance for this program's function: its own reason.
             problem = std::format(
@@ -344,7 +379,7 @@ std::optional<DefinitionStore::LibraryFunction> DefinitionStore::libraryFunction
             problem = std::format(
                 "its library '{}' does not compile: {}", moduleName, firstError(*module));
         }
-        return remember(std::nullopt, false, std::move(location), what);
+        return remember(std::nullopt, false, std::move(location), what, std::move(cause));
     }
     Program *program = context_.reserveProgram();
     program->setContext(context_.handle());

@@ -1125,7 +1125,8 @@ int runCommand(int argc, char *argv[]) {
                         return camel::execute::reportPassErrorValue(
                             ctx,
                             result.errorValue,
-                            useJsonFormat);
+                            useJsonFormat,
+                            result.errorCause);
                     }
                     if (result.failed()) {
                         const auto &diags = ctx->runtimeDiagSink();
@@ -1146,7 +1147,8 @@ int runCommand(int argc, char *argv[]) {
                             return camel::execute::reportPassErrorValue(
                                 ctx,
                                 fallbackResult.errorValue,
-                                useJsonFormat);
+                                useJsonFormat,
+                                fallbackResult.errorCause);
                         }
                         if (fallbackResult.failed()) {
                             const auto &diags = ctx->runtimeDiagSink();

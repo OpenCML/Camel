@@ -85,7 +85,8 @@ under the text it writes; a fix that only cuts text writes nothing to show, so t
 stood is printed with `-` under what it cuts (the rich text renderer in
 `kernel/core/error/diagnostics/render.cpp`). A reader and
 an AI reading the text therefore see what to write and not only that there is something to write,
-and the `short` format - one line, which the test runner parses - is the only one left unchanged.
+and the `short` format - one line for the diagnostic itself, with each cause layer as an indented
+line below it, which the test runner parses - is the only one left unchanged.
 The same `DiagFix` travels to the editor: `DiagnosticInfo` in the semantic model carries it, the
 language server puts it in `data.fixes` of `textDocument/diagnostic` (and of
 `textDocument/publishDiagnostics`) with the protocol's spelling `{range, newText}`, and

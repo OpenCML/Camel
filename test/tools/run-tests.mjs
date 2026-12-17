@@ -190,6 +190,9 @@ const TEST_FIELDS = new Set([
     'expect_output_contains', 'expect_output_not_contains',
     'expect_diagnostic_name', 'expect_diagnostic_code',
     'expect_diagnostic_line', 'expect_diagnostic_column', 'expect_diagnostic_file', 'expect_no_diagnostics',
+    // A name to find anywhere in the cause chain under a diagnostic (not the top-level diagnostic
+    // itself; `expect_diagnostic_name` stays the top-level pin).
+    'expect_cause_name',
     'expect_refusal',
     'perf_budget_mean_ms', 'perf_budget_tolerance_pct', 'perf_budget_platform',
     'verify_script', 'verify_script_path', 'verify_js',
@@ -786,6 +789,7 @@ function validatePlanSchema(doc, planPath) {
         // where the plan is read, or the run counts reds by a promise nobody validated.
         checkFieldType(planPath, entry, 'expect_stdout_exact', where, 'string')
         checkFieldType(planPath, entry, 'expect_stdout', where, 'string')
+        checkFieldType(planPath, entry, 'expect_cause_name', where, 'string')
         // A pattern, or a list of them, every one of which has to find a line. The shape is typed
         // here; whether the pattern compiles and whether it contradicts another stdout assertion is
         // the load-time plan check (`assertionProblems`), which names `plan:line`.
@@ -2105,7 +2109,82 @@ function loadVars(options) {
     return { ...builtins, ...parseTomlFile(VARS_PATH) }
 }
 
-function parseDiagnostics(text) {
+/**
+ * One `caused by:` line from the short form, or null when the line is not one. The line is
+ * `<indent>caused by: <name>: <message> (<file>:<line>:<col>)`; the block is already stripped of
+ * ANSI and has had its trailing spaces trimmed. The location is read from the right, because a
+ * file name may contain a colon of its own, and the name ends at the first `: ` (the `::` of a
+ * diagnostic name has no space after it).
+ */
+function parseCauseLine(line) {
+    const match = /^([ \t]*)caused by: (.*)$/.exec(line)
+    if (!match) return null
+    const indent = match[1].length
+    const body = match[2]
+    const nameEnd = body.indexOf(': ')
+    if (nameEnd <= 0) return null
+    const name = body.slice(0, nameEnd).trim()
+    if (!name) return null
+    let message = body.slice(nameEnd + 2)
+    let path
+    let lineNumber
+    let column
+    if (message.endsWith(')')) {
+        const locStart = message.lastIndexOf(' (')
+        if (locStart >= 0) {
+            const loc = message.slice(locStart + 2, -1)
+            const c2 = loc.lastIndexOf(':')
+            const c1 = c2 > 0 ? loc.lastIndexOf(':', c2 - 1) : -1
+            if (c1 > 0) {
+                const lineText = loc.slice(c1 + 1, c2)
+                const columnText = loc.slice(c2 + 1)
+                if (/^(?:\d+|\?)$/.test(lineText) && /^(?:\d+|\?)$/.test(columnText)) {
+                    path = loc.slice(0, c1)
+                    lineNumber = lineText === '?' ? undefined : Number.parseInt(lineText, 10)
+                    column = columnText === '?' ? undefined : Number.parseInt(columnText, 10)
+                    message = message.slice(0, locStart)
+                }
+            }
+        }
+    }
+    return { indent, name, message, path, line: lineNumber, column }
+}
+
+/** The cause chain under one top-level diagnostic, as nested records. */
+function parseCauses(block) {
+    const roots = []
+    const stack = []
+    for (const line of block.split('\n')) {
+        const cause = parseCauseLine(line)
+        if (cause === null) continue
+        while (stack.length > 0 && stack[stack.length - 1].indent >= cause.indent) {
+            stack.pop()
+        }
+        if (stack.length > 0) {
+            stack[stack.length - 1].cause.cause = cause
+        } else {
+            roots.push(cause)
+        }
+        stack.push({ indent: cause.indent, cause })
+    }
+    return roots
+}
+
+/** The names in a diagnostic's cause chain, outermost cause first. */
+export function diagnosticCauseNames(diagnostic) {
+    const names = []
+    for (let cause = diagnostic && diagnostic.cause; cause; cause = cause.cause) {
+        if (cause.name) names.push(cause.name)
+    }
+    return names
+}
+
+/** Whether a diagnostic's cause chain, at any depth, contains `name`; the top-level name is not one. */
+export function diagnosticHasCauseName(diagnostic, name) {
+    return Boolean(name) && diagnosticCauseNames(diagnostic).includes(name)
+}
+
+export function parseDiagnostics(text) {
     const diagnostics = []
     const clean = applyNormalizers(text || '', ['strip_ansi', 'normalize_newlines', 'trim_trailing_space'])
     // A diagnostic that belongs to the run's configuration rather than to a line of the
@@ -2120,6 +2199,10 @@ function parseDiagnostics(text) {
     // message read this way is read whole; the suffix of a wrapped message can no longer be
     // taken for another diagnostic's, and one whose message stays on the header line reads
     // exactly as before.
+    //
+    // A top-level block may carry the cause chain as indented `caused by:` lines after its
+    // suffix; they are read into nested `cause` records. Indentation gives the depth, and each
+    // line starts with whitespace so it is not itself a top-level header.
     const header = /^(?:\([^)]+\))?(.*?):(\d+|\?):(\d+|\?): \[[^\]]+\]: /gm
     const starts = []
     let match
@@ -2135,15 +2218,21 @@ function parseDiagnostics(text) {
     const suffix = /\(name=([^,]+), code=(0x[0-9A-Fa-f]+)\)/
     for (let i = 0; i < starts.length; ++i) {
         const end = i + 1 < starts.length ? starts[i + 1].begin : clean.length
-        const closed = suffix.exec(clean.slice(starts[i].after, end))
+        const block = clean.slice(starts[i].after, end)
+        const closed = suffix.exec(block)
         if (closed === null) continue // a message with no name to assert (--diag-format text)
-        diagnostics.push({
+        const diagnostic = {
             path: starts[i].path,
             line: starts[i].line === '?' ? undefined : Number.parseInt(starts[i].line, 10),
             column: starts[i].column === '?' ? undefined : Number.parseInt(starts[i].column, 10),
             name: closed[1],
             code: closed[2],
-        })
+        }
+        const causes = parseCauses(block)
+        if (causes.length > 0) {
+            diagnostic.cause = causes[0]
+        }
+        diagnostics.push(diagnostic)
     }
     return diagnostics
 }
@@ -4102,6 +4191,7 @@ async function validateTest(test, result, context) {
         }
     } else if (
         test.expect_diagnostic_name
+        || test.expect_cause_name
         || test.expect_diagnostic_code
         || typeof test.expect_diagnostic_line === 'number'
         || typeof test.expect_diagnostic_column === 'number'
@@ -4116,6 +4206,7 @@ async function validateTest(test, result, context) {
             : null
         const pinsOtherFields = (diagnostic) => {
             if (test.expect_diagnostic_name && diagnostic.name !== test.expect_diagnostic_name) return false
+            if (test.expect_cause_name && !diagnosticHasCauseName(diagnostic, test.expect_cause_name)) return false
             if (test.expect_diagnostic_code && diagnostic.code !== test.expect_diagnostic_code) return false
             if (typeof test.expect_diagnostic_line === 'number' && diagnostic.line !== test.expect_diagnostic_line) return false
             if (typeof test.expect_diagnostic_column === 'number' && diagnostic.column !== test.expect_diagnostic_column) return false
@@ -4131,6 +4222,7 @@ async function validateTest(test, result, context) {
             // did, character for character.
             const asked = [
                 test.expect_diagnostic_name || null,
+                test.expect_cause_name ? `cause ${test.expect_cause_name}` : null,
                 test.expect_diagnostic_code || null,
                 typeof test.expect_diagnostic_line === 'number' ? `line ${test.expect_diagnostic_line}` : null,
                 typeof test.expect_diagnostic_column === 'number' ? `column ${test.expect_diagnostic_column}` : null,

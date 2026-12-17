@@ -2532,7 +2532,7 @@ PassRunResult applyRegisteredPass(
                                                   : pass->apply(program, os);
     if (pass->hasErrorValue()) {
         if (caller != nullptr) {
-            caller->failWithErrorValue(pass->errorValue());
+            caller->failWithErrorValue(pass->errorValue(), pass->errorCause());
         } else {
             // A pass is `(f: F) => F!` (design principles 9.1): the value it ends with instead of a
             // program IS its answer, and handing it to the caller is how that answer travels. With
@@ -2813,12 +2813,12 @@ PassApplyResult applyPassesDetailed(
     // the first pass runs: a pass may rewrite across a call of such an operator, and what it
     // reads is the declaration, not the body.
     if (program != nullptr && !camel::runtime::judgeImplBodyEffects(*program, ctx)) {
-        return {nullptr, PassApplyStatus::Failed};
+        return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
     }
     size_t passOutputIndex = 0;
     for (const auto &p : passes) {
         if (program == nullptr) {
-            return {nullptr, PassApplyStatus::Consumed};
+            return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
         }
 
         auto factory = findPassFactory(p, ctx);
@@ -2828,7 +2828,7 @@ PassApplyResult applyPassesDetailed(
             camel::utils::phase::Scope phaseScope("pass", p);
             auto pass = constructPass(ctx, p);
             if (!pass) {
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
             // The debugger's observer is told which pass runs: a scheduling pass that executes the
             // program it debugs does, and a rewrite or translation pass may evaluate graphs of its
@@ -2871,7 +2871,7 @@ PassApplyResult applyPassesDetailed(
                         diag.atOrigin(origin);
                     }
                     diag.commit(open.size() == 1 ? "parameter" : "parameters", names);
-                    return {nullptr, PassApplyStatus::Failed};
+                    return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
                 }
             }
             // A program with graphs that have several writings per value: a pass that consumes it (a back
@@ -2897,7 +2897,7 @@ PassApplyResult applyPassesDetailed(
                         "it "
                         "starts.")
                     .commit(p);
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
             // The effects the program writes, and the order it writes them in, before the pass
             // runs: the effects on one resource keep that order through every pass (design
@@ -2926,7 +2926,7 @@ PassApplyResult applyPassesDetailed(
                 // diagnostic. The pipeline ends as after a scheduling pass that completed.
                 ctx->setProcessExitCode(exit.code);
                 CAMEL_LOG_INFO_S("Pass", "run | passes | OK {} -> exit({})", p, exit.code);
-                return {nullptr, PassApplyStatus::Consumed};
+                return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
             } catch (const camel::core::mm::MemoryExhausted &e) {
                 // A memory space is at its limit, or the host has no memory left. This is a
                 // limit the program (or what the pass made of it) ran into: it is reported with the
@@ -2946,7 +2946,7 @@ PassApplyResult applyPassesDetailed(
                 }
                 diag.commit(std::format(" in pass '{}'", p), std::string(e.what()));
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (memory exhausted)", p);
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             } catch (const std::bad_alloc &) {
                 // A library container's `operator new` failed: that throws a bare `std::bad_alloc`,
                 // which the runtime's own `mm::MemoryExhausted` (a class derived from it) does not
@@ -2969,7 +2969,7 @@ PassApplyResult applyPassesDetailed(
                     "the host has no memory left: an allocation outside the runtime's own spaces "
                     "failed");
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (memory exhausted)", p);
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             } catch (const std::exception &e) {
                 // A commit that refused one of the checks a commit answers is not a defect of the
                 // compiler: it is the reading's own diagnostic, the same one either commit path
@@ -2980,13 +2980,13 @@ PassApplyResult applyPassesDetailed(
                     setPipelineStage("pass:" + specName(p));
                     camel::runtime::reportCommitViolation(ctx, p, refused->violation());
                     CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (commit refused)", p);
-                    return {nullptr, PassApplyStatus::Failed};
+                    return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
                 }
                 // The same receiver a construction site uses: one answer to "what is a pass's
                 // failure called", whether the pass broke while being built or while running.
                 reportPassFailure(ctx, p, e);
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (internal error)", p);
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
             // A pass is `(f: F) => F!` (design principles 9.1): a pass that cannot produce the
             // program ends with an error value instead of a diagnostic. The pipeline stops at that
@@ -2999,7 +2999,7 @@ PassApplyResult applyPassesDetailed(
             if (pass->hasErrorValue()) {
                 const slot_t error = pass->errorValue();
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (error value)", p);
-                return {nullptr, PassApplyStatus::Errored, error};
+                return {nullptr, PassApplyStatus::Errored, error, pass->errorCause()};
             }
             camel::core::mm::autoSpace().safepoint(std::format("after pass {}", p));
             // What the pass had to say about the program, before the next pass runs it.
@@ -3008,11 +3008,11 @@ PassApplyResult applyPassesDetailed(
             ctx->settleRuntimeGraphs(program);
             if (ctx->rtmDiags()->hasErrors()) {
                 CAMEL_LOG_INFO_S("Pass", "run | passes | FAIL {} (see diagnostics)", p);
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
             if (!program) {
                 CAMEL_LOG_INFO_S("Pass", "run | passes | OK {} -> consumed", p);
-                return {nullptr, PassApplyStatus::Consumed};
+                return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
             }
             // Generic admission checks ports, root entry/exit and effect credentials, as does
             // applyRegisteredPass. Resource support and matched ordering are compared only by
@@ -3025,7 +3025,7 @@ PassApplyResult applyPassesDetailed(
                     false,
                     commitChecksAskedOf(*pass),
                     &given)) {
-                return {nullptr, PassApplyStatus::Failed};
+                return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
             if (PassSnapshotHandler snapshotHandler =
                     passSnapshotHandlerSlot().load(std::memory_order_acquire)) {
@@ -3049,5 +3049,5 @@ PassApplyResult applyPassesDetailed(
     }
 
     EXEC_WHEN_DEBUG({ camel::DebugBreakpoint::Hit("GIR-Z", program ? program->root() : nullptr); });
-    return {program, PassApplyStatus::Transformed};
+    return {program, PassApplyStatus::Transformed, NullSlot, nullptr};
 }

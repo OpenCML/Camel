@@ -60,6 +60,7 @@
 #include "camel/runtime/program.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -191,7 +192,9 @@ std::vector<BoundEntryArgument> boundEntryArguments();
  * the pass driver stops the pipeline there and reports it here, and the run ends with a non-zero
  * exit code (Context::setProcessExitCode). One rule, one report.
  */
-void reportUnhandledError(core::context::Context &ctx, slot_t fallible, bool json);
+void reportUnhandledError(
+    core::context::Context &ctx, slot_t fallible, bool json,
+    std::shared_ptr<const core::error::Diagnostic> cause = nullptr);
 
 /**
  * Reports the error value a pass ended with and returns the exit code the run ends with (design
@@ -201,7 +204,8 @@ void reportUnhandledError(core::context::Context &ctx, slot_t fallible, bool jso
  * is non-zero, the same one a failed result of `main` gets.
  */
 int reportPassErrorValue(
-    const core::context::context_ptr_t &ctx, slot_t error, bool json);
+    const core::context::context_ptr_t &ctx, slot_t error, bool json,
+    std::shared_ptr<const core::error::Diagnostic> cause = nullptr);
 
 /// Where diagnostics about the entry function are located: the definition of `main`.
 uint64_t entryFunctionOrigin(const core::context::Context &context);

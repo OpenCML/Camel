@@ -100,9 +100,10 @@ class CamelPassApplier final : public GraphIRPass {
         factory.setExitType(camel::core::type::TupleType::fallible(subject));
         camel::core::type::FunctionType *expected = factory.build();
         std::optional<camel::core::error::DiagLabel> where;
+        std::shared_ptr<const camel::core::error::Diagnostic> cause;
         const auto tool =
             context_->definitions()
-                .libraryFunction(module_, function_, problem, &where, nullptr, expected);
+                .libraryFunction(module_, function_, problem, &where, nullptr, expected, &cause);
         if (!tool.has_value()) {
             // The reason a person has to act on: the library's own sentence, and the position it
             // carries. A refusal that names the package and the pass but not the line is a fine
@@ -111,7 +112,9 @@ class CamelPassApplier final : public GraphIRPass {
             std::string reason = problem.empty()
                                      ? std::string("the pass cannot be built for this program")
                                      : problem;
-            if (where.has_value()) {
+            if (where.has_value() && !cause) {
+                // No structured inner diagnostic to carry (an error with no position, or a caller
+                // that only asked for the label): keep the sentence and the place in the reason.
                 reason += ": " + where->message;
                 if (const auto *range = std::get_if<camel::core::error::CharRange>(&where->range);
                     range != nullptr && !where->path.empty()) {
@@ -124,12 +127,15 @@ class CamelPassApplier final : public GraphIRPass {
             }
             // The instance for this program's function cannot be built (its `when` refuses the
             // type, or its body is in error): the pass is not applicable, and the reason is the
-            // compile's own.
+            // compile's own. The inner diagnostic, when the library's first error has a position,
+            // travels beside the error value so `reportUnhandledError` can attach it as the cause
+            // of the outer report instead of flattening its name and place into this sentence.
             failWithErrorValue(
                 camel::core::rtdata::makeError(
                     "PassNotApplicable",
                     reason,
-                    "<" + module_ + "::" + function_ + ">"));
+                    "<" + module_ + "::" + function_ + ">"),
+                where.has_value() ? std::move(cause) : nullptr);
             return nullptr;
         }
         // The values of the `with` parameters are bound to the ports of the tool graph's root
