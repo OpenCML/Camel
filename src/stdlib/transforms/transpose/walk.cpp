@@ -2120,7 +2120,10 @@ bool buildTransposeMember(
                     if (armStopAnswers.empty()) {
                         const std::optional<size_t> answerParts =
                             camel::core::type::tree::arity(draft.header(branchCotangent)->dataType);
-                        if (answerParts.has_value() && *answerParts == 1 && stops.size() > 1) {
+                        // A scalar names no parts (`arity` answers nothing for it), and a tuple of
+                        // one names one: both are one answer.
+                        const bool oneAnswer = !answerParts.has_value() || *answerParts <= 1;
+                        if (oneAnswer && stops.size() > 1) {
                             answered.push_back(0);
                         } else {
                             for (size_t i = 0; i < stops.size(); ++i) {
