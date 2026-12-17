@@ -416,8 +416,8 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///
 ///   - the state's round value is one chain of updates -- an operator that has an in-place form --
 ///     whose last link is the state's next value and whose first is the state's port;
-///   - every value on the chain has one reader, so no earlier value of the state is held anywhere
-///     else in the round;
+///   - every value on the chain has one reader besides the loop node's handback of the state's
+///     next value, so no earlier value of the state is held anywhere else in the round;
 ///   - the port feeds nothing but that chain. A round that reads the state beside its update
 ///     answers "not in place": the update would write an array that read still sees, so the round
 ///     does not own it. That is a decision, not a refusal to answer, and it is the conservative
@@ -573,8 +573,12 @@ StateRead readLoopState(
             const gc_node_ref_t at = work.back();
             work.pop_back();
             for (const gc_node_ref_t reader : users.norm(at)) {
-                if (reader == result || std::ranges::find(examined, reader) != examined.end()) {
-                    continue; // the round's own result, or a reader already answered for
+                // The round's own result, the loop node handing the state's next value back, or a
+                // reader already answered for. The loop node is the handback and not another
+                // holder, even when a single-state loop's result is the update itself.
+                if (reader == result || reader == loopRef ||
+                    std::ranges::find(examined, reader) != examined.end()) {
+                    continue;
                 }
                 examined.push_back(reader);
                 if (assemblesTheValue(reader)) {
@@ -586,7 +590,8 @@ StateRead readLoopState(
                 }
             }
             for (const gc_node_ref_t reader : users.with(at)) {
-                if (reader == result || std::ranges::find(examined, reader) != examined.end()) {
+                if (reader == result || reader == loopRef ||
+                    std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
                 examined.push_back(reader);
@@ -724,8 +729,15 @@ StateRead readLoopState(
         }
     }
     read.initialNeeded = !firstIsUpdate || otherReaders != 0;
-    // The loop's value is the sequence of the states its rounds leave: a reader that needs the
-    // rounds as a sequence sees the same array in every position of a state written in place.
+    // The loop's value is the sequence of the states its rounds leave only when it wraps its state
+    // (several states or a collection) or delivers a stream: a reader that needs the rounds as a
+    // sequence sees the same array in every position of a state written in place. A loop with one
+    // state and no collection whose value is not a stream hands out that state itself; its readers
+    // read the state, not the rounds.
+    const camel::core::type::Type *loopValueType = view.typeOf(loopRef);
+    const bool valueHoldsRounds =
+        loop.valueIsTuple() ||
+        (loopValueType != nullptr && loopValueType->code() == camel::core::type::TypeCode::Stream);
     bool readsRounds = false;
     // Whether a reader of a state's component reads the value that state ended the last round with
     // and nothing that would keep it: a length, the emptiness or the last element read it and look
@@ -754,7 +766,9 @@ StateRead readLoopState(
                out->code() != camel::core::type::TypeCode::Function &&
                out->code() != camel::core::type::TypeCode::Void;
     };
-    for (const gc_node_ref_t reader : graph.uses().norm(loopRef)) {
+    const std::span<const gc_node_ref_t> loopValueReaders =
+        valueHoldsRounds ? graph.uses().norm(loopRef) : std::span<const gc_node_ref_t>{};
+    for (const gc_node_ref_t reader : loopValueReaders) {
         // A member read of the loop's value answers for one component of it -- for a state, the
         // value it ended with, for a collecting slot, the rounds. What decides whether the rounds
         // are read is what reads that component: a length or the last element of it looks no
