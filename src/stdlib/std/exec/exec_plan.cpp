@@ -3458,10 +3458,14 @@ void applyRefActions(
             continue;
         }
         if (valueLoop != nullptr && valuePlan != nullptr) {
+            // The LOOP node at `position` makes the loop's own value at the exit, not a value of
+            // the round: its rows are the exit's (an unused loop value gives its base back there),
+            // and running them at the end of every round releases the state the next round reads.
+            // Only positions before the loop node are the round's own values.
             const bool inLoop = action.value < valuePlan->topoIndexByRef.size() &&
                                 valuePlan->topoIndexByRef[action.value] != ExecPlan::kNotInPlan &&
                                 valuePlan->topoIndexByRef[action.value] >= valueLoop->begin &&
-                                valuePlan->topoIndexByRef[action.value] <= valueLoop->position;
+                                valuePlan->topoIndexByRef[action.value] < valueLoop->position;
             if (inLoop != insideLoop) {
                 continue;
             }
