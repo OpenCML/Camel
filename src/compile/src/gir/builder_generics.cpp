@@ -302,14 +302,14 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         // An operator takes its overloads from every layer instead (builder_operators.cpp).
         const bool isOperator = camel::core::isOverloadableOperatorGroup(name);
         if (!isOperator) {
-            rejectRedeclaredFunction(name, tt::as_ptr<FunctionType>(boundType(type)), child);
+            rejectRedeclaredFunction(name, asFunctionType(boundType(type)), child);
         }
         auto tmpl = std::make_shared<GenericTemplate>();
         // An operator's template is named as the program writes it (`operator +`), in its
         // diagnostics and in the names of its instances.
         tmpl->name     = isOperator ? displayNameOf(name) : name;
         tmpl->func     = child;
-        tmpl->funcType = tt::as_ptr<FunctionType>(boundType(type));
+        tmpl->funcType = asFunctionType(boundType(type));
         if (const auto *head = GCT::Tree::of(child)->headTypeParamsOf(child)) {
             tmpl->headParams = *head;
         }
@@ -409,7 +409,7 @@ node_handle_t Builder::anonymousTemplateOf(const GCT::node_ptr_t &func) {
     Type *type             = func->at(0)->dataType();
     auto tmpl              = std::make_shared<GenericTemplate>();
     tmpl->func             = func;
-    tmpl->funcType         = tt::as_ptr<FunctionType>(boundType(type));
+    tmpl->funcType         = asFunctionType(boundType(type));
     tmpl->outerBindings    = typeBindings_;
     tmpl->ownerGraph       = currGraph_;
     tmpl->module           = module_;

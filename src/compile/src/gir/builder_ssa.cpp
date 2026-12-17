@@ -130,7 +130,7 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
                     const FunctionType *signature = tmpl->funcType;
                     if (signature == nullptr && tmpl->func != nullptr && tmpl->func->size() > 0 &&
                         tmpl->func->at(0) != nullptr) {
-                        signature = tt::as_ptr<FunctionType>(tmpl->func->at(0)->dataType());
+                        signature = asFunctionType(tmpl->func->at(0)->dataType());
                     }
                     if (signature != nullptr) {
                         value.signatures.push_back(signature);
@@ -166,7 +166,7 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
                 const FunctionType *signature = tmpl->funcType;
                 if (signature == nullptr && tmpl->func != nullptr && tmpl->func->size() > 0 &&
                     tmpl->func->at(0) != nullptr) {
-                    signature = tt::as_ptr<FunctionType>(tmpl->func->at(0)->dataType());
+                    signature = asFunctionType(tmpl->func->at(0)->dataType());
                 }
                 if (signature != nullptr) {
                     value.signatures.push_back(signature);

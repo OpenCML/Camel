@@ -2518,7 +2518,7 @@ Builder::endingNodeOf(node_handle_t node, Type *terminal, const GCT::node_ptr_t 
     FunctionTypeFactory parameters;
     parameters.addNormArg("s", nodeTypeOf(node), false);
     parameters.setExitType(terminal);
-    if (auto *stream = tt::as_ptr<StreamType>(valueTypeOf(nodeTypeOf(node)))) {
+    if (auto *stream = asStreamType(valueTypeOf(nodeTypeOf(node)))) {
         parameters.setResources(stream->resources());
     }
     FunctionType *type = parameters.build();
@@ -2785,8 +2785,7 @@ Type *Builder::iterableElements(
                 continue;
             }
             if (rangeValueType() != nullptr && component->equals(rangeValueType())) {
-                roundElements.push_back(
-                    tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement());
+                roundElements.push_back(asArrayType(rangeArrayType())->firstDimensionElement());
                 continue;
             }
             if (component->code() == TypeCode::Stream) {
@@ -3355,10 +3354,9 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // round's number -- whether the components are counted or pulled -- so the port is an `int` and
     // the names are read from the components in the region (`declarePorts` below): a counted one at
     // the port's number, a pulled one from the port the run filled.
-    Type *elementType = tupleSpace ? Type::Int64()
-                        : intervalSpace
-                            ? tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement()
-                            : spaceElements;
+    Type *elementType = tupleSpace      ? Type::Int64()
+                        : intervalSpace ? asArrayType(rangeArrayType())->firstDimensionElement()
+                                        : spaceElements;
 
     // The body (and, when the rounds are told apart, the condition) is a region of this graph, and
     // the round's element is its port: the name the comprehension binds reads it, and the region
@@ -4263,7 +4261,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
                 // A round is given the integer the bounds count: the element type of the array the
                 // range stands for (the prelude's `to_array` gives `int[]`), so `i` in
                 // `for i in 0 .. n` is an `int`, exactly as it is for the comprehension.
-                elementType      = tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement();
+                elementType      = asArrayType(rangeArrayType())->firstDimensionElement();
                 intervalIterable = true;
             }
         }
@@ -4292,7 +4290,7 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             auto &draft        = currGraph_->transaction().edit();
             node_handle_t tmpl = draft.ref(draft.materializeStaticValue(shape, boundsType));
             sequence           = fillNodeOf(tmpl, boundsType, {zeroNode, count});
-            elementType        = tt::as_ptr<ArrayType>(rangeArrayType())->firstDimensionElement();
+            elementType        = asArrayType(rangeArrayType())->firstDimensionElement();
             intervalIterable   = true;
         }
         // `for x in s` where `s` is a stream is an ordinary LOOP whose space is the value, whatever
@@ -5749,10 +5747,7 @@ node_handle_t Builder::buildCollectedLoop(
         rememberConstant(initial, nullValue);
     } else {
         const slot_t empty = camel::core::rtdata::toSlot(
-            ::Array::create(
-                camel::core::mm::autoSpace(),
-                tt::as_ptr<ArrayType>(loopType),
-                size_t{0}));
+            ::Array::create(camel::core::mm::autoSpace(), asArrayType(loopType), size_t{0}));
         initial =
             currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, loopType));
     }
