@@ -2540,6 +2540,17 @@ bool buildTransposeMember(
                     joinType = arrived;
                 }
             }
+            if (joinType == nullptr) {
+                // A join of a tuple that mixes moving and discrete members has no cotangent
+                // space as a whole, but a gradient type of its own: the arms carry the
+                // memberwise tuple and answer at that aggregate's places.
+                const rt::GCNode *const joinNode = function->node(joinRef);
+                if (joinNode != nullptr && joinNode->dataType() != nullptr &&
+                    camel::core::hasPartialTangent(joinNode->dataType())) {
+                    joinType =
+                        camel::core::gradientTypeOf(const_cast<Type *>(joinNode->dataType()));
+                }
+            }
             const auto arms       = function->view().armResultsOf(joinRef);
             const auto normBranch = function->normInputsOf(joinRef);
             if (joinType == nullptr || arms.size() < 2 || normBranch.empty()) {
