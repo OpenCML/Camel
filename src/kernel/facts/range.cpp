@@ -1650,13 +1650,16 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             }
             const std::span<const graph::NodeRef> bounds =
                 view->inputs(loopInputs[0], graph::PortGroup::Normal);
-            if (bounds.size() != 2) {
+            // The pair is built by a record construction, whose first input is the tuple
+            // layout and whose next two inputs are the ends.
+            if (view->shapeOf(loopInputs[0]) != camel::ops::OperShape::Construction ||
+                bounds.size() < 3) {
                 return Interval::all();
             }
             Interval from;
             Interval to;
             for (std::size_t index = 0; index < 2; ++index) {
-                const int state = readValue(bounds[index], index == 0 ? from : to);
+                const int state = readValue(bounds[index + 1], index == 0 ? from : to);
                 if (state == 0) {
                     log.defer();
                     return std::nullopt;
