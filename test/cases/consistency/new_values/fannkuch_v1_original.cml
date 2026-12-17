@@ -21,7 +21,6 @@
  */
 
 /** The number of prefix reversals that sorts `perm` (a pancake flip until the first element is 0). */
-import stream
 
 func count_flips(var perm: int[], n: int) => int {
     // A loop hands the sequence of the states after its rounds

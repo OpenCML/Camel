@@ -205,8 +205,8 @@ inline constexpr std::string_view kConcatArrOperatorUri = "std:struct/concat_arr
 /// A sequence value as a stream value: the recipe that holds the sequence and the type of its
 /// elements (`rtdata/stream.h`, `Stream::createSequence`). The operator makes no element and runs
 /// nothing -- an element of a stream exists when a consumer asks for it -- so what it answers is
-/// the value a consumer reads through. The declaration is the library's
-/// (`stream::<T>(xs: T[]) => T..`, `stdlib/stream.cml`) and is also the name a program writes; the
+/// the value a consumer reads through. The declaration is the prelude's
+/// (`stream::<T>(xs: T[]) => T..`, `prelude.cml`) and is also the name a program writes; the
 /// builder keeps the URI for the one question the type cannot answer: whether a `for` over this
 /// value walks a sequence by position or pulls a computed stream (`builder_control.cpp`,
 /// visitLoopNode).

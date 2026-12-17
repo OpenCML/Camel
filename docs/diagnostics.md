@@ -1740,7 +1740,7 @@ No matching function found for argument types: {0}.
 **Help**
 
 ```text
-Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads: {1}
+Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known: {1}
 ```
 
 **Example** (`test/cases/compile/array_alias/type_text.cml`, run as `camel test/cases/compile/array_alias/type_text.cml std::fvm`)

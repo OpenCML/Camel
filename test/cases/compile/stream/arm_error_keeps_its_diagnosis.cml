@@ -4,7 +4,6 @@
  * mistake in it, the mistake is what the writer has to see, and nothing about the stream hides it.
  */
 
-import stream
 
 func count(n: int) => int.. {
     // The rounds hand `n`, `n - 1`, ..., `1`: a repetition's value is the sequence of the states its

@@ -1,9 +1,8 @@
-import stream
 
 func fibs(a: int, b: int) => int.. {
     return [a, ...fibs(b, a + b)]
 }
 
 func main() sync {
-    println(len(fibs(1, 1)->stream::take<1000000>->collect))
+    println(len(fibs(1, 1)->take<1000000>->collect))
 }

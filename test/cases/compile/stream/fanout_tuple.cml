@@ -2,7 +2,6 @@
 // own value, so each runs it on its own and both print the same total. What the two prints wait on
 // is the call, not each other: the tuple is the value the call gave.
 
-import stream
 
 func count(n: int) => int.. {
     // The rounds hand `n`, `n - 1`, ..., `1`: a repetition's value is the sequence of the states its

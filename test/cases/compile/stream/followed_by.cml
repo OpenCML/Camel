@@ -5,15 +5,13 @@
  * whole thing again. A stream whose terminal is written `T..` has no terminal to pass here and is
  * refused at compile time (see the `diag_streams` plan).
  */
-import stream
-
 func main() sync {
     let src = loop i = 0 while i < 3 do i + 1
     let out = src->followed_by<func (st: int) {
         println('f called')
         [st * 10]
     }>
-    println(out->stream::take<1>->collect)
+    println(out->take<1>->collect)
     println(out->collect)
 
     // An array in a stream position is a stream with the empty terminal, which `f` receives as `()`.

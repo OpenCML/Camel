@@ -1257,11 +1257,27 @@ std::string Builder::describeGenericCandidate(const generic_template_ptr_t &tmpl
 bool Builder::genericCandidateBinds(
     const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
     const std::vector<Argument> &normInputs, const type_vec_t &withTypes,
-    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
-    type_bindings_t *bound) {
+    const type_vec_t &normTypes, std::vector<std::string> *unmetConditions, type_bindings_t *bound,
+    std::string *rejectReason) {
     FunctionType *signature = tmpl->funcType;
-    if (signature->hasRest() || withTypes.size() > signature->withTypesCount()) {
+    const auto fail         = [&](std::string reason) {
+        if (rejectReason != nullptr) {
+            *rejectReason = std::move(reason);
+        }
         return false;
+    };
+    if (rejectReason != nullptr) {
+        rejectReason->clear();
+    }
+    if (signature->hasRest()) {
+        return fail("it takes a variable number of arguments");
+    }
+    if (withTypes.size() > signature->withTypesCount()) {
+        return fail(
+            std::format(
+                "it takes {} with-argument(s) and {} were given",
+                signature->withTypesCount(),
+                withTypes.size()));
     }
     // A `with` parameter the call leaves out needs a default of this declaration.
     const auto registered = defaults_.find(tmpl.get());
@@ -1272,22 +1288,58 @@ bool Builder::genericCandidateBinds(
         }
         if (registered == defaults_.end() || i >= registered->second.with.size() ||
             !registered->second.with[i].has_value()) {
-            return false;
+            const std::string name = i < signature->argNamesCount()
+                                         ? std::string(signature->argNameAt(i))
+                                         : std::string("?");
+            return fail(
+                std::format(
+                    "its with-parameter '{}' has no default and the call leaves it out",
+                    name));
         }
     }
     const size_t params = signature->normTypesCount() - signature->normConstasCount();
     if (params != normTypes.size()) {
-        return false;
+        return fail(
+            std::format("it takes {} argument(s) and {} were given", params, normTypes.size()));
     }
     // The arguments are matched to the parameters the way the call wrote them: a `constas`
     // parameter is written at its own position and is not a runtime argument. A variable
     // that occurs at an unnamed-struct position and at a named one takes the named type
     // (isUnnamedStructArgument).
     type_bindings_t bindings;
+    // The sentence the same refusal has when the instance binds the call
+    // (`instantiateForCallBinding`): which argument (or with-argument) has which type and what
+    // its parameter is, with the bindings this candidate reached. A caller with several
+    // candidates reports it beside each one that did not fit.
+    const auto describeArgument =
+        [&](bool with, size_t runtimeIndex, size_t signatureIndex, Type *pattern, Type *actual) {
+            const std::string name  = signatureIndex < signature->argNamesCount()
+                                          ? std::string(signature->argNameAt(signatureIndex))
+                                          : std::string("?");
+            const std::string shown = describeTypeForReport(pattern, nullptr, {});
+            const std::string actualText =
+                actual != nullptr ? actual->toString() : std::string("?");
+            return std::format(
+                "{} {} has type '{}', but its parameter '{}: {}' is '{}' here ({})",
+                with ? "with-argument" : "argument",
+                runtimeIndex + 1,
+                actualText,
+                name,
+                shown,
+                shown,
+                typeBindingsToString(bindings));
+        };
     // A `with` parameter's type binds the variables it writes, as it does in a call
     // (instantiateForCall binds the `with` positions first): `with <f: (acc: U, item: int) => U>`
     // and `fold::<U>(r: Range, initial: U)` take `U` from the `f` the call wrote, which is what
     // makes `initial: U` a concrete parameter here.
+    //
+    // A parameter whose type holds a type function of one of its variables states a type only once
+    // that variable is bound (`f: (acc: U, item: FoldItem<T>) => U`): the `with` positions stand
+    // before the ordinary ones, so such a position waits for the ordinary arguments and is tried
+    // again below, as `instantiateForCallBinding` tries its computed-type positions again. A
+    // position that still does not bind is rejected as before.
+    std::vector<size_t> waitsForComputedType;
     for (size_t i = 0; i < signature->withTypesCount() && i < withTypes.size(); ++i) {
         // A with-argument the call has not built yet (a callback waiting for its types) has no
         // type.
@@ -1301,7 +1353,16 @@ bool Builder::genericCandidateBinds(
             continue;
         }
         if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
-            return false;
+            if (containsTypeCall(signature->withTypeAt(i))) {
+                waitsForComputedType.push_back(i);
+                continue;
+            }
+            return fail(describeArgument(
+                true,
+                i,
+                i,
+                substituteTypeVars(signature->withTypeAt(i), bindings),
+                valueTypeOf(withTypes[i])));
         }
     }
     for (int pass = 0; pass < 2; ++pass) {
@@ -1316,8 +1377,27 @@ bool Builder::genericCandidateBinds(
                 continue;
             }
             if (!bindTypeVars(signature->normTypeAt(i), actual, bindings)) {
-                return false;
+                return fail(describeArgument(
+                    false,
+                    written - 1,
+                    signature->withTypesCount() + i,
+                    substituteTypeVars(signature->normTypeAt(i), bindings),
+                    actual));
             }
+        }
+    }
+    for (const size_t i : waitsForComputedType) {
+        if (withTypes[i] == nullptr ||
+            (i < withInputs.size() && genericDrefs_.contains(withInputs[i].node))) {
+            continue;
+        }
+        if (!bindTypeVars(signature->withTypeAt(i), valueTypeOf(withTypes[i]), bindings)) {
+            return fail(describeArgument(
+                true,
+                i,
+                i,
+                substituteTypeVars(signature->withTypeAt(i), bindings),
+                valueTypeOf(withTypes[i])));
         }
     }
     size_t written = 0;
@@ -1337,7 +1417,7 @@ bool Builder::genericCandidateBinds(
             compositeLiteralEntersIn(normInputs[at].node, wanted, normInputs[at].expr)) {
             continue;
         }
-        return false;
+        return fail(describeArgument(false, at, signature->withTypesCount() + i, wanted, actual));
     }
     // A `with` argument is held to its parameter as every argument is held to its parameter when
     // the instance is bound (`instantiateForCallBinding`, the loop over every argument with the
@@ -1391,7 +1471,7 @@ bool Builder::genericCandidateBinds(
                 continue;
             }
         }
-        return false;
+        return fail(describeArgument(true, i, i, wanted, actual));
     }
     // The declaration's `when`, now that the arguments have bound its type variables: a
     // false condition makes this declaration inapplicable, not erroneous, so it is not a
@@ -1407,6 +1487,9 @@ bool Builder::genericCandidateBinds(
         const WhenResult verdict =
             evaluateWhenCondition(when->condition, signature, bindings, withValues, tmpl);
         if (verdict.fails()) {
+            if (rejectReason != nullptr) {
+                *rejectReason = std::format("when {} does not hold", when->text);
+            }
             unmetConditions->push_back(describeGenericCandidate(tmpl));
             return false;
         }
@@ -1435,23 +1518,28 @@ generic_template_ptr_t Builder::chooseGenericOverload(
     // arguments, with the argument types first exactly as they are, and then with the literals
     // entering the parameter types. Two that fit are an ambiguity, not a matter of the order
     // they are declared in.
-    const auto binds = [&](const generic_template_ptr_t &tmpl) {
+    const auto binds = [&](const generic_template_ptr_t &tmpl, std::string *rejectReason) {
         return genericCandidateBinds(
             tmpl,
             withInputs,
             normInputs,
             withTypes,
             normTypes,
-            &unmetConditions);
+            &unmetConditions,
+            nullptr,
+            rejectReason);
     }; // A name with one generic function keeps it, and its own report when the arguments do not
     // fit; only a name with several needs the choice made here.
     if (candidates.size() == 1) {
         return candidates.front();
     }
     std::vector<generic_template_ptr_t> fits;
-    for (const auto &candidate : candidates) {
-        if (binds(candidate)) {
-            fits.push_back(candidate);
+    // Each candidate's refusal, in the order `candidates` is read: a call no candidate takes
+    // reports every one of them with the reason it did not fit.
+    std::vector<std::string> reasons(candidates.size());
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        if (binds(candidates[i], &reasons[i])) {
+            fits.push_back(candidates[i]);
         }
     }
     if (fits.size() == 1) {
@@ -1462,8 +1550,12 @@ generic_template_ptr_t Builder::chooseGenericOverload(
         argTypes += (argTypes.empty() ? "" : ", ") + type->toString();
     }
     std::vector<std::string> listed;
-    for (const auto &candidate : candidates) {
-        listed.push_back(candidate->name + ": " + candidate->funcType->toString());
+    for (size_t i = 0; i < candidates.size(); ++i) {
+        std::string line = candidates[i]->name + ": " + candidates[i]->funcType->toString();
+        if (!reasons[i].empty()) {
+            line += " — " + reasons[i];
+        }
+        listed.push_back(std::move(line));
     }
     if (fits.size() > 1) {
         // Two (or more) candidates the arguments fit and whose conditions hold: no declaration

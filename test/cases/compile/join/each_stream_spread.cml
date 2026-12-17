@@ -1,4 +1,3 @@
-import stream
 
 // An EACH over a stream space hands out its rounds a stream; a round whose body is a spread
 // contributes a run, and the runs' elements are concatenated in round order. Both an array run and

@@ -2,7 +2,6 @@
 // is pure while the returned stream keeps the resources its argument names. Resolving the exit
 // from the function's own footprint would erase those resources. A stream whose parameter is
 // still open has no resource to fill from and stays conservative.
-import stream
 
 func lines(n: int) => int.. uses fs {
     return loop st = n + 1 while st > 1 do st - 1
@@ -19,6 +18,6 @@ func relay(s: int..) => int.. {
 func main() {
     let a = pass(lines(3))
     each for x in a do println(x)
-    let b = relay(stream::from_array([7, 8]))
+    let b = relay(stream([7, 8]))
     each for x in b do println(x)
 }

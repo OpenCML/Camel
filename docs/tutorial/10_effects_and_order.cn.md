@@ -492,7 +492,7 @@ error[SemanticDiag::NoMatchingFunction]: No matching function found for argument
     |
  15 |     println(apply(noisy, 4))
     |                  ^^^^^^^^^^
-help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads:
+help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
           apply: (f: (x: int) => int pure, x: int) => int
 
 camel: 1 error

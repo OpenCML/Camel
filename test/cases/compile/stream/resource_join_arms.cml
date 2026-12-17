@@ -4,7 +4,6 @@
 // directly; each selects between a stream that reads `fs` and one that writes the module-local
 // `network`. Every consumer reaches the union, and either selector value leaves the same reachable
 // set.
-import stream
 
 resource network
 

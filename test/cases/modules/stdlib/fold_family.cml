@@ -4,7 +4,6 @@
  * fixed merge tree. The non-associative `key` operation shows which tree each one uses; the empty
  * array of `pairwise_fold` is an InvalidArgument fault.
  */
-import stream
 
 func add(a: int, b: int) => int { return a + b }
 func key(a: int, b: int) => int { return a * 10 + b }
@@ -15,7 +14,7 @@ func main() sync {
     println(xs->scan<add, 0>)
     println(xs->scan<add, 10>)
     println(([] as int[])->scan<add, 0>)
-    println(stream::from_array(xs)->scan<add, 0>->collect)
+    println(stream(xs)->scan<add, 0>->collect)
     println(xs->pairwise_fold<add>)
     println(xs->pairwise_fold<key>)
     println([1, 2, 3]->pairwise_fold<key>)

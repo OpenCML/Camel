@@ -4,7 +4,6 @@
  * The loop's value is the body's value, not the empty state the head carries for its rounds.
  */
 
-import stream
 
 func main() {
     let a: int[] = loop for n in [1, 2, 3] do n
@@ -20,6 +19,6 @@ func main() {
     let mv: int[] = loop for kv in m do kv.1
     println(mv)
 
-    let st: int.. = loop for n in stream::from_array([1, 2, 3]) do n
+    let st: int.. = loop for n in stream([1, 2, 3]) do n
     println(st->collect)
 }

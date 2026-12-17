@@ -4287,11 +4287,15 @@ class Builder {
     /// it and goes on to the others (design principles 4.4). The conditions it could not meet are
     /// appended to `unmetConditions`, which a caller that ends up with no candidate at all reports
     /// as what it filtered, rather than as a call that had none.
+    ///
+    /// When `rejectReason` is given, a candidate that does not bind writes there the sentence that
+    /// says which argument (or with-argument) did not fit which parameter, with the bindings the
+    /// candidate had reached, so a report of no candidate can carry the reason for each one.
     bool genericCandidateBinds(
         const generic_template_ptr_t &tmpl, const std::vector<Argument> &withInputs,
         const std::vector<Argument> &normInputs, const camel::core::type::type_vec_t &withTypes,
         const camel::core::type::type_vec_t &normTypes, std::vector<std::string> *unmetConditions,
-        camel::core::type::type_bindings_t *bound = nullptr);
+        camel::core::type::type_bindings_t *bound = nullptr, std::string *rejectReason = nullptr);
     /// A candidate as a report names it: its name, its type, and the condition it wrote.
     std::string describeGenericCandidate(const generic_template_ptr_t &tmpl);
     /// OperatorOverloadConflict when the overload `funcType` of the operator `group` takes

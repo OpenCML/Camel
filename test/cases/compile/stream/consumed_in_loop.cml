@@ -6,7 +6,6 @@
  * its own condition (`loop_state_consumes`).
  */
 
-import stream
 
 func count(n: int) => int.. {
     return loop st = n + 1 while st > 1 do st - 1

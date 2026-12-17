@@ -17,7 +17,7 @@ error[SemanticDiag::NoMatchingFunction]: No matching function found for argument
     |
  15 |     println(add(1))
     |                ^^^
-help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads:
+help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
           add: (a: int, b: int) => int pure
 
 error[SemanticDiag::NoMatchingFunction]: No matching function found for argument types: <> (int, string).
@@ -25,7 +25,7 @@ error[SemanticDiag::NoMatchingFunction]: No matching function found for argument
     |
  16 |     println(add(1, 'x'))
     |                ^^^^^^^^
-help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads:
+help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
           add: (a: int, b: int) => int pure
 
 camel: 4 errors

@@ -9,7 +9,6 @@
  * here to read its positions.
  */
 
-import stream
 
 func main() {
     // A `for` space with an array expected: the running sums, one per element.
