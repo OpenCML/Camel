@@ -283,7 +283,7 @@ gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
 # four back ends. The control region's result counting as a use by its owner (C-1216-153) is the
 # 272 读数（2026-12-17-promotion-272 @ 8dba575b8d，21:38:37 读完）的新红 12 行（271 表 0 行；93 落地 4c1c8cfbe5 带入）：
 # 库反传/切分/转置族 11 行挂 C-1216-172（transpose 无可转置形状 / record_array walk 缺 / loop 截断）；
-# facts 种类表 1 行挂 C-1216-173（新增 core.sequenceUse 未入期望表）。
+# facts 种类表行（core.sequenceUse 未入期望表）已随 186a655811 落地并删行（卡 C-1216-173）。
 # 两条新崩 first.fault_before_hit.fvm / split_loop_two_collections_not_lifted.nvm 不入表：新崩须修好方可发（C-1216-170/171）。
 modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	C-1216-172
 modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	C-1216-172
@@ -296,4 +296,10 @@ transforms	vjp_loop_gradient.nvm	C-1216-172
 transforms	vjp_loop_state_unread_answers_zero.fvm	C-1216-172
 transforms	vjp_loop_state_unread_answers_zero.nvm	C-1216-172
 split	split_loop_value_projected.nvm	C-1216-172
-tools.facts	facts.the_kind_list_is_one_set_in_one_order	C-1216-173
+# 274 读数（2026-12-18-promotion-272 @ f082546b75d7，01:10:25 读完）的新红 4 条、新崩 5 条：
+# 4 新红里 3 条（rc04_seed251.without_the_pass.nvm / rc04_seed251.inline.nvm / vmap_transform_prl_linear）本身是 SIGSEGV 新崩，
+# 不入表：新崩须修好方可发（C-1216-177，161 的 29f706994e7e 与 57a 的 1dcc9eb344 各修一枝，单批单趟）。
+# 余下 1 条 tools.debugger debugger.explain（exit 1，“Target unreachable …”/“No task selected …”，被调试运行进程起不来）挂 C-1216-177；
+# 同源 161，修绿即删行。
+# 16 条 turned-red-under-card 仍按卡带：C-1216-172×11（未清）、C-1216-151×3、C-1216-103×2。
+tools.debugger	debugger.explain	C-1216-177
