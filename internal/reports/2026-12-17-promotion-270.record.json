@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 267,
-  "tip": "5afcdda6055bd169021a5e902e97078ff74066c2",
+  "promotion": 270,
+  "tip": "a175aa8a5832d34c8df5dc0813eea92a6799777b",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/kernel/core/operator_table.cpp (shared) changed)",
-    "note": "1184 entries of the fast layer declare more than one back end (4004 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1184,
-    "copies": 4004,
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl), src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/src/gir/builder.cpp (shared), src/compile/src/gir/builder.h (shared) and 10 more changed)",
+    "note": "1201 entries of the fast layer declare more than one back end (4062 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1201,
+    "copies": 4062,
     "names": [
       "fvm",
       "inline_fvm",
@@ -502,17 +502,17 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 473,
-    "hash": "40da42c7f0b736bc3b2c20e7f74362127ef822cadf8d217c9b2219007b899494"
+    "hash": "260298c696fa3c4e6e0b51831a62ff7ead59d21b7ecef77721b201efa04fe2f0"
   },
   "jobs": 8,
-  "measured_at": "2026-12-17T03:50:48.159Z",
+  "measured_at": "2026-12-17T10:00:17.596Z",
   "readings": {
-    "total": 8722,
-    "pass": 8414,
-    "fail": 237,
-    "red": 237,
+    "total": 8790,
+    "pass": 8495,
+    "fail": 223,
+    "red": 223,
     "not_run": 0,
-    "skip": 66,
+    "skip": 67,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -524,81 +524,25 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-266-reds.tsv",
+    "against": "2026-12-17-promotion-269-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 9,
+    "unattributed_reds": [
+      "gpu.tiles devices.omitted_prefers_device_zero"
+    ],
+    "vanished_reds": 12,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
-        "card": "C-1216-141"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
-        "card": "C-1216-141"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-17-promotion-267-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-17-promotion-270-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -609,48 +553,55 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-17-promotion-267-reds.tsv",
-  "red_table_rows": 237,
-  "durations_file": "internal/reports/2026-12-17-promotion-267-durations.tsv",
-  "durations_on": "record/promotion-267-5afcdda6055b",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-267-reds.tsv",
-  "cards_read_at": "5afcdda6055bd169021a5e902e97078ff74066c2",
+  "red_table": "internal/reports/2026-12-17-promotion-270-reds.tsv",
+  "red_table_rows": 223,
+  "durations_file": "internal/reports/2026-12-17-promotion-270-durations.tsv",
+  "durations_on": "record/promotion-270-a175aa8a5832",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-270-reds.tsv",
+  "new_red_names": [
+    "gpu.tiles devices.omitted_prefers_device_zero"
+  ],
+  "merges_in_range": [
+    "a175aa8a58 Record the evening report for 2026-12-17 and the release record through the 88 batch",
+    "fd6393dee7 generated files checked and regenerated on the merged tree",
+    "bb55b2b318 Merge fsh-dev into integration",
+    "3a924b0df5 Merge lane/release-0-3-0-seq-streams into integration",
+    "2ce50591a8 generated files checked and regenerated on the merged tree",
+    "e7ef9df10d Merge lane/release-0-3-0-array-literal-into-stream into integration",
+    "1e32bb94f4 Merge lane/release-0-3-0-slow-effect-graph-expect into integration",
+    "4e08af2490 Merge lane/release-0-3-0-stream-cast-guard into integration",
+    "50ef164412 generated files checked and regenerated on the merged tree",
+    "1ddd11e220 Merge lane/release-0-3-0-route-five-reader into integration",
+    "0fdb1c06fc Merge lane/release-0-3-0-last-range-narrowing into integration",
+    "3bcf67ed68 Merge lane/release-0-3-0-grad-axis-scatter into integration",
+    "8bbcee0b28 Merge lane/release-0-3-0-value-repr-v3-2-2 into integration",
+    "c1bed3bf80 Merge lane/release-0-3-0-adam-zero-rounds into integration",
+    "a9529f3bab Rehome the two gpu block-residency reds, correct the withdrawn host-occupancy reading and record the finished branch cleanup",
+    "ae8e915555 generated files checked and regenerated on the merged tree",
+    "45a3810884 Merge lane/release-0-3-0-batch-norm-train-reverse into integration",
+    "247fa123a2 Merge lane/release-0-3-0-route-five-index-slice-t into integration",
+    "6ed4831974 Merge lane/release-0-3-0-ending-terminal-property into integration",
+    "44234f1b61 Merge lane/release-0-3-0-ending-new-reds into integration",
+    "88056dce57 Merge lane/release-0-3-0-merged-branch-records into integration",
+    "00262b99a8 Merge the batch built at 94ad80a4a6b9: lane/release-0-3-0-rules-count-448",
+    "f1f4dbe3d5 Correct the count-conservation cards and record the 269 publication and the V3-2 scope",
+    "3bac3d20be Merge record/promotion-269-c2d48ad9b50e into integration",
+    "60f8d8d2a1 Card the gpu block-residency regressions of the 269 reading and record the reading",
+    "c7aaad9bc8 Card the rule-count reds and record the 269 promotion, the filled lanes and the next batches"
+  ],
+  "cards_read_at": "2620f4ff5646fec296940ff84b23ed92c4b39f93",
   "cards_at_publish": {
-    "read_at": "5afcdda6055bd169021a5e902e97078ff74066c2",
+    "read_at": "2620f4ff5646fec296940ff84b23ed92c4b39f93",
     "known_by_card": [
       {
-        "case": "modules.stdlib_faults stdlib.fault.index.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
-        "card": "C-1216-141"
-      },
-      {
-        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
-        "card": "C-1216-141"
+        "case": "gpu.tiles devices.omitted_prefers_device_zero",
+        "card": "C-1216-163"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "209d39bfe514137107c0abf4955c92ff9c545cee",
-  "pushed_develop_sha": "5afcdda6055bd169021a5e902e97078ff74066c2",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "c2d48ad9b50ebbb6f1dcd4ce81add4411bfd258a",
+  "pushed_develop_sha": "a175aa8a5832d34c8df5dc0813eea92a6799777b",
+  "published_by": "promote.mjs publish, after the measurement"
 }
