@@ -13,9 +13,9 @@
  *   FOREIGN_RESOURCES created=1 counted=1 released=0 live=1 disposed=1 finalized=0 found=1 missing=0
  *
  * The last line is read **without `--gc-stress`** in the marking collector: the box stays live
- * until the exit disposes it. The Count entry beside this one asserts `released=1 live=0 disposed=0`;
- * the read is `released=0 live=1 disposed=1`: the box outlives its last give-back, the hold the
- * entry records.
+ * until the exit disposes it. The Count entry beside this one reads `released=1 live=0 disposed=0`:
+ * at the fold's branch head the arm not taken returns the kept reference and the merge's use of
+ * that arm's value, so the merge finds the slot already empty.
  *
  * `ref_foreach_gives_back.cml` is the same reading for the other shape: a closure that captures the
  * handle.

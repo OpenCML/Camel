@@ -921,6 +921,24 @@ class ExecPlan {
     std::vector<uint32_t> refActionOffsets;
     std::vector<RefAction> refActions;
     std::span<const RefAction> refActionsAt(size_t topoIndex) const;
+    /// What an arm hands back when it is the arm taken: one list per branch and per chosen arm
+    /// (`branch.armBegin + chosen`), in the same arm order as the entries and tails. The rows name
+    /// values the plan lays down before the branch, and the arm that was not chosen would have
+    /// used or delivered. A kept arm result the chosen arm cannot deliver is released together
+    /// with the use rows only its unselected arm would have run; a value whose rows all lie in
+    /// that arm is released row by row. A row that will still run after the selection is not in
+    /// the list, so a selected arm's reads keep their value.
+    std::vector<uint32_t> armReleaseOffsets;
+    std::vector<RefAction> armReleaseActions;
+    std::span<const RefAction> armReleasesAt(const ExecBranch &branch, size_t chosen) const {
+        const size_t at = branch.armBegin + chosen;
+        if (at + 1 >= armReleaseOffsets.size()) {
+            return {};
+        }
+        return {
+            armReleaseActions.data() + armReleaseOffsets[at],
+            armReleaseOffsets[at + 1] - armReleaseOffsets[at]};
+    }
     /// The dynamic slots whose hold is the frame's: each names a value this graph makes (or a
     /// further holder the plan takes at its producing node). The hold is the reference the plan
     /// gives back at the value's last use; until then it lives in the frame slot, and a frame that
@@ -988,6 +1006,16 @@ class ExecPlan {
     const ExecBranch *branchOfNode(gc_node_ref_t pick) const {
         const auto at = branchIndexByNode.find(pick);
         return at == branchIndexByNode.end() ? nullptr : &branches[at->second];
+    }
+    /// The branch whose choice travels in `choiceSlot`; the bytecode back ends know the slot and
+    /// nothing else of the branch at the instruction.
+    const ExecBranch *branchByChoiceSlot(gc_data_idx_t choiceSlot) const {
+        for (const ExecBranch &branch : branches) {
+            if (branch.choiceSlot == choiceSlot) {
+                return &branch;
+            }
+        }
+        return nullptr;
     }
     /// The branch whose head or merge is at position `topoIndex`; null for any other position.
     const ExecBranch *branchAtStep(size_t topoIndex) const {
@@ -1159,6 +1187,17 @@ constexpr bool rowsRunAtRegionExit(GCNodeKind kind) noexcept {
 void applyRefEntriesForNode(
     const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node,
     slot_t produced) noexcept;
+
+/// Gives back what the arm not taken would have used or delivered, at the moment the arm is
+/// chosen. This is the one runtime entry for the arm-release table: NVM, macro and PRL reach it
+/// from their arm selector, FVM and JIT from their PICK path, and the rows it applies are the same
+/// `RefAction` rows the position table uses. A kept arm result the chosen arm cannot hand on is
+/// released together with the use rows only an unselected arm would have run; a value whose rows
+/// all lie in one arm is released once there, and the slot is cleared so the rows left in the
+/// unselected arm, and the merge's use of that arm's value, find nothing to give back again.
+void releaseUnselectedArmRefs(
+    const ExecPlan &plan, camel::core::context::Frame *frame, const ExecBranch &branch,
+    size_t chosen) noexcept;
 
 /// The same rows, for the one position no operator runs: the LOOP node's own position, which is run
 /// every round and therefore cannot carry the rows of a use inside the round. What is laid there is

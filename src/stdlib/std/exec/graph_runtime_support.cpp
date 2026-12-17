@@ -1537,7 +1537,7 @@ size_t selectBranchArm(
 size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t pickRef, Frame *frame) {
     GUARD(graph != nullptr, "Runtime branch selection requires a graph.");
     // The selector is the first normal input; the others are the values the arms hand on.
-    return selectBranchArm(
+    const size_t chosen = selectBranchArm(
         graph->normInputsOf(pickRef).first(1),
         graph->withInputsOf(pickRef),
         [&](gc_node_ref_t ref) {
@@ -1546,15 +1546,24 @@ size_t selectRuntimeBranchArm(camel::runtime::GCGraph *graph, gc_node_ref_t pick
             return node->dataIndex;
         },
         frame);
+    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    if (const camel::runtime::ExecBranch *branch = plan.branchOfNode(pickRef)) {
+        camel::runtime::releaseUnselectedArmRefs(plan, frame, *branch, chosen);
+    }
+    return chosen;
 }
 
 size_t selectRuntimeBranchArm(
     const camel::runtime::ExecPlan &plan, const camel::runtime::ExecNode &pick, Frame *frame) {
-    return selectBranchArm(
+    const size_t chosen = selectBranchArm(
         pick.normInputs(),
         pick.withInputs(),
         [&](gc_node_ref_t ref) { return plan.dataIndexByRef[ref]; },
         frame);
+    if (const camel::runtime::ExecBranch *branch = plan.branchOfNode(pick.ref)) {
+        camel::runtime::releaseUnselectedArmRefs(plan, frame, *branch, chosen);
+    }
+    return chosen;
 }
 
 slot_t readRuntimeGraphReturn(camel::runtime::GCGraph *graph, Frame *frame) {

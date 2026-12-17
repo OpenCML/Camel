@@ -2575,6 +2575,271 @@ void planRefRows(
         }
         plan.refRowNodeBySlot[static_cast<size_t>(node->dataIndex)] = plan.topo[idx];
     }
+
+    // What a branch's unselected arm leaves behind. A value made before the head and used only
+    // inside one arm has its rows there; when that arm is not taken those rows never run. A value
+    // the program keeps through a tail branch is the arm result the merge hands on: when the chosen
+    // arm does not carry it, its kept reference and the rows of the arms not taken are the ones
+    // left. Both are answered from the same rows above, at the head, before the chosen arm runs.
+    plan.armReleaseOffsets.assign(plan.branchArmEntries.size() + 1, 0);
+    plan.armReleaseActions.clear();
+    if (!plan.branches.empty()) {
+        std::vector<uint8_t> tailKept(nodeCount, 0);
+        if (plan.tailValueIsBranch && plan.tailValueRef != kInvalidNodeRef &&
+            plan.tailValueRef < nodeCount) {
+            for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
+                if (value < nodeCount) {
+                    tailKept[value] = 1;
+                }
+            }
+        }
+        const auto isStaticHold = [&](gc_node_ref_t value) {
+            const GCNode *node = graph.node(value);
+            return node != nullptr && node->isStaticHold();
+        };
+        const auto isTailCall = [&](gc_node_ref_t value) {
+            return std::find(plan.tailCalls.begin(), plan.tailCalls.end(), value) !=
+                   plan.tailCalls.end();
+        };
+        struct RowInfo {
+            uint32_t position = 0;
+            uint32_t count    = 0;
+        };
+        std::unordered_map<gc_node_ref_t, std::vector<RowInfo>> giveBacksByValue;
+        for (size_t position = 0; position < count; ++position) {
+            for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(position)) {
+                giveBacksByValue[row.value].push_back(
+                    RowInfo{static_cast<uint32_t>(position), row.count});
+            }
+        }
+        for (const ExecBranch &branch : plan.branches) {
+            const auto armEntries = plan.armEntriesOf(branch);
+            const auto armTails   = plan.armTailsOf(branch);
+            const auto armResults = graph.view().armResultsOf(branch.pick);
+            const auto armOfRow   = [&](uint32_t position) -> uint32_t {
+                if (position >= branch.merge) {
+                    return UINT32_MAX;
+                }
+                for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                    if (position >= armEntries[arm] && position <= armTails[arm]) {
+                        return arm;
+                    }
+                }
+                return UINT32_MAX;
+            };
+            for (uint32_t chosen = 0; chosen < branch.armCount; ++chosen) {
+                std::vector<ExecPlan::RefAction> actions;
+                std::vector<gc_node_ref_t> actionValues;
+                const auto addAction = [&](gc_node_ref_t value, uint32_t count, bool releasesSlot) {
+                    if (count == 0 || value >= plan.dataIndexByRef.size() || value >= nodeCount) {
+                        return;
+                    }
+                    if (std::find(actionValues.begin(), actionValues.end(), value) !=
+                        actionValues.end()) {
+                        return;
+                    }
+                    const gc_data_idx_t slot = plan.dataIndexByRef[value];
+                    if (slot == 0) {
+                        return;
+                    }
+                    actionValues.push_back(value);
+                    actions.push_back(
+                        ExecPlan::RefAction{
+                            .slot         = slot,
+                            .count        = count,
+                            .kind         = ExecPlan::RefEntryKind::GiveBack,
+                            .usesProduced = false,
+                            .releasesSlot = releasesSlot});
+                };
+                // A value whose rows all lie in one arm that is not the one taken: every use it
+                // has is there, so the whole list comes back at the head and the slot is cleared.
+                for (const auto &[value, rowInfos] : giveBacksByValue) {
+                    if (value >= nodeCount || keptByProgram[value] != 0 || isStaticHold(value) ||
+                        isTailCall(value) || !valueIsCounted(graph.view(), value) ||
+                        !rowsOfValueAreExecuted(plan, value)) {
+                        continue;
+                    }
+                    const size_t produced = value < plan.topoIndexByRef.size()
+                                                ? plan.topoIndexByRef[value]
+                                                : ExecPlan::kNotInPlan;
+                    if (produced == ExecPlan::kNotInPlan || produced >= branch.head) {
+                        continue;
+                    }
+                    uint32_t rowArm = UINT32_MAX;
+                    uint32_t total  = 0;
+                    bool oneArm     = true;
+                    for (const RowInfo &row : rowInfos) {
+                        const uint32_t arm = armOfRow(row.position);
+                        if (arm == UINT32_MAX || (rowArm != UINT32_MAX && arm != rowArm)) {
+                            oneArm = false;
+                            break;
+                        }
+                        rowArm = arm;
+                        total += row.count;
+                    }
+                    if (!oneArm || rowArm == UINT32_MAX || rowArm == chosen) {
+                        continue;
+                    }
+                    addAction(value, total, true);
+                }
+                // An arm result can be a parameter port itself: a `with` value is a port of the
+                // callee, not a value the graph makes, so it is in no carried set and has no row
+                // of its own. Its slot still holds the reference the caller handed over. On the
+                // tail branch that reference is the function's answer when the arm is taken; when
+                // that arm is not taken, the slot is the kept arm result, and it is given back
+                // here once and cleared, provided the chosen path still reads no part of it.
+                const bool tailBranch = plan.tailValueIsBranch &&
+                                        plan.tailValueRef != kInvalidNodeRef &&
+                                        graph.view().branchOf(plan.tailValueRef) == branch.pick;
+                if (tailBranch) {
+                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                        if (arm == chosen || arm >= armResults.size()) {
+                            continue;
+                        }
+                        const gc_node_ref_t result = armResults[arm];
+                        if (result >= nodeCount ||
+                            graph.view().kindOf(result) != camel::graph::NodeKind::Port ||
+                            isStaticHold(result)) {
+                            continue;
+                        }
+                        bool deliveredByChosen = false;
+                        if (chosen < armResults.size()) {
+                            if (armResults[chosen] == result) {
+                                deliveredByChosen = true;
+                            }
+                            for (const gc_node_ref_t value : carried[armResults[chosen]]) {
+                                if (value == result) {
+                                    deliveredByChosen = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (deliveredByChosen) {
+                            continue;
+                        }
+                        bool readOnChosenPath = false;
+                        for (size_t position = static_cast<size_t>(branch.head) + 1;
+                             position < count && !readOnChosenPath;
+                             ++position) {
+                            if (position == branch.merge) {
+                                const gc_node_ref_t at = plan.topo[position];
+                                if (at < nodeCount) {
+                                    for (const auto group :
+                                         {camel::graph::PortGroup::Context,
+                                          camel::graph::PortGroup::Capture}) {
+                                        for (const gc_node_ref_t input :
+                                             graph.view().inputs(at, group)) {
+                                            if (input == result) {
+                                                readOnChosenPath = true;
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                continue;
+                            }
+                            const uint32_t rowArm = armOfRow(static_cast<uint32_t>(position));
+                            const bool relevant   = position > branch.merge ||
+                                                    (position < branch.merge &&
+                                                     (rowArm == chosen || rowArm == UINT32_MAX));
+                            if (!relevant) {
+                                continue;
+                            }
+                            const gc_node_ref_t at = plan.topo[position];
+                            if (at >= nodeCount) {
+                                continue;
+                            }
+                            for (const auto group :
+                                 {camel::graph::PortGroup::Normal,
+                                  camel::graph::PortGroup::Context,
+                                  camel::graph::PortGroup::Capture}) {
+                                for (const gc_node_ref_t input : graph.view().inputs(at, group)) {
+                                    if (input == result) {
+                                        readOnChosenPath = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (readOnChosenPath) {
+                            continue;
+                        }
+                        addAction(result, 1, true);
+                    }
+                }
+                // A value the tail branch can hand on to the program: when the chosen arm does
+                // not carry it, the kept reference is left with a merge row that no arm will
+                // supply. It is released at the head only when no row of it runs after the
+                // selection; a value the chosen arm still reads keeps its slot for that read.
+                if (!tailKept.empty() && chosen < armResults.size()) {
+                    for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
+                        if (arm == chosen || arm >= armResults.size()) {
+                            continue;
+                        }
+                        for (const gc_node_ref_t value : carried[armResults[arm]]) {
+                            if (value >= nodeCount || tailKept[value] == 0 ||
+                                keptByProgram[value] == 0 || isStaticHold(value) ||
+                                isTailCall(value) || !valueIsCounted(graph.view(), value) ||
+                                !rowsOfValueAreExecuted(plan, value)) {
+                                continue;
+                            }
+                            const size_t produced = value < plan.topoIndexByRef.size()
+                                                        ? plan.topoIndexByRef[value]
+                                                        : ExecPlan::kNotInPlan;
+                            if (produced == ExecPlan::kNotInPlan || produced >= branch.head) {
+                                continue;
+                            }
+                            bool deliveredByChosen = false;
+                            for (const gc_node_ref_t chosenValue : carried[armResults[chosen]]) {
+                                if (chosenValue == value) {
+                                    deliveredByChosen = true;
+                                    break;
+                                }
+                            }
+                            if (deliveredByChosen) {
+                                continue;
+                            }
+                            bool readAfterSelection = false;
+                            uint32_t remaining      = 1; // the kept reference in the slot
+                            const auto rowsIt       = giveBacksByValue.find(value);
+                            if (rowsIt != giveBacksByValue.end()) {
+                                for (const RowInfo &row : rowsIt->second) {
+                                    if (row.position == branch.merge) {
+                                        remaining += row.count;
+                                        continue;
+                                    }
+                                    if (row.position > branch.merge ||
+                                        armOfRow(row.position) == chosen) {
+                                        readAfterSelection = true;
+                                        break;
+                                    }
+                                    if (row.position >= branch.head) {
+                                        if (armOfRow(row.position) == UINT32_MAX) {
+                                            readAfterSelection = true;
+                                            break;
+                                        }
+                                        remaining += row.count;
+                                    }
+                                }
+                            }
+                            if (readAfterSelection) {
+                                continue;
+                            }
+                            addAction(value, remaining, true);
+                        }
+                    }
+                }
+                const uint32_t index = branch.armBegin + chosen;
+                plan.armReleaseOffsets[index] =
+                    static_cast<uint32_t>(plan.armReleaseActions.size());
+                for (const ExecPlan::RefAction &action : actions) {
+                    plan.armReleaseActions.push_back(action);
+                }
+                plan.armReleaseOffsets[index + 1] =
+                    static_cast<uint32_t>(plan.armReleaseActions.size());
+            }
+        }
+    }
 }
 
 } // namespace
@@ -2649,14 +2914,10 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
 /// slot, its value there, the object behind it. The type question in particular stays: a frame's
 /// type at a slot comes from the frame's layout, and the plan holds no authoritative copy of that
 /// layout, so moving the question into the build would mean reading a type the frame may not use.
-void applyRefEntriesAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
+void applyRefActions(
+    camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced) noexcept {
-    if (frame == nullptr || plan.graph == nullptr) {
-        return;
-    }
-    const std::span<const ExecPlan::RefAction> actions = plan.refActionsAt(position);
-    if (actions.empty()) {
+    if (frame == nullptr || actions.empty()) {
         return;
     }
     // Which count a row applies is the frame's own mode: a frame that holds counts counts every
@@ -2696,6 +2957,15 @@ void applyRefEntriesAtPosition(
     }
 }
 
+void applyRefEntriesAtPosition(
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
+    slot_t produced) noexcept {
+    if (frame == nullptr || plan.graph == nullptr) {
+        return;
+    }
+    applyRefActions(frame, plan.refActionsAt(position), produced);
+}
+
 } // namespace
 
 void applyRefEntriesForNode(
@@ -2709,6 +2979,15 @@ void applyRefEntriesForNode(
         return;
     }
     applyRefEntriesAtPosition(plan, frame, position, produced);
+}
+
+void releaseUnselectedArmRefs(
+    const ExecPlan &plan, camel::core::context::Frame *frame, const ExecBranch &branch,
+    size_t chosen) noexcept {
+    if (frame == nullptr || plan.graph == nullptr || chosen >= branch.armCount) {
+        return;
+    }
+    applyRefActions(frame, plan.armReleasesAt(branch, chosen), NullSlot);
 }
 
 void applyRefEntriesForLoopExit(
