@@ -416,8 +416,8 @@ std::optional<gc_node_ref_t> stateValueOf(
 ///
 ///   - the state's round value is one chain of updates -- an operator that has an in-place form --
 ///     whose last link is the state's next value and whose first is the state's port;
-///   - every value on the chain has one reader, so no earlier value of the state is held anywhere
-///     else in the round;
+///   - every value on the chain has one reader besides the loop node's handback of the state's
+///     next value, so no earlier value of the state is held anywhere else in the round;
 ///   - the port feeds nothing but that chain. A round that reads the state beside its update
 ///     answers "not in place": the update would write an array that read still sees, so the round
 ///     does not own it. That is a decision, not a refusal to answer, and it is the conservative
@@ -573,8 +573,12 @@ StateRead readLoopState(
             const gc_node_ref_t at = work.back();
             work.pop_back();
             for (const gc_node_ref_t reader : users.norm(at)) {
-                if (reader == result || std::ranges::find(examined, reader) != examined.end()) {
-                    continue; // the round's own result, or a reader already answered for
+                // The round's own result, the loop node handing the state's next value back, or a
+                // reader already answered for. The loop node is the handback and not another
+                // holder, even when a single-state loop's result is the update itself.
+                if (reader == result || reader == loopRef ||
+                    std::ranges::find(examined, reader) != examined.end()) {
+                    continue;
                 }
                 examined.push_back(reader);
                 if (assemblesTheValue(reader)) {
@@ -586,7 +590,8 @@ StateRead readLoopState(
                 }
             }
             for (const gc_node_ref_t reader : users.with(at)) {
-                if (reader == result || std::ranges::find(examined, reader) != examined.end()) {
+                if (reader == result || reader == loopRef ||
+                    std::ranges::find(examined, reader) != examined.end()) {
                     continue;
                 }
                 examined.push_back(reader);
