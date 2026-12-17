@@ -1,0 +1,19 @@
+// A branch whose arms read a `with` parameter. `jvp` keeps `d` on the lifted function's `with`
+// list: the forward half declares it to compute the value, and the backward half's arms read the
+// same parameter to answer the tangent. It crosses the cut as a residual -- the forward half holds
+// its port and `lin` closes over it -- rather than as a port the backward half has to declare.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+with <d: float>
+func shifted(x: float) => float {
+    return if x > 0.0 then x * x + d else d - x
+}
+
+func main() sync {
+    let forward = split(jvp(shifted))
+    let (up, upBackward) = forward<2.0>(2.0)
+    'branch with-arm x=2.0 value={} dgdx={}'->format<up, upBackward(1.0)>->println
+    let (down, downBackward) = forward<2.0>(-1.0)
+    'branch with-arm x=-1.0 value={} dgdx={}'->format<down, downBackward(1.0)>->println
+}
