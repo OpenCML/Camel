@@ -2561,7 +2561,7 @@ void TaskflowExecSchedPass::runLinearBody(
                     continue;
                 }
                 walk->answer =
-                    frame->get<slot_t>(camel::execute::detail::roundValueSlotOf(*walk->producing));
+                    camel::execute::detail::deliveredRoundValue(*frame, *walk->producing);
                 walk->yielded  = true;
                 walk->position = resume;
                 return;

@@ -5327,9 +5327,24 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             loopValueType = spreadValueTupleType;
         }
     } else if (deliversStream) {
-        // The positions are the states the head declares, or -- a head of no state -- the values
-        // its body gives (design/release reference `repetition` 3.1).
-        Type *positionType = stateTypes.empty() ? noStateBodyType : stateType;
+        // The positions are the states the head declares (design/release repetition, "the state
+        // after each round"): a `var` the body writes is carried as the loop's state so its final
+        // value reaches the name after the loop, but it is not a position the stream hands out. A
+        // head of no state hands out what its body gives; one that carries a state and declares
+        // none has that state as the round's value.
+        Type *positionType = noStateBodyType;
+        if (declaredStates == 1) {
+            positionType = stateTypes.front();
+        } else if (declaredStates > 1) {
+            positionType = declaredStates == stateTypes.size()
+                               ? stateType
+                               : static_cast<Type *>(TupleType::create(
+                                     std::vector<Type *>(
+                                         stateTypes.begin(),
+                                         stateTypes.begin() + declaredStates)));
+        } else if (!stateTypes.empty()) {
+            positionType = stateType;
+        }
         loopValueType      = camel::core::type::StreamType::create(
             positionType,
             camel::core::sem::ResourceSignature{},
