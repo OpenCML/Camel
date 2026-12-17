@@ -24,7 +24,7 @@
  *
  */
 
-import { concat_arr, copy_arr, index_into_axis, index_take, slice, slice_stated } from std::kernels
+import { concat_arr, copy_arr, index_into_axis, index_take, scatter_into, scatter_into_axis, slice, slice_stated } from std::kernels
 import { add_tangent, bn_channel_extents, bn_flat_extents, bn_sample_extents, bn_scale, bn_xhat, div_tangent, lane_extents, mul_tangent, neg_tangent, softmax_probabilities, stop_gradient, sub_tangent } from laws
 // `log as math_log`: this module files the **array** `log`'s forward rule below (`jvp_log`), and a
 // rule's left side has to spell its operator with the operator's own name, so the plain `log` here
@@ -1263,6 +1263,34 @@ func linear_read::<T>(dxs: T[...], i: int, xs: T[...]) => T {
 /// @example index_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, 1)    // [1.0, 3.0]
 export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis(xs, i, at) => func (dxs: T[...]) {
     index_into_axis(dxs, i, at)
+} }
+
+// ---- the forward rules of `scatter_into` and its axis call form ----
+//
+// `scatter_into(base, i, delta)` adds `delta` at position `i` of the rank-one `base`; the write is
+// linear in the value added, and `i` is discrete. The tangent of the result is the same write on
+// the tangents: `scatter_into(dbase, i, ddelta)`. The axis form `scatter_into_axis(base, i, delta,
+// at)` does the same at the dimension `at` names, and its tangent is that same axis write. The
+// tangent walk passes the tangent of every operand that has one and asks a law at the element
+// type of the first operand, so one law carries the element type `T` and the rank the operand
+// shape states: a rank-one base is `T[]`, the axis form's base is any rank (`T[...]`), and the
+// index and axis are integers, which have no tangent and do not enter the right side.
+//
+// The reverse halves are `rulesets/transpose.cml`'s `scatter_into_t` and `scatter_into_axis_t`;
+// the engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp`.
+
+/// `d(scatter_into(base, i, delta)) = scatter_into(dbase, i, ddelta)`: the write is linear and
+/// the index has no tangent.
+/// @example scatter_into([1.0, 2.0, 3.0], 1, 4.0)    // [1.0, 6.0, 3.0]
+export rule jvp_scatter_into::<T>(base: T[], i: int, delta: T) when is_float::<T>() { scatter_into(base, i, delta) => func (dbase: T[], ddelta: T) {
+    scatter_into(dbase, i, ddelta)
+} }
+
+/// `d(scatter_into_axis(base, i, delta, at)) = scatter_into_axis(dbase, i, ddelta, at)`: the
+/// write along the named dimension is linear and neither the index nor the axis has a tangent.
+/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
+export rule jvp_scatter_into_axis::<T>(base: T[...], i: int, delta: T[...], at: int) when is_float::<T>() { scatter_into_axis(base, i, delta, at) => func (dbase: T[...], ddelta: T[...]) {
+    scatter_into_axis(dbase, i, ddelta, at)
 } }
 
 // ---- the forward rule of `:op/idx_take`, the read at many positions ----
