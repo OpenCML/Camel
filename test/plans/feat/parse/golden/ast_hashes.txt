@@ -2184,7 +2184,7 @@ e8b9de100a42bdea ok test/cases/compile/stream/generic_stream.cml
 ee294f9722e479f5 ok test/cases/compile/stream/inorder_array_leaf.cml
 ecf4bf0df90dcb94 ok test/cases/compile/stream/interval.cml
 32065c8eee1d3a05 ok test/cases/compile/stream/interval_loop.cml
-9ad18bcef773be54 ok test/cases/compile/stream/interval_loop_not_materialised.cml
+35274d879897a1d5 ok test/cases/compile/stream/interval_loop_not_materialised.cml
 020293761299d663 ok test/cases/compile/stream/interval_own_range.cml
 ee371701d7335661 ok test/cases/compile/stream/interval_value_is_counted.cml
 7d6a6f7b06d1f7b3 ok test/cases/compile/stream/len_of_range.cml
