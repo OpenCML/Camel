@@ -1717,6 +1717,34 @@ struct SequenceUseAnalysis {
                 return !inputs.empty() && fromParameter(view, inputs.front(), parameter, depth + 1);
             }
         }
+        if (kind == graph::NodeKind::Each) {
+            // A stream read as an array (`s as T[]`, and the prelude reader wrappers written with
+            // it) is an identity EACH over the stream, not a cast operator. It hands the same
+            // elements on in the order the sequence delivered them, so a question asked after it
+            // is still asked of the parameter. A user EACH with a body that computes something is
+            // not such a view and is not followed.
+            const std::span<const graph::NodeRef> inputs =
+                view.inputs(ref, graph::PortGroup::Normal);
+            if (inputs.empty() || !fromParameter(view, inputs.front(), parameter, depth + 1)) {
+                return false;
+            }
+            const std::vector<graph::RegionId> regions = view.regionsOwnedBy(ref);
+            if (regions.size() != 1) {
+                return false;
+            }
+            const graph::RegionRecord body              = view.region(regions.front());
+            const std::span<const graph::NodeRef> ports = view.regionParameters(regions.front());
+            if (body.kind != graph::RegionKind::EachBody || body.exit != graph::RegionExit::Value ||
+                body.result == graph::kNoNode || ports.size() != 1 ||
+                body.result != ports.front() || view.regionNodes(regions.front()).size() != 1) {
+                return false;
+            }
+            const camel::core::type::Type *source = view.typeOf(inputs.front());
+            const camel::core::type::Type *result = view.typeOf(ref);
+            return source != nullptr && result != nullptr &&
+                   source->code() == camel::core::type::TypeCode::Stream &&
+                   result->code() == camel::core::type::TypeCode::Array;
+        }
         return false;
     }
 
