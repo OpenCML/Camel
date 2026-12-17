@@ -60,7 +60,7 @@ import { print } from debug
 // design principles 10.1 allows between modules (only a *type* cycle is diagnosed; the one-way
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
-import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { download, upload } from tiles
 import { is_array, is_float, is_same } from types
@@ -555,6 +555,63 @@ export rule layer_norm_t::<T>(x: T[...], gamma: T[...], beta: T[...]) {
             layer_norm_grad(x, gamma, ct, 0),
             layer_norm_grad(x, gamma, ct, 1),
             layer_norm_grad(x, gamma, ct, 2)
+        )
+    }
+}
+
+// ---- the transpose rule of `batch_norm_train` ----
+//
+// `batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
+// `(y, new_running_mean, new_running_var)`. The engine's pullback accumulates only the first result
+// (`lib/nn/tensor_ops.cpp#batchNormTrainVjp`), so the cotangents of the running statistics are not
+// read and `momentum` and `eps` receive no gradient. The law answers the seven operands in order;
+// the three gradient operands of the first result are the engine's own gradients at the cotangent
+// of `y`, the two running statistics answer zeros, and the two numbers answer zero.
+//
+// The cotangent arrives as a tuple because the call answers three values. Its first slot is the
+// only one the engine reads; the running statistics' slots are kept in the tuple so the law's left
+// side is the call's full answer, not a shortened spelling. The helper functions below destructure
+// that tuple, read its first slot, and peel the three gradient answers the engine returns in one
+// tuple out of `batch_norm_train_grad`, one answer per operand position. A law's right side cannot
+// contain a member read, so the destructuring is inside the helpers and the right side stays a
+// tuple of calls.
+func bn_train_dx(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.0
+}
+
+func bn_train_dgamma(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.1
+}
+
+func bn_train_dbeta(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.2
+}
+
+export rule batch_norm_train_t(
+    x: f32[...],
+    gamma: f32[...],
+    beta: f32[...],
+    running_mean: f32[...],
+    running_var: f32[...],
+    momentum: float,
+    eps: float
+) {
+    batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)
+        => func (ct: (f32[...], f32[...], f32[...])) {
+        (
+            bn_train_dx(x, gamma, ct, eps),
+            bn_train_dgamma(x, gamma, ct, eps),
+            bn_train_dbeta(x, gamma, ct, eps),
+            zeros_like(running_mean),
+            zeros_like(running_var),
+            0.0,
+            0.0
         )
     }
 }

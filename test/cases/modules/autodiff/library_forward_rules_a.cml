@@ -180,7 +180,7 @@ func xent_with() => float {
     return softmax_cross_entropy(z, targets())
 }
 
-// ---- training-mode batch normalization, in the input and in gamma ----
+// ---- training-mode batch normalization, in the input and in gamma, forward and reverse ----
 
 func bn_weights() => f32[...] {
     return reshape<[2, 2, 2, 3]>([0.5, -1.0, 0.25, 2.0, -0.75, 1.5, 0.125, -0.5, 1.0, 0.0, -2.0, 0.75, 0.5, 0.5, -0.25, 1.25, 0.3, -0.6, 0.9, 0.2, -0.4, 0.8, 1.1, -1.3] as f32[])
@@ -307,19 +307,22 @@ func main() sync {
     let l10 = float(sum(library_grad(xent_with)<z10>() * v10))
     let ok10 = report_with_library('softmax_cross_entropy', t10, n10, e10, l10, 0.02)
 
-    // batch normalization: the input and gamma (the running statistics carry no tangent)
+    // batch normalization: the input and gamma (the running statistics carry no tangent), through
+    // the forward rule and through the library's own gradient
     let x11 = bn_input()
     let v11 = reshape<[2, 2, 2, 3]>([0.3, -0.7, 0.2, 0.9, -0.4, 0.6, 0.1, -0.5, 0.8, -0.2, 0.4, 0.7, -0.6, 0.3, 0.5, -0.9, 0.2, 0.1, -0.3, 0.6, 0.9, -0.8, 0.4, 0.2] as f32[])
     let g11 = reshape<[2]>([1.2, 0.8] as f32[])
     let (_, t11) = jvp(bn_x_plain)(x11, g11, v11, g11 * 0.0)
     let n11 = (bn_x_with<x11 + v11 * h32>() - bn_x_with<x11 - v11 * h32>()) / (2.0 * h32)
     let e11 = float(sum(grad(bn_x_with)<x11>() * v11))
-    let ok11 = report('batch_norm_train_input', t11, n11, e11, 0.02)
+    let l11 = float(sum(library_grad(bn_x_with)<x11>() * v11))
+    let ok11 = report_with_library('batch_norm_train_input', t11, n11, e11, l11, 0.02)
     let vg11 = reshape<[2]>([0.7, -1.3] as f32[])
     let (_, t11g) = jvp(bn_g_plain)(g11, vg11)
     let n11g = (bn_g_with<g11 + vg11 * h32>() - bn_g_with<g11 - vg11 * h32>()) / (2.0 * h32)
     let e11g = float(sum(grad(bn_g_with)<g11>() * vg11))
-    let ok11g = report('batch_norm_train_gamma', t11g, n11g, e11g, 0.02)
+    let l11g = float(sum(library_grad(bn_g_with)<g11>() * vg11))
+    let ok11g = report_with_library('batch_norm_train_gamma', t11g, n11g, e11g, l11g, 0.02)
 
     let all = ok1 && ok2 && ok3 && ok3b && ok4 && ok5 && ok6 && ok7 && ok8 && ok8k && ok9 && ok10 && ok11 && ok11g
     'library_forward_rules_a all_ok={}'->format<all>->println
