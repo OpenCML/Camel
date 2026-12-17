@@ -749,9 +749,11 @@ class OperatorTable {
     /// Whether the operator was declared to see a failed input (declareHandlesFaults).
     bool handlesFaults(OperId id) const;
 
-    /// Declares which question a native operator asks of a sequence it reads (`SequenceUse`):
-    /// it is named here, where the operator is registered, and a reader of a graph asks the
-    /// record instead of comparing the operator's URI.
+    /// Declares which question a body-less native operator asks of a sequence it reads
+    /// (`SequenceUse`): it is named here, where the operator is registered, and a reader of a
+    /// graph asks the record instead of comparing the operator's URI. A function with a body has
+    /// no declaration here: its answer is the program fact its own graph derives
+    /// (`core.sequenceUse`).
     void declareSequenceUse(std::string_view uri, SequenceUse use);
 
     /// The sequence question the operator was declared to ask; `SequenceUse::None` when it

@@ -865,11 +865,11 @@ void registerBuiltinOperatorTraits() {
     // Whether a sequence has an element at all: `is_empty(xs)`. It reads no element, and the answer
     // a repetition's value can give for it is one place -- whether any round ran.
     registry.declareShape("std:struct/is_empty_arr", camel::ops::OperShape::Emptiness);
-    // What each native reader asks of a sequence's rounds (camel/core/sequence_use.h). The shapes
-    // above say which part of the array is read; this says whether the reader is one of the
-    // terminal readers a derivative can carry through a loop without lifting the whole sequence's
-    // tangent. `last_or` and `first` are library functions over the sequence, so their own
-    // declarations carry the same fact by `#sequence` in the prelude.
+    // What each body-less native reader asks of a sequence's rounds (camel/core/sequence_use.h).
+    // The shapes above say which part of the array is read; this says whether the reader is one
+    // of the terminal readers a derivative can carry through a loop without lifting the whole
+    // sequence's tangent. `last_or`, stream `last` and `first` have bodies: their question is the
+    // program fact `core.sequenceUse`, derived from their own graphs, not declared here.
     registry.declareSequenceUse("std:struct/last_arr", camel::core::SequenceUse::Last);
     registry.declareSequenceUse("std:struct/len_arr", camel::core::SequenceUse::Count);
     registry.declareSequenceUse("std:struct/is_empty_arr", camel::core::SequenceUse::Count);

@@ -818,7 +818,10 @@ JvpGraph buildJvpGraph(
     // state, and the shared reader question is asked by the lift's loop-value rule too.
     // Running the library pass is the caller's step (`opt::fuse` or `std::opt`); the entry does
     // not run it, and the refusal names the pass to run first.
-    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(*function, program);
+    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
+            *function,
+            program,
+            &context->factsStore());
         stream.found()) {
         WalkStop stop;
         stop.origin    = function->nodeOrigin(stream.node);

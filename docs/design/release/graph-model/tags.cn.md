@@ -32,6 +32,6 @@
 ## 6. 标准标签
 
 - **数值许可就是标签**：`#[reassociate, contract]`，不另设 `numeric` 包装与 `enum`；`finite_math` 是别名组；`#strict` 收回全部许可（原则第 7 节）。
-- 其余标准标签：`#macro`（原则第 8 节）、`#impl`（原则 10.4）、`#resource`（原则 3.3）、`#op`（原则 9.1）、`#jvp`、`#transpose`、`#vjp`、`#recompute`（原则 9.9）、`#sequence`（它向序列问的问题：`last`/`last_or`/`count`/`first`，供求导读）、`#on`（原则 13.4），含义在所在小节定义。`#kernel` 是 `tiles` 声明的要求标签（原则 6.3、13.1），从 `tiles` 导入。
+- 其余标准标签：`#macro`（原则第 8 节）、`#impl`（原则 10.4）、`#resource`（原则 3.3）、`#op`（原则 9.1）、`#jvp`、`#transpose`、`#vjp`、`#recompute`（原则 9.9）、`#on`（原则 13.4），含义在所在小节定义。`#kernel` 是 `tiles` 声明的要求标签（原则 6.3、13.1），从 `tiles` 导入。
 - **算子的基础属性不用标签**：纯度、资源、故障用关键字与类型表达（`pure`、`uses`、`panic`、`T!`）；数值分类、下标映射等其余事实同样记在算子记录上（原则 9.3）。不单独设"下标语义""算子语义"等概念。
 - **`#requires(许可, …)`** 写在规则的声明之前，列出这条规则要求的数值许可：规则只在它匹配到的节点所在的代码授予了这些许可时才被应用。实参是许可名、核心的别名组（`finite_math`），或本模块用 `tag 名字 = [许可, …]` 声明的组。实参不是许可，或 `#requires` 写在规则之外，是编译错误。例：`#requires(finite_math) rule mul_zero(x: float) { x * 0.0 => 0.0 }` 只在授予了 `finite_math` 的代码里改写。

@@ -4,15 +4,15 @@
 /*
  * What a reader asks of a sequence. A loop delivers its rounds as an array or a stream; a
  * consumer either reads the sequence whole, or asks one of the questions whose answer is the
- * repetition's own final state or round count. The distinction is a fact of the reader, declared
- * by the operator table for an operator and by `#sequence(use)` on a function declaration, so a
- * pass decides by what the reader is rather than by the letters of its name.
+ * repetition's own final state or round count. A body-less native reader states that question in
+ * the operator table. A function with a body has only one truth for it -- the body's graph -- so
+ * the question is the program fact `core.sequenceUse`, computed from that graph. Either way a
+ * pass decides by what the reader is, not by the letters of its name.
  */
 
 #pragma once
 
 #include <cstdint>
-#include <string_view>
 
 namespace camel::core {
 
@@ -38,22 +38,6 @@ inline const char *sequenceUseName(SequenceUse use) {
         break;
     }
     return "none";
-}
-
-inline SequenceUse sequenceUseFromName(std::string_view name) {
-    if (name == "last") {
-        return SequenceUse::Last;
-    }
-    if (name == "last_or") {
-        return SequenceUse::LastOr;
-    }
-    if (name == "count") {
-        return SequenceUse::Count;
-    }
-    if (name == "first") {
-        return SequenceUse::First;
-    }
-    return SequenceUse::None;
 }
 
 } // namespace camel::core

@@ -227,7 +227,8 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // asked here and in the JVP entry.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
-    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(*graph, program);
+    if (const auto stream =
+            camel::runtime::firstStreamConstructForDerivative(*graph, program, &ctx.factsStore());
         stream.found()) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,

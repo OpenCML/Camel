@@ -63,4 +63,9 @@ KindId targetsKind();
 /// The kind `core.calls`: the call sites one function receives (`Calls`), as the call structure
 /// found them. One graph, program-level.
 KindId callsKind();
+
+/// The kind `core.sequenceUse`: which question a function's result asks of its first ordinary
+/// sequence parameter (`camel::core::SequenceUse`), derived from the function's own graph. One
+/// graph, program-level: nothing declares it by name.
+KindId sequenceUseKind();
 } // namespace camel::facts

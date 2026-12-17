@@ -1173,7 +1173,6 @@ export native func last::<T>(xs: T[]) => T panic from 'std:struct/last_arr'
 /// this is written where the array may be empty, so a reader does not test `len` itself.
 /// @example [1, 2]->last_or<0>    // 2
 /// @example ([] as int[])->last_or<0>    // 0
-#sequence("last_or")
 with <dflt: T>
 export func last_or::<T>(xs: T[]) => T {
     return if xs->is_empty() then dflt else xs->last
@@ -1184,7 +1183,6 @@ export func last_or::<T>(xs: T[]) => T {
 /// empty. The stream must end: a stream without end never returns.
 /// @fails fault `IndexOutOfRange` when the stream hands out no element
 /// @example stream([1, 2, 3])->last    // 3
-#sequence("last")
 export func last::<T>(s: T..) => T {
     return (s as T[])->last
 }
@@ -1195,7 +1193,6 @@ export func last::<T>(s: T..) => T {
 /// stream must end: a stream without end never returns.
 /// @example stream([1, 2])->last_or<0>    // 2
 /// @example stream([] as int[])->last_or<0>    // 0
-#sequence("last_or")
 with <dflt: T>
 export func last_or::<T>(s: T..) => T {
     return (s as T[])->last_or<dflt>
@@ -1205,7 +1202,6 @@ export func last_or::<T>(s: T..) => T {
 /// this reads the first position the array already holds and computes no round of it.
 /// @example [1, 2, 3]->first    // 1
 /// @example ([] as int[])->first    // null
-#sequence("first")
 export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
     return if xs->is_empty() then null else xs[0]
 }

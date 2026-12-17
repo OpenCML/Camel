@@ -719,14 +719,6 @@ const std::vector<FateRow> &fateTable() {
             notNode,
             notNode,
             "a declaration fact (how a call runs on the backward pass): no node carries it.");
-        add("sequence",
-            "*",
-            "#sequence(use) (a function declaration)",
-            notNode,
-            notNode,
-            notNode,
-            notNode,
-            "a declaration fact (which question a reader asks of a sequence): no node carries it.");
         // `#impl(kernel)` (design principles 10.4) names the body-less declaration that
         // implements a function, so the key is interned in the attribute namespace but is a
         // declaration fact: the builder resolves it while the module is declared, and no node

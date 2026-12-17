@@ -1,12 +1,12 @@
 # The readers a loop's collected states are allowed to have when its derivative is cut.
 #
-# A range loop delivers its states as an array. A reader that asks the count, the emptiness, the
-# first or the last element of that array does not need the whole sequence on the tape; the
-# derivative carries the state's pair through the loop and the reader's own tangent selects what
-# it reads. The numbers below are derived by hand from the rounds before the program runs: the
-# loop's initial state is x, each round multiplies by 0.5, and the gradient must follow the same
-# rounds. The entries cover a non-empty last, a count alone, emptiness choosing the last, the
-# first position, and the default of a loop that makes no round.
+# A range loop delivers its states as an array. A reader that asks the count, the emptiness or the
+# last element of that array does not need the whole sequence on the tape; the derivative carries
+# the state's pair through the loop and the reader's own tangent selects what it reads. The numbers
+# below are derived by hand from the rounds before the program runs: the loop's initial state is
+# x, each round multiplies by 0.5, and the gradient must follow the same rounds. The entries cover
+# a non-empty last, a count alone, emptiness choosing the last, and the default of a loop that
+# makes no round. A reader of the first position has its own lift and is not part of this suite.
 #
 # The gradient is the engine's with_grad result. A lift that refused the loop's value, paired the
 # value instead of the flat state, or carried the collection's tangent into the count would miss
@@ -47,19 +47,6 @@ args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm"]
 expect_exit = 0
 expect_stdout_contains = ["terminal_array_empty value=0.25 gradient=0.125"]
-expect_stdout_not_contains = ["READING_REFUSAL", "error"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-timeout_ms = 60000
-
-[[tests]]
-name = "loop_terminal_readers.array_first"
-desc = "`rounds->first ?? x` on three rounds at x = 2: the first round ends at 1.0, so the value is 1.0 and the gradient is 0.5. Reading the last position would give 0.25 and 0.125; taking the first state's value but the last state's tangent would give 0.125."
-kind = "behavior"
-case = "../../../cases/compile/transforms/terminal_array_first.cml"
-args = ["${case}", "${backend}"]
-backends = ["nvm", "fvm"]
-expect_exit = 0
-expect_stdout_contains = ["terminal_array_first value=1.0 gradient=0.5"]
 expect_stdout_not_contains = ["READING_REFUSAL", "error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
