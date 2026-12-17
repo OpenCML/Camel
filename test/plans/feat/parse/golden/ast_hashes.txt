@@ -760,10 +760,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-22402365ecdd4498 ok src/stdlib/rulesets/jvp.cml
+2bd1a7f55882e884 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-8e0324d8a00858f1 ok src/stdlib/rulesets/transpose.cml
+af88309b81c48e02 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -3731,6 +3731,7 @@ b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omit
 071b2d4d04604342 ok test/cases/modules/autodiff/library_branch_chain.cml
 57062e79467ed240 ok test/cases/modules/autodiff/library_branch_residual.cml
 b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
+6ca180e9cc8da1b8 ok test/cases/modules/autodiff/library_broadcast_like.cml
 8964dc6ffbfea382 ok test/cases/modules/autodiff/library_captured_var_written.cml
 3cde3b1980c9910a ok test/cases/modules/autodiff/library_captured_vars_three.cml
 599158afcc282251 ok test/cases/modules/autodiff/library_concat_both_legs.cml

@@ -41,7 +41,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // a law's left side spells the operator (`nn/signatures/nn.cml`), and a family cannot read
 // another module's private function.
 import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
-import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
+import { abs, add_stated, broadcast_like, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
 import { download, upload } from tiles
@@ -539,6 +539,35 @@ export rule jvp_sum_to::<T>(t: T[...], at: int[]) when is_float::<T>() { sum_to(
 /// `t`, and the words it states are the call's.
 export rule jvp_sum_to_stated::<T>(t: T[...], at: int[], extents: int[]) when is_float::<T>() { sum_to_stated(t, at, extents) => func (dt: T[...]) {
     sum_to_stated(dt, at, extents)
+} }
+
+// ---- the forward rules of `broadcast_like` ----
+//
+// `broadcast_like(t, like)` spreads `t` to the shape `like` states. It is linear in `t` and the
+// donor's direction does not change the shape it donates, so the tangent is the same spread of the
+// tangent, with the donor's value handed over unchanged. The forward walk asks a law at the
+// element type of the first operand, so the three compiled parameter-type lists are three laws:
+// both operands numbers, a number spread into a tensor, and both operands tensors. Each closure
+// takes the donor's tangent slot and does not read it, because a donor's direction is not part of
+// the spread.
+//
+// The reverse half is `rulesets/transpose.cml`'s laws for `broadcast_like`: the cotangent of a
+// tensor `t` is reduced to `t`'s extents (`sum_to`), and the cotangent of a number is added up
+// (or passed through when `like` is also a number).
+
+/// `d(broadcast_like(t, like)) = broadcast_like(dt, like)` when both operands are numbers.
+export rule jvp_broadcast_like_scalar::<T>(t: T, like: T) when is_float::<T>() { broadcast_like(t, like) => func (dt: T, dlike: T) {
+    broadcast_like(dt, like)
+} }
+
+/// `d(broadcast_like(t, like)) = broadcast_like(dt, like)` when a number is spread into a tensor.
+export rule jvp_broadcast_like_scalar_to_tensor::<T>(t: T, like: T[...]) when is_float::<T>() { broadcast_like(t, like) => func (dt: T, dlike: T[...]) {
+    broadcast_like(dt, like)
+} }
+
+/// `d(broadcast_like(t, like)) = broadcast_like(dt, like)` when both operands are tensors.
+export rule jvp_broadcast_like_tensor::<T>(t: T[...], like: T[...]) when is_float::<T>() { broadcast_like(t, like) => func (dt: T[...], dlike: T[...]) {
+    broadcast_like(dt, like)
 } }
 
 // ---- the forward rule of the array subtraction ----

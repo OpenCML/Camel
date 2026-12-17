@@ -57,7 +57,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { download, upload } from tiles
-import { is_float, is_same } from types
+import { is_array, is_float, is_same } from types
 import { ruleset } from rewrite
 
 /// The type of the rule set this module is, marked `#ruleset` (`stdlib/rewrite.cml`): the mark the
@@ -1596,6 +1596,60 @@ export rule sum_to_t::<T>(t: T[...], at: int[]) when is_float::<T>() { sum_to(t,
 /// not handed.
 export rule sum_to_stated_t::<T, X, A, E>(t: X, at: A, extents: E) when is_float::<T>() { sum_to_stated(t, at, extents) => func (ct: T[...]) {
     broadcast_like(ct, zeros::<T>(extents))
+} }
+
+// ---- the transpose rules of `broadcast_like` ----
+//
+// `broadcast_like(t, like)` is the spread that undoes `sum_to`, and the engine answers its
+// transpose in the two shapes `t` can have
+// (`lib/tensor/ops/gradient_ops.cpp#broadcastLikeVjp`): a tensor `g` is reduced to the shape of the
+// donor by `sum_to`, so its cotangent is `sum_to(ct, shape(t))`; a scalar `g` has no extents to
+// reduce to, so its cotangent is the sum of the cotangent's lanes -- or the cotangent itself when
+// `like` is a scalar too. The donor is read for its shape only and takes no cotangent.
+//
+// One rule per compiled parameter-type list, not one rule that branches at run time. The transpose
+// walk instantiates a law at the cotangent's element type and then the operands' own types: three
+// types for a binary operator, plus one for the extents when a law names that extra port. The laws
+// below therefore split into the scalar/scalar answer (three types), the scalar-into-tensor answer
+// for a tensor whose type states its extents (the three types and the offered extents) and for one
+// whose type leaves the rank open (one type, the fallback the walk asks when no extents are
+// stated), and the tensor/tensor answer (one type). The conditions name the operand types the walk
+// has, so the donor's shape decides between the scalar/scalar and the scalar/tensor answers rather
+// than a branch in the right side.
+
+/// The cotangent of `broadcast_like(t, like)` when both `t` and `like` are numbers: the spread is
+/// the identity, so the cotangent is the cotangent narrowed to `t`'s own width.
+export rule broadcast_like_scalar_t::<C, T, L>(t: T, like: L)
+    when is_float::<C>() && is_float::<T>() && is_float::<L>() { broadcast_like(t, like) => func (ct: C) {
+    T(ct)
+} }
+
+/// The cotangent of `broadcast_like(t, like)` when `t` is a number and `like` is a tensor whose
+/// type states its extents: every lane of `like` read the one number, so the number's cotangent is
+/// the sum of the lanes. The extra port is the extents the walk offers a law that names one more
+/// port than the operator has; the answer does not read them, it only lets the walk choose this
+/// law at the types the operands really have. The sum is made at the cotangent's own width and
+/// narrowed to `t`'s type, which is the type the walk answers in.
+export rule broadcast_like_scalar_to_tensor_t::<C, T, L, E>(t: T, like: L, extents: E)
+    when is_float::<C>() && is_float::<T>() && is_array::<L>() { broadcast_like(t, like) => func (ct: C[...]) {
+    T(sum(ct))
+} }
+
+/// The cotangent of `broadcast_like(t, like)` when `t` is a number and `like` is a tensor whose
+/// type leaves the rank open: no extents are offered, so the fallback is asked at one type and
+/// this law is the one that fits. Every lane of `like` read the one number, so the number's
+/// cotangent is the sum of the lanes.
+export rule broadcast_like_scalar_to_tensor_open_t::<T>(t: T, like: T[...])
+    when is_float::<T>() { broadcast_like(t, like) => func (ct: T[...]) {
+    T(sum(ct))
+} }
+
+/// The cotangent of `broadcast_like(t, like)` when `t` is a tensor: `t` was spread over the leading
+/// axes of `like`, so each lane of `t` receives the sum of every lane of the cotangent that came
+/// from it -- `sum_to` back to `t`'s extents. `shape(t)` is read from the primal operand, which the
+/// spread's forward half hands the walk.
+export rule broadcast_like_tensor_t::<T>(t: T[...], like: T[...]) when is_float::<T>() { broadcast_like(t, like) => func (ct: T[...]) {
+    sum_to(ct, shape(t))
 } }
 
 // ---- the laws for a reduction whose extents are in its **type** ----

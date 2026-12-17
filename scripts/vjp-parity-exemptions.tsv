@@ -52,15 +52,17 @@ scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule bu
 # (`rulesets/jvp.cml#jvp_sum_to`, `rulesets/transpose.cml#sum_to_t`), the key is now one both tables
 # answer, and `test/cases/modules/autodiff/library_reverse_sum_to.cml` is the reading.
 #
-# `broadcast_like` is the one this block still owes, and it is not owed for want of an adjoint. The
-# engine's rule (`lib/tensor/ops/gradient_ops.cpp#broadcastLikeVjp`) **branches**: `tensor:sum_to` of
-# the cotangent at `shape(g)` when the first operand is a tensor, `tensor:sum` of it when the operand
-# is a single number. A ruleset holds one rule per operator -- the refusal `mul_tensor_t` records --
-# and a law's right side is one straight line with no `if`, so a single law cannot be the adjoint of
-# both branches, and the same branching stops a forward `jvp_broadcast_like`. Closing it needs a rule
-# family that dispatches on the operand's shape class, which is a design decision and not a missing
-# line; until then the engine's rule is the only one that answers both, and this row says so rather
-# than pretending an adjoint is hard to write.
+# `broadcast_like` is no longer owed: the engine's rule
+# (`lib/tensor/ops/gradient_ops.cpp#broadcastLikeVjp`) branches on whether the
+# first operand is a tensor (`tensor:sum_to` at `shape(g)`) or a number (`tensor:sum`), but the
+# walk chooses a law per compiled parameter-type list. The reverse halves are the transpose laws
+# (`rulesets/transpose.cml#broadcast_like_scalar_t`,
+# `broadcast_like_scalar_to_tensor_t`, `broadcast_like_scalar_to_tensor_open_t`,
+# `broadcast_like_tensor_t`) and the forward laws
+# (`rulesets/jvp.cml`'s `jvp_broadcast_like_scalar`,
+# `jvp_broadcast_like_scalar_to_tensor`, `jvp_broadcast_like_tensor`), not a run-time branch or a
+# shape-class dispatch in one rule. The key is now one both tables answer;
+# `test/cases/modules/autodiff/library_broadcast_like.cml` is the reading, and the row is gone.
 #
 # The other three are declared nowhere in CML -- `expand_axis`, `cast_like` and `permute_inverse`
 # have no `export func` -- so a law cannot even name one on its left side without a private
@@ -69,7 +71,6 @@ scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule bu
 # `castLikeVjp` casts back, `permuteInverseVjp` permutes by the same list), and no program's word
 # reaches one.
 
-broadcast_like	engine-autodiff	its adjoint branches on whether the first operand is a tensor (`sum_to` at `shape(g)`) or a number (`sum`), and a ruleset holds one law per operator with a straight-line right side, so one law cannot answer both -- see the block above
 expand_axis	engine-autodiff	no `export func` in the tensor module: a spread along an axis, written only by the engine's reduction rules; a program cannot name it
 cast_like	engine-autodiff	no `export func`: an element-type change between two of the engine's nodes, and the type it casts to is the node's own
 permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `permute`'s adjoint needs, written only by the engine's rule

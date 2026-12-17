@@ -1,0 +1,123 @@
+/**
+ * The two halves of `broadcast_like` (`lib/rulesets/jvp.cml`, `lib/rulesets/transpose.cml`),
+ * read against the engine's own
+ * `broadcastLikeVjp` (`lib/tensor/ops/gradient_ops.cpp`) and against arithmetic worked out by
+ * hand.
+ *
+ * `broadcast_like(t, like)` spreads `t` to `like`'s shape. The engine's reverse branches on the
+ * first operand: a tensor is reduced to its own extents (`tensor:sum_to`), a number is summed over
+ * the cotangent's lanes (`tensor:sum`) and passed through when `like` is a number too. The library
+ * files one law per compiled parameter-type list on each side, so the shapes are chosen by the
+ * walk and not by a run-time branch; the forward laws are `jvp_broadcast_like_scalar`,
+ * `jvp_broadcast_like_scalar_to_tensor` and `jvp_broadcast_like_tensor`.
+ *
+ * The readings, all at `like = [[1, 2], [3, 4]]`:
+ *
+ *   * tensor: `x = [1, 2]` spread to `[[1, 2], [1, 2]]`; cotangent `[[1, 2], [3, 4]]` sums back
+ *     to `[4, 6]`.
+ *   * number: `t = 2` spread to `[[2, 2], [2, 2]]`; the same cotangent sums to `10`.
+ *   * JVP: at `x = [1, 2]` and `dx = [0.5, -1]` the value is `[[1, 2], [1, 2]]` and the tangent
+ *     is `[[0.5, -1], [0.5, -1]]`; at `t = 2, dt = 0.5` they are all `2` and all `0.5`.
+ *   * `sum(y * y)` with `y = broadcast_like(x, like)` is `2(x0^2 + x1^2)`: at `[1, 2]` its
+ *     gradient is `[4, 8]`; with a scalar `t`, `4t^2` has gradient `16` and second derivative `8`
+ *     at `t = 2`. The engine's `grad` and the library's `grad` are compared; the second derivative
+ *     is read by the library's `jvp(jvp(...))` and by the engine's `grad(grad(...))`.
+ */
+
+import { grad as engine_grad } from autodiff
+import { abs, broadcast_like, sum } from tensor
+import { jvp, transpose } from transforms
+import { grad, vjp } from vjp
+
+func spread_tensor(x: float[2]) => float[2, 2] {
+    return broadcast_like(x, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+}
+
+func spread_scalar(t: float) => float[2, 2] {
+    return broadcast_like(t, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+}
+
+with <x: float[2]>
+func tensor_loss() => float {
+    let y = broadcast_like(x, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+    return sum(y * y)
+}
+
+func tensor_loss_plain(x: float[2]) => float {
+    let y = broadcast_like(x, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+    return sum(y * y)
+}
+
+with <t: float>
+func scalar_loss() => float {
+    let y = broadcast_like(t, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+    return sum(y * y)
+}
+
+func scalar_loss_plain(t: float) => float {
+    let y = broadcast_like(t, [[1.0, 2.0], [3.0, 4.0]] as float[2, 2])
+    return sum(y * y)
+}
+
+func main() sync {
+    let cotangent = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+
+    // Direct transpose: the tensor's law reads the value `t` whose extents it reduces to, so the
+    // reading is the pullback closure that carries `x`; the number's law reads no value and is read
+    // by plain transpose.
+    let tensor_back = vjp(spread_tensor)([1.0, 2.0] as float[2]).1(cotangent).0
+    let scalar_back = transpose(spread_scalar)(cotangent).0
+    let tensor_direct = sum(abs(tensor_back - [4.0, 6.0] as float[2])) == 0.0
+    let scalar_direct = scalar_back == 10.0
+    'broadcast_like direct tensor=[{}, {}] scalar={} tensor_ok={} scalar_ok={}'->format<
+        tensor_back[0], tensor_back[1], scalar_back, tensor_direct, scalar_direct>->println
+
+    // Direct forward tangent, tensor and number.
+    let (tensor_value, tensor_tangent) = jvp(spread_tensor)(
+        [1.0, 2.0] as float[2],
+        [0.5, -1.0] as float[2]
+    )
+    let (scalar_value, scalar_tangent) = jvp(spread_scalar)(2.0, 0.5)
+    let tensor_jvp = tensor_value[0][0] == 1.0 && tensor_value[0][1] == 2.0
+        && tensor_tangent[0][0] == 0.5 && tensor_tangent[0][1] == -1.0
+        && tensor_tangent[1][0] == 0.5 && tensor_tangent[1][1] == -1.0
+    let scalar_jvp = scalar_value[0][0] == 2.0 && scalar_tangent[0][0] == 0.5
+        && scalar_value[1][1] == 2.0 && scalar_tangent[1][1] == 0.5
+    'broadcast_like jvp tensor_ok={} scalar_ok={}'->format<tensor_jvp, scalar_jvp>->println
+
+    // First derivative against the engine, both shapes.
+    let input = [1.0, 2.0] as float[2]
+    let tensor_engine = engine_grad(tensor_loss)<input>()
+    let tensor_library = grad(tensor_loss)<input>()
+    let tensor_grad = sum(abs(tensor_engine - tensor_library)) == 0.0
+        && tensor_engine[0] == 4.0 && tensor_engine[1] == 8.0
+    let scalar_engine = engine_grad(scalar_loss)<2.0>()
+    let scalar_library = grad(scalar_loss)<2.0>()
+    let scalar_grad = scalar_engine == scalar_library && scalar_engine == 16.0
+    'broadcast_like grad tensor=[{}, {}] engine=[{}, {}] ok={} scalar={} library={} ok={}'->format<
+        tensor_library[0], tensor_library[1],
+        tensor_engine[0], tensor_engine[1], tensor_grad,
+        scalar_engine, scalar_library, scalar_grad>->println
+
+    // Second derivative: the forward nest on both shapes, the engine's grad(grad) for the scalar.
+    let (scalar_value2, scalar_tangent2) = jvp(jvp(scalar_loss_plain))(2.0, 1.0, 1.0, 0.0)
+    let (_, scalar_slope2) = scalar_tangent2
+    let scalar_d2 = scalar_slope2
+    let engine_d2 = engine_grad(engine_grad(scalar_loss))<2.0>()
+    let scalar_second = scalar_d2 == 8.0 && scalar_d2 == engine_d2
+    let (tensor_value2, tensor_tangent2) = jvp(jvp(tensor_loss_plain))(
+        [1.0, 2.0] as float[2],
+        [1.0, 0.0] as float[2],
+        [1.0, 0.0] as float[2],
+        [0.0, 0.0] as float[2]
+    )
+    let (_, tensor_slope2) = tensor_tangent2
+    let tensor_d2 = tensor_slope2
+    let tensor_second = tensor_d2 == 4.0
+    'broadcast_like second scalar={} engine={} ok={} tensor={} ok={}'->format<
+        scalar_d2, engine_d2, scalar_second, tensor_d2, tensor_second>->println
+
+    let all_same = tensor_direct && scalar_direct && tensor_jvp && scalar_jvp
+        && tensor_grad && scalar_grad && scalar_second && tensor_second
+    'broadcast_like all_same={}'->format<all_same>->println
+}
