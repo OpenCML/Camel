@@ -513,7 +513,7 @@ namespace kernels {
     /// `dx` added back into the slice of `like` that the forward read cut out.
     export native func scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) => T[...] panic from 'std:tangent/scatter_slice_arr'
 
-    /// `dy` added back at the rows `indices` names, along the first axis of `xs`.
+    /// `dy` added back at the rows `indices` names, along the axis `axis` names of `xs`.
     export native func scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) => T[...] panic from 'std:tangent/scatter_take_arr'
 
     // The slice, as a rule's left side has to spell it: the node reads its words positionally (the
