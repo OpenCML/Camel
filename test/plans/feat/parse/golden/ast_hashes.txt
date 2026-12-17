@@ -5661,6 +5661,8 @@ a94c4bde08147cd7 ok test/cases/trans/split/split_branch_arms.cml
 b88925d13c7437f9 ok test/cases/trans/split/split_branch_author.cml
 8078a9e27154948a ok test/cases/trans/split/split_branch_author_vjp.cml
 79e6fdd8066ee56e ok test/cases/trans/split/split_branch_with.cml
+f91a91386ca8a7d0 ok test/cases/trans/split/split_branch_with_arm.cml
+4d7bf07642bfecdf ok test/cases/trans/split/split_branch_with_capture.cml
 0343130cb9493926 ok test/cases/trans/split/split_call_one.cml
 afc9cf60e268bf58 ok test/cases/trans/split/split_capture_of_a_tensor.cml
 d0978c1bdad6a52e ok test/cases/trans/split/split_forward_half.cml

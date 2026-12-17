@@ -2522,6 +2522,16 @@ SplitGraph cutBranchGraph(
             return built;
         }
     }
+    // A `with` value or a capture the backward arm reads crosses the cut as a residual, the way
+    // the straight-line cut carries it: the forward half holds its port and the backward half
+    // reads it out of `lin`'s closure. The arms' outside values are what their tangent side
+    // reaches; one that is such a port enters the same `cuts` list before the enum.
+    const std::span<const gc_node_ref_t> withPorts = function->withPorts();
+    const std::span<const gc_node_ref_t> captures  = function->closureNodes();
+    const auto isCarriedPort                       = [&](gc_node_ref_t ref) {
+        return std::find(withPorts.begin(), withPorts.end(), ref) != withPorts.end() ||
+               std::find(captures.begin(), captures.end(), ref) != captures.end();
+    };
     // A branch the arms read from outside themselves (computed before the exit branch) crosses as
     // the enum its own forward branch made, like a branch the tangent side reads in a straight
     // body.
@@ -2539,6 +2549,18 @@ SplitGraph cutBranchGraph(
                 one.node      = outer;
                 one.parameter = Residual::kNotAParameter;
                 one.type      = const_cast<Type *>(function->node(outer)->dataType());
+                cuts.push_back(one);
+            }
+            if (isCarriedPort(outer) &&
+                std::none_of(cuts.begin(), cuts.end(), [outer](const Residual &one) {
+                    return one.node == outer;
+                })) {
+                Residual one;
+                one.node      = outer;
+                one.parameter = Residual::kNotAParameter;
+                one.type      = function->node(outer) != nullptr
+                                    ? const_cast<Type *>(function->node(outer)->dataType())
+                                    : nullptr;
                 cuts.push_back(one);
             }
             continue;
@@ -2706,6 +2728,19 @@ SplitGraph cutBranchGraph(
                 const size_t index = one.parameter;
                 if (index < forward.portOf.size()) {
                     value = forward.portOf[index];
+                }
+            }
+            if (value == rt::kInvalidNodeRef) {
+                // A carried `with` value or capture crosses by the forward half's port for it,
+                // the same fallback the straight-line cut makes for its residual members.
+                const auto with = forward.withPortOf.find(one.node);
+                if (with != forward.withPortOf.end()) {
+                    value = with->second;
+                } else {
+                    const auto captured = forward.capturePortOf.find(one.node);
+                    if (captured != forward.capturePortOf.end()) {
+                        value = captured->second;
+                    }
                 }
             }
             if (value == rt::kInvalidNodeRef) {

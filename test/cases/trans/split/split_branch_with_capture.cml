@@ -1,0 +1,17 @@
+// A branch whose arms read a value captured from the surrounding function value. The captured `d`
+// enters the lifted graph as a closure port: the forward half declares it to compute the value,
+// and the backward half's arms read it as a residual of the same cut, out of `lin`'s closure.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func main() sync {
+    let d = 2.0
+    let shifted = func (x: float) => float {
+        return if x > 0.0 then x * x + d else d - x
+    }
+    let forward = split(jvp(shifted))
+    let (up, upBackward) = forward(2.0)
+    'branch capture x=2.0 value={} dgdx={}'->format<up, upBackward(1.0)>->println
+    let (down, downBackward) = forward(-1.0)
+    'branch capture x=-1.0 value={} dgdx={}'->format<down, downBackward(1.0)>->println
+}
