@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-cc7ca247086b4d1a ok src/stdlib/graph.cml
+0c149aceaa934c9b ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -728,7 +728,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-59702dff4ad35b3f ok src/stdlib/opt.cml
+4a0dada2a786e1cd ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -738,7 +738,7 @@ b43f25a4908f0829 ok src/stdlib/math.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
 4c7343db4bdae85a ok src/stdlib/re.cml
-26820378f0a5552d ok src/stdlib/rewrite.cml
+f37ad140d883f51f ok src/stdlib/rewrite.cml
 0b4d1dd0910a8943 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
@@ -1384,6 +1384,18 @@ a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
 2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
 123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
 475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
+0c6a509c38369d86 ok test/cases/compile/match/generic_instances.cml
+415195dcd74cc58c ok test/cases/compile/match/generic_target.cml
+1ab86cf21e9fc059 ok test/cases/compile/match/generic_variable.cml
+c674f0be6cd7c4ce ok test/cases/compile/match/generic_variable_target.cml
+8599d8299d95cb2a ok test/cases/compile/match/pick.cml
+5c131fff23df4c2e ok test/cases/compile/match/pick_target.cml
+62d883b154ccc53a ok test/cases/compile/match/record.cml
+3d625ab23b0ddf4e ok test/cases/compile/match/record_target.cml
+99e184651943417c ok test/cases/compile/match/result.cml
+2ae8fcc294547f25 ok test/cases/compile/match/result_target.cml
+99a0dc94cfb9e9a0 ok test/cases/compile/match/variable_rules.cml
+894c2ef054ca2aaf ok test/cases/compile/match/variable_target.cml
 e7236ff00dcb0436 ok test/cases/compile/match_guard/case_type_mismatch.cml
 88729a3aad93474f ok test/cases/compile/match_guard/enum_not_exhaustive.cml
 ef0c14339a9be82a ok test/cases/compile/match_guard/faulting_guard.cml
@@ -4400,7 +4412,9 @@ d63189b1e07cfcfa ok test/cases/modules/rules/commit_during_rewrite.cml
 be568a8f1936b458 ok test/cases/modules/rules/condition_generic_print.cml
 40976b39b31a7154 ok test/cases/modules/rules/condition_println.cml
 c56d7632554f68d8 ok test/cases/modules/rules/condition_pure.cml
-3d1c5f91ed5ae4e9 ok test/cases/modules/rules/condition_rewrite.cml
+aaa602435da88024 ok test/cases/modules/rules/condition_reads_graph.cml
+2a765a02c740ca49 ok test/cases/modules/rules/condition_rewrite_allowed.cml
+c307705aa46e87d7 ok test/cases/modules/rules/condition_writes.cml
 f8ec43e1d9c51e1b no test/cases/modules/rules/const_param_unbound.cml
 434639b6f5504c80 ok test/cases/modules/rules/const_type.cml
 1fd110e5792ffb09 ok test/cases/modules/rules/counts.cml

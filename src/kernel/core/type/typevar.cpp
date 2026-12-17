@@ -1003,21 +1003,25 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             return match->cloneWithParams(params);
         }
     }
-    if (OtherType *applied = asTypeApplication(type)) {
-        // An application whose single value parameter a call has resolved (`Match<rules>`) is
-        // that resolved type: the instance key carries the value and the build has computed the
-        // record or enum the application stands for. This is the same answer the value layer
-        // gives with `substituteTypeValues`, read from the bindings the instance is built at.
-        if (type->code() == TypeCallType::typeCode() && applied->paramCount() == 0) {
-            const auto *call = static_cast<const TypeCallType *>(type);
-            const auto held  = call->valuesSpan();
-            if (held.size() == 1 && held.front().isParam()) {
-                if (Type *bound = findTypeBinding(bindings, "$value:" + held.front().parameter);
-                    bound != nullptr) {
-                    return bound;
-                }
+    // An application whose single value parameter a call has resolved (`Match<rules>`) is that
+    // resolved type: the instance key carries the value and the build has computed the record or
+    // enum the application stands for. This is the same answer the value layer gives with
+    // `substituteTypeValues`, read from the bindings the instance is built at. It is asked before
+    // `asTypeApplication`: a value-only application has no type parameters, and that test admits
+    // only applications that have them, so the lookup used to be skipped for exactly the
+    // dependent applications it is written for. The substitution runs over the whole function
+    // type (`instantiateFunctionType`), so parameters and the result are resolved together.
+    if (type->code() == TypeCallType::typeCode()) {
+        const auto *call = static_cast<const TypeCallType *>(type);
+        const auto held  = call->valuesSpan();
+        if (call->paramCount() == 0 && held.size() == 1 && held.front().isParam()) {
+            if (Type *bound = findTypeBinding(bindings, "$value:" + held.front().parameter);
+                bound != nullptr) {
+                return bound;
             }
         }
+    }
+    if (OtherType *applied = asTypeApplication(type)) {
         bool changed = false;
         std::vector<Type *> params;
         params.reserve(applied->paramCount());

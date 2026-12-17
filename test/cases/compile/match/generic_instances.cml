@@ -32,7 +32,10 @@ export func dependent_checks() => int sync {
     let rs: Rule[] = [plus_zero]
     let a = subject->read_metric<[add_const], score: func (m: Match<add_const>) => int { m.k }>
     let b = subject->read_metric<[plus_zero]>
-    let c = subject->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { if is_constant(m.x) then 1 else 0 }>
+    view v = subject {
+        let c = subject->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { if is_constant(m.x) then 1 else 0 }>
+        0
+    }
     let d = subject->read_metric<rs>
     return 5
 }
