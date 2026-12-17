@@ -1,0 +1,25 @@
+// `split` at a branch whose condition reads a `with` parameter: the forward half takes the
+// source's `with` list, so the condition's read of `d` is a port of the forward half and not a
+// value the cut cannot find.
+//
+// `jvp(stepped)` keeps `d` on the `with` list, and the exit of its lifted body is the branch.
+// The cut builds a forward half and a backward half; the condition yields the arm's enum, so the
+// backward half picks the arm by that enum and never reads `d`.
+//
+// At x = 3.0 the condition is true: the value is 9.0 and d/dx is 6.0; at x = 2.0 it is false:
+// the value is 2.0 and d/dx is 1.0.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+with <d: float>
+func stepped(x: float) => float {
+    return if x > d then x * x else x
+}
+
+func main() sync {
+    let forward = split(jvp(stepped))
+    let (up, upBackward) = forward<2.0>(3.0)
+    'branch with x=3.0 value={} dgdx={}'->format<up, upBackward(1.0)>->println
+    let (down, downBackward) = forward<2.0>(2.0)
+    'branch with x=2.0 value={} dgdx={}'->format<down, downBackward(1.0)>->println
+}
