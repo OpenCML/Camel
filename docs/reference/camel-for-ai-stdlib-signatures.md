@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 98 name(s)
+**`Built-in functions`** — no import — 108 name(s)
 
 ```text
 host: Place
@@ -136,7 +136,7 @@ map: <f: (item: int) => U> (r: Range) => U[] when !is_array::<Range>()
 filter: <f: (item: int) => bool> (r: R) => int[] when is_same::<R, Range>()
 foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
-find: <pred: (item: int) => bool> (r: Range) => int?
+find: <pred: (item: int) => bool> (r: R) => int? when is_same::<R, Range>()
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
 scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
@@ -149,6 +149,8 @@ last: (xs: T[]) => T panic
 last_or: <dflt: T> (xs: T[]) => T
 last: (s: T..) => T
 last_or: <dflt: T> (s: T..) => T
+first: (xs: T[]) => T? when is_array::<T[]>()
+first: (s: T..) => T?
 collect: (s: T..) => T[]
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
@@ -162,6 +164,14 @@ map: <f: (item: T) => U> (xs: T[]) => U[] when is_array::<T[]>()
 filter: <f: (item: T) => bool> (xs: T[]) => T[] when is_array::<T[]>()
 map: <f: (x: T) => U> (s: T..) => U..
 filter: <pred: (x: T) => bool> (s: T..) => T..
+find: <pred: (x: T) => bool> (xs: T[]) => T? when is_array::<T[]>()
+find: <pred: (x: T) => bool> (s: T..) => T?
+any: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
+any: <pred: (x: T) => bool> (s: T..) => bool
+all: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
+all: <pred: (x: T) => bool> (s: T..) => bool
+first_of: <f: (x: T) => U> (xs: T[]) => U? when is_array::<T[]>()
+first_of: <f: (x: T) => U> (s: T..) => U?
 select: (c: bool[], a: T[], b: T[]) => T[]
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
 fail: (kind: string, message: string = '') => never panic
