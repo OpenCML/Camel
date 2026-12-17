@@ -494,8 +494,21 @@ bool readLoopCut(
             return false;
         }
         const auto addGuards = [&](const InnerLoopCut &inner) {
-            for (gc_node_ref_t input : function->normInputsOf(inner.loop)) {
-                inputs.push_back(input);
+            const auto innerInputs  = function->normInputsOf(inner.loop);
+            const size_t stateStart = camel::core::loopHasIterable(inner.cut->body.kind) ? 1 : 0;
+            for (size_t i = 0; i < innerInputs.size(); ++i) {
+                const gc_node_ref_t input = innerInputs[i];
+                if (i < stateStart) {
+                    inputs.push_back(input);
+                    continue;
+                }
+                // A state of the lifted inner loop starts from the pair the walk builds for it.
+                // The outer round reads the value half of that pair; the tangent half is what the
+                // inner backward loop computes for itself, and the pair as a whole is not a value
+                // the outer round can carry.
+                const std::vector<gc_node_ref_t> start =
+                    constructionValuesOf(function->view(), input);
+                inputs.push_back(start.size() == 2 ? start[0] : input);
             }
             // Both the invariants the inner rounds read and the values the inner backward half
             // takes above the inner loop: at this level those are values of the outer round, and
