@@ -332,12 +332,36 @@ DebugCore::CallAnswer DebugCore::callAtFrame(
             return answer;
         }
         if (!resolved.evaluated) {
+            if (resolved.variable.returned) {
+                answer.diagnostic = locatedDiagnostic(
+                    f,
+                    "'" + resolved.variable.name + "' " + resolved.variable.note);
+                return answer;
+            }
             answer.diagnostic = locatedDiagnostic(
                 f,
                 "'" + resolved.variable.name + "' has no value yet: " + resolved.variable.note);
             return answer;
         }
         values.push_back(resolved.view);
+    }
+    // A non-nullable reference argument that is null is not something the operator can read;
+    // refuse it before the call rather than letting the kernel fault the worker (a returned
+    // name is refused above, where its last use is still known).
+    for (size_t i = 0; i < values.size(); ++i) {
+        const ValueView &value = values[i];
+        if (value.slot != NullSlot || value.type == nullptr || !value.type->isGCTraced()) {
+            continue;
+        }
+        const auto *box = dynamic_cast<const type::TupleType *>(value.type);
+        if (box != nullptr && box->isNullable()) {
+            continue;
+        }
+        answer.diagnostic = locatedDiagnostic(
+            f,
+            "argument " + std::to_string(i + 1) + " of '" + uri +
+                "' is null, which its type does not allow");
+        return answer;
     }
     // The result type comes from the module's own type rule, the one the compiler uses, so the
     // tool does not keep a second copy of the signature either.

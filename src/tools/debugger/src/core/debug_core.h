@@ -109,6 +109,9 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         const camel::execute::NodeSite *site) override;
     void tailCall() override;
     void beforeInstruction(const camel::execute::InstructionSite &site) override;
+    void slotReturned(
+        camel::core::context::Frame *frame, camel::runtime::gc_data_idx_t slot,
+        camel::runtime::gc_node_ref_t useNode) noexcept override;
     void faultRaised(const camel::core::error::RuntimeFault &fault, bool isolated) override;
     void passStarting(bool schedules, const camel::graph::GraphView *root) override;
 
@@ -167,10 +170,23 @@ class DebugCore final : public camel::execute::ExecutionObserver {
         const GraphInfo *info = nullptr; // the graph the marks below are indices into
         std::vector<bool> done;          // by node index: has run in this activation
         int pendingNode = -1;            // index of the node whose result is due
+        /// By frame slot: the value was returned at its last use and the slot is empty. `useNode`
+        /// is the node that last used it, or `kInvalidNodeRef` when the slot was given back
+        /// without a use (a formal nothing read). The value itself is not kept: only where it
+        /// was last used.
+        struct Returned {
+            camel::runtime::gc_node_ref_t useNode = camel::runtime::kInvalidNodeRef;
+        };
+        std::unordered_map<camel::runtime::gc_data_idx_t, Returned> returned;
     };
     /// The marks of the activation `f` belongs to, made once.
     ActivationMarks &marksOf(ShadowFrame &f);
     std::unordered_map<const void *, ActivationMarks> marksByActivation_;
+    /// Returned slots of a frame the debugger has not pushed yet (a callee's formals are given
+    /// back at entry, before its first node is reported). Drained by `marksOf`.
+    std::unordered_map<
+        const void *, std::unordered_map<camel::runtime::gc_data_idx_t, ActivationMarks::Returned>>
+        pendingReturned_;
 
     struct Step {
         StepKind kind = StepKind::None;
@@ -263,6 +279,8 @@ class DebugCore final : public camel::execute::ExecutionObserver {
     struct Variable {
         std::string name;
         bool evaluated = true;
+        /// The name's slot was returned at its last use: `note` says where, and the value is gone.
+        bool returned = false;
         std::string note; // shown instead of a value when not evaluated
         ValueView view;
         /// The name is a `var`: the declaration is shown as the writer wrote it (`var T`), whatever

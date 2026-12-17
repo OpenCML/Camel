@@ -26,6 +26,7 @@
 #include "camel/execute/fault_inputs.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/execute/observer.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
 #include "camel/facts/registration.h"
@@ -3442,7 +3443,7 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true) noexcept {
+    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3539,6 +3540,9 @@ void applyRefActions(
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             action.releasesSlot) {
+            if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
+                observer->slotReturned(frame, action.slot, useNode);
+            }
             frame->set(action.slot, NullSlot);
         }
     }
@@ -3556,7 +3560,11 @@ void applyRefEntriesAtPosition(
         produced,
         preCallOnly,
         postCallOnly,
-        skipProduced);
+        skipProduced,
+        nullptr,
+        nullptr,
+        true,
+        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef);
 }
 
 } // namespace
@@ -3615,8 +3623,9 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             continue;
         }
         // Only the formal's own port position carries its entry rows (the prefetched copies and a
-        // zero-use give-back); its use rows at other positions run where those nodes run.
-        applyRefEntriesAtPosition(plan, frame, position, NullSlot);
+        // zero-use give-back); its use rows at other positions run where those nodes run. These
+        // rows have no use of the value: a zero-use give-back is marked as such.
+        applyRefActions(frame, plan.refActionsAt(position), NullSlot);
     }
 }
 
@@ -3671,7 +3680,8 @@ void applyRefEntriesForLoopExit(
         false,
         loop != nullptr ? &plan : nullptr,
         loop,
-        false);
+        false,
+        node);
 }
 
 void applyRefEntriesForLoopRound(
@@ -3693,7 +3703,8 @@ void applyRefEntriesForLoopRound(
         false,
         &plan,
         &loop,
-        true);
+        true,
+        node);
 }
 
 void applyRefEntriesForDeliveredValue(

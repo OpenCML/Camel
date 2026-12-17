@@ -178,6 +178,8 @@ void DebugCore::endCompile(const camel::graph::GraphView *root) {
 void DebugCore::beginRun(const std::string &notice) {
     stack_.clear();
     activationBase_.clear();
+    marksByActivation_.clear();
+    pendingReturned_.clear();
     handles_.clear();
     instructionCache_.clear();
     lookups_ = LookupCounts{};
@@ -217,6 +219,8 @@ void DebugCore::endRun(const std::string &outcome, std::optional<int> exitCode) 
     }
     stack_.clear();
     activationBase_.clear();
+    marksByActivation_.clear();
+    pendingReturned_.clear();
     handles_.clear();
     std::function<void(const json *)> listener;
     {
@@ -511,6 +515,8 @@ void DebugCore::passStarting(bool schedules, const camel::graph::GraphView *) {
     if (schedules) {
         stack_.clear();
         activationBase_.clear();
+        marksByActivation_.clear();
+        pendingReturned_.clear();
         runIndexed_ = false;
     }
 }
@@ -539,6 +545,13 @@ DebugCore::ActivationMarks &DebugCore::marksOf(ShadowFrame &f) {
         marks.info = f.info;
         marks.done.assign(f.info->nodes.size(), false);
         marks.pendingNode = -1;
+        marks.returned.clear();
+    }
+    if (auto pending = pendingReturned_.find(f.frame); pending != pendingReturned_.end()) {
+        for (const auto &[slot, mark] : pending->second) {
+            marks.returned[slot] = mark;
+        }
+        pendingReturned_.erase(pending);
     }
     return marks;
 }
@@ -620,6 +633,26 @@ void DebugCore::beforeNode(
     }
     arrival.group = group;
     arrive(f, arrival);
+    // The node is about to write its next value. A slot emptied by a previous round's last-use
+    // return stops saying "returned" once that value is written; clear the mark after the stop
+    // at this position, so the stop itself still sees it. A node that writes no value of its own
+    // (the head of a branch) is skipped; a fusion group's deferred members are written at its tail.
+    if (site == nullptr || !site->branchHead) {
+        auto clear = [&](camel::runtime::gc_node_ref_t member) {
+            if (auto it = f.info->byRef.find(member); it != f.info->byRef.end()) {
+                const camel::runtime::gc_data_idx_t slot = f.info->nodes[it->second].slot;
+                if (slot > 0) {
+                    marksOf(f).returned.erase(slot);
+                }
+            }
+        };
+        clear(node);
+        if (group != nullptr) {
+            for (camel::runtime::gc_node_ref_t member : group->members) {
+                clear(member);
+            }
+        }
+    }
 }
 
 void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
@@ -725,6 +758,11 @@ void DebugCore::beforeInstruction(const camel::execute::InstructionSite &site) {
         arrival.valueNode ? static_cast<int>(arrival.node - top.info->nodes.data()) : -1;
     top.lastEffect = site.effect;
     arrive(top, arrival);
+    // A production instruction writes its result slot next; the stop at this pc still sees the
+    // previous round's returned mark, but once resumed the slot is about to be a value again.
+    if (site.resultSlot > 0 && !site.branchHead && site.effect != InstructionEffect::Return) {
+        marksOf(top).returned.erase(static_cast<camel::runtime::gc_data_idx_t>(site.resultSlot));
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -906,6 +944,29 @@ json DebugCore::fusionDetails(
         {"message",
          "fusion group `" + name + "` runs here: it computes " + list +
              " in one pass; those nodes do not execute separately."}};
+}
+
+void DebugCore::slotReturned(
+    camel::core::context::Frame *frame, camel::runtime::gc_data_idx_t slot,
+    camel::runtime::gc_node_ref_t useNode) noexcept {
+    if (!observingRun_ || frame == nullptr || slot <= 0) {
+        return;
+    }
+    try {
+        ActivationMarks::Returned mark;
+        mark.useNode = useNode;
+        for (auto &f : stack_) {
+            if (f.frame == frame) {
+                marksOf(f).returned[slot] = mark;
+                return;
+            }
+        }
+        // A callee's formals are given back before its first node is reported; keep the mark
+        // until the shadow frame for that activation exists.
+        pendingReturned_[frame][slot] = mark;
+    } catch (...) {
+        // The debugger's own bookkeeping must never end the program's run.
+    }
 }
 
 void DebugCore::faultRaised(const camel::core::error::RuntimeFault &fault, bool isolated) {
@@ -1177,6 +1238,28 @@ DebugCore::nodeVariable(ShadowFrame &f, const NodeInfo &n, std::string name, boo
         v.evaluated = false;
         v.note      = "<not evaluated>";
         return v;
+    }
+    // A slot that was returned at its last use is empty; that is not the value `null`. The
+    // activation remembers the use and the slot is left NullSlot in the frame, so nothing here
+    // keeps a reference alive or changes what the program counts.
+    if (n.slot > 0) {
+        if (const auto mark = ran.returned.find(n.slot); mark != ran.returned.end()) {
+            v.evaluated = false;
+            v.returned  = true;
+            v.note      = "已交还";
+            if (mark->second.useNode != camel::runtime::kInvalidNodeRef) {
+                if (const NodeInfo *use = f.info->node(mark->second.useNode);
+                    use != nullptr && use->loc.valid()) {
+                    v.note += "（最后一次使用在 ";
+                    {
+                        std::lock_guard lock(indexMutex_);
+                        v.note += index_.filePath(use->loc.file);
+                    }
+                    v.note += ":" + std::to_string(use->loc.line) + "）";
+                }
+            }
+            return v;
+        }
     }
     v.view.slot = f.frame->get<slot_t>(static_cast<data_idx_t>(n.slot));
     return v;
@@ -1705,6 +1788,9 @@ json DebugCore::evaluateJson(uint64_t frameId, const std::string &expression) {
     const Variable &found = resolved.variable;
     if (!resolved.evaluated) {
         if (resolved.hasPath) {
+            if (found.returned) {
+                return fail("'" + found.name + "' " + found.note);
+            }
             return fail("'" + found.name + "' has no value yet: " + found.note);
         }
         return json{

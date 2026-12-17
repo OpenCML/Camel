@@ -58,8 +58,35 @@ func show::<F>(r: Run<F>, before: Node, after: Node, other: Node, failing: Rule)
             0
         }
     }
+    // The names are used again after the stops, so they are still live at `mark:stop`; the
+    // second stop is after their last use, and after the last use of `afterLocal`, while
+    // `nullable` (a true null used at the return) is still live.
+    let nullable: int? = null
     println(f(5)) // mark:stop
-    return chain + reason
+    let again = match r->explain<before, after> {
+        case error e => sync {
+            println(e)
+            0
+        }
+        case proof => sync {
+            println(proof)
+            0
+        }
+    }
+    let reasonAgain = match r->why_not<failing, other> {
+        case error e => sync {
+            println(e)
+            0
+        }
+        case text => sync {
+            println(text)
+            0
+        }
+    }
+    let afterLocal = f(5)
+    println(afterLocal)
+    println(0) // mark:after
+    return chain + reason + again + reasonAgain + (nullable ?? 0)
 }
 
 /// The function the rules are applied to: it reaches `f` and `g`, and is not `main`, whose use of

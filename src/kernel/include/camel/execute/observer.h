@@ -101,6 +101,15 @@ class ExecutionObserver {
     /// std::fvm is about to run the instruction at `site.pc` on `site.frame`.
     virtual void beforeInstruction(const InstructionSite &site) = 0;
 
+    /// A back end is about to empty `slot` of `frame` after the value's last use returned its
+    /// reference (or handed it to a callee). `useNode` is the node of the use that returned it
+    /// (`kInvalidNodeRef` when the slot was given back without a use, as a formal nothing read).
+    /// The debugger keeps this so a name that has run still says where it was last used, without
+    /// keeping the value itself alive or changing the count.
+    virtual void slotReturned(
+        core::context::Frame * /*frame*/, runtime::gc_data_idx_t /*slot*/,
+        runtime::gc_node_ref_t /*useNode*/) noexcept {}
+
     /// The node or instruction reported last raised `fault`. Called before any frame is
     /// released. `isolated`: the fault is inside a fault-isolation boundary and will become
     /// an error value there; otherwise it ends the program.
