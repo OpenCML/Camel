@@ -1483,7 +1483,7 @@ void Builder::resolvePureStreamProducers(const compile_graph_ptr_t &graph) {
                     continue;
                 }
             }
-            Type *filled = StreamType::create(out->elemType(), resources, out->terminalType());
+            Type *filled = narrowStreamByDeclaration(out, out, &resources);
             setNodeType(node, filled);
             changed = true;
         }
@@ -1616,7 +1616,7 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
         // Only the resources are filled here. The terminal is the value's own: a `T..` written
         // on the function's return narrows how callers read the answer, and is not a type the
         // producer carries. A delivering LOOP keeps the state its stream ends with.
-        setNodeType(node, StreamType::create(open->elemType(), resources, stream->terminalType()));
+        setNodeType(node, narrowStreamByDeclaration(open, stream, &resources));
     };
     // The output and exit nodes carry the returned stream too; a sync-block GATE is not the
     // producer, and leaving its type open would keep the old reading in the body's own graph.

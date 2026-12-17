@@ -10,7 +10,9 @@
  *   `off` is declared `true` and written `false` before the loop, so the loop does not run and prints
  *         nothing.
  * A build that starts the loop from the declaration prints `off 0` / `off 1` and no `on` line at all,
- * so the two halves cannot both pass unless the version is read.
+ * so the two halves cannot both pass unless the version is read. The loop's positions are the states
+ * its head declares (`s` and `c`); the outer `on` written in the body belongs to the whole state the
+ * loop ends with, not to each position.
  *
  * Found by the E9 differential campaign, seed 361: the generator writes a `var false`
  * before a loop whose condition reads it, then writes `true`, and all 99 cells of the matrix lost the
@@ -23,12 +25,12 @@ func main() sync {
         on = (if on then true else false)
         println('on {}'->format<c>)
         (s, c + 1)
-    })->last_or<(0, 0, true)>
+    })->last_or<(0, 0)>
     var off = true
     off = false
     let second = (loop s = 0, c = 0 while ((c < 2) && off) do sync {
         off = (if off then true else false)
         println('off {}'->format<c>)
         (s, c + 1)
-    })->last_or<(0, 0, false)>
+    })->last_or<(0, 0)>
 }

@@ -492,6 +492,9 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         } else if (initializer->type() == GCT::NodeKind::DREF) {
             terminalSealed = isTerminalSealedName(initializer->name());
         }
+        if (node != nullptr && terminalSealedValues_.contains(node)) {
+            terminalSealed = true;
+        }
     }
     // `let g = f<w>` where `f<w>` is not one function: the name would be bound to `f` and the
     // arguments lost.
@@ -1476,11 +1479,12 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         auto *targetStream = asStreamType(targetType);
         auto *haveStream   = asStreamType(have);
         if (targetStream != nullptr && haveStream != nullptr &&
-            targetStream->elemType()->equals(haveStream->elemType()) &&
-            targetStream->resources() == haveStream->resources() &&
-            targetStream->terminalType() == nullptr && haveStream->terminalType() != nullptr) {
-            LEAVE("CAST");
-            return valueNode;
+            targetStream->terminalType() == nullptr) {
+            StreamType *narrowed = narrowStreamByDeclaration(targetStream, haveStream);
+            if (narrowed != nullptr && narrowed->equals(haveStream)) {
+                LEAVE("CAST");
+                return valueNode;
+            }
         }
         if (!targetType->assignableFrom(have)) {
             // An unnamed struct value whose fields are the declared type's fields, by name

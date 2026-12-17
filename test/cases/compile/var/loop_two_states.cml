@@ -3,8 +3,10 @@
  * own entry value and its own back edge.
  *
  * `a` accumulates `i` on three rounds (0 + 1 + 2 = 3) and `b` doubles three times (1 * 2 * 2 * 2
- * = 8). The loop head carries three states -- the declared `i`, `a` and `b` -- so the body hands
- * them on as one tuple and the two reads after the loop take their own component.
+ * = 8). The loop head carries three states -- the declared `i`, and the outer `a` and `b` its body
+ * writes -- so its terminal is all three as one tuple; the loop's positions are only the state its
+ * head declares (`i`), and the carried names read after the loop take their own part of its whole
+ * final state.
  *
  * `3` and `8` together say that a loop head carries more than one value of its own (the branch's one
  * join carries one value; a loop head does not have that limit), and that the two writes of one
@@ -17,12 +19,11 @@
 func main() sync {
     var a = 0
     var b = 1
-    let states = (loop i = 0 while i < 3 do {
+    loop i = 0 while i < 3 do {
         a = a + i
         b = b * 2
         i + 1
-    })->collect
-    let final = states->last
-    println(final.1)
-    println(final.2)
+    }
+    println(a)
+    println(b)
 }

@@ -255,11 +255,12 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
     if (stream == nullptr && !arraySource) {
         reject("the receiver of followed_by must be a stream or an array");
     }
-    // An annotation that wrote `T..` erased the terminal from the name's type without changing
-    // the value; a read through that name is the boundary the annotation drew, even though the
-    // node still carries the terminal for the step after it.
+    // An annotation or a call declaration that wrote `T..` erased the terminal from the way the
+    // value is read without changing the value; a read of the terminal through that boundary is
+    // refused, even though the node still carries the terminal for the step after it.
     const bool sealedReceiver =
-        receiver->type() == GCT::NodeKind::DREF && isTerminalSealedName(receiver->name());
+        terminalSealedValues_.contains(receiverNode) ||
+        (receiver->type() == GCT::NodeKind::DREF && isTerminalSealedName(receiver->name()));
     // An array in a stream position is a stream of its elements with the empty terminal: the
     // first segment is the array itself, which the join spreads and ends, handing `()` on.
     Type *terminal = arraySource ? TupleType::create() : stream->terminalType();
@@ -320,6 +321,20 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
     }
     if (element == nullptr) {
         reject("the function given to followed_by must answer a value");
+    }
+    // A joined stream has one element type: every segment's elements are delivered as it. A
+    // repetition's positions are only the states its head declares, so the receiver's elements can
+    // differ from what the second segment answers; reject that here instead of delivering one
+    // element type at run time where the joined stream declared another.
+    Type *firstElement =
+        arraySource ? tt::as_ptr<ArrayType>(receiverType)->elemType() : stream->elemType();
+    if (firstElement == nullptr || !element->assignableFrom(firstElement)) {
+        reject(
+            "the elements the first segment delivers (" +
+            (firstElement != nullptr ? firstElement->toString() : std::string("<none>")) +
+            ") cannot be assigned to the joined stream's element type (" + element->toString() +
+            "); the second segment's answer gives the joined stream its element type, and both "
+            "segments deliver into that one stream");
     }
     Type *resultType = StreamType::create(
         element,

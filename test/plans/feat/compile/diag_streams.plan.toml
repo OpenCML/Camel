@@ -89,14 +89,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "state_read_write_consumers"
-desc = "A writing loop's stream has two consumers: the read of its carried state name after the loop and an explicit loop over it. The compiler reports StreamConsumedTwice and names both consumers; both runs happen once and print the same state and elements. Four schedulers."
+desc = "A writing loop's stream has two consumers: the read of its carried state name after the loop and an explicit loop over it. The compiler reports StreamConsumedTwice and names both consumers; both runs happen once, printing the final state (`2`) and the states the head declares (`1, 2, 3`). Four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/stream/state_read_write_consumers.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "2\n0\n1\n2\n"
+expect_stdout_exact = "2\n1\n2\n3\n"
 expect_stderr_contains = ["name=SemanticDiag::StreamConsumedTwice", "the read of a loop's state after the loop", "a loop"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000

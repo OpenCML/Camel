@@ -25,6 +25,7 @@
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 
 #include <algorithm>
@@ -187,10 +188,52 @@ node_handle_t Builder::functionValueOf(node_handle_t node, const GCT::node_ptr_t
     return node;
 }
 
-node_handle_t Builder::addCallNodeOf(const compile_graph_ptr_t &callee) {
+Type *Builder::callExitTypeOf(const compile_graph_ptr_t &callee, bool &terminalSealed) {
+    terminalSealed = false;
     // The value a call hands on is its callee's lowered exit: the result, and the final values of
     // the `var` parameters after it.
-    node_handle_t call = currGraph_->addFuncNode(callee, callee->funcType()->loweredExitType());
+    Type *exitType = callee->funcType()->loweredExitType();
+    auto *declared = asStreamType(exitType);
+    if (declared == nullptr) {
+        return exitType;
+    }
+    terminalSealed             = declared->terminalType() == nullptr;
+    const auto &view           = callee->view();
+    const StreamType *returned = nullptr;
+    for (const runtime::gc_node_ref_t id :
+         {view.returnNode(), view.exitNode(), view.outputNode()}) {
+        if (id == runtime::kInvalidNodeRef) {
+            continue;
+        }
+        node_handle_t node = view.ref(id);
+        if (node == nullptr) {
+            continue;
+        }
+        auto *stream = asStreamType(nodeTypeOf(node));
+        if (stream == nullptr) {
+            continue;
+        }
+        if (returned == nullptr ||
+            (returned->terminalType() == nullptr && stream->terminalType() != nullptr)) {
+            returned = stream;
+        }
+        if (stream->terminalType() != nullptr) {
+            break;
+        }
+    }
+    if (returned != nullptr) {
+        exitType = narrowStreamByDeclaration(declared, returned);
+    }
+    return exitType;
+}
+
+node_handle_t Builder::addCallNodeOf(const compile_graph_ptr_t &callee) {
+    bool terminalSealed = false;
+    Type *exitType      = callExitTypeOf(callee, terminalSealed);
+    node_handle_t call  = currGraph_->addFuncNode(callee, exitType);
+    if (terminalSealed) {
+        terminalSealedValues_.insert(call);
+    }
     return call;
 }
 
@@ -293,7 +336,12 @@ node_handle_t Builder::createFuncDataNode(
     }
     if (!callableAsResult) {
         // A direct call of a graph whose value was made before: called through a value.
-        auto callNode = addCallSite(currGraph_, graph->funcType()->loweredExitType());
+        bool terminalSealed = false;
+        Type *exitType      = callExitTypeOf(graph, terminalSealed);
+        auto callNode       = addCallSite(currGraph_, exitType);
+        if (terminalSealed) {
+            terminalSealedValues_.insert(callNode);
+        }
         markMacroNode(callNode);
         linkNodes(LinkType::With, resultNode, callNode);
         resultNode = callNode;
