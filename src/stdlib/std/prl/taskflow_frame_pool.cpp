@@ -3,6 +3,7 @@
 
 #include "taskflow.h"
 
+#include "camel/core/context/frame_activities.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/log.h"
 
@@ -468,6 +469,10 @@ void TaskflowFramePool::release(Frame *frame) {
     GUARD(
         frame->runtimeGraph() != nullptr,
         "Taskflow runtime frame pool can only release frames bound to a runtime graph.");
+    // A loop's activity belongs to the frame, not to the pool that took it back: it goes before
+    // the frame can be handed to another activation. A worker releasing a frame it did not take
+    // reaches the frame's activities from here too.
+    FrameActivities::releaseAll(frame);
     LocalArena &local = localArena(frame->runtimeGraph(), frame->frameLayout());
     setActive(frame, false);
     local.free.push_back(frame);
