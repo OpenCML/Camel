@@ -1667,8 +1667,9 @@ void ParserImpl::parseEnumStructPattern() {
     close(m, NK::EnumStructPattern);
 }
 
-/// loopExpr : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
-///          | 'loop' loopFor 'do' loopBody
+/// loopExpr : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
+///          | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
+///          | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
 /// loopState : identDef (':' typeExpr)? '=' logicalOrExpr
 /// loopFor : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr
 /// loopWhile : 'while' logicalOrExpr
@@ -1681,7 +1682,9 @@ void ParserImpl::parseEnumStructPattern() {
 /// condition holds; with both the loop ends when either does. `if` filters the rounds instead: a
 /// round whose condition does not hold runs no body, hands out no value and leaves the state where
 /// it was, and the next round follows. `while` is checked first, then the element is taken, then
-/// the `if` is asked; both may be written, in that order (`for … while … if … do`). A space whose
+/// the `if` is asked; both may be written, in that order (`for … while … if … do`). `if` does not
+/// take the place of `for` or `while`: after a state it is read only when one of them is written,
+/// so `loop s = a if c do …` is refused where its `if` stands. A space whose
 /// rounds pair several sequences by position is one tuple value, and the head takes one name per
 /// sequence as a tuple pattern -- `for (x, y) in (xs, ys)` -- so the round sees the pair; the
 /// pattern is the one `match` reads, as in an `each` head.
@@ -1728,7 +1731,7 @@ void ParserImpl::parseLoop() {
             break;
         }
     }
-    bool clause = false;
+    bool hasLoop = false;
     if (cur_ == TK::KwFor && !panic_) {
         const size_t fm = mark();
         bump();
@@ -1743,24 +1746,27 @@ void ParserImpl::parseLoop() {
             parseLogicalOr();
         }
         close(fm, NK::LoopFor);
-        clause = true;
+        hasLoop = true;
     }
     if (cur_ == TK::KwWhile && !panic_) {
         const size_t wm = mark();
         bump();
         parseLogicalOr();
         close(wm, NK::LoopWhile);
-        clause = true;
+        hasLoop = true;
+    }
+    if (!hasLoop && !panic_) {
+        if (cur_ == TK::KwIf) {
+            unexpected({e(TK::KwFor), e(TK::KwWhile)});
+        } else {
+            unexpected({e(TK::KwFor), e(TK::KwWhile), e(TK::KwIf)});
+        }
     }
     if (cur_ == TK::KwIf && !panic_) {
         const size_t im = mark();
         bump();
         parseLogicalOr();
         close(im, NK::LoopIf);
-        clause = true;
-    }
-    if (!clause && !panic_) {
-        unexpected({e(TK::KwFor), e(TK::KwWhile), e(TK::KwIf)});
     }
     if (!panic_ && expect(TK::KwDo)) {
         parseLoopBody();

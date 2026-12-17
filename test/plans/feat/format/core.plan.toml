@@ -361,7 +361,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "format.each_family_snapshot"
-desc = "Formats `each`, `find` and `race` heads: the condition, `do` left out, a tuple space, and a body that is an `if`."
+desc = "Formats `each` heads with the first-kept and arrived joins: the condition, `do` left out, a tuple space, and a body that is an `if`."
 kind = "snapshot"
 tool = "camel-format"
 case = "../../../cases/format/each_family.cml"

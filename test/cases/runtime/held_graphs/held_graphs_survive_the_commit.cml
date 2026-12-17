@@ -40,8 +40,8 @@ func weights(path: string) => float[] sync {
 
 func score(row: float[]) => float {
     let w = weights('test/cases/runtime/held_graphs/weights.txt')
-    let states = loop i = 0, acc = 0.0 while i < len(row) do (i + 1, acc + w[i] * row[i])
-    return (states->last_or<(0, 0.0)>).1
+    let states = loop sum = 0.0 for i in 0 .. len(row) do sum + w[i] * row[i]
+    return states->last_or<0.0>
 }
 
 func main(a: int, b: int) sync {

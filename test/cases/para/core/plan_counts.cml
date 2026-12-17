@@ -5,10 +5,6 @@ func step(x: int) => int {
 }
 
 func main(n: int) sync {
-    var i = 0
-    let total = loop acc = 0 while i < n do {
-        i = i + 1
-        acc + step(i)
-    }
+    let total = loop total = 0 for i in 1 .. n do total + step(i)
     println(total)
 }

@@ -239,7 +239,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_value"
-desc = "Range facts of constants, integer and float arithmetic, negation, abs, a branch, and calls: each operator the operator table marks transfers its operand ranges. A division result and anything after it is the top (`all`); a function whose values are all bool has no range fact."
+desc = "Range facts of constants, integer and float arithmetic, negation, abs, a branch, and calls: each operator the operator table marks transfers its operand ranges. A constant divisor narrows the quotient (`8 / 2` gives `[4, 4]`); a function whose values are all bool has no range fact. Division whose divisor includes zero is the top, read in `range_integer_ops`."
 kind = "behavior"
 case = "../../../cases/tools/facts/range_values.cml"
 args = ["inspect", "--facts", "${case}"]
@@ -259,7 +259,7 @@ assert(values('inc').includes('[4, 4]'), `inc: ${values('inc')}`)
 assert(values('multiply').includes('[6, 6]'), `multiply: ${values('multiply')}`)
 assert(values('add32').includes('[4.0, 4.0]'), `add32: ${values('add32')}`)
 assert(values('sub64').includes('[3.5, 3.5]'), `sub64: ${values('sub64')}`)
-assert(values('quotient').includes('all'), `quotient: ${values('quotient')}`)
+assert(values('quotient').includes('[4, 4]'), `quotient: ${values('quotient')}`)
 assert(values('only_bool').length === 0, `only_bool: ${values('only_bool')}`)
 }
 """
@@ -305,6 +305,85 @@ const main = values('main')
 assert(main.includes('[3, 5]') && main.includes('[7, 7]'),
   `the direct call results: ${main}`)
 assert(main.every(v => v !== 'all'), `a direct call result reached the top: ${main}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.range_integer_ops"
+desc = "Range facts for the integer operations the operator table declares: truncating and floor division and remainder, min/max, bitwise and shift operations, and scalar numeric conversions. Constant operands keep their exact value, a divisor range that includes zero is the top, and a conversion that leaves its target's domain is the top."
+kind = "behavior"
+case = "../../../cases/tools/facts/range_integer_ops.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ranges = facts.filter(f => f.kind === 'core.range')
+const values = (graph) => ranges.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(ranges.length > 0, 'no core.range fact at all')
+assert(values('quotient').includes('[4, 4]'), `quotient: ${values('quotient')}`)
+assert(values('remainder').includes('[-1, -1]'), `remainder: ${values('remainder')}`)
+assert(values('floor_q').includes('[-4, -4]'), `floor_q: ${values('floor_q')}`)
+assert(values('floor_r').includes('[1, 1]'), `floor_r: ${values('floor_r')}`)
+assert(values('divide').includes('all'), `divide with a zero divisor: ${values('divide')}`)
+assert(values('smaller').includes('[3, 3]'), `smaller: ${values('smaller')}`)
+assert(values('larger').includes('[9, 9]'), `larger: ${values('larger')}`)
+assert(values('band').includes('[8, 8]'), `band: ${values('band')}`)
+assert(values('bor').includes('[14, 14]'), `bor: ${values('bor')}`)
+assert(values('bxor').includes('[6, 6]'), `bxor: ${values('bxor')}`)
+assert(values('left').includes('[16, 16]'), `left: ${values('left')}`)
+assert(values('right').includes('[16, 16]'), `right: ${values('right')}`)
+assert(values('wide32').includes('[3.0, 3.0]'), `wide32: ${values('wide32')}`)
+assert(values('narrow32').includes('[7, 7]'), `narrow32: ${values('narrow32')}`)
+assert(values('truncate').includes('[2, 2]'), `truncate: ${values('truncate')}`)
+assert(values('absolute').includes('[7, 7]'), `absolute: ${values('absolute')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "program_facts.range_narrowing"
+desc = "A loop state is joined from its initial value and its body's next value, and the body's state port is narrowed by the loop's ordering condition: `i < 10` gives the head [0, 9] and the loop value [0, 10], `i > 0` gives the head [1, 10]. The loop node anchors that state range even when it delivers the states as a stream or a sequence. A branch arm is narrowed under the comparison that selects it. A condition that is not an ordering comparison of the state, or an ordering comparison of another value, narrows nothing and the loop reaches the top. The value of a `(loop…)->last` call is the top: it reads the last element of a stream through `EACH[collect]` and `last_arr`, and range propagation through streams and arrays is outside this batch; the call result in `main` is asserted as `all` accordingly."
+kind = "behavior"
+case = "../../../cases/tools/facts/range_narrowing.cml"
+args = ["inspect", "--facts", "${case}"]
+
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const facts = input.normalized.stdout.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.parse(l.slice(5)))
+const ranges = facts.filter(f => f.kind === 'core.range')
+const values = (graph) => ranges.filter(f => f.anchors[0].graph === graph).map(f => f.value)
+assert(ranges.length > 0, 'no core.range fact at all')
+const ten = values('loop_to_ten')
+assert(ten.includes('[0, 9]'), `loop_to_ten head: ${ten}`)
+assert(ten.includes('[0, 10]'), `loop_to_ten loop value: ${ten}`)
+const n = values('loop_to_n')
+assert(n.includes('[0, 9]'), `loop_to_n head: ${n}`)
+assert(n.includes('[0, 10]'), `loop_to_n loop value: ${n}`)
+const down = values('loop_from_ten')
+assert(down.includes('[1, 10]'), `loop_from_ten head: ${down}`)
+assert(down.includes('[0, 10]'), `loop_from_ten loop value: ${down}`)
+assert(values('loop_for_ten').includes('[0, 9]'), `loop_for_ten head: ${values('loop_for_ten')}`)
+assert(values('loop_for_ten').includes('[0, 10]'), `loop_for_ten loop value: ${values('loop_for_ten')}`)
+const plain = values('loop_for_plain')
+assert(plain.includes('[0, 0]'), `loop_for_plain: ${plain}`)
+const upper = values('branch_upper')
+assert(upper.includes('[0, 7]'), `branch_upper: ${upper}`)
+assert(!upper.includes('[0, 8]'), `branch_upper was not narrowed: ${upper}`)
+assert(upper.every(v => v !== 'all'), `branch_upper reached the top: ${upper}`)
+const lower = values('branch_lower')
+assert(lower.includes('[1, 5]'), `branch_lower: ${lower}`)
+assert(!lower.includes('[0, 5]'), `branch_lower was not narrowed: ${lower}`)
+const impossible = values('branch_impossible')
+assert(impossible.includes('[10, 10]'), `branch_impossible: ${impossible}`)
+assert(!impossible.includes('[3, 10]'), `branch_impossible was not narrowed: ${impossible}`)
+assert(values('branch_other').includes('[1, 2]'), `branch_other: ${values('branch_other')}`)
+assert(values('loop_other').includes('all'), `loop_other: ${values('loop_other')}`)
+assert(values('loop_not_equal').includes('all'), `loop_not_equal: ${values('loop_not_equal')}`)
+assert(values('main').includes('all'), `a last call result should stay the top: ${values('main')}`)
 }
 """
 timeout_ms = 20000

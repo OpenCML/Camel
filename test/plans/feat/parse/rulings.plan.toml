@@ -148,6 +148,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "rulings.loop_if_alone_is_not_a_head"
+desc = "`if` filters the rounds and does not stand in for `for` or `while`: a state head whose only clause is `if` is a syntax error at that `if`, which says the loop clause is expected."
+kind = "negative"
+case = "../../../cases/parse/rulings/loop_if_only.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+expect_diagnostic_line = 2
+expect_output_contains = ["expected 'for' or 'while'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "rulings.loop_is_a_keyword"
 desc = "`loop` is a keyword: a function cannot be named `loop`."
 kind = "negative"

@@ -1142,6 +1142,12 @@ void OperatorTable::declareSemantics(std::string_view uri, sem::OperatorSemantic
         if (!semantics.faults && old->faults) {
             semantics.faults = old->faults;
         }
+        if (semantics.range == sem::RangeTransfer::None) {
+            semantics.range = old->range;
+        }
+        if (semantics.comparison == sem::RangeComparison::None) {
+            semantics.comparison = old->comparison;
+        }
     }
     declarations_.push_back(std::make_unique<const sem::OperatorSemantics>(std::move(semantics)));
     const sem::OperatorSemantics *published = declarations_.back().get();

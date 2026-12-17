@@ -43,8 +43,8 @@ func only_bool(flag: bool) => bool {
 }
 
 func main() sync {
-    // Typed f32 locals keep f32 DATA in the graph. `f32(1.5)` would be a cast, and casts are
-    // outside the transfer (they answer the top), which is not what this case reads.
+    // Typed f32 locals keep f32 DATA in the graph. A conversion function (`f32(1.5)`) is a
+    // different case: its range is the converted interval, read in `range_integer_ops`.
     let left: f32 = 1.5
     let right: f32 = 2.5
     println(add_consts(3))

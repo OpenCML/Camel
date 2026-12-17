@@ -157,17 +157,30 @@ GOLDEN_JSON = HERE / "fusion_group_none.profile.golden.json"
 # `autodiff:with_grad`'s own (12 -> 16): they are per call and not per step -- the report's
 # allocations per step stay 12.0, and the run's total is 56 / 72 / 120 at steps 2 / 3 / 6. Every
 # other row, count, block payload, byte count, phase and both printed values are as they were.
+#
+# Re-recorded after the training loop was written as a counted `for` loop: it takes its three rounds
+# from `for step in 0 .. steps` and reads its final state with `->last`, instead of writing the
+# condition in a `while step < steps` loop and destructuring the loop's value directly. The final
+# state is the same one, the number of rounds is the same three, and the program prints the same
+# `none steps=3 w=92.44482 value=16.0`. The loop hint moves one column right, 24:26 -> 24:27,
+# because the loop expression is parenthesized before `->last`; the while comparison's four
+# `std:op/lt_l` calls leave the report, the range adds one `std:range/to_range` call (3 allocator
+# calls), and the final-state read adds one `std:struct/last_arr` call (0 allocator calls).
+# Operator calls fall 70 -> 68 and operators per step 20 -> 19. Allocator calls rise 72 -> 79, and
+# 58 -> 60 inside operator calls: `std:range/to_range` adds 3, `autodiff:with_grad` falls 16 -> 15,
+# and the remaining 5 are outside operator calls. Every other operator row, the phase table, the
+# block payloads, the byte counts and both printed values are as they were.
 
 # The measured numbers a report prints: durations, shares and byte counts. Everything else in the
 # report is a count or a name, and must not change.
 #
 # What the two goldens hold is the report this tree prints, name for name: every operator row and
 # the loop hint's operator list spell the core's operators on `std` (`std:io/println`,
-# `std:op/add_l`, `std:op/lt_l`, `std:str/format`, and `std:op/access`, `std:op/access_key`,
+# `std:op/add_l`, `std:str/format`, and `std:op/access`, `std:op/access_key`,
 # `std:op/fill` in the hint, whose JSON `hints[0].operators` string is the same list), which is the
 # protocol `kCoreOperatorProtocol` names; and the compilation table holds the rows the module cache
 # writes -- `cache.miss <module>` for each module a run compiles (prelude, types, autodiff, tensor)
-# and `commit`. The operator calls, the rows' counts, operators per step (20), allocations per
+# and `commit`. The operator calls, the rows' counts, operators per step (19), allocations per
 # step (12.0) and both printed values are the program's own; the row order is this file's sort by name.
 TIME = re.compile(r"\b\d+(?:\.\d+)?\s?(?:ns|µs|ms|s)\b")
 PERCENT = re.compile(r"\b\d+(?:\.\d+)?%")
