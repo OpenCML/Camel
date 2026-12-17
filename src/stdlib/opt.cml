@@ -657,6 +657,9 @@ func optimize_from::<F>(f: F, round: int, growth_budget: int, constant_budget: i
 /// that need no numeric permission, as `safe_fp=true` does for `std::opt`, and `max_rounds` is the
 /// C++ pass's own bound of 16. Each stage takes its parameter from here, which is the
 /// `->pass<parameter: value>` form.
+/// Its scope is the entry and the functions reachable from it through calls: a function value read
+/// as data keeps the graph it had, while a call follows the rewritten graph; it clones each graph it
+/// rewrites, so the old program's values are unaffected.
 /// @example (func (x: int) { x * 3 + x * 4 })->optimize
 #macro
 with <growth_budget: int = 4096, constant_budget: int = 8388608, safe_fp: bool = false, max_rounds: int = 16, rules: Rule[] = []>

@@ -1767,6 +1767,7 @@ Application applyRewrite(
     const camel::runtime::RewriteSelection &selection = {}) {
     camel::runtime::GCGraph *subject = function->graph();
     camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), base, subject);
+    session.setKeepValueHeldFunctions(true);
     camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
     camel::runtime::RewriteStats total;
     total.fixpoint                  = true;
@@ -2428,6 +2429,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 camel::runtime::RuntimeGraphDraftSession session(
                     ctx.shared_from_this(),
                     programNow());
+                session.setKeepValueHeldFunctions(true);
                 // A condition is Camel code, and so is a safepoint (see saturate): the draft
                 // this session opens must keep its static values relocatable until the commit reads
                 // it, and whyNot asks the condition while it is open.
@@ -2496,6 +2498,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             return answer(std::format("`{}` compiles to no rule", ruleNow()->name()));
         }
         camel::runtime::RuntimeGraphDraftSession session(ctx.shared_from_this(), programNow());
+        session.setKeepValueHeldFunctions(true);
         // A condition is Camel code, and so is a safepoint (see saturate): the draft this
         // session opens must keep its static values relocatable until the commit reads it, and
         // whyNot asks the condition while it is open.
@@ -2539,6 +2542,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             base,
             subjectOf(norm)->graph());
         session.setGraphState(camel::runtime::GraphState::Tabled);
+        session.setKeepValueHeldFunctions(true);
         // A condition is Camel code, and so is a safepoint: every draft this session has opened
         // must keep its static values relocatable until the commit reads them again, not only the
         // one the engine is saturating now.
@@ -5047,6 +5051,7 @@ void checkOneRule(
                 ctx.shared_from_this(),
                 program,
                 const_cast<camel::runtime::GCGraph *>(lhsGraph));
+            session.setKeepValueHeldFunctions(true);
             // A condition is Camel code, and so is a safepoint (see `saturate`): the draft this
             // session opens must keep its static values relocatable until the commit reads it, and
             // the condition below runs while it is open.

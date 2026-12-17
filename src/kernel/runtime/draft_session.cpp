@@ -586,7 +586,8 @@ uint64_t draftGraphOrigin(
 // or not -- is the draft's own answer (`collectDraftSubGraphs`, `GraphDraft::isModuleRoot`).
 GCGraph *encodeDraftGraph(
     const camel::core::context::context_ptr_t &context, const RuntimeDraftIdentity &identity,
-    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes) {
+    GraphTransaction &transaction, const Program *program, GCGraph *target, size_t bytes,
+    bool keepValueHeldFunctions = false) {
     const auto &draft = transaction.graph();
     // A graph built from nothing is the compiler's or a pass's own product (a macro expansion
     // builds its graphs this way), so the record of each operator's call is written here from the
@@ -678,7 +679,10 @@ GCGraph *encodeDraftGraph(
         if (staticSlots.size() < tupleType->size()) {
             staticSlots.resize(tupleType->size(), NullSlot);
         }
-        const std::unordered_set<size_t> valueHeldSlots = staticSlotsReadAsValues(draft);
+        // A value-held function stays on its old program only when the pass that commits defines
+        // its scope over calls; every other commit clones the value with the graphs it names.
+        const std::unordered_set<size_t> valueHeldSlots =
+            keepValueHeldFunctions ? staticSlotsReadAsValues(draft) : std::unordered_set<size_t>{};
         ObjectCache objectCache;
         for (size_t i = 1; i < tupleType->size(); ++i) {
             if (!shouldTraverseStaticSlotType(tupleType->typeAt(i)) || valueHeldSlots.contains(i)) {
@@ -2203,7 +2207,8 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             *entry.transaction,
             committed,
             encoding.fresh.at(graph),
-            encoding.bytes.at(graph));
+            encoding.bytes.at(graph),
+            keepValueHeldFunctions_);
     };
 
     for (auto *graph : closure) {

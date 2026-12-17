@@ -209,6 +209,14 @@ class RuntimeGraphDraftSession {
     /// nodes says Tabled.
     void setGraphState(GraphState state) { graphState_ = state; }
 
+    /// Whether a commit keeps a function value that its draft reads as data in the program it came
+    /// from, instead of cloning it into the program the commit builds. False by default: every
+    /// graph reachable from the entry, including a function passed on as a value, is cloned into
+    /// the new program. The rewrite pass sets it because `opt::optimize` defines its scope over
+    /// calls: a function value read as data keeps its graph, while a call follows the rewritten
+    /// one.
+    void setKeepValueHeldFunctions(bool keep) { keepValueHeldFunctions_ = keep; }
+
     /// The graph of `graph`, to edit in place, and the root graph's. **Handed out by reference**:
     /// a pass binds it and keeps it, so the session answers the one graph it holds for that
     /// graph, at one address, for as long as it holds it -- never a fresh object per call. The
@@ -456,6 +464,7 @@ class RuntimeGraphDraftSession {
     ProgramHold staged_;
     GCGraph *runtimeRoot_ = nullptr;
     GraphState graphState_ = GraphState::Executable;
+    bool keepValueHeldFunctions_ = false;
     std::unordered_map<GCGraph *, std::unique_ptr<DraftEntry>> drafts_;
     /// The graphs handed out for editing (edit, rootDraft) or changed by the commit itself.
     /// The commit drops those it encodes back to the same content (sameContent).

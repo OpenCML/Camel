@@ -212,6 +212,8 @@ export func jit::<F>(f: F) => F! when is_function::<F>()
 /// closure is left when the rounds begin -- and then repeats call rewriting, folding, cse, algebra
 /// and dce until the graph settles. The lowering is this pass's own first step, not a step the
 /// driver adds: naming `std::opt` is asking for the whole of it (design principles 9.1, 9.2).
+/// Its scope is every graph reachable from the entry, including functions passed on as values; it
+/// clones each graph it rewrites, so the old program's values keep the graphs they held.
 with <
     /// Keep the algebraic stage to strictly equivalent floating-point transformations
     /// (design principles 7.4).

@@ -4,7 +4,7 @@
  * compile-time refusal naming the rule set parameter.
  */
 
-import { Node, is_constant } from graph
+import { Graph, Node, is_constant } from graph
 import { Rule, rewrite } from rewrite
 
 rule plus_zero(x: int) { x + 0 => x }
