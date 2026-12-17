@@ -799,6 +799,17 @@ bool Builder::isPoisonedName(const std::string &name) const {
     return false;
 }
 
+bool Builder::isTerminalSealedName(const std::string &name) const {
+    for (node_scope_ptr_t scope = nodeScope_; scope; scope = scope->outer()) {
+        if (!scope->has(name, false)) {
+            continue;
+        }
+        auto it = terminalSealedNames_.find(scope);
+        return it != terminalSealedNames_.end() && it->second.contains(name);
+    }
+    return false;
+}
+
 void Builder::recordDeclaration(
     const std::string &name, node_handle_t node, const GCT::node_ptr_t &decl) {
     const auto origin                    = decl->origin();

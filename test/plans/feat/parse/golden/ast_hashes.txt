@@ -763,7 +763,7 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 ec8b28e153f6111a ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-7d6ed30c162efea9 ok src/stdlib/rulesets/transpose.cml
+111e8a15f40752c3 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -2593,11 +2593,14 @@ a3d8dddc04abfec1 ok test/cases/compile/transforms/transpose_loop_escape_two_stat
 6342a47eac1fd2a8 ok test/cases/compile/transforms/transpose_of_a_stated_shape_answers.cml
 a3ff672100a6d8f5 ok test/cases/compile/transforms/transpose_of_a_sum_over_a_parameter.cml
 e7b20890f0477168 ok test/cases/compile/transforms/transpose_of_an_open_element_read_is_refused.cml
+9857c3df47e96ddd ok test/cases/compile/transforms/transpose_of_an_open_index_take_is_refused.cml
 2321678b33e32eab ok test/cases/compile/transforms/transpose_of_an_open_shape_is_refused.cml
+f82224b865562282 ok test/cases/compile/transforms/transpose_of_an_open_slice_is_refused.cml
 a4c501185fc1e6a7 ok test/cases/compile/transforms/transpose_product_fixed_shape.cml
 ebaf40b0c359061c ok test/cases/compile/transforms/transpose_refuses_a_nonlinear_operator.cml
 ab2af4738e9a7ddb ok test/cases/compile/transforms/transpose_refuses_a_parameter_value_it_cannot_be_handed.cml
 39d481f3bbab1d0d ok test/cases/compile/transforms/transpose_refuses_maximum.cml
+502fe9ce4d985723 ok test/cases/compile/transforms/transpose_slice_and_index_take_from_type.cml
 13ec214f9f801e8b ok test/cases/compile/transforms/transpose_still_turns_add_tensor.cml
 688a6b73f0f42f0e ok test/cases/compile/transforms/transpose_still_turns_linear_operators.cml
 9b54950518e351c0 ok test/cases/compile/transforms/transpose_still_turns_subtract.cml
@@ -3728,6 +3731,7 @@ e717636a9895602d ok test/cases/modules/autodiff/has_aux_library_plain.cml
 4077c83a0e58b19d ok test/cases/modules/autodiff/jax_vmap_tensor.cml
 f947d2ae98d2b901 ok test/cases/modules/autodiff/library_append_both_legs.cml
 b29c2756730c406d ok test/cases/modules/autodiff/library_axis_reduction_flag_omitted.cml
+e0e491e513562000 ok test/cases/modules/autodiff/library_batch_norm_train_both_legs.cml
 071b2d4d04604342 ok test/cases/modules/autodiff/library_branch_chain.cml
 57062e79467ed240 ok test/cases/modules/autodiff/library_branch_residual.cml
 b297a1e0560553ee ok test/cases/modules/autodiff/library_branch_tuple.cml
@@ -3749,7 +3753,7 @@ b11ffc845fc41f75 ok test/cases/modules/autodiff/library_effect_dropped_with_loop
 a5f0e0cab913f228 ok test/cases/modules/autodiff/library_fold_loop.cml
 f3215062ebba9ede ok test/cases/modules/autodiff/library_forward_branch_join.cml
 77a85668ad09fbaf ok test/cases/modules/autodiff/library_forward_elementwise_both_legs.cml
-a0333a610be6b582 ok test/cases/modules/autodiff/library_forward_rules_a.cml
+3e5fe6fd7596272c ok test/cases/modules/autodiff/library_forward_rules_a.cml
 c671c6c19db095fe ok test/cases/modules/autodiff/library_function_value_recursion.cml
 1d682c6656597e78 ok test/cases/modules/autodiff/library_gelu_both_legs.cml
 7afe45850e519319 ok test/cases/modules/autodiff/library_grad_after_inline.cml
@@ -3789,6 +3793,7 @@ d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
 b81ec96cb7dc3794 ok test/cases/modules/autodiff/library_scatter_into.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
+5e215af8cb4dfb52 ok test/cases/modules/autodiff/library_slice_index_take_forms_both_legs.cml
 b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml
 16b502ddcf54ffb8 ok test/cases/modules/autodiff/library_square_under_macro.cml
 cab6a281085251c0 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
@@ -4939,7 +4944,7 @@ e50e1c83b55de0d3 ok test/cases/modules/tiles/nested_capture_upload.cml
 4fe5a454363f7246 ok test/cases/modules/tiles/nested_closure_placement.cml
 537157fb2376a0d5 ok test/cases/modules/tiles/numeric_benchmark.cml
 cfd81567c2ff8713 ok test/cases/modules/tiles/numeric_permissions.cml
-aee0a9da42b00d94 ok test/cases/modules/tiles/ordinary_adam_loop.cml
+51692b9dacb4e9b8 ok test/cases/modules/tiles/ordinary_adam_loop.cml
 9d3e1f705c0ede15 ok test/cases/modules/tiles/ordinary_block_observation.cml
 b440e15e057fbe15 ok test/cases/modules/tiles/outputs.cml
 b5a2c5bdee4991a1 ok test/cases/modules/tiles/place_foreign.cml

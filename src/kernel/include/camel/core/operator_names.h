@@ -59,8 +59,8 @@ inline constexpr std::string_view kAssignmentGroup = "__assn__";
 inline constexpr std::string_view kCoreOperatorProtocol = "std";
 
 /// The URI of the operator that reads a stream's ending value. The compiler builds the node for
-/// it itself rather than through a library declaration, so the builder and the diagnostics reader
-/// name that operator here instead of each spelling its URI.
+/// it itself rather than through a library declaration, so the builder names that operator here
+/// instead of spelling its URI.
 inline constexpr std::string_view kEndingOperatorUri = "std:op/ending";
 
 /// Whether `uri` names an operator of the core rather than one of a module. The core writes its

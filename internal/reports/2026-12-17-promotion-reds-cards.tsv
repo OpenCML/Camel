@@ -240,10 +240,14 @@ opt.commit_refusal	commit_refusal.loop_body_read	C-1216-151
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	C-1216-154
 compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1216-154
 
-# Same measured tip (reading 2026-12-17-promotion-269): two gpu.block_residency cases that were red in
-# 265-267 and green in 268 turned red again. The gpu sweep ran with card 0 held by another process
-# (pid 3757204, 1198 MiB, 38% utilization) under a load of 29 of 32 cores, and the log names the card
-# as the cause of the sweep's reds. Host reason, temporary: rerun these two when the card is idle.
-# Green closes the card; red keeps it. One card, C-1216-155:
-gpu.block_residency	adam_three_rounds_cuda	C-1216-155
-gpu.block_residency	adam_zero_rounds_cuda	C-1216-155
+# Same measured tip (reading 2026-12-17-promotion-269): two gpu.block_residency reds that had been red
+# in 265-267. They are not host-caused: the 268 baseline did not read them at all (its record lists
+# "unread_reds": 2 and unread_red_names = these two, "not read here and not in the comparison"), so
+# 268's green was an unread baseline copy, not a pass. Rerun alone on an idle card 0 at 00262b99a8
+# (run 20261217_153135_32820_u3u3, usedMib=17/24576, no compute app): both still red.
+# adam_three_rounds_cuda is the old C-1210-1280 (only the final model crosses to the host;
+# download_block = Model x3, (Model, Model), float, int[1]). adam_zero_rounds_cuda is a new card
+# C-1216-156 (prelude.cml:1176 Index -1 is out of range for an array of length 0; rounds=0 exits 1).
+# Rehomed from C-1216-155, which is withdrawn:
+gpu.block_residency	adam_three_rounds_cuda	C-1210-1280
+gpu.block_residency	adam_zero_rounds_cuda	C-1216-156

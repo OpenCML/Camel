@@ -475,6 +475,23 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
         throw;
     }
     declaresVariable_ = isVar;
+    // The written stream type may leave out a terminal the value still carries. The value is
+    // the same node, so the terminal stays on it for the step that later reads the stream, and
+    // is refused only when read through this name (`visitFollowedBy`). A name bound to a value
+    // already known by such a name writes the same narrowed type and keeps the refusal.
+    bool terminalSealed = false;
+    if (gct->size() > 0 && !typedCell) {
+        const GCT::node_ptr_t &initializer = gct->at(0);
+        if (initializer->type() == GCT::NodeKind::CAST && initializer->annotation()) {
+            auto *writtenStream = tt::as_ptr<StreamType>(boundType(initializer->targetType()));
+            auto *valueStream =
+                node != nullptr ? tt::as_ptr<StreamType>(valueTypeOf(nodeTypeOf(node))) : nullptr;
+            terminalSealed = writtenStream != nullptr && writtenStream->terminalType() == nullptr &&
+                             valueStream != nullptr && valueStream->terminalType() != nullptr;
+        } else if (initializer->type() == GCT::NodeKind::DREF) {
+            terminalSealed = isTerminalSealedName(initializer->name());
+        }
+    }
     // `let g = f<w>` where `f<w>` is not one function: the name would be bound to `f` and the
     // arguments lost.
     try {
@@ -522,6 +539,9 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     // is where the name's declaration lives, and a `let` is the same binding without one.
     node_handle_t bound = node;
     bool success        = insertNode(ident, bound);
+    if (success && terminalSealed) {
+        terminalSealedNames_[declScope].insert(ident);
+    }
     if (success && unassigned) {
         // Nothing stands for the name yet: a write gives it its first value, and a read before
         // that is not one the program can write.
@@ -1444,6 +1464,20 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         // other is refused, as numbers are not converted implicitly (design principles 5.1).
         Type *have = valueTypeOf(sourceType);
         if (targetType->equals(have)) {
+            LEAVE("CAST");
+            return valueNode;
+        }
+        // A stream annotation that only leaves out the terminal the graph still carries names
+        // the same stream: the elements, the resources and the delivery are unchanged. The
+        // annotation is how the type is written, not a value of its own, so the name takes the
+        // value as it is; a read of the erased terminal through the name is refused where it is
+        // asked for (visitFollowedBy), and every later step reads the terminal the stream has.
+        auto *targetStream = tt::as_ptr<StreamType>(targetType);
+        auto *haveStream   = tt::as_ptr<StreamType>(have);
+        if (targetStream != nullptr && haveStream != nullptr &&
+            targetStream->elemType()->equals(haveStream->elemType()) &&
+            targetStream->resources() == haveStream->resources() &&
+            targetStream->terminalType() == nullptr && haveStream->terminalType() != nullptr) {
             LEAVE("CAST");
             return valueNode;
         }

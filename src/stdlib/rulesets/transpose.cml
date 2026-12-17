@@ -26,7 +26,7 @@
  * `node scripts/stdlib-reference.mjs --write`.
  */
 
-import { concat_arr, copy_arr, index_into_axis, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
+import { concat_arr, copy_arr, index_into_axis, index_take, init_of, last_of, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated, zeros_n } from std::kernels
 import {
     add_cotangent,
     add_cotangent_c,
@@ -60,7 +60,7 @@ import { print } from debug
 // design principles 10.1 allows between modules (only a *type* cycle is diagnosed; the one-way
 // layering the build enforces is the C++ kernel's, 10.5) and `rulesets.jvp` records the same
 // import from the forward side.
-import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
+import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, batch_norm_train, batch_norm_train_grad, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
 import { download, upload } from tiles
 import { is_array, is_float, is_same } from types
@@ -555,6 +555,63 @@ export rule layer_norm_t::<T>(x: T[...], gamma: T[...], beta: T[...]) {
             layer_norm_grad(x, gamma, ct, 0),
             layer_norm_grad(x, gamma, ct, 1),
             layer_norm_grad(x, gamma, ct, 2)
+        )
+    }
+}
+
+// ---- the transpose rule of `batch_norm_train` ----
+//
+// `batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)` answers
+// `(y, new_running_mean, new_running_var)`. The engine's pullback accumulates only the first result
+// (`lib/nn/tensor_ops.cpp#batchNormTrainVjp`), so the cotangents of the running statistics are not
+// read and `momentum` and `eps` receive no gradient. The law answers the seven operands in order;
+// the three gradient operands of the first result are the engine's own gradients at the cotangent
+// of `y`, the two running statistics answer zeros, and the two numbers answer zero.
+//
+// The cotangent arrives as a tuple because the call answers three values. Its first slot is the
+// only one the engine reads; the running statistics' slots are kept in the tuple so the law's left
+// side is the call's full answer, not a shortened spelling. The helper functions below destructure
+// that tuple, read its first slot, and peel the three gradient answers the engine returns in one
+// tuple out of `batch_norm_train_grad`, one answer per operand position. A law's right side cannot
+// contain a member read, so the destructuring is inside the helpers and the right side stays a
+// tuple of calls.
+func bn_train_dx(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.0
+}
+
+func bn_train_dgamma(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.1
+}
+
+func bn_train_dbeta(x: f32[...], gamma: f32[...], ct: (f32[...], f32[...], f32[...]), eps: float) => f32[...] {
+    let (dy, _, _) = ct
+    let g = batch_norm_train_grad(x, gamma, dy, eps)
+    return g.2
+}
+
+export rule batch_norm_train_t(
+    x: f32[...],
+    gamma: f32[...],
+    beta: f32[...],
+    running_mean: f32[...],
+    running_var: f32[...],
+    momentum: float,
+    eps: float
+) {
+    batch_norm_train(x, gamma, beta, running_mean, running_var, momentum, eps)
+        => func (ct: (f32[...], f32[...], f32[...])) {
+        (
+            bn_train_dx(x, gamma, ct, eps),
+            bn_train_dgamma(x, gamma, ct, eps),
+            bn_train_dbeta(x, gamma, ct, eps),
+            zeros_like(running_mean),
+            zeros_like(running_var),
+            0.0,
+            0.0
         )
     }
 }
@@ -1494,6 +1551,22 @@ export rule slice_stated_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, en
     scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
 } }
 
+// ---- the transpose of a slice whose extents are in its type ----
+//
+// A direct transpose walks the call the program wrote, `slice(t, axis, start, end, step)` or the
+// four-word form with the step left out. The parent's extents are not an operand of that call, so
+// each law names one port more than its operator; the step materializes `extent_of` from the
+// operand's type (`lib/transforms/rule_expand.cpp#statedExtentsValue`). An open-rank operand has
+// no extents to materialize and stays a named refusal; a vjp still reaches the stated slice through
+// the forward law and `slice_stated_t`.
+export rule slice_t::<T, X, A, B, E, S, L>(t: X, axis: A, start: int?, end: int?, step: S, extents: L) when is_float::<T>() && (is_same::<B, int?>() || is_same::<B, int>() || is_same::<B, void>()) && (is_same::<E, int?>() || is_same::<E, int>() || is_same::<E, void>()) { slice(t, axis, start, end, step) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, step)
+} }
+
+export rule slice_four_t::<T, X, A, B, E, L>(t: X, axis: A, start: int?, end: int?, extents: L) when is_float::<T>() && (is_same::<B, int?>() || is_same::<B, int>() || is_same::<B, void>()) && (is_same::<E, int?>() || is_same::<E, int>() || is_same::<E, void>()) { slice(t, axis, start, end) => func (ct: T[...]) {
+    scatter_slice(ct, zeros_of_shape(ct, extents), axis, start, end, 1)
+} }
+
 // ---- the transpose rule of `tensor:take` ----
 //
 // A take picks rows, so its adjoint puts each row's cotangent back where that row came from and
@@ -1760,6 +1833,28 @@ func take_cotangent_from_type::<T>(
 /// right side answers one value, and the extents it scatters into are the operand's own.
 export rule take_from_type_t::<T, X, I, A>(t: X, indices: I, at: A) when is_float::<T>() { take(t, indices) => func (ct: T[...]) {
     take_cotangent_from_type(ct, indices, at)
+} }
+
+// ---- the transpose of `index_take` with the row count in its type ----
+//
+// `index_take(t, positions)` is the read at several positions of the first dimension; its adjoint
+// puts each selected row's cotangent back at the positions stated, summing where a position repeats,
+// and the parent's row count is not an operand of the read. The law names one port more than the
+// operator, the extents its operand's type states. An open-rank operand has no extents to
+// materialize and remains a named refusal; the forward law and `take_from_type_t` answer the vjp.
+func index_take_cotangent_from_type::<T>(
+    ct: T[...],
+    positions: int[...],
+    at: int[]
+) => T[...]
+    when is_float::<T>() {
+    let base = zeros_of_shape(ct, at)
+    return scatter_rows(base, positions, ct, 0)
+}
+
+/// The transpose of `index_take(t, positions)`.
+export rule index_take_t::<T, X, I, A>(t: X, positions: I, at: A) when is_float::<T>() { index_take(t, positions) => func (ct: T[...]) {
+    index_take_cotangent_from_type(ct, positions, at)
 } }
 
 /// The cotangent of `mean<axis, keepdims>(t)`: each lane's `ct` spread back over the lane it was

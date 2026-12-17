@@ -1,0 +1,33 @@
+// A direct transpose of a slice whose parent type states no extents, beside the vjp that still
+// works because the shape travels as a value there.
+//
+// `slice_t` and `slice_four_t` name one port more than `slice` has: the extents of the parent, which
+// the walk materializes from the operand's type. `float[...]` states none, so the bare transposition
+// is refused by name, naming the function, the parameter and its type. The same body through `vjp`
+// is answered by `jvp_slice` (which states `shape(t)`) and `slice_stated_t`, and the two readings
+// print in one run: the vjp's value and gradient first, then the refusal.
+//
+//     x = [[1, 2, 3], [4, 5, 6], [7, 8, 9]], seed = [[1, 1, 1], [2, 2, 2]]
+//     slice(x, 0, 0, 2, 1) = [[1, 2, 3], [4, 5, 6]]
+//     dL/dx = [[1, 1, 1], [2, 2, 2], [0, 0, 0]]
+//
+//     camel test/cases/compile/transforms/transpose_of_an_open_slice_is_refused.cml
+import rulesets.transpose
+import { slice } from tensor
+import { transpose } from transforms
+import { vjp } from vjp
+
+/// The declaration states no extents; the same body is refused directly and answered through vjp.
+func sliced(x: float[...]) => float[...] {
+    return slice(x, 0, 0, 2, 1)
+}
+
+func main() sync {
+    let xs = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]] as float[3, 3]
+    let seed = [[1.0, 1.0, 1.0], [2.0, 2.0, 2.0]] as float[2, 3]
+    let (value, pullback) = vjp(sliced)(xs)
+    `open slice vjp value={} dL/dx={}`->format<value, pullback(seed).0>->println
+
+    let back = transpose(sliced)
+    `open slice transpose answered {}`->format<back(seed)>->println
+}

@@ -1,0 +1,69 @@
+// The five-word slice, the four-word slice and the index-take through both legs.
+//
+// `library_slice_both_legs.cml` reads the subscript forms and an open end through the engine's `grad`
+// and the library's `vjp`; this case adds the two calls whose reverse laws are filed by their own
+// names (`slice_t` at five operands, `slice_four_t` at four) and the row read `xs[[...]]`
+// (`index_take_t`), on a float[4, 3] with every value distinct. Every loss squares what the read
+// returned, so a cotangent that scattered a constant or landed at another position is a different
+// array, not a shifted reading of the same numbers:
+//
+//   five    rows 0 and 2, `slice(x, 0, 0, 4, 2)`: dL/dx is 2x at rows 0 and 2, zero elsewhere;
+//   four    columns 0 and 1, `slice(x, 1, 0, 2)`: 2x in those columns, zero in column 2;
+//   gather  rows 3, 1 and 1, `x[[3, 1, 1]]`: row 3 once and row 1 twice, so row 1's gradient is
+//           doubled twice (4x) and rows 0 and 2 stay zero.
+//
+// The engine's `grad` and the library's `vjp` must agree element by element; the library arrays for
+// two of the readings are printed so the values are on the record as well as the equality.
+
+import { grad } from autodiff
+import { abs, slice, sum } from tensor
+import { vjp } from vjp
+
+with <x: float[4, 3]>
+func five_with() => float {
+    let r = slice(x, 0, 0, 4, 2)
+    return sum(r * r)
+}
+func five_plain(x: float[4, 3]) => float {
+    let r = slice(x, 0, 0, 4, 2)
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func four_with() => float {
+    let r = slice(x, 1, 0, 2)
+    return sum(r * r)
+}
+func four_plain(x: float[4, 3]) => float {
+    let r = slice(x, 1, 0, 2)
+    return sum(r * r)
+}
+
+with <x: float[4, 3]>
+func gather_with() => float {
+    let r = x[[3, 1, 1]]
+    return sum(r * r)
+}
+func gather_plain(x: float[4, 3]) => float {
+    let r = x[[3, 1, 1]]
+    return sum(r * r)
+}
+
+func same(a: float[4, 3], b: float[4, 3]) => bool {
+    return float(sum(abs(a - b))) < 0.000001
+}
+
+func main() sync {
+    let x = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0], [10.0, 11.0, 12.0]] as float[4, 3]
+
+    let eFive = grad(five_with)<x>()
+    let lFive = vjp(five_plain)(x).1(1.0).0
+    let eFour = grad(four_with)<x>()
+    let lFour = vjp(four_plain)(x).1(1.0).0
+    let eGather = grad(gather_with)<x>()
+    let lGather = vjp(gather_plain)(x).1(1.0).0
+
+    `five library={}`->format<lFive>->println
+    `gather library={}`->format<lGather>->println
+    `slice_index_take_both_legs five={} four={} gather={}`->format<same(eFive, lFive), same(eFour, lFour), same(eGather, lGather)>->println
+}

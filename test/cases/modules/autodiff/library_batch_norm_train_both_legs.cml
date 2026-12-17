@@ -1,0 +1,188 @@
+/**
+ * `batch_norm_train` through its forward rule and its reverse law, read against the engine's
+ * pullback and a central difference.
+ *
+ * The forward rule is `rulesets.jvp#jvp_batch_norm_train`, which answers `(y, new_running_mean,
+ * new_running_var)` with only `y` carrying a tangent. The reverse law is
+ * `rulesets.transpose#batch_norm_train_t`, which answers the seven operands in order: the three
+ * gradients of `y` from `batch_norm_train_grad`, zeros for the two running statistics, and zeros
+ * for `momentum` and `eps`. The engine's `batchNormTrainVjp` accumulates `inputs[0]`,
+ * `inputs[1]` and `inputs[2]` from the first result alone, so the statistics and the two numbers
+ * receive no gradient there either.
+ *
+ * The readings are on a 2 x 2 x 2 input whose two channels differ, with a weighted loss over `y`
+ * and distinct directions along each of the three differentiable operands. Forward: the tangent
+ * along each direction matches the central difference and the engine's directional derivative.
+ * Reverse: the library's `grad` and `vjp` agree with the engine for `x`, `gamma` and `beta`.
+ * Direct transpose: `beta` is the linear input of the call; `x`, `gamma` and the running
+ * statistics are held in its closure, and `transpose` at a cotangent of the first result answers
+ * the beta gradient the engine's pullback gives.
+ */
+import { grad as engine_grad } from autodiff
+import { batch_norm_train } from nn
+import { abs as math_abs } from math
+import { abs, reshape, sum, zeros_like } from tensor
+import { grad, vjp } from vjp
+import { jvp, transpose } from transforms
+import rulesets.transpose
+
+func x_value() => f32[...] {
+    return reshape<[2, 2, 2]>([1.0, 0.5, -0.5, 2.0, 0.0, 1.5, -1.0, 0.25] as f32[])
+}
+
+func weights_value() => f32[...] {
+    return reshape<[2, 2, 2]>([0.3, -0.7, 0.5, 1.1, 0.2, -0.4, 0.8, -0.9] as f32[])
+}
+
+func gamma_value() => f32[...] {
+    return [1.2, 0.8] as f32[]
+}
+
+func beta_value() => f32[...] {
+    return [0.3, -0.2] as f32[]
+}
+
+func rm_value() => f32[...] {
+    return [0.1, -0.4] as f32[]
+}
+
+func rv_value() => f32[...] {
+    return [1.5, 0.9] as f32[]
+}
+
+func dx_value() => f32[...] {
+    return reshape<[2, 2, 2]>([0.3, -0.7, 0.2, 0.9, -0.4, 0.6, 0.1, -0.5] as f32[])
+}
+
+func dgamma_value() => f32[...] {
+    return [0.7, -1.3] as f32[]
+}
+
+func dbeta_value() => f32[...] {
+    return [1.1, 0.5] as f32[]
+}
+
+func bn_loss(x: f32[...], gamma: f32[...], beta: f32[...]) => float {
+    let r = batch_norm_train(x, gamma, beta, rm_value(), rv_value(), 0.1, 0.00001)
+    return float(sum(r.0 * weights_value()))
+}
+
+func fwd_x(x: f32[...]) => float {
+    return bn_loss(x, gamma_value(), beta_value())
+}
+
+func fwd_gamma(g: f32[...]) => float {
+    return bn_loss(x_value(), g, beta_value())
+}
+
+func fwd_beta(b: f32[...]) => float {
+    return bn_loss(x_value(), gamma_value(), b)
+}
+
+with <x: f32[...]>
+func fwd_x_with() => float {
+    return bn_loss(x, gamma_value(), beta_value())
+}
+
+with <g: f32[...]>
+func fwd_gamma_with() => float {
+    return bn_loss(x_value(), g, beta_value())
+}
+
+with <b: f32[...]>
+func fwd_beta_with() => float {
+    return bn_loss(x_value(), gamma_value(), b)
+}
+
+with <x: f32[...]>
+func by_x(g: f32[...], b: f32[...]) => float {
+    return bn_loss(x, g, b)
+}
+
+with <g: f32[...]>
+func by_gamma(x: f32[...], b: f32[...]) => float {
+    return bn_loss(x, g, b)
+}
+
+with <b: f32[...]>
+func by_beta(x: f32[...], g: f32[...]) => float {
+    return bn_loss(x, g, b)
+}
+
+func close(a: float, b: float, tol: float) => bool {
+    let scale = if math_abs(b) > 1.0 then math_abs(b) else 1.0
+    return math_abs(a - b) <= tol * scale
+}
+
+func array_close(a: f32[...], b: f32[...], tol: float) => bool {
+    return float(sum(abs(a - b))) <= tol
+}
+
+func main() sync {
+    let x = x_value()
+    let gamma = gamma_value()
+    let beta = beta_value()
+    let dx = dx_value()
+    let dg = dgamma_value()
+    let db = dbeta_value()
+    let h = 0.01
+
+    // ---- forward: the three differentiable operands ----
+    let (_, tx) = jvp(fwd_x)(x, dx)
+    let nx = (bn_loss(x + dx * h, gamma, beta) - bn_loss(x - dx * h, gamma, beta)) / (2.0 * h)
+    let ex = float(sum(engine_grad(fwd_x_with)<x>() * dx))
+    let okx = close(tx, nx, 0.02) && close(tx, ex, 0.00001)
+    `batch_norm_train forward_x fwd={} fd={} engine={} ok={}`->format<tx, nx, ex, okx>->println
+
+    let (_, tg) = jvp(fwd_gamma)(gamma, dg)
+    let ng = (bn_loss(x, gamma + dg * h, beta) - bn_loss(x, gamma - dg * h, beta)) / (2.0 * h)
+    let eg = float(sum(engine_grad(fwd_gamma_with)<gamma>() * dg))
+    let okg = close(tg, ng, 0.02) && close(tg, eg, 0.00001)
+    `batch_norm_train forward_gamma fwd={} fd={} engine={} ok={}`->format<tg, ng, eg, okg>->println
+
+    let (_, tb) = jvp(fwd_beta)(beta, db)
+    let nb = (bn_loss(x, gamma, beta + db * h) - bn_loss(x, gamma, beta - db * h)) / (2.0 * h)
+    let eb = float(sum(engine_grad(fwd_beta_with)<beta>() * db))
+    let okb = close(tb, nb, 0.02) && close(tb, eb, 0.00001)
+    `batch_norm_train forward_beta fwd={} fd={} engine={} ok={}`->format<tb, nb, eb, okb>->println
+
+    // ---- reverse: the library's grad and vjp against the engine ----
+    let lx = grad(by_x)<x>(gamma, beta)
+    let lg = grad(by_gamma)<gamma>(x, beta)
+    let lb = grad(by_beta)<beta>(x, gamma)
+    let (_, pull) = vjp(bn_loss)(x, gamma, beta)
+    let cot = pull(1.0)
+    let rvx = cot.0
+    let rvg = cot.1
+    let rvb = cot.2
+    let allx = array_close(lx, engine_grad(by_x)<x>(gamma, beta), 0.0001)
+        && array_close(rvx, engine_grad(by_x)<x>(gamma, beta), 0.0001)
+    let allg = array_close(lg, engine_grad(by_gamma)<gamma>(x, beta), 0.0001)
+        && array_close(rvg, engine_grad(by_gamma)<gamma>(x, beta), 0.0001)
+    let allb = array_close(lb, engine_grad(by_beta)<beta>(x, gamma), 0.0001)
+        && array_close(rvb, engine_grad(by_beta)<beta>(x, gamma), 0.0001)
+    `batch_norm_train grad_x library={} engine={} vjp={} ok={}`->format<
+        lx, engine_grad(by_x)<x>(gamma, beta), rvx, allx>->println
+    `batch_norm_train grad_gamma library={} engine={} vjp={} ok={}`->format<
+        lg, engine_grad(by_gamma)<gamma>(x, beta), rvg, allg>->println
+    `batch_norm_train grad_beta library={} engine={} vjp={} ok={}`->format<
+        lb, engine_grad(by_beta)<beta>(x, gamma), rvb, allb>->println
+
+    // ---- direct transpose in the linear operand beta ----
+    let held_x = x
+    let held_gamma = gamma
+    let held_rm = rm_value()
+    let held_rv = rv_value()
+    let beta_map = func (u: f32[...]) => (f32[...], f32[...], f32[...]) {
+        return batch_norm_train(held_x, held_gamma, u, held_rm, held_rv, 0.1, 0.00001)
+    }
+    let ct = (weights_value(), zeros_like(held_rm), zeros_like(held_rv))
+    let beta_back = transpose(beta_map)(ct).0
+    let engine_beta = engine_grad(by_beta)<beta>(x, gamma)
+    let direct_ok = array_close(beta_back, engine_beta, 0.0001)
+    `batch_norm_train direct_transpose beta={} engine={} ok={}`->format<
+        beta_back, engine_beta, direct_ok>->println
+
+    let all_ok = okx && okg && okb && allx && allg && allb && direct_ok
+    `batch_norm_train both_legs ok={}`->format<all_ok>->println
+}
