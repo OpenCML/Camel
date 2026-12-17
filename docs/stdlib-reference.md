@@ -7502,6 +7502,19 @@ Whether the node is a constant of the graph.
 - Example (a fragment, not compiled): `is_constant(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `is_gc_traced`
+
+```camel
+is_gc_traced: (n: Node) => bool
+```
+
+Whether the node's value is held through the GC heap (a string, an array, a tensor, a `Json`, a
+function, or a composite with such a field) rather than by its bytes. A plain constant is read
+through the graph's static slot; a GC-traced one is a value the evaluator computes and copies.
+
+- Example (a fragment, not compiled): `is_gc_traced(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `constant_bytes`
 
 ```camel
@@ -8197,7 +8210,7 @@ no callable Camel name, so they are not declared here.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -8217,6 +8230,11 @@ candidates with equal keys spend the budget only the first time one is selected 
 by default), and `budget` is the total spent across rounds (-1 means unlimited).
 `Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
 `Match<[rule, ...]>` is the enum of those records, one variant per rule.
+`by` is the local cost of one collision (design 2.12): when different rules match one root and
+every candidate only adds a writing, the candidates are compared by `cost(n, inputs)` at that
+value alone, with equal costs taking the earlier canonical form. It is independent of the
+whole-pass `score`, `cost`, `key` and `budget` selection above, which still orders the chosen
+matches. Without `by` such a collision is an error.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
@@ -8284,7 +8302,7 @@ let f = func (x: int) => int { x + 0 }
 #### `run`
 
 ```camel
-run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => Run<F>! panic when is_function::<F>()
+run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
 ```
 
 Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
@@ -8293,6 +8311,7 @@ what the application cost. This is `rewrite` with the round budget explicit and 
 the shortest chain between two values, and `explain_all` every rewrite that was made.
 Recording is off unless it is asked for, so a plain application pays nothing for it.
 `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
+`by` is the local cost for a collision of additive writings, exactly as in `rewrite`.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:

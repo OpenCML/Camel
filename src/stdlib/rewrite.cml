@@ -128,7 +128,12 @@ export type CheckReport = { rows: CheckRow[] }
 /// by default), and `budget` is the total spent across rounds (-1 means unlimited).
 /// `Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
 /// `Match<[rule, ...]>` is the enum of those records, one variant per rule.
-with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1>
+/// `by` is the local cost of one collision (design 2.12): when different rules match one root and
+/// every candidate only adds a writing, the candidates are compared by `cost(n, inputs)` at that
+/// value alone, with equal costs taking the earlier canonical form. It is independent of the
+/// whole-pass `score`, `cost`, `key` and `budget` selection above, which still orders the chosen
+/// matches. Without `by` such a collision is an error.
+with <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node, inputs: float[]) => float)? = null>
 export native func rewrite::<F>(f: F) => F! panic when is_function::<F>() from 'rewrite:rewrite'
 
 /// Applies the rearranging rules too, for at most `rounds` rounds, and leaves the function with
@@ -168,6 +173,7 @@ export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrit
 /// the shortest chain between two values, and `explain_all` every rewrite that was made.
 /// Recording is off unless it is asked for, so a plain application pays nothing for it.
 /// `ordered` selects positional pattern binding as in `rewrite` and is retained by the proof.
+/// `by` is the local cost for a collision of additive writings, exactly as in `rewrite`.
 /// @fails error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow
 /// @example-context import { int_add_zero } from rules
 /// @example let f = func (x: int) => int { x + 0 }
@@ -175,7 +181,7 @@ export native func extract::<F>(f: F) => F! when is_function::<F>() from 'rewrit
 ///         case error e => { }
 ///         case r => r.rewrites    // 1: int_add_zero fired once, and the second round found nothing
 ///     }
-with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false>
+with <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node, inputs: float[]) => float)? = null>
 export native func run::<F>(f: F) => Run<F>! panic when is_function::<F>() from 'rewrite:run'
 
 // ---- checking rules ----

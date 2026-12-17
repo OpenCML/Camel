@@ -738,7 +738,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 72 name(s)
+**`graph`** — import { ... } from graph — 73 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -769,6 +769,7 @@ reaches: (a: Node, b: Node) => bool
 control_regions: (n: Node) => int[]
 attributes_merge: (a: Node, b: Node) => bool
 is_constant: (n: Node) => bool
+is_gc_traced: (n: Node) => bool
 constant_bytes: (n: Node) => int
 bit_pattern: (n: Node) => int?
 size: (g: Graph) => int
@@ -820,10 +821,10 @@ check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 **`rewrite`** — import { ... } from rewrite — 15 name(s)
 
 ```text
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => F! panic when is_function::<F>()
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 extract: <cost: (n: Node, inputs: float[]) => float> (f: F) => F! when is_function::<F>()
-run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => Run<F>! panic when is_function::<F>()
+run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
 check: <samples: int = 100, seed: int = 0> (rules: Rule[]) => CheckReport panic
 check: <samples: int = 100, seed: int = 0> (rules: Rule[], over: F) => CheckReport panic when is_function::<F>()
 check_text: (r: CheckReport) => string

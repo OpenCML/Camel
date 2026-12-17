@@ -14,6 +14,7 @@
 
 import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
 import { Run, explain, explain_all, run, why_not } from rewrite
+import std
 
 rule zero_to_one(x: int) { x + 0 => x + 1 }
 rule zero_to_two(x: int) { x + 0 => x + 2 }
@@ -67,9 +68,10 @@ func showAll::<F>(r: Run<F>) => F! sync {
     }
 }
 
-/// The first of two rules that match the same site: only `zero_to_one` may be named.
+/// Two rules that match the same site: both add a writing, so `by: std::cost` chooses one locally;
+/// the equal costs take the earlier canonical result, and only that rule (`zero_to_one`) is named.
 export func two_rules::<F>(p: F) => F! spelling sync {
-    return match p->run<[zero_to_one, zero_to_two], explain: true> {
+    return match p->run<[zero_to_one, zero_to_two], explain: true, by: std::cost> {
         case error e => {
             return e
         }

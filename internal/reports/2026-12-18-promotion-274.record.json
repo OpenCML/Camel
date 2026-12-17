@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 271,
-  "tip": "96469866683353fab8b82760369d7f340ff3dd84",
+  "promotion": 274,
+  "tip": "84d42730adf59660444e3862e454cd90517b9198",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/cpp/include/camel/standalone/format.h (cpp), src/stdlib/std/cpp/operator_rules.cpp (cpp), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/cxx/opt/generic/rewrite.cpp (cxx), src/stdlib/std/cml/cml.cpp (cml) and 20 more changed)",
-    "note": "1208 entries of the fast layer declare more than one back end (4088 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1208,
-    "copies": 4088,
+    "why": "all (because src/kernel/execute/camel_pass.cpp (exec), src/kernel/execute/camel_pass.h (exec), src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/entry_args.cpp (exec), src/kernel/execute/pass.cpp (exec), src/compile/include/camel/compile/gct/value_type_functions.h (shared) and 22 more changed)",
+    "note": "1227 entries of the fast layer declare more than one back end (4154 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1227,
+    "copies": 4154,
     "names": [
       "fvm",
       "inline_fvm",
@@ -96,6 +96,7 @@
       "test/plans/feat/compile/loop_filter_jit.plan.toml",
       "test/plans/feat/compile/loop_value_stateless.plan.toml",
       "test/plans/feat/compile/loop_value_states.plan.toml",
+      "test/plans/feat/compile/match.plan.toml",
       "test/plans/feat/compile/match_guard.plan.toml",
       "test/plans/feat/compile/match_type_array.plan.toml",
       "test/plans/feat/compile/match_type_guard.plan.toml",
@@ -218,6 +219,7 @@
       "test/plans/feat/linear/jit_native.plan.toml",
       "test/plans/feat/linear/jit_without_codegen.plan.toml",
       "test/plans/feat/linear/loop_collect.plan.toml",
+      "test/plans/feat/linear/loop_terminal_record.plan.toml",
       "test/plans/feat/linear/loops.plan.toml",
       "test/plans/feat/linear/loops_in_arms.plan.toml",
       "test/plans/feat/linear/match_patterns.plan.toml",
@@ -319,6 +321,7 @@
       "test/plans/feat/modules/rules_conditions.plan.toml",
       "test/plans/feat/modules/rules_differential.plan.toml",
       "test/plans/feat/modules/rules_libraries.plan.toml",
+      "test/plans/feat/modules/rules_picking.plan.toml",
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
       "test/plans/feat/modules/rules_statement_blocks.plan.toml",
@@ -489,6 +492,8 @@
       "test/plans/feat/transforms/cotangent_enter.plan.toml",
       "test/plans/feat/transforms/floatgate.plan.toml",
       "test/plans/feat/transforms/loop_gradient.plan.toml",
+      "test/plans/feat/transforms/loop_terminal_lift.plan.toml",
+      "test/plans/feat/transforms/loop_terminal_readers.plan.toml",
       "test/plans/feat/transforms/nested.plan.toml",
       "test/plans/feat/transforms/split.plan.toml",
       "test/plans/feat/transforms/stream_entry.plan.toml",
@@ -502,16 +507,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 474,
-    "hash": "4754b1d521b9b6cf00ff46b8ef03cb23318681e59b366249792dcc489faddac4"
+    "count": 479,
+    "hash": "69f70b1fcb9caccb78c24c28aec93723bc41a2be55e0203456f63225a2c9dcb8"
   },
   "jobs": 8,
-  "measured_at": "2026-12-17T11:42:25.440Z",
+  "measured_at": "2026-12-17T22:06:23.205Z",
   "readings": {
-    "total": 8818,
-    "pass": 8517,
-    "fail": 230,
-    "red": 230,
+    "total": 8900,
+    "pass": 8647,
+    "fail": 182,
+    "red": 182,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -525,89 +530,25 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-270-reds.tsv",
-    "baseline_note": null,
-    "new_reds": 0,
+    "against": "2026-12-18-promotion-272-reds.tsv",
+    "baseline_note": "baseline is promotion 272: promotion 273 read fvm, which does not cover this reading's back ends (all)",
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 1,
+    "unattributed_reds": [
+      "compile.native_declarations native.rewrite_wrong_arity"
+    ],
+    "vanished_reds": 15,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "compile.join fibs.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.prl",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.prl",
-        "card": "C-1216-164"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "compile.join fibs.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.prl",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.prl",
-        "card": "C-1216-164"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-17-promotion-271-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-18-promotion-274-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -618,52 +559,47 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-17-promotion-271-reds.tsv",
-  "red_table_rows": 230,
-  "durations_file": "internal/reports/2026-12-17-promotion-271-durations.tsv",
-  "durations_on": "record/promotion-271-964698666833",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-271-reds.tsv",
-  "cards_read_at": "96469866683353fab8b82760369d7f340ff3dd84",
+  "declared_removed_cases": [
+    {
+      "case": "modules.rules_conditions/rules.condition_that_rewrites_is_refused",
+      "why": "D-1217-77/D-1218-13: a rule condition refuses only a write (a write to a Ref or an external resource); a rewrite is a graph read and is allowed. The entry is replaced by `rules.condition_that_rewrites_is_allowed` (rewrite allowed) and `rules.condition_that_writes_is_refused` (a write refused); the case file `condition_rewrite.cml` became `condition_writes.cml`."
+    }
+  ],
+  "red_table": "internal/reports/2026-12-18-promotion-274-reds.tsv",
+  "red_table_rows": 182,
+  "durations_file": "internal/reports/2026-12-18-promotion-274-durations.tsv",
+  "durations_on": "record/promotion-274-84d42730adf5",
+  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-274-reds.tsv",
+  "new_red_names": [
+    "compile.native_declarations native.rewrite_wrong_arity"
+  ],
+  "merges_in_range": [
+    "84d42730ad generated files checked and regenerated on the merged tree",
+    "71041e16e2 Merge lane/rule-engine-3b-regressions into integration",
+    "76ba36a5f3 Merge the morning report page, the two landings and the refused promotion's new-red cards into integration",
+    "b3b69fc3f2 generated files checked and regenerated on the merged tree",
+    "3ff843a6a7 Merge lane/rule-engine-diagnostic-cause-chain into integration",
+    "0310c3df76 Merge lane/release-0-3-0-transpose-rule-one-place into integration",
+    "cf916eecfb Merge lane/rule-engine-effect-in-rule-condition-help into integration",
+    "c13d191682 Merge record/promotion-273-0b1b6a4f4f31 into integration",
+    "17db64f639 generated files checked and regenerated on the merged tree",
+    "9ceca5fc58 Merge lane/rule-engine-3b-dependent-types into integration",
+    "0b1b6a4f4f Merge lane/release-0-3-0-nested-loop-arm-transpose into integration",
+    "7d25acb239 Merge record/promotion-272-b4e0ee8cb3fb into integration"
+  ],
+  "cards_read_at": "b230538fb1323d4a0e354d615c35313583fac9c0",
   "cards_at_publish": {
-    "read_at": "96469866683353fab8b82760369d7f340ff3dd84",
+    "read_at": "b230538fb1323d4a0e354d615c35313583fac9c0",
     "known_by_card": [
       {
-        "case": "compile.join fibs.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join fibs.prl",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.fvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.jit",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.nvm",
-        "card": "C-1216-164"
-      },
-      {
-        "case": "compile.join join_order.prl",
-        "card": "C-1216-164"
+        "case": "compile.native_declarations native.rewrite_wrong_arity",
+        "card": "C-1216-183"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a175aa8a5832d34c8df5dc0813eea92a6799777b",
-  "pushed_develop_sha": "96469866683353fab8b82760369d7f340ff3dd84",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "0b1b6a4f4f31b775bcf5d1b3ef9e0f3fa57d0ef9",
+  "pushed_develop_sha": "84d42730adf59660444e3862e454cd90517b9198",
+  "published_by": "promote.mjs publish, after the measurement"
 }

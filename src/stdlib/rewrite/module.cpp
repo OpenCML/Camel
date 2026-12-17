@@ -1534,12 +1534,17 @@ MetricMatchArg metricMatchOf(
     return out;
 }
 
+static std::function<double(const camel::runtime::RewriteCandidate &)>
+makeByCost(Context &ctx, ::Function *cost, Type *costType);
+
 /// The selection a `rewrite` call asks for: the metrics the call wrote, read from its `with`
 /// parameters, and the one table of keys whose equality decides what shares a charge. The table
 /// lives in the closure for the whole rewrite (across rounds); it remembers a key's value, rooted,
-/// not its address.
-camel::runtime::RewriteSelection
-makeRewriteSelection(Context &ctx, ArgsView &with, const camel::runtime::Program *base) {
+/// not its address. The local `by:` cost is read from its own parameter and is independent of the
+/// whole-pass metrics: `metricBase` names the first metric parameter (rewrite 5, run absent).
+camel::runtime::RewriteSelection makeRewriteSelection(
+    Context &ctx, ArgsView &with, const camel::runtime::Program *base, size_t metricBase,
+    size_t byIndex) {
     auto optionalFunction = [&](size_t index) -> ::Function * {
         if (with.size() <= index) {
             return nullptr;
@@ -1558,11 +1563,13 @@ makeRewriteSelection(Context &ctx, ArgsView &with, const camel::runtime::Program
         }
         return fromSlot<::Function *>(slot);
     };
-    ::Function *score    = optionalFunction(5);
-    ::Function *cost     = optionalFunction(6);
-    ::Function *key      = optionalFunction(7);
-    const int64_t budget = with.size() > 8 ? with.get<Int64>(8) : -1;
-    if (score == nullptr && cost == nullptr && key == nullptr && budget < 0) {
+    ::Function *score    = optionalFunction(metricBase);
+    ::Function *cost     = optionalFunction(metricBase + 1);
+    ::Function *key      = optionalFunction(metricBase + 2);
+    const int64_t budget = with.size() > metricBase + 3 ? with.get<Int64>(metricBase + 3) : -1;
+    ::Function *by       = optionalFunction(byIndex);
+    const bool measured  = score != nullptr || cost != nullptr || key != nullptr || budget >= 0;
+    if (!measured && by == nullptr) {
         return {};
     }
     ::Function *primary = score != nullptr ? score : (cost != nullptr ? cost : key);
@@ -1582,96 +1589,104 @@ makeRewriteSelection(Context &ctx, ArgsView &with, const camel::runtime::Program
     auto keys = std::make_shared<std::vector<KeyEntry>>();
     auto vm   = std::make_shared<NodeVMSchedPass>(ctx.shared_from_this());
     camel::runtime::RewriteSelection selection;
-    selection.budget  = budget;
-    selection.measure = [base, score, cost, key, matchType, keys, vm](
-                            const camel::runtime::RewriteCandidate &candidate) {
-        camel::runtime::RewriteMeasure answer;
-        if (score == nullptr && cost == nullptr && key == nullptr) {
-            return answer;
-        }
-        if (matchType == nullptr || matchType->code() == TypeCode::TypeVar) {
-            throw camel::runtime::RuleCompileError(
-                "A rewrite metric's `Match` must name a literal rule set; a rule set held in a "
-                "variable or computed is not supported (`Match<[rule, ...]>` names the literal "
-                "array, `Match<rule>` one rule).");
-        }
-        MetricMatchArg argument = metricMatchOf(base, candidate, matchType);
-        const auto callMetric   = [&](::Function *function) -> slot_t {
-            if (function == nullptr) {
-                return NullSlot;
+    selection.budget = budget;
+    if (by != nullptr) {
+        Type *byType     = by->graph() != nullptr ? by->graph()->funcType() : nullptr;
+        selection.byCost = makeByCost(ctx, by, byType);
+    }
+    if (measured) {
+        selection.measure = [base, score, cost, key, matchType, keys, vm](
+                                const camel::runtime::RewriteCandidate &candidate) {
+            camel::runtime::RewriteMeasure answer;
+            if (score == nullptr && cost == nullptr && key == nullptr) {
+                return answer;
             }
-            // The argument is a rooted value: a safepoint in the call moves it, so the slot is read
-            // from the root immediately before each call, not kept from before the last one.
-            std::vector<slot_t> args{toSlot(argument.roots.back()->get())};
-            return vm->callFunction(function, args);
-        };
-        const auto numberOf = [](slot_t slot, Type *type, double fallback) -> double {
-            if (type == nullptr) {
-                return fallback;
+            if (matchType == nullptr || matchType->code() == TypeCode::TypeVar) {
+                throw camel::runtime::RuleCompileError(
+                    "A rewrite metric's `Match` must name a literal rule set; a rule set held in a "
+                    "variable or computed is not supported (`Match<[rule, ...]>` names the literal "
+                    "array, `Match<rule>` one rule).");
             }
-            switch (type->code()) {
-            case TypeCode::Float64:
-                return rtdata::fromSlot<double>(slot);
-            case TypeCode::Float32:
-                return static_cast<double>(rtdata::fromSlot<float>(slot));
-            case TypeCode::Int32:
-                return static_cast<double>(rtdata::fromSlot<int32_t>(slot));
-            case TypeCode::Int64:
-                return static_cast<double>(rtdata::fromSlot<Int64>(slot));
-            default:
-                return fallback;
-            }
-        };
-        if (score != nullptr) {
-            const slot_t value = callMetric(score);
-            answer.score = numberOf(value, score->graph()->funcType()->exitType(), answer.score);
-        }
-        if (cost != nullptr) {
-            const slot_t value  = callMetric(cost);
-            const double number = numberOf(
-                value,
-                cost->graph()->funcType()->exitType(),
-                static_cast<double>(answer.cost));
-            answer.cost = static_cast<int64_t>(number);
-        } else {
-            answer.cost = 1;
-        }
-        if (answer.cost < 0) {
-            answer.cost = 0;
-        }
-        if (key != nullptr) {
-            const slot_t value = callMetric(key);
-            Type *keyType      = key->graph()->funcType()->exitType();
-            KeyEntry current{value, keyType, nullptr};
-            if (keyType != nullptr && keyType->isGCTraced()) {
-                current.root = std::make_unique<mm::RootHandle>(
-                    mm::autoSpace(),
-                    rtdata::fromSlot<rtdata::Object *>(value),
-                    keyType,
-                    "rewrite.metricKey");
-                current.slot = toSlot(current.root->get());
-            }
-            size_t id = 0;
-            for (size_t at = 0; at < keys->size(); ++at) {
-                const KeyEntry &known = (*keys)[at];
-                const slot_t a = known.root != nullptr ? toSlot(known.root->get()) : known.slot;
-                const slot_t b =
-                    current.root != nullptr ? toSlot(current.root->get()) : current.slot;
-                if (known.type != nullptr && keyType != nullptr &&
-                    camel::core::rtdata::valuesEqualByContent(a, b, keyType)) {
-                    id = at + 1;
-                    break;
+            MetricMatchArg argument = metricMatchOf(base, candidate, matchType);
+            const auto callMetric   = [&](::Function *function) -> slot_t {
+                if (function == nullptr) {
+                    return NullSlot;
                 }
+                // The argument is a rooted value: a safepoint in the call moves it, so the slot is
+                // read from the root immediately before each call, not kept from before the last
+                // one.
+                std::vector<slot_t> args{toSlot(argument.roots.back()->get())};
+                return vm->callFunction(function, args);
+            };
+            const auto numberOf = [](slot_t slot, Type *type, double fallback) -> double {
+                if (type == nullptr) {
+                    return fallback;
+                }
+                switch (type->code()) {
+                case TypeCode::Float64:
+                    return rtdata::fromSlot<double>(slot);
+                case TypeCode::Float32:
+                    return static_cast<double>(rtdata::fromSlot<float>(slot));
+                case TypeCode::Int32:
+                    return static_cast<double>(rtdata::fromSlot<int32_t>(slot));
+                case TypeCode::Int64:
+                    return static_cast<double>(rtdata::fromSlot<Int64>(slot));
+                default:
+                    return fallback;
+                }
+            };
+            if (score != nullptr) {
+                const slot_t value = callMetric(score);
+                answer.score =
+                    numberOf(value, score->graph()->funcType()->exitType(), answer.score);
             }
-            if (id == 0) {
-                keys->push_back(std::move(current));
-                id = keys->size();
+            if (cost != nullptr) {
+                const slot_t value  = callMetric(cost);
+                const double number = numberOf(
+                    value,
+                    cost->graph()->funcType()->exitType(),
+                    static_cast<double>(answer.cost));
+                answer.cost = static_cast<int64_t>(number);
+            } else {
+                answer.cost = 1;
             }
-            answer.hasKey = true;
-            answer.key    = id;
-        }
-        return answer;
-    };
+            if (answer.cost < 0) {
+                answer.cost = 0;
+            }
+            if (key != nullptr) {
+                const slot_t value = callMetric(key);
+                Type *keyType      = key->graph()->funcType()->exitType();
+                KeyEntry current{value, keyType, nullptr};
+                if (keyType != nullptr && keyType->isGCTraced()) {
+                    current.root = std::make_unique<mm::RootHandle>(
+                        mm::autoSpace(),
+                        rtdata::fromSlot<rtdata::Object *>(value),
+                        keyType,
+                        "rewrite.metricKey");
+                    current.slot = toSlot(current.root->get());
+                }
+                size_t id = 0;
+                for (size_t at = 0; at < keys->size(); ++at) {
+                    const KeyEntry &known = (*keys)[at];
+                    const slot_t a = known.root != nullptr ? toSlot(known.root->get()) : known.slot;
+                    const slot_t b =
+                        current.root != nullptr ? toSlot(current.root->get()) : current.slot;
+                    if (known.type != nullptr && keyType != nullptr &&
+                        camel::core::rtdata::valuesEqualByContent(a, b, keyType)) {
+                        id = at + 1;
+                        break;
+                    }
+                }
+                if (id == 0) {
+                    keys->push_back(std::move(current));
+                    id = keys->size();
+                }
+                answer.hasKey = true;
+                answer.key    = id;
+            }
+            return answer;
+        };
+    }
     return selection;
 }
 
@@ -1908,7 +1923,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             nullptr,
             {with.get<Bool>(2), with.get<Bool>(3)},
             with.get<Bool>(4),
-            makeRewriteSelection(ctx, with, base));
+            makeRewriteSelection(ctx, with, base, 5, 9));
         return makeOk(
             toSlot(application.captured ? functionOverBound(norm, 0, application.program)
                                         : functionOver(norm, 0, application.program)),
@@ -1970,7 +1985,8 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             rounds < 0 ? 0 : static_cast<size_t>(rounds),
             explain ? &record : nullptr,
             record.protection,
-            record.ordered);
+            record.ordered,
+            makeRewriteSelection(ctx, with, base, 1000, 7));
         const double seconds =
             std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
         // The function the run produced is rooted while the struct is made: that allocation can
@@ -2655,6 +2671,57 @@ class CamelCostModel final : public camel::runtime::CostModel {
     std::shared_ptr<NodeVMSchedPass> vm_;
     mutable mm::RootHandle cost_;
 };
+
+/// The local `by:` cost of one candidate (2.12): the standard `extract` measure applied to the
+/// writing the candidate built and the values it reads, with the candidate's root treated as the
+/// value being written (so a right side that reads it does not charge itself). Existing values
+/// outside the candidate keep their own writings' cost; the shared ones are counted by both
+/// candidates, as extraction's cost counts them.
+static std::function<double(const camel::runtime::RewriteCandidate &)>
+makeByCost(Context &ctx, ::Function *cost, Type *costType) {
+    auto model = std::make_shared<CamelCostModel>(ctx, cost, costType);
+    return [model, &ctx](const camel::runtime::RewriteCandidate &candidate) {
+        auto &writings    = candidate.match.writings;
+        auto &transaction = writings.transaction();
+        const auto &graph = transaction.graph();
+        const camel::runtime::CostContext costContext{transaction, &ctx};
+        const gc_node_ref_t root = candidate.match.root;
+        std::unordered_map<gc_node_ref_t, double> memo;
+        std::unordered_set<gc_node_ref_t> active;
+        std::function<double(gc_node_ref_t)> costOf = [&](gc_node_ref_t node) -> double {
+            if (node == camel::runtime::kInvalidNodeRef || node == root) {
+                return 0.0;
+            }
+            if (const auto found = memo.find(node); found != memo.end()) {
+                return found->second;
+            }
+            // A candidate's right side must not read its own value (2.12); the guard also keeps a
+            // malformed pre-existing cycle from recursing forever.
+            if (!active.insert(node).second) {
+                return 0.0;
+            }
+            if (!graph.alive(node)) {
+                active.erase(node);
+                return 0.0;
+            }
+            std::vector<double> inputs;
+            const auto addInputs = [&](std::span<const gc_node_ref_t> nodes) {
+                for (const gc_node_ref_t input : nodes) {
+                    inputs.push_back(costOf(input));
+                }
+            };
+            addInputs(graph.normInputsOf(node));
+            addInputs(graph.withInputsOf(node));
+            addInputs(graph.view().predecessors(node, camel::graph::EdgeKind::Sync));
+            const double own   = model->nodeCost(costContext, node);
+            const double total = model->totalCost(costContext, node, own, inputs);
+            active.erase(node);
+            memo.emplace(node, total);
+            return total;
+        };
+        return costOf(candidate.result);
+    };
+}
 
 /// `f->extract<cost>`: one writing for every value, chosen by the cost function `cost`.
 slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
