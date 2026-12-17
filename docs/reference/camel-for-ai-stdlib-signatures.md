@@ -246,8 +246,8 @@ load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic u
 **`debug`** — import { ... } from debug — 2 name(s)
 
 ```text
-print: <fmt: string> (x: T, place: string = '') => T panic
-print: (x: T, place: string = '') => T panic
+print: <fmt: string> (x: T, place: string = '') => T
+print: (x: T, place: string = '') => T
 print: (s: T.., place: string = '') => T..
 ```
 
