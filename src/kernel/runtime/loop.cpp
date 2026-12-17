@@ -631,7 +631,9 @@ void validateRuntimeLoopInterface(
     } else if (valueType != nullptr && valueType->code() == TypeCode::Stream) {
         // A repetition whose own value is a stream delivers the values of its rounds as positions
         // instead of collecting them (design/release streams 1.1): what a round hands out is the
-        // element type, which is the state this check already compares. Whether a loop may deliver
+        // element type. A state the body carries but the head does not declare reaches the name
+        // after the loop through the terminal, not through a position: positions are the declared
+        // states, a leading part of the state tuple. Whether a loop may deliver
         // follows from its form and its space; the builder decides it, and the value type it wrote
         // is the one statement of the decision -- so this check reads the type instead of asking
         // for a flag beside it. A round that hands out a run (`...`) is the one exception to
@@ -649,11 +651,49 @@ void validateRuntimeLoopInterface(
                 "it collects values into arrays and hands out a stream, and a repetition's own "
                 "value is one or the other");
         }
-        const bool elementAgrees =
+        bool elementAgrees =
             element != nullptr &&
             (deliversBodyValue ? (bodyExit != nullptr && bodyExit->code() != TypeCode::Void &&
                                   element->assignableFrom(bodyExit))
                                : (streamRun || element->equals(expectedValue)));
+        const bool deliversStates = s == 0 && !deliversBodyValue && !streamRun;
+        if (deliversStates && !elementAgrees && element != nullptr) {
+            // The positions are the declared states: the first D state types, or just the first
+            // one when D is one. The stateType the builder wrote carries the rest as cells.
+            const auto *stateTuple = dynamic_cast<const TupleType *>(expectedValue);
+            if (stateTuple != nullptr && stateTuple->size() == k) {
+                if (element->equals(stateTuple->typeAt(0))) {
+                    elementAgrees = true;
+                } else if (element->code() == TypeCode::Tuple) {
+                    const auto *positions = static_cast<const TupleType *>(element);
+                    if (positions->size() >= 2 && positions->size() < stateTuple->size()) {
+                        bool prefix = true;
+                        for (size_t j = 0; j < positions->size(); ++j) {
+                            Type *position = positions->typeAt(j);
+                            Type *state    = stateTuple->typeAt(j);
+                            if (position != state &&
+                                !(position && state && position->equals(state))) {
+                                prefix = false;
+                                break;
+                            }
+                        }
+                        elementAgrees = prefix;
+                    }
+                }
+            }
+        }
+        if (deliversStates) {
+            Type *terminal = static_cast<const StreamType *>(valueType)->terminalType();
+            if (terminal == nullptr || !terminal->equals(expectedValue)) {
+                loopFails(
+                    graph,
+                    node,
+                    std::format(
+                        "its terminal is '{}', the state is '{}'",
+                        typeText(terminal),
+                        typeText(expectedValue)));
+            }
+        }
         if (!elementAgrees) {
             loopFails(
                 graph,

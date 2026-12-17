@@ -288,6 +288,12 @@ struct ExecLoop {
     /// in. 0 (every repetition that does not deliver, and a plan with no such slot) reads
     /// `stateSlot`, as before.
     gc_data_idx_t roundValueSlot = 0;
+    /// How many leading state components a delivering LOOP's stream positions take, when the
+    /// body's round result also carries states the head did not declare (the `var`s the body
+    /// writes, kept as state so their final values reach the names after the loop). 0 or the
+    /// whole state count means no projection: the round value is the position itself. The stream
+    /// type's element says what those positions are; the terminal keeps the whole state.
+    uint32_t positionCount = 0;
     /// Bit j set when the loop takes the first value of state j over instead of making a second
     /// name of it (`camel::runtime::loopStatesHandingOverTheirFirstValue`): the value is the one
     /// this graph's own update made, with no other reader, so the round that writes the state in
