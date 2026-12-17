@@ -2177,6 +2177,15 @@ struct JvpLift {
         if ((type->code() == camel::core::type::TypeCode::Tuple ||
              type->code() == camel::core::type::TypeCode::Struct) &&
             copyOf[source] != rt::kInvalidNodeRef) {
+            // A fill of a value carried member by member recorded the value and the tangent of
+            // each field. Read the boundary pair from those fields: reading it back through the
+            // fill's paired members would make the value depend on the tangent half.
+            if (const auto mixed = pairOfMixedLoopValue(source); mixed.has_value()) {
+                const gc_node_ref_t paired = liftedPair(type, mixed->first, mixed->second);
+                if (paired != rt::kInvalidNodeRef) {
+                    return paired;
+                }
+            }
             if (const auto parts = pairOfAggregateMembers(type, copyOf[source]);
                 parts.has_value()) {
                 const gc_node_ref_t paired = liftedPair(type, parts->first, parts->second);
