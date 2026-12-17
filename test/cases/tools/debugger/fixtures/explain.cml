@@ -37,7 +37,7 @@ func operIn(d: Graph, function: string) => Node spelling {
 
 /// The run, the value it started from and the values it produced are parameters here, so every
 /// one of them is a name of this frame when the program stops inside it.
-func show::<F>(r: Run<F>, before: Node, after: Node, other: Node, failing: Rule) => int spelling sync {
+func show::<F>(r: Run<F>, produced: Graph, before: Node, after: Node, other: Node, failing: Rule) => int spelling sync {
     let chain = match r->explain<before, after> {
         case error e => sync {
             println(e)
@@ -58,8 +58,44 @@ func show::<F>(r: Run<F>, before: Node, after: Node, other: Node, failing: Rule)
             0
         }
     }
+    // The names are used again after the stops, so they are still live at the first stop; the
+    // second stop is after their last use, and after the last use of `afterLocal`, while
+    // `nullable` (a true null used at the return) is still live.
+    let nullable: int? = null
     println(f(5)) // mark:stop
-    return chain + reason
+    let afterLocal = nodes(produced)[0]
+    let again = match r->explain<before, after> {
+        case error e => sync {
+            println(e)
+            0
+        }
+        case proof => sync {
+            println(proof)
+            0
+        }
+    }
+    let reasonAgain = match r->why_not<failing, other> {
+        case error e => sync {
+            println(e)
+            0
+        }
+        case text => sync {
+            println(text)
+            0
+        }
+    }
+    let afterAgain = match r->explain<afterLocal, after> {
+        case error e => sync {
+            println(e)
+            0
+        }
+        case proof => sync {
+            println(proof)
+            0
+        }
+    }
+    println(0) // mark:after
+    return chain + reason + again + reasonAgain + afterAgain + (nullable ?? 0)
 }
 
 /// The function the rules are applied to: it reaches `f` and `g`, and is not `main`, whose use of
@@ -78,7 +114,7 @@ func main() spelling sync {
         }
         case r => view before = p {
             view produced = r.result {
-                show(r, operIn(before, 'f'), operIn(produced, 'f'), operIn(produced, 'g'), mul_zero)
+                show(r, produced, operIn(before, 'f'), operIn(produced, 'f'), operIn(produced, 'g'), mul_zero)
             }
         }
     }
