@@ -140,3 +140,25 @@
   - `var-param-alias`、`try-exit-boundary`、`prl-element-grain` 三个已结事项：分别被 `work/release-0-3-0/history.md`（两处）与 `plans/2026-12-04.cn.md` 点名，先退役会把指向留空；等引用改指提交后再退。
   - `tools/` 99 个文件：脚本与 DSH 插件源码，不是记录。
 - **数**：`internal/` 从 290 文件 / 81 421 行降到 257 文件 / 78 423 行（含本节；cap 300 / 85 000）；归档到 `D:\Projects\Camel-Archive` 的 33 个文件逐个核过字节数与行数一致后再删树里的那一份。
+
+## 2026-12-17 internal 留存清理：五份旧报告（为 fsh-dev 工具批让出文件与行数上限）
+
+按「留存」表执行：按日期写的报告 14 天，六条是上限不是目标、能更早就更早。今天 12-17，14 天线 12-03。本次不是到期清理，是**批 63C+165+167+fsh-dev 被 guard ratchet 停住**（`check-internal-files 303/300（+3）`、`check-internal-lines 85045/85000（+45）`；基 `4b6b6b7439` 已 301 文件——22:00 文档批新加报点页 1 文件；fsh-dev `25c9d7afac` 再加 `internal/tools/camel-tool-version.ps1`、`.test.ps1` 与 `camel-remote.ps1` 改动共 +175 行）之后，按判据清出余量，不抬上限。
+
+**判据读数（2026-12-17 22:15）**：
+- ① 最后写：五份分别停在 12-07 16:49、12-10 12:12、12-11 12:45、12-12 10:57、12-12 09:26（`git log -1 --format='%ci'`）。
+- ② 引用：`git grep` 在 `internal/`、`docs/`（除 `reports/` 自身与其索引）无命中——没有计划、backlog、work 或 collab 页点名。
+- ③ 运行面板：此刻 7 条车道在跑（161/94/172/170-171/173/3b/57a），没有哪条车道或哪份在写读数的输入指向这五份。
+- ④ 不动名单：22:00 报点页与 12-15/12-17 其余报点页；`reports/README.md`；`*-promotion-reds-cards.tsv`；269/270/271 三次晋级记录（恰为最近三次，272 未发）；被 backlog 或 work 点名的 `2026-12-08-array-reduction-counts-replacement.cn.md`、`2026-12-10-extract-cost-reach-repro.md`、`2026-12-12-loop-value-shapes.cn.md`、`2026-12-11-daily-all-74a096d3e7-reds.tsv`、`2026-12-11-slow-reds-0a9dd1143c.tsv`、`task87/`；`questions/` 六页（最晚 12-12，14 天未到）；`work/` 全部事项目录；`tools/` 源码。
+
+**逐个判定（删 5 个文件、534 行）**：
+
+| 文件 | 行 | 最后写 | 判定 | 内容所在 |
+|---|---|---|---|---|
+| `2026-12-07-libcamel-pass-kernels.cn.md` | 244 | 12-07 16:49 | 删（无引用，10 天前） | 提交历史 |
+| `2026-12-10-nocostmodel-extract-runs-the-graph.cn.md` | 97 | 12-10 12:12 | 删（无引用） | 提交历史 |
+| `2026-12-11-github-ssh-handshake.md` | 50 | 12-11 12:45 | 删（无引用） | 提交历史 |
+| `2026-12-12-all-backends-supplement.cn.md` | 51 | 12-12 10:57 | 删（无引用） | 提交历史 |
+| `2026-12-12-morning-coordinator.cn.md` | 92 | 12-12 09:26 | 删（无引用；报点页只当轮看） | 提交历史 |
+
+**数**：`internal/` 从 301 文件 / 84869 行（本页写前）降到 296 文件 / 84335 行（含本节）；`internal/reports/README.md` 索引由 `scripts/reports-index.mjs` 重生成。清完等 `fsh-dev` 的 +2 文件 / +175 行进批 → 预计 298 文件 / 84510 行左右（cap 300 / 85000，文件余 2）。

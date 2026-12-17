@@ -323,17 +323,22 @@ bool readOnlyBy(
 
 /// The tuple a loop's state is wrapped in, read from the type its node writes.
 ///
-/// A repetition whose own value is a stream delivers the sequence of that tuple, so the node's
-/// type is the stream and the tuple is the stream's element. One that collects its rounds, and one
-/// that wraps the state without delivering it, writes the tuple itself. `nullptr` for a node that
-/// writes anything else: there is no state tuple to plan against, and a reader that took one out
-/// of a type that is not a tuple would be reading another type's bytes.
-const camel::core::type::TupleType *stateTupleOf(const camel::core::type::Type *type) {
+/// A repetition that collects its rounds, and one that wraps the state without delivering it,
+/// writes the tuple itself. One whose own value is a stream writes the stream: its positions are
+/// the states the head declares (a subset of the loop's state when the body writes a carried
+/// `var`), while its terminal is the whole state. The state tuple is therefore the stream's
+/// terminal for a delivering loop that hands out one value a round, and its element for a
+/// delivered round that hands out a run (the body's run and state, as before). `nullptr` for a
+/// node that writes anything else: there is no state tuple to plan against, and a reader that
+/// took one out of a type that is not a tuple would be reading another type's bytes.
+const camel::core::type::TupleType *
+stateTupleOf(const camel::core::type::Type *type, bool terminal = false) {
     if (type == nullptr) {
         return nullptr;
     }
     if (type->code() == camel::core::type::TypeCode::Stream) {
-        type = static_cast<const camel::core::type::StreamType *>(type)->elemType();
+        const auto *stream = static_cast<const camel::core::type::StreamType *>(type);
+        type               = terminal ? stream->terminalType() : stream->elemType();
         if (type == nullptr) {
             return nullptr;
         }
@@ -797,10 +802,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // The state layout a terminal-record loop keeps is its body's result type, not the
             // node's value type: that value is the record `(terminal, rounds)`, while the body's
             // result is still the state (and, for a collecting loop, the round's collection
-            // values) the frames bind. The source loop's node type no longer names it.
-            loop.valueType = loop.terminalRecord
-                                 ? stateTupleOf(view.typeOf(view.region(bodyRegion).result))
-                                 : stateTupleOf(view.typeOf(ref));
+            // values) the frames bind. The source loop's node type no longer names it. A
+            // delivering loop's state is the terminal its stream names, while its positions are
+            // the declared states.
+            loop.valueType =
+                loop.terminalRecord
+                    ? stateTupleOf(view.typeOf(view.region(bodyRegion).result))
+                    : stateTupleOf(view.typeOf(ref), loop.delivers && !loop.handsOutARun);
             if (loop.valueType == nullptr && loop.delivers && loop.handsOutARun) {
                 // A stream-delivering loop whose round hands out a run: its own value is the stream
                 // of the run's elements, while the body's result is the state values and the run
@@ -808,6 +816,49 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 // activity takes the run out of.
                 loop.valueType = dynamic_cast<const camel::core::type::TupleType *>(
                     view.typeOf(view.region(bodyRegion).result));
+            }
+        }
+        if (loop.delivers && !loop.handsOutARun && loop.stateCount > 1 &&
+            loop.valueType != nullptr) {
+            // A delivering LOOP's stream positions are the states the head declares, while the
+            // body's round result (and the loop's state) also carries the vars the body writes.
+            // Name how many leading state components the positions take: a single declared
+            // state -- even one whose type is a tuple -- is one position, and a tuple of
+            // positions matches the leading state types. The rest is the state the delivered
+            // rounds are handed over with, not a position they expose.
+            const auto *stream =
+                dynamic_cast<const camel::core::type::StreamType *>(view.typeOf(ref));
+            const camel::core::type::Type *position =
+                stream != nullptr ? stream->elemType() : nullptr;
+            if (position != nullptr) {
+                uint32_t positions = 0;
+                bool matched       = false;
+                if (position == loop.valueType) {
+                    positions = loop.stateCount;
+                    matched   = true;
+                } else if (loop.valueType->size() > 0 && position == loop.valueType->typeAt(0)) {
+                    positions = 1;
+                    matched   = true;
+                } else if (position->code() == camel::core::type::TypeCode::Tuple) {
+                    const auto *positionTuple =
+                        static_cast<const camel::core::type::TupleType *>(position);
+                    if (positionTuple->size() > 0 && positionTuple->size() <= loop.stateCount) {
+                        positions = static_cast<uint32_t>(positionTuple->size());
+                        matched   = true;
+                        for (size_t j = 0; j < positions; ++j) {
+                            if (positionTuple->typeAt(j) != loop.valueType->typeAt(j)) {
+                                matched = false;
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    positions = 1;
+                    matched   = true;
+                }
+                if (matched && positions < loop.stateCount) {
+                    loop.positionCount = positions;
+                }
             }
         }
         loop.origin = view.originOf(ref);

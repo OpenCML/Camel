@@ -1,0 +1,14 @@
+// The fused loop's value is the consumer's rounds, not its initial state: a producer that runs no
+// round hands an empty value on, and the same shape with rounds sums from the consumer's initial
+// state.
+
+func main() => int sync {
+    let empty: int.. = loop i = 0 while i < 0 do i + 1
+    let none = loop acc = 7 for y in empty do acc + y
+    println(`empty=${none->last_or<0>}`)
+
+    let p: int.. = loop i = 0 while i < 3 do i + 1
+    let total = loop acc = 7 for y in p do acc + y
+    println(`total=${total->last}`)
+    return 0
+}

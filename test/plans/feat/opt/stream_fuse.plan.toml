@@ -5,9 +5,10 @@ tags = ["feat", "opt", "stream", "fuse"]
 
 # `std::opt` now runs the library's `opt::fuse` after inlining and before folding. The entries
 # below read the shapes the current front end can write: a stateful stream-producing loop and an
-# effect-only for loop that ranges over it. The chain and valued forms (map/filter over a stream,
-# `fuse_chain`) wait for the library's loop forms; the valued-consumer shape here is a control that
-# the primitive leaves both loops in place.
+# effect-only or stateful for loop that ranges over it. The stateful/valued form fuses into one
+# loop and an EACH projection keeps the consumer's value; the chain and other valued forms
+# (map/filter over a stream, `fuse_chain`) wait for later shapes. An EACH producer is not a loop
+# producer and stays separate from its for consumer.
 #
 # `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
 # entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
@@ -84,17 +85,99 @@ if (loops !== 2) throw new Error("opt::fuse fan-out: expected 2 LOOPs, got " + l
 """
 
 [[tests]]
-name = "stream_fuse.not_applied.nvm"
-desc = "A stateful stream producer with a consumer whose value is read: the unoptimized run keeps both loops and answers the consumer's value."
+name = "stream_fuse.valued.nvm"
+desc = "A stateful stream producer with a stateful consumer whose value is read: the unoptimized run keeps both loops and answers the consumer's value."
 kind = "behavior"
-case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
+case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\ntotal=6\n0\n"
 
 [[tests]]
+name = "stream_fuse.valued.opt_nvm"
+desc = "The stateful producer and its stateful valued consumer through `std::opt` and the node VM: the fused loop carries both states, an EACH projection keeps the consumer's value, and the output is the unoptimized output byte for byte."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.valued.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.valued.graph"
+desc = "`opt::fuse` on the stateful valued consumer leaves one loop and one EACH over it that projects the consumer's state out; the producer and consumer loops are both gone."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_valued.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+let projections = 0
+for (const g of doc.graphs || []) {
+    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+    for (const n of g.nodes || []) {
+        if (n.kind === "LOOP") loops++
+        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
+    }
+}
+if (loops !== 1) throw new Error("opt::fuse valued: expected 1 LOOP, got " + loops)
+if (projections !== 1) throw new Error("opt::fuse valued: expected 1 EACH projecting the loop, got " + projections)
+"""
+
+[[tests]]
+name = "stream_fuse.valued_empty.nvm"
+desc = "A producer that runs no round and a stateful consumer that reads its value: the unoptimized value is empty, and the consumer's initial state is not handed on as a round."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "empty=0\ntotal=13\n0\n"
+
+[[tests]]
+name = "stream_fuse.valued_empty.opt_nvm"
+desc = "The zero-round and valued shapes through `std::opt` and the node VM: a fused loop with no round hands an empty stream to the projection, and the output stays the unoptimized output."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.valued_empty.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.valued_empty.graph"
+desc = "`opt::fuse` on the zero-round and valued shapes leaves two loops and one projection EACH per loop."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_valued_empty.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+let projections = 0
+for (const g of doc.graphs || []) {
+    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+    for (const n of g.nodes || []) {
+        if (n.kind === "LOOP") loops++
+        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
+    }
+}
+if (loops !== 2) throw new Error("opt::fuse valued_empty: expected 2 LOOPs, got " + loops)
+if (projections !== 2) throw new Error("opt::fuse valued_empty: expected 2 EACH projections, got " + projections)
+"""
+
+[[tests]]
+name = "stream_fuse.not_applied.nvm"
+desc = "An EACH that delivers a stream and a for consumer over it, with no optimization: the EACH's rounds make the value and the loop sums it; the EACH is not a loop producer."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "total=6\n0\n"
+
+[[tests]]
 name = "stream_fuse.not_applied.opt_nvm"
-desc = "The valued-consumer program through `std::opt` and the node VM: the unsupported shape is left alone and the output stays the unoptimized output."
+desc = "The EACH-producer program through `std::opt` and the node VM: an EACH is not a loop producer, so the EACH and the loop stay separate and the output is the unoptimized output."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -104,7 +187,7 @@ compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
 name = "stream_fuse.not_applied.graph"
-desc = "`opt::fuse` on the valued-consumer program leaves both loops in place: the primitive answers no node for the stateful producer with a read consumer value, and the pass changes nothing."
+desc = "`opt::fuse` on an EACH producer and its for consumer leaves the EACH and the loop in place: no loop is fused over another loop."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_not_applied.cml"
 args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
@@ -112,10 +195,21 @@ expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
 let loops = 0
+let eaches = 0
+let loopOverLoop = 0
 for (const g of doc.graphs || []) {
-    for (const n of g.nodes || []) if (n.kind === "LOOP") loops++
+    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+    for (const n of g.nodes || []) {
+        if (n.kind === "LOOP") {
+            loops++
+            if ((n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) loopOverLoop++
+        }
+        if (n.kind === "EACH") eaches++
+    }
 }
-if (loops !== 2) throw new Error("opt::fuse not applied: expected 2 LOOPs, got " + loops)
+if (loops !== 1) throw new Error("opt::fuse not applied: expected 1 LOOP, got " + loops)
+if (eaches < 2) throw new Error("opt::fuse not applied: expected the EACH producer and a cast EACH, got " + eaches)
+if (loopOverLoop !== 0) throw new Error("opt::fuse not applied: a loop still reads another loop, " + loopOverLoop)
 """
 # ---- the `compile/stream` runtime readings, unoptimized and through `std::opt` ----
 #

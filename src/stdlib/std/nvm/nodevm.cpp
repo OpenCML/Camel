@@ -1219,8 +1219,8 @@ loop_start: {
                     walk.position = resume - 1;
                     continue;
                 }
-                const slot_t element = currFrame->get<slot_t>(
-                    camel::execute::detail::roundValueSlotOf(*walk.producing));
+                const slot_t element =
+                    camel::execute::detail::deliveredRoundValue(*currFrame, *walk.producing);
                 walk.position = resume;
                 return WalkOutcome{WalkAnswer::Yielded, element};
             }

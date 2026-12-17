@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-72d8a6f8fa98434e ok src/stdlib/graph.cml
+932b4d2ff3c7999b ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -728,7 +728,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 7ae89e34482b21d4 ok src/stdlib/onnx.cml
-d9868e3d875fa4a3 ok src/stdlib/opt.cml
+59702dff4ad35b3f ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -2450,7 +2450,7 @@ c5e9f06951ec25a4 ok test/cases/compile/transforms/jvp_range_loop_is_lifted.cml
 ae565c7b50f651f5 ok test/cases/compile/transforms/jvp_rule_at_the_operand_type.cml
 68273407703307d0 ok test/cases/compile/transforms/jvp_structural_zero_at_the_half_widths.cml
 6130306271748bca ok test/cases/compile/transforms/jvp_structural_zero_at_the_wide_widths.cml
-357c33abf1e39b18 ok test/cases/compile/transforms/jvp_through_while_stream.cml
+3beb8c279931bddf ok test/cases/compile/transforms/jvp_through_while_stream.cml
 afe0c38b1e3918f4 ok test/cases/compile/transforms/jvp_vjp_array_product_cross.cml
 c663860c85f0ff59 ok test/cases/compile/transforms/last_read_answers_its_gradient.cml
 dbd828b65f41d076 ok test/cases/compile/transforms/layer_norm_jvp.cml
@@ -3118,7 +3118,7 @@ dc4f6be06f971be2 ok test/cases/consistency/new_values/container_held.cml
 d815ab4f72bd8a5a ok test/cases/consistency/new_values/dropped_lambda_in_a_void_position.cml
 f333696142d02f3e ok test/cases/consistency/new_values/dropped_nested_block.cml
 81e291c7cf11572e ok test/cases/consistency/new_values/dropped_void_body.cml
-db8af71a1cf2767f ok test/cases/consistency/new_values/fannkuch_v1_original.cml
+83b3fa67720c3d49 ok test/cases/consistency/new_values/fannkuch_v1_original.cml
 2e64caa6d03780f0 ok test/cases/consistency/new_values/loop_carried_counter.cml
 e5104cf865dd57a5 ok test/cases/consistency/new_values/macro_append.cml
 ff2b5624cddf20cf ok test/cases/consistency/new_values/peek.cml
@@ -3721,7 +3721,7 @@ e7cce3812dac861c ok test/cases/modules/autodiff/grad_refuse_tuple.cml
 868edbdc5f4a7e42 ok test/cases/modules/autodiff/grad_specialized_callee.cml
 f11dd2597efc44c8 ok test/cases/modules/autodiff/grad_struct_all_discrete.cml
 198b8ca53bc808e6 ok test/cases/modules/autodiff/grad_through_as.cml
-6e24bd5aa9b6fda8 ok test/cases/modules/autodiff/grad_through_stream.cml
+340bbb06ff5c44cb ok test/cases/modules/autodiff/grad_through_stream.cml
 50715fcb91bf1004 ok test/cases/modules/autodiff/grad_through_stream_without_fuse.cml
 a2f7822cee72c506 ok test/cases/modules/autodiff/grad_tuple_discrete_member.cml
 82082415b6293d83 ok test/cases/modules/autodiff/grad_tuple_read.cml
@@ -3959,7 +3959,7 @@ c6e1c9201ed255d7 ok test/cases/modules/graph_function/erase_anchor_refused.cml
 c21c3ac315f3945c ok test/cases/modules/graph_function/eval_node.cml
 bc067d796f7865b1 ok test/cases/modules/graph_function/fuse_jgir.cml
 96657189e0b17e10 ok test/cases/modules/graph_function/fuse_not_loop.cml
-fd5c17a0b7a2ad27 ok test/cases/modules/graph_function/fuse_primitive.cml
+dacdf8e2988d5515 ok test/cases/modules/graph_function/fuse_primitive.cml
 081e7ad8b4ad46b9 ok test/cases/modules/graph_function/inline.cml
 584986c19362f435 ok test/cases/modules/graph_function/inline_args.cml
 0ce3924b0b2e57e7 ok test/cases/modules/graph_function/inline_args_arities.cml
@@ -5351,7 +5351,9 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 62f71c818d9d3f68 ok test/cases/opt/special_values/propagation.cml
 d14bee6abcb0b9a4 ok test/cases/opt/stream_fuse/fuse_effects.cml
 7f478e0c2b154c59 ok test/cases/opt/stream_fuse/fuse_fanout.cml
-40a207c039a1f4e5 ok test/cases/opt/stream_fuse/fuse_not_applied.cml
+b6658985ea1aea74 ok test/cases/opt/stream_fuse/fuse_not_applied.cml
+188e802d9bb35921 ok test/cases/opt/stream_fuse/fuse_valued.cml
+0cf1d6be262b25f5 ok test/cases/opt/stream_fuse/fuse_valued_empty.cml
 8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml
 9b035fabea72a252 ok test/cases/para/prl_scheduler.cml
 5a32c94536d2c3ba ok test/cases/para/core/arm_reads_outer_value.cml

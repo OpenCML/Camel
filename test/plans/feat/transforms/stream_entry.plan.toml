@@ -3,10 +3,10 @@
 
 # C4: the derivative entries do not run the library fusion stage. An unfused stream construct is
 # refused by name and the refusal names `opt::fuse` (or `std::opt`) as the pass to run first
-# (streams note 2.10/R7). The while-form loop delivers a stream to a for loop whose value is read;
-# that is not a shape the 0.3.0 primitive fuses, and the program does not run `opt::fuse`, so `jvp`
-# refuses the unfused stream instead of copying it into its lift. The positive
-# `xs->stream->map<f>->fold` comparison waits for the stream chain's fusion.
+# (streams note 2.10/R7). The valued hop is a shape `opt::fuse` now fuses, but the program does not
+# run the pass, so `jvp` meets the two unfused loops and refuses the stream instead of copying it
+# into its lift. The positive `xs->stream->map<f>->fold` comparison waits for the stream chain's
+# fusion.
 [[tests]]
 name = "jvp_through_while_stream.refused_by_name"
 desc = "`jvp` of a function whose while-form loop delivers a stream to a value-reading for loop, with no `opt::fuse` step in the program: the transform does not run the library pass at its entry, and refuses the unfused stream by name (`a stream-delivering loop`), at the producer's own place, naming `opt::fuse` as the pass to run first instead of lifting it. The program does not print a value."

@@ -1,0 +1,16 @@
+// A stateful stream producer with a stateful consumer whose value is read: the fused loop carries
+// both states and an EACH projects the consumer's state out, so the value and the effect order are
+// the ones the two loops had separately.
+
+func main() => int sync {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    let total = loop acc = 0 for x in p do sync {
+        println(`c${x}`)
+        acc + x
+    }
+    println(`total=${total->last}`)
+    return 0
+}

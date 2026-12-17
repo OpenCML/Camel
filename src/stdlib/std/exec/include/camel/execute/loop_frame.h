@@ -851,18 +851,58 @@ eachGivesNothing(camel::core::context::Frame &frame, const camel::runtime::ExecL
     return valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Void;
 }
 
-/// Whether the round that just ended hands its element out: a round whose condition did not hold
-/// was jumped over by `loopTest` and kept nothing, so the node's value still holds the round before
-/// it, and only a round the condition held makes an element of its own. A repetition without a
-/// condition makes one every round. Asked where a repetition delivers its rounds as a stream: the
-/// pull that ends the walk reads this before handing the round's value out.
+/// Whether the round that just ended hands its element out. A filter that refused it hands nothing
+/// out. For an EACH the condition's verdict is part of this check: a round whose condition did not
+/// hold still reaches the end of its round and joins nothing. A LOOP's condition-false round is
+/// stopped by `loopTest` before its body runs and never reaches this check; its end-of-round
+/// binding has already written the next state into the condition's port, so reading that port here
+/// would ask the next round's condition instead of the one the finished round was kept by.
 inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
     if (loop.hasFilter &&
         !camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.filterResultSlot))) {
         return false;
     }
-    return !loop.hasCond ||
-           camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
+    if (loop.join != camel::runtime::ExecLoop::Join::Loop) {
+        return !loop.hasCond ||
+               camel::core::rtdata::fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot));
+    }
+    return true;
+}
+
+/// The element a delivering LOOP hands out after a round. The stream's positions are the states
+/// the head declares; the loop's state also carries the `var`s its body writes so their final
+/// values reach the names after the loop, and the body result (the round's slot) holds the whole
+/// state. `ExecLoop::positionCount` names how many leading state components a position takes: none
+/// when they are the whole state, and otherwise a projection out of the tuple the round left.
+inline slot_t
+deliveredRoundValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    using camel::core::rtdata::fromSlot;
+    using camel::core::rtdata::toSlot;
+    const slot_t value = frame.get<slot_t>(roundValueSlotOf(loop));
+    if (loop.positionCount == 0 || loop.positionCount >= loop.stateCount) {
+        return value;
+    }
+    ::Tuple *tuple = fromSlot<::Tuple *>(value);
+    GUARD(
+        tuple != nullptr && tuple->size() >= loop.stateCount,
+        "A delivering loop's round value is the state tuple its positions are taken from.");
+    if (loop.positionCount == 1) {
+        return tuple->slotAt(0);
+    }
+    const auto *stream = dynamic_cast<const camel::core::type::StreamType *>(
+        frame.typeAt<camel::core::type::Type>(loop.stateSlot));
+    const auto *positionType =
+        stream != nullptr ? dynamic_cast<const camel::core::type::TupleType *>(stream->elemType())
+                          : nullptr;
+    GUARD(
+        positionType != nullptr && positionType->size() == loop.positionCount,
+        "A delivering loop's stream type states the tuple its projected positions take.");
+    ::Tuple *projected = ::Tuple::create(loop.positionCount, camel::core::mm::autoSpace());
+    projected->setType(positionType);
+    for (uint32_t j = 0; j < loop.positionCount; ++j) {
+        projected->set(j, tuple->slotAt(j), positionType);
+    }
+    return toSlot(projected);
 }
 
 /// The value of an EACH starts as the array its rounds fill: `Position` gives it the rounds' count
