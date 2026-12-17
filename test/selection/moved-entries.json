@@ -3993,6 +3993,12 @@
           "plan": "test/plans/stress/mm/gc_elder_exhaustion.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "modules.rules_conditions/rules.condition_that_rewrites_is_refused",
+          "removed": true,
+          "plan": "test/plans/feat/modules/rules_conditions.plan.toml",
+          "why": "D-1217-77/D-1218-13: a rule condition refuses only a write (a write to a Ref or an external resource); a rewrite is a graph read and is allowed. The entry is replaced by `rules.condition_that_rewrites_is_allowed` (rewrite allowed) and `rules.condition_that_writes_is_refused` (a write refused); the case file `condition_rewrite.cml` became `condition_writes.cml`."
         }
       ]
 }
