@@ -279,17 +279,18 @@ func warn_unreplaceable::<F>(f: F) => F! when is_function::<F>() sync {
             evaluated(n) && !foldable(n) && may_fault(n)
         }>
     }
-    if !hasCandidate then {
-        return f
-    }
-    let g = edit d = f {
-        all_nodes(graphs(d))->map<func (n: Node) => bool {
-            if evaluated(n) && !foldable(n) && may_fault(n) then warn_fault(n) else false
-        }>
-    }
-    return match g {
-        case error e => e
-        case _ => f
+    return if !hasCandidate then {
+        f
+    } else {
+        let g = edit d = f {
+            all_nodes(graphs(d))->map<func (n: Node) => bool {
+                if evaluated(n) && !foldable(n) && may_fault(n) then warn_fault(n) else false
+            }>
+        }
+        match g {
+            case error e => e
+            case _ => f
+        }
     }
 }
 
