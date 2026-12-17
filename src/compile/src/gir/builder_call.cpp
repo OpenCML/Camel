@@ -101,6 +101,11 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
     if (expr == nullptr) {
         return false;
     }
+    // An array value holds its computed elements as names bound to their expressions and may put
+    // a written conversion around one; both say nothing about the value and are read through.
+    if (expr->type() == GCT::NodeKind::NREF || expr->type() == GCT::NodeKind::CAST) {
+        return expr->size() == 1 && literalRuleSetOf(expr->at(0), names);
+    }
     if (expr->type() == GCT::NodeKind::DREF) {
         const auto *shape = ruleShapeOfName(expr->name());
         if (shape == nullptr) {
@@ -132,7 +137,8 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
             names.push_back(shape->name);
             continue;
         }
-        if (child->type() == GCT::NodeKind::EXEC) {
+        if (child->type() == GCT::NodeKind::EXEC || child->type() == GCT::NodeKind::NREF ||
+            child->type() == GCT::NodeKind::CAST) {
             if (!literalRuleSetOf(child, names)) {
                 return false;
             }
@@ -1585,7 +1591,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         type_vec_t withForMatch = withInputTypes;
         if (entering) {
             for (size_t i = 0; i < withForMatch.size() && i < funcType->withTypesCount(); ++i) {
-                if (withForMatch[i] != nullptr && withForMatch[i]->code() == TypeCode::Void &&
+                // The declaration's omitted default is a static `null`: its node keeps the type
+                // `void` until a candidate says which optional form takes it.
+                const bool nullDefault =
+                    i < withInputs.size() && withInputs[i].expr != nullptr &&
+                    withInputs[i].expr->type() == GCT::NodeKind::DATA &&
+                    withInputs[i].expr->data() != nullptr &&
+                    withInputs[i].expr->data()->type() != nullptr &&
+                    withInputs[i].expr->data()->type()->code() == TypeCode::Void;
+                if ((withForMatch[i] == nullptr || withForMatch[i]->code() == TypeCode::Void ||
+                     nullDefault) &&
                     asNullable(funcType->withTypeAt(i)) != nullptr) {
                     withForMatch[i] = funcType->withTypeAt(i);
                 }

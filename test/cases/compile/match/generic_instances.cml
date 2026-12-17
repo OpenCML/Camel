@@ -5,6 +5,7 @@
  * when no metric reads the record.
  */
 
+import { Graph, Node } from graph
 import { Rule } from rewrite
 
 rule add_const(x: int, const k: int) { x + k => x + 1000 }

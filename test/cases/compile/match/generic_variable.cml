@@ -4,6 +4,7 @@
  * that variable is refused where it is written.
  */
 
+import { Graph, Node } from graph
 import { Rule } from rewrite
 
 rule plus_zero(x: int) { x + 0 => x }
