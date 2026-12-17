@@ -109,6 +109,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.scatter_rows_slice_both_halves"
+desc = "`scatter_rows` and `scatter_slice` -- the exported scatter writes -- through both halves, including their axis call forms, against the engine's `scatterTakeArrayVjp` and `scatterSliceArrayVjp` and against arithmetic worked out by hand. The forward laws are `jvp_scatter_rows` and `jvp_scatter_slice`; the transpose laws are `scatter_rows_t` (base -> `ct`, delta -> the rows indicated by `indices` along `axis`, gathered by `permute` + `take_stated`) and `scatter_slice_t` (delta -> the same range of `ct` through `slice_stated`, like -> zeros). `scatter_slice` writes `dx` in the range of `like`'s shape and the zero tangent elsewhere; `like` supplies only shape and element type, so the JVP's `dlike` is not read and the transpose's like component is zero. At axis 0 with indices `[2, 0]`, rows gives value `[[31, 42], [3, 4], [15, 26]]`, tangent `[[1.75, 3.0], [0.75, 1.0], [1.75, 2.5]]`, and delta back `[[5, 6], [1, 2]]`; at axis 1 it gives `[[21, 2, 13], [44, 5, 36]]`, tangent `[[1.25, 0.5, 1.25], [3.0, 1.25, 3.0]]`, and delta back `[[3, 1], [6, 4]]`. The slice along axis 0 writes `[[1, 2], [3, 4], [0, 0]]` with tangent `[[0.25, 0.5], [0.75, 1.0], [0, 0]]`; along axis 1 with step 2 it writes `[[1, 0, 2], [3, 0, 4]]` with tangent `[[0.25, 0, 0.5], [0.75, 0, 1.0]]`, and each transpose reads the range back into dx and gives like zeros. The cube sums give first and second derivatives `430293, 860586` for rows along axis 1 and `300, 600` for the slice along axis 1, compared between the library's `grad`/`jvp(jvp(...))` and the engine's `grad`/`grad(grad(...))`.  `scatter_rows_slice all_same=true` is the reading over all of them."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scatter_rows_slice.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scatter_rows axis0 value00=31.0 value20=15.0 tangent00=1.75 delta_back10=1.0 jvp_ok=true back_ok=true", "scatter_rows axis1 value00=21.0 value02=13.0 tangent10=3.0 delta_back10=6.0 jvp_ok=true back_ok=true", "scatter_slice axis0 value00=1.0 value20=0.0 tangent11=1.0 like_back00=0.0 jvp_ok=true back_ok=true", "scatter_slice axis1 value02=2.0 value11=0.0 tangent12=1.0 dx_back11=6.0 jvp_ok=true back_ok=true", "scatter_rows grad engine=430293.0 library=430293.0 ok=true", "scatter_rows second library_first=430293.0 library_second=860586.0 engine_first=430293.0 engine_second=860586.0 ok=true", "scatter_slice grad engine=300.0 library=300.0 ok=true", "scatter_slice second library_first=300.0 library_second=600.0 engine_first=300.0 engine_second=600.0 ok=true", "scatter_rows_slice all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.axis_reduction_flag_omitted"
 desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs. The call has one `<>` port, so the library's three-port laws cannot be filled from it; the one-axis laws answer it, and the numbers are the engine's. The lane result is squared so the cotangent each lane hands back is not uniform. `axis_flag_omitted all_same=true` is the reading, and the library's arrays are printed: `sum<0>` is `2 * lane` down the column (`[1.0, 1.75]` doubled), `mean<1>` is the lane divided by two at each of its two elements."
 kind = "behavior"

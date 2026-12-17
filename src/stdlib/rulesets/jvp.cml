@@ -24,7 +24,7 @@
  *
  */
 
-import { concat_arr, copy_arr, index_into_axis, index_take, scatter_into, scatter_into_axis, slice, slice_stated } from std::kernels
+import { concat_arr, copy_arr, index_into_axis, index_take, scatter_into, scatter_into_axis, scatter_rows, scatter_slice, slice, slice_stated } from std::kernels
 import { add_tangent, bn_channel_extents, bn_flat_extents, bn_sample_extents, bn_scale, bn_xhat, div_tangent, lane_extents, mul_tangent, neg_tangent, softmax_probabilities, stop_gradient, sub_tangent } from laws
 // `log as math_log`: this module files the **array** `log`'s forward rule below (`jvp_log`), and a
 // rule's left side has to spell its operator with the operator's own name, so the plain `log` here
@@ -1291,6 +1291,38 @@ export rule jvp_scatter_into::<T>(base: T[], i: int, delta: T) when is_float::<T
 /// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
 export rule jvp_scatter_into_axis::<T>(base: T[...], i: int, delta: T[...], at: int) when is_float::<T>() { scatter_into_axis(base, i, delta, at) => func (dbase: T[...], ddelta: T[...]) {
     scatter_into_axis(dbase, i, ddelta, at)
+} }
+
+// ---- the forward rules of `scatter_rows` and `scatter_slice` ----
+//
+// `scatter_rows(xs, indices, delta, axis)` adds `delta`'s slabs into `xs` at the positions
+// `indices` names along `axis`. It is linear in both array operands, so the tangent is the same
+// write on `dxs` and `ddelta`; the indices and the axis name positions and carry no tangent.
+//
+// `scatter_slice(dx, like, axis, start, end, step)` is the tangent-half write of a slice: the
+// positions of `like`'s shape that the range names hold `dx`, and every other position holds the
+// zero tangent. `like` states the parent's shape and element type and its values do not enter the
+// answer, so its tangent is accepted and not read -- the same donor convention as
+// `jvp_broadcast_like_tensor` above. The bounds are `int?` words, as the declaration and
+// `jvp_slice` state.
+//
+// The reverse halves are `rulesets/transpose.cml`'s `scatter_rows_t` and `scatter_slice_t`; the
+// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterTakeArrayVjp` and
+// `#scatterSliceArrayVjp`.
+
+/// `d(scatter_rows(xs, indices, delta, axis)) = scatter_rows(dxs, indices, ddelta, axis)`: the
+/// write is linear in both array operands, and the indices and axis have no tangent.
+/// @example scatter_rows([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1], [[10.0, 20.0]] as float[1, 2], 0)    // [[1.0, 2.0], [13.0, 24.0]]
+export rule jvp_scatter_rows::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) when is_float::<T>() { scatter_rows(xs, indices, delta, axis) => func (dxs: T[...], ddelta: T[...]) {
+    scatter_rows(dxs, indices, ddelta, axis)
+} }
+
+/// `d(scatter_slice(dx, like, axis, start, end, step)) = scatter_slice(ddx, like, axis, start, end, step)`:
+/// the write is linear in `dx`, and `like` only supplies the parent's shape and element type, so
+/// its tangent is not read.
+/// @example scatter_slice([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] as float[2, 3], 1, 0 as int?, 2 as int?, 1)    // [[1.0, 2.0, 0.0], [3.0, 4.0, 0.0]]
+export rule jvp_scatter_slice::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) when is_float::<T>() { scatter_slice(dx, like, axis, start, end, step) => func (ddx: T[...], dlike: T[...]) {
+    scatter_slice(ddx, like, axis, start, end, step)
 } }
 
 // ---- the forward rule of `:op/idx_take`, the read at many positions ----
