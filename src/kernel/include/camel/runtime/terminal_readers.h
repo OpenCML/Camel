@@ -272,10 +272,9 @@ inline bool streamComesFromTerminalLoop(
 inline StreamConstruct firstStreamConstructForDerivative(
     const GCGraph &graph, const Program *program, camel::facts::Store *store) {
     // The terminal-value lift for a stream-delivered loop is built with the terminal port the
-    // stream's final state is read through. Until that lift is in place, the refusal keeps its old
-    // answer for every stream construct; the loop below is the shared reader question, not a
-    // second reason to refuse one it can already answer.
-    constexpr bool kTerminalStreamLiftReady = false;
+    // stream's final state is read through. The loops below are the shared reader question; a
+    // stream construct that does not come from one of them is still refused.
+    constexpr bool kTerminalStreamLiftReady = true;
     if (!kTerminalStreamLiftReady) {
         return firstStreamConstruct(graph);
     }

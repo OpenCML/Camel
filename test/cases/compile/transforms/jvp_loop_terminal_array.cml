@@ -1,0 +1,23 @@
+// A range loop whose collected states are read only through the count and the last element. The
+// loop's value is a terminal record in the forward lift: the reader gets the final state, and the
+// count is discrete. At x = 2 the three rounds end at 1.0, 0.5 and 0.25, so the last is 0.25 with
+// tangent 0.125, and the count is 3.0 with tangent 0.0.
+import rulesets.jvp
+import { jvp } from transforms
+
+func last_or_initial(x: float) => float {
+    let rounds = loop h = x for i in range(0, 3, 1) do h * 0.5
+    return if len(rounds) == 0 then x else rounds->last
+}
+
+func count_only(x: float) => float {
+    let rounds = loop h = x for i in range(0, 3, 1) do h * 0.5
+    return float(len(rounds))
+}
+
+func main() sync {
+    let (last_value, last_tangent) = jvp(last_or_initial)(2.0, 1.0)
+    'jvp_array_last value={} tangent={}'->format<last_value, last_tangent>->println
+    let (count_value, count_tangent) = jvp(count_only)(2.0, 1.0)
+    'jvp_array_count value={} tangent={}'->format<count_value, count_tangent>->println
+}
