@@ -3475,7 +3475,7 @@ b867685b285405d6 ok test/cases/linear/loops/arm_loops.cml
 4e5c4e6a1eb95c89 ok test/cases/linear/loops/captures_constants.cml
 a247405fd0048d57 ok test/cases/linear/loops/carried_var_after_stream_loop.cml
 cc70c9e07769ef04 ok test/cases/linear/loops/collection.cml
-1dbee0a4d1153481 ok test/cases/linear/loops/collection_in_place.cml
+b0d6e6c7b23907bf ok test/cases/linear/loops/collection_in_place.cml
 80b5dc38a0b87056 ok test/cases/linear/loops/collection_large.cml
 69c5640f8d3ac0dd ok test/cases/linear/loops/collection_oom.cml
 600605db640e4ee3 ok test/cases/linear/loops/compiled.cml
