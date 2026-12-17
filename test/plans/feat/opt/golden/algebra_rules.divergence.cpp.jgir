@@ -38,22 +38,17 @@
           "source": {
             "end": {
               "character": 1,
-              "line": 39
+              "line": 41
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 0,
-              "line": 35
+              "line": 37
             }
           }
         },
         {
           "accesses": [
-            {
-              "class": "ambient",
-              "mode": "write",
-              "resource": "channel"
-            },
             {
               "class": "ambient",
               "mode": "write",
@@ -166,12 +161,12 @@
           "source": {
             "end": {
               "character": 26,
-              "line": 37
+              "line": 39
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 25,
-              "line": 37
+              "line": 39
             }
           }
         },
@@ -186,12 +181,12 @@
           "source": {
             "end": {
               "character": 27,
-              "line": 37
+              "line": 39
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 12,
-              "line": 37
+              "line": 39
             }
           }
         },
@@ -205,12 +200,12 @@
           "source": {
             "end": {
               "character": 24,
-              "line": 36
+              "line": 38
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 23,
-              "line": 36
+              "line": 38
             }
           }
         },
@@ -225,12 +220,12 @@
           "source": {
             "end": {
               "character": 25,
-              "line": 36
+              "line": 38
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 12,
-              "line": 36
+              "line": 38
             }
           }
         },
@@ -253,12 +248,12 @@
           "source": {
             "end": {
               "character": 11,
-              "line": 36
+              "line": 38
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 4,
-              "line": 36
+              "line": 38
             }
           }
         },
@@ -281,22 +276,17 @@
           "source": {
             "end": {
               "character": 11,
-              "line": 37
+              "line": 39
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 4,
-              "line": 37
+              "line": 39
             }
           }
         },
         {
           "accesses": [
-            {
-              "class": "ambient",
-              "mode": "write",
-              "resource": "channel"
-            },
             {
               "class": "ambient",
               "mode": "write",
@@ -313,12 +303,12 @@
           "source": {
             "end": {
               "character": 29,
-              "line": 38
+              "line": 40
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 12,
-              "line": 38
+              "line": 40
             }
           }
         },
@@ -341,12 +331,12 @@
           "source": {
             "end": {
               "character": 11,
-              "line": 38
+              "line": 40
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 4,
-              "line": 38
+              "line": 40
             }
           }
         },
@@ -400,12 +390,12 @@
           "source": {
             "end": {
               "character": 22,
-              "line": 21
+              "line": 23
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 16,
-              "line": 21
+              "line": 23
             }
           }
         },
@@ -419,12 +409,12 @@
           "source": {
             "end": {
               "character": 16,
-              "line": 22
+              "line": 24
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 15,
-              "line": 22
+              "line": 24
             }
           }
         },
@@ -438,12 +428,12 @@
           "source": {
             "end": {
               "character": 14,
-              "line": 22
+              "line": 24
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 13,
-              "line": 22
+              "line": 24
             }
           }
         }
@@ -492,12 +482,12 @@
           "source": {
             "end": {
               "character": 24,
-              "line": 25
+              "line": 27
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 18,
-              "line": 25
+              "line": 27
             }
           }
         },
@@ -511,12 +501,12 @@
           "source": {
             "end": {
               "character": 16,
-              "line": 26
+              "line": 28
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 15,
-              "line": 26
+              "line": 28
             }
           }
         },
@@ -530,12 +520,12 @@
           "source": {
             "end": {
               "character": 14,
-              "line": 26
+              "line": 28
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 13,
-              "line": 26
+              "line": 28
             }
           }
         }
@@ -586,11 +576,6 @@
           "targetIndex": 0
         },
         {
-          "kind": "sync",
-          "source": "g4n3",
-          "target": "g4n6"
-        },
-        {
           "kind": "normal",
           "source": "g4n0",
           "sourceIndex": 0,
@@ -617,12 +602,12 @@
           "source": {
             "end": {
               "character": 12,
-              "line": 32
+              "line": 34
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 11,
-              "line": 32
+              "line": 34
             }
           }
         },
@@ -636,59 +621,50 @@
           "source": {
             "end": {
               "character": 26,
-              "line": 30
+              "line": 32
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 25,
-              "line": 30
+              "line": 32
             }
           }
         },
         {
           "id": "g4n2",
           "kind": "DATA",
-          "label": "divergence.cml:31:13",
+          "label": "divergence.cml:33:13",
           "origin": "<ORIGIN>",
           "outputType": "string",
           "roles": [],
           "source": {
             "end": {
               "character": 27,
-              "line": 30
+              "line": 32
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 24,
-              "line": 30
+              "line": 32
             }
           }
         },
         {
-          "accesses": [
-            {
-              "class": "ambient",
-              "mode": "write",
-              "resource": "channel"
-            }
-          ],
           "id": "g4n3",
           "kind": "OPER",
           "label": "debug:print",
           "origin": "<ORIGIN>",
           "outputType": "int",
-          "roles": [
-            "effect"
-          ],
+          "roles": [],
           "source": {
             "end": {
               "character": 24,
-              "line": 30
+              "line": 32
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 12,
-              "line": 30
+              "line": 32
             }
           }
         },
@@ -702,12 +678,12 @@
           "source": {
             "end": {
               "character": 31,
-              "line": 30
+              "line": 32
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 30,
-              "line": 30
+              "line": 32
             }
           }
         },
@@ -722,12 +698,12 @@
           "source": {
             "end": {
               "character": 29,
-              "line": 30
+              "line": 32
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 28,
-              "line": 30
+              "line": 32
             }
           }
         },
@@ -750,12 +726,12 @@
           "source": {
             "end": {
               "character": 11,
-              "line": 31
+              "line": 33
             },
             "file": "<ROOT>/test/cases/opt/algebra_rules/divergence.cml",
             "start": {
               "character": 4,
-              "line": 31
+              "line": 33
             }
           }
         },

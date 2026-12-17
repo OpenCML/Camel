@@ -239,6 +239,12 @@ bool is_chain_statement(
         // unfoldable ones and the four macro ones all declare that they may fault -- so this line
         // answers as it did; it is here for the operator that is pure, cannot fault and still may
         // not be recomputed, which the fact alone would read as a value.
+        // A passive observation carries no order: it is not a statement even though no pass may
+        // recompute it, and the branch it stands in needs no chain because of it. Its run is
+        // decided by the planner from what already runs, not by a root or a chain position.
+        if (camel::core::OperatorTable::instance().isPassiveObservation(oper)) {
+            return false;
+        }
         return !camel::facts::operatorArrangeable(oper).all() ||
                !camel::core::OperatorTable::instance().mayBeRecomputed(oper);
     }
@@ -2018,6 +2024,26 @@ struct DraftLiveFace {
             into.push_back(ref);
         }
     }
+    /// A passive observation is kept in the graph even when nothing reads its result: whether it
+    /// runs is the planner's decision, not the encoder's, and dropping it here would erase the
+    /// observation from every backend. Its operands are retained with it for the same reason.
+    void passiveObservations(std::vector<gc_node_ref_t> &into) const {
+        for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+            const DraftNodeHeader *header = draft.header(ref);
+            if (header == nullptr || header->kind != GCNodeKind::Oper || !draft.alive(ref)) {
+                continue;
+            }
+            const std::span<const std::byte> payload = draft.payloadOf(ref);
+            if (payload.size() < sizeof(GCOperBody)) {
+                continue;
+            }
+            const camel::core::OperId oper =
+                reinterpret_cast<const GCOperBody *>(payload.data())->oper;
+            if (camel::core::OperatorTable::instance().isPassiveObservation(oper)) {
+                into.push_back(ref);
+            }
+        }
+    }
     std::span<const gc_node_ref_t> normInputsOf(gc_node_ref_t ref) const {
         return draft.normInputsOf(ref);
     }
@@ -2042,6 +2068,17 @@ struct DraftLiveFace {
     }
     gc_node_ref_t regionResultOf(uint32_t region) const {
         return region < draft.regionCount() ? draft.region(region).result : kInvalidNodeRef;
+    }
+    uint32_t regionOf(gc_node_ref_t ref) const { return draft.nodeRegion(ref); }
+    uint32_t regionCount() const { return static_cast<uint32_t>(draft.regionCount()); }
+    GCRegionKind regionKindOf(uint32_t region) const {
+        return region < draft.regionCount() ? draft.region(region).kind : GCRegionKind::Dead;
+    }
+    gc_node_ref_t regionOwnerOf(uint32_t region) const {
+        return region < draft.regionCount() ? draft.region(region).owner : kInvalidNodeRef;
+    }
+    uint32_t regionParentOf(uint32_t region) const {
+        return region < draft.regionCount() ? draft.region(region).parent : 0;
     }
 };
 
@@ -2075,6 +2112,21 @@ struct FrozenLiveFace {
         }
         for (gc_node_ref_t ref : graph.closureNodes()) {
             into.push_back(ref);
+        }
+    }
+    /// Keep every passive observation in the encoded graph even when its result is unused; the
+    /// planner decides whether it runs, and a backend still needs its operands encoded.
+    void passiveObservations(std::vector<gc_node_ref_t> &into) const {
+        for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
+            const GCNode *node = graph.node(ref);
+            if (node == nullptr || node->kind != GCNodeKind::Oper) {
+                continue;
+            }
+            const auto *body = graph.nodeBodyAs<GCOperBody>(ref);
+            if (body != nullptr &&
+                camel::core::OperatorTable::instance().isPassiveObservation(body->oper)) {
+                into.push_back(ref);
+            }
         }
     }
     std::span<const gc_node_ref_t> normInputsOf(gc_node_ref_t ref) const {
@@ -2112,37 +2164,61 @@ struct FrozenLiveFace {
         const GCRegion *one = graph.region(region);
         return one != nullptr ? one->result : kInvalidNodeRef;
     }
+    uint32_t regionOf(gc_node_ref_t ref) const { return graph.nodeRegion(ref); }
+    uint32_t regionCount() const { return static_cast<uint32_t>(graph.regionCount()); }
+    GCRegionKind regionKindOf(uint32_t region) const {
+        if (region >= graph.regionCount()) {
+            return GCRegionKind::Dead;
+        }
+        const GCRegion *one = graph.region(region);
+        return one != nullptr ? one->kind : GCRegionKind::Dead;
+    }
+    gc_node_ref_t regionOwnerOf(uint32_t region) const {
+        if (region >= graph.regionCount()) {
+            return kInvalidNodeRef;
+        }
+        const GCRegion *one = graph.region(region);
+        return one != nullptr ? one->owner : kInvalidNodeRef;
+    }
+    uint32_t regionParentOf(uint32_t region) const {
+        if (region == 0 || region >= graph.regionCount()) {
+            return 0;
+        }
+        const GCRegion *one = graph.region(region);
+        return one != nullptr ? one->parent : 0;
+    }
 };
 
 template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &face) {
     std::unordered_set<gc_node_ref_t> visited;
-    std::vector<gc_node_ref_t> worklist;
-    auto pushRoot = [&](gc_node_ref_t ref) {
-        if (ref != kInvalidNodeRef && face.alive(ref) && visited.insert(ref).second) {
-            worklist.push_back(ref);
+
+    // The one reachability walk: the value and sync inputs of a node, and the region structure a
+    // control node needs to have a value at all. It adds every node it can reach to `seen`; the
+    // caller decides which set is walked.
+    const auto addReachable = [&](const std::vector<gc_node_ref_t> &seeds,
+                                  std::unordered_set<gc_node_ref_t> &seen) {
+        std::vector<gc_node_ref_t> worklist;
+        const auto push = [&](gc_node_ref_t ref) {
+            if (ref != kInvalidNodeRef && face.alive(ref) && seen.insert(ref).second) {
+                worklist.push_back(ref);
+            }
+        };
+        for (gc_node_ref_t seed : seeds) {
+            push(seed);
         }
-    };
-
-    std::vector<gc_node_ref_t> roots;
-    face.roots(roots);
-    for (gc_node_ref_t root : roots) {
-        pushRoot(root);
-    }
-
-    const auto reach = [&] {
         while (!worklist.empty()) {
             const gc_node_ref_t current = worklist.back();
             worklist.pop_back();
             for (gc_node_ref_t input : face.normInputsOf(current)) {
-                pushRoot(input);
+                push(input);
             }
             for (gc_node_ref_t input : face.withInputsOf(current)) {
-                pushRoot(input);
+                push(input);
             }
             // A sync edge carries "used" (docs/design/effects/edges.cn.md 1.5): the statement
             // written before this one in the same `sync` block is live exactly as a data input is.
             for (gc_node_ref_t input : face.syncInputsOf(current)) {
-                pushRoot(input);
+                push(input);
             }
             const GCNodeKind kind = face.kindOf(current);
             if (kind == GCNodeKind::Loop) {
@@ -2155,9 +2231,9 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                      {GCRegionKind::LoopCond, GCRegionKind::LoopFilter, GCRegionKind::LoopBody}) {
                     if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
-                            pushRoot(port);
+                            push(port);
                         }
-                        pushRoot(face.regionResultOf(region));
+                        push(face.regionResultOf(region));
                     }
                 }
             }
@@ -2173,7 +2249,7 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                 for (auto part : {GCRegionKind::EachCond, GCRegionKind::EachBody}) {
                     if (const uint32_t region = face.loopRegionOf(current, part); region != 0) {
                         for (gc_node_ref_t port : face.regionPortsOf(region)) {
-                            pushRoot(port);
+                            push(port);
                         }
                     }
                 }
@@ -2188,15 +2264,75 @@ template <typename Face> std::vector<gc_node_ref_t> liveNodesWith(const Face &fa
                     if (region == 0) {
                         continue;
                     }
-                    pushRoot(face.regionResultOf(region));
+                    push(face.regionResultOf(region));
                     for (gc_node_ref_t port : face.regionPortsOf(region)) {
-                        pushRoot(port);
+                        push(port);
                     }
                 }
             }
         }
     };
-    reach();
+
+    std::vector<gc_node_ref_t> roots;
+    face.roots(roots);
+    addReachable(roots, visited);
+
+    // A passive observation is in the graph even when no value reaches it (its result is
+    // unused); the planner, not the encoder, decides whether it runs. It is rooted only when the
+    // region it stands in is already part of the graph: a branch the program never takes does
+    // not run its observation, and encoding a node into a region whose owner is dead would leave
+    // a node in a region the graph does not have. Its inputs come with it, as the region-owner
+    // check below is applied to the whole closure: an operand that would be computed in a region
+    // that does not run is not computed for the observation either.
+    const auto regionOwnerEncoded = [&](gc_node_ref_t ref,
+                                        const std::unordered_set<gc_node_ref_t> &closure) {
+        uint32_t region = face.regionOf(ref);
+        for (uint32_t hops = 0; region != 0; ++hops) {
+            if (hops > face.regionCount()) {
+                return false;
+            }
+            const GCRegionKind kind = face.regionKindOf(region);
+            if (kind == GCRegionKind::Dead) {
+                return false;
+            }
+            if (isControlRegionKind(kind)) {
+                const gc_node_ref_t owner = face.regionOwnerOf(region);
+                if (owner == kInvalidNodeRef ||
+                    (!visited.contains(owner) && !closure.contains(owner))) {
+                    return false;
+                }
+            }
+            region = face.regionParentOf(region);
+        }
+        return region == 0;
+    };
+    for (bool grew = true; grew;) {
+        grew = false;
+        std::vector<gc_node_ref_t> passive;
+        face.passiveObservations(passive);
+        for (gc_node_ref_t observation : passive) {
+            if (visited.contains(observation)) {
+                continue;
+            }
+            std::unordered_set<gc_node_ref_t> closure;
+            addReachable(std::vector<gc_node_ref_t>{observation}, closure);
+            bool encodable = true;
+            for (gc_node_ref_t node : closure) {
+                if (!regionOwnerEncoded(node, closure)) {
+                    encodable = false;
+                    break;
+                }
+            }
+            if (!encodable) {
+                continue;
+            }
+            for (gc_node_ref_t node : closure) {
+                if (visited.insert(node).second) {
+                    grew = true;
+                }
+            }
+        }
+    }
 
     // What a region owes its writes is not seeded here: it is an edge laid once when the graph was
     // built (`Builder::layRegionWriteEdges`), and
@@ -2332,6 +2468,13 @@ bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node) {
         // types decides is a conversion's fault term, which the fact reads at the node
         // (`termsOfOperNode`), so a caller holding a pair asks the fact.
         const camel::core::OperId oper = draftOperatorOf(draft, node);
+        // A passive observation carries no order: it is not a statement of the program's chain and
+        // no pass may hand a chain place to it (design release principles 121; evaluation/resources
+        // 66-67). Its run follows from what is already computed, not from an order edge.
+        if (oper != camel::core::kNoOper &&
+            camel::core::OperatorTable::instance().isPassiveObservation(oper)) {
+            return false;
+        }
         if (oper != camel::core::kNoOper &&
             !camel::core::OperatorTable::instance().mayBeRecomputed(oper)) {
             return true;

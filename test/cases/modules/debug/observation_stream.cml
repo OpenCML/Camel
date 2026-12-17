@@ -2,7 +2,9 @@
  * The stream form of `debug::print` observes a stream without collecting it: each element is
  * written as the consumer asks for it and handed on unchanged. The stream below has no end; the
  * reading is that the two positions taken from it are the only two observations, and that the
- * array of the same call still takes the value form and is written once, whole.
+ * array of the same call still takes the value form and is written once, whole. The observations
+ * are passive, so the array's observation is not ordered against the stream's elements (design
+ * release principles 121; evaluation/resources 66-67).
  */
 
 import debug

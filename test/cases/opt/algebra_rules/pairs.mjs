@@ -24,17 +24,17 @@
 //       return node), so the two sides differ here by design, not by an unapplied check.
 //
 //   `effect_mul_zero`  is an agreement. The C++ law table has no `x * 0` law, so the product over
-//       the print stands there; the library's `int_mul_zero` is still there too, and the product
-//       stands there as well, because the observation is a write to the library's `channel`
-//       resource, declared `observed`: it enters no resource set, orders nothing and a differential
-//       test compares nothing of it. A pass may neither delete it nor merge two of them into one
-//       (design principles 3.1 and the resource modifier `observed`), so the product keeps an
-//       operand that writes, and the graph the library answers with is the graph both sides draw.
-//       A rule that wrote the constant and dropped the observation would turn `differs` red, and
-//       the same drop on the value side would turn `library_runs` red, so the agreement is pinned
-//       on both: `algebra_rules.divergence.differs` for the graph and
-//       `algebra_rules.divergence.library_runs` for the value. The write is what a `debug::print`
-//       in a program with a zero folds leaves behind, and it is what the two entries hold.
+//       the print stands there; the library's `int_mul_zero` would write the constant and leave the
+//       observation without a user, but the observation is passive: its input `5` is already
+//       available and the function runs, so it runs whether or not the product reads its value, and
+//       a rule or pass may not delete it or merge two of them into one (design release principles
+//       121; evaluation/resources 66-67). The rule's deletion guard therefore keeps the product with
+//       the observation as its operand, and the graph the library answers with is the graph both
+//       sides draw; the observed write enters no resource set and orders nothing (evaluation/
+//       resources 66-67). A rule that wrote the constant and dropped the observation would turn
+//       `differs` red, and the same drop on the value side would turn `library_runs` red, so the
+//       agreement is pinned on both: `algebra_rules.divergence.differs` for the graph and
+//       `algebra_rules.divergence.library_runs` for the value.
 
 import fs from 'node:fs'
 import { applyNormalizers } from '../../../tools/normalizers.mjs'
@@ -107,10 +107,10 @@ for (const name of GRAPHS) {
         continue
     }
     // Every graph that is not one of the two anchored forms is the same graph on the two sides,
-    // `effect_mul_zero` included: the library keeps the observation because the write names an
-    // `observed` resource -- it enters no resource set, orders nothing and a differential test
-    // compares nothing of it, but no pass deletes it or merges two of them into one (design
-    // principles 3.1 and the resource modifier `observed`). This comparison is what keeps the
+    // `effect_mul_zero` included: the library keeps the observation and the product because the
+    // observation is passive -- its input is available and the function runs, so it runs whether or
+    // not the product reads it, and no rule or pass deletes it or merges two of them into one
+    // (design release principles 121; evaluation/resources 66-67). This comparison is what keeps the
     // agreement, and a rule or a pass that drops the observation again fails here: the graph the
     // two sides draw is one graph, and the value each computes is the same value.
     assert(signature(cpp) === signature(lib), `'${name}' is not one of the two anchored forms and the two sides differ`)

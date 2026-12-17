@@ -1,10 +1,12 @@
 /**
- * A statement of a `sync` block runs where it is written, and the effect inside it is the statement
- * (design principles 3.4): `debug::print(5) - 1` observes `5` whether or not anything reads the
- * result. `std::cxx::dce` may not drop the effect together with the unread subtraction.
+ * A passive observation runs when its input is already available and the region around it already
+ * runs (design release principles 121; evaluation/resources 66-67): `debug::print(5) - 1` observes
+ * `5` in the block whether or not anything reads the result. `std::cxx::dce` may not drop the
+ * observation together with the unread subtraction.
  *
- * The value that is thrown away is the one `debug::print` gives back; the observation itself is a
- * write, and `println` gives back nothing, so it could not stand inside the subtraction at all.
+ * The value that is thrown away is the one `debug::print` gives back; the observation is a write
+ * the runtime reads as debug output but the model records as `observed`: it enters no resource set
+ * and raises no fault (design release principles 121; evaluation/resources 66-67).
  */
 
 import debug

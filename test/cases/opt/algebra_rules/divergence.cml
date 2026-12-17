@@ -9,13 +9,15 @@
 //                  type, so the difference is the position and not the type.
 //
 // `effect_mul_zero` is kept in the corpus as the agreement: `debug::print(5) * 0`. The legacy law
-// table has no `x * 0` law and leaves it alone; the rules library has `int_mul_zero`, whose right
-// side writes the constant 0 and would leave the observation without a user. The observation is a
-// write to the library's `channel` resource, declared `observed`: it enters no resource set, orders
-// nothing and a differential test compares nothing of it, but a pass must not delete it or merge two
-// of them into one (design principles 3.1 and the `observed` resource modifier). Both sides keep the
-// effect, and the entries that pin it -- `algebra_rules.divergence.library_runs` for the values and
-// `algebra_rules.divergence.differs` for the graph -- turn red if a rule or a pass drops it again.
+// table has no `x * 0` law and leaves the product standing. The rules library has `int_mul_zero`,
+// whose right side writes the constant 0 and would leave the observation without a user; but the
+// observation is passive: its input `5` is already available and the function runs, so it runs
+// whether or not the product reads its value, and a rule or pass may not delete an observation or
+// merge two of them (design release principles 121; evaluation/resources 66-67). The rule's deletion
+// guard therefore refuses to drop the observation, and the product stands with the observation as
+// its operand on the library side too. Both sides keep the observation and the product; the entries
+// that pin them -- `algebra_rules.divergence.library_runs` for the values and
+// `algebra_rules.divergence.differs` for the graph -- turn red if a rule or a pass drops one again.
 
 import debug
 

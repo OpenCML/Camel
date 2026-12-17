@@ -1877,7 +1877,13 @@ class CmlPrinter {
     bool nodeEffect(gc_node_ref_t ref) {
         switch (graph_->view().kindOfNode(ref).value_or(kNoNodeKind)) {
         case camel::graph::NodeKind::Oper: {
-            return !isPureOper(operOf(*graph_, ref));
+            const OperId oper = operOf(*graph_, ref);
+            // A passive observation has no semantic effect, but printing it away loses the one
+            // thing it does: it must keep its place as a statement so the printed program observes
+            // where the source did. Its inputs are still not forced by the observation: the
+            // printed program applies the same passive rule again.
+            return !isPureOper(oper) ||
+                   camel::core::OperatorTable::instance().isPassiveObservation(oper);
         }
         case camel::graph::NodeKind::Func:
         case camel::graph::NodeKind::Call: {

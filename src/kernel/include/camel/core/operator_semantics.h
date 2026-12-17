@@ -583,6 +583,15 @@ struct OperatorSemantics {
     /// `Effectful` that the list does not itemize still counts as one: a module that has not
     /// itemized its accesses yet says at least that they exist.
     Effect effect() const;
+    /// The fact a debug observation is known by (design release principles 121;
+    /// evaluation/resources 66-67): its whole semantic touch is an observed write, with no other
+    /// access, allocation, external effect or function operand.
+    /// Derived from the declared resources and never declared beside them; the debug channel is
+    /// readable by nobody in the language, so the semantic layer has nothing to see. Being passive
+    /// means the observation may run only when its value inputs are already computed and the
+    /// region it stands in already runs; it never makes a computation run. It is also why a
+    /// discarded observation is not an unused pure result and why no pass may recompute it.
+    bool passiveObservation() const;
     /// It reaches a resource outside the program: `externalEffect`, an access whose resource is
     /// not one of the program's own variables or objects, or a declaration that says so without
     /// itemizing it. An operator nobody declared is external (the conservative reading).

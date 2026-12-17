@@ -2,12 +2,13 @@ id = "modules.debug_observation"
 tier = "fast"
 order = 926
 tags = ["feat", "modules", "debug", "observation"]
-desc = "`debug::print` observes a value on its way through a program: it writes the value and the place the call was written to the standard error, and gives the value back, so an observation inside a chain changes nothing of what the program computes (design principles 3.1)"
+desc = "`debug::print` observes a value on its way through a program: it writes the value and the place the call was written to the standard error, and gives the value back, so an observation inside a chain changes nothing of what the program computes (design principles 3.1). It is passive: it runs only when its inputs are already computed and its region already runs, and it never forces a computation (evaluation/resources 66-67)"
 
-# The observation is an external write and not a value: `println` gives back nothing, and a program
-# that wants to watch a value uses `debug::print`, which gives the value back and can stand in the
-# middle of an expression. The two forms are one operator (`debug:print`), and the place of the call
-# reaches the kernel as one more ordinary argument the builder adds.
+# The observation writes the debug channel and is not a value a pass may compute: `println` gives
+# back nothing, and a program that wants to watch a value uses `debug::print`, which gives the value
+# back and can stand in the middle of an expression. The two forms are one operator (`debug:print`),
+# and the place of the call reaches the kernel as one more ordinary argument the builder adds. The
+# observation is passive: see the entries below for unused and dead observations.
 
 [defaults]
 kind = "behavior"
@@ -15,7 +16,7 @@ args = ["${case}"]
 
 [[tests]]
 name = "debug.print_observes_and_gives_the_value_back"
-desc = "The value a `debug::print` call was given is the value it gives back -- on both forms, in a chain and as a call -- and each observation names the file and line it was written on, so the standard error holds exactly the two observations and the program's own output is unchanged"
+desc = "The value a `debug::print` call was given is the value it gives back -- on both forms, in a chain and as a call -- and each observation names the file and line it was written on, so the standard error holds exactly the two observed values, in either order, and the program's own output is unchanged (the observation's order is not a guarantee)"
 case = "../../../cases/modules/debug/observation.cml"
 expect_exit = 0
 expect_stdout_contains = ["49"]
@@ -30,7 +31,7 @@ verify_script = """
   assert(lines.length === 2, `${lines.length} observation line(s) named their place, expected 2: ${lines.join(' | ')}`)
   // A line is '[<file>:<line>:<column>] <value>': split it by hand, so the reading is of the shape
   // and not of a pattern that could be read wrong.
-  const read = (line, value, what) => {
+  const read = (line, what) => {
     const close = line.indexOf('] ')
     assert(close > 0, `${what}: the observation has no '] ' after its place: ${line}`)
     const place = line.slice(1, close)
@@ -38,28 +39,31 @@ verify_script = """
     assert(parts.length === 3, `${what}: the place is not 'file:line:column': ${place}`)
     assert(parts[0] === 'observation.cml', `${what}: the place names '${parts[0]}', expected 'observation.cml'`)
     assert(Number.isInteger(Number(parts[1])) && Number(parts[1]) > 0, `${what}: the place has no line number: ${place}`)
-    assert(line.slice(close + 2) === value, `${what}: the observed value is '${line.slice(close + 2)}', expected '${value}'`)
-    return Number(parts[1])
+    return { line: Number(parts[1]), value: line.slice(close + 2) }
   }
-  const firstLine  = read(lines[0], '21', 'the first observation')
-  const secondLine = read(lines[1], '7', 'the second observation')
+  const seen = lines.map((line, i) => read(line, `observation ${i + 1}`))
+  // Both results are used, so both observations are active and run; the observation is no longer
+  // on a chain that orders the two, so the reading is the set of values, not their order.
+  const values = seen.map((one) => one.value).sort()
+  assert(values.join(',') === '21,7', `the observations wrote values '${values.join("', '")}', expected '21' and '7' in either order`)
   // The place is the line the call was written on, not the line of the statement around it: the two
-  // observations are written on two different lines, so the two places must differ the same way.
-  assert(firstLine < secondLine, `the two observations name lines ${firstLine} and ${secondLine}`)
+  // observations are written on two different lines, so the two places must differ.
+  assert(seen[0].line !== seen[1].line, `the two observations name the same line ${seen[0].line}`)
 }
 """
 timeout_ms = 20000
 
-# --- the observation is an effect, not a value that may be dropped -------------------------------
+# --- the observation is passive, not a computation a pass may drop or merge ----------------------
 # The resource `debug::channel` is declared `observed`: the semantics erase the access (an operator
-# that only observes is pure), the build writes it. A write runs with the region it is written in, so
-# neither the erasure nor the unused value may make a pass delete the node. These four entries read
-# the same program after `std::opt` -- the pass whose DCE takes away what nothing reads -- and after
+# that only observes is pure), the build writes it. A passive observation does not force its inputs
+# and does not make a region run, but when its inputs are already computed and its region runs it
+# must not be dropped, merged or recomputed (evaluation/resources 66-67). These entries read the
+# same program after `std::opt` -- the pass whose DCE takes away what nothing reads -- and after
 # `std::cxx::inline`, and one of them reads a `debug::print` whose value is thrown away.
 
 [[tests]]
 name = "debug.print_survives_opt"
-desc = "After `std::opt`, whose DCE deletes what nothing reads, both observations are still written: the value of the operation is not what keeps it alive, and the erased `observed` access may not be read as 'nobody needs this node'"
+desc = "After `std::opt`, whose DCE deletes what nothing reads, both used observations are still written: the value of the operation is not what keeps it alive, and the erased `observed` access may not be read as 'nobody needs this node'"
 case = "../../../cases/modules/debug/observation.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
@@ -70,9 +74,8 @@ verify_script = """
   assert(input.normalized.stdout.trim() === '49', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected '49'`)
   const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[observation.cml:'))
   assert(lines.length === 2, `after std::opt ${lines.length} observation line(s) named their place, expected 2 -- a pass dropped the observation: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
-  const value = (line) => line.slice(line.indexOf('] ') + 2)
-  assert(value(lines[0]) === '21', `after std::opt the first observation wrote '${value(lines[0])}', expected '21'`)
-  assert(value(lines[1]) === '7', `after std::opt the second observation wrote '${value(lines[1])}', expected '7'`)
+  const values = lines.map((line) => line.slice(line.indexOf('] ') + 2)).sort()
+  assert(values.join(',') === '21,7', `after std::opt the observations wrote values '${values.join("', '")}', expected '21' and '7' in either order`)
 }
 """
 timeout_ms = 20000
@@ -100,10 +103,12 @@ timeout_ms = 20000
 # one that observed an element before the consumer asked would write more than the two elements
 # taken. The place a stream observation carries is the library call's place, not the program's
 # stream call; the array of the same call still takes the value form and is written whole once.
+# The observations are passive, so the array's observation is not ordered against the stream's
+# elements (design release principles 121; evaluation/resources 66-67); the reading is a value set.
 
 [[tests]]
 name = "debug.stream_observes_as_consumed"
-desc = "The stream form of `debug::print` gives the stream back and observes each element as the consumer takes it: an endless stream is pulled only for `take<2>`, so exactly two elements are written, each with the place of the library's own call; an array argument still takes the value form and is written once, whole"
+desc = "The stream form of `debug::print` gives the stream back and observes each element as the consumer takes it: an endless stream is pulled only for `take<2>`, so exactly two elements are written, each with the place of the library's own call; an array argument still takes the value form and is written once, whole. The observations are passive, so the reading does not order the array against the stream's elements"
 case = "../../../cases/modules/debug/observation_stream.cml"
 args = ["${case}"]
 expect_exit = 0
@@ -124,20 +129,21 @@ verify_script = """
     return { file: parts[0], line: Number(parts[1]), value: line.slice(close + 2) }
   }
   const observed = lines.map((line) => read(line, 'the observation'))
-  assert(observed[0].value === '1', `the first observation wrote '${observed[0].value}', expected '1'`)
-  assert(observed[1].value === '2', `the second observation wrote '${observed[1].value}', expected '2'`)
-  assert(observed[2].value === '[4, 5]', `the array observation wrote '${observed[2].value}', expected '[4, 5]'`)
-  assert(observed[0].file.endsWith('debug.cml'), `the first stream observation names '${observed[0].file}', expected the library's own file`)
-  assert(observed[1].file.endsWith('debug.cml'), `the second stream observation names '${observed[1].file}', expected the library's own file`)
-  assert(observed[0].line === observed[1].line, `the two stream observations name lines ${observed[0].line} and ${observed[1].line}, expected the same library call`)
-  assert(observed[2].file === 'observation_stream.cml', `the array observation names '${observed[2].file}', expected the program's file`)
+  const stream = observed.filter((one) => one.file.endsWith('debug.cml'))
+  const array = observed.filter((one) => one.file === 'observation_stream.cml')
+  assert(stream.length === 2, `${stream.length} stream observation(s), expected the two taken elements: ${lines.join(' | ')}`)
+  assert(array.length === 1, `${array.length} array observation(s), expected the one whole array: ${lines.join(' | ')}`)
+  assert(stream.map((one) => one.value).sort().join(',') === '1,2', `the stream observations wrote '${stream.map((one) => one.value).sort().join(',')}', expected the values 1 and 2`)
+  assert(array[0].value === '[4, 5]', `the array observation wrote '${array[0].value}', expected '[4, 5]'`)
+  assert(stream.every((one) => one.file.endsWith('debug.cml')), `a stream observation does not name the library's own file: ${stream.map((one) => one.file).join(', ')}`)
+  assert(stream[0].line === stream[1].line, `the two stream observations name lines ${stream[0].line} and ${stream[1].line}, expected the same library call`)
 }
 """
 timeout_ms = 20000
 
 [[tests]]
 name = "debug.statement_observation_runs"
-desc = "A `debug::print` whose value is discarded is an observation and not dead code: it writes before the program's own output"
+desc = "A `debug::print` whose value is discarded is an observation and not dead code: it writes once to the debug channel and the program's own output is unchanged"
 case = "../../../cases/modules/debug/observation_statement.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
@@ -155,7 +161,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "debug.statement_observation_survives_opt"
-desc = "The same statement-shaped observation after `std::opt`: the write is kept although nothing reads the value, because the write is the effect"
+desc = "The same statement-shaped observation after `std::opt`: the write is kept although nothing reads the value, because the passive observation runs where its constant input is already available and its region already runs"
 case = "../../../cases/modules/debug/observation_statement.cml"
 args = ["${case}", "std::opt", "std::fvm"]
 expect_exit = 0
@@ -170,3 +176,150 @@ verify_script = """
 }
 """
 timeout_ms = 20000
+
+# --- a passive observation does not force a computation ------------------------------------------
+# The value an unused observation would read comes from a file that does not exist; reading it would
+# fault. The observation's result is unused, the input is not computed for anything else, so the
+# observation is inactive and the read never runs (evaluation/resources 66-67). The dead branch's
+# observation is not active either: a passive observation never makes a branch run. Exit 0 and the
+# program's own output are the reading; a single observation line or a fault would be the opposite.
+[[tests]]
+name = "debug.passive_observation_does_not_read"
+desc = "An unused `debug::print` over a read that would fault writes nothing and lets the program finish; the same holds inside a branch the program never takes, on every back end and with and without `std::opt`"
+case = "../../../cases/modules/debug/passive_observation.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["done"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'done', `the program's output was '${input.normalized.stdout.trim()}', expected 'done'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[passive_observation.cml:'))
+  assert(lines.length === 0, `${lines.length} observation line(s) ran for unused observations: ${lines.join(' | ')}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.passive_observation_does_not_read_opt"
+desc = "The same unused observations after `std::opt`: the passive observation still writes nothing and the read it would have forced stays out, on every back end"
+case = "../../../cases/modules/debug/passive_observation.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["done"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'done', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected 'done'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[passive_observation.cml:'))
+  assert(lines.length === 0, `after std::opt ${lines.length} observation line(s) ran for unused observations: ${lines.join(' | ')}`)
+}
+"""
+timeout_ms = 20000
+
+# --- an observation with its value already available still runs -----------------------------------
+# A constant input, a parameter and a value the region already computes are all available: the
+# unused observations below run, two equal observations both run (a pass may not merge them), and
+# an observation in a taken branch runs with the branch's value. `std::opt` must keep all of them.
+[[tests]]
+name = "debug.passive_observation_live_values"
+desc = "Unused observations over constants and parameters run, two equal observations are not merged, and a live branch's observation runs: the standard error holds exactly 7, 7, 5, 5, 3 and 9, and the program prints 54"
+case = "../../../cases/modules/debug/passive_observation_live.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["54"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === '54', `the program's output was '${input.normalized.stdout.trim()}', expected '54'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[passive_observation_live.cml:'))
+  assert(lines.length === 6, `${lines.length} observation line(s), expected 6: ${lines.join(' | ')}`)
+  const values = lines.map((line) => line.slice(line.indexOf('] ') + 2)).sort()
+  assert(values.join(',') === '3,5,5,7,7,9', `the observations wrote '${values.join("', '")}', expected 3, 5, 5, 7, 7 and 9`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.passive_observation_live_values_opt"
+desc = "The same live observations after `std::opt`: `opt` neither drops the unused ones nor merges the equal pair, on every back end"
+case = "../../../cases/modules/debug/passive_observation_live.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["54"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === '54', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected '54'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[passive_observation_live.cml:'))
+  assert(lines.length === 6, `after std::opt ${lines.length} observation line(s), expected 6: ${lines.join(' | ')}`)
+  const values = lines.map((line) => line.slice(line.indexOf('] ') + 2)).sort()
+  assert(values.join(',') === '3,5,5,7,7,9', `after std::opt the observations wrote '${values.join("', '")}', expected 3, 5, 5, 7, 7 and 9`)
+}
+"""
+timeout_ms = 20000
+
+# --- a format the debug observation cannot render does not fault ---------------------------------
+# The observation writes one explanatory line and returns the original value; the program's result
+# is therefore the same as if the observation were absent. `print`/`println` keep their fault.
+[[tests]]
+name = "debug.format_failure_returns_the_value"
+desc = "A `debug::print<'{:d}'>` over a string writes `[place] <cannot format: reason>` and returns the original string, so the program prints it and exits 0, on every back end"
+case = "../../../cases/modules/debug/format_failure.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["text"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'text', `the program's output was '${input.normalized.stdout.trim()}', expected 'text'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[format_failure.cml:'))
+  assert(lines.length === 1, `${lines.length} debug format-failure line(s), expected 1: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+  const line = lines[0].trim()
+  const close = line.indexOf('] <cannot format: ')
+  assert(line.startsWith('[') && close > 0 && line.slice(1, close).split(':').length >= 3 && line.endsWith('>') && line.slice(close + '] <cannot format: '.length).length > 0, `the debug format-failure line is not '[place] <cannot format: reason>': ${lines[0]}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "debug.format_failure_returns_the_value_opt"
+desc = "The same format failure after `std::opt`: the value and the explanatory line survive, on every back end"
+case = "../../../cases/modules/debug/format_failure.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_contains = ["text"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === 'text', `after std::opt the program's output was '${input.normalized.stdout.trim()}', expected 'text'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[format_failure.cml:'))
+  assert(lines.length === 1, `after std::opt ${lines.length} debug format-failure line(s), expected 1: ${input.normalized.stderr.trim().split('\n').join(' | ')}`)
+  const line = lines[0].trim()
+  const close = line.indexOf('] <cannot format: ')
+  assert(line.startsWith('[') && close > 0 && line.slice(1, close).split(':').length >= 3 && line.endsWith('>') && line.slice(close + '] <cannot format: '.length).length > 0, `after std::opt the debug format-failure line is not '[place] <cannot format: reason>': ${lines[0]}`)
+}
+"""
+timeout_ms = 20000
+
+# The standalone C++ translation of the same failure: `rt::debugPrintFormatted` returns the value and
+# exits 0 as the interpreter does. The cppexec comparison reads stdout and exit code (the debug line
+# goes to the standard error, which a differential test does not compare).
+[[tests]]
+name = "debug.format_failure_cpp_agrees"
+desc = "`std::cpp` translates the failing debug format to a helper that returns the original value without a fault: the standalone C++ program prints `text` and exits 0, agreeing with `std::fvm`"
+kind = "behavior"
+tool = "python"
+case = "../../../tools/cppexec/run.py"
+args = ["${case}", "--expect", "test/tools/cppexec/debug_expect.txt"]
+skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
+expect_exit = 0
+expect_stdout_contains = ["PASS: 1 of 1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 120000

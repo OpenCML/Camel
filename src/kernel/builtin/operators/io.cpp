@@ -165,16 +165,38 @@ slot_t __op_eprintln__(ArgsView &with, ArgsView &norm, Context &ctx) {
 // and a differential test compares nothing of it -- and in the build it is the output the debugger
 // asked for. It goes to the standard error, not the console, so what the program itself outputs
 // stays apart from what the debugger sees.
+//
+// A value the format cannot render changes no program result: one explanatory line goes to the
+// debug channel, the original value is returned, and no fault enters the program (design release
+// principles 121; evaluation/resources 66-67). `print` and `println` still report the same
+// formatting failure as a fault of the program; the observation owns the failure because its
+// write is the debugger's, not the program's.
 slot_t __op_debug_print__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const bool hasPlace = norm.size() > 1;
     const size_t values = hasPlace ? norm.size() - 1 : norm.size();
+    String *place       = hasPlace ? norm.get<String *>(values) : nullptr;
     std::ostringstream out;
     bool formatted = false;
-    writeArguments(with, norm, out, formatted, values);
+    try {
+        writeArguments(with, norm, out, formatted, values);
+    } catch (const RuntimeFault &fault) {
+        if (fault.diag() != RuntimeDiag::FormatFailed) {
+            throw;
+        }
+        // The reason is what the formatter refused, not the whole diagnostic: the line says where
+        // the observation stands and why nothing was written for it, and never changes the value
+        // the expression hands on.
+        const std::vector<std::string> &args = fault.formatArgs();
+        const std::string reason = args.size() > 1 ? args[1] : std::string(fault.what());
+        const std::string where  = place != nullptr && !place->toString().empty()
+                                       ? fmt::format("[{}] ", place->toString())
+                                       : std::string();
+        camel::utils::writeStderr(fmt::format("{}<cannot format: {}>\n", where, reason));
+        return norm.size() > 0 ? norm.slot(0) : NullSlot;
+    }
     std::string line;
     if (hasPlace) {
-        String *place = norm.get<String *>(values);
-        line          = fmt::format(
+        line = fmt::format(
             "[{}] {}\n",
             place != nullptr ? place->toString() : std::string(),
             out.str());

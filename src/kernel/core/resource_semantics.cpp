@@ -807,9 +807,14 @@ bool declaresOutside(const ResourceSpec &spec) {
     if (spec.externalEffect) {
         return true;
     }
+    // An observed access is the debug channel the observation writes; it says nothing about the
+    // program reaching outside, and the semantic layer is nothing (design release principles 121;
+    // evaluation/resources 66-67), so it is not an outside declaration.
     return std::any_of(
-        spec.accesses.begin(), spec.accesses.end(), [](const ResourceAccess &access) {
-            return reachesOutside(access.resource.cls);
+        spec.accesses.begin(),
+        spec.accesses.end(),
+        [](const ResourceAccess &access) {
+            return !access.modifiers.observed && reachesOutside(access.resource.cls);
         });
 }
 

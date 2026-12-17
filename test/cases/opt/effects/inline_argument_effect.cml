@@ -1,7 +1,9 @@
 /**
- * A call uses the argument it is given where it is written, and an argument's effect happens there
- * (design principles 3.4): `debug::print(9)` observes `9` although `first` never reads its second
- * parameter. Inlining the call may not drop the effect with the port nothing read (9.7).
+ * A call evaluates the argument it is given where it is written: `debug::print(9)` is a passive
+ * observation whose value `9` is already available and whose caller runs, so it observes `9`
+ * although `first` never reads its second parameter (design release principles 121;
+ * evaluation/resources 66-67). Inlining the call may not drop the observation with the port
+ * nothing read (design principles 9.7).
  */
 
 import debug
