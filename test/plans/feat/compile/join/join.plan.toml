@@ -58,7 +58,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "inorder"
-desc = "An in-order tree walk spreads the left subtree's stream, the node's value and the right subtree's stream into one stream; a leaf spreads the explicitly empty stream, and nested spreads run at the consumer's pace."
+desc = "An in-order tree walk spreads the left subtree's stream, the node's value and the right subtree's stream into one stream; the match is the function's value and its leaf gives the empty array literal, which takes the stream the declared result states, and nested spreads run at the consumer's pace."
 kind = "behavior"
 case = "../../../../cases/compile/join/inorder.cml"
 args = ["${case}", "${backend}"]

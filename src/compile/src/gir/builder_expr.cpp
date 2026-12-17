@@ -483,9 +483,14 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
     if (gct->size() > 0 && !typedCell) {
         const GCT::node_ptr_t &initializer = gct->at(0);
         if (initializer->type() == GCT::NodeKind::CAST && initializer->annotation()) {
-            auto *writtenStream = tt::as_ptr<StreamType>(boundType(initializer->targetType()));
-            auto *valueStream =
-                node != nullptr ? tt::as_ptr<StreamType>(valueTypeOf(nodeTypeOf(node))) : nullptr;
+            Type *writtenType   = boundType(initializer->targetType());
+            Type *valueType     = node != nullptr ? valueTypeOf(nodeTypeOf(node)) : nullptr;
+            auto *writtenStream = writtenType != nullptr && writtenType->code() == TypeCode::Stream
+                                      ? tt::as_ptr<StreamType>(writtenType)
+                                      : nullptr;
+            auto *valueStream   = valueType != nullptr && valueType->code() == TypeCode::Stream
+                                      ? tt::as_ptr<StreamType>(valueType)
+                                      : nullptr;
             terminalSealed = writtenStream != nullptr && writtenStream->terminalType() == nullptr &&
                              valueStream != nullptr && valueStream->terminalType() != nullptr;
         } else if (initializer->type() == GCT::NodeKind::DREF) {
@@ -1472,8 +1477,12 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         // annotation is how the type is written, not a value of its own, so the name takes the
         // value as it is; a read of the erased terminal through the name is refused where it is
         // asked for (visitFollowedBy), and every later step reads the terminal the stream has.
-        auto *targetStream = tt::as_ptr<StreamType>(targetType);
-        auto *haveStream   = tt::as_ptr<StreamType>(have);
+        auto *targetStream = targetType != nullptr && targetType->code() == TypeCode::Stream
+                                 ? tt::as_ptr<StreamType>(targetType)
+                                 : nullptr;
+        auto *haveStream   = have != nullptr && have->code() == TypeCode::Stream
+                                 ? tt::as_ptr<StreamType>(have)
+                                 : nullptr;
         if (targetStream != nullptr && haveStream != nullptr &&
             targetStream->elemType()->equals(haveStream->elemType()) &&
             targetStream->resources() == haveStream->resources() &&
