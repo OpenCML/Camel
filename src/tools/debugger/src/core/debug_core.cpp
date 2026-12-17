@@ -636,13 +636,15 @@ void DebugCore::beforeNode(
     // The node is about to write its next value. A slot emptied by a previous round's last-use
     // return stops saying "returned" once that value is written; clear the mark after the stop
     // at this position, so the stop itself still sees it. A node that writes no value of its own
-    // (the head of a branch) is skipped; a fusion group's deferred members are written at its tail.
+    // (the head of a branch, a port, a constant, a gate) is skipped: its slot was filled by the
+    // caller or the graph and is not written here. A fusion group's deferred members are written at
+    // its tail.
     if (site == nullptr || !site->branchHead) {
         auto clear = [&](camel::runtime::gc_node_ref_t member) {
             if (auto it = f.info->byRef.find(member); it != f.info->byRef.end()) {
-                const camel::runtime::gc_data_idx_t slot = f.info->nodes[it->second].slot;
-                if (slot > 0) {
-                    marksOf(f).returned.erase(slot);
+                const NodeInfo &n = f.info->nodes[it->second];
+                if (n.slot > 0 && n.executes) {
+                    marksOf(f).returned.erase(n.slot);
                 }
             }
         };
