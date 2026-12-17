@@ -21,7 +21,7 @@ func read_match::<F>(f: F) => Match<rules>? sync {
     return null
 }
 
-export func general_marker::<F>(f: F) => F sync {
+export func general_marker::<F>(f: F) => F! sync {
     let rs: Rule[] = [plus_zero]
     let a = f->read_metric<[add_const], score: func (m: Match<add_const>) => int { m.k }>
     let b = f->read_metric<[plus_zero]>

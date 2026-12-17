@@ -1333,10 +1333,25 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
         // A rule that is declared takes every count of `with` arguments from its required ones to
         // its full arity: the types of the defaults it registers stand for what the call left out.
         type_vec_t ruleWith = withTypes;
-        if (FunctionType *declared = resolver->fixedSignature() != nullptr
-                                         ? resolver->fixedSignature()
-                                         : resolver->declaredSignature();
-            declared != nullptr) {
+        FunctionType *declared = resolver->fixedSignature() != nullptr
+                                     ? resolver->fixedSignature()
+                                     : resolver->declaredSignature();
+        // A declaration may apply a type function to a `with` value the call passes (`Match<rules>`
+        // for a literal rule set). The value is the call's, so the signature the arguments are
+        // read against is resolved here, where the call is, and the resolver below is a fresh
+        // one over that instance: the declaration's own resolver belongs to the operator group and
+        // stays as written.
+        type::resolver_ptr_t active = resolver;
+        if (declared != nullptr && withInputs != nullptr &&
+            dynamic_cast<const camel::core::type::DeclaredFuncTypeResolver *>(resolver.get()) !=
+                nullptr) {
+            if (FunctionType *resolved = resolveDependentSignature(declared, *withInputs);
+                resolved != nullptr && resolved != declared) {
+                declared = resolved;
+                active   = camel::core::type::DeclaredFuncTypeResolver::create(resolved);
+            }
+        }
+        if (declared != nullptr) {
             const auto completed = withTypesCompletedFor(uri, declared, withTypes, withInputs);
             if (!completed.has_value()) {
                 continue;
@@ -1344,8 +1359,35 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
             ruleWith = *completed;
         }
         auto result =
-            resolver
-                ->resolveForCall(explicitTypes, expectedResult, ruleWith, normTypes, normStatics);
+            active->resolveForCall(explicitTypes, expectedResult, ruleWith, normTypes, normStatics);
+        if (!result && declared != nullptr) {
+            // A value that is exactly the payload of a parameter writing that payload as `T?` /
+            // `T!` enters the form (design principles 3.8). An operator call reaches no entering
+            // pass of its own for a `with` argument, so the same rule is tried here once the direct
+            // reading refused: an exact candidate already answered above and keeps the call.
+            type_vec_t entered = ruleWith;
+            bool changed       = false;
+            for (size_t i = 0; i < entered.size() && i < declared->withTypesCount(); ++i) {
+                Type *param = declared->withTypeAt(i);
+                if (param == nullptr || param == entered[i] || asTagged(param) == nullptr ||
+                    asTagged(entered[i]) != nullptr) {
+                    continue;
+                }
+                if (entersImplicitly(param, entered[i])) {
+                    entered[i] = param;
+                    changed    = true;
+                }
+            }
+            if (changed) {
+                ruleWith = std::move(entered);
+                result   = active->resolveForCall(
+                    explicitTypes,
+                    expectedResult,
+                    ruleWith,
+                    normTypes,
+                    normStatics);
+            }
+        }
         if (!result) {
             // The rule's parameters do not take these arguments: it was never a candidate for
             // this call, and its condition is not asked about a call it does not fit.
@@ -1361,23 +1403,17 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
         // give: the condition is asked with it.
         type_vec_t verdictTypes = explicitTypes;
         if (explicitTypes.empty()) {
-            if (const auto *declared =
-                    dynamic_cast<const DeclaredFuncTypeResolver *>(resolver.get());
-                declared != nullptr && !declared->resolve(ruleWith, normTypes).has_value()) {
-                if (auto fromExpected = declared->typesFromExpected(expectedResult)) {
+            if (const auto *entered = dynamic_cast<const DeclaredFuncTypeResolver *>(active.get());
+                entered != nullptr && !entered->resolve(ruleWith, normTypes).has_value()) {
+                if (auto fromExpected = entered->typesFromExpected(expectedResult)) {
                     verdictTypes = std::move(*fromExpected);
                 }
             }
         }
-        const RuleVerdict verdict = ruleVerdictForCall(
-            resolver,
-            ops->name(),
-            ruleWith,
-            normTypes,
-            &condition,
-            verdictTypes);
+        const RuleVerdict verdict =
+            ruleVerdictForCall(active, ops->name(), ruleWith, normTypes, &condition, verdictTypes);
         if (verdict == RuleVerdict::ConditionUnmet) {
-            unmet.emplace_back(resolver->signature(), std::move(condition));
+            unmet.emplace_back(active->signature(), std::move(condition));
             continue;
         }
         if (verdict == RuleVerdict::NotThisRule) {
@@ -1390,7 +1426,7 @@ std::optional<oper_idx_ptr_t> Builder::resolveGroupedCall(
             // Named by its signature and its condition together: the two arms of one name share
             // the signature and are told apart by the condition alone, the way
             // WhenDeclarationOverlap and WhenConditionUnmet name them.
-            holding.push_back(resolver->signature() + " — when " + condition);
+            holding.push_back(active->signature() + " — when " + condition);
         }
     }
     if (ambiguous != nullptr && holding.size() > 1) {

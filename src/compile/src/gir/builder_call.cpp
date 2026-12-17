@@ -16,6 +16,7 @@
 
 #include "camel/compile/gct/value_type_functions.h"
 #include "camel/compile/gir/static_function.h"
+#include "camel/core/data/composite/array.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/operator_names.h"
@@ -105,6 +106,35 @@ bool literalRuleSetOf(const GCT::node_ptr_t &expr, std::vector<std::string> &nam
     // a written conversion around one; both say nothing about the value and are read through.
     if (expr->type() == GCT::NodeKind::NREF || expr->type() == GCT::NodeKind::CAST) {
         return expr->size() == 1 && literalRuleSetOf(expr->at(0), names);
+    }
+    // A literal array of rule names is one DATA value: an `ArrayData` whose unresolved elements are
+    // the references the GCT made for the names, in the order written. `refs()` answers those names
+    // (not their display text); the hole count must cover the whole array, so a computed or
+    // non-reference element makes the literal something other than a rule set this call gives.
+    if (expr->type() == GCT::NodeKind::DATA) {
+        const data_ptr_t &data = expr->data();
+        if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::Array) {
+            return false;
+        }
+        const auto array = std::dynamic_pointer_cast<ArrayData>(data);
+        if (array == nullptr) {
+            return false;
+        }
+        const std::vector<std::string> refs = array->refs();
+        if (refs.empty() || refs.size() != array->raw().size()) {
+            return false;
+        }
+        std::vector<std::string> resolved;
+        resolved.reserve(refs.size());
+        for (const std::string &name : refs) {
+            const auto *shape = ruleShapeOfName(name);
+            if (shape == nullptr) {
+                return false;
+            }
+            resolved.push_back(shape->name);
+        }
+        names.insert(names.end(), resolved.begin(), resolved.end());
+        return true;
     }
     if (expr->type() == GCT::NodeKind::DREF) {
         const auto *shape = ruleShapeOfName(expr->name());
@@ -2594,7 +2624,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         retriedTypes,
                         retriedStatics,
                         retriedUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (retried.has_value()) {
                         normInputs     = std::move(retriedInputs);
                         normInputTypes = std::move(retriedTypes);
@@ -2627,7 +2658,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         normInputTypes,
                         sameStatics,
                         enteredUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (answered.has_value()) {
                         res = answered;
                     } else {
@@ -2661,7 +2693,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         normInputTypes,
                         sameStatics,
                         formUnmet,
-                        &ambiguousConditions);
+                        &ambiguousConditions,
+                        &withInputs);
                     if (answered.has_value()) {
                         res = answered;
                     } else {

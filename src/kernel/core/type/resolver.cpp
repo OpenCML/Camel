@@ -18,6 +18,19 @@ using namespace camel::core::type;
 
 namespace {
 
+/// Whether a parameter takes an argument of the given value type. A nullable parameter takes an
+/// untyped value (`null`, or a declaration's omitted default that arrives as `void`), including
+/// one whose payload waits for a call-time value, as the runtime and the GIR read it.
+bool acceptsArgument(Type *parameter, Type *argument) {
+    if (parameter == nullptr || argument == nullptr) {
+        return false;
+    }
+    if (parameter->assignableFrom(argument)) {
+        return true;
+    }
+    return argument->code() == TypeCode::Void && asNullable(parameter) != nullptr;
+}
+
 /// The text without the blanks at either end.
 std::string trimmed(const std::string &text) {
     const size_t first = text.find_first_not_of(" \t\r\n");
@@ -395,12 +408,12 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     }
     if (!generic_) {
         for (size_t i = 0; i < with.size(); ++i) {
-            if (!funcType_->withTypeAt(i)->assignableFrom(valueTypeOf(with[i]))) {
+            if (!acceptsArgument(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
                 return std::nullopt;
             }
         }
         for (size_t i = 0; i < norm.size(); ++i) {
-            if (!funcType_->normTypeAt(i)->assignableFrom(valueTypeOf(norm[i]))) {
+            if (!acceptsArgument(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
                 return std::nullopt;
             }
         }
@@ -457,7 +470,7 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolve(
     // An empty array literal (the element `void`) takes its element type from the position it
     // stands in: it fits an array parameter of any element type.
     const auto fits = [](Type *parameter, Type *argument) {
-        if (parameter->assignableFrom(argument)) {
+        if (acceptsArgument(parameter, argument)) {
             return true;
         }
         return parameter->code() == TypeCode::Array && argument->code() == TypeCode::Array &&
@@ -561,12 +574,12 @@ std::optional<FunctionType *> DeclaredFuncTypeResolver::resolveForCall(
         return std::nullopt;
     }
     for (size_t i = 0; i < with.size(); ++i) {
-        if (!concrete->withTypeAt(i)->assignableFrom(valueTypeOf(with[i]))) {
+        if (!acceptsArgument(concrete->withTypeAt(i), valueTypeOf(with[i]))) {
             return std::nullopt;
         }
     }
     for (size_t i = 0; i < norm.size(); ++i) {
-        if (!concrete->normTypeAt(i)->assignableFrom(valueTypeOf(norm[i]))) {
+        if (!acceptsArgument(concrete->normTypeAt(i), valueTypeOf(norm[i]))) {
             return std::nullopt;
         }
     }
@@ -591,20 +604,13 @@ std::optional<FunctionType *> StaticFuncTypeResolver::resolve(
     // waits for a call-time value (`Match<rules>`) is still the untyped null every nullable
     // parameter takes; a call that passes the parameter gives it its concrete type and never
     // takes this entrance.
-    const auto accepts = [](Type *parameter, Type *argument) {
-        if (parameter->assignableFrom(argument)) {
-            return true;
-        }
-        return argument != nullptr && argument->code() == TypeCode::Void &&
-               asNullable(parameter) != nullptr;
-    };
     for (size_t i = 0; i < withCount; i++) {
-        if (!accepts(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
+        if (!acceptsArgument(funcType_->withTypeAt(i), valueTypeOf(with[i]))) {
             return std::nullopt; // reject
         }
     }
     for (size_t i = 0; i < normCount; i++) {
-        if (!accepts(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
+        if (!acceptsArgument(funcType_->normTypeAt(i), valueTypeOf(norm[i]))) {
             return std::nullopt; // reject
         }
     }
