@@ -232,7 +232,8 @@ pattern            : 'error' identDef?
 fieldPattern       : identRef | '_'
 enumTuplePattern   : '(' (fieldPattern (',' fieldPattern)*)? ','? ')'
 enumStructPattern  : '{' (IDENTIFIER (':' fieldPattern)? ','?)* '}'
-loopExpr           : 'loop' loopState (',' loopState)* loopFor? loopWhile? loopIf? 'do' loopBody
+loopExpr           : 'loop' loopState (',' loopState)* loopFor loopWhile? loopIf? 'do' loopBody
+                     | 'loop' loopState (',' loopState)* loopWhile loopIf? 'do' loopBody
                      | 'loop' loopFor loopWhile? loopIf? 'do' loopBody
 loopState          : identDef (':' typeExpr)? '=' logicalOrExpr
 loopFor            : 'for' (identDef | enumTuplePattern) 'in' logicalOrExpr

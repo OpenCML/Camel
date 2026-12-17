@@ -43,6 +43,7 @@ eeae432ffa51bde0 ok test/cases/parse/rulings/doc_comment.cml
 fce8f66e9933885f ok test/cases/parse/rulings/import_rename_hides.cml
 8386ba4742bbaf21 no test/cases/parse/rulings/lambda_without_parentheses.cml
 2b75a0dab49cf42f ok test/cases/parse/rulings/loop_forms.cml
+9aea763cc1a46850 no test/cases/parse/rulings/loop_if_only.cml
 c52fec6465c58bb2 no test/cases/parse/rulings/loop_is_keyword.cml
 3a1e14b153143d1c no test/cases/parse/rulings/loop_needs_clause.cml
 c3d66500d0ac01e5 ok test/cases/parse/rulings/minus.cml
