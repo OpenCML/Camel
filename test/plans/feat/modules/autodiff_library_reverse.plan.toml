@@ -70,6 +70,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "autodiff.scatter_into_both_halves"
+desc = "`scatter_into` and its axis call form -- the exported tangent-space writes (`scatter_into(base, i, delta)`, `scatter_into_axis(base, i, delta, at)`) -- through both halves, with the index and axis discrete, and against the engine's `scatterAddArrayVjp` (`lib/std/builtin/operators/derivative.cpp`). The forward laws are `jvp_scatter_into` and `jvp_scatter_into_axis`; the transpose laws are `scatter_into_t` (base -> `ct`, delta -> `ct[i]`) and `scatter_into_axis_t` (base -> `ct`, delta -> `index_into_axis(ct, i, at)`). At `base = [1, 2, 3]`, `i = 1`, `delta = 4`, the JVP is `[1, 6, 3]` with tangent `[0.25, 1.0, 0.75]` and the transpose is `[1, 2, 3]` with delta `2`; along axis 1 of `[[1, 2], [3, 4]]`, `i = 0`, `delta = [10, 20]`, the JVP is `[[11, 2], [23, 4]]` with tangent `[[0.75, 0.5], [2.25, 1.0]]` and the transpose gives delta `[1, 3]`. The cube sum of the written array, base and delta carried by one weight, gives first and second derivatives `732, 1464` without an axis and `3051, 6102` with one; the engine compares both orders without an axis, and along an axis it compares the base path (`5340, 1740`), where its reverse reaches the base but not the written column, so that column is read through the library's `grad` and forward nest."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_scatter_into.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scatter_into jvp value=[1.0, 6.0, 3.0] tangent=[0.25, 1.0, 0.75] ok=true", "scatter_into transpose base=[1.0, 2.0, 3.0] delta=2.0 ok=true", "scatter_into grad engine=732.0 library=732.0 ok=true", "scatter_into second library_first=732.0 library_second=1464.0 engine_first=732.0 engine_second=1464.0 ok=true", "scatter_into axis jvp value=[11.0, 2.0, 23.0, 4.0] tangent=[0.75, 0.5, 2.25, 1.0] ok=true", "scatter_into axis transpose base=[1.0, 2.0, 3.0, 4.0] delta=[1.0, 3.0] ok=true", "scatter_into axis grad base engine=5340.0 library=5340.0 ok=true", "scatter_into axis grad delta library=3051.0 ok=true", "scatter_into axis second base library_first=5340.0 library_second=1740.0 engine_first=5340.0 engine_second=1740.0 ok=true", "scatter_into axis second delta library_first=3051.0 library_second=6102.0 ok=true", "scatter_into all_same=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "autodiff.axis_reduction_flag_omitted"
 desc = "`sum<0>`, `mean<1>`, `max<0>` and `min<1>` -- the axis written without `keepdims` -- through both legs. The call has one `<>` port, so the library's three-port laws cannot be filled from it; the one-axis laws answer it, and the numbers are the engine's. The lane result is squared so the cotangent each lane hands back is not uniform. `axis_flag_omitted all_same=true` is the reading, and the library's arrays are printed: `sum<0>` is `2 * lane` down the column (`[1.0, 1.75]` doubled), `mean<1>` is the lane divided by two at each of its two elements."
 kind = "behavior"

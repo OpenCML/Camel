@@ -1,0 +1,190 @@
+/**
+ * Both halves of `scatter_into` and its axis call form (`lib/rulesets/jvp.cml`,
+ * `lib/rulesets/transpose.cml`), read against the engine's own reverse
+ * (`scatterAddArrayVjp`, `lib/std/builtin/operators/derivative.cpp`) and against arithmetic
+ * worked out by hand.
+ *
+ * `scatter_into(base, i, delta)` adds `delta` at position `i`; the forward tangent is the same
+ * write on the tangents, and the transpose answers `base -> ct`, `delta -> ct[i]`, with the index
+ * discrete. `scatter_into_axis(base, i, delta, at)` does the same along `at`; the transpose then
+ * answers `delta -> index_into_axis(ct, i, at)`. The forward laws are `jvp_scatter_into` and
+ * `jvp_scatter_into_axis`; the transpose laws are `scatter_into_t` and `scatter_into_axis_t`.
+ *
+ * The readings, at `base = [1, 2, 3]`, `i = 1`, `delta = 4` (and, for the axis form,
+ * `base = [[1, 2], [3, 4]]`, `i = 0`, `delta = [10, 20]`, `at = 1`):
+ *
+ *   * JVP: value `[1, 6, 3]`, with seeds `dbase = [0.25, 0.5, 0.75]`, `ddelta = 0.5`, tangent
+ *     `[0.25, 1.0, 0.75]`; the axis form gives `[[11, 2], [23, 4]]` and, with seeds
+ *     `dbase = [[0.25, 0.5], [0.75, 1.0]]`, `ddelta = [0.5, 1.5]`, tangent
+ *     `[[0.75, 0.5], [2.25, 1.0]]`.
+ *   * transpose: cotangent `[1, 2, 3]` gives base `[1, 2, 3]` and delta `2`; cotangent
+ *     `[[1, 2], [3, 4]]` gives base `[[1, 2], [3, 4]]` and delta `[1, 3]`.
+ *   * the cube sum of the written array, with the base and delta carried by one weight `w`, is
+ *     `244 w^3` without an axis and `1017 w^3` with one: at `w = 1` the first and second
+ *     derivatives are `732, 1464` and `3051, 6102`. The library refuses a nested `grad`, so the
+ *     second order is its forward nest against the engine's reverse nest, as for
+ *     `broadcast_like`. Without an axis the engine differentiates both operands. With an axis,
+ *     its reverse reaches the base (the same cube sum with `delta` held at `[10, 20]` gives
+ *     `5340` and `1740`); with `delta` active the engine's scatter reverse crashes while
+ *     gathering the written column, so the axis delta path is read only through the library's
+ *     `grad` and forward nest, against the same arithmetic.
+ */
+
+import { grad as engine_grad } from autodiff
+import { scatter_into, scatter_into_axis } from std::kernels
+import { abs, sum } from tensor
+import { jvp, transpose } from transforms
+import { grad } from vjp
+
+func spread(base: float[3], delta: float) => float[3] {
+    return scatter_into(base, 1, delta) as float[3]
+}
+
+func spread_axis(base: float[2, 2], delta: float[2]) => float[2, 2] {
+    return scatter_into_axis(base, 0, delta, 1) as float[2, 2]
+}
+
+func scatter_cube(base: float[3], delta: float) => float {
+    let y = scatter_into(base, 1, delta)
+    return sum(y * y * y)
+}
+
+func scatter_axis_cube(base: float[2, 2], delta: float[2]) => float {
+    let y = scatter_into_axis(base, 0, delta, 1)
+    return sum(y * y * y)
+}
+
+func axis_base_cube(base: float[2, 2]) => float {
+    let y = scatter_into_axis(base, 0, [10.0, 20.0] as float[2], 1)
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_loss() => float {
+    let base = [w, 2.0 * w, 3.0 * w] as float[3]
+    let y = scatter_into(base, 1, 4.0 * w) as float[3]
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis_loss() => float {
+    let base = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
+    let delta = [5.0 * w, 6.0 * w] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 1) as float[2, 2]
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis_base_loss() => float {
+    let base = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
+    let delta = [10.0, 20.0] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 1) as float[2, 2]
+    return sum(y * y * y)
+}
+
+func main() sync {
+    let base = [1.0, 2.0, 3.0] as float[3]
+    let delta = 4.0
+    let dbase = [0.25, 0.5, 0.75] as float[3]
+    let ddelta = 0.5
+
+    let (value, tangent) = jvp(spread)(base, delta, dbase, ddelta)
+    let jvp_ok = value[0] == 1.0 && value[1] == 6.0 && value[2] == 3.0
+        && tangent[0] == 0.25 && tangent[1] == 1.0 && tangent[2] == 0.75
+    'scatter_into jvp value=[{}, {}, {}] tangent=[{}, {}, {}] ok={}'->format<
+        value[0], value[1], value[2], tangent[0], tangent[1], tangent[2], jvp_ok>->println
+
+    let cotangent = [1.0, 2.0, 3.0] as float[3]
+    let (base_back, delta_back) = transpose(spread)(cotangent)
+    let back_ok = sum(abs(base_back - base)) == 0.0 && delta_back == 2.0
+    'scatter_into transpose base=[{}, {}, {}] delta={} ok={}'->format<
+        base_back[0], base_back[1], base_back[2], delta_back, back_ok>->println
+
+    let w_dbase = [1.0, 2.0, 3.0] as float[3]
+    let w_ddelta = 4.0
+    let engine_first = engine_grad(scatter_loss)<1.0>()
+    let library_first = grad(scatter_loss)<1.0>()
+    let grad_ok = engine_first == 732.0 && library_first == 732.0
+    'scatter_into grad engine={} library={} ok={}'->format<
+        engine_first, library_first, grad_ok>->println
+
+    let (_, library_pair) = jvp(jvp(scatter_cube))(
+        base, delta, w_dbase, w_ddelta, w_dbase, w_ddelta,
+        [0.0, 0.0, 0.0] as float[3], 0.0
+    )
+    let (library_first2, library_second2) = library_pair
+    let engine_second = engine_grad(engine_grad(scatter_loss))<1.0>()
+    let second_ok = library_first2 == engine_first && library_second2 == engine_second
+        && library_first2 == 732.0 && library_second2 == 1464.0
+        && engine_first == 732.0 && engine_second == 1464.0
+    'scatter_into second library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        library_first2, library_second2, engine_first, engine_second, second_ok>->println
+
+    let axis_base = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let axis_delta = [10.0, 20.0] as float[2]
+    let axis_dbase = [[0.25, 0.5], [0.75, 1.0]] as float[2, 2]
+    let axis_ddelta = [0.5, 1.5] as float[2]
+    let (axis_value, axis_tangent) = jvp(spread_axis)(
+        axis_base, axis_delta, axis_dbase, axis_ddelta
+    )
+    let axis_jvp_ok = axis_value[0][0] == 11.0 && axis_value[0][1] == 2.0
+        && axis_value[1][0] == 23.0 && axis_value[1][1] == 4.0
+        && axis_tangent[0][0] == 0.75 && axis_tangent[0][1] == 0.5
+        && axis_tangent[1][0] == 2.25 && axis_tangent[1][1] == 1.0
+    'scatter_into axis jvp value=[{}, {}, {}, {}] tangent=[{}, {}, {}, {}] ok={}'->format<
+        axis_value[0][0], axis_value[0][1], axis_value[1][0], axis_value[1][1],
+        axis_tangent[0][0], axis_tangent[0][1], axis_tangent[1][0], axis_tangent[1][1],
+        axis_jvp_ok>->println
+
+    let axis_cotangent = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let (axis_base_back, axis_delta_back) = transpose(spread_axis)(axis_cotangent)
+    let axis_back_ok = sum(abs(axis_base_back - axis_base)) == 0.0
+        && axis_delta_back[0] == 1.0 && axis_delta_back[1] == 3.0
+    'scatter_into axis transpose base=[{}, {}, {}, {}] delta=[{}, {}] ok={}'->format<
+        axis_base_back[0][0], axis_base_back[0][1],
+        axis_base_back[1][0], axis_base_back[1][1],
+        axis_delta_back[0], axis_delta_back[1], axis_back_ok>->println
+
+    let axis_loss_delta = [5.0, 6.0] as float[2]
+    let axis_w_dbase = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let axis_w_ddelta = [5.0, 6.0] as float[2]
+    let axis_engine_first = engine_grad(scatter_axis_base_loss)<1.0>()
+    let axis_library_base_first = grad(scatter_axis_base_loss)<1.0>()
+    let axis_base_grad_ok = axis_engine_first == 5340.0 && axis_library_base_first == 5340.0
+    'scatter_into axis grad base engine={} library={} ok={}'->format<
+        axis_engine_first, axis_library_base_first, axis_base_grad_ok>->println
+    let axis_library_delta_first = grad(scatter_axis_loss)<1.0>()
+    let axis_delta_grad_ok = axis_library_delta_first == 3051.0
+    'scatter_into axis grad delta library={} ok={}'->format<
+        axis_library_delta_first, axis_delta_grad_ok>->println
+
+    let (_, axis_base_pair) = jvp(jvp(axis_base_cube))(
+        axis_base, axis_w_dbase, axis_w_dbase, [[0.0, 0.0], [0.0, 0.0]] as float[2, 2]
+    )
+    let (axis_base_first2, axis_base_second2) = axis_base_pair
+    let axis_engine_second = engine_grad(engine_grad(scatter_axis_base_loss))<1.0>()
+    let axis_base_second_ok = axis_base_first2 == axis_engine_first
+        && axis_base_second2 == axis_engine_second
+        && axis_base_first2 == 5340.0 && axis_base_second2 == 1740.0
+        && axis_engine_first == 5340.0 && axis_engine_second == 1740.0
+    'scatter_into axis second base library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis_base_first2, axis_base_second2,
+        axis_engine_first, axis_engine_second, axis_base_second_ok>->println
+
+    let (_, axis_library_pair) = jvp(jvp(scatter_axis_cube))(
+        axis_base, axis_loss_delta, axis_w_dbase, axis_w_ddelta,
+        axis_w_dbase, axis_w_ddelta,
+        [[0.0, 0.0], [0.0, 0.0]] as float[2, 2],
+        [0.0, 0.0] as float[2]
+    )
+    let (axis_library_first2, axis_library_second2) = axis_library_pair
+    let axis_delta_second_ok = axis_library_first2 == axis_library_delta_first
+        && axis_library_first2 == 3051.0 && axis_library_second2 == 6102.0
+    'scatter_into axis second delta library_first={} library_second={} ok={}'->format<
+        axis_library_first2, axis_library_second2, axis_delta_second_ok>->println
+
+    let all_same = jvp_ok && back_ok && grad_ok && second_ok
+        && axis_jvp_ok && axis_back_ok && axis_base_grad_ok && axis_delta_grad_ok
+        && axis_base_second_ok && axis_delta_second_ok
+    'scatter_into all_same={}'->format<all_same>->println
+}

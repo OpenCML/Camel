@@ -29,14 +29,21 @@
 # ---- 乙: the tangent space's own operators (design principles 9.9) -----------------------------
 #
 # A gradient is summed and written with these, so a rule for them is a rule about the *tangent*
-# space, and only the engine's rules build tangent nodes. A program cannot write one: they are
-# declared with no export (`:tangent/*` in the core, `internal(...)` in the tensor module).
+# space. Most are declared with no export (`:tangent/*` in the core, `internal(...)` in the tensor
+# module), so a program cannot write one. `scatter_into` is exported and its row is gone: the
+# value a program writes is answered by both tables now.
 
 tangent/add_arr	engine-autodiff	the tangent space's own sum: only a rule builds one, no program writes one
 tangent/zeros_arr	engine-autodiff	the tangent space's own zero: only a rule builds one, no program writes one
-scatter_into	engine-autodiff	the tangent space's own scatter: only a rule builds one, no program writes one
 scatter_slice	engine-autodiff	the tangent space's own slice scatter: only a rule builds one
 scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule builds one
+
+# `scatter_into` was owed, not held: `std::kernels` exports the write (`scatter_into` with a
+# rank-one base, `scatter_into_axis` with a dimension), so a program can write one. Both halves
+# answer it -- the forward laws are `rulesets/jvp.cml`'s `jvp_scatter_into` and
+# `jvp_scatter_into_axis`, the transpose laws are `rulesets/transpose.cml`'s `scatter_into_t` and
+# `scatter_into_axis_t` -- and `test/cases/modules/autodiff/library_scatter_into.cml` is the
+# reading.
 
 # ---- 乙: the tensor module's gradient operators ------------------------------------------------
 #

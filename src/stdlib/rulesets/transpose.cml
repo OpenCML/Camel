@@ -1309,6 +1309,38 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
     scatter_into_axis(zeros_of_shape(ct, extents), i, ct, axis)
 } }
 
+// ---- the transpose rules of `scatter_into` and its axis call form ----
+//
+// `scatter_into(base, i, delta)` adds `delta` at position `i` of the rank-one `base`; the
+// transpose returns the cotangent of `base` unchanged, the index itself in the index's slot, and
+// the cotangent of `delta` at that position of the cotangent (`ct[i]`). The axis form writes
+// along the dimension `at`; the position read on that dimension of the cotangent is
+// `index_into_axis(ct, i, at)`, and the index and axis slots repeat the index and axis. The
+// answer tuple follows the operator's operand positions (`base, i, delta[, at]`) because the
+// walk asks for the answer at an operand's position; the discrete slots carry no cotangent.
+// Both reads are the read helpers this ruleset already holds, not a second implementation of the
+// operator. The laws name one type, the cotangent's element type, because one law answers each
+// key and the walk asks the fallback at that one type when the operands' full types cannot fill a
+// longer list; the ports `T[]`, `T[...]`, `int` and `T` check the operands' own types. The
+// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp`.
+//
+// The forward halves are `rulesets/jvp.cml`'s `jvp_scatter_into` and `jvp_scatter_into_axis`.
+
+/// The transpose of `scatter_into(base, i, delta)`: the base's cotangent is `ct` and the delta's
+/// is `ct[i]`; the index is discrete, so its operand slot repeats it and no cotangent is read.
+/// @example scatter_into([1.0, 2.0, 3.0], 1, 4.0)    // [1.0, 6.0, 3.0]
+export rule scatter_into_t::<T>(base: T[], i: int, delta: T) when is_float::<T>() { scatter_into(base, i, delta) => func (ct: T[]) {
+    (ct, i, index_into(ct, i))
+} }
+
+/// The transpose of `scatter_into_axis(base, i, delta, at)`: the base's cotangent is `ct` and the
+/// delta's is `index_into_axis(ct, i, at)`, the read along the same dimension; the index and axis
+/// slots repeat the index and axis, which are discrete and carry no cotangent.
+/// @example scatter_into_axis([[1.0, 2.0], [3.0, 4.0]], 0, [10.0, 20.0], 1)    // [[11.0, 2.0], [23.0, 4.0]]
+export rule scatter_into_axis_t::<T>(base: T[...], i: int, delta: T[...], at: int) when is_float::<T>() { scatter_into_axis(base, i, delta, at) => func (ct: T[...]) {
+    (ct, i, index_into_axis(ct, i, at), at)
+} }
+
 // ---- the transpose rule of a copy of an array ----
 
 /// A copy of an array (`:struct/copy_arr`), which the core declares and this ruleset imports.
