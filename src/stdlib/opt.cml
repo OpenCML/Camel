@@ -245,7 +245,9 @@ func has_evaluated::<F>(f: F) => bool {
 
 /// A pure operation whose operands are all constants is the value they compute, until none is
 /// left. The rules are written once, by arity: the function is a parameter, so the same rule folds
-/// every element type's operator (`constant_budget` is the same measure as `std::cxx::fold`).
+/// every element type's operator (`constant_budget` is the same measure as `std::cxx::fold`). An
+/// operation the rules may not replace is still evaluated for the warning a constant expression
+/// that can only fault states, and is left as written.
 /// @example (func (x: int) { 1 + 2 + x })->fold
 rule fold_unary::<A, R>(op: (a: A) => R, const x: A) when foldable(op) {
     op(x) => static op(x)
@@ -260,13 +262,44 @@ rule fold_quaternary::<A, B, C, D, R>(op: (a: A, b: B, c: C, d: D) => R, const x
     op(x, y, z, w) => static op(x, y, z, w)
 }
 
+// A constant operation the fold rules may not replace -- the value a graph returns, say -- is
+// still evaluated, so a constant expression that can only fault is warned about where it is
+// written, as `std::cxx::fold` does (`generic.cpp#foldDraft`). Nothing here is replaced: the rules
+// do all the folding, and the commit the evaluation needs is discarded with its result.
+func warn_fault(n: Node) => bool sync {
+    return match eval(n) {
+        case null => false
+        case v => true
+    }
+}
+
+func warn_unreplaceable::<F>(f: F) => F! when is_function::<F>() sync {
+    let hasCandidate = view d = f {
+        all_nodes(graphs(d))->any<func (n: Node) => bool {
+            evaluated(n) && !foldable(n) && may_fault(n)
+        }>
+    }
+    if !hasCandidate then {
+        return f
+    }
+    let g = edit d = f {
+        all_nodes(graphs(d))->map<func (n: Node) => bool {
+            if evaluated(n) && !foldable(n) && may_fault(n) then warn_fault(n) else false
+        }>
+    }
+    return match g {
+        case error e => e
+        case _ => f
+    }
+}
+
 #macro
 with </// Bytes of constants this pass may materialize in a graph: the same measure and the same
 /// default as `std::cxx::fold` (`constantBytesOf`), read through `constant_bytes`; a value
 /// above it is left as the computation that builds it, and 0 materializes none.
 constant_budget: int = 8388608>
 export func fold::<F>(f: F) => F! when is_function::<F>() {
-    return f->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
+    return match f->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
         cost: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
             match m {
                 case fold_unary(u) => constant_bytes(u.result)
@@ -275,7 +308,10 @@ export func fold::<F>(f: F) => F! when is_function::<F>() {
                 case fold_quaternary(q) => constant_bytes(q.result)
             }
         },
-        budget: constant_budget>
+        budget: constant_budget> {
+        case error e => e
+        case g => g->warn_unreplaceable
+    }
 }
 
 // ---- algebraic simplification ----
