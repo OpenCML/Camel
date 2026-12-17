@@ -2261,6 +2261,16 @@ bool buildTransposeMember(
                     }
                     continue;
                 }
+                if (node->kind == rt::GCNodeKind::Data) {
+                    // A constant takes no cotangent, the same statement the main walk's `Data` case
+                    // makes. A branch's normal arm may answer a value outside its own region -- a
+                    // terminal reader's arm hands out the loop's state answer -- so this seeded
+                    // walk follows that answer into the outer loop, where the loop delivers a
+                    // cotangent to its constant state initial. What the round read from outside
+                    // leaves through the loop's escape channel; the constant contributes nothing.
+                    // Passing over it is not a refusal of the arm's region.
+                    continue;
+                }
                 if (node->kind != rt::GCNodeKind::Oper) {
                     // Named, not silent: an arm whose body holds something other than an operator
                     // with a transpose rule stops here, and the line says which node and which
