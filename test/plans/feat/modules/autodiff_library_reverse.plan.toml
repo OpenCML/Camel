@@ -950,3 +950,17 @@ expect_exit = 1
 expect_output_contains = ["split does not build this function"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "autodiff.print_identity_both_legs"
+desc = "`debug::print` is an observation that gives its value back, so the derivative crosses it unchanged. Under the engine's `grad`/`with_grad`, the library's `grad` and `vjp`, and a direct `transpose`, a scalar affine function and a fixed-shape array function carry their tangents and cotangents through the observation; the place is the node's constant second ordinary operand with no tangent, and the laws name it as a second parameter so their ports fit the node. The scalar gradient is 6.0 and the array gradient `[2.0, 2.0]`; the direct transpose of the linear scalar is 6.0 and of the linear array `[2.0, 4.0]`. The observation's place is pinned on stderr."
+kind = "behavior"
+case = "../../../cases/modules/autodiff/library_print_identity.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["scalar_ok=true", "arrays_ok=true"]
+expect_stderr_contains = ["[library_print_identity.cml:"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

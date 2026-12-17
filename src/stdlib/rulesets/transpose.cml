@@ -48,6 +48,12 @@ import {
 // in their bodies is `math`'s, which is the same arithmetic at a scalar type and a different
 // operator.
 import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, max as math_max, min as math_min, pow as math_pow, sqrt as math_sqrt, tanh as math_tanh } from math
+// The `debug` module's observation, whose transpose rule files below. `print` is imported by name
+// so the left side can spell it; the imported name is above the prelude's console `print` in the
+// name order (`name_layers.h`), so the rule names `debug:print`. The place of the call is the
+// builder's second ordinary operand, and the rules name it as a parameter so their ports fit the
+// node.
+import { print } from debug
 // The `nn` module's primitives and the gradients they answer with: this module's left sides spell
 // the operators (`conv2d(x, w, b)`) and its right sides are the engine's own gradient operators, so
 // both halves of each law name `nn`'s declarations and nothing else. The direction is the one
@@ -249,6 +255,36 @@ export rule stop_gradient_t::<T>(x: T) when is_float::<T>() { stop_gradient(x) =
     T(0.0)
 } }
 
+// ---- the transpose rule of `debug::print` ----
+//
+// `debug::print` observes a value and gives it back, so the cotangent of the value it was given is
+// the cotangent of the result, unchanged; the place is the call's last ordinary argument and a
+// constant, so it carries no cotangent. The engine's rule is the same identity
+// (`src/stdlib/debug/operators.cpp#identityVjp`).
+//
+// The node carries the place as its second ordinary operand, so the law names it as a second
+// parameter although the left side writes the call with one value: a call written with two values
+// would have the builder add a second place and match no node (`debug/operators.cpp
+// #declareCallSpec`). The left side writes `print`, the name imported from `debug` above, so the
+// node's URI is `debug:print`; the prelude's console `print` is another name of the same spelling
+// and is not this law.
+//
+// The scalar law and its open-rank array twin are two laws because a rule is instantiated at the
+// element type of its operand (`rule_types.h#ruleElementTypeOf`): a `T` law sees a `float[]` as
+// `float`, and its ports do not match the array. The identity holds for every value that has a
+// tangent space -- the walk asks no rule for one that has none -- so neither law is guarded by a
+// numeric predicate.
+
+/// The transpose of `debug::print(x)`: the observation changes nothing of what the program computes,
+/// so the cotangent crosses it unchanged; the place is a constant with no cotangent.
+export rule print_t::<T>(x: T, place: string) { print(x) => func (ct: T) {
+    ct
+} }
+
+/// The transpose of `debug::print(xs)` on an array, the open-rank twin of `print_t`.
+export rule print_tensor_t::<T>(x: T[...], place: string) { print(x) => func (ct: T[...]) {
+    ct
+} }
 
 /// The transpose of `zeros_like(x)` on an array: the result is zeros whatever `x` is, so nothing
 /// flows back and the cotangent of `x` is the zero of `x`'s own shape, which is the cotangent's shape

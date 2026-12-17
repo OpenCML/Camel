@@ -33,6 +33,11 @@ import { add_tangent, bn_channel_extents, bn_flat_extents, bn_sample_extents, bn
 // `pow_tangent`'s `log(x)` stops resolving: "No matching function found for
 // argument types: <> (float)"). So the scalar one is named here instead.
 import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, max as math_max, min as math_min, pow as math_pow, sqrt as math_sqrt, tanh as math_tanh } from math
+// The `debug` module's observation, whose forward rule files below. `print` is imported by name so
+// the left side can spell it; the imported name is above the prelude's console `print` in the name
+// order (`name_layers.h`), so the rule names `debug:print`. The place of the call is the builder's
+// second ordinary operand, and the rules name it as a parameter so their ports fit the node.
+import { print } from debug
 // The `nn` module's primitives, whose forward rules file below. This is the first `import` from a
 // module that is a library into a module that is a ruleset, and it is the direction design
 // principles 10.1 allows (modules may import each other; only a *type* cycle is diagnosed) -- the
@@ -137,6 +142,37 @@ export rule jvp_stop_gradient::<T>(x: T) when is_float::<T>() { stop_gradient(x)
 /// reverse of the product hands the tangent a cotangent of zero.
 export rule jvp_stop_gradient_tensor::<T>(x: T[...]) when is_float::<T>() { stop_gradient(x) => func (dx: T[...]) {
     mul_stated(dx, zeros_like(x), shape(x), shape(x))
+} }
+
+// ---- the forward rule of `debug::print` ----
+//
+// `debug::print` observes a value and gives it back, so the tangent of its result is the tangent of
+// the value it was given; the place is the call's last ordinary argument and a constant, so it
+// carries no tangent. The engine's rule is the same identity (`src/stdlib/debug/operators.cpp
+// #identityVjp`).
+//
+// The node carries the place as its second ordinary operand, so the law names it as a second
+// parameter although the left side writes the call with one value: a call written with two values
+// would have the builder add a second place and match no node (`debug/operators.cpp
+// #declareCallSpec`). The left side writes `print`, the name imported from `debug` above, so the
+// node's URI is `debug:print`; the prelude's console `print` is another name of the same spelling
+// and is not this law.
+//
+// The scalar law and its open-rank array twin are two laws because a rule is instantiated at the
+// element type of its operand (`rule_types.h#ruleElementTypeOf`): a `T` law sees a `float[]` as
+// `float`, and its ports do not match the array. The identity holds for every value that has a
+// tangent space -- the walk asks no rule for one that has none -- so neither law is guarded by a
+// numeric predicate.
+
+/// `d(debug::print(x)) = dx`: the observation changes nothing of what the program computes, so the
+/// tangent crosses it unchanged; the place is a constant with no tangent.
+export rule jvp_print::<T>(x: T, place: string) { print(x) => func (dx: T) {
+    dx
+} }
+
+/// `d(debug::print(xs)) = dxs` on an array, the open-rank twin of `jvp_print`.
+export rule jvp_print_tensor::<T>(x: T[...], place: string) { print(x) => func (dx: T[...]) {
+    dx
 } }
 
 // ---- the forward rule of `matmul` ----

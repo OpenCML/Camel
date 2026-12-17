@@ -1,0 +1,80 @@
+/**
+ * `debug::print` is an observation that gives its value back, so a derivative crosses it
+ * unchanged: the forward law's answer is the tangent it was given, and the transpose law's answer
+ * is the cotangent. The place of the call is the node's second ordinary operand and is a constant
+ * with no tangent or cotangent; the laws name it as a second parameter so their ports fit the node,
+ * while their right sides take only the value's tangent or cotangent.
+ *
+ * This case reads that identity on four routes: the engine's `grad`/`with_grad`, the library's
+ * `grad`, the library's `vjp`, and a call of `transpose` directly. Each is read once on a scalar and
+ * once on a fixed-shape array, because a rule is instantiated at the element type of its operand and
+ * the scalar and array laws are the two shape variants. The affine functions have value 10.0 at 1.5
+ * and derivative 6.0 (`3 * (2x) + 1`); the array functions take `[1.0, 2.0]` to sum 6.0 and have
+ * gradient `[2.0, 2.0]`. The direct transpose reads the linear functions of the same shape, so the
+ * cotangents are 6.0 for the scalar and `[2.0, 4.0]` for the array at `[1.0, 2.0]`.
+ *
+ * The observation itself must run with its place: `expect_stderr_contains` on the plan entry reads
+ * the `[library_print_identity.cml:` prefix of an observation line.
+ */
+import debug
+import rulesets.transpose
+import { grad as engine_grad, with_grad as engine_with_grad } from autodiff
+import { abs, sum } from tensor
+import { transpose } from transforms
+import { grad as library_grad, vjp as library_vjp } from vjp
+
+with <w: float>
+func scalar_weighted() => float {
+    return 3.0 * debug::print(2.0 * w) + 1.0
+}
+
+func scalar_plain(x: float) => float {
+    return 3.0 * debug::print(2.0 * x) + 1.0
+}
+
+func scalar_linear(x: float) => float {
+    return 3.0 * debug::print(2.0 * x)
+}
+
+with <w: float[2]>
+func array_weighted() => float {
+    return float(sum(2.0 * debug::print(w)))
+}
+
+func array_plain(xs: float[2]) => float {
+    return float(sum(2.0 * debug::print(xs)))
+}
+
+// The array transpose probe is the observation plus its input: a scalar-times-array probe would
+// ask `mul_tensor_t` for the shape of a rank-0 constant, a refusal outside this case's subject.
+// The function is linear with derivative 2I, so the expected cotangent is `[2.0, 4.0]` at `[1, 2]`.
+func array_linear(xs: float[2]) => float[2] {
+    return debug::print(xs) + xs
+}
+
+func main() sync {
+    let engine_scalar = engine_grad(scalar_weighted)<1.5>()
+    let (engine_value, engine_with_grad_scalar) = engine_with_grad(scalar_weighted)<1.5>()
+    let library_scalar = library_grad(scalar_weighted)<1.5>()
+    let (vjp_value, pullback) = library_vjp(scalar_plain)(1.5)
+    let vjp_scalar = pullback(1.0).0
+    let transpose_scalar = transpose(scalar_linear)(1.0).0
+    let scalar_ok = engine_scalar == 6.0 && engine_with_grad_scalar == 6.0 && engine_value == 10.0 &&
+        library_scalar == 6.0 && vjp_scalar == 6.0 && vjp_value == 10.0 && transpose_scalar == 6.0
+    `scalar engine={} engine_with_grad={} library={} vjp={} transpose={} values={}/{}`->format<engine_scalar, engine_with_grad_scalar, library_scalar, vjp_scalar, transpose_scalar, engine_value, vjp_value>->println
+    `scalar_ok={}`->format<scalar_ok>->println
+
+    let engine_array = engine_grad(array_weighted)<[1.0, 2.0] as float[2]>()
+    let library_array = library_grad(array_weighted)<[1.0, 2.0] as float[2]>()
+    let (vjp_array_value, array_pullback) = library_vjp(array_plain)([1.0, 2.0] as float[2])
+    let vjp_array = array_pullback(1.0).0
+    let transpose_array = transpose(array_linear)([1.0, 2.0] as float[2]).0
+    let expected_gradient = [2.0, 2.0] as float[2]
+    let expected_transpose = [2.0, 4.0] as float[2]
+    let arrays_ok = float(sum(abs(engine_array - expected_gradient))) == 0.0 &&
+        float(sum(abs(library_array - expected_gradient))) == 0.0 &&
+        float(sum(abs(vjp_array - expected_gradient))) == 0.0 &&
+        float(sum(abs(transpose_array - expected_transpose))) == 0.0 && vjp_array_value == 6.0
+    `array engine={} library={} vjp={} transpose={} value={}`->format<engine_array, library_array, vjp_array, transpose_array, vjp_array_value>->println
+    `arrays_ok={}`->format<arrays_ok>->println
+}
