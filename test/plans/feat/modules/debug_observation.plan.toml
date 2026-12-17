@@ -94,6 +94,47 @@ verify_script = """
 """
 timeout_ms = 20000
 
+# --- the stream form: one observation per element, as the consumer asks for it --------------------
+# The stream overload is a library function that observes each element with the value form. The
+# endless stream is the reading of laziness: a form that collected its input could not finish, and
+# one that observed an element before the consumer asked would write more than the two elements
+# taken. The place a stream observation carries is the library call's place, not the program's
+# stream call; the array of the same call still takes the value form and is written whole once.
+
+[[tests]]
+name = "debug.stream_observes_as_consumed"
+desc = "The stream form of `debug::print` gives the stream back and observes each element as the consumer takes it: an endless stream is pulled only for `take<2>`, so exactly two elements are written, each with the place of the library's own call; an array argument still takes the value form and is written once, whole"
+case = "../../../cases/modules/debug/observation_stream.cml"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["[1, 2]", "[4, 5]"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+verify_script = """
+({ input, assert }) => {
+  assert(input.normalized.stdout.trim() === '[1, 2]\n[4, 5]', `the program's output was '${input.normalized.stdout.trim()}', expected '[1, 2]\\n[4, 5]'`)
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.length > 0)
+  assert(lines.length === 3, `${lines.length} observation line(s), expected 3 -- two stream elements and one whole array: ${lines.join(' | ')}`)
+  const read = (line, what) => {
+    const close = line.indexOf('] ')
+    assert(close > 0, `${what}: the observation has no '] ' after its place: ${line}`)
+    const place = line.slice(1, close)
+    const parts = place.split(':')
+    assert(parts.length === 3, `${what}: the place is not 'file:line:column': ${place}`)
+    assert(Number.isInteger(Number(parts[1])) && Number(parts[1]) > 0, `${what}: the place has no line number: ${place}`)
+    return { file: parts[0], line: Number(parts[1]), value: line.slice(close + 2) }
+  }
+  const observed = lines.map((line) => read(line, 'the observation'))
+  assert(observed[0].value === '1', `the first observation wrote '${observed[0].value}', expected '1'`)
+  assert(observed[1].value === '2', `the second observation wrote '${observed[1].value}', expected '2'`)
+  assert(observed[2].value === '[4, 5]', `the array observation wrote '${observed[2].value}', expected '[4, 5]'`)
+  assert(observed[0].file.endsWith('debug.cml'), `the first stream observation names '${observed[0].file}', expected the library's own file`)
+  assert(observed[1].file.endsWith('debug.cml'), `the second stream observation names '${observed[1].file}', expected the library's own file`)
+  assert(observed[0].line === observed[1].line, `the two stream observations name lines ${observed[0].line} and ${observed[1].line}, expected the same library call`)
+  assert(observed[2].file === 'observation_stream.cml', `the array observation names '${observed[2].file}', expected the program's file`)
+}
+"""
+timeout_ms = 20000
+
 [[tests]]
 name = "debug.statement_observation_runs"
 desc = "A `debug::print` whose value is discarded is an observation and not dead code: it writes before the program's own output"

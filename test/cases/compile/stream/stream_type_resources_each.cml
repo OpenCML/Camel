@@ -3,7 +3,6 @@
 // the generic `collect` that pulls the result fills its open stream parameter from the argument
 // (`T..` becomes `int.. uses fs`) and its conversion is an effect on the same resource.
 
-import stream
 
 func lines(n: int) => int.. uses fs {
     return loop st = n + 1 while st > 1 do st - 1

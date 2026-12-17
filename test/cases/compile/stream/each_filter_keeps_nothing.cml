@@ -1,16 +1,15 @@
-import stream
 
 func main() sync {
     // A condition that holds for no round: every round still pulls the element it stands for, so the
     // space is what ends the repetition and the run reaches its output. A driver that let the rounds
     // after the first run on the element before them would never reach the end of the space here,
     // and this print would not be reached.
-    println(stream::from_array([1, 2, 3])->filter<func (x: int) => bool {
+    println(stream([1, 2, 3])->filter<func (x: int) => bool {
         x > 100
     }>->collect)
     // And a stream with no element at all: the repetition ends before a round, and the value is the
     // empty array rather than a round run on nothing.
-    println(stream::empty::<int>()->filter<func (x: int) => bool {
+    println(empty::<int>()->filter<func (x: int) => bool {
         x > 0
     }>->collect)
 }

@@ -447,9 +447,9 @@ std::unordered_map<std::string, operator_t> makeOpsImplMap() {
         {"coll/map_items", __coll_map_items__},
         {"coll/set_items", __coll_keys__},
         {"coll/eq", __coll_eq__},
-        // A sequence value in a stream position (`stream` of `lib/std/stream.cml`; streams cut,
-        // note 1.4). Its answer is the recipe that holds the sequence (`operators/stream.cpp`),
-        // and a call of it runs nothing.
+        // A sequence value in a stream position (`stream` in the prelude; streams cut, note 1.4).
+        // Its answer is the recipe that holds the sequence (`operators/stream.cpp`), and a call of
+        // it runs nothing.
         {"op/stream", __stream__},
         // Lowered to a JOIN in every call the builder sees; the entry names the operator the
         // declaration is checked against (`op/followed_by`).

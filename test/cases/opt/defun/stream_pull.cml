@@ -6,7 +6,6 @@
  * through `collect`, never through a call. Both readings are printed, so the program answers
  * the same whether or not the pass ran.
  */
-import stream
 
 func twice(f: (x: int) => int, x: int) => int {
     return f(f(x))

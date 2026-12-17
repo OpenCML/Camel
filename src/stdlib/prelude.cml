@@ -1038,22 +1038,33 @@ export func find::<R>(r: R) => int? when is_same::<R, Range>() {
     return if len(hits) == 0 then null else hits[0]
 }
 
-/// What an iteration space hands out round by round: an array's element, or the integers a range
-/// names. The two are the only spaces `fold` walks, so this is where the item's type is decided.
+/// What an array or a range hands out round by round: an array's element, or the integers a range
+/// names. A stream has its own overload below, where the item is the element type it writes.
 type FoldItem<T> = match type T {
     case E[...Dims] => E
     case E[...] => E
     case Range => int
 }
 
-/// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). One
-/// definition for an array and for a range alike: both are walked in order, and a sequence with no
-/// element leaves the initial value.
+/// The elements combined from left to right: f(...f(f(initial, xs[0]), xs[1])..., xs[n-1]). An
+/// array and a range share this definition: both are walked in order, and a sequence with no
+/// element leaves the initial value. A stream has its own overload below because its items are
+/// pulled one at a time.
 /// @example [1, 2, 3]->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
 /// @example (0 .. 3)->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 3
 with <f: (acc: U, item: FoldItem<T>) => U, initial: U>
 export func fold::<U, T>(xs: T) => U when is_array::<T>() || is_same::<T, Range>() {
     return (loop acc = initial for x in xs do f(acc, x))->last_or<initial>
+}
+
+/// The elements a stream hands out, combined from left to right from the initial value. The
+/// stream is pulled as the fold runs: an empty stream leaves the initial value and a stream
+/// without end never returns.
+/// @example stream([1, 2, 3])->fold<func (acc: int, x: int) => int { acc + x }, 0>    // 6
+/// @example stream([] as int[])->fold<func (acc: int, x: int) => int { acc + x }, 7>    // 7
+with <f: (acc: U, item: T) => U, initial: U>
+export func fold::<U, T>(s: T..) => U {
+    return (loop acc = initial for x in s do f(acc, x))->last_or<initial>
 }
 
 /// The states an array passes through from left to right: position k is the state after the first
@@ -1201,10 +1212,10 @@ export func first::<T>(xs: T[]) => T? when is_array::<T[]>() {
 /// @example stream([1, 2, 3])->first    // 1
 /// @example stream([] as int[])->first    // null
 export func first::<T>(s: T..) => T? {
-    // The one position this asks for is cut out by the same tuple space `stream::take` uses: the
-    // range ends the repetition after one round, so the source is pulled once. Reading that one
-    // position as an array is the conversion a consumer already has; it materializes the one
-    // element, not the stream.
+    // The one position this asks for is cut out by the same tuple space `take` uses: the range
+    // ends the repetition after one round, so the source is pulled once. Reading that one position
+    // as an array is the conversion a consumer already has; it materializes the one element, not
+    // the stream.
     let one = each for (x, i) in (s, 0..1) do x
     let xs: T[] = one as T[]
     return if xs->is_empty() then null else xs[0]
@@ -1221,6 +1232,161 @@ export func collect::<T>(s: T..) => T[] {
     // that fills the array. No round of a stream leaves a state behind, so the loop below cannot:
     // the array is the conversion's answer, and a stream with no element makes an array with none.
     return s as T[]
+}
+
+// ---- streams: producers, take, chunks, segments and zip ----
+//
+// A stream is a value -- the elements a repetition hands out one round at a time -- so its
+// transformations can be written once for the array and the stream alike. The functions that
+// follow their input (`map`, `filter`, `scan`, `fold`, `find`, `any`, `all`, `first_of`,
+// `foreach`) sit beside their array forms below; this section holds the producers and the
+// operations a stream adds. Nothing here runs until a consumer pulls a position.
+
+/// The stream of what `step` answers from `state` on: one element with the state after it, or
+/// `null` when there is nothing more. The states are threaded, not repeated.
+/// @example loop acc = 0 for x in unfold(3, func (n: int) { if n > 0 then (n, n - 1) else null }) do acc + x    // 6
+export func unfold::<S, T>(state: S, step: (state: S) => (T, S)?) => T.. {
+    match step(state) {
+        case null => empty::<T>()
+        case head => {
+            // The pairs the step answers: the first one, then the one after each state it hands
+            // on, and nothing past the answer that has no pair -- every step after an answer with no
+            // pair is `null` too, so the stream has one position per state the step answered for.
+            // `iterate` hands it out one position per round, so a consumer that stops stops it.
+            let pairs = head->iterate<func (p: (T, S)?) => (T, S)? {
+                match p {
+                    case null => null
+                    case q => step(q.1)
+                }
+            }>
+            // A round hands out the pair it read and keeps it as its state for the condition of the
+            // round after it: a round whose read answered with no pair is the last one, and the
+            // condition of the round after it is false before another pair is read -- reading a
+            // pair is consuming it. The pair the step answered with before the loop is the state
+            // the first condition reads; the round that reads no pair leaves it as state and is
+            // dropped below.
+            let first: (T, S)? = head
+            let rounds = loop st = first for next in pairs while st != null do next
+            return each for st in rounds if st != null do match st {
+                case null => head.0
+                case next => next.0
+            }
+        }
+    }
+}
+
+/// The stream with no element.
+/// @example loop n = 0 for x in empty::<int>() do n + 1    // 0
+export func empty::<T>() => T.. {
+    return stream(no_elements::<T>())
+}
+
+/// x, f(x), f(f(x)), ... without end.
+/// @example 1->iterate<func (x: int) { x * 2 }>->take<4>->collect    // [1, 2, 4, 8]
+with <f: (x: T) => T>
+export func iterate::<T>(x: T) => T.. {
+    // The value before the k-th round is the k-th position: the first round hands its state back
+    // unchanged, and every round after it applies `f` to the value it was given. The space is a
+    // while form, so the loop hands the stream of its states: a consumer that stops stops the
+    // repetition.
+    let states = loop st = (x, true) while true do {
+        if st.1 then (st.0, false) else (f(st.0), false)
+    }
+    return each for st in states do st.0
+}
+
+/// The first n elements; fewer when the stream ends first, none when n is not positive. The range
+/// is what ends the repetition, so the element after the n-th is never asked for.
+/// @example 1->iterate<func (x: int) { x + 1 }>->take<3>->collect    // [1, 2, 3]
+with <n: int>
+export func take::<T>(s: T..) => T.. {
+    return each for (x, i) in (s, 0..n) do x
+}
+
+// The array with no element of type T: an empty literal states no element type, so it is bound to one.
+func no_elements::<T>() => T[] {
+    let none: T[] = []
+    return none
+}
+
+/// The elements in arrays of k, in order: a full segment is handed out on the round that fills it,
+/// and a stream that ends in the middle of one hands that last, partial segment out when it ends.
+/// @example stream([1, 2, 3, 4])->chunks<2>->collect    // [[1, 2], [3, 4]]
+/// @example stream([1, 2, 3])->chunks<2>->collect    // [[1, 2], [3]]
+with <k: int>
+export func chunks::<T>(s: T..) => T[].. {
+    // The state carries the segment the round just filled and the segment being filled: a round
+    // hands both on, `filter` keeps the rounds that filled one, and `map` takes it out. The space is
+    // a stream, so the repetition hands the stream of its states itself -- the conversion takes an
+    // array and has nothing to add here -- and a segment is handed out on the round that fills it
+    // (design/release reference `repetition` 5). The partial segment left when the stream ends is
+    // the terminal of that stream's loop, so it is handed out by `followed_by`.
+    let states = loop st = (no_elements::<T>(), no_elements::<T>()) for x in s do {
+        let filled = st.1->append<x>
+        if len(filled) == k then (filled, no_elements::<T>()) else (no_elements::<T>(), filled)
+    }
+    return (each for st in states if len(st.0) == k do st.0)->followed_by<func (st: (T[], T[])) {
+        if len(st.1) > 0 then [st.1] else no_elements::<T[]>()
+    }>
+}
+
+func option_key::<K>(value: K?) => K {
+    return match value {
+        case null => fail('InvalidArgument', 'segments: a run with no key')
+        case key => key
+    }
+}
+
+func option_group::<K, T>(value: (K, T[])?) => (K, T[]) {
+    return match value {
+        case null => fail('InvalidArgument', 'segments: a completed run with no group')
+        case group => group
+    }
+}
+
+func no_key::<K>() => K? {
+    let none: K? = null
+    return none
+}
+
+func key_of::<K>(value: K) => K? {
+    let some: K? = value
+    return some
+}
+
+func no_group::<K, T>() => (K, T[])? {
+    let none: (K, T[])? = null
+    return none
+}
+
+func group_of::<K, T>(key: K, elements: T[]) => (K, T[])? {
+    let group = (key, elements)
+    let some: (K, T[])? = group
+    return some
+}
+
+/// Runs of adjacent elements with the same key, as `(key, elements)` pairs in stream order. The
+/// last run is handed out when the stream ends, before a fault if the stream faults.
+/// @example stream([1, 1, 2, 2, 1])->segments<func (x: int) { x }>->collect    // [(1, [1, 1]), (2, [2, 2]), (1, [1])]
+with <key: (x: T) => K>
+export func segments::<K, T>(s: T..) => (K, T[]).. {
+    let initial = (no_group::<K, T>(), no_key::<K>(), no_elements::<T>())
+    let states = loop st = initial for x in s do {
+        let k = key(x)
+        if st.1 == null then (no_group::<K, T>(), key_of::<K>(k), [x])
+        else if option_key::<K>(st.1) == k then (no_group::<K, T>(), key_of::<K>(k), st.2->append<x>)
+        else (group_of::<K, T>(option_key::<K>(st.1), st.2), key_of::<K>(k), [x])
+    }
+    return (each for st in states if st.0 != null do option_group::<K, T>(st.0))
+        ->followed_by<func (st: ((K, T[])?, K?, T[])) {
+        if len(st.2) > 0 then [(option_key::<K>(st.1), st.2)] else no_elements::<(K, T[])>()
+    }>
+}
+
+/// The elements of two streams in pairs, until the shorter ends.
+/// @example zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect    // [(1, 'a'), (2, 'b')]
+export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
+    return each for (x, y) in (a, b) do (x, y)
 }
 
 /// The part of x from start up to, not including, end along one axis, taking every step-th
@@ -1434,6 +1600,14 @@ export func select::<T>(c: bool[], a: T[], b: T[]) => T[] {
 with <f: (item: T) => void>
 export func foreach::<T>(xs: T[]) => void when is_array::<T[]>() {
     loop for x in xs do f(x)
+}
+
+/// Calls f for every element a stream hands out, in order, as the stream is pulled. The stream
+/// must end: a stream without end never returns.
+/// @example stream([1, 2, 3])->foreach<func (x: int) { println(x) }>
+with <f: (item: T) => void>
+export func foreach::<T>(s: T..) => void {
+    loop for x in s do f(x)
 }
 
 // ---- fault isolation ----

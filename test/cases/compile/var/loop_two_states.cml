@@ -13,7 +13,6 @@
  *
  * Run: camel test/cases/compile/var/loop_two_states.cml std::nvm
  */
-import stream
 
 func main() sync {
     var a = 0

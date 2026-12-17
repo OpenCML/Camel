@@ -1097,12 +1097,12 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // The one exception 10.2 states one sentence later is an operator's overloads, which are
         // one set across the layers (`name_layers.h` writes that step down as `EveryImport`), and
         // it applies here too: a name a module exports with a body while the built-in layer holds
-        // the `#op` group of the same spelling is one name, not two. Taking this layer alone made
-        // `import { map } from stream` answer `xs->map<f>` with `stream`'s `(s: T..) => U..` and
-        // refuse an `int[]`, although the array's `map` is the group's rule and the prelude
-        // declares a body over a `Range` beside it (`builtinLayerNamed` gathers exactly those
-        // three: this layer's forms, the prelude's declarations of the name, the built-in module's
-        // group -- and nothing of the module the call is written in).
+        // the `#op` group of the same spelling is one name, not two. Taking this layer alone let a
+        // module's own `map` answer `xs->map<f>` with its `(s: T..) => U..` form and refuse an
+        // `int[]`, although the array's `map` is the group's rule and the prelude declares a body
+        // over a `Range` beside it (`builtinLayerNamed` gathers exactly those three: this layer's
+        // forms, the prelude's declarations of the name, the built-in module's group -- and nothing
+        // of the module the call is written in).
         std::optional<OperatorOverloads> oneLayer =
             builtinLayer ? builtinLayerNamed(name, e) : overloadsOfLayer(e);
         if (!oneLayer.has_value() && builtinLayer) {

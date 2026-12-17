@@ -2,7 +2,7 @@
 
 The showcase design's stream row asks for a
 program that exercises `T..` and gives the same result under a stream schedule as under a
-batch one. This is the smallest program that does: a stream built by `stream::unfold`, whose
+batch one. This is the smallest program that does: a stream built by the prelude's `unfold`, whose
 step carries **two** values (a pair) across the pull.
 
 `fib.cml` is the whole example.

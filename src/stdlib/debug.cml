@@ -31,3 +31,15 @@ export resource channel observed
 with <fmt: string>
 export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'
 export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'
+
+/// Observes a stream: each element is written to the standard error as the consumer asks for it
+/// and handed on unchanged, and nothing is collected. The observation is made by this module's own
+/// call, so its place is the place of that call here, not the place of the stream call in the
+/// program. The second position is the call-site place the compiler fills in for `print`; the
+/// stream form does not use it, and the stream call is written without one. There is no formatted
+/// stream form: `<fmt>` selects the form for a value. An array argument still takes the value form
+/// above and is written once, whole.
+/// @example stream([1, 2])->print->collect    // writes 1 and 2 to the standard error, then [1, 2]
+export func print::<T>(s: T.., place: string = '') => T.. {
+    return each for x in s do print(x)
+}

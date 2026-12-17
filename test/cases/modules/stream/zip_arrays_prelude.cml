@@ -1,7 +1,7 @@
-/// The prelude's `zip` over arrays: a program that imports nothing from `stream` still takes it,
-/// and its `when ...is_array::<A>()` holds for two arrays. It is the positive control of the pair
-/// beside it -- screening a candidate by its condition leaves the call that has a candidate alone,
-/// and it does not reach a name of another layer to find one.
+/// The prelude's `zip` over arrays: the array form is taken, and its `when ...is_array::<A>()`
+/// holds for two arrays. It is the positive control of the pair beside it -- screening a candidate
+/// by its condition leaves the call that has a candidate alone, and it does not reach a name of
+/// another layer to find one.
 func main() sync {
     println(zip([1, 2], ['a', 'b']))
 }

@@ -735,7 +735,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 [[tests]]
 name = "stream.unfold"
-desc = "`stream::unfold(state, step)` -- the standard library`s producer, written in Camel -- gives a stream, and `for x in s` consumes it: the program writes no `yield` at all, so this is the whole producer-and-consumer path on one case. The empty stream is the second reading."
+desc = "`unfold(state, step)` -- the prelude`s producer, written in Camel -- gives a stream, and `for x in s` consumes it: the program writes no `yield` at all, so this is the whole producer-and-consumer path on one case. The empty stream is the second reading."
 kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}"]
@@ -760,7 +760,7 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.unfold_gir"
 tier = "slow"
-desc = "The graph `stream::unfold` and a `for` over its stream become, printed before anything runs: a closure, a call per round, and a LOOP node of the form the graph already has."
+desc = "The graph `unfold` and a `for` over its stream become, printed before anything runs: a closure, a call per round, and a LOOP node of the form the graph already has."
 kind = "behavior"
 case = "../../../cases/compile/stream/unfold.cml"
 args = ["${case}", "std::gir", "std::nop"]
@@ -1726,7 +1726,7 @@ assert(
     mainFootprint && mainFootprint.includes('read ambient fs') && mainFootprint.includes('rmw ambient network') && mainFootprint.includes('write ambient console'),
     `main footprint is ${mainFootprint}`,
 )
-const resources = lines.filter((l) => /^RESOURCES (node|footprint|order) (__root__|main|mapped|read_file|write_network|stream::from_array)/.test(l))
+const resources = lines.filter((l) => /^RESOURCES (node|footprint|order) (__root__|main|mapped|read_file|write_network)/.test(l))
 assert(
     !resources.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
     `a resource line still carries an unnamed or conservative access: ${resources.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
@@ -1737,7 +1737,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resources_printed"
-desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; the instances differ and no open `int..` remains. The instance of `stream::from_array` returns `(int.. pure)` because the native `stream` declaration says the pull reaches nothing, and `main` names `fs`, `var network` and `var console`."
+desc = "With no resource clause the generic `mapped` has one instance per call's resources: `std::jgir` prints a return `(int.. uses fs)` for the call whose callback reads `fs` and `(int.. uses var network)` for the one that writes the module-local `network`; the instances differ and no open `int..` remains. The native `stream` declaration says the pull reaches nothing, so the mapped instances carry only their callbacks' resources, and `main` names `fs`, `var network` and `var console`."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -1756,9 +1756,6 @@ assert(networkGraph, `no mapped instance returns the network stream: ${mapped.ma
 assert(fsGraph.signature.includes('uses fs'), `fs instance is ${fsGraph.signature}`)
 assert(networkGraph.signature.includes('uses var network'), `network instance is ${networkGraph.signature}`)
 assert(!mapped.some((g) => g.signature.includes('=> (int..)')), `an open returned stream remains: ${mapped.map((g) => g.signature).join(' | ')}`)
-const fromArray = graphs.filter((g) => g.name.startsWith('stream::from_array'))
-assert(fromArray.length >= 1, `no stream::from_array instance: ${graphs.map((g) => g.name).join(', ')}`)
-assert(fromArray.some((g) => g.signature.includes('(int.. pure)')), `from_array signatures are ${fromArray.map((g) => g.signature).join(' | ')}`)
 const main = graphs.find((g) => g.name === 'main')
 assert(main, 'main is missing')
 assert(main.signature.startsWith('() => void'), `main is ${main.signature}`)
@@ -1771,7 +1768,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "stream.generic_open_resources_pure"
-desc = "An open stream function instantiated over `stream::from_array` and a pure callback resolves to a pure stream: the mapped instance's footprint is `none` and the consumer `each` reaches nothing unnamed; `main`'s footprint has the console write and no `unknown (any)`, `conservative`, `fs` or `network` access."
+desc = "An open stream function instantiated over an array's stream and a pure callback resolves to a pure stream: the mapped instance's footprint is `none` and the consumer `each` reaches nothing unnamed; `main`'s footprint has the console write and no `unknown (any)`, `conservative`, `fs` or `network` access."
 kind = "behavior"
 case = "../../../cases/compile/stream/generic_open_resources_pure.cml"
 args = ["${case}", "test::resources"]
@@ -1785,7 +1782,7 @@ assert(mapped.length === 1, `expected one mapped instance, got ${mapped.join(' |
 assert(mapped[0].trim().endsWith('none'), `mapped footprint is ${mapped[0]}`)
 const mainFootprint = lines.find((l) => l.startsWith('RESOURCES footprint main '))
 assert(mainFootprint && mainFootprint.includes('write ambient console'), `main footprint is ${mainFootprint}`)
-const relevant = lines.filter((l) => /^RESOURCES (node|footprint) (main|mapped|stream::from_array|inc)/.test(l))
+const relevant = lines.filter((l) => /^RESOURCES (node|footprint) (main|mapped|inc)/.test(l))
 assert(
     !relevant.some((l) => l.includes('unknown (any)') || l.includes('conservative')),
     `a pure instance still carries an unnamed or conservative access: ${relevant.filter((l) => l.includes('unknown (any)') || l.includes('conservative')).join(' | ')}`,
