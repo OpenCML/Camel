@@ -122,6 +122,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
 [[tests]]
+name = "selfchecks.diagnostic_causes"
+tier = "slow"
+desc = "`test/tools/diagnostic-causes.test.mjs`: a short diagnostic's cause chain is read as nested causes under the top-level diagnostic, `expect_cause_name` matches a name at any depth and never the top-level name, and the plan schema refuses a cause name that is not a string."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/diagnostic-causes.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["diagnostic-causes: ", "0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
 name = "selfchecks.built_sources"
 tier = "slow"
 desc = "A build input whose content changed since the last successful build is given the current time so the generator rebuilds what depends on it, even when the file arrived with an older time, and an input with unchanged content keeps its time."

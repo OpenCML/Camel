@@ -1664,6 +1664,7 @@ Behavior-style tests may combine:
 - `expect_diagnostic_line`
 - `expect_diagnostic_column`
 - `expect_diagnostic_file`
+- `expect_cause_name`
 - `expect_no_diagnostics`
 - `expect_refusal`
 - `verify_script`
@@ -1707,6 +1708,27 @@ file has a diagnostic at 4:1 as well (`ImportedModuleHasErrors`, the follow-on o
 conflict), so the coordinates alone could not tell a reader which file was meant. When a formatter
 pass moved the declaration to line 5 the pin went red, and the entry then had to be re-read against
 the output rather than repaired by the number.
+
+### `expect_cause_name`
+
+`expect_diagnostic_name` pins the **top-level** diagnostic. When a report wraps an inner diagnostic
+as its cause (a pass library whose instance for this program does not compile, for one), the short
+format prints the chain as indented `caused by:` lines below the top-level line and the JSON form
+nests it under `cause`. `expect_cause_name` names a diagnostic that must appear in that chain, at
+any depth; the top-level name does not count as a cause.
+
+```toml
+expect_diagnostic_name = "RuntimeDiag::UnhandledError"       # the outer report
+expect_cause_name = "SemanticDiag::InvalidTypeArgument"      # the inner refusal it carries
+```
+
+It belongs to the same group of diagnostic pins as `expect_diagnostic_name`: name, code, line,
+column and file still select the top-level diagnostic, and the cause name is looked for under that
+diagnostic. An entry that writes only `expect_cause_name` accepts any diagnostic whose chain
+contains the name. `expect_cause_name = ""` asserts nothing, the way an empty
+`expect_diagnostic_name` does. The runner reads the chain from the short form, which it requests
+for an entry that names no format itself; an entry that passes `--diag-format text` or `json` has
+no short line for it to read. The JSON `cause` object is for a tool that reads the object itself.
 
 ### `expect_stdout_contains` / `expect_stderr_contains`
 
@@ -2375,7 +2397,7 @@ about failing. Which fields each kind evaluates:
 | `expect_stdout` (legacy name of `_exact`) | yes | yes | yes | yes | yes | yes |
 | `expect_stderr_contains` | yes | yes | yes | yes | yes | yes |
 | `expect_output_contains`, `_not_contains` | yes | yes | yes | yes | yes | yes |
-| `expect_refusal`, `expect_diagnostic_*` | yes | yes | yes | yes | yes | yes |
+| `expect_refusal`, `expect_diagnostic_*`, `expect_cause_name` | yes | yes | yes | yes | yes | yes |
 | `verify_script`, `verify_js`, `verify_script_path` | yes | yes | yes | yes | yes | yes |
 | `normalizers` | yes | yes | yes | yes | yes | yes |
 | `expect_no_diagnostics` | yes | yes | yes | yes | yes | yes |
@@ -2386,9 +2408,10 @@ about failing. Which fields each kind evaluates:
 | `perf_budget_platform` | never an assertion: provenance for `meta.json` | | | | | |
 
 Two rows are conditional on the value rather than on the kind, and both are silent:
-`expect_diagnostic_name` and `expect_diagnostic_code` are read only when they are truthy, so
-`expect_diagnostic_name = ""` names nothing; and every list field is a loop over nothing when it is
-empty, so `compare_fields = []` on a `differential` entry compares nothing at all. A
+`expect_diagnostic_name`, `expect_cause_name` and `expect_diagnostic_code` are read only when they
+are truthy, so `expect_diagnostic_name = ""` or `expect_cause_name = ""` names nothing; and every
+list field is a loop over nothing when it is empty, so `compare_fields = []` on a `differential`
+entry compares nothing at all. A
 `differential` entry with no `compare_to` is the one shape that fails loudly (`compare_to target not
 found: undefined`).
 

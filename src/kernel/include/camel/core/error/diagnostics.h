@@ -59,6 +59,11 @@ struct Diagnostic {
     std::vector<DiagFix> fixes;
     /// Additional remarks, shown as `note:` lines after the excerpt.
     std::vector<std::string> notes;
+    /// The diagnostic this one was caused by, when the report wraps another diagnostic: the library
+    /// failure behind a pass that could not be built, for one. A cause is a diagnostic of its own,
+    /// not a text or a secondary location, so its name, code and position stay readable in every
+    /// output form; it carries a cause of its own and the chain is reported layer by layer.
+    std::shared_ptr<const Diagnostic> cause;
     camel::source::source_context_ptr_t
         sourceContext; // Resolves SpanId/OriginId into final line/column positions.
 

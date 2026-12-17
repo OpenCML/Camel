@@ -50,10 +50,16 @@ namespace camel::execute {
 void registerCamelPass(
     const context_ptr_t &ctx, const std::string &module, const std::string &function,
     std::string &problem, std::optional<camel::core::error::DiagLabel> *errorLocation,
-    MissingCamelPass *missing) {
+    MissingCamelPass *missing, std::shared_ptr<const camel::core::error::Diagnostic> *errorCause) {
     camel::runtime::DefinitionStore::LibraryLookup lookup;
     const auto tool = ctx->definitions().libraryFunction(
-        module, function, problem, errorLocation, &lookup);
+        module,
+        function,
+        problem,
+        errorLocation,
+        &lookup,
+        nullptr,
+        errorCause);
     if (lookup.absent) {
         // The module is there and compiles, and the name is not one of its passes: the reason to
         // give is what it does provide, not a "not found" over the whole pipeline. A name

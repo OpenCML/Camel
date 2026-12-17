@@ -45,6 +45,7 @@
 
 #pragma once
 
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
@@ -148,10 +149,14 @@ class DefinitionStore {
     /// `expected`, when given, makes the function a generic one: the program's entry is its
     /// instance that is a function of that type (a pass `(f: F) => F!` over the function `F`,
     /// design principles 9.1); one program per type is kept.
+    /// `errorCause`, when given, receives the library's first error as a full diagnostic (the same
+    /// one `errorLocation` is made from): the pass that cannot be built hands it to its caller so
+    /// the report keeps the inner name and position as a cause, not only as flattened text.
     std::optional<LibraryFunction> libraryFunction(
         const std::string &module, const std::string &function, std::string &problem,
         std::optional<camel::core::error::DiagLabel> *errorLocation = nullptr,
-        LibraryLookup *lookup = nullptr, camel::core::type::FunctionType *expected = nullptr);
+        LibraryLookup *lookup = nullptr, camel::core::type::FunctionType *expected = nullptr,
+        std::shared_ptr<const camel::core::error::Diagnostic> *errorCause = nullptr);
 
   private:
     struct Entry {
@@ -205,6 +210,8 @@ class DefinitionStore {
         bool absent = false;
         /// The library's first error, when it has one with a position (see libraryFunction).
         std::optional<camel::core::error::DiagLabel> errorLocation;
+        /// The same first error as a full diagnostic, for the report's cause chain.
+        std::shared_ptr<const camel::core::error::Diagnostic> errorCause;
         /// What the lookup said about the module.
         LibraryLookup lookup;
     };

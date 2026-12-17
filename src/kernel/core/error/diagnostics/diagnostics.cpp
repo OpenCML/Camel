@@ -332,6 +332,11 @@ std::string Diagnostic::toJson() const {
         << "\"code\":\"0x" << hex8(diagCode()) << "\","
         << "\"source\":\"Camel\","
         << "\"message\":\"" << escapeJson(message) << "\",";
+    // A cause is a diagnostic, not a sentence: it keeps its own object, with its own name, code and
+    // position, and a cause of its own when the chain is longer than one layer.
+    if (cause) {
+        oss << "\"cause\":" << cause->toJson() << ",";
+    }
     // Secondary locations, in the shape of LSP's relatedInformation with a path for the URI.
     if (!related.empty()) {
         oss << "\"relatedInformation\":[";

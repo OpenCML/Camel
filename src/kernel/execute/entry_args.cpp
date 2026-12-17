@@ -504,7 +504,9 @@ void registerEntryResultSaver(TypeCode code, EntryResultSaver saver) {
 /// error as a diagnostic, in the format the command line chose, located where the error value
 /// says it was made (`file:line:column`, the file name without its directory; an error made by an
 /// operator names the operator instead and has no position).
-void reportUnhandledError(core::context::Context &ctx, slot_t fallible, bool json) {
+void reportUnhandledError(
+    core::context::Context &ctx, slot_t fallible, bool json,
+    std::shared_ptr<const core::error::Diagnostic> cause) {
     const auto *info = rtdata::fromSlot<const ::Struct *>(rtdata::fallibleError(fallible));
     const auto text  = [&](std::string_view field) {
         const auto *str = info->get<const ::String *>(type::errorFieldIndex(field));
@@ -567,6 +569,11 @@ void reportUnhandledError(core::context::Context &ctx, slot_t fallible, bool jso
         diagnostic.moduleName = camel::utils::pathToUtf8(camel::utils::pathFromUtf8(file).stem());
     }
     diagnostic.stage = "run";
+    // The reason the run failed can be a diagnostic of its own (a pass library whose instance for
+    // this program does not compile). It travels beside the error value and is reported under this
+    // one as its cause, with its own name, code and position, instead of being flattened into the
+    // message above.
+    diagnostic.cause = std::move(cause);
 
     std::cout.flush();
     if (json) {
@@ -578,12 +585,14 @@ void reportUnhandledError(core::context::Context &ctx, slot_t fallible, bool jso
     std::cerr.flush();
 }
 
-int reportPassErrorValue(const core::context::context_ptr_t &ctx, slot_t error, bool json) {
+int reportPassErrorValue(
+    const core::context::context_ptr_t &ctx, slot_t error, bool json,
+    std::shared_ptr<const core::error::Diagnostic> cause) {
     // A pass that failed is an error value nobody handled arriving at the exit of the pipeline
     // (design principles 9.1, 3.9): the same report, the same non-zero exit code -- the one a
     // failed result of `main` gets (deriveProcessExitCode).
     ctx->setProcessExitCode(1);
-    reportUnhandledError(*ctx, error, json);
+    reportUnhandledError(*ctx, error, json, std::move(cause));
     return ctx->processExitCodeOr(1);
 }
 

@@ -121,8 +121,8 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
     不带改法的诊断只有文字形式的 `help:` 行，也就是在此之前每条诊断的样子。
 
-  - `short`：每条诊断一行，`(module)path:line:col: [Error]: message suggestion (name=..., code=0x...)`。这是脚本匹配的形式，测试运行器用的就是它。
-  - `json`：对象数组，含 `range`、`severity`、`code`、`message`、`relatedInformation`（次要位置：`location.path`、`location.range`、`message`）和 `data`（`stage`、`name`、`moduleName`、`modulePath`、`suggestion`、`notes`）。
+  - `short`：每条诊断一行，`(module)path:line:col: [Error]: message suggestion (name=..., code=0x...)`。诊断若包裹一条内层诊断，会在其顶层行之下为原因链的每一层再打印一行缩进的 `caused by: <name>: <message> (<file>:<line>:<col>)`，缩进随深度增加。这是脚本匹配的形式，测试运行器用的就是它。
+  - `json`：对象数组，含 `range`、`severity`、`code`、`message`、`cause`（内层诊断，对象形状相同，链长于一层时嵌套其中）、`relatedInformation`（次要位置：`location.path`、`location.range`、`message`）和 `data`（`stage`、`name`、`moduleName`、`modulePath`、`suggestion`、`notes`）。
   - 格式只由这个选项决定：不给选项时是 `text`。它不从环境变量读（设计原则 9.3），所以同一条命令行在哪台机器上都得到同样的结果；三种格式都写在标准错误上，标准输出上只有程序自己写的东西。
   - 行号和列号在 `text` 与 `short` 中从 1 开始，在 `json` 中从 0 开始；列按字符计，不按字节计。
 - `--color <auto|always|never>`：`text` 与 `short` 中的颜色（默认 `auto`：只在输出流是终端时启用，设置了 `NO_COLOR` 时一律不启用）。
@@ -316,7 +316,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
   （源文件第 2 行写 `func add(a: int b: int)`：改法插在第 15 列，也就是 `int` 与 `b` 之间本来就有的那个空格处，于是得到 `a: int, b: int`，而不是 `a: int , b: int`。）
 
-  只有在编译器知道要写什么文本时才给出改法：写不出确定的文本时没有 `fixes`，此时 `suggestion` 就是用文字说的建议。拿到 `fixes` 的一方可以不再询问就应用；拿不到的一方不得自己编一个。某个码是否给改法由 `diagnostics/registry.tsv` 的一列声明——`edit`，或者 `none: <cause>` 说明为什么不给——`docs/diagnostics.md` 会为每个码印出它，`node scripts/diagnostics-catalog.mjs --check` 会拒绝两者都没写的声明。`cause` 取 `runtime`（运行时才报，源码里没有可改的文本）、`choice`（改法是作者的取舍）、`context`（改法是已知的，但不是一段文本：要改第二处、另一个文件，或者要重构）、`internal`。改法不只是给工具的：`text` 格式也把它印出来（见上文“诊断”），所以看不到 JSON 的读者拿到的也是同一处改动；`short` 格式仍然是一行，没有变化。新增诊断必须在这一列里写其中之一，于是“每个码要么带改法、要么写明为什么没有”是被检查的，而不是靠记性。
+  只有在编译器知道要写什么文本时才给出改法：写不出确定的文本时没有 `fixes`，此时 `suggestion` 就是用文字说的建议。拿到 `fixes` 的一方可以不再询问就应用；拿不到的一方不得自己编一个。某个码是否给改法由 `diagnostics/registry.tsv` 的一列声明——`edit`，或者 `none: <cause>` 说明为什么不给——`docs/diagnostics.md` 会为每个码印出它，`node scripts/diagnostics-catalog.mjs --check` 会拒绝两者都没写的声明。`cause` 取 `runtime`（运行时才报，源码里没有可改的文本）、`choice`（改法是作者的取舍）、`context`（改法是已知的，但不是一段文本：要改第二处、另一个文件，或者要重构）、`internal`。改法不只是给工具的：`text` 格式也把它印出来（见上文“诊断”），所以看不到 JSON 的读者拿到的也是同一处改动；`short` 格式仍然不打印改法（诊断本身一行，原因链的层在下面缩进）。新增诊断必须在这一列里写其中之一，于是“每个码要么带改法、要么写明为什么没有”是被检查的，而不是靠记性。
 
 ### 效应追踪（`std::profile effect_trace="..."`）
 
