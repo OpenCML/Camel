@@ -2859,7 +2859,7 @@ de4ef5a05d9a2c99 ok test/cases/consistency/cleanup/unflushed_print_fault.cml
 b1db9e7d5282a206 ok test/cases/consistency/comprehension/atomic_update_overlap.cml
 5889ec394ef59ab9 ok test/cases/consistency/comprehension/conflicting_rounds.cml
 5ee1e2948fc686ce ok test/cases/consistency/comprehension/each_accumulates_through_a_resource.cml
-e0676c47beb4a0ae ok test/cases/consistency/comprehension/each_arrived.cml
+14760c3b3190da90 ok test/cases/consistency/comprehension/each_arrived.cml
 4fb0d66eed76d31d ok test/cases/consistency/comprehension/each_arrived_completion_order.cml
 aa27b0016c19668b ok test/cases/consistency/comprehension/each_body_gives_no_value.cml
 9499bf24d65eb606 ok test/cases/consistency/comprehension/each_body_gives_no_value_with_condition.cml

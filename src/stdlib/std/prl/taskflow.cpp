@@ -2826,11 +2826,19 @@ bool TaskflowExecSchedPass::runEachInBlocks(
         // block's frame at the merge, with the region held (see the merge below).
         bool foundRound = false;
         size_t foundAt  = 0;
-        // Arrived only: the completion number of each kept round and the place its result took in
-        // this block's array. The numbers come from one counter shared by the blocks, so sorting
-        // these records by number is the order the rounds finished in; nothing in the record is a
-        // value or a pointer the collector moves.
-        std::vector<std::pair<uint64_t, size_t>> arrivals;
+        // Arrived only: for each round that put elements into this block's array, the completion
+        // number and the stretch its elements took in that array. A round that spreads a run puts
+        // as many elements in as the run holds, so the place is the array's size before the round
+        // and the count is what it added; an empty run adds nothing and is not recorded. The
+        // numbers come from one counter shared by the blocks, so sorting these records by number is
+        // the order the rounds finished in; nothing in the record is a value or a pointer the
+        // collector moves.
+        struct Arrival {
+            uint64_t order;
+            size_t at;
+            size_t count;
+        };
+        std::vector<Arrival> arrivals;
         std::exception_ptr error;
         size_t faultAt = 0;
     };
@@ -3117,6 +3125,19 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 bool more = false;
                 {
                     const RegionHeld held(taskRegion);
+                    // `arrived`: a round's result is in the block's array after the join, and a
+                    // round that spreads a run puts a stretch of elements there, not one. The
+                    // stretch is read around the join with the region held; its end is the moment
+                    // the round finished, and the merge sorts by the number taken there. A round
+                    // the condition skipped, an empty run, and a repetition with no value have no
+                    // result to number.
+                    const bool recordArrival =
+                        loop.join == ExecLoop::Join::Arrived && !skipped && !eachGivesNothing;
+                    size_t keptBefore = 0;
+                    if (recordArrival) {
+                        ::Array *before = child->get<::Array *>(loop.stateSlot);
+                        keptBefore      = before == nullptr ? 0 : before->size();
+                    }
                     more = camel::execute::loopEnd(
                         *child,
                         loop,
@@ -3140,15 +3161,15 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                             publishHit(b, r);
                         }
                     }
-                    // `arrived`: the round's result is in the block's array (the join above put it
-                    // there), so this is the moment the round finished. The number is taken now,
-                    // before the region is left, and the merge sorts by it. A round the condition
-                    // skipped and a repetition with no value have no result to number.
-                    if (loop.join == ExecLoop::Join::Arrived && !skipped && !eachGivesNothing) {
-                        const uint64_t order =
-                            shared.arrivalSequence.fetch_add(1, std::memory_order_relaxed);
-                        const size_t at = block.arrivals.size();
-                        block.arrivals.emplace_back(order, at);
+                    if (recordArrival) {
+                        ::Array *after         = child->get<::Array *>(loop.stateSlot);
+                        const size_t keptAfter = after == nullptr ? 0 : after->size();
+                        if (keptAfter > keptBefore) {
+                            const uint64_t order =
+                                shared.arrivalSequence.fetch_add(1, std::memory_order_relaxed);
+                            block.arrivals.push_back(
+                                Block::Arrival{order, keptBefore, keptAfter - keptBefore});
+                        }
                     }
                 }
                 if (!more) {
@@ -3309,11 +3330,12 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 uint64_t order;
                 size_t block;
                 size_t index;
+                size_t count;
             };
             std::vector<Entry> entries;
             for (size_t b = 0; b < blockRecords.size(); ++b) {
-                for (const auto &[order, index] : blockRecords[b].arrivals) {
-                    entries.push_back(Entry{order, b, index});
+                for (const Block::Arrival &arrival : blockRecords[b].arrivals) {
+                    entries.push_back(Entry{arrival.order, b, arrival.at, arrival.count});
                 }
             }
             std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
@@ -3329,9 +3351,12 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                     continue;
                 }
                 GUARD(
-                    entry.index < blockKept->size(),
-                    "Taskflow arrived merge named a round result its block's array does not hold.");
-                value->appendSlot(blockKept->get<slot_t>(entry.index), arrayType);
+                    entry.index <= blockKept->size() &&
+                        entry.count <= blockKept->size() - entry.index,
+                    "Taskflow arrived merge named elements its block's array does not hold.");
+                for (size_t i = 0; i < entry.count; ++i) {
+                    value->appendSlot(blockKept->get<slot_t>(entry.index + i), arrayType);
+                }
             }
         } else {
             for (const Block &block : blockRecords) {

@@ -4,10 +4,16 @@
  * end finishes whichever round is quickest and may hand the results back in another order. This
  * program therefore prints the values sorted -- the same set on every back end -- and the length,
  * plus the `if` forms: a condition that keeps several rounds, where only the set is fixed, and one
- * that keeps exactly one, where the arrived array itself is fixed.
+ * that keeps exactly one, where the arrived array itself is fixed. A round may also spread a run
+ * of several elements, which finish together and keep their order, or spread an empty run, which
+ * contributes nothing.
  */
 
 import array
+
+func spreadOf(x: int) => int[] {
+    return if x == 2 then [] else [x, x * 10]
+}
 
 func main() sync {
     let squares: int[] = each arrived for x in [1, 2, 3, 4] do x * x
@@ -20,4 +26,12 @@ func main() sync {
 
     let only: int[] = each arrived for x in [1, 2, 3, 4, 5, 6] if x == 4 do x * 10
     println(only)
+
+    let spread: int[] = each arrived for x in [1, 2, 3, 4] do ...[x, x * 10]
+    println(array::sort(spread))
+    println(len(spread))
+
+    let sparse: int[] = each arrived for x in [1, 2, 3] do ...spreadOf(x)
+    println(array::sort(sparse))
+    println(len(sparse))
 }

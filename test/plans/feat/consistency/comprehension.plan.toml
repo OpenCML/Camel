@@ -874,13 +874,13 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.arrived"
-desc = "`each arrived for x in xs` keeps only the results whose condition holds and numbers them by the order their rounds finish. The sequential back ends finish rounds in index order, so their array is the index order; the parallel back end may finish the rounds in another order. The program prints the sorted values and the lengths, so the set and the filtering are the same on all four back ends; an `if` that keeps exactly one round also prints the arrived array itself."
+desc = "`each arrived for x in xs` keeps only the results whose condition holds and numbers them by the order their rounds finish. The sequential back ends finish rounds in index order, so their array is the index order; the parallel back end may finish the rounds in another order. The program prints the sorted values and the lengths, so the set and the filtering are the same on all four back ends; an `if` that keeps exactly one round also prints the arrived array itself. A round that spreads a run contributes its elements together, in the run's order; a round that spreads an empty run contributes none."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_arrived.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
 expect_exit = 0
-expect_stdout_exact = "[1, 4, 9, 16]\n4\n[20, 40, 60]\n3\n[40]\n"
+expect_stdout_exact = "[1, 4, 9, 16]\n4\n[20, 40, 60]\n3\n[40]\n[1, 2, 3, 4, 10, 20, 30, 40]\n8\n[1, 3, 10, 30]\n4\n"
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
