@@ -979,6 +979,17 @@ bool planBranch(
                     }
                     continue;
                 }
+                // A loop the function runs before this branch is a value the arm reads, not a
+                // loop of its own: the branch cut plans it before the branch and hands the arm
+                // its projections (the straight body does the same). A loop inside the arm stays
+                // the unplanned shape this refusal names.
+                if (node->kind == rt::GCNodeKind::Loop && function->nodeRegion(ref) != arm.region) {
+                    if (std::find(plan.outside.begin(), plan.outside.end(), ref) ==
+                        plan.outside.end()) {
+                        plan.outside.push_back(ref);
+                    }
+                    continue;
+                }
                 if (function->view().kindOf(ref) == camel::graph::NodeKind::Pick ||
                     node->kind == rt::GCNodeKind::Loop) {
                     why = "an arm holds a branch or a loop of its own";
@@ -2290,6 +2301,13 @@ std::vector<gc_node_ref_t> armOutsideOf(
         if (node == nullptr || node->kind == rt::GCNodeKind::Data) {
             continue;
         }
+        // A loop outside the arm is not a value to copy: the cut plans it, seeds its value and
+        // tangent projections, and carries the value projections the tangent side reads as
+        // residuals. Walking into the cell would copy a body region and, on the backward side,
+        // ask for a value the forward loop alone has.
+        if (node->kind == rt::GCNodeKind::Loop) {
+            continue;
+        }
         if (function->nodeRegion(ref) != region) {
             if (std::find(outside.begin(), outside.end(), ref) == outside.end()) {
                 outside.push_back(ref);
@@ -2562,6 +2580,61 @@ SplitGraph cutBranchGraph(
         one.type      = inner.residualType;
         cuts.push_back(one);
     }
+    // The loops the straight body runs before the branch are part of this cut too: the condition
+    // and the values the arms read from outside are the roots, and each loop's invariants and tape
+    // join the residuals before the enum the backward half picks the arm by.
+    OuterLoopPlan outerLoops;
+    std::vector<size_t> loopTapeAt;
+    std::vector<gc_node_ref_t> loopTapeValues;
+    {
+        std::vector<gc_node_ref_t> roots;
+        if (armPlan.condition != rt::kInvalidNodeRef) {
+            roots.push_back(armPlan.condition);
+        }
+        roots.insert(roots.end(), armPlan.outside.begin(), armPlan.outside.end());
+        std::string loopWhy;
+        if (!planOuterLoops(function, program, roots, os, outerLoops, loopWhy)) {
+            built.stop.why = loopWhy;
+            return built;
+        }
+    }
+    if (!outerLoops.cuts.empty()) {
+        // An arm's tangent side reads values computed from the loop's result (`len` of the
+        // sequence, a pick's position): those are taken after the forward loop and cross as
+        // residuals, so the backward arm reads the value the forward half saw. The loop's
+        // tangent projections are seeded by its own backward half instead.
+        for (LoopCut &cut : outerLoops.cuts) {
+            for (const LoopProjection &one : cut.projections) {
+                if (one.tangent ||
+                    std::any_of(
+                        cut.outside.begin(),
+                        cut.outside.end(),
+                        [&one](const Residual &known) { return known.node == one.node; })) {
+                    continue;
+                }
+                const rt::GCNode *node = function->node(one.node);
+                if (node == nullptr || node->dataType() == nullptr) {
+                    built.stop.why = "a value read from a loop's result has no type";
+                    return built;
+                }
+                Residual residual;
+                residual.node      = one.node;
+                residual.parameter = Residual::kNotAParameter;
+                residual.type      = const_cast<Type *>(node->dataType());
+                residual.afterLoop = true;
+                cut.outside.push_back(residual);
+                if (std::none_of(
+                        outerLoops.residuals.begin(),
+                        outerLoops.residuals.end(),
+                        [&residual](const Residual &known) {
+                            return known.node == residual.node;
+                        })) {
+                    outerLoops.residuals.push_back(residual);
+                }
+            }
+        }
+        mergeLoopResiduals(outerLoops, cuts, loopTapeAt);
+    }
     std::vector<Type *> cutTypes;
     cutTypes.reserve(cuts.size());
     for (const Residual &one : cuts) {
@@ -2600,6 +2673,10 @@ SplitGraph cutBranchGraph(
     std::unordered_map<gc_node_ref_t, size_t> residualIndexOf;
     std::unordered_map<gc_node_ref_t, size_t> branchResidualAt;
     for (size_t i = 0; i < cuts.size(); ++i) {
+        if (cuts[i].node == rt::kInvalidNodeRef) {
+            // A loop's tape crosses by its closure port; it is no node of the source to map.
+            continue;
+        }
         if (cuts[i].branch) {
             branchResidualAt[cuts[i].node] = i;
             continue;
@@ -2653,6 +2730,18 @@ SplitGraph cutBranchGraph(
             draft.appendNormPort(port);
             forward.portOf[i] = port;
         }
+        // The loops the straight body runs before the branch are built here: their values and
+        // projections are what the condition and the arms read, and their tapes join the closure.
+        if (!buildOuterLoopsForward(outerLoops, draft, forward, built, function, loopTapeValues)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
+                            .atConstruct(built.stop.construct));
+            return built;
+        }
         // Everything that crosses the cut is made *before* the branch is built, in the region the
         // branch
         // stands in. A residual the walk projects while an arm is open would be created inside that
@@ -2660,6 +2749,9 @@ SplitGraph cutBranchGraph(
         // invariant refuses (`it would run only when ...`). So the residuals are projected here, in
         // region 0.
         for (const Residual &one : cuts) {
+            if (one.node == rt::kInvalidNodeRef) {
+                continue;
+            }
             if (!forward.copyHalf(one.node, built)) {
                 os << "REINTERP split function=" << function->name()
                    << " skip=" << refusalCauseName(RefusalCause::Forward)
@@ -2695,6 +2787,22 @@ SplitGraph cutBranchGraph(
         std::vector<gc_node_ref_t> residualMembers;
         residualMembers.reserve(cuts.size());
         for (const Residual &one : cuts) {
+            if (one.node == rt::kInvalidNodeRef) {
+                const auto tapeAt =
+                    std::find(loopTapeAt.begin(), loopTapeAt.end(), residualMembers.size());
+                const size_t tapeIndex = tapeAt == loopTapeAt.end()
+                                             ? loopTapeAt.size()
+                                             : static_cast<size_t>(tapeAt - loopTapeAt.begin());
+                if (tapeIndex >= loopTapeValues.size()) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Residual)
+                       << " (a loop tape the cut carries was not made by the forward half)\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+                    return built;
+                }
+                residualMembers.push_back(loopTapeValues[tapeIndex]);
+                continue;
+            }
             gc_node_ref_t value = forward.copyOf[one.node];
             if (one.branch) {
                 const auto made = forward.branchEnum.find(one.node);
@@ -2793,10 +2901,22 @@ SplitGraph cutBranchGraph(
             draft.appendNormPort(port);
             backward.portOf[i] = port;
         }
+        // The loops' backward halves run before the branch's own tangent, each reading its tape
+        // from the closure and seeding the tangent projections the arms may read.
+        if (!buildOuterLoopsBackward(outerLoops, loopTapeAt, draft, backward, built, function)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Backward)
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
+                            .atConstruct(built.stop.construct));
+            return built;
+        }
         // The residuals, projected in region 0 for the same reason as the forward half: an accessor
         // made inside an arm would belong to that arm and be reused by the other one.
         for (const Residual &one : cuts) {
-            if (one.branch) {
+            if (one.branch || one.node == rt::kInvalidNodeRef) {
                 continue;
             }
             if (!backward.copyHalf(one.node, built)) {
@@ -3419,7 +3539,7 @@ SplitGraph buildSplitGraph(
     // types cannot tell `f(x) = x` (no residuals) from `f(x) = x*x` (one), which have the same
     // lifted type.
     std::string residualWhy;
-    const std::vector<Residual> graphResiduals = residualsOf(*function, program, &residualWhy);
+    std::vector<Residual> graphResiduals = residualsOf(*function, program, &residualWhy);
     if (!residualWhy.empty()) {
         // The walk could not answer, and said why: a call after the cut whose callee's type does
         // not state the seam. The cut stops here by name rather than reading an empty list as "no
@@ -3447,7 +3567,7 @@ SplitGraph buildSplitGraph(
     // is the value of is its identity, and a reader that had to count places after the residuals
     // was counting a layout two sides had to agree on.
     Type *residualsType      = TupleType::create(residualTypes);
-    const SplitHalves halves = splitHalvesWith(function->funcType(), residualsType);
+    SplitHalves halves       = splitHalvesWith(function->funcType(), residualsType);
     if (halves.forward == nullptr || halves.backward == nullptr) {
         os << "REINTERP split function=" << function->name()
            << " skip=" << refusalCauseName(RefusalCause::Signature) << " (" << halves.why << ")\n";
@@ -3720,6 +3840,53 @@ SplitGraph buildSplitGraph(
         return SplitGraph{};
     }
 
+    SplitGraph built;
+    // The loops the straight body runs before its exit are part of this cut: the loop that feeds a
+    // pair-answering call (fold's `last_or`), or one that feeds a value the cut carries. Each is
+    // read as a loop of its own, and its tape and invariants join the residuals. A loop inside an
+    // arm is not planned here; the branch's cut owns its arms.
+    OuterLoopPlan outerLoops;
+    std::vector<size_t> loopTapeAt;
+    std::vector<gc_node_ref_t> loopTapeValues;
+    {
+        std::vector<gc_node_ref_t> roots;
+        roots.insert(roots.end(), answerHalves.forward.begin(), answerHalves.forward.end());
+        roots.insert(roots.end(), answerHalves.tangent.begin(), answerHalves.tangent.end());
+        for (const Residual &one : graphResiduals) {
+            if (one.node < function->nodeCount() && function->nodeRegion(one.node) == 0) {
+                roots.push_back(one.node);
+            }
+        }
+        std::string loopWhy;
+        if (!planOuterLoops(function, program, roots, os, outerLoops, loopWhy)) {
+            built.stop.why = loopWhy;
+            return built;
+        }
+    }
+    if (!outerLoops.cuts.empty()) {
+        mergeLoopResiduals(outerLoops, graphResiduals, loopTapeAt);
+        residualTypes.clear();
+        for (const Residual &one : graphResiduals) {
+            if (one.type == nullptr) {
+                os << "REINTERP split function=" << function->name()
+                   << " skip=" << refusalCauseName(RefusalCause::Residual)
+                   << " (a value the cut carries has no type)\n";
+                noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+                return built;
+            }
+            residualTypes.push_back(one.type);
+        }
+        residualsType = TupleType::create(residualTypes);
+        halves        = splitHalvesWith(function->funcType(), residualsType);
+        if (halves.forward == nullptr || halves.backward == nullptr) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Signature) << " (" << halves.why
+               << ")\n";
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Signature));
+            return built;
+        }
+    }
+
     const std::span<const gc_node_ref_t> sourcePorts = function->normPorts();
     if (sourcePorts.size() != function->funcType()->normTypesCount()) {
         os << "REINTERP split function=" << function->name()
@@ -3839,7 +4006,6 @@ SplitGraph buildSplitGraph(
         }
     }
 
-    SplitGraph built;
     {
         // The forward half: the value of every parameter in, (result, residuals) out.
         auto &draft = group.transaction(forwardId).edit();
@@ -3871,6 +4037,19 @@ SplitGraph buildSplitGraph(
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             forward.portOf[i] = port;
+        }
+        // The loops the straight body runs before its exit come before what the answer reads of
+        // them: the forward half runs the primal loop and holds the tape each loop's backward half
+        // will read from its closure.
+        if (!buildOuterLoopsForward(outerLoops, draft, forward, built, function, loopTapeValues)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Forward)
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Forward)
+                            .atConstruct(built.stop.construct));
+            return built;
         }
         // The answer's forward members, in the order the lifted type writes them (`exitHalvesOf`):
         // the value leg of every value member and every function member as it stands. What the
@@ -4031,6 +4210,22 @@ SplitGraph buildSplitGraph(
         std::vector<gc_node_ref_t> residualMembers;
         residualMembers.reserve(graphResiduals.size());
         for (const Residual &residual : graphResiduals) {
+            if (residual.node == rt::kInvalidNodeRef) {
+                const auto tapeAt =
+                    std::find(loopTapeAt.begin(), loopTapeAt.end(), residualMembers.size());
+                const size_t tapeIndex = tapeAt == loopTapeAt.end()
+                                             ? loopTapeAt.size()
+                                             : static_cast<size_t>(tapeAt - loopTapeAt.begin());
+                if (tapeIndex >= loopTapeValues.size()) {
+                    os << "REINTERP split function=" << function->name()
+                       << " skip=" << refusalCauseName(RefusalCause::Residual)
+                       << " (a loop tape the cut carries was not made by the forward half)\n";
+                    noteRefusal(RefusalReading("split", function->name(), RefusalCause::Residual));
+                    return built;
+                }
+                residualMembers.push_back(loopTapeValues[tapeIndex]);
+                continue;
+            }
             if (residual.linearHalf) {
                 // The second component of what this half's call answered: the callee's own linear
                 // half, closed over whatever its body reads. The call site never sees those values,
@@ -4170,6 +4365,10 @@ SplitGraph buildSplitGraph(
         std::unordered_map<gc_node_ref_t, size_t> residualIndexOf;
         std::unordered_map<gc_node_ref_t, size_t> branchResidualAt;
         for (size_t i = 0; i < graphResiduals.size(); ++i) {
+            if (graphResiduals[i].node == rt::kInvalidNodeRef) {
+                // A loop's tape crosses by its closure port; it is no node of the source to map.
+                continue;
+            }
             if (graphResiduals[i].branch) {
                 // A branch is built by the hook and read through its enum, not taken whole.
                 branchResidualAt[graphResiduals[i].node] = i;
@@ -4234,6 +4433,18 @@ SplitGraph buildSplitGraph(
             const gc_node_ref_t port = draft.addPortNode(type, draft.allocateRuntimeSlot(type));
             draft.appendNormPort(port);
             backward.portOf[i] = port;
+        }
+        // The loops' backward halves run before the answer's tangent: each reads its tape from the
+        // closure and seeds the tangent projections the tangent chain above it uses.
+        if (!buildOuterLoopsBackward(outerLoops, loopTapeAt, draft, backward, built, function)) {
+            os << "REINTERP split function=" << function->name()
+               << " skip=" << refusalCauseName(RefusalCause::Backward)
+               << " construct=" << built.stop.construct
+               << " uri=" << (built.stop.uri.empty() ? "-" : built.stop.uri)
+               << " why=" << built.stop.why << '\n';
+            noteRefusal(RefusalReading("split", function->name(), RefusalCause::Backward)
+                            .atConstruct(built.stop.construct));
+            return built;
         }
         // The answer's tangent members, in the order the lifted type writes them (`exitHalvesOf`):
         // one per value member of the answer, and none for a function member.

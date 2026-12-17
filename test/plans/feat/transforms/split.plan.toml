@@ -233,6 +233,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
+name = "split_loop_before_branch"
+desc = "`split` through a loop that runs before a branch and whose value the condition and the selected arm read: the forward loop runs before the branch, its tape crosses in the closure, and the backward loop runs before the branch's tangent so the arm reads the tangent projection. The states at x = 1.5 are [1.5, 4.5, 9.0] with last 9.0 and the tangent states [1, 3, 6] with last tangent 6, so the value is 9.0 * 1.5 = 13.5 and `lin(1.0) = 9.0 + 1.5 * 6 = 18.0`. Before this cut the loop was not the function's exit, so the half reached the loop cell in the straight body and refused with `forward/a loop`."
+kind = "behavior"
+case = "../../../cases/trans/split/split_loop_before_branch.cml"
+args = ["--trace", "transforms", "${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["before y=13.5 d=18.0", "residuals=", "arms=2"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "split_loop_taped_rounds"
 desc = "`split` through a loop: the exit of a lifted loop is the LOOP node itself (its two value components *are* the pair), so the cut gives the forward loop one collection slot -- one tuple per round holding what the backward half reads from that round -- and `lin` loops over that tape. The round's factor changes (2, 3, 5), so the primal 30 and the tangent 30 are the per-round tape's doing: a tape that kept only the last round's residuals would print 125 for `lin(1.0)`. The diagnostic pins the shape -- `loop=1 tape=2 invariants=0`, one collection slot and two residuals per round (the round's element and the state's value) -- and `residuals=1` says the tape crosses the cut inside `lin`'s closure like every other residual. What this entry cannot pin is the order the rounds are walked in: with one float state the per-round maps are scalars 2, 3, 5, they commute, and every walk order prints the same 30. No loop in this tree can pin the order, and that is the lift rather than this cut: `jvp` pairs a floating scalar and nothing else (`pairTypeOf`, jvp.cpp:59-72), so a loop state can only be a float, and one float's per-round maps are scalars that commute. The construct that would break the tie -- one state holding a 2x2 matrix, round maps Mk = [[1, k], [k*k, 1]] -- runs as a primal and is refused by the lift with `REINTERP jvp function=f skip=body` (jvp.cpp:995), before `split` sees it; the case records that verbatim, so the next reader measures it instead of rebuilding the probe. The reverse walk itself is `transpose`'s (4.3), and `transpose` still copies a loop's range as it stands; named in the case, not hidden."
 kind = "behavior"

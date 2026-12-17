@@ -1,0 +1,26 @@
+// `split` through a loop that runs before a branch and whose value the branch reads.
+//
+//     f(x) = let s = loop acc = 0.0 for k in [1.0, 2.0, 3.0] do acc + k * x
+//            if s->is_empty() then 0.0 else s->last * x
+//
+// The loop is not the exit: its value is read by the branch's condition and by the selected arm,
+// and the branch's Join is the pair the exit answers with. `jvp(f)` keeps the loop as a cell in the
+// straight body outside the branch. The cut has to run the forward loop before the branch, carry
+// the tape in its closure, and run the backward loop before the branch's tangent so the arm reads
+// the tangent the backward loop seeded.
+//
+// The states are [1.5, 4.5, 9.0], so `last` is 9.0 and the value at x = 1.5 is 9.0 * 1.5 = 13.5.
+// The tangent states are [1, 3, 6], so `last`'s tangent is 6 and `lin(1.0) = 9.0 + 1.5 * 6 = 18.0`.
+import rulesets.jvp
+import { jvp, split } from transforms
+
+func f(x: float) => float {
+    let s = loop acc = 0.0 for k in [1.0, 2.0, 3.0] do acc + k * x
+    return if s->is_empty() then 0.0 else s->last * x
+}
+
+func main() sync {
+    let forward = split(jvp(f))
+    let (value, lin) = forward(1.5)
+    'before y={} d={}'->format<value, lin(1.0)>->println
+}
