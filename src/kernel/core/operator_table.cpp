@@ -385,12 +385,22 @@ bool OperatorTable::mayBeRecomputed(OperId id) const {
            // when the program ends, and evaluating it early could end nothing at all. The fact has
            // a field of its own (`OperatorTraits::mayNotTerminate`), so `foldable` stays what it
            // says.
-           !facts->mayNotTerminate;
+           !facts->mayNotTerminate &&
+           // A passive observation produces debug output, not a value a pass may compute in its
+           // place: running it again would repeat the observation, and folding it would remove the
+           // output. It is pure at the semantic layer, so this is the separate fact that keeps it
+           // out of substitution and CSE.
+           !facts->passiveObservation();
 }
 
 bool OperatorTable::mayBeRecomputed(std::string_view uri) const {
     const auto id = lookup(uri);
     return id && mayBeRecomputed(*id);
+}
+
+bool OperatorTable::isPassiveObservation(std::string_view uri) const {
+    const auto id = lookup(uri);
+    return id && isPassiveObservation(*id);
 }
 
 bool OperatorTable::freshResult(std::string_view uri) const {

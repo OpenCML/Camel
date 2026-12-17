@@ -1,7 +1,10 @@
 /**
- * A branch is used as a whole: it uses every value its arms read from outside (design principles
- * 3.1), so `debug::print(1)` runs when the branch runs, whichever arm is taken. Folding the condition
- * must not take the effect away with the arm that is not taken.
+ * `debug::print(1)` is not an effect of the branch: it is a passive observation whose input `1` is
+ * already available and whose enclosing function runs, so it observes `1` before the branch is
+ * entered. Inlining makes the condition constant and the fold takes the else arm, whose
+ * `debug::print(2)` is a second passive observation with an available input. Neither observation
+ * may be dropped with the arm a fold does not take (design release principles 121;
+ * evaluation/resources 66-67).
  */
 
 import debug

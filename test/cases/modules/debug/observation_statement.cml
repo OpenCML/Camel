@@ -1,8 +1,9 @@
 /**
  * An observation whose value nobody uses is still an observation. `debug::print(41)` as a statement
- * discards the value the operator gives back, and what is asked for is the write: a write runs with
- * the region it is written in (design principles 3.1), so no pass may take the node away with the
- * unused value -- not `std::opt`, whose DCE deletes what nothing reads.
+ * discards the value the operator gives back, and what is asked for is the write: the observation
+ * is passive, so it runs when its input `41` is already available and the function already runs
+ * (design release principles 121; evaluation/resources 66-67). No pass may take the node away with
+ * the unused value -- not `std::opt`, whose DCE deletes what nothing reads.
  *
  * The resource the write goes to is `debug::channel`, declared `observed`: it is written in the build
  * and it is nothing at all in the semantics, which is why a pure function may call it. That erasure

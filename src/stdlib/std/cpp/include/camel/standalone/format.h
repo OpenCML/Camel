@@ -810,15 +810,28 @@ First debugPrint(const Str &place, const First &first, const Rest &...rest) {
     return first;
 }
 
-/// `debug::print<pattern>(a, b, ...)`: the formatted text, then the same.
+/// `debug::print<pattern>(a, b, ...)`: the formatted text, then the same. A value the pattern
+/// cannot render writes one explanatory debug line and still returns the original value; no fault
+/// enters the program (design release principles 121; evaluation/resources 66-67).
 template <typename First, typename... Rest>
 First debugPrintFormatted(
-    const Str &place, const Str &pattern, const Site &site, const First &first,
-    const Rest &...rest) {
-    std::string line = "[" + place.str() + "] ";
-    line += detail::formatted(pattern, site, first, rest...);
-    line += '\n';
-    writeErr(line);
+    const Str &place, const Str &pattern, const First &first, const Rest &...rest) {
+    const std::string where = "[" + place.str() + "] ";
+    std::string text;
+    bool rendered = true;
+    try {
+        text = detail::vformat(
+            pattern.view(),
+            std::vector<detail::FormatArg>{detail::formatArg(first), detail::formatArg(rest)...});
+    } catch (const detail::FormatError &e) {
+        text     = "<cannot format: " + std::string(e.what) + ">";
+        rendered = false;
+    }
+    // A successful observation always names its place, even an empty one (`[] value`), as
+    // `debugPrint` and the kernel do. A value the pattern cannot render has no place to name when
+    // the place is empty: the explanatory line is then written without a prefix.
+    const std::string prefix = rendered || !place.str().empty() ? where : std::string();
+    writeErr(prefix + text + "\n");
     return first;
 }
 

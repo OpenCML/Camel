@@ -12,6 +12,7 @@
 #include "camel/execute/graph_runtime_support.h"
 
 #include "camel/core/context/context.h"
+#include "camel/core/operator_table.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/control_regions.h"
@@ -266,6 +267,21 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             }
         }
     };
+    // A passive debug observation: its result may be unused, but it still runs when its inputs
+    // are already available and the region it stands in runs (design release principles 121;
+    // evaluation/resources 66-67). Its value is never the reason a computation runs.
+    const auto isPassiveObservation = [&](gc_node_ref_t ref) {
+        if (!graph->containsNodeRef(ref)) {
+            return false;
+        }
+        const camel::runtime::GCNode *node = graph->node(ref);
+        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+            return false;
+        }
+        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(ref);
+        return body != nullptr &&
+               camel::core::OperatorTable::instance().isPassiveObservation(body->oper);
+    };
     {
         std::vector<gc_node_ref_t> fromExit{startRef};
         reachBack(fromExit, used);
@@ -330,6 +346,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                     !graph->containsNodeRef(region->result) || live[region->result]) {
                     continue;
                 }
+                // A passive observation is not a region result that makes its inputs run:
+                // whether it runs is decided below from what the region already computes. Seeding
+                // it here would pull its operand chain through the seed walk.
+                if (isPassiveObservation(region->result)) {
+                    continue;
+                }
                 const gc_node_ref_t owner = region->owner;
                 if (owner == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(owner) ||
                     !live[owner]) {
@@ -366,6 +388,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     for (uint32_t r = 1; r < graph->regionCount(); ++r) {
         const camel::runtime::GCRegion *region = graph->region(r);
         if (region == nullptr || region->result == camel::runtime::kInvalidNodeRef) {
+            continue;
+        }
+        // A passive observation may be the region's result without its value being demanded:
+        // the region still exists for what its owner runs for, and the observation runs only if
+        // its input is already available. Its lack of a use is not a dropped link.
+        if (isPassiveObservation(region->result)) {
             continue;
         }
         const gc_node_ref_t owner = region->owner;
@@ -469,6 +497,163 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         return inRepetition ? region->owner : camel::runtime::kInvalidNodeRef;
     };
 
+    // ---- Passive observations: what the layout already holds, and what to leave out ----------
+    //
+    // A passive observation runs only when its value inputs are already computed and the region it
+    // stands in already runs; it never forces either (design release principles 121;
+    // evaluation/resources 66-67). `base` is the set the layout would hold without any passive
+    // observation contributing a root: what the exit, the used walk, the region results and the
+    // members of regions whose owners are in the layout bring in, with the operands those nodes
+    // read. A passive node enters `base` only when something already in it reads the node's value.
+    std::vector<uint8_t> base(graph->nodeCount(), 0);
+    std::vector<gc_node_ref_t> baseWork;
+    const auto addBase = [&](gc_node_ref_t ref) {
+        if (ref == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(ref) ||
+            base[ref] != 0) {
+            return;
+        }
+        const camel::runtime::GCNode *node = graph->node(ref);
+        if (node == nullptr || node->kind == camel::runtime::GCNodeKind::Dead) {
+            return;
+        }
+        base[ref] = 1;
+        baseWork.push_back(ref);
+    };
+    addBase(startRef);
+    for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
+        const camel::runtime::GCNode *node = graph->node(n);
+        if (node == nullptr) {
+            continue;
+        }
+        if (live[n] != 0 || node->kind == camel::runtime::GCNodeKind::Data ||
+            node->kind == camel::runtime::GCNodeKind::Port) {
+            addBase(n);
+        }
+    }
+    std::vector<uint8_t> regionExpanded(graph->regionCount(), 0);
+    size_t processedBase = 0;
+    for (bool grew = true; grew;) {
+        const size_t before = baseWork.size();
+        for (uint32_t r = 1; r < graph->regionCount(); ++r) {
+            if (regionExpanded[r] != 0) {
+                continue;
+            }
+            const camel::runtime::GCRegion *region = graph->region(r);
+            if (region == nullptr || region->owner == camel::runtime::kInvalidNodeRef ||
+                region->owner >= base.size() || base[region->owner] == 0) {
+                continue;
+            }
+            regionExpanded[r] = 1;
+            for (gc_node_ref_t n : subtreeOf(r)) {
+                // A passive observation is not a member the region makes run; it is added only
+                // when a node that is in the layout reads it.
+                if (!isPassiveObservation(n)) {
+                    addBase(n);
+                }
+            }
+        }
+        for (; processedBase < baseWork.size(); ++processedBase) {
+            const gc_node_ref_t n = baseWork[processedBase];
+            for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                for (gc_node_ref_t input : inputs) {
+                    addBase(input);
+                }
+            }
+            for (const gc_node_ref_t pred :
+                 graph->view().predecessors(n, camel::graph::EdgeKind::Sync)) {
+                addBase(pred);
+            }
+            // A branch member a walk asks for brings its branch with it; a repetition member
+            // brings its owner only when the repetition already runs (the same rules as visit).
+            const gc_node_ref_t branch = branchPieceOf(n);
+            if (branch != camel::runtime::kInvalidNodeRef && branch != n) {
+                addBase(branch);
+            }
+            const gc_node_ref_t repetition = repetitionPieceOf(n);
+            if (repetition != camel::runtime::kInvalidNodeRef && repetition != n &&
+                repetition < live.size() && live[repetition] != 0) {
+                addBase(repetition);
+            }
+        }
+        grew = baseWork.size() != before;
+    }
+    // A passive node in `base` is read by something the layout already holds, so its value is
+    // demanded and it runs normally. The others become active only where their region already
+    // runs and every value input is already in `base`: the observation itself adds no input to the
+    // layout, and a chain of observations becomes active in value order.
+    std::vector<uint8_t> activeObservation(graph->nodeCount(), 0);
+    for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
+        if (base[n] != 0 && isPassiveObservation(n)) {
+            activeObservation[n] = 1;
+        }
+    }
+    for (bool activated = true; activated;) {
+        activated = false;
+        for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
+            if (base[n] != 0 || !isPassiveObservation(n)) {
+                continue;
+            }
+            const uint32_t control = regions.controlOf(n);
+            bool regionRuns        = control == 0;
+            if (!regionRuns) {
+                const camel::runtime::GCRegion *region = graph->region(control);
+                regionRuns = region != nullptr &&
+                             region->owner != camel::runtime::kInvalidNodeRef &&
+                             region->owner < base.size() && base[region->owner] != 0;
+            }
+            if (!regionRuns) {
+                continue;
+            }
+            bool inputsAvailable = true;
+            for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
+                for (gc_node_ref_t input : inputs) {
+                    if (input != camel::runtime::kInvalidNodeRef && graph->containsNodeRef(input) &&
+                        base[input] == 0) {
+                        inputsAvailable = false;
+                    }
+                }
+            }
+            if (!inputsAvailable) {
+                continue;
+            }
+            activeObservation[n] = 1;
+            addBase(n);
+            activated = true;
+        }
+    }
+    for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
+        if (activeObservation[n] != 0) {
+            live[n] = 1;
+        }
+    }
+    // An inactive observation is left out of the layout together with the part of its operand
+    // chain that nothing in `base` holds. The graph keeps them for encoding; only the visit skips
+    // them. An input that is in `base` is computed for another reason and stays.
+    std::vector<uint8_t> retained(graph->nodeCount(), 0);
+    std::vector<gc_node_ref_t> retainedWork;
+    const auto retain = [&](gc_node_ref_t ref) {
+        if (ref == camel::runtime::kInvalidNodeRef || !graph->containsNodeRef(ref) ||
+            ref >= base.size() || base[ref] != 0 || retained[ref] != 0) {
+            return;
+        }
+        retained[ref] = 1;
+        retainedWork.push_back(ref);
+    };
+    for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
+        if (isPassiveObservation(n) && activeObservation[n] == 0) {
+            retain(n);
+        }
+    }
+    while (!retainedWork.empty()) {
+        const gc_node_ref_t n = retainedWork.back();
+        retainedWork.pop_back();
+        for (auto inputs : {graph->normInputsOf(n), graph->withInputsOf(n)}) {
+            for (gc_node_ref_t input : inputs) {
+                retain(input);
+            }
+        }
+    }
+
     // The owner of a region (a PICK or a LOOP) takes the wait an order edge brings into it, so its
     // live order predecessors outside the region are laid out before it. One rule for both owners;
     // `inside` says which nodes are the region's own.
@@ -483,7 +668,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         return preds;
     };
     std::function<void(gc_node_ref_t)> visit = [&](gc_node_ref_t index) {
-        if (!graph->containsNodeRef(index)) {
+        if (!graph->containsNodeRef(index) || retained[index] != 0) {
             return;
         }
         // A branch is one piece: the head of the PICK, the arms its regions hold, and the PICK

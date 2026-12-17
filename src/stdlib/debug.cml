@@ -14,8 +14,13 @@
  * The write names the resource `channel`, declared `observed`: only written, and in the semantics
  * the write is nothing at all -- it enters no function's resource set, it orders nothing, and a
  * differential test compares nothing of it -- while in the build it is the output the debugger
- * asked for, so a pass may move it but must not delete it or merge two of them into one
- * (docs/design/effects/README.cn.md, "调试观察").
+ * asked for (docs/design/effects/README.cn.md, "调试观察"). The observation is passive: it runs
+ * only when the region it stands in already runs and its value inputs are already computed, and
+ * it never makes a computation run (design release principles 121; evaluation/resources 66-67).
+ * A pass must not delete it or merge two of them into one.
+ *
+ * A failure to format the value changes no program result: one explanatory line is written to
+ * the debug channel, the value is returned as it was, and no fault enters the program.
  */
 
 /// The channel a debug observation writes: `observed`, so the write is nothing in the semantics
@@ -29,8 +34,8 @@ export resource channel observed
 /// `print`, which is the spelling an `@example` written here is compiled with.
 /// @example print(1)    // writes 1, and where the call was written, to the standard error
 with <fmt: string>
-export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'
-export native func print::<T>(x: T, place: string = '') => T panic from 'debug:print'
+export native func print::<T>(x: T, place: string = '') => T from 'debug:print'
+export native func print::<T>(x: T, place: string = '') => T from 'debug:print'
 
 /// Observes a stream: each element is written to the standard error as the consumer asks for it
 /// and handed on unchanged, and nothing is collected. The observation is made by this module's own

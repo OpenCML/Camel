@@ -602,6 +602,17 @@ class OperatorTable {
     bool mayBeRecomputed(OperId id) const;
     bool mayBeRecomputed(std::string_view uri) const;
 
+    /// True when the operator is a passive debug observation
+    /// (OperatorSemantics::passiveObservation): its semantic layer is nothing, and it runs only
+    /// when its inputs are already computed and its region already runs. A pass must not recompute,
+    /// merge or fold it; the planner decides whether it runs at all, and the result is still its
+    /// operand's value.
+    bool isPassiveObservation(OperId id) const {
+        const sem::OperatorSemantics *facts = record(id);
+        return facts != nullptr && facts->passiveObservation();
+    }
+    bool isPassiveObservation(std::string_view uri) const;
+
     /// True when the operator's result is a value it creates and hands to its holder alone, whose
     /// storage the program may write (OperatorTraits::freshResult). A pass that puts a constant in
     /// the place of a call of it would give every run of the graph the one value, so the fold asks

@@ -56,7 +56,7 @@ expect_stderr_contains = ["] 5"]
 
 [[tests]]
 name = "inline_argument_effect.reference"
-desc = "No pass: `first` returns the 5 it reads, and the argument's `9` is printed before it."
+desc = "No pass: `first` returns the 5 it reads, and the argument's `9` is observed before it."
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "${backend}"]
 expect_exit = "script"
@@ -73,7 +73,7 @@ assert(value === '5', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "inline_argument_effect.inline"
-desc = "`std::cxx::inline` binds no use to the parameter the callee never reads; the argument's effect stays."
+desc = "`std::cxx::inline` binds no use to the parameter the callee never reads; the argument's passive observation stays."
 case = "../../../cases/opt/effects/inline_argument_effect.cml"
 args = ["-o", "${test_tmp}/entry.txt", "${case}", "std::cxx::inline", "${backend}"]
 expect_exit = "script"
@@ -108,7 +108,7 @@ assert(value === '5', `the value main returns, read from -o: ${value}`)
 
 [[tests]]
 name = "fold_keeps_arm_effect.reference"
-desc = "No pass: `println(1)` runs because the branch uses it as a whole, then the taken arm prints `2`."
+desc = "No pass: the passive observation before the branch and the one in the taken else arm both run."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
@@ -117,7 +117,7 @@ expect_stderr_contains = ["] 1", "] 2"]
 
 [[tests]]
 name = "fold_keeps_arm_effect.fold_after_inline"
-desc = "Inlining makes the condition constant and the fold takes the other arm; the print the dropped arm read stays."
+desc = "Inlining makes the condition constant and the fold takes the else arm; the passive observation before the branch and the one in the taken arm stay."
 case = "../../../cases/opt/effects/fold_keeps_arm_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 expect_exit = 0
@@ -136,7 +136,7 @@ expect_stderr_contains = ["] 1", "] 2"]
 
 [[tests]]
 name = "branch_keeps_outer_effect.reference"
-desc = "No pass: both calls print `1` before the `3` written after the branch."
+desc = "No pass: both calls run the passive observation `1` before the branch and the passive observation `3` after it."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
@@ -145,7 +145,7 @@ expect_stderr_contains = ["] 1", "] 3"]
 
 [[tests]]
 name = "branch_keeps_outer_effect.fold_after_inline"
-desc = "The second call's condition is constant after inlining; the effect the dropped arm read still runs."
+desc = "The second call's condition is constant after inlining; the passive observation outside the branch and the one after it still run."
 case = "../../../cases/opt/effects/branch_keeps_outer_effect.cml"
 args = ["${case}", "std::cxx::inline", "std::cxx::fold", "${backend}"]
 expect_exit = 0
@@ -233,41 +233,68 @@ kind = "negative"
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
 
-# The fold's own drawing and run of the branch it prunes: `fold_leaves_no_control_edge` is the
-# program of R1's second half, and it pins what the fold still does to it -- the two prints run, the
-# arm that is not taken never does, and the value is the taken arm's. The residue that this change sets
-# out to remove is not removed: taking the control edge away from the pruned branch's structure takes
-# the division's last read with it (measured: the program prints `4` and exits 4 instead of faulting),
-# because the keeper that should stand in its place cannot be built. The two readings of the removed
-# edge -- no `CTRL` in the drawing, none of the inner three nodes in the run -- are written down here
-# rather than asserted.
+# The fold's own drawing and run of the branch it prunes: `fold_leaves_no_control_edge` pins what
+# the fold still does to a program whose residue is a control edge on structure -- only the taken
+# arms' observations run, the untaken arm's passive observation does not, and the value is the taken
+# arm's. The residue itself is not removed here: taking the control edge away from the pruned
+# branch's structure takes the division's last read with it (measured: the program prints `4` and
+# exits 4 instead of faulting), because the keeper that should stand in its place cannot be built.
+# The two readings of the removed edge -- no `CTRL` in the drawing, none of the inner three nodes in
+# the run -- are written down here rather than asserted.
 [[tests]]
 name = "fold_leaves_no_control_edge.reference"
-desc = "No pass: the two prints of the source run, and the program returns the second one's value."
+desc = "No pass: the taken arms' two observations run, the untaken arm's passive observation does not, and the program returns the taken arm's value."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[fold_leaves_no_control_edge.cml:'))
+  assert(lines.length === 2, `${lines.length} observation line(s), expected the two taken arms': ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':25:57] 8')), `the taken then arm did not run: ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':27:59] 8')), `the taken else arm did not run: ${lines.join(' | ')}`)
+  assert(!lines.some((line) => line.includes(':25:78]')), `the untaken arm ran: ${lines.join(' | ')}`)
+}
+"""
 
 [[tests]]
 name = "fold_leaves_no_control_edge.fold"
-desc = "`std::cxx::fold` takes the same two prints on every back end."
+desc = "`std::cxx::fold` keeps the taken arms' two observations on every back end; the untaken arm's passive observation stays out."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::cxx::fold", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[fold_leaves_no_control_edge.cml:'))
+  assert(lines.length === 2, `after std::cxx::fold ${lines.length} observation line(s), expected the two taken arms': ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':25:57] 8')), `after std::cxx::fold the taken then arm did not run: ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':27:59] 8')), `after std::cxx::fold the taken else arm did not run: ${lines.join(' | ')}`)
+  assert(!lines.some((line) => line.includes(':25:78]')), `after std::cxx::fold the untaken arm ran: ${lines.join(' | ')}`)
+}
+"""
 
 [[tests]]
 name = "fold_leaves_no_control_edge.opt"
 tier = "slow"
-desc = "The same program through the whole optimizer."
+desc = "The same program through the whole optimizer: the taken arms' two observations run and the untaken arm's does not."
 case = "../../../cases/opt/effects/fold_leaves_no_control_edge.cml"
 args = ["${case}", "std::opt", "${backend}"]
 expect_exit = 0
 expect_stdout_exact = ""
 expect_stderr_contains = ["] 8"]
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stderr.split('\n').filter((line) => line.includes('[fold_leaves_no_control_edge.cml:'))
+  assert(lines.length === 2, `after std::opt ${lines.length} observation line(s), expected the two taken arms': ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':25:57] 8')), `after std::opt the taken then arm did not run: ${lines.join(' | ')}`)
+  assert(lines.some((line) => line.includes(':27:59] 8')), `after std::opt the taken else arm did not run: ${lines.join(' | ')}`)
+  assert(!lines.some((line) => line.includes(':25:78]')), `after std::opt the untaken arm ran: ${lines.join(' | ')}`)
+}
+"""
 
 # "Is an operator the passes write still reachable?" is a number pinned by name: `:enum/tag` and
 # `:enum/field` over `test/cases/opt/defun`, and `:enum/make` pinned to zero, with the writer it
@@ -524,7 +551,7 @@ expect_stdout_exact = "stmt_name\nstmt_bound_name\n3\ndone\n"
 
 [[tests]]
 name = "a_statement_before_a_branch_is_ordered_with_its_arm"
-desc = "No pass: the print written before `pick`'s branch and the branch that owns the arm's print are joined by an edge -- an order edge, or the data edge of the value an arm hands on: the front end's own, which a splice copies and a commit asks about."
+desc = "No pass: the `println` written before `pick`'s branch and the branch that owns the arm's `println` are joined by an edge -- a sync or order edge, or the data edge of the value an arm hands on: the front end's own, which a splice copies and a commit asks about. `println` writes the program's output and orders; `debug::print` is a passive observation, enters no resource set and orders nothing, so it cannot be the positive control here."
 kind = "behavior"
 case = "../../../cases/opt/effects/statement_before_branch_is_ordered.cml"
 args = ["${case}", "std::jgir", "std::nop"]
@@ -543,8 +570,9 @@ verify_script = '''
   const statement = prints.find(n => n.region === undefined)
   assert(statement !== undefined, 'no print stands in the body block: ' + JSON.stringify(prints.map(n => [n.id, n.region])))
   // The branch is one node that reads the value of each arm, so a statement whose value an arm
-  // hands on is joined to it by that data edge; any other statement by an order edge.
-  const orders = (graph.edges || []).filter(e => e.kind === 'order' || e.kind === 'normal')
+  // hands on is joined to it by that data edge; a statement effect before the branch is joined by
+  // the sync or order edge the front end writes between two conflicting effects.
+  const orders = (graph.edges || []).filter(e => e.kind === 'order' || e.kind === 'sync' || e.kind === 'normal')
   const joined = orders.some(e =>
     (e.source === statement.id && e.target === branch.id) ||
     (e.source === branch.id && e.target === statement.id))

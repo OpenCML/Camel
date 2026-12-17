@@ -2254,6 +2254,14 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
             camel::core::sem::Effect::Pure) {
         return;
     }
+    // A passive observation is a statement on purpose: its result is the observed value and the
+    // write is the debug channel, which the semantic layer reads as nothing (design release
+    // principles 121; evaluation/resources 66-67). There is no variable to bind and no computation
+    // to use, so the unused-result advice would be wrong. The observation still runs where the
+    // program stands when its inputs are already computed.
+    if (camel::core::OperatorTable::instance().isPassiveObservation((*op)->uri())) {
+        return;
+    }
     GCT::node_ptr_t call = stmt;
     if (call->type() != GCT::NodeKind::LINK || call->size() < 1) {
         return;

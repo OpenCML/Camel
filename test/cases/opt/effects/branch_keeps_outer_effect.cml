@@ -1,7 +1,9 @@
 /**
- * An effect written outside a branch stays in the region it was written in, and runs when either
- * side first needs it: the arm that reads it, or the effect on the same resource after the branch
- * (design principles 3.3, 3.4). It runs once, before the observation of `3`, for both values of `c`.
+ * `debug::print(1)` is a passive observation: its input `1` is available and the function runs, so
+ * it observes `1` even when `c` is false and no arm reads it (design release principles 121;
+ * evaluation/resources 66-67). `debug::print(3)` after the branch is another passive observation,
+ * whose value the return uses. Each runs once per call; folding the constant branch must not drop
+ * either of them.
  */
 
 import debug

@@ -1,0 +1,21 @@
+/**
+ * A passive observation does not force the computation it would print. The read below would fault
+ * (`NotFound`) if it ran; the observation's result is unused, so the read is not computed, no debug
+ * line is written, and the program still prints `done`. The same holds for the observation inside a
+ * branch the program never takes: a passive observation never makes a branch run (design release
+ * principles 121; evaluation/resources 66-67).
+ *
+ * The read is `fs::read_text` through `!`, so a run of it is the observable difference: the test
+ * would exit 1 instead of 0.
+ */
+
+import debug
+import { read_text } from fs
+
+func main() {
+    // The value is unused; the read would fault if the observation pulled its input.
+    let cfg = debug::print(('missing/passive_observation_no_such_file.txt'->read_text)!)
+    // The branch is dead, so neither the branch nor its observation runs.
+    let _ = if false then debug::print(('missing/passive_observation_dead_branch.txt'->read_text)!) else 'unused'
+    println('done')
+}

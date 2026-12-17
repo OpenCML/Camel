@@ -1,0 +1,17 @@
+/**
+ * A debug format the observation cannot render is not a fault of the program. The observation
+ * writes one explanatory line to the debug channel and returns its original value; `print` and
+ * `println` keep the same formatting failure as a fault of the program. Here `text` is returned
+ * unchanged, so the program's own output is `text` and the exit code is 0 (design release principles
+ * 121; evaluation/resources 66-67).
+ *
+ * The line is `[place] <cannot format: reason>`; the test reads its shape and that it names this
+ * file, not the exact formatter wording.
+ */
+
+import debug
+
+func main() {
+    let text = debug::print<'{:d}'>('text')
+    println(text)
+}
