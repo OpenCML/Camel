@@ -97,14 +97,26 @@ jobs:
           python-version: "3.12"
 
       # Ubuntu 24.04's unversioned `clang` package is Clang 18; the project needs >= 19.
+      # The export scan also needs `llvm-nm` on PATH (CMakeLists.txt `CAMEL_EXPORTS_NM`); `llvm-19`
+      # installs it only as `llvm-nm-19` and under /usr/lib/llvm-19/bin.
       - name: Install toolchain (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang-19 ninja-build cmake
+          sudo apt-get install -y clang-19 llvm-19 ninja-build cmake
           mkdir -p "$RUNNER_TEMP/clang-bin"
           ln -sf /usr/bin/clang-19 "$RUNNER_TEMP/clang-bin/clang"
           ln -sf /usr/bin/clang++-19 "$RUNNER_TEMP/clang-bin/clang++"
+          llvm_nm=/usr/bin/llvm-nm-19
+          if [ ! -x "$llvm_nm" ]; then
+            llvm_nm=/usr/lib/llvm-19/bin/llvm-nm
+          fi
+          if [ ! -x "$llvm_nm" ]; then
+            echo "::error::llvm-19 did not install llvm-nm-19 (looked for /usr/bin/llvm-nm-19 and /usr/lib/llvm-19/bin/llvm-nm)"
+            exit 1
+          fi
+          ln -sf "$llvm_nm" "$RUNNER_TEMP/clang-bin/llvm-nm"
+          "$RUNNER_TEMP/clang-bin/llvm-nm" --version
           echo "$RUNNER_TEMP/clang-bin" >> "$GITHUB_PATH"
 
       - name: Install toolchain (Windows)
