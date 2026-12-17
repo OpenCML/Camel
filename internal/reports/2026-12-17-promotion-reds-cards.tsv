@@ -364,3 +364,4 @@ opt.screens	generic.algebra_tensor	C-1216-181
 opt.screens	inline.arm_entry_after_inline	C-1216-181
 opt.screens	inline.arm_entry_after_inline_macro	C-1216-181
 opt.screens	screens.var_read_before_callee_write	C-1216-181
+compile.native_declarations	native.rewrite_wrong_arity	C-1216-183
