@@ -755,6 +755,18 @@ class ExecPlan {
     // `1 + copies = giveBacks + kept`, where `kept` is 1 when the program itself keeps the value
     // (it is the graph's result): then the surviving reference is the caller's.
     //
+    // A frame can leave before a use's give-back row runs: a fault. The copies the plan prefetched
+    // are real holds, so a frame that holds counts keeps one count per dynamic slot of the copies
+    // not yet returned (`Frame`'s tail; `applyRefEntriesAtPosition`). A `Retain` row adds its
+    // holds, and a `GiveBack` row subtracts its holds unless it returns the slot's base reference.
+    // "Which row is that" is the plan's static answer: a produced value's last give-back
+    // (`RefAction::releasesSlot`) for a value the program does not keep; `RefAction::returnsBase`
+    // records it, and `frameHeldBase` records the same producing-or-taken fact per held slot for
+    // the unwind. An unwind returns `frameHeldBase + unreturnedCopies` for every held slot; an
+    // activation that reached a normal end and keeps the value leaves one transferred reference and
+    // returns the rest. A further holder's own reference is among its copies, so all its give-backs
+    // subtract.
+    //
     // A node that only forwards a value (a merge hands on the arm's value, a GATE passes its input
     // through, a port hands on what it was given) produces nothing of its own: its uses are the
     // uses of the values it carries, so the arm whose value the merge hands on is the one whose
@@ -909,11 +921,18 @@ class ExecPlan {
     /// the two. What the run still has to ask -- the slot's code, the slot's value, the object
     /// behind it -- is about the frame, so it stays out of here.
     struct RefAction {
-        gc_data_idx_t slot = 0; // never read when `usesProduced` is set
+        // The slot's value is read only when `usesProduced` is unset; the copy count indexes it in
+        // both cases.
+        gc_data_idx_t slot = 0;
         uint32_t count     = 0; // holds taken, or given back
         RefEntryKind kind  = RefEntryKind::GiveBack;
         bool usesProduced  = false; // a bytecode back end has not stored this value yet
         bool releasesSlot  = false; // clear the slot after this give-back: it was the slot's hold
+        // This give-back returns the slot's own producing reference: the value is produced and
+        // the program does not keep it, and this is its last give-back (`releasesSlot`). That
+        // reference is not one of the prefetched copies, so the action does not subtract from
+        // the count. Every other give-back, including a further holder's `releasesSlot`, subtracts.
+        bool returnsBase = false;
     };
     std::vector<uint32_t> refEntryOffsets;
     std::vector<RefEntry> refEntries;
@@ -942,7 +961,8 @@ class ExecPlan {
     /// The dynamic slots whose hold is the frame's: each names a value this graph makes (or a
     /// further holder the plan takes at its producing node). The hold is the reference the plan
     /// gives back at the value's last use; until then it lives in the frame slot, and a frame that
-    /// leaves before that row runs gives it back here. Built with the rows.
+    /// leaves before that row runs gives it back here together with the unreturned copies its count
+    /// tail records (`Frame::unreturnedCopiesAt`). Built with the rows.
     std::vector<gc_data_idx_t> refFrameHeldSlots;
     std::span<const gc_data_idx_t> frameHeldSlots() const { return refFrameHeldSlots; }
     /// By entry of `refFrameHeldSlots`: the value at that slot is kept for the program (the graph's
@@ -950,6 +970,14 @@ class ExecPlan {
     /// the caller instead of giving it back. A fault or an abandoned activation gives it back.
     std::vector<uint8_t> refFrameHeldKept;
     std::span<const uint8_t> frameHeldKept() const { return refFrameHeldKept; }
+    /// By entry of `refFrameHeldSlots`: 1 when that slot's own reference is the value's producing
+    /// reference, 0 when it is a reference the plan took at a further holder. The plan's last
+    /// give-back for a value the program does not keep returns that base reference
+    /// (`RefAction::returnsBase`); every other give-back returns a prefetched copy. An unwind adds
+    /// the still-unreturned copies to this base before giving the slot's references back. One
+    /// answer, used by the action that returns the base and by the unwind.
+    std::vector<uint8_t> refFrameHeldBase;
+    std::span<const uint8_t> frameHeldBase() const { return refFrameHeldBase; }
     /// By data slot: the node whose rows run where the instruction that writes the slot runs, and
     /// `kInvalidNodeRef` for a slot no such node writes. A back end that runs bytecode has the
     /// instruction's destination slot where the node-form back ends have the node, and the rows are

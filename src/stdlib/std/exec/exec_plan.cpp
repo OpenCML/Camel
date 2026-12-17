@@ -2468,6 +2468,15 @@ void planRefRows(
     // produces, or whose value has no slot, is dropped here: it could never have fired at run time.
     plan.refActionOffsets.assign(count + 1, 0);
     plan.refActions.clear();
+    // One answer to "does this value bring the slot's own reference, or only copies of one the plan
+    // took at a further holder": a produced value's last give-back returns that base reference and
+    // every other give-back returns a copy; a further holder's every give-back returns a copy.
+    const auto valueIsProduced = [&plan](gc_node_ref_t value) {
+        const size_t position =
+            value < plan.topoIndexByRef.size() ? plan.topoIndexByRef[value] : ExecPlan::kNotInPlan;
+        return position != ExecPlan::kNotInPlan && position < plan.refProducedAt.size() &&
+               plan.refProducedAt[position] != 0;
+    };
     for (size_t idx = 0; idx < count; ++idx) {
         for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(idx)) {
             if (!rowsOfValueAreExecuted(plan, entry.value)) {
@@ -2488,19 +2497,24 @@ void planRefRows(
                     .count        = entry.count,
                     .kind         = entry.kind,
                     .usesProduced = usesProduced,
-                    .releasesSlot = entry.releasesSlot});
+                    .releasesSlot = entry.releasesSlot,
+                    .returnsBase  = entry.kind == ExecPlan::RefEntryKind::GiveBack &&
+                                    entry.releasesSlot && valueIsProduced(entry.value)});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
     }
 
     // The slots a frame holds a reference in: the value this graph makes (or the further holder the
-    // plan takes), its slot, and the reference the plan hands back at its last use. A frame that
-    // leaves before that row runs -- a fault, an abandoned activation -- gives these back; the
-    // slots the plan has already released are empty and are skipped. A value the plan keeps for the
-    // program is recorded beside its slot: an activation that ends normally leaves that slot for
-    // the caller, where a fault or an abandoned one gives it back.
+    // plan takes), its slot, the reference the plan hands back at its last use, and whether that
+    // reference is the value's producing reference (`frameHeldBase`) or one taken at a further
+    // holder. A frame that leaves before that row runs -- a fault, an abandoned activation -- gives
+    // these back together with the copies its count tail still holds; the slots the plan has
+    // already released are empty and are skipped. A value the plan keeps for the program is
+    // recorded beside its slot: an activation that ends normally leaves one reference for the
+    // caller, where a fault or an abandoned one gives all of them back.
     plan.refFrameHeldSlots.clear();
     plan.refFrameHeldKept.clear();
+    plan.refFrameHeldBase.clear();
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0) {
             continue;
@@ -2516,6 +2530,7 @@ void planRefRows(
         if (slot > 0) {
             plan.refFrameHeldSlots.push_back(slot);
             plan.refFrameHeldKept.push_back(plan.refKeptAt[idx] != 0 ? 1 : 0);
+            plan.refFrameHeldBase.push_back(valueIsProduced(value) ? 1 : 0);
         }
     }
 
@@ -2933,6 +2948,16 @@ void applyRefActions(
             camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
         if (object == nullptr) {
             continue;
+        }
+        // The frame's count of prefetched references that have not come back: a Retain takes its
+        // holds, and every give-back but the one that returns the slot's own base returns a
+        // prefetched copy. `returnsBase` is the plan's static answer for that one row.
+        if (holdsCounts) {
+            if (action.kind == ExecPlan::RefEntryKind::Retain) {
+                frame->retainUnreturnedCopies(action.slot, action.count);
+            } else if (!action.returnsBase) {
+                frame->consumeUnreturnedCopies(action.slot, action.count);
+            }
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
             if (holdsCounts) {

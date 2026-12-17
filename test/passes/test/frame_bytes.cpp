@@ -21,8 +21,8 @@
  * changes, and a wrong constant is invisible to them. What they do catch is a graph and a layout
  * disagreeing about how many slots a frame has (two different tuple types), and a cached size that
  * is not the one the layout's tuple makes. The value itself is pinned absolutely by the plan entry
- * that runs this pass -- `handoff.plan.toml`, `frame.bytes` -- which reads the header and the slot
- * size off the printed numbers.
+ * that runs this pass -- `handoff.plan.toml`, `frame.bytes` -- which reads the header, the slot
+ * size and the unreturned-copy count tail off the printed numbers.
  *
  * The pass prints one line per graph with a final layout, and the two comparisons are `GUARD`s: a
  * disagreement stops the run and names both numbers, because a plan can only pin a number that
