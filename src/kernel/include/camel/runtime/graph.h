@@ -91,6 +91,7 @@ class Store;
 
 namespace camel::runtime {
 
+class ExecPlan;
 class Program;
 
 } // namespace camel::runtime
@@ -1199,8 +1200,10 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     /// The plan is a fact of the module that reads it (`std.execPlan`), so this asks the fact
     /// store through `execPlanOf` and keeps nothing of its own: the graph has no field for a
     /// plan, and a reader that finds no kind is told so rather than given a plan computed here.
-    /// Thread-safe.
-    const class ExecPlan &execPlan() const;
+    /// The answer is a holder, not a reference into the fact slot: another worker may replace
+    /// and release the published plan while this one is running, so the caller keeps this share
+    /// for as long as it reads the plan. Thread-safe.
+    std::shared_ptr<const ExecPlan> execPlan() const;
     std::span<const gc_node_ref_t> normOutputsOf(gc_node_ref_t ref) const;
     std::span<const gc_node_ref_t> withOutputsOf(gc_node_ref_t ref) const;
 

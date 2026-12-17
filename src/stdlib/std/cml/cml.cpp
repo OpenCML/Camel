@@ -1265,7 +1265,8 @@ class CmlPrinter {
 
         // A branch stands twice in the plan, where its arm is chosen and where the arms meet: it is
         // one statement of the program, written where its value is made.
-        const auto &plan = graph->execPlan();
+        const auto heldPlan = graph->execPlan();
+        const auto &plan    = *heldPlan;
         std::vector<gc_node_ref_t> planTopo;
         planTopo.reserve(plan.topo.size());
         for (size_t at = 0; at < plan.topo.size(); ++at) {
@@ -1757,7 +1758,8 @@ class CmlPrinter {
                     }
                 }
                 if (!effect) {
-                    for (const gc_node_ref_t ref : candidate->execPlan().topo) {
+                    const auto candidatePlan = candidate->execPlan();
+                    for (const gc_node_ref_t ref : candidatePlan->topo) {
                         const camel::runtime::GCNode *node = candidate->node(ref);
                         if (node == nullptr) {
                             continue;
@@ -5510,7 +5512,8 @@ class CmlPrinter {
     /// the first the printer would meet.
     void scanBigConstants() {
         for (auto *graph : graphs_) {
-            for (const gc_node_ref_t ref : graph->execPlan().topo) {
+            const auto graphPlan = graph->execPlan();
+            for (const gc_node_ref_t ref : graphPlan->topo) {
                 const camel::runtime::GCNode *node = graph->node(ref);
                 if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Data ||
                     node->dataIndex >= 0 || node->dataType() == nullptr ||

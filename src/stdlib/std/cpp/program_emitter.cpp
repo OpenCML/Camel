@@ -258,7 +258,8 @@ std::vector<GCGraph *> ProgramEmitter::collectFunctions(const std::vector<GCGrap
 
     // The graphs a graph calls directly or uses as values.
     std::function<void(GCGraph *)> scan = [&](GCGraph *graph) {
-        for (gc_node_ref_t ref : graph->execPlan().topo) {
+        const auto plan = graph->execPlan();
+        for (gc_node_ref_t ref : plan->topo) {
             const auto *node = graph->node(ref);
             if (node->kind == GCNodeKind::Data) {
                 if (auto *function = functionConstant(graph, ref);
@@ -615,7 +616,8 @@ std::string ProgramEmitter::entryFunction(GCGraph *root, const Entry &entry) {
 
 std::string ProgramEmitter::inspectComment(GCGraph *graph) const {
     std::string out = std::format("// graph '{}':\n", graph->name());
-    for (gc_node_ref_t ref : graph->execPlan().topo) {
+    const auto plan = graph->execPlan();
+    for (gc_node_ref_t ref : plan->topo) {
         const auto *node = graph->node(ref);
         out += std::format(
             "//   [{}] {} : {}\n",

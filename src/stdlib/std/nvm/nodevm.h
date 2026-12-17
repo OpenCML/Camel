@@ -55,6 +55,7 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
         camel::runtime::GCGraph *runtimeGraph  = nullptr;
         ctx::Frame *frame                      = nullptr;
         const camel::runtime::Program *program = nullptr;
+        std::shared_ptr<const camel::runtime::ExecPlan> planHolder;
         const camel::runtime::ExecPlan *plan   = nullptr;
         std::span<const gc_node_ref_t> nodes;
         std::vector<camel::runtime::ExecNode> recordsOf;

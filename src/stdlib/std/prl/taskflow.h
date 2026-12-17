@@ -989,19 +989,22 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // holds a region (taskflow.h, "Regions and the gate"), so the wait is made with none.
     slot_t executeLinearNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
     /// The node itself, with no count around it: `executeLinearNode` runs its position's rows after
     /// it, the way `executePreparedNode` does for the task path.
     slot_t executeLinearNodeBody(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr);
+        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
     /// Runs a marked operator by the way its declaration says it calls its function; the value of
     /// `attempt` (which the scheduler runs itself), nullopt for the others (their result is in
     /// the node's slot).
     std::optional<slot_t> runMarkedOperator(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
     slot_t executeLinearMarkedOperator(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
 
     ctx::Frame *acquirePreparedRuntimeCallFrame(
         camel::runtime::GCGraph *targetGraph, camel::runtime::gc_node_ref_t callNodeRuntimeIndex,
@@ -1016,7 +1019,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
 
     slot_t executePreparedOperator(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr);
+        const GraphPlan *plan = nullptr, const camel::runtime::ExecPlan *execPlan = nullptr);
     slot_t executePreparedNode(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
         tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
@@ -1067,22 +1070,23 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     template <typename FlowT>
     tf::Task buildShapedTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame, const char *operatorName);
+        ctx::Frame *frame, const char *operatorName,
+        std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildFuncTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
+        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildCallTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
+        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildOperTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
+        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     void buildRuntimeBranchJoinRegion(

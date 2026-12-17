@@ -27,7 +27,8 @@ ExecPlanTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (!graph->hasNodePayload()) {
             continue;
         }
-        const ExecPlan &plan = graph->execPlan();
+        const auto heldPlan  = graph->execPlan();
+        const ExecPlan &plan = *heldPlan;
         for (size_t i = 0; i < plan.topo.size(); ++i) {
             const gc_node_ref_t ref = plan.topo[i];
             const GCNode *node      = graph->node(ref);

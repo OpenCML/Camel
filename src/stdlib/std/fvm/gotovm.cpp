@@ -807,7 +807,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     framePool_.release(currFrame);
                     funcFrame = acquireFrameForTail(runtimeTarget);
                     fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                    camel::execute::applyCalleeIncoming(runtimeTarget->execPlan(), funcFrame);
+                    camel::execute::applyCalleeIncoming(*runtimeTarget->execPlan(), funcFrame);
                 }
                 JitEntryFn fn = jitFnOf(runtimeTarget);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
@@ -847,7 +847,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                runtimeTarget->execPlan(),
+                *runtimeTarget->execPlan(),
                 funcFrame);
 
             _timer.pause();
@@ -891,7 +891,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_.release(currFrame);
                 funcFrame = acquireFrameForTail(site.target);
                 fillIndirectCallFrameFromValues(site, funcFrame, function, values);
-                camel::execute::applyCalleeIncoming(site.target->execPlan(), funcFrame);
+                camel::execute::applyCalleeIncoming(*site.target->execPlan(), funcFrame);
             }
             if (currFrame == rootActiveFrame) {
                 rootActiveFrame = funcFrame;
@@ -910,7 +910,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            site.target->execPlan(),
+            *site.target->execPlan(),
             funcFrame);
         pc        = site.entryPc;
         currFrame = funcFrame;
@@ -986,7 +986,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                runtimeTarget->execPlan(),
+                *runtimeTarget->execPlan(),
                 funcFrame);
             pc        = getFuncExtraTargetPc(bc);
             currFrame = funcFrame;
@@ -1044,7 +1044,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                runtimeTarget->execPlan(),
+                *runtimeTarget->execPlan(),
                 funcFrame);
             slot_t result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
             (void)pop();
@@ -1076,7 +1076,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            runtimeTarget->execPlan(),
+            *runtimeTarget->execPlan(),
             funcFrame);
         pc        = getFuncExtraTargetPc(bc);
         currFrame = funcFrame;
@@ -1100,7 +1100,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         camel::execute::prepareCallFrameForSlot(
             *currFrame,
             bc->result,
-            runtimeTarget->execPlan(),
+            *runtimeTarget->execPlan(),
             funcFrame);
         push(pc, currFrame);
         pc        = getFuncExtraTargetPc(bc);
@@ -1162,7 +1162,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             camel::execute::prepareCallFrameForSlot(
                 *currFrame,
                 bc->result,
-                entryTarget->execPlan(),
+                *entryTarget->execPlan(),
                 funcFrame);
             pc        = getFuncExtraTargetPc(entryBc);
             currFrame = funcFrame;
@@ -1205,7 +1205,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (targetGraph != lastGraph) {
                 framePool_._resetTop();
             }
-            camel::execute::applyCalleeIncoming(runtimeTailTarget->execPlan(), currFrame);
+            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
             pc = getFuncExtraTargetPc(bc);
             JUMP();
         }
@@ -1246,7 +1246,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 framePool_._resetTop();
                 return frame;
             }();
-            camel::execute::applyCalleeIncoming(runtimeTailTarget->execPlan(), newFrame);
+            camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), newFrame);
 #ifdef CAMEL_FVM_INSPECTED_LOOP
             // Under an execution observer the target stays on this loop, whose hooks compiled
             // code does not have. (A debugger runs std::jit as std::fvm, so this is not
@@ -1306,7 +1306,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             framePool_._resetTop();
             return frame;
         }();
-        camel::execute::applyCalleeIncoming(runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
         pc = targetPc;
         JUMP();
 #else
@@ -1342,7 +1342,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (targetGraph != lastGraph) {
             framePool_._resetTop();
         }
-        camel::execute::applyCalleeIncoming(runtimeTailTarget->execPlan(), currFrame);
+        camel::execute::applyCalleeIncoming(*runtimeTailTarget->execPlan(), currFrame);
         pc = getFuncExtraTargetPc(bc);
         JUMP();
 #endif
@@ -1576,7 +1576,8 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     GUARD(program != nullptr, "A region recipe names the program its graph is read in.");
     auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
     GUARD(graph != nullptr, "A region recipe names a graph its program no longer holds.");
-    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    const auto heldPlan                  = graph->execPlan();
+    const camel::runtime::ExecPlan &plan = *heldPlan;
     GUARD(
         recipe.construct() < plan.loops.size(),
         "A region recipe names a construct its plan holds.");
