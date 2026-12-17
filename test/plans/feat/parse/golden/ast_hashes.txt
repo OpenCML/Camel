@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-932b4d2ff3c7999b ok src/stdlib/graph.cml
+cc7ca247086b4d1a ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -4464,6 +4464,9 @@ a8c51c21cc9f80cd ok test/cases/modules/rules/pair_target.cml
 aed3478aa76769b3 ok test/cases/modules/rules/quant_int8.cml
 71a971c264383176 ok test/cases/modules/rules/quant_int8_bound_weight.cml
 dfbf731726b30769 ok test/cases/modules/rules/quant_int8_without_change_precision.cml
+a7f7bcde4f0a3d3d ok test/cases/modules/rules/range_draft.cml
+b644ac0ca6e9905a ok test/cases/modules/rules/range_new_node.cml
+3f63e82c38416046 ok test/cases/modules/rules/range_when.cml
 6ff13f40bdaececa ok test/cases/modules/rules/requires.cml
 5e020838f158b85b ok test/cases/modules/rules/requires_group.cml
 b6c8f484c074b31c ok test/cases/modules/rules/requires_group_target.cml
@@ -5481,6 +5484,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 0c6ac8f57a2a34de ok test/cases/tools/facts/conversions.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
+a1e82749954f7ee2 ok test/cases/tools/facts/range_elements.cml
 39bc3859c654d449 ok test/cases/tools/facts/range_integer_ops.cml
 2447f33524d27830 ok test/cases/tools/facts/range_narrowing.cml
 ddedbc8cca3548fe ok test/cases/tools/facts/range_values.cml

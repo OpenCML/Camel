@@ -1366,7 +1366,31 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                             return kInvalidGraphId;
                         };
                         const GraphId replacementCallee = calleeGraphOf(made);
-                        if (isValid(replacementCallee)) {
+                        // A callee that is not a Func or Bind is a function value the program
+                        // computes at run time. It has no graph to compare, so a call through one
+                        // is the same access as an old call through one only when both name the
+                        // same function-value node. A different function value keeps the old call:
+                        // it may be another function with other effects. An old Func or Bind
+                        // callee, and a replacement that is one, stay on the graph comparison
+                        // above.
+                        const auto dynamicCalleeOf = [&](gc_node_ref_t at) -> gc_node_ref_t {
+                            const auto *header = draft_.header(at);
+                            if (header == nullptr || header->kind != GCNodeKind::Call) {
+                                return kInvalidNodeRef;
+                            }
+                            const auto callee = draft_.withInputsOf(at);
+                            if (callee.empty()) {
+                                return kInvalidNodeRef;
+                            }
+                            const auto *calleeHeader = draft_.header(callee[0]);
+                            if (calleeHeader == nullptr || calleeHeader->kind == GCNodeKind::Func ||
+                                calleeHeader->kind == GCNodeKind::Bind) {
+                                return kInvalidNodeRef;
+                            }
+                            return callee[0];
+                        };
+                        const gc_node_ref_t replacementDynamic = dynamicCalleeOf(made);
+                        if (isValid(replacementCallee) || replacementDynamic != kInvalidNodeRef) {
                             for (gc_node_ref_t term : chosenTerms) {
                                 if (term == made || !draft_.alive(term) || isAnchored(term) ||
                                     draft_.namesNode(term)) {
@@ -1378,7 +1402,11 @@ DraftWritings::rewrite(std::span<const Rule> rules, size_t maxRounds, RewriteLog
                                      termHeader->kind != GCNodeKind::Call)) {
                                     continue;
                                 }
-                                if (calleeGraphOf(term) != replacementCallee) {
+                                if (isValid(replacementCallee)) {
+                                    if (calleeGraphOf(term) != replacementCallee) {
+                                        continue;
+                                    }
+                                } else if (dynamicCalleeOf(term) != replacementDynamic) {
                                     continue;
                                 }
                                 eraseUnused(term, recorded, true);

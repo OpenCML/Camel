@@ -6,22 +6,31 @@
  * only the add-by-zero of the small loop, so the counts and the value the small loop prints are
  * the same number either way.
  *
- * A second rule asks `range` of a `Range` value: the elements of `0 .. 5` are [0, 4] and `0 .. 9`
- * are [0,8], so the call to `count_range` with the small range becomes 7 while the call with the
- * large range keeps its 9.
- *
  * The element of `unknown`'s `x + 0` has no range fact: its parameter joins a length of an
  * environment value, which the range facts do not know. The function is called, so the rule visits
  * it, and the query's absence there is false; the count of its add stays one.
+ *
+ * The call rules replace a call whose Range argument spans [0, 4] with a call of 0 .. 7
+ * (`small_range`, parameters written h, r) and a call whose argument spans [0, 5] with a call of
+ * 0 .. 11 (`mid_range`, parameters reordered r, h). `range_small`, `range_mid`, and the probe
+ * `count_range(0 .. 5)` are direct calls at a Func root; `use_small_range` and `use_mid_range` call
+ * through a function parameter at a Call root. The [0, 8] ranges in `range_big` and
+ * `use_big_range` match neither rule and keep 9.
+ *
+ * Both call rules pass `protect_faults:false`: their RHS drops the unused Range constructor
+ * operand, the operator `std:range/to_range` is declared `panic` and so may fault, and the
+ * default `protect_faults` guard refuses to delete a node that may fault. This is the general
+ * guard, not a gap in `when` or `range`; the identity form `h(r) => h(r)` uses r and needs no
+ * guard off. The add-by-zero rule uses x and needs no guard off either.
  */
 
 import { Node, Graph, nodes, op, op_name, name, graphs, range } from graph
 import { get_env } from env
-import { rewrite } from rewrite
+import { run, Rule } from rewrite
 
 rule add_zero_in_small(x: int) when range(x).hi <= 4 { x + 0 => x }
-
-rule small_range_count(r: Range) when range(r).hi <= 5 { count_range(r) => 7 }
+rule small_range(h: (a: Range) => int, r: Range) when range(r).hi <= 4 { h(r) => h(0 .. 7) }
+rule mid_range(r: Range, h: (a: Range) => int) when range(r).hi == 5 { h(r) => h(0 .. 11) }
 
 func opText(n: Node) => string {
     return match op(n) {
@@ -41,8 +50,16 @@ func countOf::<F>(p: F, function: string, operator: string) => int spelling {
     }
 }
 
-export func apply::<F>(p: F) => F! {
-    return p->rewrite<[add_zero_in_small, small_range_count]>
+export func apply::<F>(p: F) => F! spelling sync {
+    let rules: Rule[] = [add_zero_in_small, small_range, mid_range]
+    return match p->run<rules, rounds: 4, protect_faults: false> {
+        case error e => {
+            return e
+        }
+        case r => {
+            return r.result
+        }
+    }
 }
 
 export func report::<F>(p: F) => F! spelling sync {
@@ -81,6 +98,43 @@ func range_big() => int {
     return count_range(r)
 }
 
+func range_mid() => int {
+    let r = 0 .. 6
+    return count_range(r)
+}
+
+func probe_range_small() => int {
+    return count_range(0 .. 5) + 100
+}
+
+func probe_range_big() => int {
+    return count_range(0 .. 9) + 100
+}
+
+func use_small_range(h: (r: Range) => int) => int {
+    return h(0 .. 5)
+}
+
+func use_big_range(h: (r: Range) => int) => int {
+    return h(0 .. 9)
+}
+
+func use_mid_range(h: (r: Range) => int) => int {
+    return h(0 .. 6)
+}
+
 func main() sync {
-    println(small(), big(), range_small(), range_big(), unknown(len(get_env('CAMEL_RANGE_CASE_UNSET') ?? '')))
+    println(
+        small(),
+        big(),
+        range_small(),
+        range_big(),
+        unknown(len(get_env('CAMEL_RANGE_CASE_UNSET') ?? '')),
+        use_small_range(count_range),
+        use_big_range(count_range),
+        range_mid(),
+        use_mid_range(count_range),
+        probe_range_small(),
+        probe_range_big()
+    )
 }

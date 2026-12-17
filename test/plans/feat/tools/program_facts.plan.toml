@@ -400,7 +400,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_value_elements"
-desc = "A counted interval loop gives its element the interval [from, to): `for i in 0 .. 5` makes `i * 2` span [0, 8], and when the upper bound is a parameter called with 5 and 7 the same loop spans [0, 12]. A Range value's fact is the integer domain its elements occupy, not the bounds of its record: `2 .. 7` and `range(2, 8, 2)` give [2, 6], `range(5, 0, -1)` gives [1, 5], and an empty range is the empty fact. A Range returned by a call and a Range passed to a parameter take the fact through the call structure."
+desc = "A counted interval loop gives its element the interval [from, to): `for i in 0 .. 5` makes `i * 2` span [0, 8], and when the upper bound is a parameter called with 5 and 7 the same loop spans [0, 12]. A Range value's fact is the integer interval its elements occupy, ignored step included: `2 .. 7` gives [2, 6], `range(2, 8, 2)` spans [2, 7] as a sound bound over 2, 4 and 6, `range(5, 0, -1)` gives [1, 5], and an empty range is the empty fact. A Range returned by a call and a Range passed to a parameter take the fact through the call structure."
 kind = "behavior"
 case = "../../../cases/tools/facts/range_elements.cml"
 args = ["inspect", "--fact", "core.range", "${case}"]
@@ -419,7 +419,7 @@ const countedN = values('counted_n')
 assert(countedN.includes('[0, 6]'), `the element of 0 .. n is [0, n - 1]: ${countedN}`)
 assert(countedN.includes('[0, 12]'), `i * 2 over 0 .. n is [0, 2n - 2]: ${countedN}`)
 assert(values('closed_value').includes('[2, 6]'), `2 .. 7 names 2 through 6: ${values('closed_value')}`)
-assert(values('stepped_value').includes('[2, 6]'), `range(2, 8, 2) names 2 through 6: ${values('stepped_value')}`)
+assert(values('stepped_value').includes('[2, 7]'), `range(2, 8, 2) spans 2 through 7: ${values('stepped_value')}`)
 assert(values('descending_value').includes('[1, 5]'), `range(5, 0, -1) names 1 through 5: ${values('descending_value')}`)
 assert(values('empty_value').includes('empty'), `range(5, 1, 1) names nothing: ${values('empty_value')}`)
 assert(values('make_range').includes('[2, 4]'), `make_range returns 2 .. 5: ${values('make_range')}`)

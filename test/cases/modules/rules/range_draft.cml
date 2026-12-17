@@ -21,7 +21,10 @@ func opText(n: Node) => string {
 }
 
 func addOf(g: Graph) => Node {
-    return nodes(g)->filter<func (n: Node) => bool opText(n) == 'std:op/add_l'>[0]
+    let adds = nodes(g)->filter<func (n: Node) => bool {
+        opText(n) == 'std:op/add_l'
+    }>
+    return adds[0]
 }
 
 func reportRange(label: string, n: Node) => void spelling sync {
