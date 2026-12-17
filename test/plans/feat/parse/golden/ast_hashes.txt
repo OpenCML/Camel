@@ -2154,8 +2154,8 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2e91e4d33d03a1ae ok test/cases/compile/stream/each_filter_over_a_stream.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
-11cf74da053adddc ok test/cases/compile/stream/ending_rounds.cml
-11d2ec9e17043a66 ok test/cases/compile/stream/ending_rounds_join.cml
+59c957f73e85a1f1 ok test/cases/compile/stream/ending_rounds.cml
+729e2f32bcd5ea68 ok test/cases/compile/stream/ending_rounds_join.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 eec9353e7e9f4323 ok test/cases/compile/stream/fanout_effects.cml
@@ -2204,8 +2204,8 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 2160bad239b315db ok test/cases/compile/stream/range_value_from_array.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 6b765b1a5ff8cac2 ok test/cases/compile/stream/resource_join_arms.cml
-3f6fa081a0f0ae7d ok test/cases/compile/stream/state_read_after_loop.cml
-6a18e0672f8248ba ok test/cases/compile/stream/state_read_write_consumers.cml
+c816c563e7467c04 ok test/cases/compile/stream/state_read_after_loop.cml
+5e510deee4c50050 ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
@@ -2467,7 +2467,7 @@ b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_t
 7ea7b98b06f06940 ok test/cases/compile/transforms/loop_array_append_gradient.cml
 b22ff67fa2e1832e ok test/cases/compile/transforms/loop_for_while_gradient.cml
 dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
-877d73bc221c03a4 ok test/cases/compile/transforms/loop_terminal_ending.cml
+aaa3dffa9e629fca ok test/cases/compile/transforms/loop_terminal_ending.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 9306a3fd661040e3 ok test/cases/compile/transforms/loop_while_gradient.cml
@@ -2727,9 +2727,9 @@ e33c885d7cd23230 ok test/cases/compile/var/compound_write_then_store.cml
 03eebb51c3abc3fb ok test/cases/compile/var/loop_in_arm_carries_var.cml
 92aeade49ff8b439 ok test/cases/compile/var/loop_let.cml
 9f16ef44611c26e9 ok test/cases/compile/var/loop_nested.cml
-85821de7e33f9846 ok test/cases/compile/var/loop_phi_two_sources.cml
-3daeffc8c26b4b3a ok test/cases/compile/var/loop_state_starts_from_the_last_write.cml
-d1a0bfb1af7c2934 ok test/cases/compile/var/loop_two_states.cml
+c162d04558bc2014 ok test/cases/compile/var/loop_phi_two_sources.cml
+7feafccf2c59ab5a ok test/cases/compile/var/loop_state_starts_from_the_last_write.cml
+4cf22748d5a1c09f ok test/cases/compile/var/loop_two_states.cml
 5acc954aea79b912 ok test/cases/compile/var/loop_var.cml
 2fc2b7763765c741 ok test/cases/compile/var/loop_write_outside_read.cml
 8e96f8c7f1c1e3f0 ok test/cases/compile/var/loop_write_outside_read_let.cml

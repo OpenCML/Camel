@@ -1261,14 +1261,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.state_read_after_loop"
-desc = "A delivering loop writes a `var` that is its carried state; reading the name after the loop reads the loop's terminal and runs it to its end once, and a second, explicit consumer of the loop's value runs it again. Both give `3` and `[1, 2, 3]`. Four schedulers."
+desc = "A delivering loop writes a `var` that is its carried state; reading the name after it reads the loop's terminal and runs the loop to its end once, and a second, explicit consumer of the loop's value runs it again. Both runs reach the same final state, and the explicit consumer delivers the states the head declares: the read of `n` prints `3` and the consumer prints `[1, 2, 3]`. Four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/stream/state_read_after_loop.cml"
 args = ["${case}", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "3\n[(1, 1), (2, 2), (3, 3)]\n"
+expect_stdout_exact = "3\n[1, 2, 3]\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
@@ -1907,14 +1907,14 @@ timeout_ms = 20000
 
 [[tests]]
 name = "stream.ending_rounds"
-desc = "A delivering loop's terminal read carries the terminal value beside the number of elements its consumption delivered: `(terminal, rounds)`. The loop's terminal is its state tuple `(i, state)`; a zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and three, and a condition that stops after two rounds leaves `(2, 10)` and two. `test::loop_terminal_record` exposes the whole ending record to the state read's consumer. Four schedulers."
+desc = "A delivering loop's terminal read carries the terminal value beside the number of elements its consumption delivered: `(terminal, rounds)`. A loop's positions are the states its head declares (`i`), while its terminal is its whole state `(i, state)`: a zero-round loop ends with its initial states and zero rounds, three rounds leave `(3, 20)` and deliver `[1, 2, 3]`, and a condition that stops after two rounds leaves `(2, 10)` and delivers `[1, 2]`. `test::loop_terminal_record` exposes the whole ending record to the state read's consumer. Four schedulers."
 kind = "behavior"
 case = "../../../cases/compile/stream/ending_rounds.cml"
 args = ["${case}", "test::loop_terminal_record", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "((0, 0), 0)\n[]\n((3, 20), 3)\n[(1, 0), (2, 10), (3, 20)]\n((2, 10), 2)\n[(1, 0), (2, 10)]\n"
+expect_stdout_exact = "((0, 0), 0)\n[]\n((3, 20), 3)\n[1, 2, 3]\n((2, 10), 2)\n[1, 2]\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000

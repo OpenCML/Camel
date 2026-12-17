@@ -1,8 +1,9 @@
 /**
  * A `var` the body of a delivering loop writes is carried state, and the loop's terminal is the
  * state after its last round. Reading the `var` after the loop reads that terminal, which runs
- * the loop to its end once; an explicit consumer of the loop's value is a second run, and both
- * runs give the same final state and elements.
+ * the loop to its end once; an explicit consumer of the loop's value is a second run. The consumer
+ * delivers the states the head declares (`[1, 2, 3]`), while the read of `n` gives the loop's
+ * whole final state (`3`).
  */
 func main() sync {
     var n = 0

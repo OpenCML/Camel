@@ -27,6 +27,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/func.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/typevar.h"
@@ -2419,9 +2420,21 @@ DraftInlineResult inlineCallableInDraft(
     const DraftNodeHeader *funcHeader = draft.header(funcNodeId);
     // A call's value has the type its declaration states, whatever the body's own node for that
     // value says: a body that returns a stream value hands back the closure the value is, while the
-    // call declared a stream. The nodes the splice writes for the call's value carry this type, so
-    // the position that reads the call reads the declared type.
+    // call declared a stream. The nodes the splice writes for the call's value carry this type; a
+    // stream's terminal is the body value's own, since a written `T..` narrows how the result is
+    // read and does not remove the end the stream delivers.
     auto *const callValueType = funcHeader != nullptr ? funcHeader->dataType : nullptr;
+    const auto callTypeOf = [&](camel::core::type::Type *valueType) -> camel::core::type::Type * {
+        if (callValueType == nullptr) {
+            return valueType;
+        }
+        auto *declared = camel::core::type::asStreamType(callValueType);
+        auto *value    = camel::core::type::asStreamType(valueType);
+        if (declared != nullptr && value != nullptr) {
+            return camel::core::type::narrowStreamByDeclaration(declared, value);
+        }
+        return callValueType;
+    };
     if (!funcHeader || funcHeader->kind != GCNodeKind::Func) {
         CAMEL_LOG_INFO_S(
             "DraftInline",
@@ -2864,10 +2877,9 @@ DraftInlineResult inlineCallableInDraft(
                 std::span<const gc_node_ref_t>(&result.ctrlExit, 1));
         }
         DraftNodeInit gateInit{
-            .dataIndex = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
-            .dataType  = callValueType != nullptr ? callValueType
-                                                  : (valueHeader ? valueHeader->dataType : nullptr),
-            .kind      = GCNodeKind::Gate,
+            .dataIndex    = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
+            .dataType     = callTypeOf(valueHeader ? valueHeader->dataType : nullptr),
+            .kind         = GCNodeKind::Gate,
             .runtimeFlags = 0,
             .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
         };
@@ -2893,9 +2905,7 @@ DraftInlineResult inlineCallableInDraft(
             const DraftNodeHeader *valueHeader = draft.header(result.valueExit);
             DraftNodeInit gateInit{
                 .dataIndex = valueHeader ? valueHeader->dataIndex : static_cast<gc_slot_idx_t>(0),
-                .dataType  = callValueType != nullptr
-                                 ? callValueType
-                                 : (valueHeader ? valueHeader->dataType : nullptr),
+                .dataType  = callTypeOf(valueHeader ? valueHeader->dataType : nullptr),
                 .kind      = GCNodeKind::Gate,
                 .runtimeFlags = 0,
                 .normInputs   = std::span<const gc_node_ref_t>(&result.valueExit, 1),
@@ -2917,10 +2927,15 @@ DraftInlineResult inlineCallableInDraft(
     // back a node of the caller's, and that node speaks for the caller's own type at every other
     // reader it has: the declaration's type passes through it, it is not written onto it. Another
     // call of the same function, typed differently, reads its own argument and keeps that
-    // argument's type.
+    // argument's type. A stream's declaration narrows how the result is read; the terminal the
+    // body value carries stays on it.
     if (callValueType != nullptr && result.valueExit >= static_cast<gc_node_ref_t>(slotsBefore) &&
         draft.alive(result.valueExit)) {
-        draft.setNodeDataType(result.valueExit, callValueType);
+        const DraftNodeHeader *valueHeader = draft.header(result.valueExit);
+        camel::core::type::Type *type = callTypeOf(valueHeader ? valueHeader->dataType : nullptr);
+        if (type != nullptr) {
+            draft.setNodeDataType(result.valueExit, type);
+        }
     }
     // What the splice added around the body (the gates of the arguments, the bridge gate of the
     // result) is where the body is: in the arm, or where the call was. A gate made beside a value

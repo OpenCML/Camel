@@ -9,10 +9,8 @@
  * was made with -- instead of the last write before the loop; `6`, `9` or `11` mean a round's
  * increment went to the head twice or not at all.
  *
- * Written as the loop's own state the same program is
- * `let (_, total) = loop i = 0, acc = total while i < 3 do (i + 1, acc + i)`.
- * The loop hands out the sequence of its states; the reader takes the last
- * state from that sequence.
+ * The loop's positions are the states its head declares, so the loop is run for its state and the
+ * carried name is read after it: `total` is the loop's whole state at the end.
  *
  * Run: camel test/cases/compile/var/loop_phi_two_sources.cml std::nvm
  */
@@ -20,10 +18,9 @@
 func main() sync {
     var total = 5
     total = total * 2
-    let states = (loop i = 0 while i < 3 do {
+    loop i = 0 while i < 3 do {
         total = total + i
         i + 1
-    })->collect
-    let final = states->last
-    println(final.1)
+    }
+    println(total)
 }

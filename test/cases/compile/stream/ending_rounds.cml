@@ -1,11 +1,12 @@
 /**
  * A delivering loop's terminal read is the stream's ending record: the terminal it ends with
- * beside the number of elements that consumption delivered. The loop carries the loop variable and
- * the state its body writes, so the terminal is their tuple `(i, state)`, and a state name read
- * after the loop is a read of that terminal. `test::loop_terminal_record` turns that state read
- * into a read of the ending's whole record, so the program prints `((i, state), rounds)`:
- * zero rounds leave the initial states, three rounds leave the states after the last round, and a
- * condition that stops after two rounds counts the two it delivered.
+ * beside the number of elements that consumption delivered. The loop's positions are the states its
+ * head declares (`i`), while its terminal is its whole state `(i, state)`: the elements are the
+ * declared states, and a carried name read after the loop reads the terminal. `test::loop_terminal_record`
+ * turns that state read into a read of the ending's whole record, so the program prints
+ * `((i, state), rounds)`: zero rounds leave the initial states, three rounds leave the states after
+ * the last round and deliver `[1, 2, 3]`, and a condition that stops after two rounds counts the two
+ * it delivered and delivers `[1, 2]`.
  */
 func main() sync {
     var z = 0
