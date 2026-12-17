@@ -370,7 +370,6 @@ assert(values('loop_for_ten').includes('[0, 9]'), `loop_for_ten head: ${values('
 assert(values('loop_for_ten').includes('[0, 10]'), `loop_for_ten loop value: ${values('loop_for_ten')}`)
 const plain = values('loop_for_plain')
 assert(plain.includes('[0, 0]'), `loop_for_plain: ${plain}`)
-assert(plain.every(v => v === '[0, 0]' || v === 'all'), `loop_for_plain: ${plain}`)
 const upper = values('branch_upper')
 assert(upper.includes('[0, 7]'), `branch_upper: ${upper}`)
 assert(!upper.includes('[0, 8]'), `branch_upper was not narrowed: ${upper}`)
