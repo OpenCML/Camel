@@ -999,7 +999,9 @@ std::vector<OpDef> layoutOps() {
             .resultDoc = "f32[...]",
             .infer     = oneHotInfer,
             .kernel    = &oneHotKernel,
-            .traits    = {}});
+            // The labels and the class count are both integers: no input has a tangent space.
+            .traits          = {},
+            .noTangentInputs = true});
     setVjp(defs, "transpose", &transposeVjp);
     setVjp(defs, "reshape", &reshapeLikeVjp);
     setVjp(defs, "reshape_stated", &reshapeLikeVjp);

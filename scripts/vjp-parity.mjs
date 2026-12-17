@@ -58,6 +58,18 @@
 //                 tangent operators are machinery no program writes, a conversion to a discrete
 //                 type has no tangent to carry) but not silently: each row here is a decision,
 //                 and the decision is written in the exemption list below.
+//   no-tangent-input
+//                 a key whose operator declares that no input has a tangent space
+//                 (`OperatorTable::declareNoTangentInputs`): there is no input position to
+//                 differentiate with respect to, so neither half's answer is the question. Read
+//                 from the operator's declaration, not from a name. This is taken before the
+//                 half tables and before `engine-only`, so a forward-only key of this shape is not
+//                 counted as a missing reverse law.
+//   machine key   an `engine-only` key whose registration is a declared engine operator that no
+//                 source-level spelling names and no ruleset emits: the operator is the engine's
+//                 own machinery between rules (`:tangent/*`, `internal(...)`), so no law can be
+//                 asked for it. Read from the tree; the declared-operator set is the guard that
+//                 keeps an undeclared `setRule` a debt rather than machinery.
 //   covered-by-the-rule / transform-handled
 //                 the two shapes of `engine-only` that are not debt and need no row of their own:
 //                 the result has no tangent space (the general step covers it -- the criterion is
@@ -1465,8 +1477,10 @@ const rows = {
     forwardOnly: [],
     reverseOnly: [],
     neitherHalf: [],
+    noTangentInputs: [],
     libraryOnly: [],
     engineOnly: [],
+    machineKeys: [],
     coveredByRule: [],
     transformHandled: [],
 }
@@ -1585,6 +1599,14 @@ const discreteOf = (declared) => {
     return element !== null && DISCRETE.has(element[0]) ? element[0] : null
 }
 const resultTypes = new Map() // operator URI -> the type its declaration states
+// The operator URIs a program can write a call for: an `OpDef` that exports a name, or a
+// `func` declared `export` in a module's Camel declaration. `writtenNameOf` below reads the core's
+// `export native func ... from` declarations; both are source-level spellings, and the absence of
+// one is what lets the engine's own machinery be told apart from a gap.
+const sourceSpellings = new Set()
+// The operator URIs declared to have no tangent input (`OperatorTable::declareNoTangentInputs`,
+// set from `OpDef::noTangentInputs`). The comparison reads the declaration, never a name list.
+const noTangentInputs = new Set()
 {
     const note = (uri, declared) => {
         if (uri !== undefined && declared !== undefined && declared !== '' && !resultTypes.has(uri)) {
@@ -1607,10 +1629,39 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
                 continue
             }
             note(`${module}:${declaration[1]}`, answer[1])
+            sourceSpellings.add(`${module}:${declaration[1]}`)
             // A `native` declaration names the operator it stands for (`from 'tensor:argmax_axis'`).
             const native = line.match(/from\s+'([A-Za-z0-9_]+:[A-Za-z0-9_]+)'/)
             if (native !== null) {
                 note(native[1], answer[1])
+                sourceSpellings.add(native[1])
+            }
+        }
+    }
+    // An exported declaration in a module's own Camel file is a source-level spelling too:
+    // `broadcast_like` is written by programs and declared in `src/stdlib/tensor.cml`, while its
+    // implementation is an `internal(...)` OpDef. The module is the directory under `src/stdlib`
+    // (or the file of that name); rulesets declare rules and helpers, not operators.
+    for (const file of fs.readdirSync(path.join(ROOT, 'src', 'stdlib'), { recursive: true })) {
+        const full = path.join(ROOT, 'src', 'stdlib', file.toString())
+        if (!/\.cml$/.test(full)) {
+            continue
+        }
+        const relative = path.relative(ROOT, full).split(path.sep).join('/')
+        const parts = relative.split('/')
+        if (parts[0] !== 'src' || parts[1] !== 'stdlib' || parts.length < 3) {
+            continue
+        }
+        const module = parts[2].replace(/\.cml$/, '')
+        if (module === 'rulesets') {
+            continue
+        }
+        for (const line of fs.readFileSync(full, 'utf8').split(/\r?\n/)) {
+            const declaration = line.match(
+                /^\s*export\s+(?:native\s+)?func\s+(?!operator\b)([A-Za-z_][A-Za-z0-9_]*)/
+            )
+            if (declaration !== null) {
+                sourceSpellings.add(`${module}:${declaration[1]}`)
             }
         }
     }
@@ -1632,17 +1683,24 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
             for (const block of text.matchAll(/OpDef\{([\s\S]*?)\}\s*\)/g)) {
                 const body = block[1]
                 const declared = body.match(/\.resultDoc\s*=\s*"([^"]*)"/)
-                if (declared === null) {
-                    continue
-                }
                 const name = body.match(/\.name\s*=\s*"([^"]+)"/)
                 const exported = [...body.matchAll(/\.exports\s*=\s*\{([^}]*)\}/g)]
-                const names =
-                    name !== null
-                        ? [name[1]]
-                        : exported.flatMap((list) => [...list[1].matchAll(/"([^"]+)"/g)].map((one) => one[1]))
+                const exportedNames = exported.flatMap((list) =>
+                    [...list[1].matchAll(/"([^"]+)"/g)].map((one) => one[1])
+                )
+                const names = name !== null ? [name[1]] : exportedNames
+                const noTangent = /\.noTangentInputs\s*=\s*true/.test(body)
                 for (const one of names) {
-                    note(`${protocol}:${one}`, declared[1])
+                    const uri = `${protocol}:${one}`
+                    if (declared !== null) {
+                        note(uri, declared[1])
+                    }
+                    if (exportedNames.length > 0) {
+                        sourceSpellings.add(uri)
+                    }
+                    if (noTangent) {
+                        noTangentInputs.add(uri)
+                    }
                 }
             }
         }
@@ -1762,6 +1820,89 @@ const resultTypes = new Map() // operator URI -> the type its declaration states
             }
         }
     }
+}
+// The operators the engine's own table declares, as opposed to one `setRule` someone wrote: a
+// module's `OpDef` (including the `internal(...)` ones) is read above, and the core's operator map
+// is read here. A machine key must be in this set; an undeclared registration stays debt, which is
+// why a `setRule` no declaration backs cannot be absorbed as machinery.
+const declaredOperators = new Set(resultTypes.keys())
+{
+    const text = withoutComments(read('src/kernel/builtin/executors/builtin.cpp'))
+    let readEntries = 0
+    for (const match of text.matchAll(/\{\s*"([A-Za-z0-9_\/]+)"\s*,\s*__[A-Za-z0-9_]+__\s*\}/g)) {
+        const name = match[1]
+        declaredOperators.add(
+            name.startsWith(OPERATOR_NAMESPACE) ? name : `${OPERATOR_NAMESPACE}${name}`
+        )
+        readEntries += 1
+    }
+    if (readEntries === 0) {
+        fail(
+            'src/kernel/builtin/executors/builtin.cpp names no core operator: the ' +
+                'declared-operator set would be empty and every engine registration would look ' +
+                'like machinery'
+        )
+    }
+}
+// The call heads the rulesets write outside the functions they declare themselves. A ruleset
+// helper shares a name with no operator when it is called (`permute_inverse` is a local `func`,
+// not an emission of `tensor:permute_inverse`); a call head such as `scatter_into` is an operator
+// the library writes. Scanned over the whole ruleset directory so a helper that emits an operator
+// is read with its rule; local function names are removed so a helper is not mistaken for one.
+const emittedByRulesets = (() => {
+    const texts = RULESETS.map((relative) => withoutComments(read(relative)))
+    const localFunctions = new Set()
+    for (const text of texts) {
+        for (const declaration of text.matchAll(/\bfunc\s+([A-Za-z_][A-Za-z0-9_]*)/g)) {
+            localFunctions.add(declaration[1])
+        }
+    }
+    const emitted = new Set()
+    for (const text of texts) {
+        for (const call of text.matchAll(
+            /\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:::\s*)?(?:<[^>]*>)?\s*\(/g
+        )) {
+            if (!localFunctions.has(call[1])) {
+                emitted.add(call[1])
+            }
+        }
+    }
+    return emitted
+})()
+// ---- a key whose operator has no tangent input ------------------------------------------------
+//
+// An operator whose declaration says that no input has a tangent space (`one_hot` is the case: the
+// labels and the class count are integers) is not a missing half and not engine-only. There is no
+// input position to ask a derivative with respect to, so neither a forward nor a reverse law is
+// owed for it. The fact is read from the operator's declaration on the engine side; a key is taken
+// out of `both`, the half tables and `engineOnly` when every registration of it declares the fact.
+// This runs before the engine-only refinements below, and is not a name list.
+{
+    const hasNoTangentInput = (row) => {
+        const registrations = row.registrations ?? []
+        return (
+            registrations.length > 0 &&
+            registrations.every((registration) => noTangentInputs.has(registration.uri))
+        )
+    }
+    for (const bucket of [
+        rows.both,
+        rows.forwardOnly,
+        rows.reverseOnly,
+        rows.neitherHalf,
+        rows.engineOnly,
+    ]) {
+        const kept = []
+        for (const row of bucket) {
+            if (hasNoTangentInput(row)) {
+                rows.noTangentInputs.push(row)
+            } else {
+                kept.push(row)
+            }
+        }
+        bucket.splice(0, bucket.length, ...kept)
+    }
+    rows.noTangentInputs.sort(byKey)
 }
 // ---- the keys the transform recognises before it looks a law up -------------------------------
 //
@@ -1909,6 +2050,33 @@ const unreadTypes = []
     rows.transformHandled = handled.sort(byKey)
     rows.coveredByRule.sort(byKey)
 
+    // The engine's own machinery: a declared operator no source-level spelling names and no
+    // ruleset emits. It is neither a missing half nor a gap; a law cannot name it. The
+    // declared-operator test is the guard that keeps an undeclared `setRule` debt, and the
+    // source-spelling and emission tests keep a written operator's missing law out of this class.
+    // `permute_inverse` is the case the local-function removal above exists for: the rulesets call
+    // their own `func permute_inverse`, not `tensor:permute_inverse`.
+    const machinery = []
+    rows.engineOnly = rows.engineOnly
+        .filter((row) => {
+            const declared = row.registrations.every((registration) =>
+                declaredOperators.has(registration.uri)
+            )
+            const sourceSpelled = row.registrations.some(
+                (registration) =>
+                    sourceSpellings.has(registration.uri) ||
+                    writtenNameOf(registration.uri) !== undefined
+            )
+            const emitted = emittedByRulesets.has(row.head)
+            if (declared && !sourceSpelled && !emitted) {
+                machinery.push(row)
+                return false
+            }
+            return true
+        })
+        .sort(byKey)
+    rows.machineKeys = machinery.sort(byKey)
+
     // A key both tables name, whose library laws are the batching half only, still needs no
     // derivative law when the answer has no tangent space: `argmax`, `argmin` and `dim` answer an
     // integer, so the compiler's copy-then-look-up order never asks either half. Counted with the
@@ -1956,8 +2124,10 @@ if (JSON_MODE) {
                 forwardOnly: rows.forwardOnly.map((row) => ({ key: row.key })),
                 reverseOnly: rows.reverseOnly.map((row) => ({ key: row.key })),
                 neitherHalf: rows.neitherHalf.map((row) => ({ key: row.key })),
+                noTangentInputs: rows.noTangentInputs,
                 libraryOnly: rows.libraryOnly,
                 engineOnly: rows.engineOnly,
+                machineKeys: rows.machineKeys,
                 coveredByRule: rows.coveredByRule.map((row) => ({ key: row.key, results: row.results })),
                 transformHandled: rows.transformHandled.map((row) => ({
                     key: row.key,
@@ -2003,6 +2173,17 @@ if (TABLES) {
         }
         console.log('')
     }
+    console.log(`no tangent input (every input is discrete): ${rows.noTangentInputs.length}`)
+    for (const row of rows.noTangentInputs) {
+        console.log(`  ${row.key}`)
+        for (const rule of row.rules ?? []) {
+            console.log(`      ${where(rule)}  left side: ${rule.left}`)
+        }
+        for (const registration of row.registrations ?? []) {
+            console.log(`      ${registration.uri}: ${at(registration)}`)
+        }
+    }
+    console.log('')
     // A key here needs no law: the general step that drops a value with no tangent space covers it.
     console.log(
         `handled by the transform before it looks a law up: ${rows.transformHandled.length}`
@@ -2030,6 +2211,16 @@ if (TABLES) {
             console.log(`      ${where(rule)}  left side: ${rule.left}`)
         }
         console.log(`      the engine's table: no row reduces to ${row.key}`)
+    }
+    console.log('')
+    console.log(
+        `engine machinery (declared operator, no source-level spelling, no ruleset emits it): ${rows.machineKeys.length}`
+    )
+    for (const row of rows.machineKeys) {
+        console.log(`  ${row.key}`)
+        for (const registration of row.registrations) {
+            console.log(`      ${registration.uri}: ${at(registration)}`)
+        }
     }
     console.log('')
     console.log(`the engine answers and the library does not: ${rows.engineOnly.length}`)
@@ -2096,7 +2287,8 @@ console.log(
         `under ${engineKeys.size + engineUnkeyed.size} key(s), ${rows.both.length} key(s) both ` +
         `answer (each half), ${rows.forwardOnly.length} forward-only, ${rows.reverseOnly.length} ` +
         `reverse-only, ${rows.neitherHalf.length} with a law that is neither half, ` +
-        `${rows.libraryOnly.length} past the frozen engine (capability, not debt) and ` +
+        `${rows.noTangentInputs.length} with no tangent input, ${rows.machineKeys.length} engine ` +
+        `machinery, ${rows.libraryOnly.length} past the frozen engine (capability, not debt) and ` +
         `${rows.engineOnly.length} engine-only exempt, ${rows.coveredByRule.length} covered by the ` +
         `no-tangent step, ${rows.transformHandled.length} handled by the transform before it looks ` +
         `a law up, 0 new, stale=${stale.length}`

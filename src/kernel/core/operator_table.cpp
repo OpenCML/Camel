@@ -843,6 +843,19 @@ SequenceUse OperatorTable::sequenceUseOf(OperId id) const {
     return entries_[id].sequenceUse;
 }
 
+void OperatorTable::declareNoTangentInputs(std::string_view uri, bool noTangent) {
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].noTangentInputs = noTangent;
+}
+
+bool OperatorTable::noTangentInputs(OperId id) const {
+    if (id == camel::core::kNoOper || id >= entries_.size()) {
+        return false;
+    }
+    std::shared_lock lock(mutex_);
+    return entries_[id].noTangentInputs;
+}
+
 bool OperatorTable::readsTags(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {
