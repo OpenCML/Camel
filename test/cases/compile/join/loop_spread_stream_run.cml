@@ -1,4 +1,3 @@
-import stream
 
 // A stream-space LOOP whose round hands out a stream run delivers the run's elements before the
 // next round: the loop's value is the stream of those elements, not a stream of run recipes.

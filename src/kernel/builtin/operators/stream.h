@@ -5,9 +5,9 @@
 
 #include "camel/core/operator.h"
 
-/// A sequence value as the stream value a consumer reads through: `stream::<T>(xs: T[]) => T..` of
-/// `lib/std/stream.cml` (the streams cut, note 1.4: an array in a stream position is a stream whose
-/// elements are the array's own).
+/// A sequence value as the stream value a consumer reads through: `stream::<T>(xs: T[]) => T..` in
+/// the prelude (the streams cut, note 1.4: an array in a stream position is a stream whose elements
+/// are the array's own).
 ///
 /// The operator makes no element and runs nothing -- an element of a stream exists when a consumer
 /// asks for it -- so what it answers is the recipe that holds the sequence

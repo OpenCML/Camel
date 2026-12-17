@@ -4,21 +4,19 @@
  * empty stream has no segment, a single element is one segment, and a run can end on an infinite
  * stream, so taking two segments from it finishes.
  */
-import stream
-
 func main() {
-    println(stream::from_array([1, 1, 2, 2, 1])->stream::segments<func (x: int) {
+    println(stream([1, 1, 2, 2, 1])->segments<func (x: int) {
         x
     }>->collect)
-    println(stream::empty::<int>()->stream::segments<func (x: int) {
+    println(empty::<int>()->segments<func (x: int) {
         x
     }>->collect)
-    println(stream::from_array([5])->stream::segments<func (x: int) {
+    println(stream([5])->segments<func (x: int) {
         x
     }>->collect)
-    println(1->stream::iterate<func (x: int) {
+    println(1->iterate<func (x: int) {
         x + 1
-    }>->stream::segments<func (x: int) {
+    }>->segments<func (x: int) {
         x / 2
-    }>->stream::take<2>->collect)
+    }>->take<2>->collect)
 }

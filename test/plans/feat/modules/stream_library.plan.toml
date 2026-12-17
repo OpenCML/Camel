@@ -2,7 +2,7 @@ id = "modules.stream_library"
 order = 1001
 tier = "fast"
 tags = ["feat", "modules", "stream"]
-desc = "The stream library written in Camel: the producers (unfold, empty, from_array, iterate) and take, chunks, segments, zip, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan and collect are exercised from the prelude"
+desc = "The sequence library over streams in the prelude: the producers (unfold, empty, iterate), take, chunks, segments and zip, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan, collect, fold and foreach are exercised from the prelude"
 
 [[tests]]
 name = "stream_library.values"
@@ -30,14 +30,14 @@ expect_stdout_exact = "[(1, [1, 1]), (2, [2, 2]), (1, [1])]\n[]\n[(5, [5])]\n[(0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# `zip` written the way `stream`'s own example writes it: the module's name, two streams, no
-# qualifier. The name is declared twice -- `stream`'s takes two streams and the prelude's takes
-# arrays `when ...is_array::<A>()` -- so the prelude's condition is false for these arguments and
-# the call has one candidate. When it did not hold, the call reported AmbiguousCall instead, which
-# is what the example of `stream#zip` hit before this case existed.
+# `zip` written the way the prelude's own example writes it: two streams, no qualifier. The name
+# is declared twice -- the stream form takes two streams and the array form takes arrays
+# `when ...is_array::<A>()` -- so the array form's condition is false for these arguments and the
+# call has one candidate. When it did not hold, the call reported AmbiguousCall instead, which is
+# what the example of `zip` hit before this case existed.
 [[tests]]
 name = "stream_library.zip_takes_streams_unqualified"
-desc = "`zip(from_array([1, 2]), from_array(['a', 'b', 'c']))->collect` written with the name imported from `stream` is the module's `zip`: the prelude's declaration of the same name is a candidate only where its `when ...is_array::<A>()` holds, and a stream does not satisfy it, so the call is not ambiguous and gives [(1, a), (2, b)]."
+desc = "`zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` is the prelude's stream form of `zip`: the array form of the same name is a candidate only where its `when ...is_array::<A>()` holds, and a stream does not satisfy it, so the call is not ambiguous and gives [(1, a), (2, b)]."
 kind = "behavior"
 case = "../../../cases/modules/stream/zip_streams_unqualified.cml"
 args = ["${case}", "${backend}"]
@@ -48,12 +48,12 @@ expect_stdout_exact = "[(1, a), (2, b)]\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The positive control: the same call shape over arrays, with no module imported, is the prelude's
-# `zip` and its condition holds. The two cases differ in the arguments only, so a screening that
-# dropped the holding candidate as well would be seen as this one's red.
+# The positive control: the same call shape over arrays is the prelude's array form of `zip` and
+# its condition holds. The two cases differ in the arguments only, so a screening that dropped the
+# holding candidate as well would be seen as this one's red.
 [[tests]]
 name = "stream_library.prelude_zip_still_takes_arrays"
-desc = "`zip([1, 2], ['a', 'b'])` with nothing imported from `stream` is the prelude's declaration, whose `when ...is_array::<A>()` holds for two arrays: the call gives [(1, a), (2, b)] and no diagnostic."
+desc = "`zip([1, 2], ['a', 'b'])` is the prelude's array form of `zip`, whose `when ...is_array::<A>()` holds for two arrays: the call gives [(1, a), (2, b)] and no diagnostic."
 kind = "behavior"
 case = "../../../cases/modules/stream/zip_arrays_prelude.cml"
 args = ["${case}", "${backend}"]
@@ -61,5 +61,18 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "diagnostics", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "[(1, a), (2, b)]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_library.fold_and_foreach"
+desc = "`fold` on a stream combines its elements from left to right from the initial value and agrees with collecting the stream and folding the array; an empty stream gives the initial value. `foreach` calls its function for each element in the order the stream hands them out, and the program's own output follows that order. Four schedulers."
+kind = "behavior"
+case = "../../../cases/modules/stream/fold_and_foreach.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "10\ntrue\n17\n7\n1\n2\n3\n4\ndone\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

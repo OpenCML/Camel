@@ -10,10 +10,9 @@
  * loop's head.
  */
 
-import stream
 
 func main() sync {
-    println(stream::from_array([1, 2, 3])->collect)
-    println(stream::from_array([(1, 'a'), (2, 'b')])->collect)
-    loop for x in stream::from_array([7, 8, 9]) do println(x)
+    println(stream([1, 2, 3])->collect)
+    println(stream([(1, 'a'), (2, 'b')])->collect)
+    loop for x in stream([7, 8, 9]) do println(x)
 }

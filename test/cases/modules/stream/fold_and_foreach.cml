@@ -1,0 +1,15 @@
+/// `fold` combines a stream's elements from left to right from an initial value and gives the
+/// initial value when the stream has none; `foreach` calls its function for each element in the
+/// order the stream hands them out.
+func add(a: int, b: int) => int { return a + b }
+
+func main() sync {
+    let xs = [1, 2, 3, 4]
+    let s = xs->stream
+    println(s->fold<add, 0>)
+    println(s->fold<add, 0> == s->collect->fold<add, 0>)
+    println(s->fold<add, 7>)
+    println(([] as int[])->stream->fold<add, 7>)
+    xs->stream->foreach<func (x: int) { println(x) }>
+    println('done')
+}

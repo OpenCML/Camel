@@ -2,7 +2,6 @@
 // empty run sequence (the length is printed); three values of state; a loop at the top level of
 // the module; a loop whose state is an array built round by round; a long loop that keeps the
 // stack constant.
-import stream
 
 let none: int[] = []
 let squares = loop acc = none for x in 1 .. 6 do acc->append<x * x>

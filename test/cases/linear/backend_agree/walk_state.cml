@@ -2,7 +2,7 @@
  * One program that makes the node VM walk all of the state it carries in one run: a frame a tail
  * call replaces and a graph a tail call switches to, an arm of a branch it is inside while the arm
  * runs, a call it makes through a function value, and the rounds of a loop, both the rounds a fused
- * interval gives and the rounds a stream built by `stream::unfold` gives.
+ * interval gives and the rounds a stream built by `unfold` gives.
  *
  * Each of the four is a way the walk's own state is written between two nodes, and the program reads
  * every one of them back: the answer of the self tail call, of the two functions that call each other
@@ -35,10 +35,9 @@ func twice(f: (x: int) => int, x: int) => int {
 
 // The rounds of the count down from `n`: the stream is a view of the sequence the step produces, so
 // nothing is computed when it is built and each consumption walks it again from the first round.
-import stream
 
 func count(n: int) => int.. {
-    return stream::unfold(n, step)
+    return unfold(n, step)
 }
 
 func step(n: int) => (int, int)? {

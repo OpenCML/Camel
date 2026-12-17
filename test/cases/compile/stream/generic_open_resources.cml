@@ -5,7 +5,6 @@
 //
 // The callback's resources reach the returned stream through the `each` the function returns, so
 // the stream's resource is what pulling it reaches, not what defining it does.
-import stream
 
 resource network
 
@@ -23,8 +22,8 @@ func mapped::<T>(s: T..) => T.. {
 }
 
 func main() {
-    let a = stream::from_array([1, 2])->mapped<read_file>
-    let b = stream::from_array([3, 4])->mapped<write_network>
+    let a = stream([1, 2])->mapped<read_file>
+    let b = stream([3, 4])->mapped<write_network>
     each for x in a do println(x)
     each for x in b do println(x)
 }

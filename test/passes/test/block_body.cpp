@@ -163,16 +163,17 @@ constexpr const char *kLoopStateRightText = R"cml(export func loop_state_right(n
 )cml";
 
 /// Two bodies whose graphs hold function values, which is the one kind of constant the canonical
-/// walk meets and cannot read as text: `stream::from_array` puts a function into the body's static
-/// area, so the walk has to name the constant by what it holds and by where it stands in the walk.
+/// walk meets and cannot read as text: a stream over an array puts a function into the body's
+/// static area, so the walk has to name the constant by what it holds and by where it stands in the
+/// walk.
 /// The first holds one such constant, the second two, at two places of one body -- enough to tell
 /// "a second constant is a second place" from "a constant is whatever the allocator put it in":
 /// a block's identity is its content and its place in the canonical form, and the slot an
 /// allocator chose is neither. The `_again` body in the list is this one under another function
 /// name: spelling is not an input of the name.
-constexpr const char *kFnOneText = R"cml(import stream
+constexpr const char *kFnOneText = R"cml(
 export func fnone(n: int) => int {
-    let s = stream::from_array([1, 2, 3])
+    let s = stream([1, 2, 3])
     let acc = loop a = 0 for v in s do a + v
     return acc + n
 }
@@ -180,18 +181,18 @@ export func fnone(n: int) => int {
 /// The same body as `kFnOneText` with a different captured value: same callee, same place,
 /// different content. Two closures over one graph are two blocks when what they captured differs:
 /// the captures are part of a function value's content, and this is the body that says so.
-constexpr const char *kFnCapturedText = R"cml(import stream
+constexpr const char *kFnCapturedText = R"cml(
 export func fncap(n: int) => int {
-    let s = stream::from_array([7, 8, 9])
+    let s = stream([7, 8, 9])
     let acc = loop a = 0 for v in s do a + v
     return acc + n
 }
 )cml";
-constexpr const char *kFnTwoText      = R"cml(import stream
+constexpr const char *kFnTwoText      = R"cml(
 export func fntwo(n: int) => int {
-    let s = stream::from_array([1, 2, 3])
+    let s = stream([1, 2, 3])
     let acc = loop a = 0 for v in s do a + v
-    let t = stream::from_array([4, 5])
+    let t = stream([4, 5])
     let rest = loop b = 0 for w in t do b + w
     return acc + rest + n
 }

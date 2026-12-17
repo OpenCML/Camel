@@ -11,8 +11,6 @@
  * in the wrong order, prints another sequence.
  */
 
-import { unfold } from stream
-
 func fib(limit: int) => int.. sync {
     return unfold((0, 1), func (p: (int, int)) => (int, (int, int))? {
         if p.0 < limit then (p.0, (p.1, p.0 + p.1)) else null

@@ -8,7 +8,7 @@ note: in the instance 'twice<int[]>' of the generic function 'twice' with T = in
    |
  8 |     println(twice([1]))
    |                  -----
-help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads:
+help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
           <std:op/add_i>: (i32, i32) => i32
           <std:op/add_l>: (int, int) => int
           <std:op/add_f>: (f32, f32) => f32
@@ -30,7 +30,7 @@ note: in the instance 'twice<bool>' of the generic function 'twice' with T = boo
    |
  9 |     println(twice(true))
    |                  ------
-help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads:
+help: Check the number and types of arguments to ensure they match one of the available overloaded function signatures. Available overloads, with the reason a candidate does not take the call where known:
           <std:op/add_i>: (i32, i32) => i32
           <std:op/add_l>: (int, int) => int
           <std:op/add_f>: (f32, f32) => f32

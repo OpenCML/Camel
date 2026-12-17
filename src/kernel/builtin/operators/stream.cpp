@@ -18,11 +18,11 @@ using namespace camel::core::rtdata;
 using camel::core::type::ArrayType;
 using camel::core::type::StreamType;
 
-// A sequence value as a stream value (`stream` of `lib/std/stream.cml`). The elements are the
-// sequence's own and already exist, so this makes the recipe and no run: the stream a consumer
-// reads through is the sequence and a position that moves past one element per pull
-// (`Stream::createSequence`; `core/exec/stream_activity.h`, `SequenceActivity`). The element type
-// is the one the result type states, so an empty sequence states one too.
+// A sequence value as a stream value (`stream` in the prelude). The elements are the sequence's own
+// and already exist, so this makes the recipe and no run: the stream a consumer reads through is
+// the sequence and a position that moves past one element per pull (`Stream::createSequence`;
+// `core/exec/stream_activity.h`, `SequenceActivity`). The element type is the one the result type
+// states, so an empty sequence states one too.
 slot_t __stream__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {
     (void)with;
     (void)ctx;

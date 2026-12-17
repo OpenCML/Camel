@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 109 name(s)
+**`Built-in functions`** — no import — 118 name(s)
 
 ```text
 host: Place
@@ -139,6 +139,7 @@ foreach: <f: (item: int) => void> (r: R) => void when is_same::<R, Range>()
 count: <pred: (item: int) => bool> (r: Range) => int
 find: <pred: (item: int) => bool> (r: R) => int? when is_same::<R, Range>()
 fold: <f: (acc: U, item: FoldItem<T>) => U, initial: U> (xs: T) => U when is_array::<T>() || is_same::<T, Range>()
+fold: <f: (acc: U, item: T) => U, initial: U> (s: T..) => U
 scan: <f: (acc: A, x: T) => A, init: A> (xs: T[]) => A[] when is_array::<T[]>()
 scan: <f: (acc: A, x: T) => A, init: A> (s: T..) => A..
 pairwise_fold: <op: (a: T, b: T) => T> (xs: T[]) => T when is_array::<T[]>()
@@ -153,6 +154,13 @@ last_or: <dflt: T> (s: T..) => T
 first: (xs: T[]) => T? when is_array::<T[]>()
 first: (s: T..) => T?
 collect: (s: T..) => T[]
+unfold: (state: S, step: (state: S) => (T, S)?) => T..
+empty: () => T..
+iterate: <f: (x: T) => T> (x: T) => T..
+take: <n: int> (s: T..) => T..
+chunks: <k: int> (s: T..) => T[]..
+segments: <key: (x: T) => K> (s: T..) => (K, T[])..
+zip: (a: T.., b: U..) => (T, U)..
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
@@ -175,6 +183,7 @@ first_of: <f: (x: T) => U> (xs: T[]) => U? when is_array::<T[]>()
 first_of: <f: (x: T) => U> (s: T..) => U?
 select: (c: bool[], a: T[], b: T[]) => T[]
 foreach: <f: (item: T) => void> (xs: T[]) => void when is_array::<T[]>()
+foreach: <f: (item: T) => void> (s: T..) => void
 fail: (kind: string, message: string = '') => never panic
 len: (x: C) => int when is_map::<C>() || is_set::<C>()
 get: <key: K> (m: Map<K, V>) => V?
@@ -234,11 +243,12 @@ save_tree: <dir: string, dataset_manifest_sha256: string? = null> (tree: T) => v
 load_tree: <dataset_manifest_sha256: string? = null> (dir: string) => T! panic uses fs, var console when has_ckpt_form::<T>()
 ```
 
-**`debug`** — import { ... } from debug — 1 name(s)
+**`debug`** — import { ... } from debug — 2 name(s)
 
 ```text
 print: <fmt: string> (x: T, place: string = '') => T panic
 print: (x: T, place: string = '') => T panic
+print: (s: T.., place: string = '') => T..
 ```
 
 **`tree`** — import { ... } from tree — 4 name(s)
@@ -448,19 +458,6 @@ sort_by: <key: (x: T) => K> (xs: T[]) => T[] when is_ordered::<K>()
 flat_map: <f: (x: T) => U[]> (xs: T[]) => U[]
 zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
-```
-
-**`stream`** — import { ... } from stream — 8 name(s)
-
-```text
-unfold: (state: S, step: (state: S) => (T, S)?) => T..
-empty: () => T..
-from_array: (xs: T[]) => T..
-iterate: <f: (x: T) => T> (x: T) => T..
-take: <n: int> (s: T..) => T..
-chunks: <k: int> (s: T..) => T[]..
-segments: <key: (x: T) => K> (s: T..) => (K, T[])..
-zip: (a: T.., b: U..) => (T, U)..
 ```
 
 **`math`** — import { ... } from math — 52 name(s)

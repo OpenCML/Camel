@@ -2,7 +2,7 @@ id = "compile.overload_guard"
 order = 1014
 tier = "fast"
 tags = ["feat", "compile", "overload", "generics"]
-desc = "A refused generic call retries the candidate set that refused it: the refusal must end in a diagnostic, not a stack overflow, and the range and array-literal receivers must report the same way; a legal generic overload over a range keeps resolving"
+desc = "A refused generic call ends in one diagnostic, not a stack overflow: `fold` has an array/range declaration and a stream declaration, so a call whose `with` arguments fit neither is refused as no matching candidate, with each candidate's reason beside its signature, and the range and array-literal receivers report the same way; a legal generic overload over a range keeps resolving"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -10,21 +10,23 @@ timeout_ms = 20000
 
 [[tests]]
 name = "overload_guard.retry_range_fold"
-desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so the `with` position does not fit the one declaration and the call is reported there (exit 1) instead of being retried until the stack runs out (it was SIGSEGV, rc 139, with no output)."
+desc = "`(0 .. 3)->fold<keep, 0 .. 3>`: `keep` binds `U = int[]` and `initial` is a `Range`, so neither the array/range declaration nor the stream declaration takes the call; the call is refused as `NoMatchingFunction`, listing both declarations and, beside the array/range one, the with-argument reason that its `initial: int[]` is given a `Range`."
 kind = "negative"
 case = "../../../cases/compile/overload_guard/err_range_fold_initial.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_output_contains = ["with-argument", "'initial: int[]'", "'Range'"]
 
 [[tests]]
 name = "overload_guard.array_fold_control"
-desc = "The same two `with` arguments over an array literal: the same refusal at the `with` position (GenericArgumentsMismatch), exit 1 -- the reading the range form has to match."
+desc = "The same two `with` arguments over an array literal: the same refusal as no matching candidate (`NoMatchingFunction`), exit 1, with the same with-argument reason on the array/range candidate and the stream candidate's reason on its ordinary argument -- the reading the range form has to match."
 kind = "negative"
 case = "../../../cases/compile/overload_guard/err_array_fold_initial.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::GenericArgumentsMismatch"
+expect_diagnostic_name = "SemanticDiag::NoMatchingFunction"
+expect_output_contains = ["with-argument", "'initial: int[]'", "'Range'"]
 
 [[tests]]
 name = "overload_guard.range_fold_legal"

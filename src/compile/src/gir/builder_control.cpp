@@ -4304,8 +4304,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
         // or a parameter reads the same as one that is a call.
         //
         // A loop that carries no state is the same loop: it makes the same rounds, and it hands on
-        // the body's values as its sequence when the body has a value (`stream.cml`'s `unfold`
-        // walks the pairs it makes that way). What a repetition hands on is decided by the space
+        // the body's values as its sequence when the body has a value (`unfold` walks the pairs it
+        // makes that way). What a repetition hands on is decided by the space
         // and the body, not by whether the head also carries state, so the space is read here for
         // both.
         if (!intervalIterable && spaceDeclaredType != nullptr &&

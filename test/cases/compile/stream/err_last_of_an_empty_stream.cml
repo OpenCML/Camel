@@ -3,11 +3,10 @@
  * does not exist, named -1 (design principles 5.4). A stream hands out no element, so there is no
  * last one to answer; `last_or` is the reader written where a stream may end at once.
  */
-import stream
 
 func main() sync {
     let xs: int[] = []
-    let s = stream::from_array(xs)
+    let s = stream(xs)
     println(s->last)
     println('not reached')
 }

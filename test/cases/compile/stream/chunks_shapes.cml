@@ -5,11 +5,9 @@
  * so "no segment" is read rather than assumed.
  */
 
-import stream
-
 func main() {
-    println(stream::from_array([1, 2, 3])->stream::chunks<2>->collect)
-    println(stream::from_array([1, 2, 3, 4])->stream::chunks<2>->collect)
-    println(stream::from_array([1, 2, 3, 4, 5, 6, 7])->stream::chunks<3>->collect)
-    println(len(stream::empty::<int>()->stream::chunks<2>->collect))
+    println(stream([1, 2, 3])->chunks<2>->collect)
+    println(stream([1, 2, 3, 4])->chunks<2>->collect)
+    println(stream([1, 2, 3, 4, 5, 6, 7])->chunks<3>->collect)
+    println(len(empty::<int>()->chunks<2>->collect))
 }
