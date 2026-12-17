@@ -1981,12 +1981,12 @@ timeout_ms = 10000
 
 [[tests]]
 name = "rules.range_condition_reads_the_loop_element"
-desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the parameter of a function nobody calls has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. A second rule asks range of a Range value: the call to count_range with the small range becomes 7 while the call with the large range keeps 9."
+desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the element of a call's length of an environment value has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. A second rule asks range of a Range value: the call to count_range with the small range becomes 7 while the call with the large range keeps 9."
 kind = "behavior"
 case = "../../../cases/modules/rules/range_when.cml"
 args = ["${case}", "range_when::report", "range_when::apply", "range_when::report", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["adds 1 1 1\nadds 0 1 1\n4 8 7 9\n"]
+expect_stdout_contains = ["adds 1 1 1\nadds 0 1 1\n4 8 7 9 0\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 

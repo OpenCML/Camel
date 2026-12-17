@@ -8,11 +8,15 @@
  *
  * A second rule asks `range` of a `Range` value: the elements of `0 .. 5` are [0, 4] and `0 .. 9`
  * are [0,8], so the call to `count_range` with the small range becomes 7 while the call with the
- * large range keeps its 9. The query has no value for a range whose ends are not known, so a call
- * with an unknown range would stay too.
+ * large range keeps its 9.
+ *
+ * The element of `unknown`'s `x + 0` has no range fact: its parameter joins a length of an
+ * environment value, which the range facts do not know. The function is called, so the rule visits
+ * it, and the query's absence there is false; the count of its add stays one.
  */
 
 import { Node, Graph, nodes, op, op_name, name, graphs, range } from graph
+import { get_env } from env
 import { rewrite } from rewrite
 
 rule add_zero_in_small(x: int) when range(x).hi <= 4 { x + 0 => x }
@@ -78,5 +82,5 @@ func range_big() => int {
 }
 
 func main() sync {
-    println(small(), big(), range_small(), range_big())
+    println(small(), big(), range_small(), range_big(), unknown(len(get_env('CAMEL_RANGE_CASE_UNSET') ?? '')))
 }
