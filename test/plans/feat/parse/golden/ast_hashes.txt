@@ -743,7 +743,7 @@ d9868e3d875fa4a3 ok src/stdlib/opt.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-8e310d877b5b3585 ok src/stdlib/std.cml
+4b34a1fddad028d4 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -759,10 +759,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-ec8b28e153f6111a ok src/stdlib/rulesets/jvp.cml
+7424c18f8fd6ac08 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-111e8a15f40752c3 ok src/stdlib/rulesets/transpose.cml
+67fcd8d03c34b9ad ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -3791,6 +3791,7 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
 9448f21034ab3159 ok test/cases/modules/autodiff/library_scatter_into.cml
+287323f9d153dd54 ok test/cases/modules/autodiff/library_scatter_rows_slice.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 5e215af8cb4dfb52 ok test/cases/modules/autodiff/library_slice_index_take_forms_both_legs.cml
 b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml

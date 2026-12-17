@@ -1434,6 +1434,70 @@ export rule scatter_into_axis_t::<T>(base: T[...], i: int, delta: T[...], at: in
     (ct, i, index_into_axis(ct, i, at), at)
 } }
 
+// ---- the transpose rules of `scatter_rows` and `scatter_slice` ----
+//
+// `scatter_rows(xs, indices, delta, axis)` adds `delta`'s slabs into `xs` along `axis`; its
+// transpose returns the cotangent of `xs` unchanged and gathers the cotangent of `delta` at the
+// positions and axis the write named. The gather is the axis form of `take_stated`: move the axis
+// to the front with `permute`, take rows with the stated extents, then move the result back. Both
+// operators already answer both halves, so the law's right side stays in the closure the
+// transpose walk can read again. The indices and the axis are discrete and have no cotangent.
+//
+// `scatter_slice(dx, like, ...)` places `dx` in the slice positions of `like`'s shape and puts the
+// zero tangent everywhere else; `like` states that shape and the element type and none of its
+// values enter the answer. Its transpose therefore reads the slice of the upstream cotangent back
+// into `dx` with the same axis, bounds and step, and gives `like` the zero of the cotangent's
+// shape. The slice is written `slice_stated` so its own transpose law (which writes the range
+// back with `scatter_slice`) closes another order. The two active operands are the first two
+// ports; the trailing axis and bounds are discrete and take no cotangent.
+//
+// The forward halves are `rulesets/jvp.cml`'s `jvp_scatter_rows` and `jvp_scatter_slice`; the
+// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterTakeArrayVjp` and
+// `#scatterSliceArrayVjp`.
+
+/// The permutation that moves axis `at` to the front, in `permute`'s own order: output axis 0 is
+/// input axis `at`, and the other axes keep their relative order.
+func axis_to_front(rank: int, at: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i == 0 then at else if i <= at then i - 1 else i
+    }>
+}
+
+/// The permutation that undoes `axis_to_front`: move the front axis back to `at`.
+func axis_from_front(rank: int, at: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i < at then i + 1 else if i == at then 0 else i
+    }>
+}
+
+/// The rows `indices` names along `axis` of `ct`, with the parent's extents stated for the take:
+/// permute the axis to the front, take the rows there, permute back. A negative axis is read from
+/// the end, as the runtime's own axis argument is. The result is the axis form of the gather the
+/// engine's reverse builds with `std:op/idx_take`.
+func rows_at_axis::<T>(ct: T[...], indices: int[...], axis: int) => T[...] {
+    let rank = len(shape(ct))
+    let at = if axis < 0 then axis + rank else axis
+    let moved = permute<axis_to_front(rank, at)>(ct)
+    let taken = take_stated(moved, indices, shape(moved))
+    return permute<axis_from_front(rank, at)>(taken)
+}
+
+/// The transpose of `scatter_rows(xs, indices, delta, axis)`: the base's cotangent is `ct` and the
+/// delta's is the rows of `ct` the indices name along the same axis; the indices and axis repeat
+/// their slots because they are discrete and take no cotangent.
+/// @example scatter_rows([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [1], [[10.0, 20.0]] as float[1, 2], 0)    // [[1.0, 2.0], [13.0, 24.0]]
+export rule scatter_rows_t::<T>(xs: T[...], indices: int[...], delta: T[...], axis: int) when is_float::<T>() { scatter_rows(xs, indices, delta, axis) => func (ct: T[...]) {
+    (ct, indices, rows_at_axis(ct, indices, axis), axis)
+} }
+
+/// The transpose of `scatter_slice(dx, like, axis, start, end, step)`: the delta's cotangent is the
+/// same range of `ct` (`slice_stated`, so the range can be transposed again), the parent's is the
+/// zero tangent of its shape, and the discrete words take no cotangent.
+/// @example scatter_slice([[1.0, 2.0], [3.0, 4.0]] as float[2, 2], [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] as float[2, 3], 1, 0 as int?, 2 as int?, 1)    // [[1.0, 2.0, 0.0], [3.0, 4.0, 0.0]]
+export rule scatter_slice_t::<T>(dx: T[...], like: T[...], axis: int, start: int?, end: int?, step: int) when is_float::<T>() { scatter_slice(dx, like, axis, start, end, step) => func (ct: T[...]) {
+    (slice_stated(ct, axis, start, end, step, shape(ct)), zeros_like(ct))
+} }
+
 // ---- the transpose rule of a copy of an array ----
 
 /// A copy of an array (`:struct/copy_arr`), which the core declares and this ruleset imports.

@@ -280,7 +280,7 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
     if (fNode == nullptr) {
         reject("followed_by needs a function value");
     }
-    FunctionType *fType = tt::as_ptr<FunctionType>(valueTypeOf(nodeTypeOf(fNode)));
+    FunctionType *fType = asFunctionType(valueTypeOf(nodeTypeOf(fNode)));
     if (fType == nullptr) {
         reject("the value given to followed_by is not a function");
     }
@@ -3115,7 +3115,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // A sequence read as a stream is the elements already made, and the stream ends
                 // with the empty tuple. The declaration's `T..` states no terminal; the operator's
                 // own value does.
-                if (auto *streamType = tt::as_ptr<StreamType>(nodeTypeOf(targetNode));
+                if (auto *streamType = asStreamType(nodeTypeOf(targetNode));
                     streamType != nullptr) {
                     setNodeType(
                         targetNode,

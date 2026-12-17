@@ -231,7 +231,7 @@ class GctConstantEvaluator {
         evaluator.callResolver_     = std::move(callResolver);
         evaluator.sequenceResolver_ = std::move(sequenceResolver);
         evaluator.depth_            = depth;
-        FunctionType *type          = tt::as_ptr<FunctionType>(func->at(0)->dataType());
+        FunctionType *type          = asFunctionType(func->at(0)->dataType());
         const size_t withCount      = type->withTypesCount();
         for (size_t i = 0; i < withCount && i < withArgs.size(); ++i) {
             if (withArgs[i] != nullptr) {

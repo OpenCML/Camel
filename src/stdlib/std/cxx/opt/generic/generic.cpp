@@ -2014,15 +2014,6 @@ bool gateInputsSurvive(const camel::runtime::GraphTransaction &transaction, gc_n
 size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly = false) {
     auto &draft           = transaction.edit();
     size_t removed        = 0;
-    const auto isControlRegionResult = [&draft](gc_node_ref_t id) {
-        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
-            const auto &record = draft.region(region);
-            if (record.result == id && camel::runtime::isControlRegionKind(record.kind)) {
-                return true;
-            }
-        }
-        return false;
-    };
     for (bool changed = true; changed;) {
         changed = false;
         for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
@@ -2039,13 +2030,13 @@ size_t dceDraft(camel::runtime::GraphTransaction &transaction, bool valuesOnly =
                 !valuesOnly && h && h->kind == GCNodeKind::Gate &&
                 (!draft.waitUsersOf(id).empty() || gateInputsSurvive(transaction, id));
             if ((isDeadWhenUnread(transaction, id) || isDeadGate) &&
-                // A control region's result is read by the region, not by a node: a loop
-                // filter's test may have no node user at all (the loop reads its value as the
-                // filter result), and erasing it leaves the region pointing at nothing. An
-                // annotation region's result is not required, so its unread value is still dead.
-                !isControlRegionResult(id) && draft.normUsersOf(id).empty() &&
-                draft.withUsersOf(id).empty() && isReplaceable(transaction, id) &&
-                !removalStrandsAnObservedRun(transaction, id)) {
+                // A control region's result is read by its owner through the use relation, even
+                // when the owner has no input port for it (a loop filter's test, a region JOIN's
+                // segment): both user lists already name the owner, so only a value nothing reads
+                // is left here. An annotation region's result is not required, so its unread value
+                // is still dead.
+                draft.normUsersOf(id).empty() && draft.withUsersOf(id).empty() &&
+                isReplaceable(transaction, id) && !removalStrandsAnObservedRun(transaction, id)) {
                 // The statement that goes away may be the last reader of an effect, or of a
                 // computation that may fault, written inside it (`println(5) - 1` read by nothing).
                 // Its value is unread -- that is why it goes -- so there is no reader to hand the

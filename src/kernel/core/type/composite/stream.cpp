@@ -220,4 +220,15 @@ bool StreamType::assignableFrom(Type *sourceType) const {
     return sem::covers(resources_, other->resources_);
 }
 
+const StreamType *asStreamType(const Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Stream) {
+        return nullptr;
+    }
+    return static_cast<const StreamType *>(type);
+}
+
+StreamType *asStreamType(Type *type) {
+    return const_cast<StreamType *>(asStreamType(static_cast<const Type *>(type)));
+}
+
 } // namespace camel::core::type

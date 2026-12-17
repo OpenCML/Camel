@@ -109,4 +109,8 @@ class StreamType : public CompositeType {
     Type *terminalType_ = nullptr;
 };
 
+/// `type` as a stream type, or nullptr when it is not a stream.
+const StreamType *asStreamType(const Type *type);
+StreamType *asStreamType(Type *type);
+
 } // namespace camel::core::type

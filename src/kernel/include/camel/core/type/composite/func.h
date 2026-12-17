@@ -404,6 +404,10 @@ class OpenFunctionType final : public FunctionType {
     OpenFunctionType(const Parts &parts) : FunctionType(parts, true) {}
 };
 
+/// `type` as a function type (an open signature included), or nullptr when it is not one.
+const FunctionType *asFunctionType(const Type *type);
+FunctionType *asFunctionType(Type *type);
+
 /// Whether a value of type `value` may be the result of a function declared to give `declared`.
 /// A function declared `void` discards whatever its body ends with; this is the one position
 /// where `void` takes any type (`Type::assignableFrom` gives `void` to `void` only).

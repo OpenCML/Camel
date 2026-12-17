@@ -995,7 +995,7 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     // the whole classification; what implements it does not enter. A body-less declaration of
     // another shape that is conditioned the same way declares an operator of a function value
     // (`graph_of::<F>(f: F): Graph when is_function::<F>()`).
-    const auto *signature = tt::as_ptr<FunctionType>(gct->at(0)->dataType());
+    const auto *signature = asFunctionType(gct->at(0)->dataType());
     if (signature == nullptr || signature->normTypesCount() != 1 || !signature->hasExitType()) {
         return false;
     }
@@ -1019,7 +1019,7 @@ bool Builder::isPassDeclaration(const GCT::node_ptr_t &gct) {
     }
     // A pass takes the function it is applied to and nothing else. The same condition on a
     // declaration with more ordinary parameters is an operator that wants a function.
-    if (const auto *declared = tt::as_ptr<FunctionType>(gct->at(0)->dataType());
+    if (const auto *declared = asFunctionType(gct->at(0)->dataType());
         declared != nullptr && declared->normTypesCount() != 1) {
         return false;
     }
@@ -1119,7 +1119,7 @@ void_ptr_t Builder::visitDeclNode(const GCT::node_ptr_t &gct) {
         LEAVE("DECL");
         return nullptr;
     }
-    FunctionType *funcType = tt::as_ptr<FunctionType>(type);
+    FunctionType *funcType = asFunctionType(type);
     rejectRedeclaredFunction(gct->name(), funcType, gct, true);
     rejectOperatorConflict(gct->name(), funcType, gct);
     compile_graph_ptr_t graph =
@@ -1218,10 +1218,7 @@ void Builder::registerOrdinaryFunctionGraphs(const GCT::node_ptr_t &exec) {
         if (isGenericHere(type, child)) {
             continue;
         }
-        enterScope(
-            tt::as_ptr<FunctionType>(boundType(type)),
-            name,
-            parameterPortOrigins(context_, child));
+        enterScope(asFunctionType(boundType(type)), name, parameterPortOrigins(context_, child));
         // The graph is a placeholder until the declaration that owns it is walked: it is in the
         // scope now so that a default read above finds it, and the declaration takes it back
         // (`declareFunction`) instead of making a second graph of the same name and type.
@@ -1238,7 +1235,7 @@ compile_graph_ptr_t Builder::visitFuncNode(const GCT::node_ptr_t &gct) {
     std::string name         = gct->name();
     GCT::node_ptr_t typeLoad = gct->at(0);
     Type *type               = typeLoad->dataType();
-    FunctionType *funcType   = tt::as_ptr<FunctionType>(type);
+    FunctionType *funcType   = asFunctionType(type);
     if (gct->nativeDeclaration()) {
         // A body-less declaration declares an operator rule; there is no body to build
         // (visitDeclNode, step 1).

@@ -1,0 +1,232 @@
+/**
+ * Both halves of `scatter_rows` and `scatter_slice`, with the axis call forms included, read
+ * against arithmetic worked out by hand and against the engine's reverse
+ * (`scatterTakeArrayVjp` and `scatterSliceArrayVjp`, `lib/std/builtin/operators/derivative.cpp`).
+ *
+ * `scatter_rows(xs, indices, delta, axis)` adds `delta`'s slabs into `xs` at the positions
+ * `indices` names along `axis`; the forward law writes the same addition on the tangents, and the
+ * transpose keeps the base's cotangent and gathers the delta's at those rows and that axis. The
+ * gather is the axis form of the stated take: `permute` moves the axis to the front, `take_stated`
+ * reads the rows, and `permute` moves the result back.
+ *
+ * `scatter_slice(dx, like, axis, start, end, step)` puts `dx` in the positions of `like`'s shape
+ * the range names and the zero tangent in every other position. `like` only supplies the shape and
+ * the element type; its values never enter the answer, so its tangent is not read and its
+ * transpose is the zero of that shape. The range is read back with `slice_stated`, so the range can
+ * itself be transposed another order.
+ *
+ * The readings, with indices `[2, 0]`:
+ *
+ *   * rows along axis 0: base `[[1, 2], [3, 4], [5, 6]]`, delta `[[10, 20], [30, 40]]` gives
+ *     `[[31, 42], [3, 4], [15, 26]]`; seeds `dbase = [[0.25, 0.5], [0.75, 1.0], [1.25, 1.5]]`,
+ *     `ddelta = [[0.5, 1.0], [1.5, 2.5]]` give tangent `[[1.75, 3.0], [0.75, 1.0], [1.75, 2.5]]`.
+ *     Cotangent `[[1, 2], [3, 4], [5, 6]]` gives base `[[1, 2], [3, 4], [5, 6]]` and delta
+ *     `[[5, 6], [1, 2]]`.
+ *   * rows along axis 1: base `[[1, 2, 3], [4, 5, 6]]`, delta `[[10, 20], [30, 40]]` gives
+ *     `[[21, 2, 13], [44, 5, 36]]`; seeds `dbase = [[0.25, 0.5, 0.75], [1.0, 1.25, 1.5]]`,
+ *     `ddelta = [[0.5, 1.0], [1.5, 2.0]]` give tangent `[[1.25, 0.5, 1.25], [3.0, 1.25, 3.0]]`.
+ *     Cotangent `[[1, 2, 3], [4, 5, 6]]` gives base `[[1, 2, 3], [4, 5, 6]]` and delta
+ *     `[[3, 1], [6, 4]]`.
+ *   * slice along axis 0: like `[[9, 8], [7, 6], [5, 4]]`, dx `[[1, 2], [3, 4]]` gives
+ *     `[[1, 2], [3, 4], [0, 0]]`; seeds `ddx = [[0.25, 0.5], [0.75, 1.0]]`, `dlike` all nines give
+ *     tangent `[[0.25, 0.5], [0.75, 1.0], [0, 0]]`. Cotangent `[[1, 2], [3, 4], [5, 6]]` gives dx
+ *     `[[1, 2], [3, 4]]` and like zeros.
+ *   * slice along axis 1, step 2: like `[[9, 8, 7], [6, 5, 4]]`, dx `[[1, 2], [3, 4]]` gives
+ *     `[[1, 0, 2], [3, 0, 4]]`; seeds `ddx = [[0.25, 0.5], [0.75, 1.0]]`, `dlike` all nines give
+ *     tangent `[[0.25, 0, 0.5], [0.75, 0, 1.0]]`. Cotangent `[[1, 2, 3], [4, 5, 6]]` gives dx
+ *     `[[1, 3], [4, 6]]` and like zeros.
+ *   * the cube sum of the written array, base and delta carried by one weight, is `143431 w^3` for
+ *     rows along axis 1 and `100 w^3` for the slice along axis 1 with step 2; at `w = 1` their
+ *     first and second derivatives are `430293, 860586` and `300, 600`. The library reads the
+ *     first through `grad` and the second through `jvp(jvp(...))`; the engine reads both through
+ *     `grad` and `grad(grad(...))` and they agree.
+ */
+
+import { grad as engine_grad } from autodiff
+import { scatter_rows, scatter_slice } from std::kernels
+import { abs, sum } from tensor
+import { jvp, transpose } from transforms
+import { grad } from vjp
+
+func rows_axis0(base: float[3, 2], delta: float[2, 2]) => float[3, 2] {
+    return scatter_rows(base, [2, 0] as int[2], delta, 0) as float[3, 2]
+}
+
+func rows_axis1(base: float[2, 3], delta: float[2, 2]) => float[2, 3] {
+    return scatter_rows(base, [2, 0] as int[2], delta, 1) as float[2, 3]
+}
+
+func slice_axis0(dx: float[2, 2], like: float[3, 2]) => float[3, 2] {
+    return scatter_slice(dx, like, 0, 0 as int?, 2 as int?, 1) as float[3, 2]
+}
+
+func slice_axis1(dx: float[2, 2], like: float[2, 3]) => float[2, 3] {
+    return scatter_slice(dx, like, 1, 0 as int?, 3 as int?, 2) as float[2, 3]
+}
+
+func rows_cube(base: float[2, 3], delta: float[2, 2]) => float {
+    let y = scatter_rows(base, [2, 0] as int[2], delta, 1)
+    return sum(y * y * y)
+}
+
+func slice_cube(dx: float[2, 2]) => float {
+    let like = [[9.0, 8.0, 7.0], [6.0, 5.0, 4.0]] as float[2, 3]
+    let y = scatter_slice(dx, like, 1, 0 as int?, 3 as int?, 2)
+    return sum(y * y * y)
+}
+
+
+
+with <w: float>
+func rows_loss() => float {
+    let base = [[w, 2.0 * w, 3.0 * w], [4.0 * w, 5.0 * w, 6.0 * w]] as float[2, 3]
+    let delta = [[10.0 * w, 20.0 * w], [30.0 * w, 40.0 * w]] as float[2, 2]
+    let y = scatter_rows(base, [2, 0] as int[2], delta, 1)
+    return sum(y * y * y)
+}
+
+with <w: float>
+func slice_loss() => float {
+    let like = [[9.0, 8.0, 7.0], [6.0, 5.0, 4.0]] as float[2, 3]
+    let dx = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
+    let y = scatter_slice(dx, like, 1, 0 as int?, 3 as int?, 2)
+    return sum(y * y * y)
+}
+
+func main() sync {
+    let rows0_base = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] as float[3, 2]
+    let rows0_delta = [[10.0, 20.0], [30.0, 40.0]] as float[2, 2]
+    let rows0_dbase = [[0.25, 0.5], [0.75, 1.0], [1.25, 1.5]] as float[3, 2]
+    let rows0_ddelta = [[0.5, 1.0], [1.5, 2.5]] as float[2, 2]
+    let rows0_value_expected = [[31.0, 42.0], [3.0, 4.0], [15.0, 26.0]] as float[3, 2]
+    let rows0_tangent_expected = [[1.75, 3.0], [0.75, 1.0], [1.75, 2.5]] as float[3, 2]
+    let (rows0_value, rows0_tangent) = jvp(rows_axis0)(
+        rows0_base, rows0_delta, rows0_dbase, rows0_ddelta
+    )
+    let rows0_jvp_ok = sum(abs(rows0_value - rows0_value_expected)) == 0.0
+        && sum(abs(rows0_tangent - rows0_tangent_expected)) == 0.0
+
+    let rows0_ct = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] as float[3, 2]
+    let rows0_delta_expected = [[5.0, 6.0], [1.0, 2.0]] as float[2, 2]
+    let (rows0_base_back, rows0_delta_back) = transpose(rows_axis0)(rows0_ct)
+    let rows0_back_ok = sum(abs(rows0_base_back - rows0_ct)) == 0.0
+        && sum(abs(rows0_delta_back - rows0_delta_expected)) == 0.0
+
+    let rows1_base = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let rows1_delta = [[10.0, 20.0], [30.0, 40.0]] as float[2, 2]
+    let rows1_dbase = [[0.25, 0.5, 0.75], [1.0, 1.25, 1.5]] as float[2, 3]
+    let rows1_ddelta = [[0.5, 1.0], [1.5, 2.0]] as float[2, 2]
+    let rows1_value_expected = [[21.0, 2.0, 13.0], [44.0, 5.0, 36.0]] as float[2, 3]
+    let rows1_tangent_expected = [[1.25, 0.5, 1.25], [3.0, 1.25, 3.0]] as float[2, 3]
+    let (rows1_value, rows1_tangent) = jvp(rows_axis1)(
+        rows1_base, rows1_delta, rows1_dbase, rows1_ddelta
+    )
+    let rows1_jvp_ok = sum(abs(rows1_value - rows1_value_expected)) == 0.0
+        && sum(abs(rows1_tangent - rows1_tangent_expected)) == 0.0
+
+    let rows1_ct = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let rows1_delta_expected = [[3.0, 1.0], [6.0, 4.0]] as float[2, 2]
+    let (rows1_base_back, rows1_delta_back) = transpose(rows_axis1)(rows1_ct)
+    let rows1_back_ok = sum(abs(rows1_base_back - rows1_ct)) == 0.0
+        && sum(abs(rows1_delta_back - rows1_delta_expected)) == 0.0
+
+    'scatter_rows axis0 value00={} value20={} tangent00={} delta_back10={} jvp_ok={} back_ok={}'->format<
+        rows0_value[0][0], rows0_value[2][0], rows0_tangent[0][0],
+        rows0_delta_back[1][0], rows0_jvp_ok, rows0_back_ok>->println
+    'scatter_rows axis1 value00={} value02={} tangent10={} delta_back10={} jvp_ok={} back_ok={}'->format<
+        rows1_value[0][0], rows1_value[0][2], rows1_tangent[1][0],
+        rows1_delta_back[1][0], rows1_jvp_ok, rows1_back_ok>->println
+
+    let slice0_dx = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let slice0_like = [[9.0, 8.0], [7.0, 6.0], [5.0, 4.0]] as float[3, 2]
+    let slice0_ddx = [[0.25, 0.5], [0.75, 1.0]] as float[2, 2]
+    let slice0_dlike = [[9.0, 9.0], [9.0, 9.0], [9.0, 9.0]] as float[3, 2]
+    let slice0_value_expected = [[1.0, 2.0], [3.0, 4.0], [0.0, 0.0]] as float[3, 2]
+    let slice0_tangent_expected = [[0.25, 0.5], [0.75, 1.0], [0.0, 0.0]] as float[3, 2]
+    let (slice0_value, slice0_tangent) = jvp(slice_axis0)(
+        slice0_dx, slice0_like, slice0_ddx, slice0_dlike
+    )
+    let slice0_jvp_ok = sum(abs(slice0_value - slice0_value_expected)) == 0.0
+        && sum(abs(slice0_tangent - slice0_tangent_expected)) == 0.0
+
+    let slice0_ct = [[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]] as float[3, 2]
+    let slice0_dx_expected = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let slice0_like_expected = [[0.0, 0.0], [0.0, 0.0], [0.0, 0.0]] as float[3, 2]
+    let (slice0_dx_back, slice0_like_back) = transpose(slice_axis0)(slice0_ct)
+    let slice0_back_ok = sum(abs(slice0_dx_back - slice0_dx_expected)) == 0.0
+        && sum(abs(slice0_like_back - slice0_like_expected)) == 0.0
+
+    let slice1_dx = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let slice1_like = [[9.0, 8.0, 7.0], [6.0, 5.0, 4.0]] as float[2, 3]
+    let slice1_ddx = [[0.25, 0.5], [0.75, 1.0]] as float[2, 2]
+    let slice1_dlike = [[9.0, 9.0, 9.0], [9.0, 9.0, 9.0]] as float[2, 3]
+    let slice1_value_expected = [[1.0, 0.0, 2.0], [3.0, 0.0, 4.0]] as float[2, 3]
+    let slice1_tangent_expected = [[0.25, 0.0, 0.5], [0.75, 0.0, 1.0]] as float[2, 3]
+    let (slice1_value, slice1_tangent) = jvp(slice_axis1)(
+        slice1_dx, slice1_like, slice1_ddx, slice1_dlike
+    )
+    let slice1_jvp_ok = sum(abs(slice1_value - slice1_value_expected)) == 0.0
+        && sum(abs(slice1_tangent - slice1_tangent_expected)) == 0.0
+
+    let slice1_ct = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let slice1_dx_expected = [[1.0, 3.0], [4.0, 6.0]] as float[2, 2]
+    let slice1_like_expected = [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] as float[2, 3]
+    let (slice1_dx_back, slice1_like_back) = transpose(slice_axis1)(slice1_ct)
+    let slice1_back_ok = sum(abs(slice1_dx_back - slice1_dx_expected)) == 0.0
+        && sum(abs(slice1_like_back - slice1_like_expected)) == 0.0
+
+    'scatter_slice axis0 value00={} value20={} tangent11={} like_back00={} jvp_ok={} back_ok={}'->format<
+        slice0_value[0][0], slice0_value[2][0], slice0_tangent[1][1],
+        slice0_like_back[0][0], slice0_jvp_ok, slice0_back_ok>->println
+    'scatter_slice axis1 value02={} value11={} tangent12={} dx_back11={} jvp_ok={} back_ok={}'->format<
+        slice1_value[0][2], slice1_value[1][1], slice1_tangent[1][2],
+        slice1_dx_back[1][1], slice1_jvp_ok, slice1_back_ok>->println
+
+    let rows_engine_first = engine_grad(rows_loss)<1.0>()
+    let rows_library_first = grad(rows_loss)<1.0>()
+    let rows_grad_ok = rows_engine_first == 430293.0 && rows_library_first == 430293.0
+    let rows_engine_second = engine_grad(engine_grad(rows_loss))<1.0>()
+    let rows_w_dbase = [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as float[2, 3]
+    let rows_w_ddelta = [[10.0, 20.0], [30.0, 40.0]] as float[2, 2]
+    let (_, rows_library_pair) = jvp(jvp(rows_cube))(
+        rows1_base, rows1_delta, rows_w_dbase, rows_w_ddelta,
+        rows_w_dbase, rows_w_ddelta,
+        [[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]] as float[2, 3],
+        [[0.0, 0.0], [0.0, 0.0]] as float[2, 2]
+    )
+    let (rows_library_first2, rows_library_second2) = rows_library_pair
+    let rows_second_ok = rows_library_first2 == rows_engine_first
+        && rows_library_second2 == rows_engine_second
+        && rows_library_first2 == 430293.0 && rows_library_second2 == 860586.0
+        && rows_engine_first == 430293.0 && rows_engine_second == 860586.0
+    'scatter_rows grad engine={} library={} ok={}'->format<
+        rows_engine_first, rows_library_first, rows_grad_ok>->println
+    'scatter_rows second library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        rows_library_first2, rows_library_second2,
+        rows_engine_first, rows_engine_second, rows_second_ok>->println
+
+    let slice_engine_first = engine_grad(slice_loss)<1.0>()
+    let slice_library_first = grad(slice_loss)<1.0>()
+    let slice_grad_ok = slice_engine_first == 300.0 && slice_library_first == 300.0
+    let slice_engine_second = engine_grad(engine_grad(slice_loss))<1.0>()
+    let slice_w_dx = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let (_, slice_library_pair) = jvp(jvp(slice_cube))(
+        slice1_dx, slice_w_dx, slice_w_dx,
+        [[0.0, 0.0], [0.0, 0.0]] as float[2, 2]
+    )
+    let (slice_library_first2, slice_library_second2) = slice_library_pair
+    let slice_second_ok = slice_library_first2 == slice_engine_first
+        && slice_library_second2 == slice_engine_second
+        && slice_library_first2 == 300.0 && slice_library_second2 == 600.0
+        && slice_engine_first == 300.0 && slice_engine_second == 600.0
+    'scatter_slice grad engine={} library={} ok={}'->format<
+        slice_engine_first, slice_library_first, slice_grad_ok>->println
+    'scatter_slice second library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        slice_library_first2, slice_library_second2,
+        slice_engine_first, slice_engine_second, slice_second_ok>->println
+
+    let all_same = rows0_jvp_ok && rows0_back_ok && rows1_jvp_ok && rows1_back_ok
+        && slice0_jvp_ok && slice0_back_ok && slice1_jvp_ok && slice1_back_ok
+        && rows_grad_ok && rows_second_ok && slice_grad_ok && slice_second_ok
+    'scatter_rows_slice all_same={}'->format<all_same>->println
+}
