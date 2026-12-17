@@ -729,8 +729,15 @@ StateRead readLoopState(
         }
     }
     read.initialNeeded = !firstIsUpdate || otherReaders != 0;
-    // The loop's value is the sequence of the states its rounds leave: a reader that needs the
-    // rounds as a sequence sees the same array in every position of a state written in place.
+    // The loop's value is the sequence of the states its rounds leave only when it wraps its state
+    // (several states or a collection) or delivers a stream: a reader that needs the rounds as a
+    // sequence sees the same array in every position of a state written in place. A loop with one
+    // state and no collection whose value is not a stream hands out that state itself; its readers
+    // read the state, not the rounds.
+    const camel::core::type::Type *loopValueType = view.typeOf(loopRef);
+    const bool valueHoldsRounds =
+        loop.valueIsTuple() ||
+        (loopValueType != nullptr && loopValueType->code() == camel::core::type::TypeCode::Stream);
     bool readsRounds = false;
     // Whether a reader of a state's component reads the value that state ended the last round with
     // and nothing that would keep it: a length, the emptiness or the last element read it and look
@@ -759,7 +766,9 @@ StateRead readLoopState(
                out->code() != camel::core::type::TypeCode::Function &&
                out->code() != camel::core::type::TypeCode::Void;
     };
-    for (const gc_node_ref_t reader : graph.uses().norm(loopRef)) {
+    const std::span<const gc_node_ref_t> loopValueReaders =
+        valueHoldsRounds ? graph.uses().norm(loopRef) : std::span<const gc_node_ref_t>{};
+    for (const gc_node_ref_t reader : loopValueReaders) {
         // A member read of the loop's value answers for one component of it -- for a state, the
         // value it ended with, for a collecting slot, the rounds. What decides whether the rounds
         // are read is what reads that component: a length or the last element of it looks no
