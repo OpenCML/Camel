@@ -232,3 +232,10 @@ modules.graph_function	graph_function.fuse_primitive	C-1216-151
 linear.order_edges_regions	order_edges_regions.interp	C-1216-151
 linear.order_edges_regions	order_edges_regions.nvm	C-1216-151
 opt.commit_refusal	commit_refusal.loop_body_read	C-1216-151
+
+# Measured tip c2d48ad9b5 (reading 2026-12-17-promotion-269): the law batch took the `rulesets.jvp`
+# table from 434 heads to 448 (three new law groups with forward and reverse rules), while the
+# static count in compile.rulesets' rule-heads-twice case still says 434. The count batch moves the
+# assertion to the measured size right after; until it lands these two cases are known.
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.fvm	C-1216-154
+compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1216-154
