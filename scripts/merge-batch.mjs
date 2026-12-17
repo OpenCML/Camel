@@ -164,7 +164,9 @@
  * versions), and calling that a revert would refuse a legitimate lane.
  *
  * "The merge changes nothing" is the other, harmless case: the lane's content is already in the tip,
- * so nothing about it is behind. It stays a skip, and no `would revert:` line is printed for it.
+ * so nothing about it is behind. It stays a skip, and no `would revert:` line is printed for it. An
+ * atomic batch counts it as landed, the same as a lane whose tip is already an ancestor: what the
+ * batch was asked to carry is in the result.
  *
  * The push moves two things. `integration`'s truth is the repository's (`--remote`); the host's bare
  * repository (`internal/tools/camel-gate.local.json`: `sshHost` + `hostBareRepo`, or
@@ -806,7 +808,7 @@ function mergeOne(lane, laneSha, intoName, baseSha, allowRevert) {
     }
     if (git(['diff', '--cached', '--quiet'], { allowFailure: true }).code === 0) {
         git(['merge', '--abort'], { allowFailure: true })
-        return { ok: false, reason: 'the merge changes nothing: its content is already in the tip' }
+        return { ok: false, reason: 'the merge changes nothing: its content is already in the tip', inTip: true }
     }
     // The per-case times stay on the record branch: a merge that would add one is trimmed here, after
     // the merge and before the commit, so the tree that goes out carries none and the branch still
@@ -1996,7 +1998,7 @@ function main() {
             }
             const result = mergeOne(lane, sha, args.integration, baseSha, args.allowRevert)
             if (result.ok) merged.push({ lane, sha: result.sha })
-            else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict, revert: result.revert })
+            else skipped.push({ branch: lane.branch, reason: afterReason ? `${afterReason}: ${result.reason}` : result.reason, conflict: result.conflict, revert: result.revert, inTip: result.inTip === true })
         }
     }
     mergeAll(resolved, '')
