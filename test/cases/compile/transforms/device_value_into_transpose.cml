@@ -1,12 +1,16 @@
 /**
- * A transposition that reaches a value moved to the device is refused by name.
+ * A transposition that reaches a value moved to the device reverses the move.
  *
- * `upload` and `download` are pure value identities, so `move` keeps its type and the transpose
- * family holds no rule for the `download` step. The walk names the step, its node and the operator
- * it met, and refuses rather than answering with a zero: a zero there would be a wrong number,
- * since `download(upload(x))` reads `x`.
+ * `upload` and `download` are pure value identities, so `move` keeps its type and its transpose
+ * holds laws for both steps. A transfer is linear in the value, and the transpose of `upload` is
+ * `download` while the transpose of `download` is `upload`: the cotangent crosses the same boundary
+ * back to where the operand lives. The transpose of `download(upload(x))` is therefore
+ * `download(upload(ct))`; moved against a cotangent of `[1, 2]`, it answers `[1, 2]` and its sum is
+ * `3.0`. A walk that took the transfers for identity in the source direction, or refused them,
+ * would not read that number.
  */
 
+import rulesets.transpose
 import { sum } from tensor
 import { transpose } from transforms
 import { download, upload } from tiles
@@ -18,5 +22,5 @@ func move(x: f32[...]) => f32[...] {
 func main() {
     let back = transpose(move)
     let cotangents = back([1.0, 2.0] as f32[])
-    println("dx {:.3f}", sum(cotangents.0))
+    println(`dx ${sum(cotangents.0):.3f}`)
 }

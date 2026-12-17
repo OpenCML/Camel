@@ -1,0 +1,50 @@
+/**
+ * A function that moves its weight to the device, multiplies it by another value, and brings the
+ * product back is differentiated by the library's `grad`, and the gradient is the gradient of the
+ * same function with no move at all.
+ *
+ * `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md` 3):
+ * `upload(w) * upload(x)` has the value `w * x` whatever the placement of its data blocks, and
+ * `download` returns that product to the host. The case runs with `--devices cpu`, where the two
+ * transfers are identities and the product stays a host operation, so both the forward walk and the
+ * reverse walk see the transfers without needing a device block around the product. The function
+ * computes `sum(w * x)`, whose gradient with respect to `w` is `x`; the CPU reference computes the
+ * same `sum(w * x)` without moving anything, and its gradient is `x` too.
+ *
+ * The derivative is carried by the library's reverse walk: `upload`'s transpose is `download` and
+ * `download`'s transpose is `upload`, so the cotangent of the product goes to the device with the
+ * upload that inverts the forward download, picks up `x` from the product, and comes back to the
+ * host with the download that inverts the forward upload. A missing transposed law refuses the
+ * walk; the two columns read the same array at every position.
+ *
+ * At `w = [1, 2, 3]` and `x = [4, 5, 6]` both gradients are `[4, 5, 6]`. The plain function has
+ * one multiply and one sum, the moved one has those and the two transfers, so an implementation
+ * that drops a cotangent in the transfer, or sends it through the same direction twice, cannot
+ * print both columns as `[4.0, 5.0, 6.0]`.
+ */
+
+import rulesets.jvp
+import rulesets.transpose
+import { sum } from tensor
+import { download, upload } from tiles
+import { grad } from vjp
+
+with <w: f32[3]>
+func moved(x: f32[3]) => f32 {
+    return sum(download(upload(w) * upload(x)))
+}
+
+with <w: f32[3]>
+func plain(x: f32[3]) => f32 {
+    return sum(w * x)
+}
+
+func main() sync {
+    let w = [1.0, 2.0, 3.0] as f32[3]
+    let x = [4.0, 5.0, 6.0] as f32[3]
+    let moved_gradient = grad(moved)<w>(x)
+    let plain_gradient = grad(plain)<w>(x)
+    println(`moved = [${moved_gradient[0]:.1f}, ${moved_gradient[1]:.1f}, ${moved_gradient[2]:.1f}]`)
+    println(`plain = [${plain_gradient[0]:.1f}, ${plain_gradient[1]:.1f}, ${plain_gradient[2]:.1f}]`)
+    println(`analytic = [4.0, 5.0, 6.0]`)
+}

@@ -56,6 +56,7 @@ import { erfc as math_erfc, erf as math_erf, exp as math_exp, log as math_log, m
 // import from the forward side.
 import { avg_pool2d, avg_pool2d_grad, avg_pool2d_stated, conv2d, conv2d_bias_grad, conv2d_bias_grad_shaped, conv2d_input_grad, conv2d_input_grad_shaped, conv2d_kernel_grad, conv2d_kernel_grad_shaped, embedding, embedding_table_grad, max_pool2d, max_pool2d_grad, softmax_cross_entropy, softmax_cross_entropy_grad } from nn
 import { abs, add_stated, broadcast_like, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, layer_norm_grad, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, ones_like, permute, pick_at, pow, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, softmax_grad, sqrt, subtract, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros, zeros_like } from tensor
+import { download, upload } from tiles
 import { is_float, is_same } from types
 import { ruleset } from rewrite
 
@@ -2191,4 +2192,35 @@ export rule avg_pool2d_stated_t::<T, X, E, K, S, P>(x: X, extents: E, kernel: K,
 /// the shape both halves are filed at.
 export rule embedding_t::<T>(table: T[...], indices: int[...]) when is_float::<T>() { embedding(table, indices) => func (ct: T[...]) {
     embedding_table_grad(table, indices, ct)
+} }
+
+// ---- the transpose rules of the value transfers ----
+//
+// `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md`): they
+// give the same tree back and only move where its data blocks are. A transfer is therefore linear
+// in the value, and the transpose of one transfer is the other: the cotangent of the value that
+// was uploaded is downloaded back to where the operand lives, and the cotangent of the value that
+// was downloaded is uploaded to where the operand lives. The transpose walk instantiates a law at
+// the cotangent's element type for an array and at the whole type otherwise, so the scalar and
+// aggregate operands use `T` while an array of any rank writes its open rank as `T[...]`; these
+// shape variants are the transfer's identity and its one inverse.
+
+/// The transpose of `upload(x)`: the cotangent comes back from the device with `download`.
+export rule upload_t::<T>(x: T) { upload(x) => func (ct: T) {
+    download(ct)
+} }
+
+/// The transpose of an uploaded array: the element rule is `T` and the array is open rank.
+export rule upload_tensor_t::<T>(x: T[...]) { upload(x) => func (ct: T[...]) {
+    download(ct)
+} }
+
+/// The transpose of `download(x)`: the cotangent goes back to the device with `upload`.
+export rule download_t::<T>(x: T) { download(x) => func (ct: T) {
+    upload(ct)
+} }
+
+/// The transpose of a downloaded array: the element rule is `T` and the array is open rank.
+export rule download_tensor_t::<T>(x: T[...]) { download(x) => func (ct: T[...]) {
+    upload(ct)
 } }

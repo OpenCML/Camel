@@ -44,6 +44,7 @@ import { avg_pool2d, avg_pool2d_stated, batch_norm_train, conv2d, embedding, max
 import { abs, add_stated, concat, concat_stated, div_stated, erf, erfc, exp, full, gelu, layer_norm, linear, log, log_softmax, matmul, matmul_stated, multiply, max, max_axis_stated, maximum, mean, mean_axis_stated, mean_stated, min, min_axis_stated, minimum, mul_stated, numel, one_hot, ones_like, permute, pick_at, relu, reshape, reshape_stated, rsqrt, shape, sigmoid, softmax, sqrt, subtract_stated, sum, sum_axis_stated, sum_stated, sum_to, sum_to_stated, take, take_stated, tanh, transpose, unsqueeze, where, zeros_like } from tensor
 import { is_array, is_float, is_integer, is_same, is_string, Tangent } from types
 import { shape as array_shape } from array
+import { download, upload } from tiles
 import { ruleset } from rewrite
 
 /// A value of type `T` with its tangent: what a forward transform carries for one value.
@@ -2585,3 +2586,32 @@ export rule jvp_batch_norm_train::<T>(
         )
     }
 }
+
+// ---- the forward rules of the value transfers ----
+//
+// `upload` and `download` are pure value identities: they give the same tree back and only move
+// where its data blocks are. The tangent of a value is a value of the same tree, so it follows the
+// value through the same transfer: an uploaded value's tangent is uploaded, and a downloaded
+// value's tangent is downloaded. A law is instantiated at the element type of an array
+// (`rule_types.h`), so the scalar and aggregate operands, whose whole type is `T`, and the arrays,
+// whose open rank is written `T[...]`, are the two shapes of that identity.
+
+/// The tangent of `upload(x)`: the tangent is uploaded with its value.
+export rule jvp_upload::<T>(x: T) { upload(x) => func (dx: T) {
+    upload(dx)
+} }
+
+/// The tangent of an uploaded array: the element rule is `T` and the array is open rank.
+export rule jvp_upload_tensor::<T>(x: T[...]) { upload(x) => func (dx: T[...]) {
+    upload(dx)
+} }
+
+/// The tangent of `download(x)`: the tangent is downloaded with its value.
+export rule jvp_download::<T>(x: T) { download(x) => func (dx: T) {
+    download(dx)
+} }
+
+/// The tangent of a downloaded array: the element rule is `T` and the array is open rank.
+export rule jvp_download_tensor::<T>(x: T[...]) { download(x) => func (dx: T[...]) {
+    download(dx)
+} }
