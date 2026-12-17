@@ -1194,6 +1194,11 @@ void FastVMSchedPass::runFaultBoundaryNested(
     const slot_t value =
         camel::execute::runAcrossBoundary(camel::execute::exitValueType(*calleeGraph), true, [&] {
             fillFrame(calleeFrame);
+            camel::execute::prepareCallFrameForSlot(
+                callerFrame,
+                self,
+                calleeGraph->execPlan(),
+                calleeFrame);
             try {
                 return callElement(
                     HigherOrderCallSite{
@@ -1472,6 +1477,11 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         bc->directCallSrcArgs(),
                         bc->directCallDstSlots(),
                         bc->directCallArgTypes());
+                    camel::execute::prepareCallFrameForSlot(
+                        *caller,
+                        bc->result,
+                        target->execPlan(),
+                        callee);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
@@ -1487,6 +1497,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     const JitEntryFn entry = reinterpret_cast<JitEntryFn>(getFuncExtraFn(bc));
                     const bool framedEntry = entry != nullptr && getFuncExtraFramed(bc);
                     captureCallArgValues(cur, bc->directCallSrcArgs(), tailArgValuesScratch_);
+                    camel::execute::applyTailCallRowsForSlot(*cur, bc->result);
+                    if (bc->result != 0) {
+                        cur->set(bc->result, NullSlot);
+                    }
                     framePool_.release(cur);
                     Frame *callee = framePool_.acquire(target->frameLayout());
                     cur           = callee;
@@ -1495,6 +1509,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         bc->directCallDstSlots(),
                         bc->directCallArgTypes(),
                         tailArgValuesScratch_);
+                    camel::execute::applyCalleeIncoming(target->execPlan(), callee);
                     if (auto value = startCallee(target, callee, entry, framedEntry)) {
                         result          = *value;
                         activationEnded = true;
@@ -1568,9 +1583,14 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                                 indirectSiteFor(pc, function, cur, nargs, wargs, bc->result);
                             const IndirectCallValues values =
                                 captureIndirectCallValues(site, cur, function);
+                            camel::execute::applyTailCallRowsForSlot(*cur, bc->result);
+                            if (bc->result != 0) {
+                                cur->set(bc->result, NullSlot);
+                            }
                             framePool_.release(cur);
                             Frame *callee = framePool_.acquire(target->frameLayout());
                             fillIndirectCallFrameFromValues(site, callee, function, values);
+                            camel::execute::applyCalleeIncoming(target->execPlan(), callee);
                             cur                    = callee;
                             const JitEntryFn entry = jitFnOf(target);
                             const bool framedEntry = entry != nullptr && fastVmJitFramedOf(target);
@@ -1584,6 +1604,11 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                         requireNestedCallRoom(cur);
                         Frame *callee = framePool_.acquire(target->frameLayout());
                         populateIndirectCallFrame(cur, callee, function, nargs, wargs, bc->result);
+                        camel::execute::prepareCallFrameForSlot(
+                            *cur,
+                            bc->result,
+                            target->execPlan(),
+                            callee);
                         ++nestedCalls_;
                         const slot_t value = invokeCallOrJit(
                             graphEntryPc(target),

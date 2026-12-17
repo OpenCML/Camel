@@ -282,10 +282,12 @@ Frame *NodeVMSchedPass::tailCallFrame(
 
 void NodeVMSchedPass::releaseTailFrames(Frame *&tailLow, Frame *&tailHigh) {
     if (tailHigh != nullptr) {
+        tailHigh->releaseHeldCounts(false);
         framePool_.release(tailHigh);
         tailHigh = nullptr;
     }
     if (tailLow != nullptr) {
+        tailLow->releaseHeldCounts(false);
         framePool_.release(tailLow);
         tailLow = nullptr;
     }
@@ -344,8 +346,38 @@ std::atomic<operator_t> *NodeVMSchedPass::resolvedOpersOf(const camel::runtime::
 }
 
 void NodeVMSchedPass::releaseFrames(NodeWalk &walk) {
-    releaseTailFrames(walk.tailLow, walk.tailHigh);
-    framePool_.release(walk.rootFrame);
+    // A normal end transfers the references the plan kept for the program out of the frame that
+    // returned them; the frames it passed through on the way, and the frames above it, were left
+    // by a tail call and give everything back. The frame the walk ended on is the one whose kept
+    // slots stay; every other frame is an abandoned activation and gives every held reference.
+    Frame *current        = walk.frame;
+    bool currentReleased  = false;
+    const auto releaseOne = [&](Frame *frame, bool normalEnd) {
+        if (frame != nullptr) {
+            frame->releaseHeldCounts(normalEnd);
+            framePool_.release(frame);
+        }
+    };
+    if (walk.tailHigh != nullptr) {
+        releaseOne(walk.tailHigh, current == walk.tailHigh);
+        currentReleased = currentReleased || current == walk.tailHigh;
+        walk.tailHigh   = nullptr;
+    }
+    if (walk.tailLow != nullptr) {
+        releaseOne(walk.tailLow, current == walk.tailLow);
+        currentReleased = currentReleased || current == walk.tailLow;
+        walk.tailLow    = nullptr;
+    }
+    if (walk.rootFrame != nullptr) {
+        const bool isCurrent = current == walk.rootFrame;
+        releaseOne(walk.rootFrame, isCurrent);
+        currentReleased = currentReleased || isCurrent;
+        walk.rootFrame  = nullptr;
+    }
+    if (!currentReleased && current != nullptr) {
+        releaseOne(current, true);
+    }
+    walk.frame = nullptr;
 }
 
 namespace {
@@ -681,6 +713,18 @@ struct NodeVMSchedPass::NodePolicy {
             // it was producing instead of carrying its state into another graph.
             walk.producing = nullptr;
 
+            // The source's rows run before its frame is handed over: the caller hands its argument
+            // references off or keeps copies for them, and the target's incoming rows wait until
+            // the staged arguments are in their ports. The call's own result is the target's; the
+            // source slot for it is cleared without a count so releasing the frame cannot read a
+            // value it never produced.
+            const camel::runtime::ExecPlan *sourcePlan = currPlan;
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            if (n->dataIndex != 0) {
+                lastFrame->set(n->dataIndex, NullSlot);
+            }
+            lastFrame->releaseHeldCounts(false);
+
             if (funcRuntimeGraph != currRuntimeGraph) {
                 // Switch to the callee graph and its topo sequence. The program may differ even
                 // when the graph version is shared, and a direct callee is read in the function
@@ -699,8 +743,12 @@ struct NodeVMSchedPass::NodePolicy {
                 lastFrame,
                 tailLow,
                 tailHigh,
-                [&](Frame *dest) { camel::execute::fillFrameFromStagedIndirectCall(dest, staged); },
+                [&](Frame *dest) {
+                    dest->releaseHeldCounts(false);
+                    camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
+                },
                 [] {});
+            camel::execute::applyCalleeIncoming(funcRuntimeGraph->execPlan(), currFrame);
             walk.position = 0;
             return NodeOutcome::TailCall;
         }
@@ -733,6 +781,12 @@ struct NodeVMSchedPass::NodePolicy {
                         calleeFrame,
                         currRuntimeGraph,
                         nodeRef);
+                    camel::execute::prepareCallFrame(
+                        *currPlan,
+                        currFrame,
+                        nodeRef,
+                        funcRuntimeGraph->execPlan(),
+                        calleeFrame);
                     return owner.call(funcRuntimeGraph, calleeFrame, func->program());
                 });
         } else {
@@ -742,6 +796,12 @@ struct NodeVMSchedPass::NodePolicy {
                 funcFrame,
                 currRuntimeGraph,
                 nodeRef);
+            camel::execute::prepareCallFrame(
+                *currPlan,
+                currFrame,
+                nodeRef,
+                funcRuntimeGraph->execPlan(),
+                funcFrame);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
         }
         if (n->dataIndex != 0) {
@@ -801,6 +861,21 @@ struct NodeVMSchedPass::NodePolicy {
 
             const auto argSlots = currPlan->directCallArgSlotsOf(i);
             const auto *layout  = &runtimeTarget->execPlan();
+            // Stage every argument before the source frame's rows run: a handoff empties the
+            // source slot, and a reused frame is filled only from these staged values.
+            callArgScratch_.resize(argSlots.size());
+            for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
+                callArgScratch_[argIndex] = lastFrame->get<slot_t>(argSlots[argIndex]);
+            }
+            // The source's rows run before the frame is handed over; the target's incoming rows
+            // run after the staged arguments are in their ports. The call's own result belongs to
+            // the target, so its source slot is cleared without a count.
+            const camel::runtime::ExecPlan *sourcePlan = currPlan;
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            if (n->dataIndex != 0) {
+                lastFrame->set(n->dataIndex, NullSlot);
+            }
+            lastFrame->releaseHeldCounts(false);
             if (runtimeTarget != currRuntimeGraph) {
                 // Switch to the callee graph and its topo sequence.
                 currRuntimeGraph = runtimeTarget;
@@ -810,39 +885,24 @@ struct NodeVMSchedPass::NodePolicy {
                 currOpers        = owner.resolvedOpersOf(*currPlan);
                 currNodes        = currPlan->topo;
             }
-            // A binder that reads the source frame is safe only while that frame lives; the
-            // selection below may release it. Stage in that one case, and bind from the staged
-            // values afterwards. Every other path still binds straight from source.
-            bool argsStaged = false;
-            currFrame       = owner.tailCallFrame(
+            const auto *targetPlan = &runtimeTarget->execPlan();
+            currFrame              = owner.tailCallFrame(
                 runtimeTarget,
                 rootFrame,
                 lastFrame,
                 tailLow,
                 tailHigh,
                 [&](Frame *dest) {
-                    if (!argsStaged) {
-                        bindDirectCallFrameSlots(
-                            lastFrame,
-                            dest,
-                            layout,
-                            argSlots,
-                            callArgScratch_);
-                        return;
-                    }
+                    dest->releaseHeldCounts(false);
                     for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
                         dest->set(layout->calleePortSlots[argIndex], callArgScratch_[argIndex]);
                     }
+                    camel::runtime::shareCallArgumentsForSecondName(*runtimeTarget, dest);
                 },
-                [&] {
-                    callArgScratch_.resize(argSlots.size());
-                    for (size_t argIndex = 0; argIndex < argSlots.size(); ++argIndex) {
-                        callArgScratch_[argIndex] = lastFrame->get<slot_t>(argSlots[argIndex]);
-                    }
-                    argsStaged = true;
-                });
+                [] {});
             // The callee's graph is entered at its own first node: the position is the walk's,
             // and this walk is leaving the graph it had reached in the middle of.
+            camel::execute::applyCalleeIncoming(*targetPlan, currFrame);
             walk.position = 0;
             return NodeOutcome::TailCall;
         }
@@ -878,11 +938,18 @@ struct NodeVMSchedPass::NodePolicy {
                         layout,
                         argSlots,
                         callArgScratch_);
+                    camel::execute::prepareCallFrame(
+                        *currPlan,
+                        currFrame,
+                        nodeRef,
+                        *layout,
+                        calleeFrame);
                     return owner.call(runtimeTarget, calleeFrame, currProgram);
                 });
         } else {
             funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
             bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
+            camel::execute::prepareCallFrame(*currPlan, currFrame, nodeRef, *layout, funcFrame);
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
         }
 

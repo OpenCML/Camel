@@ -1642,6 +1642,9 @@ inline bool loopEnd(
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
         }
     }
+    if (const auto *roundGraph = frame.graph()) {
+        camel::runtime::applyRefEntriesForLoopRound(roundGraph->execPlan(), &frame, loop);
+    }
     frame.set(loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
     // One round of this loop ended: the step boundary and the per-step numbers of `std::profile`

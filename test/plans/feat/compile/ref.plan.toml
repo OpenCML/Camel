@@ -736,9 +736,10 @@ verify_script = '''
   assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
     'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
   const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
-  assert(main !== undefined && /^PLAN_REFS main produced 3 copies 0 give-backs 3 kept 0 /.test(main),
-    'main makes the box, the closure and the array, and gives each producing reference back: ' +
-      (main || 'none'))
+  assert(main !== undefined &&
+    /^PLAN_REFS main produced 3 copies 1 give-backs 2 kept 0 handoffs 2 incoming 0 /.test(main),
+    'main makes the box and the closure, retains one copy of the array constant, and hands the ' +
+      'box, the array and the closure to the operator: ' + (main || 'none'))
   // The captured handle's producing reference comes back at the BIND, before the operator: the
   // closure keeps its own count on it, so no reference is deferred to the closure's death.
   const bind = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind BIND /.test(l))
@@ -748,15 +749,19 @@ verify_script = '''
   assert(Number.isFinite(bindAt) && capture,
     'the captured handle comes back where the closure captures it: the BIND at ' + bindAt +
       ' rows ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + bindAt + ' ')).join(' | '))
-  // The operator's position gives the closure and the array back; the box is not given again there.
+  // The operator's position hands the closure and the array to the callee, and gives the call's
+  // own result back; the box is not handed off again there.
   const fn = lines.find(l => /^PLAN_REFS main at \d+ value \d+ kind FUNC /.test(l))
   const fnAt = Number(fn?.match(/ at (\d+) /)?.[1])
   const fnValue = Number(fn?.match(/ value (\d+) kind FUNC /)?.[1])
-  const atFn = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' give '))
-  assert(Number.isFinite(fnAt) && atFn.length === 2 &&
-    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' give value ' + bindValue + ' x1') &&
+  const arrayRow = lines.find(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' retain '))
+  const arrayValue = Number(arrayRow?.match(/ retain value (\d+) /)?.[1])
+  const atFn = lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at ' + fnAt + ' '))
+  assert(Number.isFinite(fnAt) && Number.isFinite(arrayValue) &&
+    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + bindValue + ' x1') &&
+    atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' handoff value ' + arrayValue + ' x1') &&
     atFn.includes('PLAN_REF_ENTRIES main at ' + fnAt + ' give value ' + fnValue + ' x1'),
-    'the operator gives back the closure and the array, not the box: ' + atFn.join(' | '))
+    'the operator hands the closure and the array on, not the box: ' + atFn.join(' | '))
   // The run: the marking collector keeps the one box live until the exit disposes it.
   const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
   assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
@@ -829,20 +834,25 @@ verify_script = '''
   assert(marked.length > 0 && marked.every(l => / marked 0 with-give 0$/.test(l)),
     'no marked operator carries a reference back: ' + (marked.join(' | ') || 'none'))
   const main = lines.find(l => l.startsWith('PLAN_REFS main produced '))
-  assert(main !== undefined && /^PLAN_REFS main produced 4 copies 0 give-backs 4 kept 0 /.test(main),
-    'main makes the box, the closure, the result and the last value, and gives four references back: ' +
-      (main || 'none'))
-  // The FUNC that takes the accumulator gives the box's producing reference back; the operator
-  // carries the closure and gives it back at 5, so the box is not given again there.
-  assert(lines.includes('PLAN_REF_ENTRIES main at 4 give value 1 x1') &&
-    !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1'),
-    'the FUNC gives the box back at position 4 and does not give the closure there: ' +
+  assert(main !== undefined &&
+    /^PLAN_REFS main produced 4 copies 2 give-backs 3 kept 0 handoffs 3 incoming 0 /.test(main),
+    'main makes the box, the closure and the result, hands the box, the array and the closure to ' +
+      'the callee, and gives the result and the last value back: ' + (main || 'none'))
+  // The FUNC that takes the accumulator hands the box's producing reference on, and hands the
+  // array and closure over together; the result is given back at 5, so nothing is given at 4.
+  assert(lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 1 x1') &&
+    !lines.includes('PLAN_REF_ENTRIES main at 4 give value 4 x1') &&
+    lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 2 x1') &&
+    lines.includes('PLAN_REF_ENTRIES main at 4 handoff value 3 x1') &&
+    lines.includes('PLAN_REF_ENTRIES main at 4 retain value 2 x1') &&
+    lines.includes('PLAN_REF_ENTRIES main at 4 retain value 3 x1'),
+    'the FUNC hands the box, array and closure on at position 4: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 4 ')).join(' | '))
   assert(!lines.includes('PLAN_REF_ENTRIES main at 5 give value 1 x1'),
     'the operator does not give the box back again: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
   assert(lines.includes('PLAN_REF_ENTRIES main at 5 give value 4 x1'),
-    'the operator gives the closure back: ' +
+    'the operator gives the result back: ' +
       lines.filter(l => l.startsWith('PLAN_REF_ENTRIES main at 5 ')).join(' | '))
   assert(lines.includes('PLAN_REF_ENTRIES main at 6 give value 5 x1') &&
     lines.includes('PLAN_REF_ENTRIES main at 6 give value 6 x1'),
