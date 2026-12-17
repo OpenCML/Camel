@@ -624,4 +624,15 @@ Type *FunctionType::withRestType() const {
     return slot == nullptr || slot->code() == TypeCode::Void ? nullptr : slot;
 }
 
+const FunctionType *asFunctionType(const Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Function) {
+        return nullptr;
+    }
+    return static_cast<const FunctionType *>(type);
+}
+
+FunctionType *asFunctionType(Type *type) {
+    return const_cast<FunctionType *>(asFunctionType(static_cast<const Type *>(type)));
+}
+
 } // namespace camel::core::type

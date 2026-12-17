@@ -728,7 +728,7 @@ node_handle_t Builder::rangeHelperCall(
 
 node_handle_t
 Builder::streamNodeOf(node_handle_t node, Type *target, const GCT::node_ptr_t &origin) {
-    auto *stream = tt::as_ptr<StreamType>(target);
+    auto *stream = asStreamType(target);
     if (stream == nullptr) {
         return nullptr;
     }

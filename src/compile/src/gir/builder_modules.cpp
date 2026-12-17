@@ -493,7 +493,7 @@ camel::core::sem::ResourceSpec resourcesOfSignature(
 
 void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     const std::string name = gct->name();
-    FunctionType *funcType = tt::as_ptr<FunctionType>(gct->at(0)->dataType());
+    FunctionType *funcType = asFunctionType(gct->at(0)->dataType());
     // The URI's prefix is the module's name: one module, one name, and it is the one its file
     // gives it (design principles 10.1), so a declaration in it stands for an operator of the
     // module it is written in (rule 4).
@@ -1320,7 +1320,7 @@ void Builder::resolveImplDeclarations(const GCT::node_ptr_t &root) {
                     .commit(functionName, tag->kernel);
                 throw BuildAbortException();
             }
-            FunctionType *funcType = tt::as_ptr<FunctionType>(child->at(0)->dataType());
+            FunctionType *funcType = asFunctionType(child->at(0)->dataType());
             // A generic function may carry `#impl` (rule impl-kernel-site): its kernel is a
             // body-less declaration of this module whose type parameters are its own, and which
             // rule of it runs an instance is decided at instantiation, when that instance's
