@@ -1,0 +1,23 @@
+// `grad` of a function that was never put through `opt::fuse`: the derivative entry does not run
+// the library pass for the caller, so the stream construct is still in the graph and the refusal
+// names `opt::fuse` as the step to run first. The program does not print a gradient.
+
+import { grad } from autodiff
+
+with <w: float>
+func through_stream(x: float) => float {
+    let p: int.. = loop i = 0 while i < 3 do sync {
+        println(`p${i}`)
+        i + 1
+    }
+    let total = loop acc = 0 for y in p do sync {
+        println(`c${y}`)
+        acc + y
+    }
+    return w * x + float(total->last)
+}
+
+func main() sync {
+    let d = grad(through_stream)<2.0>(3.0)
+    println(`[grad] ${d}`)
+}

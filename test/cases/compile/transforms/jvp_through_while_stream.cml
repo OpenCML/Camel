@@ -1,8 +1,9 @@
 // `jvp` through a while-form `loop` that hands its rounds on as a stream. The producer and the
 // for loop that reads its value are a shape the fusion primitive does not reduce (the consumer
-// carries a state value); the stream is still in the graph when the forward transform reads it,
-// so the transform must refuse and name the construct instead of copying the stream loop into its
-// lift. The program does not print a value.
+// carries a state value); the program does not run `opt::fuse`, and the transform does not run the
+// pass at its entry, so the stream is still in the graph when the forward transform reads it. The
+// transform must refuse and name both the construct and `opt::fuse` as the pass to run first,
+// instead of copying the stream loop into its lift. The program does not print a value.
 
 import { jvp } from transforms
 

@@ -5977,7 +5977,7 @@ std::vector<Type *> Builder::collectLoopAppends(
     size_t forceStates, const SplitPart *rowRoot, std::vector<bool> *sequenceFlags,
     Type *noStateType, node_handle_t noStateValue) {
     const size_t stateCount = stateTypes.size();
-    if (emptyInitial.size() != stateCount || body->returned) {
+    if (emptyInitial.size() != stateCount) {
         return {};
     }
     auto &draft = currGraph_->transaction().edit();

@@ -1,11 +1,10 @@
 /**
- * A transposition that reaches a value on the device is refused by name.
+ * A transposition that reaches a value moved to the device is refused by name.
  *
- * `move` is linear: it writes the value to the device and reads it back, so the step in the middle
- * answers a device handle. The transpose family holds no rule for that step, and a device handle
- * holds the same numbers as the host value it was made from -- the cotangent at it is a derivative
- * the program asked for, not the zero of a type that has none. The walk names the step, its node
- * and the port it produced, and refuses.
+ * `upload` and `download` are pure value identities, so `move` keeps its type and the transpose
+ * family holds no rule for the `download` step. The walk names the step, its node and the operator
+ * it met, and refuses rather than answering with a zero: a zero there would be a wrong number,
+ * since `download(upload(x))` reads `x`.
  */
 
 import { sum } from tensor

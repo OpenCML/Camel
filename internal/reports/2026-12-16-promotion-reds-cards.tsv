@@ -206,3 +206,5 @@ compile.join	each_spread.prl	C-1216-106
 opt.commit_fault_shapes	fig5_rejected_commit.mnist_anchor_unreachable	C-1216-113
 # C-1216-90: V3-1 turns the count-entry fold case into ref.fold_takes_its_initial.count.nvm; the D2 red stays one entry under the same card, V3-2 scope.
 compile.ref	ref.fold_takes_its_initial.count.nvm	C-1216-90
+# C-1216-124: V3-1 (M76 3c83cf0327) makes compile.loop_filter/loop_filter.nvm.nvm print [] six times (expected six arrays), exit 0; green on 6d1197 (C-1216-91 reading), red on 78fd (lane-oper-guard run at 361fb5c4d1); root cause open (V3-2 family).
+compile.loop_filter	loop_filter.nvm.nvm	C-1216-124

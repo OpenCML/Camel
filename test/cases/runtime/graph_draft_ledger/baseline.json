@@ -5,7 +5,6 @@
       "src/compile/include/camel/compile/gir/draft_graph_builder.h",
       "src/compile/src/gir/builder_support.h",
       "src/compile/src/gir/draft_graph_builder.cpp",
-      "src/kernel/runtime/tags.cpp",
       "src/kernel/graph/draft_view.cpp",
       "src/kernel/graph/include/camel/graph/draft_view.h",
       "src/kernel/include/camel/core/tags.h",
@@ -26,6 +25,7 @@
       "src/kernel/runtime/draft_clone.cpp",
       "src/kernel/runtime/draft_construct.cpp",
       "src/kernel/runtime/draft_edit.cpp",
+      "src/kernel/runtime/draft_fuse.cpp",
       "src/kernel/runtime/draft_inline.cpp",
       "src/kernel/runtime/draft_outline.cpp",
       "src/kernel/runtime/draft_regions.cpp",
@@ -40,6 +40,7 @@
       "src/kernel/runtime/loop.cpp",
       "src/kernel/runtime/operator_instance.cpp",
       "src/kernel/runtime/region_roots.cpp",
+      "src/kernel/runtime/tags.cpp",
       "src/kernel/runtime/writings.cpp",
       "src/kernel/runtime/writings_driver.cpp",
       "src/kernel/runtime/writings_extract.cpp",
@@ -89,10 +90,14 @@
     ]
   },
   "residents": {
+    "src/kernel/graph/include/camel/graph/draft_view.h": "From the graph-store step: the read-only view of a draft names `GraphDraft` in its own parameter list, so a reader can ask about a node of a graph without holding the draft; it reads the draft's records and writes none.",
     "src/kernel/include/camel/runtime/atomic_region.h": "From the atomic-block step: a region's lock set is read from the region's own record and port list while the draft is still editable, so the two helpers take the draft and this header declares them.",
     "src/kernel/include/camel/runtime/region_roots.h": "From the region-gate step: laying a region's exit GATE is one mechanism with two callers -- the build, and a rewrite that brings a region its first write -- and the rewrite side holds the draft it is editing.",
     "src/kernel/runtime/atomic_region.cpp": "From the atomic-block step: the draft overload of `atomicLocksOf` reads the region through `draft.region`, `regionPortsOf` and `alive`, which the frozen-graph overload beside it cannot answer for a graph still being built.",
+    "src/kernel/runtime/draft_fuse.cpp": "From task-116's graph::fuse step: this is the runtime implementation of the S4 draft-fuse primitive; S4 ownership and the final shape are still pending, so it still reads and replaces the draft's nodes, ports and regions directly.",
     "src/kernel/runtime/draft_session.cpp": "From the live-nodes step: which static slots a graph still refers to is a fact about the draft's own numbering (`staticSlots`, `nodeSlotCount`, `alive`, `header`), and a handle does not carry that numbering.",
+    "src/kernel/runtime/graph_validate.cpp": "From the graph-store step: checking a draft's ports against the signature it publishes reads the draft's own node table, which is the thing the check is about.",
+    "src/kernel/runtime/graph_validate.h": "From the graph-store step: the declaration of that check, whose parameter is the draft it reads.",
     "src/kernel/runtime/region_roots.cpp": "From the region-gate step: `layRegionGate` lays the gate on the draft it is handed, and the caller that splices a body into a region is a rewrite holding that same draft.",
     "src/stdlib/std/cxx/opt/generic/generic.cpp": "From the sync-edge step: a join is written only where the exact wait relation does not hold, and the answer is `draft.waitsOn(..., DataAndSync)`, a query over the draft's edges.",
     "src/stdlib/tiles/src/placement.cpp": "From the placement-specialization step: a callee reached from both the host and the device is compiled twice, so the pass keeps the decoded copies in one map and edits them before committing.",
@@ -100,9 +105,6 @@
     "src/stdlib/tiles/src/recursive_residency.cpp": "From the recursive-residency step: the argument a recursive call carries is identified by reading through the gate a formal stands behind, and `carriesArgument` walks the draft's node table to do it.",
     "src/stdlib/tiles/src/resident_capture.cpp": "From the resident-capture step: the capture is written as a named edit whose scope is the draft's outline, because the edges are proven first and written second.",
     "src/stdlib/transforms/split_reverse.cpp": "From the split-transpose step: the forward half's self-calls are found by scanning the draft's node slots for calls naming the graph's own id.",
-    "src/kernel/graph/include/camel/graph/draft_view.h": "From the graph-store step: the read-only view of a draft names `GraphDraft` in its own parameter list, so a reader can ask about a node of a graph without holding the draft; it reads the draft's records and writes none.",
-    "src/kernel/runtime/graph_validate.cpp": "From the graph-store step: checking a draft's ports against the signature it publishes reads the draft's own node table, which is the thing the check is about.",
-    "src/kernel/runtime/graph_validate.h": "From the graph-store step: the declaration of that check, whose parameter is the draft it reads.",
     "src/stdlib/transforms/transpose/walk_member.h": "From the member-walk split: the walker writes each member's cotangent into the graph the member belongs to and holds that draft for the length of the walk."
   }
 }
