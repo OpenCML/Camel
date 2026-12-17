@@ -2110,14 +2110,22 @@ bool buildTransposeMember(
                     if (!armsOk || branchCotangent == rt::kInvalidNodeRef) {
                         return {};
                     }
-                    // The stops the branch answers: every one, or the ones the enclosing branch
-                    // answers as a tuple (`armStopAnswers`) -- a branch nested in an arm answers
-                    // the same tuple its arm does, so a stop with no cotangent space is no part of
-                    // it.
+                    // The stops the branch answers: the tuple the enclosing branch answers
+                    // (`armStopAnswers`), or -- when the enclosing arm answers one value -- the
+                    // first stop of that arm. A nested branch whose answer is one value therefore
+                    // answers the first stop, the stop `armCotangentOf` reads an arm's answer from,
+                    // and not every stop the region has: the region's other stops can be closure
+                    // captures the answer never reaches.
                     std::vector<size_t> answered;
                     if (armStopAnswers.empty()) {
-                        for (size_t i = 0; i < stops.size(); ++i) {
-                            answered.push_back(i);
+                        const std::optional<size_t> answerParts =
+                            camel::core::type::tree::arity(draft.header(branchCotangent)->dataType);
+                        if (answerParts.has_value() && *answerParts == 1 && stops.size() > 1) {
+                            answered.push_back(0);
+                        } else {
+                            for (size_t i = 0; i < stops.size(); ++i) {
+                                answered.push_back(i);
+                            }
                         }
                     } else {
                         answered = armStopAnswers;
@@ -2137,7 +2145,11 @@ bool buildTransposeMember(
                         if (!producedArity.has_value() || *producedArity != answered.size()) {
                             os << "TRANSPOSE function=" << function->name()
                                << " arm-stop region=" << oldRegion << " node=" << ref
-                               << " kind=join why=a-branch-answers-a-different-number-of-parts-"
+                               << " kind=join parts="
+                               << (producedArity.has_value() ? std::to_string(*producedArity)
+                                                             : std::string("?"))
+                               << " places=" << answered.size()
+                               << " why=a-branch-answers-a-different-number-of-parts-"
                                   "than-this-region-places\n";
                             armsOk = false;
                             return {};
