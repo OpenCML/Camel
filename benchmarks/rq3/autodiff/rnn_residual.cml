@@ -47,12 +47,11 @@ func sequence(n: int) => float[] {
 }
 
 func churn(rounds: int) => int sync {
-    let states = loop i = rounds, total = 0 while i > 0 do {
+    let totals = loop total = 0 for k in 0 .. rounds do {
         let tmp = (0 .. 400000)->to_array()
-        (i - 1, total + len(tmp))
+        total + len(tmp)
     }
-    let (k, total) = if len(states) == 0 then (rounds, 0) else states->last
-    return total
+    return totals->last_or<0>
 }
 
 /// The block counters after a full collection, as `(live, bytes)`.
@@ -64,8 +63,8 @@ func churn(rounds: int) => int sync {
 /// loop holds.
 func blocksAfterCollection() => (int, int) sync {
     std::mem::collect()
-    let reads = loop i = 0, read = std::mem::blocks() while i < 2 do (i + 1, std::mem::blocks())
-    let (rounds, last) = if len(reads) == 0 then (0, std::mem::blocks()) else reads->last
+    let reads = loop for i in 0 .. 2 do (i + 1, std::mem::blocks())
+    let (rounds, last) = reads->last_or<(0, std::mem::blocks())>
     return (last.live, last.bytes)
 }
 

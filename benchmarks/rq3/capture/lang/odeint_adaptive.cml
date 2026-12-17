@@ -34,7 +34,7 @@ func integrate(y0: int, t1: int) => (int, int, int) {
     let states = loop t = 0, y = y0, h = 50, rounds = 0
         while t < t1 do
         stepOrEnd(t, y, h, rounds, t1)
-    let out = if len(states) == 0 then (0, y0, 50, 0) else states->last
+    let out = states->last_or<(0, y0, 50, 0)>
     (out.0, out.1, out.3)
 }
 
