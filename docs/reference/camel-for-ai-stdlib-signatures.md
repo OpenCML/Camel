@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 108 name(s)
+**`Built-in functions`** — no import — 109 name(s)
 
 ```text
 host: Place
@@ -121,6 +121,7 @@ len: (x: Bytes) => int
 extent_of: () => int[] when is_array::<A>()
 copy: (x: T) => T
 stream: (xs: T[]) => T.. pure
+followed_by: <f: (st: T) => U> (s: E..) => U.. pure
 cast: (x: T) => U panic
 enter: (x: T) => U
 fill: <...slots: int> (template: T, ...fields: ...F) => T
@@ -449,7 +450,7 @@ zip_with: <f: (a: T, b: U) => V> (xs: T[], ys: U[]) => V[]
 vmap: (f: (row: T) => U) => (xs: RowsOf<T>) => U[]
 ```
 
-**`stream`** — import { ... } from stream — 7 name(s)
+**`stream`** — import { ... } from stream — 8 name(s)
 
 ```text
 unfold: (state: S, step: (state: S) => (T, S)?) => T..
@@ -458,6 +459,7 @@ from_array: (xs: T[]) => T..
 iterate: <f: (x: T) => T> (x: T) => T..
 take: <n: int> (s: T..) => T..
 chunks: <k: int> (s: T..) => T[]..
+segments: <key: (x: T) => K> (s: T..) => (K, T[])..
 zip: (a: T.., b: U..) => (T, U)..
 ```
 

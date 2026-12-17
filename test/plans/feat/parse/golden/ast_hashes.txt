@@ -732,7 +732,7 @@ d9868e3d875fa4a3 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-df25845c09252947 ok src/stdlib/prelude.cml
+d4dc51e829c77de0 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -745,7 +745,7 @@ c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
 8e310d877b5b3585 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
-f37c18e8a347652c ok src/stdlib/stream.cml
+4308835d6fb91368 ok src/stdlib/stream.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 b802c1da63487d23 ok src/stdlib/test_support.cml
@@ -1059,6 +1059,8 @@ bdcab4e2e512a7f7 no test/cases/compile/diag_render/syntax_missing_then.cml
 61e07e8391c4bd2c no test/cases/compile/diag_render/syntax_unexpected_token.cml
 ff87ac0b6290b15c ok test/cases/compile/diag_render/werror_no_position.cml
 a6c82cd5a35f8c66 ok test/cases/compile/diag_streams/fault_after_output.cml
+47fa058323acda33 ok test/cases/compile/diag_streams/terminal_through_annotation.cml
+418c913215c1535b ok test/cases/compile/diag_streams/terminal_through_function.cml
 0a1c64bd844a37b7 ok test/cases/compile/diag_streams/two_errors_each_once.cml
 6a6a11290293497a ok test/cases/compile/edit_view/argument_control_mismatch.cml
 0e84c9e2d867bce0 ok test/cases/compile/edit_view/block_body_when_reads_the_head_module.cml
@@ -2129,7 +2131,7 @@ eb20ec47608dcd36 ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 7ccbde5d6c5aec95 ok test/cases/compile/stream/arms_consume_once.cml
 333d98bc9d0336e8 ok test/cases/compile/stream/array_in_stream_positions.cml
 d8d36633890cc32c ok test/cases/compile/stream/capture_stream.cml
-d716a61d2eb53b0a ok test/cases/compile/stream/chunks_shapes.cml
+e360cf2c867a14ed ok test/cases/compile/stream/chunks_shapes.cml
 b2af743be4267634 ok test/cases/compile/stream/collect_a_stream.cml
 bd234ea03981ea46 ok test/cases/compile/stream/comp_chain.cml
 b922c5f939353e3a ok test/cases/compile/stream/comp_dotdot_spelling.cml
@@ -2154,6 +2156,7 @@ d045c0b9c1c8992c ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 627bf551ac07871d ok test/cases/compile/stream/fanout_effects.cml
 a502f897c953469e ok test/cases/compile/stream/fanout_tuple.cml
+6c1f9d699bd560e6 ok test/cases/compile/stream/followed_by.cml
 34cb8aa0152f23f6 ok test/cases/compile/stream/for_consumes.cml
 823bf972eab8e5ec ok test/cases/compile/stream/for_loop.cml
 d52bc9291416ca47 ok test/cases/compile/stream/generic_open_resource_passthrough.cml
@@ -2197,6 +2200,8 @@ afd3c51f601c5fd1 ok test/cases/compile/stream/range_value.cml
 2160bad239b315db ok test/cases/compile/stream/range_value_from_array.cml
 a1dde63a90e2846f ok test/cases/compile/stream/range_value_map_no_instance.cml
 f0b210b95406c775 ok test/cases/compile/stream/resource_join_arms.cml
+3f6fa081a0f0ae7d ok test/cases/compile/stream/state_read_after_loop.cml
+6a18e0672f8248ba ok test/cases/compile/stream/state_read_write_consumers.cml
 7fc96c2b308f6059 ok test/cases/compile/stream/step_value_signature.cml
 5976297d06fa6ad9 ok test/cases/compile/stream/stream_of_sequence.cml
 f451cce4412e2636 ok test/cases/compile/stream/stream_type_resources.cml
@@ -2217,6 +2222,7 @@ c4fe4f369c5453b7 ok test/cases/compile/stream/unfold.cml
 2a25948f64a9db47 ok test/cases/compile/stream/unfold_sequence.cml
 710a9ee9b613c13b ok test/cases/compile/stream/value_position.cml
 ab57279ad790366a ok test/cases/compile/stream/while_effects.cml
+f9484401b9849a5c ok test/cases/compile/stream/write_stream_unread.cml
 71c01ece81b2cf19 ok test/cases/compile/struct_entry/concrete_into_open.cml
 fdb87803a72e8c6b ok test/cases/compile/struct_join/concat_and_equality.cml
 4b9b3b1842b8a691 ok test/cases/compile/struct_join/join_arms.cml
@@ -4611,7 +4617,8 @@ cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
 14660c56ebd80b13 ok test/cases/modules/stdlib/str_chars.cml
 67eab9b3fc094241 ok test/cases/modules/stdlib/str_unicode.cml
 8a117d3455303ee7 ok test/cases/modules/stdlib/utf8_string.cml
-5d75aa4552cc2c88 ok test/cases/modules/stream/library.cml
+a4120a8525473e6f ok test/cases/modules/stream/library.cml
+c26cdbf71d5c45d0 ok test/cases/modules/stream/segments.cml
 03078ff548b8a152 ok test/cases/modules/stream/zip_arrays_prelude.cml
 689deb791dd35f7e ok test/cases/modules/stream/zip_streams_unqualified.cml
 11de3de28f4eba5d ok test/cases/modules/tensor/argmax_ieee.cml
