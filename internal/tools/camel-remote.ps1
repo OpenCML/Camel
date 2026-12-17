@@ -191,8 +191,12 @@
 # `-Build` names the configuration by the build command's own name (`release` = `npm run build`,
 # `debug` = `npm run debug`, `profile` = `npm run profile`) and `-Config` by the CMake name
 # (Release, Debug, RelWithDebInfo); the two are derived from each other, and naming both and meaning
-# two different configurations is exit 2 before anything runs. With neither named this builds
-# **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
+# two different configurations is exit 2 before anything runs. A run that reads a plan (`-Plan`,
+# `-Changed` or `-AsMerge`) must name `-Build` itself, `-NoBuild` runs included (there it names the
+# install tag read): without it the run is refused with exit 2 before anything is synced or built,
+# because the promotion's readings are `release` and a profile reading skips the entries that only run
+# on release. A run that reads no plan (`-RunCamel`, a pure build, `-Check`, ...) with neither named
+# builds **RelWithDebInfo**: the diagnostic counts (`if constexpr`/`NDEBUG` paths) are folded out of a
 # Release build, so a gate that only ever built Release read the diagnostic promises in their
 # refusal branch alone and never in their accepting one -- the merge gate now reads the profile
 # build, and `-Build release` is how a caller that wants the faster Release build says so. The
@@ -472,12 +476,12 @@
 #
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree>
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
-#        -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
+#        -Build release -Plan test/plans/feat/modules/graph.plan.toml -Jobs 16
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> `
-#        -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
-#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan smoke -NoBuild
+#        -Build release -Plan test/plans/smoke/core.plan.toml -Jobs 1 -BuildJobs 6
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build release -Plan smoke -NoBuild
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build debug -Plan smoke
-#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Plan feat/opt -Check plan-debt
+#   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Build release -Plan feat/opt -Check plan-debt
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -Clean
 #   pwsh -NoProfile -File internal/tools/camel-remote.ps1 -Path <worktree> -NoBuild `
 #        -RunCamel 'test/cases/foo.cml std::jgir canonical=true'
@@ -531,7 +535,9 @@ param(
     # layer never chooses the build (the runner has no debug layer: an entry that needs Debug says
     # `build = ["debug"]`). `profile` (the default) builds RelWithDebInfo into out/latest, and no
     # `--build` is passed for it: out/latest holds both Release and RelWithDebInfo, so the runner's
-    # own choice reaches the same install (see "another configuration" above).
+    # own choice reaches the same install (see "another configuration" above). A run that reads a
+    # plan (`-Plan`, `-Changed`, `-AsMerge`), `-NoBuild` included, must name it: it is refused with
+    # exit 2 otherwise, and the promotion's readings are `release`.
     [ValidateSet('release', 'debug', 'profile')][string]$Build = 'profile',
     # One plan file or plan directory per element; empty means "build only".
     [string[]]$Plan = @(),
@@ -1200,6 +1206,17 @@ if (-not $planRunNamed) {
         Write-Host '[camel-remote] -Env sets the environment of the test run or of the -RunCamel invocation; with no -Plan, -Changed, -AsMerge or -RunCamel this run starts neither. Give one, or drop -Env.'
         exit 2
     }
+}
+# A run that reads a plan names its build. The default build is `profile`, and the reading a plan run
+# is compared with (the promotion's red table) is a `release` one: entries that only run on release
+# are skipped on profile, so an unnamed build reads cleaner than it is and cannot be compared. `-NoBuild`
+# is no exception, since there `-Build` names which install tag is read.
+if ($planRunNamed -and -not $script:namedBuild) {
+    $buildChoices = @($MyInvocation.MyCommand.Parameters['Build'].Attributes |
+        Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] } |
+        ForEach-Object { $_.ValidValues }) -join ', '
+    Write-Host ("[camel-remote] A run that reads a plan must name its build with -Build ({0}); the promotion's readings are release, so -Build release is the one they are compared with. Nothing was pushed or built." -f $buildChoices)
+    exit 2
 }
 if ($CancelCheckout -ne '' -and -not $Cancel) {
     Write-Host '[camel-remote] -CancelCheckout names the checkout -Cancel acts on; give -Cancel, or drop -CancelCheckout.'
