@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 272,
-  "tip": "b4e0ee8cb3fb1020ea25e5f944eca6a8bb31026d",
+  "promotion": 275,
+  "tip": "ef79c69fe07aa3b4dab9299565d982fe97056550",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/bcdump.cpp (fvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 29 more changed)",
-    "note": "1217 entries of the fast layer declare more than one back end (4114 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1217,
-    "copies": 4114,
+    "read": "fvm",
+    "why": "default (fvm)",
+    "note": "1227 entries of the fast layer declare more than one back end (4154 copies); the reading names fvm, so the other copies are not read",
+    "entries_declaring_more_than_one": 1227,
+    "copies": 4154,
     "names": [
       "fvm",
       "inline_fvm",
@@ -96,6 +96,7 @@
       "test/plans/feat/compile/loop_filter_jit.plan.toml",
       "test/plans/feat/compile/loop_value_stateless.plan.toml",
       "test/plans/feat/compile/loop_value_states.plan.toml",
+      "test/plans/feat/compile/match.plan.toml",
       "test/plans/feat/compile/match_guard.plan.toml",
       "test/plans/feat/compile/match_type_array.plan.toml",
       "test/plans/feat/compile/match_type_guard.plan.toml",
@@ -320,6 +321,7 @@
       "test/plans/feat/modules/rules_conditions.plan.toml",
       "test/plans/feat/modules/rules_differential.plan.toml",
       "test/plans/feat/modules/rules_libraries.plan.toml",
+      "test/plans/feat/modules/rules_picking.plan.toml",
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
       "test/plans/feat/modules/rules_statement_blocks.plan.toml",
@@ -505,30 +507,28 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 477,
-    "hash": "84e4be8497f5e54bee1df664433a6959d6262320ce4903677cb4c87d27613928"
+    "count": 479,
+    "hash": "dac31dd4981475dbdbe5d82d80ae3c8488e1c174560f0129c313b396e8144152"
   },
   "jobs": 8,
-  "measured_at": "2026-12-17T19:18:17.757Z",
+  "measured_at": "2026-12-17T22:27:04.355Z",
   "readings": {
-    "total": 8857,
-    "pass": 8590,
-    "fail": 196,
-    "red": 196,
+    "total": 5982,
+    "pass": 5810,
+    "fail": 127,
+    "red": 127,
     "not_run": 0,
-    "skip": 66,
-    "known": 5,
+    "skip": 42,
+    "known": 3,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
-      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
-      "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
     ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-271-reds.tsv",
+    "against": "2026-12-18-promotion-274-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -536,129 +536,70 @@
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [],
-    "vanished_reds": 48,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "vanished_reds": 1,
+    "unread_reds": 54,
+    "unread_red_names": [
+      "benchmarks.smoke benchmarks.rq3.rnn_residual.nvm",
+      "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.nvm",
+      "compile.literal_context context.loop_state.jit",
+      "compile.literal_context context.loop_state.nvm",
+      "compile.literal_context context.loop_state.prl",
+      "consistency.comprehension each.imported_stream_for_walks.jit",
+      "consistency.comprehension each.imported_stream_for_walks.nvm",
+      "consistency.comprehension each.imported_stream_for_walks.prl",
+      "consistency.comprehension each.range_rounds_are_walked.nvm",
+      "consistency.comprehension each.range_rounds_are_walked.prl",
+      "consistency.entry entry.error_json.jit",
+      "consistency.entry entry.error_json.nvm",
+      "consistency.entry entry.error_json.prl",
+      "consistency.function_value_sites function_value_sites.callees_at_one_site.jit",
+      "consistency.function_value_sites function_value_sites.callees_at_one_site.nvm",
+      "consistency.function_value_sites function_value_sites.callees_at_one_site.prl",
+      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.jit",
+      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.nvm",
+      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.prl",
+      "linear.loop_collect loops.collect.shapes.jit",
+      "linear.loop_collect loops.collect.shapes.nvm",
+      "linear.loop_collect loops.collect.shapes.prl",
+      "linear.loops loops.hof_compact_element_view.jit",
+      "linear.loops loops.hof_compact_element_view.nvm",
+      "loop_gradient loop_gradient.body_effect_runs_once_per_round.nvm",
+      "loop_gradient loop_gradient.for_while.nvm",
+      "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
+      "loop_gradient loop_gradient.mixed_loop_answer_gradient.nvm",
+      "loop_gradient loop_gradient.struct_weight.nvm",
+      "loop_gradient loop_gradient.two_states.nvm",
+      "loop_gradient loop_gradient.two_tangent_states.nvm",
+      "loop_gradient loop_gradient.while_condition.nvm",
+      "modules.autodiff loop_grad_closure_in_body.jit",
+      "modules.autodiff loop_grad_closure_in_body.nvm",
+      "modules.autodiff loop_grad_closure_in_body.prl",
+      "modules.autodiff loop_grad_composite_read.nvm",
+      "modules.autodiff loop_grad_in_place.jit",
+      "modules.autodiff loop_grad_in_place.nvm",
+      "modules.autodiff loop_grad_in_place.prl",
+      "modules.autodiff loop_grad_struct_state.jit",
+      "modules.autodiff loop_grad_struct_state.nvm",
+      "modules.autodiff loop_grad_struct_state.prl",
+      "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_branch_in_machine.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_collect_grad.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_collect_range.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_collect_tangent.nvm",
+      "modules.autodiff_library_reverse autodiff.loop_in_place.nvm",
+      "modules.autodiff_library_reverse autodiff.struct_discrete_member.nvm",
+      "modules.autodiff_library_reverse autodiff.struct_loop_state.nvm",
+      "modules.autodiff_library_reverse autodiff.two_loops.nvm",
+      "runtime.range_rounds range_rounds.values.nvm",
+      "transforms open_shape_loop_round_counts.nvm",
+      "transforms vjp_loop_escape.reads_outer.nvm"
+    ],
+    "unread_note": "baseline read all, this reading read fvm; 54 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "linear.order_edges_regions order_edges_regions.interp",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "linear.order_edges_regions order_edges_regions.nvm",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "opt.commit_refusal commit_refusal.loop_body_read",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "split split_loop_value_projected.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.nvm",
-        "card": "C-1216-172"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "linear.order_edges_regions order_edges_regions.interp",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "linear.order_edges_regions order_edges_regions.nvm",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "opt.commit_refusal commit_refusal.loop_body_read",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "split split_loop_value_projected.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.nvm",
-        "card": "C-1216-172"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-18-promotion-272-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-18-promotion-275-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -669,76 +610,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-18-promotion-272-reds.tsv",
-  "red_table_rows": 196,
-  "durations_file": "internal/reports/2026-12-18-promotion-272-durations.tsv",
-  "durations_on": "record/promotion-272-b4e0ee8cb3fb",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-272-reds.tsv",
-  "cards_read_at": "b4e0ee8cb3fb1020ea25e5f944eca6a8bb31026d",
+  "red_table": "internal/reports/2026-12-18-promotion-275-reds.tsv",
+  "red_table_rows": 127,
+  "durations_file": "internal/reports/2026-12-18-promotion-275-durations.tsv",
+  "durations_on": "record/promotion-275-ef79c69fe07a",
+  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-275-reds.tsv",
+  "cards_read_at": "ef79c69fe07aa3b4dab9299565d982fe97056550",
   "cards_at_publish": {
-    "read_at": "b4e0ee8cb3fb1020ea25e5f944eca6a8bb31026d",
-    "known_by_card": [
-      {
-        "case": "linear.order_edges_regions order_edges_regions.interp",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "linear.order_edges_regions order_edges_regions.nvm",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.loop_element_tangent.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "modules.autodiff_library_reverse autodiff.record_array.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "opt.commit_refusal commit_refusal.loop_body_read",
-        "card": "C-1216-151"
-      },
-      {
-        "case": "split split_loop_value_projected.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms transforms.with_grad_library_matches_engine.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_gradient.nvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.fvm",
-        "card": "C-1216-172"
-      },
-      {
-        "case": "transforms vjp_loop_state_unread_answers_zero.nvm",
-        "card": "C-1216-172"
-      }
-    ],
+    "read_at": "ef79c69fe07aa3b4dab9299565d982fe97056550",
+    "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "96469866683353fab8b82760369d7f340ff3dd84",
-  "pushed_develop_sha": "b4e0ee8cb3fb1020ea25e5f944eca6a8bb31026d",
+  "develop_before": "84d42730adf59660444e3862e454cd90517b9198",
+  "pushed_develop_sha": "ef79c69fe07aa3b4dab9299565d982fe97056550",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
