@@ -118,3 +118,4 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 - 2026-12-17 07:54（协调者）**C-1216-106 已落批 77**：`63f1591395`（`prl/taskflow.cpp` 每轮 106）；批 77 落点 `db380468e1`。
 - 2026-12-17 09:18（协调者）**C-1216-108（task-137）在飞**：lane-prl-race 在做；无新读数/无交回。**C-1216-132** 的 PRL 一类（`openRegionOnTaskflow` 建无 `RunPrograms` 的新 pass）与 C-1216-128 症状同族，等 132 的交回。
 - 2026-12-17 09:40–10:07（协调者）**task-82 换底 M79 中**（`lane/release-0-3-0-showcase-migration`，原 `ac9defb904`，树 `showcase-mig`），随后 `-NoBuild` 复核 + AST 对齐 → 批 81。
+- 2026-12-17 10:20（协调者）**更正**：09:18 行"C-1216-108（task-137）在飞"不实——C-1216-108 是**待裁/候派**（B 案设计目标），lane-prl-race 未在跑；**task-82 换底 M79 + 复读**已发给 lane-prl-each；**task-129 frame-pool** 状态待其报。
