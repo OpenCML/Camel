@@ -1428,7 +1428,7 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
             } else if (kind == runtime::GCNodeKind::Oper) {
                 const oper_idx_ptr_t *target = graph->operTarget(node);
                 if (target == nullptr || *target == nullptr ||
-                    (*target)->uri() != "std:op/ending") {
+                    (*target)->uri() != camel::core::kEndingOperatorUri) {
                     continue;
                 }
                 // A state name the program binds and never reads leaves the ending node with no
