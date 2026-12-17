@@ -56,11 +56,13 @@ expect_output_not_contains = ["__Match", "error", "warning"]
 
 [[tests]]
 name = "match.generic_variable_rule_set_metric_is_refused"
-desc = "A dependent generic may declare `Match<rules>` symbolically, but a metric naming a rule set held in a variable is refused at the use."
+desc = "A dependent generic may declare `Match<rules>` symbolically, but a metric naming a rule set held in a variable is refused at the use; the pass-name refusal is the outer diagnostic and the type-argument refusal is its cause, so the case pins the outer name and the cause chain."
 kind = "behavior"
 case = "../../../cases/compile/match/generic_variable_target.cml"
 args = ["${case}", "generic_variable::bad_generic", "std::nvm"]
 expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidPassParameter"
+expect_cause_name = "SemanticDiag::InvalidTypeArgument"
 expect_stderr_contains = ["a rule set held in a variable"]
 expect_output_not_contains = ["__Match"]
 

@@ -563,7 +563,10 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                         // so the report is not lost with the captured iteration.
                         restoreOutput();
                         return camel::execute::reportPassErrorValue(
-                            invocation->ctx, prefixResult.errorValue, useJsonFormat);
+                            invocation->ctx,
+                            prefixResult.errorValue,
+                            useJsonFormat,
+                            prefixResult.errorCause);
                     }
                     if (prefixResult.failed()) {
                         return failIteration("execution failed before the timed pass.");
@@ -588,7 +591,10 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                 if (timedResult.errored()) {
                     restoreOutput();
                     return camel::execute::reportPassErrorValue(
-                        invocation->ctx, timedResult.errorValue, useJsonFormat);
+                        invocation->ctx,
+                        timedResult.errorValue,
+                        useJsonFormat,
+                        timedResult.errorCause);
                 }
                 if (timedResult.failed()) {
                     return failIteration("timed pass execution failed without diagnostics.");
@@ -602,7 +608,10 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                     if (suffixResult.errored()) {
                         restoreOutput();
                         return camel::execute::reportPassErrorValue(
-                            invocation->ctx, suffixResult.errorValue, useJsonFormat);
+                            invocation->ctx,
+                            suffixResult.errorValue,
+                            useJsonFormat,
+                            suffixResult.errorCause);
                     }
                     if (suffixResult.failed()) {
                         return failIteration("execution failed after the timed pass.");
@@ -615,7 +624,10 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                     if (fallbackResult.errored()) {
                         restoreOutput();
                         return camel::execute::reportPassErrorValue(
-                            invocation->ctx, fallbackResult.errorValue, useJsonFormat);
+                            invocation->ctx,
+                            fallbackResult.errorValue,
+                            useJsonFormat,
+                            fallbackResult.errorCause);
                     }
                     if (fallbackResult.failed()) {
                         return failIteration("fallback execution failed after the timed pass.");

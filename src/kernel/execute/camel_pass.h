@@ -17,6 +17,7 @@
 #pragma once
 
 #include "camel/core/context/context.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/error/diagnostics/range.h"
 #include "camel/execute/pass/base.h"
 #include "camel/execute/pass/detail/camel_pass_tools.h"
@@ -53,14 +54,17 @@ struct MissingCamelPass {
 /// name with the signature of a pass. Nothing is registered when the module is not there or
 /// exports no such function (`problem` is empty: the pass is unknown), or when it is there and
 /// refused (it does not compile, it is not a pass), and then `problem` says why; `errorLocation`,
-/// when given, is the library's first error as a secondary location when it has one.
+/// when given, is the library's first error as a secondary location when it has one, and
+/// `errorCause`, when given, is that same first error as a full diagnostic for the report's cause
+/// chain.
 /// `missing`, when given, receives what the module provides and whether it declares the name
 /// without exporting it, when the module is there and the name is not one of its passes: the
 /// caller then reports the name against that list.
 void registerCamelPass(
     const camel::core::context::context_ptr_t &ctx, const std::string &module,
     const std::string &function, std::string &problem,
-    std::optional<camel::core::error::DiagLabel> *errorLocation = nullptr,
-    MissingCamelPass *missing                                  = nullptr);
+    std::optional<camel::core::error::DiagLabel> *errorLocation       = nullptr,
+    MissingCamelPass *missing                                         = nullptr,
+    std::shared_ptr<const camel::core::error::Diagnostic> *errorCause = nullptr);
 
 } // namespace camel::execute

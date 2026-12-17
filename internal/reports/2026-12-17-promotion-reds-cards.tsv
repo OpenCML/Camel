@@ -282,24 +282,85 @@ gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
 # compile.join join_order prints one extra "later" line and fibs reaches the recursion limit, on all
 # four back ends. The control region's result counting as a use by its owner (C-1216-153) is the
 # 272 读数（2026-12-17-promotion-272 @ 8dba575b8d，21:38:37 读完）的新红 12 行（271 表 0 行；93 落地 4c1c8cfbe5 带入）：
-# 库反传/切分/转置族 11 行挂 C-1216-172（transpose 无可转置形状 / record_array walk 缺 / loop 截断）；
+# 库反传/切分/转置族 11 行曾挂 C-1216-172，172 落在 0b1b6a4f4f31；273 读数 9 行转绿、3 行 unread（172 车道 all-backend 读数已绿），C-1216-172 关闭，行已删（06:00 文档批）；
 # facts 种类表行（core.sequenceUse 未入期望表）已随 186a655811 落地并删行（卡 C-1216-173）。
 # 两条新崩 first.fault_before_hit.fvm / split_loop_two_collections_not_lifted.nvm 不入表：新崩须修好方可发（C-1216-170/171）。
-modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	C-1216-172
-modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	C-1216-172
-modules.autodiff_library_reverse	autodiff.record_array.fvm	C-1216-172
-modules.autodiff_library_reverse	autodiff.record_array.nvm	C-1216-172
-transforms	transforms.with_grad_library_matches_engine.fvm	C-1216-172
-transforms	transforms.with_grad_library_matches_engine.nvm	C-1216-172
-transforms	vjp_loop_gradient.fvm	C-1216-172
-transforms	vjp_loop_gradient.nvm	C-1216-172
-transforms	vjp_loop_state_unread_answers_zero.fvm	C-1216-172
-transforms	vjp_loop_state_unread_answers_zero.nvm	C-1216-172
-split	split_loop_value_projected.nvm	C-1216-172
 # 274 读数（2026-12-18-promotion-272 @ f082546b75d7，01:10:25 读完）的新红 4 条、新崩 5 条：
 # 4 新红里 3 条（rc04_seed251.without_the_pass.nvm / rc04_seed251.inline.nvm / vmap_transform_prl_linear）本身是 SIGSEGV 新崩，
 # 不入表：新崩须修好方可发（C-1216-177，161 的 29f706994e7e 与 57a 的 1dcc9eb344 各修一枝，单批单趟）。
-# 余下 1 条 tools.debugger debugger.explain（exit 1，“Target unreachable …”/“No task selected …”，被调试运行进程起不来）挂 C-1216-177；
+# 余下 1 条 tools.debugger debugger.explain（exit 1，“Target unreachable …”/“No task selected …”，被调试运行进程起不来）挂 C-1216-177（已修，行已删，06:00 批）；
 # 同源 161，修绿即删行。
-# 16 条 turned-red-under-card 仍按卡带：C-1216-172×11（未清）、C-1216-151×3、C-1216-103×2。
-tools.debugger	debugger.explain	C-1216-177
+# 16 条 turned-red-under-card 仍按卡带：C-1216-172×11（已修，行已删）、C-1216-151×3、C-1216-103×2。
+# 274 读数（2026-12-18-promotion-274 @ cf916eecfb，04:38:24 读完，`new red`）的 71 条新红全部挂 C-1216-181（3b 落点 `17db64f639da` 引入；273 只读 fvm，基线按 272 all 表）：
+# 分诊（04:57）：63 条 RuleInvalid 撞车（writings_driver.cpp:811-828，d0e0f91984 的检查；2.12 三步缺；32 条补①即消 + 1 条试跑作废、30 条真撞车（28 std 遍 `by: std::cost` + 2 测试）按来源迁移）+ 8 条 json.no_document（d0e0f91984 的 opt::fold 改规则后空 Json 折叠不再发 ConstantExpressionFaults）；详见卡 C-1216-181。
+compile.tag_permissions	permissions.strict_algebra	C-1216-181
+consistency.faults_optimized	fault.parallel_lowest_index.fvm	C-1216-181
+consistency.faults_optimized	fault.parallel_lowest_index.jit	C-1216-181
+consistency.faults_optimized	fault.parallel_lowest_index.nvm	C-1216-181
+consistency.faults_optimized	fault.parallel_lowest_index.prl	C-1216-181
+linear.var_reference	var_read_before_callee_write.simplify	C-1216-181
+linear.var_reference	var_writes_through_recursion.simplify	C-1216-181
+mm.writings	rules.greedy	C-1216-181
+modules.autodiff	grad_unexpanded_specialize.macro_simplify.nvm	C-1216-181
+modules.autodiff_inspection	autodiff.open_input.opt	C-1216-181
+modules.graph	neutral_identities_by_the_rule_library	C-1216-181
+modules.graph	the_library_simplifies_the_other_laws	C-1216-181
+modules.graph_values	pipeline_rewrites_its_only_holder.inline_fvm	C-1216-181
+modules.graph_values	pipeline_rewrites_its_only_holder.inline_jit	C-1216-181
+modules.graph_values	pipeline_rewrites_its_only_holder.inline_nvm	C-1216-181
+modules.graph_values	pipeline_rewrites_its_only_holder.nvm	C-1216-181
+modules.json_value	json.decode_as.no_document.fvm	C-1216-181
+modules.json_value	json.decode_as.no_document.jit	C-1216-181
+modules.json_value	json.decode_as.no_document.nvm	C-1216-181
+modules.json_value	json.decode_as.no_document.prl	C-1216-181
+modules.json_value	json.kind.no_document.fvm	C-1216-181
+modules.json_value	json.kind.no_document.jit	C-1216-181
+modules.json_value	json.kind.no_document.nvm	C-1216-181
+modules.json_value	json.kind.no_document.prl	C-1216-181
+modules.rules	rules.abandoned_match_tries_the_next_rule_at_the_root	C-1216-181
+modules.rules	rules.explain_names_the_rule_that_fired	C-1216-181
+modules.rules	rules.float_permissions_gate_the_laws	C-1216-181
+modules.rules	rules.float_permissions_on_every_backend.fvm	C-1216-181
+modules.rules	rules.float_permissions_on_every_backend.prl	C-1216-181
+modules.rules	rules.rule_values_are_values	C-1216-181
+modules.rules	rules.strict_policy_refuses_reassociation	C-1216-181
+modules.rules	rules.tensor_guards_are_real	C-1216-181
+modules.rules	rules.tensor_laws_counts	C-1216-181
+modules.rules	rules.tensor_laws_execute.fvm	C-1216-181
+modules.rules	rules.tensor_laws_execute.nvm	C-1216-181
+modules.rules	rules.tensor_laws_execute.prl	C-1216-181
+modules.rules	rules.typed_element_laws_fire	C-1216-181
+modules.rules	rules.typed_guards_are_real	C-1216-181
+opt.algebra	boundary32.1.401298464324817e-45.false.fvm	C-1216-181
+opt.algebra	boundary32.1.401298464324817e-45.false.jit	C-1216-181
+opt.algebra	boundary32.1.401298464324817e-45.false.nvm	C-1216-181
+opt.algebra	boundary32.1.401298464324817e-45.false.prl	C-1216-181
+opt.algebra	boundary64.5e-324.algebra.fvm	C-1216-181
+opt.algebra	boundary64.5e-324.algebra.jit	C-1216-181
+opt.algebra	boundary64.5e-324.algebra.nvm	C-1216-181
+opt.algebra	boundary64.5e-324.algebra.prl	C-1216-181
+opt.algebra	boundary64.5e-324.safe.fvm	C-1216-181
+opt.algebra	boundary64.5e-324.safe.jit	C-1216-181
+opt.algebra	boundary64.5e-324.safe.nvm	C-1216-181
+opt.algebra	boundary64.5e-324.safe.prl	C-1216-181
+opt.algebra	commutative.graph	C-1216-181
+opt.algebra	commutative.graph_algebra	C-1216-181
+opt.algebra	graph.default	C-1216-181
+opt.algebra	graph.safe	C-1216-181
+opt.algebra	order.execution.fvm	C-1216-181
+opt.algebra	order.execution.jit	C-1216-181
+opt.algebra	order.execution.nvm	C-1216-181
+opt.algebra	order.execution.prl	C-1216-181
+opt.algebra	order.graph	C-1216-181
+opt.algebra	tensor.graph.default	C-1216-181
+opt.algebra	tensor.graph.safe	C-1216-181
+opt.cxx_isolation	cxx_isolation.algebra_bound.by_camel	C-1216-181
+opt.cxx_isolation	cxx_isolation.algebra_bound.by_cpp	C-1216-181
+opt.generic	cycle_drops.none	C-1216-181
+opt.screens	generic.algebra	C-1216-181
+opt.screens	generic.algebra_boundary	C-1216-181
+opt.screens	generic.algebra_boundary32	C-1216-181
+opt.screens	generic.algebra_tensor	C-1216-181
+opt.screens	inline.arm_entry_after_inline	C-1216-181
+opt.screens	inline.arm_entry_after_inline_macro	C-1216-181
+opt.screens	screens.var_read_before_callee_write	C-1216-181

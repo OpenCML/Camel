@@ -676,6 +676,23 @@ std::string labelPath(const DiagLabel &label, const Diagnostic &d, const std::st
     return ownPath;
 }
 
+/// One line per layer of a cause chain, each indented under the line that caused it: the name and
+/// the sentence of the inner diagnostic, and the place it was reported, so a short report left in
+/// a log still says which inner refusal is behind the outer one. A reader that only reads short
+/// output (the test runner) can follow the same lines; the indentation is what gives the depth.
+void appendShortCause(std::string &out, const Diagnostic &cause, int depth) {
+    const std::string path = diagnosticPath(cause);
+    const auto range       = resolveSourceRange(cause.range, cause.sourceContext);
+    out += "\n";
+    out.append(static_cast<size_t>(depth) * 2, ' ');
+    out += "caused by: " + cause.name + ": " + cause.message;
+    out += " (" + path + ":" + (range ? std::to_string(range->start.line + 1) : "?") + ":" +
+           (range ? std::to_string(range->start.character + 1) : "?") + ")";
+    if (cause.cause) {
+        appendShortCause(out, *cause.cause, depth + 1);
+    }
+}
+
 std::string renderShort(const Diagnostic &d, const Style &style) {
     const std::string path       = diagnosticPath(d);
     const std::string moduleName = diagnosticModuleName(d, path);
@@ -702,7 +719,7 @@ std::string renderShort(const Diagnostic &d, const Style &style) {
         message += " [" + note + "]";
     }
 
-    return std::format(
+    std::string out = std::format(
         "({}){}:{}:{}: [{}]: {} {} (name={}, code=0x{})",
         style.bold(moduleName),
         style.underline(path),
@@ -713,6 +730,10 @@ std::string renderShort(const Diagnostic &d, const Style &style) {
         d.suggestion,
         d.name,
         Diagnostic::hex8(d.diagCode()));
+    if (d.cause) {
+        appendShortCause(out, *d.cause, 1);
+    }
+    return out;
 }
 
 std::string renderRich(const Diagnostic &d, const RenderOptions &options, const Style &style) {
@@ -808,6 +829,14 @@ std::string renderRich(const Diagnostic &d, const RenderOptions &options, const 
                        (line.mark == '+' ? style.written(marks) : style.cut(marks)) + "\n";
             }
         }
+    }
+    // The rich form keeps the whole inner diagnostic: its header, its source excerpt and its own
+    // cause, so a reader of the long report can open the line that really failed, not a sentence
+    // about it. The short form prints the same chain as indented `caused by:` lines.
+    if (d.cause) {
+        out += "\ncaused by:\n";
+        out += renderRich(*d.cause, options, style);
+        out += "\n";
     }
     while (!out.empty() && out.back() == '\n') {
         out.pop_back();

@@ -39,6 +39,8 @@
  *   expect_output_not_contains                 yes       yes      yes       yes        yes          yes
  *   expect_refusal                             yes       yes      yes       yes        yes          yes
  *   expect_diagnostic_name / _code             yes       yes      yes       yes        yes          yes
+ *   expect_cause_name                          yes       yes      yes       yes        yes          yes
+ *                                              (a name in the cause chain, not the top-level name)
  *   expect_diagnostic_line / _column           yes       yes      yes       yes        yes          yes
  *   expect_diagnostic_file                     yes       yes      yes       yes        yes          yes
  *                                              (the file the diagnostic was reported in; it joins
@@ -243,6 +245,10 @@ export const ALWAYS_EVALUATED = [
     // The file the diagnostic was reported in. It narrows the same block the four rows above open,
     // and an entry that does not write it evaluates exactly what it evaluated before.
     'expect_diagnostic_file',
+    // A name the diagnostic's cause chain must contain at some depth. It joins the same block as
+    // the top-level pins but is matched only inside the chain (`expect_diagnostic_name` stays the
+    // top-level name); an entry that does not write it evaluates what it evaluated before.
+    'expect_cause_name',
     // The absence of a diagnostic, which a plan could not say before this field existed
     // (`expect_diagnostic_name = ""` only cancels an inherited name). It stands in place of the four
     // rows above when it is set, so an entry naming it is not also expected to name a diagnostic.
@@ -286,6 +292,7 @@ const NOT_AN_ASSERTION = new Set(['perf_budget_platform'])
 const EMPTY_STRING_IS_NOOP = new Set([
     'expect_diagnostic_name',
     'expect_diagnostic_code',
+    'expect_cause_name',
     'verify_script',
     'verify_js',
     'verify_script_path',
