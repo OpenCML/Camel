@@ -1,0 +1,14 @@
+/**
+ * A filter over an array keeps the graph in the JIT: no loop here pulls a stream, so the graph is
+ * compiled and the filter test runs in the compiled code. A round the filter refuses must run no
+ * body: the body prints its element and divides by the distance to one, so a refused round would
+ * print 1 and divide by zero.
+ */
+
+func main() {
+    let kept: int[] = loop for n in [1, 2] if n > 1 do {
+        println(n)
+        10 / (n - 1)
+    }
+    println(kept)
+}

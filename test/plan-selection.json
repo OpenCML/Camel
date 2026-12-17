@@ -410,7 +410,7 @@
         {
             "comment": "FastVM and the other schedulers. The scheduler is also where a collection can be asked for, which makes this the file class that decides when an object dies: `feat/opt/defun.plan.toml` reads programs whose values are function values and closures, `feat/compile/ref.plan.toml` reads the box counts a run takes and releases, and `feat/mm/graph_space.plan.toml` is the graph-space gradient case that runs a real collection. On 2026-11-15 a collection added after the entry graph returned in `nodevm.cpp` was selected by feat/linear, feat/para, feat/trans and smoke, none of which runs a program that keeps a function value alive; it passed all of them and broke eight `defun` program runs (`killed by a signal: 8`) plus one assertion, all red on a pushed HEAD until the change was reverted. The judgement this rule records is not the three plans but the class: any file that can change what may be treated as a root takes every plan that depends on when an object dies with it.",
             "paths": ["src/stdlib/std/fvm/", "src/stdlib/std/nvm/", "src/stdlib/std/prl/"],
-            "plans": ["smoke", "feat/linear", "feat/para", "feat/trans", "feat/opt/defun.plan.toml", "feat/compile/ref.plan.toml", "feat/mm/graph_space.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
+            "plans": ["smoke", "feat/linear", "feat/para", "feat/trans", "feat/opt/defun.plan.toml", "feat/compile/ref.plan.toml", "feat/compile/loop_filter_jit.plan.toml", "feat/mm/graph_space.plan.toml", "feat/runtime/block_scheduler.plan.toml"]
         },
         {
             "comment": "The two library tools written in Camel over the graph and a profile (analysis.cml: work and critical path of a function; hot.cml: optimise only the functions a profile calls hot): their own plan counts nodes and runs the example program. The declaration plans below read every module of the library, so they follow; the plan file and its cases are selected by the mirror rules.",
@@ -789,6 +789,11 @@
             "comment": "The loop cases, in the directory that mirrors `loops.plan.toml` now that they live under test/cases/linear: the directory rule alone names that one plan, and three other linear plans read cases here too -- hof_declared (higher-order declarations), loops_in_arms and loop_collect -- so a change to those cases has no other rule to select them.",
             "paths": ["test/cases/linear/loops/"],
             "plans": ["feat/linear/loops.plan.toml", "feat/linear/hof_declared.plan.toml", "feat/linear/loops_in_arms.plan.toml", "feat/linear/loop_collect.plan.toml"]
+        },
+        {
+            "comment": "The JIT filtered-loop program: its directory resolves to feat/compile/stream.plan.toml, which does not run the JIT plan; name the plan whose test it is.",
+            "paths": ["test/cases/compile/stream/loop_filter_jit.cml"],
+            "plans": ["feat/compile/loop_filter_jit.plan.toml"]
         },
         {
             "comment": "Case directories that mirror the plan file which owns each of them -- test/cases/modules/definitions -> feat/modules/definitions.plan.toml, test/cases/modules/resources -> feat/modules/resources.plan.toml, test/cases/tools/facts -> feat/tools/facts.plan.toml -- so the directory rule names the owning plan; several programs here are also read by the module, tool and translation plans, which are named beside it.",
