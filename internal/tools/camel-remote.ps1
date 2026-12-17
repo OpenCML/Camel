@@ -5646,6 +5646,10 @@ R=`$HOME/camel-work/$name
 # concurrent run exit 1 with a plan half-run). The key is a checksum of the path, so a name with
 # spaces or a longer path cannot produce an invalid lock file name.
 tree_key=`$(printf '%s' "`$R" | cksum | cut -d' ' -f1)
+# The same notion of "this tree" names the install a build keeps for it (`internal/tools/host-slots.sh`:
+# `retain`): the checkout's name and the checksum of its path, taken here, before a build moves `R` into
+# a slot's tree.
+retain_key="`$(basename "`$R")-`$tree_key"
 tree_lock="/tmp/camel-tree-`$tree_key.lock"
 # Opened for append: opening must not erase the record of the run that holds the lock, which is what
 # a waiter reads. The record carries the host, the holder's pid, when it took the lock, the run it
@@ -6310,8 +6314,12 @@ if [ '$NoBuild' = 'True' ]; then
     # check, because a check that passes everything would take the first candidate in directory order
     # (an old slot) instead of the one built from these sources. The first candidate whose stamp
     # matches is the install; the others are only listed, with the reason each one was not it.
-    wait_notice_begin "the install search for out/$verifyTag" "this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
-    for cand in "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
+    wait_notice_begin "the install search for out/$verifyTag" "the install kept for this tree by its last build, this tree's out/$verifyTag, the other checkouts' under `$HOME/camel-work, the slot trees' under `$HOME/camel-work/.slots; each candidate is checked with build-info.js"
+    # The install a build of this very tree kept comes first: it is the one no slot's next build can have
+    # written over (host-slots.sh: `retain`), and it is judged by the same stamp as every other candidate.
+    retained_cand=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
+    for cand in "`$retained_cand" "out/$verifyTag" "`$HOME/camel-work"/*/out/"$verifyTag" "`$HOME/camel-work/.slots"/build-*/out/"$verifyTag"; do
+        [ -n "`$cand" ] || continue
         cand_real=`$(cd "`$cand" 2>/dev/null && pwd -P)
         # This tree's own out/<tag> under its absolute name is the same candidate, not a second one.
         if [ -n "`$cand_real" ] && [ -n "`$own_real" ] && [ "`$cand_real" = "`$own_real" ] && [ "`$cand" != "out/$verifyTag" ]; then
@@ -6830,6 +6838,10 @@ build_started_s=`$(date +%s)
     # build's write and this run's reads of it.
     build_install_dir="`$R/out/$verifyTag"
     build_install_locked=''
+    # Installs kept for trees that have not been built for a week are let go first; one that a reading
+    # holds is left.
+    bash "`$install_lock_tool" retained-clean 7 ||
+        echo "[camel-remote] WARNING: the installs kept for earlier builds could not be cleaned up"
     if build_install_lock=`$(bash "`$install_lock_tool" install-lock-path "`$build_install_dir" 2>/dev/null) && exec 5>>"`$build_install_lock"; then
         export CAMEL_INSTALL_LOCK_FD=5 CAMEL_INSTALL_LOCK_TOOL="`$install_lock_tool" CAMEL_INSTALL_LOCK_DIR="`$build_install_dir"
         build_install_locked=1
@@ -6980,6 +6992,14 @@ build_started_s=`$(date +%s)
         unset CAMEL_INSTALL_LOCK_FD CAMEL_INSTALL_LOCK_TOOL CAMEL_INSTALL_LOCK_DIR
         bash "`$install_lock_tool" install-lock shared 5 "`$build_install_dir" ||
             echo "[camel-remote] WARNING: the install `$build_install_dir could not be locked shared after the build; a build in its slot could write over it while it is read"
+    fi
+    # The slot is given back when this run ends and the next lane to take it builds over this install,
+    # so a `-NoBuild` run that follows later would find it gone. A copy of the install is kept for this
+    # tree, where no slot writes, and that run looks there first.
+    if bash "`$install_lock_tool" retain "`$retain_key" "$verifyTag" "`$build_install_dir"; then
+        echo "[camel-remote] kept a copy of this build's install for this tree: `$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag")"
+    else
+        echo "[camel-remote] WARNING: this build's install could not be kept for this tree; a later -NoBuild run reads whatever the slot holds then"
     fi
     # What the build was handed, and what it left behind: a generator that ran inside it would have
     # rewritten a tracked file here, and every target compiled from that file would be compiled from

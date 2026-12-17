@@ -26,6 +26,9 @@
 #   host-slots.sh self-test                                   the promises, on a scratch directory
 #   host-slots.sh install-lock-path <dir>                     the lock file that guards the install <dir>
 #   host-slots.sh install-lock shared|exclusive <fd> <dir>    lock that install on a descriptor the caller opened
+#   host-slots.sh retained-path <key> <tag>                   where the install kept for that key and tag lives
+#   host-slots.sh retain <key> <tag> <install>                keep a copy of an install, replacing the key's earlier one
+#   host-slots.sh retained-clean [days]                       remove kept installs not built for days (7), unless read
 #
 # The holder keeps the descriptor open for the life of its shell: `take` is meant to
 # be used as `eval "$(host-slots.sh take build --print-fd)"`, which exports
@@ -184,6 +187,77 @@ install_lock() {
         echo "host-slots: waiting for the build writing $dir to finish before it is read" >&2
     fi
     flock $flag "$fd" || die "could not lock $dir"
+}
+
+# --- the install a build keeps for its own tree --------------------------------------------------
+# A build writes its install into a slot's tree, and the next lane to take that slot builds over it;
+# the `-NoBuild` run that follows the build, later, then finds the slot rebuilt and has to build again.
+# The install lock above protects an install only while a run reads it, not in the gap between the build
+# and that run. So a build also keeps a copy of its install where no slot can write: a retained install,
+# `<the slot directory's parent>/retained/<key>/<tag>`, one per key and tag, with every file the install
+# has -- the build stamp included -- so the same guard that judges a slot's install judges it, unchanged.
+#
+# The key is what camel-remote.ps1 already calls the tree: the checkout the run was asked to build, as
+# the checkout's name and the checksum of its path. A newer build of the same key and tag replaces the
+# older copy; the replacing takes the install's exclusive lock (same lock file, same helper), so a
+# reading of the old copy finishes first. A copy whose key has not been built for a while is removed
+# unless a reading holds it. The copy is a real copy, not links: a slot's rebuild must not reach it.
+retained_root() { echo "$(dirname -- "$slot_dir")/retained"; }
+
+# A key or tag is a directory name: anything that is not a plain name character becomes `_`.
+retained_name() {
+    local n
+    n=$(printf '%s' "$1" | tr -c 'A-Za-z0-9._-' '_')
+    case "$n" in ''|.|..) die "'$1' is not a usable name for a retained install" ;; esac
+    echo "$n"
+}
+
+# retained_path <key> <tag>: where that key's install of that tag is kept.
+retained_path() {
+    [ -n "${1:-}" ] && [ -n "${2:-}" ] || die "retained-path needs a key and a tag"
+    echo "$(retained_root)/$(retained_name "$1")/$(retained_name "$2")"
+}
+
+# retain <key> <tag> <install>: keep a copy of <install> as that key's install of that tag, replacing the
+# one kept before. The copy is made beside its place first; only the swap waits for readers.
+retain() {
+    need_flock
+    local key="$1" tag="$2" src="$3" dest dir new f
+    [ -d "$src" ] || die "retain: $src is not an install directory"
+    dest=$(retained_path "$key" "$tag")
+    dir=$(dirname -- "$dest")
+    mkdir -p "$dir" "$slot_dir" || die "cannot make $dir"
+    new="$dest.new.$$"
+    rm -rf "$new"
+    cp -a -- "$src" "$new" || { rm -rf "$new"; die "retain: could not copy $src"; }
+    touch "$new"
+    f=$(install_lock_path "$dest")
+    (
+        exec 5>>"$f" || exit 1
+        install_lock exclusive 5 "$dest"
+        rm -rf "$dest"
+        mv -- "$new" "$dest"
+    ) || { rm -rf "$new"; die "retain: could not replace $dest"; }
+}
+
+# retained_clean <days>: remove each retained install that was last kept more than <days> days ago and
+# that no reading holds. The lock is asked for without waiting: a held install is left, whatever its age.
+retained_clean() {
+    need_flock
+    local days="${1:-7}" root d f
+    case "$days" in ''|*[!0-9]*) die "retained-clean needs a number of days, not '$days'" ;; esac
+    root=$(retained_root)
+    [ -d "$root" ] || return 0
+    while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        f=$(install_lock_path "$d")
+        (
+            exec 5>>"$f" || exit 1
+            flock -n -x 5 || exit 1
+            rm -rf "$d"
+        ) 2>/dev/null && rmdir "$(dirname -- "$d")" 2>/dev/null
+    done < <(find "$root" -mindepth 2 -maxdepth 2 -type d -mtime +"$days" 2>/dev/null)
+    return 0
 }
 
 # --- the tree a build directory came from ------------------------------------------------------
@@ -442,6 +516,82 @@ st_downgrade_keeps_the_install() {
     [ "$readers" = 0 ] && [ "$writer" = 124 ]
 }
 
+# --- the retained install -----------------------------------------------------------------------
+# These run with the scratch directory's `slots` as the slot directory, so the retained directory is
+# the scratch directory's own `retained` and nothing outside it is touched. st_dir is the slot directory
+# the helpers above lock in; it is set for the length of one check and put back.
+st_with_slots() {
+    local saved="$st_dir" rc
+    mkdir -p "$saved/slots"
+    st_dir="$saved/slots"
+    "$@"
+    rc=$?
+    st_dir="$saved"
+    return $rc
+}
+
+st_retain() { CAMEL_SLOT_DIR="$st_dir" bash "$0" retain "$@"; }
+st_retained_path() { CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-path "$@"; }
+
+# Retaining a key's install again replaces the copy kept before: one copy per key and tag, with the new
+# bytes, and a change to the source after the copy does not reach it.
+st_retain_replaces() {
+    local a="$st_dir/../src-a" b="$st_dir/../src-b" p
+    mkdir -p "$a" "$b"
+    echo one > "$a/build-info.json"; echo old > "$a/only-in-old"
+    echo two > "$b/build-info.json"
+    st_retain keyA latest "$a" || return 1
+    p=$(st_retained_path keyA latest)
+    [ "$(cat "$p/build-info.json")" = one ] || return 1
+    echo changed > "$a/build-info.json"
+    [ "$(cat "$p/build-info.json")" = one ] || return 1
+    st_retain keyA latest "$b" || return 1
+    [ "$(cat "$p/build-info.json")" = two ] && [ ! -e "$p/only-in-old" ] || return 1
+    [ "$(ls "$(dirname "$p")" | wc -l)" = 1 ] || return 1
+    # another key's copy is its own
+    st_retain keyB latest "$a" || return 1
+    [ "$(cat "$p/build-info.json")" = two ]
+}
+
+# A reading that holds the retained install keeps its replacement waiting, and the replacement goes on
+# the moment the reading ends.
+st_retain_waits_for_reader() {
+    local src="$st_dir/../src-c" p reader waited=0
+    mkdir -p "$src"; echo new > "$src/build-info.json"
+    mkdir -p "$src/x"
+    local old="$st_dir/../src-c-old"; mkdir -p "$old"; echo old > "$old/build-info.json"
+    st_retain keyC latest "$old" || return 1
+    p=$(st_retained_path keyC latest)
+    reader=$(st_reader 4 "$p" "$st_dir/ready-r")
+    ( st_retain keyC latest "$src"; date +%s > "$st_dir/retain-c.done" ) >/dev/null 2>&1 &
+    sleep 1
+    [ ! -e "$st_dir/retain-c.done" ] && [ "$(cat "$p/build-info.json")" = old ] || { kill "$reader" 2>/dev/null; return 1; }
+    kill "$reader" 2>/dev/null
+    while [ ! -e "$st_dir/retain-c.done" ] && [ "$waited" -lt 50 ]; do sleep 0.1; waited=$((waited + 1)); done
+    [ -e "$st_dir/retain-c.done" ] && [ "$(cat "$p/build-info.json")" = new ]
+}
+
+# The cleanup removes a key's copy that was last kept long ago and leaves a recent one; a copy that a
+# reading holds stays however old it is.
+st_clean_spares_held() {
+    local src="$st_dir/../src-d" old held fresh reader
+    mkdir -p "$src"; echo x > "$src/build-info.json"
+    st_retain keyOld latest "$src" || return 1
+    st_retain keyHeld latest "$src" || return 1
+    st_retain keyFresh latest "$src" || return 1
+    old=$(st_retained_path keyOld latest)
+    held=$(st_retained_path keyHeld latest)
+    fresh=$(st_retained_path keyFresh latest)
+    touch -d '10 days ago' "$old" "$held"
+    reader=$(st_reader 6 "$held" "$st_dir/ready-h")
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-clean 7 || { kill "$reader" 2>/dev/null; return 1; }
+    local gone=0 kept=0
+    [ ! -e "$old" ] && gone=1
+    [ -d "$held" ] && [ -d "$fresh" ] && kept=1
+    kill "$reader" 2>/dev/null
+    [ "$gone" = 1 ] && [ "$kept" = 1 ]
+}
+
 self_test() {
     st_dir=$(mktemp -d "${TMPDIR:-/tmp}/host-slots-selftest.XXXXXX") || die "cannot make a scratch slot directory"
     trap 'rm -rf "$st_dir"' EXIT
@@ -459,6 +609,9 @@ self_test() {
     st_check "two readers of one install do not block each other" st_readers_share
     st_check "a reader that dies gives the install back" st_dead_reader_releases
     st_check "a build's exclusive lock turned shared lets readers in and keeps writers out" st_downgrade_keeps_the_install
+    st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
+    st_check "replacing a retained install waits for the reading that holds it" st_with_slots st_retain_waits_for_reader
+    st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
@@ -474,6 +627,15 @@ case "${1:-}" in
     install-lock)
         mkdir -p "$slot_dir" 2>/dev/null || true
         install_lock "${2:-}" "${3:-}" "${4:-}"
+        ;;
+    retained-path)
+        retained_path "${2:-}" "${3:-}"
+        ;;
+    retain)
+        retain "${2:-}" "${3:-}" "${4:-}"
+        ;;
+    retained-clean)
+        retained_clean "${2:-7}"
         ;;
     self-test)
         self_test
@@ -515,7 +677,7 @@ case "${1:-}" in
         while :; do sleep 3600 9>&-; done
         ;;
     *)
-        sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'
+        sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'
         exit 2
         ;;
 esac
