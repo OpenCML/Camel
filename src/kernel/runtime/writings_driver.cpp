@@ -904,13 +904,16 @@ RewriteStats DraftWritings::rewrite(
                 for (const Pick &pick : picks) {
                     const RootMatch &match = plan[pick.entry].matches[pick.match];
                     if (selection.budget >= 0) {
-                        const bool charge   = !(match.hasKey && paidKeys.contains(match.key));
-                        const int64_t spend = charge ? std::max<int64_t>(0, match.cost) : 0;
+                        // The cost and the key are what the candidate measured, not the defaults
+                        // the plan was collected with: a metric may charge more than one unit, and
+                        // two candidates may name the same key and pay for it only once.
+                        const bool charge   = !(pick.hasKey && paidKeys.contains(pick.key));
+                        const int64_t spend = charge ? std::max<int64_t>(0, pick.cost) : 0;
                         if (spend > budgetLeft()) {
                             continue;
                         }
-                        if (charge && match.hasKey) {
-                            paidKeys.insert(match.key);
+                        if (charge && pick.hasKey) {
+                            paidKeys.insert(pick.key);
                         }
                         budgetSpent += spend;
                     }
