@@ -2525,8 +2525,8 @@ Builder::endingNodeOf(node_handle_t node, Type *terminal, const GCT::node_ptr_t 
     auto op            = std::make_shared<OperatorIndex>(
         "ending",
         type,
-        "std:op/ending",
-        camel::core::OperatorTable::instance().intern("std:op/ending"));
+        std::string(camel::core::kEndingOperatorUri),
+        camel::core::OperatorTable::instance().intern(camel::core::kEndingOperatorUri));
     node_handle_t read = currGraph_->addOperNode(op, 0);
     registerNodeOrigin(context_, read, origin, "gir.ending");
     stampPermissions(read);
