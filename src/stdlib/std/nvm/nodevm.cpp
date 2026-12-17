@@ -1088,6 +1088,11 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
 
 // Tail-call loop. Rebind currRuntimeGraph/currFrame instead of growing the C++ stack.
 loop_start: {
+    // A frame's abandoned slots are given back from the plan its record borrows. The bytecode
+    // engines ask the record for its plan; this VM reaches the plan by the graph, so it publishes
+    // the same borrow here, at every graph a walk enters (a tail call rebinds the frame and comes
+    // back to this label without returning to the function's start).
+    (void)camel::runtime::execPlanAtVersion(*currFrame->frameLayout());
     gcSafepoint("nodevm graph boundary");
     groupDeferred.clear();
     const size_t nodesSize = currNodes.size();
