@@ -332,6 +332,29 @@ enum class RangeTransfer : uint8_t {
     Mul,
     Neg,
     Abs,
+    Min,
+    Max,
+    Div,
+    Mod,
+    FloorDiv,
+    FloorMod,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
+    Cast,
+};
+
+/// The ordering comparison an operator performs between its two ordinary operands. A range reader
+/// states the narrowing a true or false condition gives its operands from this declaration, not
+/// from the operator's name. `None` is every operator that is not an ordering comparison.
+enum class RangeComparison : uint8_t {
+    None = 0,
+    Lt,
+    Le,
+    Gt,
+    Ge,
 };
 
 // ---- Faults ------------------------------------------------------------------------------
@@ -495,6 +518,8 @@ struct OperatorSemantics {
     std::optional<BinaryAlgebra> binary;
     /// The range transfer a declaration states; None when it declares none.
     RangeTransfer range = RangeTransfer::None;
+    /// The ordering comparison a declaration states; None when it is not an ordering comparison.
+    RangeComparison comparison = RangeComparison::None;
     /// A higher-order operator's use of the function it calls; nullopt: not one.
     std::optional<ElementCalls> elementCalls;
     /// The faults the operator can raise. nullopt: not declared, the operator's mayFault trait

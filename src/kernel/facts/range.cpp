@@ -7,7 +7,7 @@
  *
  * The registration is an ordinary value kind: the shared solver in `program.cpp` runs the fixed
  * point across parameters, calls and pass-through nodes. This file computes a node's own value
- * from its operands (or from a while loop's initial state and body), states the lattice laws, and
+ * from its operands (or from a loop's initial state and body), states the lattice laws, and
  * widens a range that keeps moving. Nothing else has a cache or a solver of its own.
  */
 
@@ -39,6 +39,7 @@ namespace camel::facts {
 namespace {
 
 using camel::core::LoopKind;
+using camel::core::sem::RangeComparison;
 using camel::core::sem::RangeTransfer;
 using camel::core::type::TypeCode;
 
@@ -213,8 +214,18 @@ std::optional<Interval> widenRanges(const Interval &previous, const Interval &ca
     switch (previous.domain) {
     case IntervalDomain::Int32:
     case IntervalDomain::Int64:
-        if (candidate.lo < previous.lo || candidate.hi > previous.hi) {
+        if (candidate.lo < previous.lo && candidate.hi > previous.hi) {
             return Interval::all();
+        }
+        if (candidate.lo < previous.lo) {
+            Interval result = previous;
+            result.lo       = previous.domain == IntervalDomain::Int32 ? kInt32Min : kInt64Min;
+            return result;
+        }
+        if (candidate.hi > previous.hi) {
+            Interval result = previous;
+            result.hi       = previous.domain == IntervalDomain::Int32 ? kInt32Max : kInt64Max;
+            return result;
         }
         return previous;
     case IntervalDomain::Float32:
@@ -225,6 +236,20 @@ std::optional<Interval> widenRanges(const Interval &previous, const Interval &ca
         return previous;
     }
     return Interval::all();
+}
+
+/// The descending law of the kind: a narrowed value is the intersection of the widened value and
+/// the value the operands give at the fixed point. A null `previous` is the solver's top, and a
+/// null or top `candidate` says nothing below it.
+std::optional<Interval> narrowRanges(const Interval &previous, const Interval &candidate) {
+    if (previous.top) {
+        return candidate;
+    }
+    if (previous.bottom || candidate.bottom || previous.domain != candidate.domain) {
+        return previous;
+    }
+    const std::optional<Interval> met = meetRanges(previous, candidate);
+    return met ? *met : previous;
 }
 
 std::string printRange(const Interval &range) {
@@ -314,6 +339,95 @@ bool mulInt(std::int64_t a, std::int64_t b, std::int64_t &out) {
     }
     out = a * b;
     return true;
+}
+
+Interval intRange(IntervalDomain domain, std::int64_t lo, std::int64_t hi) {
+    if (lo > hi || !fitsInt(domain, lo, hi)) {
+        return Interval::all();
+    }
+    Interval result;
+    result.domain = domain;
+    result.lo     = lo;
+    result.hi     = hi;
+    return result;
+}
+
+bool isPointRange(const Interval &range) {
+    return !range.top && !range.bottom && range.lo == range.hi;
+}
+
+bool floorDivide(std::int64_t a, std::int64_t b, std::int64_t &out) {
+    if (b == 0 || (a == kInt64Min && b == -1)) {
+        return false;
+    }
+    std::int64_t quotient        = a / b;
+    const std::int64_t remainder = a % b;
+    if (remainder != 0 && ((remainder < 0) != (b < 0))) {
+        --quotient;
+    }
+    out = quotient;
+    return true;
+}
+
+std::int64_t floorRemainder(std::int64_t a, std::int64_t b) {
+    if (a == kInt64Min && b == -1) {
+        return 0;
+    }
+    std::int64_t remainder = a % b;
+    if (remainder != 0 && ((remainder < 0) != (b < 0))) {
+        remainder += b;
+    }
+    return remainder;
+}
+
+/// The smallest number of the form 2^k - 1 that holds every bit of a nonnegative value in the
+/// domain, or the domain's largest nonnegative value when the value fills every bit.
+std::int64_t nonnegativeMask(std::int64_t value, IntervalDomain domain) {
+    if (value <= 0) {
+        return 0;
+    }
+    const std::uint64_t positive = static_cast<std::uint64_t>(value);
+    std::uint64_t mask           = 1;
+    while (mask <= positive) {
+        mask <<= 1;
+        if (mask == 0) {
+            return domain == IntervalDomain::Int32 ? kInt32Max : kInt64Max;
+        }
+    }
+    const std::uint64_t result = mask - 1;
+    const std::uint64_t bound  = domain == IntervalDomain::Int32
+                                     ? static_cast<std::uint64_t>(kInt32Max)
+                                     : static_cast<std::uint64_t>(kInt64Max);
+    return static_cast<std::int64_t>(std::min(result, bound));
+}
+
+/// `x << count` or `x >> count` for a constant count in the domain's width. The result is the top
+/// when the count is outside the width or a left shift may wrap out of the domain.
+Interval
+applyShift(IntervalDomain domain, const Interval &left, std::int64_t count, bool leftShift) {
+    if (left.top || left.bottom || left.lo > left.hi) {
+        return Interval::all();
+    }
+    const std::int64_t width = domain == IntervalDomain::Int32 ? 32 : 64;
+    if (count < 0 || count >= width) {
+        return Interval::all();
+    }
+    if (count == 0) {
+        return intRange(domain, left.lo, left.hi);
+    }
+    if (!leftShift) {
+        return intRange(domain, left.lo >> count, left.hi >> count);
+    }
+    if (count >= 63) {
+        return left.lo == 0 && left.hi == 0 ? intRange(domain, 0, 0) : Interval::all();
+    }
+    const std::int64_t factor = static_cast<std::int64_t>(std::uint64_t{1} << count);
+    std::int64_t lo           = 0;
+    std::int64_t hi           = 0;
+    if (!mulInt(left.lo, factor, lo) || !mulInt(left.hi, factor, hi) || !fitsInt(domain, lo, hi)) {
+        return Interval::all();
+    }
+    return intRange(domain, lo, hi);
 }
 
 Interval applyIntTransfer(
@@ -426,6 +540,173 @@ Interval applyIntTransfer(
         result.hi     = hi;
         return result;
     }
+    case RangeTransfer::Min: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        return intRange(domain, std::min(left.lo, right->lo), std::min(left.hi, right->hi));
+    }
+    case RangeTransfer::Max: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        return intRange(domain, std::max(left.lo, right->lo), std::max(left.hi, right->hi));
+    }
+    case RangeTransfer::Div: {
+        if (right == nullptr || (right->lo <= 0 && right->hi >= 0)) {
+            return Interval::all();
+        }
+        std::int64_t lo = kInt64Max;
+        std::int64_t hi = kInt64Min;
+        for (const std::int64_t x : {left.lo, left.hi}) {
+            for (const std::int64_t y : {right->lo, right->hi}) {
+                if (x == kInt64Min && y == -1) {
+                    return Interval::all();
+                }
+                const std::int64_t quotient = x / y;
+                lo                          = std::min(lo, quotient);
+                hi                          = std::max(hi, quotient);
+            }
+        }
+        return intRange(domain, lo, hi);
+    }
+    case RangeTransfer::Mod: {
+        if (right == nullptr || (right->lo <= 0 && right->hi >= 0)) {
+            return Interval::all();
+        }
+        if (isPointRange(left) && isPointRange(*right)) {
+            std::int64_t remainder = 0;
+            if (left.lo == kInt64Min && right->lo == -1) {
+                remainder = 0;
+            } else {
+                remainder = left.lo % right->lo;
+            }
+            return intRange(domain, remainder, remainder);
+        }
+        if (left.lo == 0 && left.hi == 0) {
+            return intRange(domain, 0, 0);
+        }
+        if (right->lo == kInt64Min) {
+            return Interval::all();
+        }
+        const std::int64_t maxAbs =
+            std::max(right->hi > 0 ? right->hi : std::int64_t{0}, right->lo < 0 ? -right->lo : 0);
+        if (maxAbs <= 0) {
+            return Interval::all();
+        }
+        const std::int64_t magnitude = maxAbs - 1;
+        if (left.lo >= 0) {
+            return intRange(domain, 0, magnitude);
+        }
+        if (left.hi <= 0) {
+            return intRange(domain, -magnitude, 0);
+        }
+        return intRange(domain, -magnitude, magnitude);
+    }
+    case RangeTransfer::FloorDiv: {
+        if (right == nullptr || (right->lo <= 0 && right->hi >= 0)) {
+            return Interval::all();
+        }
+        std::int64_t lo = kInt64Max;
+        std::int64_t hi = kInt64Min;
+        for (const std::int64_t x : {left.lo, left.hi}) {
+            for (const std::int64_t y : {right->lo, right->hi}) {
+                std::int64_t quotient = 0;
+                if (!floorDivide(x, y, quotient)) {
+                    return Interval::all();
+                }
+                lo = std::min(lo, quotient);
+                hi = std::max(hi, quotient);
+            }
+        }
+        return intRange(domain, lo, hi);
+    }
+    case RangeTransfer::FloorMod: {
+        if (right == nullptr || (right->lo <= 0 && right->hi >= 0)) {
+            return Interval::all();
+        }
+        if (isPointRange(left) && isPointRange(*right)) {
+            const std::int64_t remainder = floorRemainder(left.lo, right->lo);
+            return intRange(domain, remainder, remainder);
+        }
+        if (left.lo == 0 && left.hi == 0) {
+            return intRange(domain, 0, 0);
+        }
+        if (right->lo > 0) {
+            return intRange(domain, 0, right->hi - 1);
+        }
+        if (right->lo == kInt64Min) {
+            return Interval::all();
+        }
+        return intRange(domain, -(-right->lo - 1), 0);
+    }
+    case RangeTransfer::BitAnd: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        if (isPointRange(left) && isPointRange(*right)) {
+            return intRange(domain, left.lo & right->lo, left.lo & right->lo);
+        }
+        if ((isPointRange(left) && left.lo == 0) || (isPointRange(*right) && right->lo == 0)) {
+            return intRange(domain, 0, 0);
+        }
+        if (left.lo >= 0 && right->lo >= 0) {
+            return intRange(domain, 0, std::min(left.hi, right->hi));
+        }
+        if (left.lo >= 0) {
+            return intRange(domain, 0, nonnegativeMask(left.hi, domain));
+        }
+        if (right->lo >= 0) {
+            return intRange(domain, 0, nonnegativeMask(right->hi, domain));
+        }
+        return Interval::all();
+    }
+    case RangeTransfer::BitOr: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        if (isPointRange(left) && isPointRange(*right)) {
+            return intRange(domain, left.lo | right->lo, left.lo | right->lo);
+        }
+        if (isPointRange(left) && left.lo == 0) {
+            return intRange(domain, right->lo, right->hi);
+        }
+        if (isPointRange(*right) && right->lo == 0) {
+            return intRange(domain, left.lo, left.hi);
+        }
+        if (left.lo >= 0 && right->lo >= 0) {
+            return intRange(
+                domain,
+                std::max(left.lo, right->lo),
+                nonnegativeMask(std::max(left.hi, right->hi), domain));
+        }
+        return Interval::all();
+    }
+    case RangeTransfer::BitXor: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        if (isPointRange(left) && isPointRange(*right)) {
+            return intRange(domain, left.lo ^ right->lo, left.lo ^ right->lo);
+        }
+        if (isPointRange(left) && left.lo == 0) {
+            return intRange(domain, right->lo, right->hi);
+        }
+        if (isPointRange(*right) && right->lo == 0) {
+            return intRange(domain, left.lo, left.hi);
+        }
+        if (left.lo >= 0 && right->lo >= 0) {
+            return intRange(domain, 0, nonnegativeMask(std::max(left.hi, right->hi), domain));
+        }
+        return Interval::all();
+    }
+    case RangeTransfer::Shl:
+    case RangeTransfer::Shr:
+        // The shift count is a with-argument, not an ordinary operand; `computeRange` reads it.
+        return Interval::all();
+    case RangeTransfer::Cast:
+        // A conversion changes the domain and is read from the node's type; `computeRange` does it.
+        return Interval::all();
     case RangeTransfer::None:
         break;
     }
@@ -601,6 +882,34 @@ Interval applyFloatTransfer(
         }
         return floatRange(domain, narrowLower(lo), narrowUpper(hi));
     }
+    case RangeTransfer::Min: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        return floatRange(
+            domain,
+            narrowLower(std::min(left.flo, right->flo)),
+            narrowUpper(std::min(left.fhi, right->fhi)));
+    }
+    case RangeTransfer::Max: {
+        if (right == nullptr) {
+            return Interval::all();
+        }
+        return floatRange(
+            domain,
+            narrowLower(std::max(left.flo, right->flo)),
+            narrowUpper(std::max(left.fhi, right->fhi)));
+    }
+    case RangeTransfer::Div:
+    case RangeTransfer::Mod:
+    case RangeTransfer::FloorDiv:
+    case RangeTransfer::FloorMod:
+    case RangeTransfer::BitAnd:
+    case RangeTransfer::BitOr:
+    case RangeTransfer::BitXor:
+    case RangeTransfer::Shl:
+    case RangeTransfer::Shr:
+    case RangeTransfer::Cast:
     case RangeTransfer::None:
         break;
     }
@@ -626,7 +935,226 @@ Interval transferRange(
     return Interval::all();
 }
 
+/// Converts an interval to the value domain of a scalar conversion node. The conversion kernels
+/// round integer-to-float and truncate float-to-integer and fault when a value leaves the target;
+/// a bound the target cannot hold, or one whose rounding is not exact here, answers the top.
+Interval convertRange(IntervalDomain target, const Interval &source) {
+    if (source.top || source.bottom) {
+        return Interval::all();
+    }
+    const IntervalDomain from = source.domain;
+    if (from == target) {
+        switch (target) {
+        case IntervalDomain::Int32:
+        case IntervalDomain::Int64:
+            return intRange(target, source.lo, source.hi);
+        case IntervalDomain::Float32:
+        case IntervalDomain::Float64:
+            return floatRange(target, source.flo, source.fhi);
+        }
+        return Interval::all();
+    }
+    const bool fromInt = from == IntervalDomain::Int32 || from == IntervalDomain::Int64;
+    const bool toInt   = target == IntervalDomain::Int32 || target == IntervalDomain::Int64;
+    if (fromInt && toInt) {
+        if (target == IntervalDomain::Int32) {
+            if (source.lo < kInt32Min || source.hi > kInt32Max) {
+                return Interval::all();
+            }
+            return intRange(target, source.lo, source.hi);
+        }
+        return intRange(target, source.lo, source.hi);
+    }
+    if (fromInt && !toInt) {
+        if (target == IntervalDomain::Float64) {
+            constexpr std::int64_t kExact = std::int64_t{1} << 53;
+            if (source.lo < -kExact || source.hi > kExact) {
+                return Interval::all();
+            }
+            return floatRange(
+                target,
+                static_cast<double>(source.lo),
+                static_cast<double>(source.hi));
+        }
+        constexpr std::int64_t kExact = std::int64_t{1} << 24;
+        if (source.lo < -kExact || source.hi > kExact) {
+            return Interval::all();
+        }
+        return floatRange(target, static_cast<double>(source.lo), static_cast<double>(source.hi));
+    }
+    if (!fromInt && toInt) {
+        if (!std::isfinite(source.flo) || !std::isfinite(source.fhi) || source.flo > source.fhi) {
+            return Interval::all();
+        }
+        const double domainMin = target == IntervalDomain::Int32 ? static_cast<double>(kInt32Min)
+                                                                 : static_cast<double>(kInt64Min);
+        const double domainEnd = target == IntervalDomain::Int32
+                                     ? static_cast<double>(kInt32Max) + 1.0
+                                     : 9223372036854775808.0;
+        if (source.flo < domainMin || source.fhi >= domainEnd) {
+            return Interval::all();
+        }
+        const double low  = std::trunc(source.flo);
+        const double high = std::trunc(source.fhi);
+        return intRange(target, static_cast<std::int64_t>(low), static_cast<std::int64_t>(high));
+    }
+    // Float to float. f32 values are exact in double, and f64 to f32 is rounded outward.
+    if (target == IntervalDomain::Float64) {
+        return floatRange(target, source.flo, source.fhi);
+    }
+    return floatRange(target, downToFloat32(source.flo), upToFloat32(source.fhi));
+}
+
+/// The integer a node holds as a constant, when it is one. Used for a shift's `with` count, which
+/// is a compile-time value of the call rather than an operand the range propagates through.
+std::optional<std::int64_t> constantInteger(const graph::GraphView &view, graph::NodeRef ref) {
+    const std::optional<::slot_t> constant = view.constantOf(ref);
+    if (!constant) {
+        return std::nullopt;
+    }
+    const camel::core::type::Type *type = view.typeOf(ref);
+    if (type == nullptr) {
+        return std::nullopt;
+    }
+    if (type->code() == TypeCode::Int32) {
+        return camel::core::rtdata::fromSlot<std::int32_t>(*constant);
+    }
+    if (type->code() == TypeCode::Int64) {
+        return camel::core::rtdata::fromSlot<std::int64_t>(*constant);
+    }
+    return std::nullopt;
+}
+
+/// The ordering a comparison states about one of its operands, turned into a bound on that
+/// operand's interval. `stateOnLeft` says which operand the bound is for; `truth` says whether the
+/// comparison holds. `None` or a non-integer domain leaves the range as it is.
+Interval narrowByComparison(
+    IntervalDomain domain, Interval current, const Interval &other, RangeComparison comparison,
+    bool stateOnLeft, bool truth) {
+    if (comparison == RangeComparison::None ||
+        (domain != IntervalDomain::Int32 && domain != IntervalDomain::Int64)) {
+        return current;
+    }
+    if (current.bottom || other.bottom || other.top) {
+        return current;
+    }
+    if (current.top) {
+        current.top    = false;
+        current.domain = domain;
+        current.lo     = domain == IntervalDomain::Int32 ? kInt32Min : kInt64Min;
+        current.hi     = domain == IntervalDomain::Int32 ? kInt32Max : kInt64Max;
+    }
+    if (current.domain != domain || other.domain != domain) {
+        return current;
+    }
+    RangeComparison relation = comparison;
+    if (!stateOnLeft) {
+        switch (relation) {
+        case RangeComparison::Lt:
+            relation = RangeComparison::Gt;
+            break;
+        case RangeComparison::Le:
+            relation = RangeComparison::Ge;
+            break;
+        case RangeComparison::Gt:
+            relation = RangeComparison::Lt;
+            break;
+        case RangeComparison::Ge:
+            relation = RangeComparison::Le;
+            break;
+        default:
+            return current;
+        }
+    }
+    if (!truth) {
+        switch (relation) {
+        case RangeComparison::Lt:
+            relation = RangeComparison::Ge;
+            break;
+        case RangeComparison::Le:
+            relation = RangeComparison::Gt;
+            break;
+        case RangeComparison::Gt:
+            relation = RangeComparison::Le;
+            break;
+        case RangeComparison::Ge:
+            relation = RangeComparison::Lt;
+            break;
+        default:
+            return current;
+        }
+    }
+    std::int64_t lo = current.lo;
+    std::int64_t hi = current.hi;
+    switch (relation) {
+    case RangeComparison::Lt:
+        if (other.hi == kInt64Min) {
+            return Interval::empty();
+        }
+        hi = std::min(hi, other.hi - 1);
+        break;
+    case RangeComparison::Le:
+        hi = std::min(hi, other.hi);
+        break;
+    case RangeComparison::Gt:
+        if (other.lo == kInt64Max) {
+            return Interval::empty();
+        }
+        lo = std::max(lo, other.lo + 1);
+        break;
+    case RangeComparison::Ge:
+        lo = std::max(lo, other.lo);
+        break;
+    default:
+        return current;
+    }
+    if (lo > hi) {
+        return Interval::empty();
+    }
+    return intRange(domain, lo, hi);
+}
+
 // ---- computing one node ------------------------------------------------------------------------
+
+/// The domain of the single state a loop carries, when its node's own value is not that state.
+///
+/// A `while` loop delivers its states as a stream and a collecting loop can carry them in a
+/// sequence beside the state; the range of the loop itself is the range of the states it hands on,
+/// read from the type of the state's initial value. A loop with several states or a non-scalar
+/// state has none, and keeps whatever its node type already decides.
+std::optional<IntervalDomain> loopStateDomain(const graph::GraphView &view, graph::NodeRef ref) {
+    const graph::LoopForm form = view.loopFormOf(ref);
+    // The collection slots beside the states carry sequences for the loop's visible value; the
+    // states themselves are still the normal inputs the loop carries, and the state port is read
+    // the same way whether or not a slot sits beside it.
+    const bool hasIterable                       = form.kind != camel::core::LoopKind::While;
+    const std::span<const graph::NodeRef> inputs = view.inputs(ref, graph::PortGroup::Normal);
+    if (inputs.size() != (hasIterable ? 2u : 1u)) {
+        return std::nullopt;
+    }
+    return intervalDomainOf(view.typeOf(inputs[hasIterable ? 1u : 0u]));
+}
+
+/// The node whose range is the loop's next state. A collecting loop packs the next state beside the
+/// sequence it appends in a fill of the tuple the loop hands on: the template is the first input
+/// and the state is the first field. A loop with no collection result gives the next state
+/// directly.
+graph::NodeRef loopBodyState(
+    const graph::GraphView &view, graph::NodeRef bodyResult, const graph::LoopForm &form) {
+    if (form.collectionCount == 0) {
+        return bodyResult;
+    }
+    if (bodyResult == graph::kNoNode ||
+        view.shapeOf(bodyResult) != camel::ops::OperShape::Construction) {
+        return graph::kNoNode;
+    }
+    const std::span<const graph::NodeRef> fields =
+        view.inputs(bodyResult, graph::PortGroup::Normal);
+    if (fields.size() < 2) {
+        return graph::kNoNode;
+    }
+    return fields[1];
+}
 
 std::optional<Interval>
 computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog &log) {
@@ -646,15 +1174,23 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
     const TypeCode code       = view->typeOf(ref) ? view->typeOf(ref)->code() : TypeCode::Other;
     const RangeType rangeType = rangeTypeOf(view->typeOf(ref));
     log.node(anchors[0].node);
-    if (rangeType == RangeType::None) {
-        return std::nullopt;
-    }
-    if (rangeType == RangeType::Numeric) {
-        return Interval::all();
-    }
-    const std::optional<IntervalDomain> domain = intervalDomainOf(view->typeOf(ref));
+    // A loop's own value is the state it hands on (a stream of the states for a `while`, or the
+    // sequence the collecting form makes), so its range is the range of that state even where the
+    // value's type is a stream or a sequence. The node keeps its one anchor; this reads the state
+    // type from the initial value instead of from the delivered sequence.
+    std::optional<IntervalDomain> domain =
+        view->kindOf(ref) == graph::NodeKind::Loop ? loopStateDomain(*view, ref) : std::nullopt;
     if (!domain) {
-        return Interval::all();
+        if (rangeType == RangeType::None) {
+            return std::nullopt;
+        }
+        if (rangeType == RangeType::Numeric) {
+            return Interval::all();
+        }
+        domain = intervalDomainOf(view->typeOf(ref));
+        if (!domain) {
+            return Interval::all();
+        }
     }
 
     const auto readValue = [&](graph::NodeRef source, Interval &out) {
@@ -677,6 +1213,92 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return -1;
         }
     };
+
+    // A branch value joins its arms; when the selector is an ordering comparison between an arm's
+    // value and another operand, the arm is read under the condition that selects it. The arm's
+    // own node keeps its range -- only the contribution the branch hands on is narrowed.
+    const auto computeBranch = [&]() -> std::optional<Interval> {
+        const graph::NodeRef pick = view->branchOf(ref);
+        if (pick == graph::kNoNode) {
+            return Interval::all();
+        }
+        const std::span<const graph::NodeRef> arms = view->armResultsOf(ref);
+        if (arms.empty()) {
+            return Interval::all();
+        }
+        RangeComparison comparison = RangeComparison::None;
+        std::span<const graph::NodeRef> conditionOperands;
+        if (arms.size() == 2) {
+            const std::span<const graph::NodeRef> normal =
+                view->inputs(pick, graph::PortGroup::Normal);
+            if (!normal.empty() && view->kindOf(normal[0]) == graph::NodeKind::Oper) {
+                const camel::core::OperId oper = view->operatorOf(normal[0]);
+                if (oper != camel::core::kNoOper) {
+                    if (const auto *semantics =
+                            camel::core::OperatorTable::instance().semantics(oper);
+                        semantics != nullptr) {
+                        comparison = semantics->comparison;
+                    }
+                }
+                conditionOperands = view->inputs(normal[0], graph::PortGroup::Normal);
+            }
+        }
+        Interval joined;
+        bool has = false;
+        for (std::size_t index = 0; index < arms.size(); ++index) {
+            Interval arm;
+            int state = readValue(arms[index], arm);
+            if (state == 0) {
+                log.defer();
+                return std::nullopt;
+            }
+            if (state < 0) {
+                arm = Interval::all();
+            }
+            if (comparison != RangeComparison::None && conditionOperands.size() == 2) {
+                const bool leftIsArm  = conditionOperands[0] == arms[index];
+                const bool rightIsArm = conditionOperands[1] == arms[index];
+                if (leftIsArm != rightIsArm) {
+                    Interval other;
+                    const int otherState =
+                        readValue(leftIsArm ? conditionOperands[1] : conditionOperands[0], other);
+                    if (otherState == 0) {
+                        log.defer();
+                        return std::nullopt;
+                    }
+                    if (otherState > 0) {
+                        arm = narrowByComparison(
+                            *domain,
+                            arm,
+                            other,
+                            comparison,
+                            leftIsArm,
+                            index == 0);
+                    }
+                }
+            }
+            if (arm.bottom) {
+                continue;
+            }
+            if (!has) {
+                joined = arm;
+                has    = true;
+            } else if (const std::optional<Interval> hull = joinRanges(joined, arm)) {
+                joined = *hull;
+            } else {
+                return Interval::all();
+            }
+        }
+        return has ? std::optional<Interval>(joined) : std::optional<Interval>(Interval::all());
+    };
+
+    if (view->branchOf(ref) != graph::kNoNode) {
+        const std::optional<Interval> branch = computeBranch();
+        if (branch) {
+            return *branch;
+        }
+        return std::nullopt;
+    }
 
     switch (view->kindOf(ref)) {
     case graph::NodeKind::Data: {
@@ -721,10 +1343,21 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         const RangeTransfer transfer = semantics->range;
         const std::span<const graph::NodeRef> operands =
             view->inputs(ref, graph::PortGroup::Normal);
-        const bool unary  = transfer == RangeTransfer::Neg || transfer == RangeTransfer::Abs;
+        const bool unary  = transfer == RangeTransfer::Neg || transfer == RangeTransfer::Abs ||
+                            transfer == RangeTransfer::Shl || transfer == RangeTransfer::Shr ||
+                            transfer == RangeTransfer::Cast;
         const bool binary = transfer == RangeTransfer::Add || transfer == RangeTransfer::Sub ||
-                            transfer == RangeTransfer::Mul;
-        if ((!unary && !binary) || operands.size() != (unary ? 1u : 2u)) {
+                            transfer == RangeTransfer::Mul || transfer == RangeTransfer::Min ||
+                            transfer == RangeTransfer::Max || transfer == RangeTransfer::Div ||
+                            transfer == RangeTransfer::Mod || transfer == RangeTransfer::FloorDiv ||
+                            transfer == RangeTransfer::FloorMod ||
+                            transfer == RangeTransfer::BitAnd || transfer == RangeTransfer::BitOr ||
+                            transfer == RangeTransfer::BitXor;
+        if ((!unary && !binary && transfer != RangeTransfer::None) ||
+            operands.size() != (unary ? 1u : 2u)) {
+            return Interval::all();
+        }
+        if (transfer == RangeTransfer::None) {
             return Interval::all();
         }
         Interval left;
@@ -733,6 +1366,21 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return std::nullopt;
         } else if (state < 0) {
             return Interval::all();
+        }
+        if (transfer == RangeTransfer::Cast) {
+            return convertRange(*domain, left);
+        }
+        if (transfer == RangeTransfer::Shl || transfer == RangeTransfer::Shr) {
+            const std::span<const graph::NodeRef> with =
+                view->inputs(ref, graph::PortGroup::Context);
+            if (with.size() != 1) {
+                return Interval::all();
+            }
+            const std::optional<std::int64_t> count = constantInteger(*view, with[0]);
+            if (!count) {
+                return Interval::all();
+            }
+            return applyShift(*domain, left, *count, transfer == RangeTransfer::Shl);
         }
         Interval right;
         if (binary) {
@@ -747,13 +1395,12 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
     }
     case graph::NodeKind::Loop: {
         const graph::LoopForm form = view->loopFormOf(ref);
-        if (form.kind != LoopKind::While || form.collectionCount != 0) {
-            return Interval::all();
-        }
+        const bool hasIterable                       = form.kind != LoopKind::While;
         const std::span<const graph::NodeRef> inputs = view->inputs(ref, graph::PortGroup::Normal);
-        if (inputs.size() != 1) {
+        if (inputs.size() != (hasIterable ? 2u : 1u)) {
             return Interval::all();
         }
+        const std::size_t stateIndex = hasIterable ? 1u : 0u;
         graph::NodeRef bodyResult = graph::kNoNode;
         for (const graph::RegionId region : view->regionsOwnedBy(ref)) {
             const graph::RegionRecord record = view->region(region);
@@ -765,15 +1412,19 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         if (bodyResult == graph::kNoNode || !view->contains(bodyResult)) {
             return Interval::all();
         }
+        const graph::NodeRef stateResult = loopBodyState(*view, bodyResult, form);
+        if (stateResult == graph::kNoNode || !view->contains(stateResult)) {
+            return Interval::all();
+        }
         Interval initial;
-        if (const int state = readValue(inputs[0], initial); state == 0) {
+        if (const int state = readValue(inputs[stateIndex], initial); state == 0) {
             log.defer();
             return std::nullopt;
         } else if (state < 0) {
             return Interval::all();
         }
         Interval body;
-        if (const int state = readValue(bodyResult, body); state == 0) {
+        if (const int state = readValue(stateResult, body); state == 0) {
             log.defer();
             return std::nullopt;
         } else if (state < 0) {
@@ -793,48 +1444,128 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return Interval::all();
         }
         const graph::LoopForm form = view->loopFormOf(region.owner);
-        if (form.kind != LoopKind::While || form.collectionCount != 0) {
+        if (region.kind == graph::RegionKind::LoopCond && form.kind == LoopKind::For) {
             return Interval::all();
         }
+        const bool hasIterable = form.kind != LoopKind::While;
         const std::span<const graph::NodeRef> loopInputs =
             view->inputs(region.owner, graph::PortGroup::Normal);
-        if (loopInputs.size() != 1) {
+        if (loopInputs.size() != (hasIterable ? 2u : 1u)) {
             return Interval::all();
         }
-        // The state of a while loop's body and condition is the loop's state. If the loop's own
-        // range is known, use it; before it is, use the initial state as the temporary seed so the
-        // body can compute the next value. Once the loop value exists, the port tracks it.
+        const std::size_t stateIndex = hasIterable ? 1u : 0u;
+        const std::size_t statePortIndex =
+            region.kind == graph::RegionKind::LoopBody && hasIterable ? 1u : 0u;
+        const std::span<const graph::NodeRef> parameters = view->regionParameters(regionId);
+        if (parameters.size() != statePortIndex + 1 || parameters[statePortIndex] != ref) {
+            // An element port of a `for` body carries an element of the sequence, not the state.
+            return Interval::all();
+        }
+        // The state of a loop's body and condition is the loop's state. If the loop's own range is
+        // known, use it; before it is, use the initial state as the temporary seed so the body can
+        // compute the next value. Once the loop value exists, the port tracks it.
         log.node(static_cast<NodeId>(region.owner));
+        Interval current;
         std::shared_ptr<const void> raw;
         switch (programValueOf(rangeKind(), *graph, static_cast<NodeId>(region.owner), raw)) {
         case ProgramValueState::Value:
             if (!raw) {
                 return Interval::all();
             }
-            return *static_cast<const Interval *>(raw.get());
+            current = *static_cast<const Interval *>(raw.get());
+            break;
         case ProgramValueState::Unknown: {
-            log.node(static_cast<NodeId>(loopInputs[0]));
+            log.node(static_cast<NodeId>(loopInputs[stateIndex]));
             std::shared_ptr<const void> initialRaw;
             switch (programValueOf(
                 rangeKind(),
                 *graph,
-                static_cast<NodeId>(loopInputs[0]),
+                static_cast<NodeId>(loopInputs[stateIndex]),
                 initialRaw)) {
             case ProgramValueState::Value:
                 if (!initialRaw) {
                     return Interval::all();
                 }
-                return *static_cast<const Interval *>(initialRaw.get());
+                current = *static_cast<const Interval *>(initialRaw.get());
+                break;
             case ProgramValueState::Unknown:
                 log.defer();
                 return std::nullopt;
             default:
                 return Interval::all();
             }
+            break;
         }
         default:
             return Interval::all();
         }
+        if (region.kind != graph::RegionKind::LoopBody || form.kind == LoopKind::For) {
+            return current;
+        }
+        // The body runs only when the loop's condition holds: read the condition's comparison and
+        // narrow the state by the bound it puts on this operand. The condition's own state port
+        // keeps the un-narrowed range, because it is evaluated on states that may fail it.
+        graph::NodeRef condition       = graph::kNoNode;
+        graph::NodeRef conditionRegion = graph::kNoRegion;
+        for (const graph::RegionId owned : view->regionsOwnedBy(region.owner)) {
+            const graph::RegionRecord record = view->region(owned);
+            if (record.kind == graph::RegionKind::LoopCond) {
+                condition       = record.result;
+                conditionRegion = owned;
+                break;
+            }
+        }
+        if (condition == graph::kNoNode || !view->contains(condition) ||
+            view->kindOf(condition) != graph::NodeKind::Oper) {
+            return current;
+        }
+        const camel::core::OperId oper = view->operatorOf(condition);
+        if (oper == camel::core::kNoOper) {
+            return current;
+        }
+        const camel::core::sem::OperatorSemantics *semantics =
+            camel::core::OperatorTable::instance().semantics(oper);
+        if (semantics == nullptr || semantics->comparison == RangeComparison::None) {
+            return current;
+        }
+        const std::span<const graph::NodeRef> conditionOperands =
+            view->inputs(condition, graph::PortGroup::Normal);
+        if (conditionOperands.size() != 2) {
+            return current;
+        }
+        const std::span<const graph::NodeRef> conditionParameters =
+            view->regionParameters(conditionRegion);
+        if (conditionParameters.empty()) {
+            return current;
+        }
+        const graph::NodeRef conditionState = conditionParameters[0];
+        bool stateOnLeft                    = false;
+        graph::NodeRef otherNode            = graph::kNoNode;
+        if (conditionOperands[0] == conditionState) {
+            stateOnLeft = true;
+            otherNode   = conditionOperands[1];
+        } else if (conditionOperands[1] == conditionState) {
+            stateOnLeft = false;
+            otherNode   = conditionOperands[0];
+        } else {
+            return current;
+        }
+        Interval other;
+        const int otherState = readValue(otherNode, other);
+        if (otherState == 0) {
+            log.defer();
+            return std::nullopt;
+        }
+        if (otherState < 0) {
+            return current;
+        }
+        return narrowByComparison(
+            *domain,
+            current,
+            other,
+            semantics->comparison,
+            stateOnLeft,
+            true);
     }
     default:
         return Interval::all();
@@ -866,11 +1597,12 @@ CAMEL_FACT_KIND(
         .compute  = computeRange,
         // Alternatives join by the hull; equivalent writings meet by the intersection, which is the
         // empty set when they do not overlap; an unknown value is the top.
-        .join  = joinRanges,
-        .meet  = meetRanges,
-        .widen = widenRanges,
-        .top   = [] { return std::optional<Interval>(Interval::all()); },
-        .print = printRange,
+        .join   = joinRanges,
+        .meet   = meetRanges,
+        .widen  = widenRanges,
+        .narrow = narrowRanges,
+        .top    = [] { return std::optional<Interval>(Interval::all()); },
+        .print  = printRange,
         // Default anchorsIn: every node of the view. A node whose type is not a scalar number
         // computes no fact; its absence is the top, and the shared solver drops an absent value.
         .anchorsIn = {},

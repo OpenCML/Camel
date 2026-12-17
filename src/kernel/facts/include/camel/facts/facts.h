@@ -393,8 +393,10 @@ struct KindInfo {
     /// unbounded height still reaches a fixed point. It receives the previous value and the joined
     /// candidate, and null is the top. Null for a kind that needs no widening.
     std::function<std::shared_ptr<const void>(const void *previous, const void *candidate)> widen;
-    /// The descending counterpart of `widen`, reserved for a kind that can narrow a widened value.
-    /// No shared path calls it yet.
+    /// The descending counterpart of `widen`: after the ascending rounds reach a fixed point, the
+    /// solver calls it with the previous value and the value the node gives at that fixed point to
+    /// tighten a widened value. A null `previous` is the solver's top; a null `candidate` is a top
+    /// the node currently gives. Null for a kind that does not narrow.
     std::function<std::shared_ptr<const void>(const void *previous, const void *candidate)> narrow;
     std::function<std::shared_ptr<const void>()> top;
     std::function<bool(const void *, const void *)> equal;
@@ -427,7 +429,7 @@ struct KindInfo {
  *   join, meet, top   the value laws of a kind that propagates across calls (`KindInfo`): the
  *             value of alternatives, the value equivalent writings agree on, and the value of an
  *             unknown. Stated together or not at all, and instead of `merge`.
- *   widen/narrow  the widening law and its reserved descending counterpart (`KindInfo`).
+ *   widen/narrow  the widening law and its descending counterpart (`KindInfo`).
  *   program   the value is a program-level answer, computed in a scope; see `KindInfo::program`.
  *   print     one line of text, which is what `camel inspect --facts` shows. Required.
  *   encode / decode   a portable text form of the value and the value it reads back to (a back
@@ -521,8 +523,12 @@ template <typename T> KindId registerKind(Kind<T> kind) {
         };
     }
     if (kind.narrow) {
-        info.narrow = [narrow =
-                           std::move(kind.narrow)](const void *previous, const void *candidate) {
+        info.narrow = [narrow = std::move(kind.narrow)](
+                          const void *previous,
+                          const void *candidate) -> std::shared_ptr<const void> {
+            if (previous == nullptr || candidate == nullptr) {
+                return {};
+            }
             std::optional<T> value =
                 narrow(*static_cast<const T *>(previous), *static_cast<const T *>(candidate));
             return value ? std::make_shared<const T>(std::move(*value)) : nullptr;

@@ -145,9 +145,10 @@ template <class Make> void forFloatWidths(std::string_view name, Make make) {
 }
 
 /// Declares `name` for the integer widths only.
-template <class Make> void forIntegerWidths(std::string_view name, Make make) {
-    declare(std::string("math:") + std::string(name) + "_i", make());
-    declare(std::string("math:") + std::string(name) + "_l", make());
+template <class Make>
+void forIntegerWidths(std::string_view name, Make make, RangeTransfer range = RangeTransfer::None) {
+    declare(std::string("math:") + std::string(name) + "_i", make(), range);
+    declare(std::string("math:") + std::string(name) + "_l", make(), range);
 }
 
 // ---- The bounded functions ------------------------------------------------------------------
@@ -301,10 +302,22 @@ void declareElementaryFunctions() {
             "|x|: the sign cleared; the smallest integer is its own absolute value, because the "
             "negation wraps, as it does in `-x`"),
         RangeTransfer::Abs);
-    declare("math:min_i", exactInteger("the smaller of two integers (equal values are the same)"));
-    declare("math:min_l", exactInteger("the smaller of two integers (equal values are the same)"));
-    declare("math:max_i", exactInteger("the larger of two integers (equal values are the same)"));
-    declare("math:max_l", exactInteger("the larger of two integers (equal values are the same)"));
+    declare(
+        "math:min_i",
+        exactInteger("the smaller of two integers (equal values are the same)"),
+        RangeTransfer::Min);
+    declare(
+        "math:min_l",
+        exactInteger("the smaller of two integers (equal values are the same)"),
+        RangeTransfer::Min);
+    declare(
+        "math:max_i",
+        exactInteger("the larger of two integers (equal values are the same)"),
+        RangeTransfer::Max);
+    declare(
+        "math:max_l",
+        exactInteger("the larger of two integers (equal values are the same)"),
+        RangeTransfer::Max);
     // min and max also take the other ordered types: strings by their bytes and bools with false
     // below true. Comparing and returning an operand is not arithmetic.
     declare(
@@ -475,34 +488,52 @@ void declareBoundedFunctions() {
 // ---- Integers and conversions ---------------------------------------------------------------
 
 void declareIntegerFunctions() {
-    forIntegerWidths("bit_and", [] { return exactInteger("x & y, two's complement"); });
-    forIntegerWidths("bit_or", [] { return exactInteger("x | y, two's complement"); });
-    forIntegerWidths("bit_xor", [] { return exactInteger("x ^ y, two's complement"); });
+    forIntegerWidths(
+        "bit_and",
+        [] { return exactInteger("x & y, two's complement"); },
+        RangeTransfer::BitAnd);
+    forIntegerWidths(
+        "bit_or",
+        [] { return exactInteger("x | y, two's complement"); },
+        RangeTransfer::BitOr);
+    forIntegerWidths(
+        "bit_xor",
+        [] { return exactInteger("x ^ y, two's complement"); },
+        RangeTransfer::BitXor);
     // The same two with the count in angle brackets, one operator per width.
     for (const char *name : {"math:shl_i", "math:shl_l"}) {
         declare(
             name,
             exactInteger(
                 "x << count on the unsigned value (bits shifted out are lost, zeros come in); a "
-                "count outside 0..width-1 is a fault"));
+                "count outside 0..width-1 is a fault"),
+            RangeTransfer::Shl);
     }
     for (const char *name : {"math:shr_i", "math:shr_l"}) {
         declare(
             name,
             exactInteger(
                 "x >> count, arithmetic (the sign bit is copied in); a count outside 0..width-1 is "
-                "a fault"));
+                "a fault"),
+            RangeTransfer::Shr);
     }
     // The floor pair (design principles 5.1): the quotient rounded towards negative infinity and
     // the remainder that goes with it, so the two keep `q * b + r == a` with `r` of `b`'s sign --
     // the quotient and remainder `/` and `%` give truncate towards zero instead.
-    forIntegerWidths("floor_div", [] {
-        return exactInteger("x / y rounded towards negative infinity; a zero divisor is a fault");
-    });
-    forIntegerWidths("floor_mod", [] {
-        return exactInteger(
-            "x - floor_div(x, y) * y, carrying y's sign; a zero divisor is a fault");
-    });
+    forIntegerWidths(
+        "floor_div",
+        [] {
+            return exactInteger(
+                "x / y rounded towards negative infinity; a zero divisor is a fault");
+        },
+        RangeTransfer::FloorDiv);
+    forIntegerWidths(
+        "floor_mod",
+        [] {
+            return exactInteger(
+                "x - floor_div(x, y) * y, carrying y's sign; a zero divisor is a fault");
+        },
+        RangeTransfer::FloorMod);
 }
 
 } // namespace

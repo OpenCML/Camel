@@ -152,7 +152,29 @@ RangeTransfer rangeTransferOf(const std::string &name) {
     if (name == "neg") {
         return RangeTransfer::Neg;
     }
+    if (name == "div") {
+        return RangeTransfer::Div;
+    }
+    if (name == "mod") {
+        return RangeTransfer::Mod;
+    }
     return RangeTransfer::None;
+}
+
+RangeComparison comparisonOf(const std::string &name) {
+    if (name == "lt") {
+        return RangeComparison::Lt;
+    }
+    if (name == "le") {
+        return RangeComparison::Le;
+    }
+    if (name == "gt") {
+        return RangeComparison::Gt;
+    }
+    if (name == "ge") {
+        return RangeComparison::Ge;
+    }
+    return RangeComparison::None;
 }
 
 /// Declares `:op/<name>_<suffix>` with the given numeric semantics and faults.
@@ -166,11 +188,12 @@ void declare(
     OperatorTable::instance().declareSemantics(
         uri,
         OperatorSemantics{
-            .key     = OperatorKey::of(uri),
-            .numeric = std::move(numeric),
-            .binary  = binaryLaws(name, t),
-            .range   = rangeTransferOf(name),
-            .faults  = std::move(faults),
+            .key        = OperatorKey::of(uri),
+            .numeric    = std::move(numeric),
+            .binary     = binaryLaws(name, t),
+            .range      = rangeTransferOf(name),
+            .comparison = comparisonOf(name),
+            .faults     = std::move(faults),
         });
 }
 
@@ -194,6 +217,38 @@ NumericSemantics rounded(const NumericType &t, PermissionMask sensitiveTo, std::
         .sensitiveTo = sensitiveTo,
         .algorithm   = std::move(algorithm),
     };
+}
+
+/// The scalar conversions whose result is the converted operand, each with the target type read
+/// from the node: a range reader converts the operand's interval into that type and leaves the
+/// conversions whose target or source is outside the interval domain (strings, half widths) at the
+/// top. The kernels are the language's conversion functions (`int`, `i32`, `float`, `f32`), not
+/// `:op/cast`: a numeric conversion is a function call and says so in the operator table.
+void declareConversionRanges() {
+    for (const char *uri :
+         {"std:op/itoi",
+          "std:op/ltoi",
+          "std:op/itol",
+          "std:op/ltol",
+          "std:op/ftoi",
+          "std:op/dtoi",
+          "std:op/ftol",
+          "std:op/dtol",
+          "std:op/itof",
+          "std:op/ltof",
+          "std:op/ftof",
+          "std:op/dtof",
+          "std:op/itod",
+          "std:op/ltod",
+          "std:op/ftod",
+          "std:op/dtod"}) {
+        OperatorTable::instance().declareSemantics(
+            uri,
+            OperatorSemantics{
+                .key   = OperatorKey::of(uri),
+                .range = RangeTransfer::Cast,
+            });
+    }
 }
 
 /**
@@ -597,6 +652,7 @@ void declareBuiltinOperatorSemantics() {
     // what is deliberately left unsaid.
     declareProductLaw("bf", TypeCode::BFloat16);
     declareProductLaw("f6", TypeCode::Float16);
+    declareConversionRanges();
     declareBuiltinOperatorFaults();
     declareElementCalls();
 }
