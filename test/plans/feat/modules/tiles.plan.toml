@@ -2222,3 +2222,31 @@ assert(plan.host_reason === "runtime_shape_dependency" && typeof plan.shape_node
 }
 """
 timeout_ms = 10000
+
+[[tests]]
+name = "upload_download_grad"
+desc = "A function that uploads its weight and its input, multiplies them, and downloads the product is differentiated by the library's `grad`; the same computation with no transfer is the CPU reference. `upload` and `download` are pure value identities, and their transpose laws are each other, so the cotangent goes back across both boundaries and the two gradients read `[4.0, 5.0, 6.0]` at every position. Under `--devices cpu` the transfers are value identities and the product stays on the host; the trace names `jvp_upload_tensor` and `jvp_download_tensor` in the forward walk and `download_tensor_t` and `upload_tensor_t` in the reverse walk, so a walk that dropped a transfer or used the forward direction twice cannot pass."
+kind = "behavior"
+case = "../../../cases/modules/tiles/upload_download_grad.cml"
+args = ["--devices", "cpu", "--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 0
+expect_stdout_contains = ["moved = [4.0, 5.0, 6.0]", "plain = [4.0, 5.0, 6.0]", "analytic = [4.0, 5.0, 6.0]"]
+expect_output_contains = ["\"law\":\"jvp_upload_tensor\"", "\"law\":\"jvp_download_tensor\"", "\"law\":\"download_tensor_t\"", "\"law\":\"upload_tensor_t\""]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "upload_download_jvp"
+desc = "The forward derivative of a function that uploads its input, multiplies it by itself, and downloads the product carries the tangent through the same transfers. At `x = [1, 2, 3]` and seed `[4, 5, 6]` the value is `[1, 4, 9]` and the tangent is `[8, 20, 36]`; the trace names `jvp_upload_tensor` and `jvp_download_tensor`, so the tangent followed the value's placement rather than staying in one place."
+kind = "behavior"
+case = "../../../cases/modules/tiles/upload_download_jvp.cml"
+args = ["--devices", "cpu", "--trace", "transforms", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "diagnostics"]
+expect_exit = 0
+expect_stdout_contains = ["value = [1.0, 4.0, 9.0]", "tangent = [8.0, 20.0, 36.0]"]
+expect_output_contains = ["\"law\":\"jvp_upload_tensor\"", "\"law\":\"jvp_download_tensor\"", "\"law\":\"jvp_mul_tensor\"", "REINTERP jvp function=moved", "exit=Tuple{chain,tangent} tangent=computed source=ruleset"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000

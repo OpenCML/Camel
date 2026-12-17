@@ -760,10 +760,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-2cbe3f3dc9e097c1 ok src/stdlib/rulesets/jvp.cml
+22402365ecdd4498 ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-ca504ee1a1a4f803 ok src/stdlib/rulesets/transpose.cml
+8e0324d8a00858f1 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -2367,7 +2367,7 @@ c3f4e45c5b9a311c ok test/cases/compile/transforms/broadcast_product_gradient_thr
 7e8fc85ca9a49321 ok test/cases/compile/transforms/cml_var_holding_a_lambda.cml
 2fdc87b16575a01b ok test/cases/compile/transforms/cross_call_gradient_is_not_zero.cml
 da30e6e3b1ae0323 ok test/cases/compile/transforms/derivative_of_one_hot.cml
-1873a241bae03ddd ok test/cases/compile/transforms/device_value_into_transpose.cml
+ef3fda9b25897a39 ok test/cases/compile/transforms/device_value_into_transpose.cml
 eb2f3d7ba6e0cd51 ok test/cases/compile/transforms/divide_gradient_both_legs.cml
 30aabbb27e5cbcf6 ok test/cases/compile/transforms/erf_gradient_both_legs.cml
 7512ea26f08fe435 ok test/cases/compile/transforms/erfc_gradient_both_legs.cml
@@ -5002,6 +5002,8 @@ c22e3ac3b83382b6 ok test/cases/modules/tiles/stated_extents.cml
 9266ddc8a2f7f01d ok test/cases/modules/tiles/take_rows.cml
 570ad112c08cb5ea ok test/cases/modules/tiles/take_wait_only.cml
 a0e467dc550cd296 ok test/cases/modules/tiles/untaken_capture.cml
+e21199cc884d10fa ok test/cases/modules/tiles/upload_download_grad.cml
+8209b0231f54faf8 ok test/cases/modules/tiles/upload_download_jvp.cml
 a5f6e1309d8466f3 ok test/cases/modules/tiles/upload_large.cml
 663fc15d78629048 ok test/cases/modules/tiles/value_gradient.cml
 ea790e13f3540baa ok test/cases/modules/tiles/vector_add.cml

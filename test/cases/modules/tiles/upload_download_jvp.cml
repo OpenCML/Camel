@@ -1,0 +1,35 @@
+/**
+ * The forward derivative of a function that uploads its input, multiplies it by itself, and downloads
+ * the result carries a tangent of the same tree through the same transfers.
+ *
+ * `upload` and `download` are pure value identities (`docs/design/release/gpu/values.cn.md` 3):
+ * they give the same value back and only move where its data blocks are. The tangent of that value
+ * therefore has the same placement as the value itself, and the forward walk moves it the same
+ * way: `upload`'s tangent is uploaded and `download`'s tangent is downloaded. A tangent left on
+ * the other side of a transfer would be the tangent of a different placement, not of the value the
+ * program wrote.
+ *
+ * The case runs with `--devices cpu`, where the two transfers are identities and the product stays
+ * a host operation; the forward walk still sees both transfers around the product.
+ *
+ * At `x = [1, 2, 3]` and seed `dx = [4, 5, 6]`, the value is `[1, 4, 9]` and its tangent is
+ * `dx * x + x * dx = [8, 20, 36]`. The trace names the transfer laws of the array shape, so the two
+ * numbers are the reading of the lift that followed the value's moves.
+ */
+
+import rulesets.jvp
+import { multiply } from tensor
+import { jvp } from transforms
+import { download, upload } from tiles
+
+func moved(x: f32[3]) => f32[3] {
+    return download(multiply(upload(x), upload(x)))
+}
+
+func main() sync {
+    let x = [1.0, 2.0, 3.0] as f32[3]
+    let dx = [4.0, 5.0, 6.0] as f32[3]
+    let (value, tangent) = jvp(moved)(x, dx)
+    println(`value = [${value[0]:.1f}, ${value[1]:.1f}, ${value[2]:.1f}]`)
+    println(`tangent = [${tangent[0]:.1f}, ${tangent[1]:.1f}, ${tangent[2]:.1f}]`)
+}

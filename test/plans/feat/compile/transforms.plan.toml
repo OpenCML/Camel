@@ -3985,16 +3985,18 @@ assert(Number(printed[1]) === 0, `the program measured a difference of ${printed
 timeout_ms = 30000
 
 [[tests]]
-name = "transpose_refuses_a_device_value_by_name"
-desc = "A linear function that writes its value to the device and reads it back is transposed, and the transposition is called. `upload` and `download` are pure value identities, so `move` keeps its type and the transpose family holds no rule for the `download` step. The reading must name the step and the operator it met, and refuse; a silent zero here is a wrong number, and the reason `a parameter is never read` would be false, since `download(upload(x))` reads `x`."
-kind = "negative"
+name = "transpose_reverses_a_transfer"
+desc = "A linear function that writes its value to the device and reads it back is transposed, and the transposition is called. `upload` and `download` are pure value identities, so `move` keeps its type. The transpose of `upload` is `download` and the transpose of `download` is `upload`, so the cotangent crosses each boundary back to the operand's side. The trace names both transfer laws, and the transposed function reads the sum of the cotangent `[1, 2]`, `3.000`."
+kind = "behavior"
 case = "../../../cases/compile/transforms/device_value_into_transpose.cml"
-args = ["${case}", "${backend}"]
+args = ["--trace", "transforms", "${case}", "${backend}"]
 backends = ["nvm"]
-expect_exit = 1
-expect_stderr_contains = ["skip=rule uri=tiles:download reason=unbound", "the family holds no rule for `tiles:download`"]
+expect_exit = 0
+expect_stdout_contains = ["dx 3.000"]
+expect_output_contains = ["LAW_APPLIED {\"transform\":\"transpose\"", "\"law\":\"download_tensor_t\"", "\"law\":\"upload_tensor_t\""]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
 [[tests]]
 name = "staged_pullback_captures"
 desc = "Two nested calls bind different residuals in each of two pullbacks. Calling them in reverse order uses each point's own values without running a transpose operator."
