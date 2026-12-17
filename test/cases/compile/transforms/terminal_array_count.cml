@@ -1,0 +1,16 @@
+// A loop over a fixed range whose collected states are never read, only counted. The count is a
+// discrete value: it has no tangent, so the gradient of the count at x = 2 is zero even though the
+// loop's state started at x. A lift that carried a tangent for the collection through the count
+// would answer something other than 0.0.
+import { with_grad } from vjp
+
+with <x: float>
+func count_only() => float {
+    let rounds = loop h = x for i in range(0, 3, 1) do h * 0.5
+    return float(len(rounds))
+}
+
+func main() sync {
+    let (value, gradient) = with_grad(count_only)<2.0>()
+    'terminal_array_count value={} gradient={}'->format<value, gradient>->println
+}

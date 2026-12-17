@@ -1,0 +1,78 @@
+# The readers a loop's collected states are allowed to have when its derivative is cut.
+#
+# A range loop delivers its states as an array. A reader that asks the count, the emptiness, the
+# first or the last element of that array does not need the whole sequence on the tape; the
+# derivative carries the state's pair through the loop and the reader's own tangent selects what
+# it reads. The numbers below are derived by hand from the rounds before the program runs: the
+# loop's initial state is x, each round multiplies by 0.5, and the gradient must follow the same
+# rounds. The entries cover a non-empty last, a count alone, emptiness choosing the last, the
+# first position, and the default of a loop that makes no round.
+#
+# The gradient is the engine's with_grad result. A lift that refused the loop's value, paired the
+# value instead of the flat state, or carried the collection's tangent into the count would miss
+# one of these lines.
+
+[[tests]]
+name = "loop_terminal_readers.array_last"
+desc = "`loop h = x for i in range(0, 3, 1) do h * 0.5` read by `len` and `last`: at x = 2 the rounds end at 1.0, 0.5 and 0.25, so the value is 3 * 0.25 = 0.75 and the gradient is 3 * 0.125 = 0.375. The count scales the final state, so both the value and the tangent of the last state are read."
+kind = "behavior"
+case = "../../../cases/compile/transforms/terminal_array_last.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["terminal_array_last value=0.75 gradient=0.375"]
+expect_stdout_not_contains = ["READING_REFUSAL", "error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_terminal_readers.array_count"
+desc = "The same three-round loop read only by `len`. The count has no tangent, so at x = 2 the value is 3.0 and the gradient is 0.0 even though the loop's state started at x. A tangent attached to the count or taken from the collection would make the gradient non-zero."
+kind = "behavior"
+case = "../../../cases/compile/transforms/terminal_array_count.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["terminal_array_count value=3.0 gradient=0.0"]
+expect_stdout_not_contains = ["READING_REFUSAL", "error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_terminal_readers.array_emptiness"
+desc = "`if is_empty(rounds) then x else rounds->last` on three rounds at x = 2: the loop is not empty and ends at 0.25, so the value is 0.25 and the gradient is 0.125. Choosing the empty arm would answer x and gradient 1.0; reading the last state as empty would do the same."
+kind = "behavior"
+case = "../../../cases/compile/transforms/terminal_array_emptiness.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["terminal_array_empty value=0.25 gradient=0.125"]
+expect_stdout_not_contains = ["READING_REFUSAL", "error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_terminal_readers.array_first"
+desc = "`rounds->first ?? x` on three rounds at x = 2: the first round ends at 1.0, so the value is 1.0 and the gradient is 0.5. Reading the last position would give 0.25 and 0.125; taking the first state's value but the last state's tangent would give 0.125."
+kind = "behavior"
+case = "../../../cases/compile/transforms/terminal_array_first.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["terminal_array_first value=1.0 gradient=0.5"]
+expect_stdout_not_contains = ["READING_REFUSAL", "error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "loop_terminal_readers.array_last_or_empty"
+desc = "`loop h = x for i in range(0, 0, 1) do h * 0.5` read by `last_or<x>` at x = 2: the loop makes no round, so the reader answers the default state 2.0 and the gradient is 1.0. Reading the initial state as an empty collection's last, or giving the empty collection a zero tangent, would answer gradient 0.0."
+kind = "behavior"
+case = "../../../cases/compile/transforms/terminal_array_last_or_empty.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+expect_exit = 0
+expect_stdout_contains = ["terminal_array_last_or_empty value=2.0 gradient=1.0"]
+expect_stdout_not_contains = ["READING_REFUSAL", "error"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
