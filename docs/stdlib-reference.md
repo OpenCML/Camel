@@ -7798,6 +7798,28 @@ The numeric permissions the program granted the node, as a bit set (0 for none).
 - Example (a fragment, not compiled): `permissions(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `range`
+
+```camel
+range: (n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
+```
+
+The range of the integers a node's scalar value can take, in its own type: the bounds the
+program's value facts give the node, or the range of the elements a `Range` value names. A
+query with no value answers no value, which a rule's `when` reads as a false condition.
+
+- Example (a fragment, not compiled): `range::<int>(n)`
+- Why it is not compiled: n is a node of the surrounding pass
+
+#### `range`
+
+```camel
+range: (n: Node<Range>) => Interval<int>
+```
+
+The interval of the integers a `Range` value names: the element domain of the value, not the
+bounds of the record's fields.
+
 #### `relative_cost`
 
 ```camel
