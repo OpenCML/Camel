@@ -808,7 +808,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial"
 tier = "slow"
-desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives the box back at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is `released=0 live=1 disposed=1`."
+desc = "A `fold` whose `initial` is a reference and whose element function returns its accumulator unchanged: the value the node makes *is* the box, and the node's own value takes the box's producing reference over, so there is no give-back row for the box at the operator's position and no marked operator row. The FUNC that captures the box gives the box back at position 4, the operator gives the closure back at 5, and the result and the last value come back at 6. The marking collector keeps the box until the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`, `found=1 missing=0`); the Count entry beside this one asserts `released=1 live=0 disposed=0`, and its read is green because the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -867,7 +867,7 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial.count"
 tier = "slow"
-desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); the read is `released=0 live=1 disposed=1`, the box that outlives its last give-back."
+desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
 backends = ["nvm"]
@@ -890,6 +890,38 @@ verify_script = '''
     'the one box the program made was counted: ' + line)
   assert(counts.released === 1 && counts.live === 0,
     'the last give-back releases the box in count mode: ' + line)
+  assert(counts.disposed === 0,
+    'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
+}
+'''
+
+[[tests]]
+name = "ref.unselected_arm_use.count"
+tier = "slow"
+desc = "A reference made before a branch and read only inside the arm not taken, under `--gc kind=count` on nvm: the box's give-back row is inside the untaken arm, so the branch head returns that arm's rows and clears the slot. The box is released once (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_unselected_arm_use.cml"
+backends = ["nvm"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  assert(lines.includes('taken'),
+    'the chosen arm ran and printed: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
+    ' output=' + said)
+  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 1 && counts.counted === 1,
+    'the one box the program made was counted: ' + line)
+  assert(counts.released === 1 && counts.live === 0,
+    'the branch head returns the untaken arm rows and the box is released: ' + line)
   assert(counts.disposed === 0,
     'so the exit had nothing left to dispose: ' + line)
   assert(counts.found === 1 && counts.missing === 0,
