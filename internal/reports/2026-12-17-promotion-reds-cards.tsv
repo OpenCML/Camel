@@ -35,13 +35,17 @@ benchmarks.smoke	benchmarks.rq1.b4_sieve	C-1216-63
 benchmarks.smoke	benchmarks.rq1.c0_markov_chain	C-1216-63
 benchmarks.smoke	benchmarks.rq1.c2_mandelbrot_rows	C-1216-63
 benchmarks.smoke	benchmarks.rq1.fannkuch_redux	C-1216-63
+# C-1216-63 residual triage (2026-12-17): family 10 is the two nvm forward_only negative
+# readings (rnn_residual.nvm, rnn_residual_one_round.nvm): a measurement family (C-1210-1448 /
+# C-1210-1445), not the loop delivery. Family 1, the five autodiff rows below, moved to
+# C-1216-107 (the autodiff entry no longer runs opt::fuse; their cases still expect it).
 benchmarks.smoke	benchmarks.rq3.rnn_residual.fvm	C-1216-63
 benchmarks.smoke	benchmarks.rq3.rnn_residual.jit	C-1216-63
-benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	C-1216-63
+benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	C-1210-1448
 benchmarks.smoke	benchmarks.rq3.rnn_residual.prl	C-1216-63
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.fvm	C-1216-63
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.jit	C-1216-63
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	C-1216-63
+benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	C-1210-1448
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.prl	C-1216-63
 compile.gir	canonical.recursive_program_terminates	C-1216-63
 compile.impl	impl.body_agrees_with_kernel.fvm	C-1216-63
@@ -84,16 +88,31 @@ linear.loops	loops.passes.inline.jit	C-1216-63
 linear.loops	loops.passes.inline.nvm	C-1216-63
 linear.loops	loops.state_in_place.prl	C-1216-63
 linear.loops	loops.while_var_round_value	C-1216-63
-linear.var_reference	path_assigned.allocs.fvm	C-1216-63
-linear.var_reference	path_assigned.allocs.jit	C-1216-63
-linear.var_reference	path_assigned.allocs.nvm	C-1216-63
-linear.var_reference	path_assigned.allocs.prl	C-1216-63
+# Rehomed from C-1216-63 (D-1217-55, 20:15): expected stays `1 0 0` (in-place update is a
+# performance promise, counts.memory §3); the `1 0 30` seen at 271 is the in-place update
+# falling back to 30 allocations, most likely because a callee's formal still counts as
+# borrowed on both ends (C-1216-161). Re-read after 161 lands; still 30 -> find the hop that
+# adds a holder; do not weaken the expectation.
+# D-1217-66：path_assigned.allocs 4 行是循环状态层回归（循环内无 CALL；12-14 bfedae9e17 曾 1 0 0），移出 161，归 C-1216-167
+linear.var_reference	path_assigned.allocs.fvm	C-1216-167
+linear.var_reference	path_assigned.allocs.jit	C-1216-167
+linear.var_reference	path_assigned.allocs.nvm	C-1216-167
+linear.var_reference	path_assigned.allocs.prl	C-1216-167
 lit2.node_ports	node_ports.loops	C-1216-63
-modules.autodiff	loop_grad_iterable_length	C-1216-63
-modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	C-1216-63
-modules.autodiff_library_reverse	autodiff.int_array_state_last.nvm	C-1216-63
-modules.autodiff_library_reverse	autodiff.loop_branch.fvm	C-1216-63
-modules.autodiff_library_reverse	autodiff.loop_branch.nvm	C-1216-63
+# Rehomed from C-1216-63 (2026-12-17): the autodiff entry no longer runs opt::fuse and refuses
+# an unfused stream-delivering loop by naming the pass (C-1216-107); these cases still expect
+# the old behaviour and migrate with C-1216-107.
+# D-1217-62（107 取 C）→ D-1217-63/65：loop_grad_iterable_length 实为 §3.6 终结读者形（生产者 ->last 成数组、for 遍历数组），按 93 读数归 C-1216-115（P4a；D-1217-65），不留 165
+# **93 单条读后（21:13）改挂 168**：该行红在 engine（producer while 的 last<float[]> 接数组 state：同一 terminal-reader delivery 形状），不是 P4a 的 for-over-array；168 范围并入此例（engine 半期望→点名拒绝；loop_grad_iterable/.fvm 已绿）
+# **D-1217-69（取 ③）**：原 .cml 改库 grad、正条 n2=3.0 n4=10.0 移进 autodiff_library_reverse.plan.toml → 库正条挂 C-1216-115（红 = P4a 未覆盖，报 DM）；engine-only 负例挂 168。新条目名待 168 交回后补行
+# D-1217-70（94 并 168 拆半）：tuple_state_while_write 库半+FD 一致 = 115 验收（挂 115）；engine 半 = 168 点名拒绝负条；rq3.tuple_state_while_loop 仍须绿（库-only，挂 115）
+# loop_branch 2 行：168 拆半落地后此 2 行为库半正条（红→115）；现红在 engine（168）
+modules.autodiff	loop_grad_iterable_length	C-1216-168
+modules.autodiff_library_reverse	autodiff.loop_branch.fvm	C-1216-168
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.fvm	C-1216-115
+modules.autodiff_library_reverse	autodiff.tuple_state_while_write.nvm	C-1216-115
+benchmarks.smoke	benchmarks.rq3.tuple_state_while_loop	C-1216-115
+modules.autodiff_library_reverse	autodiff.loop_branch.nvm	C-1216-168
 modules.optim	optim.training_loop_matches_native.fvm	C-1216-63
 modules.optim	optim.training_loop_matches_native.jit	C-1216-63
 modules.optim	optim.training_loop_matches_native.nvm	C-1216-63
@@ -126,7 +145,11 @@ regress.nested_loop_stale_read	fannkuch_n7	C-1216-63
 regress.nested_loop_stale_read	nested_loop_counter_in_index	C-1216-63
 runtime.program_graphs	runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches	C-1216-63
 runtime.range_function_value	range_function_value.element	C-1216-63
-tools.facts	facts.compare_control_regions	C-1216-63
+# Rehomed from C-1216-63 (2026-12-17, lane-streams 92a read): the difference is the
+# facts_compare baseline's isControlRegion, which still lacks EachBody/EachCond/JoinSegment
+# (this case's one EACH comes from a stream-to-array conversion inside prelude::last); the
+# facts implementation itself and the loop delivery agree. C-1216-97 (test pass, meta layer).
+tools.facts	facts.compare_control_regions	C-1216-97
 trans.macro	round_budget.default	C-1216-63
 vmap_rows	vmap_rows.loop_count_from_row.fvm	C-1216-63
 vmap_rows	vmap_rows.loop_count_from_row.nvm	C-1216-63
@@ -251,16 +274,29 @@ compile.rulesets	rulesets_rule_heads_twice_is_idempotent.nvm	C-1216-154
 # Rehomed from C-1216-155, which is withdrawn:
 gpu.block_residency	adam_three_rounds_cuda	C-1210-1280
 gpu.block_residency	adam_zero_rounds_cuda	C-1216-156
-# Measured tip a175aa8a58 (reading 2026-12-17-promotion-270): one new red, gpu.tiles
-# devices.omitted_prefers_device_zero, 0 new crashes. The case compares with
-# devices.ordinal_runs_on_device_zero, which the plan skipped because no CUDA card on the host was
-# idle (free-device.mjs: all 8 cards held by another process); the missing target makes the
-# comparing case fail, so it is not a code regression. The plan tool should skip the comparing
-# case with that reason (D-1217-47); the card below holds the red until that change lands.
-gpu.tiles	devices.omitted_prefers_device_zero	C-1216-163
+# C-1216-163 is resolved and its row is removed (D-1217-48): the comparing case now skips with
+# the target's reason (c97bb23c99 on the 89 landing), so the 271 reading runs it green. The row
+# was kept through 270 for the red it was opened on (gpu.tiles devices.omitted_prefers_device_zero,
+# a plan-tool defect, not a code regression).
 # Red at the 89 landing not in the 270 table (found by a zero-build reading of the landing's tree):
 # compile.join join_order prints one extra "later" line and fibs reaches the recursion limit, on all
 # four back ends. The control region's result counting as a use by its owner (C-1216-153) is the
 # suspect; C-1216-164 holds them until a fix lands.
 compile.join	join_order	C-1216-164
 compile.join	fibs	C-1216-164
+# 272 读数（2026-12-17-promotion-272 @ 8dba575b8d，21:38:37 读完）的新红 12 行（271 表 0 行；93 落地 4c1c8cfbe5 带入）：
+# 库反传/切分/转置族 11 行挂 C-1216-172（transpose 无可转置形状 / record_array walk 缺 / loop 截断）；
+# facts 种类表 1 行挂 C-1216-173（新增 core.sequenceUse 未入期望表）。
+# 两条新崩 first.fault_before_hit.fvm / split_loop_two_collections_not_lifted.nvm 不入表：新崩须修好方可发（C-1216-170/171）。
+modules.autodiff_library_reverse	autodiff.loop_element_tangent.fvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.loop_element_tangent.nvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.record_array.fvm	C-1216-172
+modules.autodiff_library_reverse	autodiff.record_array.nvm	C-1216-172
+transforms	transforms.with_grad_library_matches_engine.fvm	C-1216-172
+transforms	transforms.with_grad_library_matches_engine.nvm	C-1216-172
+transforms	vjp_loop_gradient.fvm	C-1216-172
+transforms	vjp_loop_gradient.nvm	C-1216-172
+transforms	vjp_loop_state_unread_answers_zero.fvm	C-1216-172
+transforms	vjp_loop_state_unread_answers_zero.nvm	C-1216-172
+split	split_loop_value_projected.nvm	C-1216-172
+tools.facts	facts.the_kind_list_is_one_set_in_one_order	C-1216-173

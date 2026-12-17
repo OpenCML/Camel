@@ -4533,8 +4533,10 @@ class Builder {
     /// array cannot be read in the element type or the declaration cannot be resolved.
     node_handle_t streamNodeOf(
         node_handle_t node, camel::core::type::Type *target, const GCT::node_ptr_t &origin);
-    /// The terminal of the stream `node`: `ending` is the compiler's own operator, with the
-    /// result type `terminal`, and running it is one consumption of `node`.
+    /// The terminal of the stream `node` and the number of elements that consumption delivered:
+    /// `ending` is the compiler's own operator, with the result type `(terminal, int)`, and
+    /// running it is one consumption of `node`. A consumer of the terminal reads member 0; the
+    /// delivered-element count, from which "at least one" is its being nonzero, is member 1.
     node_handle_t endingNodeOf(
         node_handle_t node, camel::core::type::Type *terminal, const GCT::node_ptr_t &origin);
     /// A call of one of the prelude's range helpers (`rangeCountGraph_`, `rangeNthGraph_`) on

@@ -146,6 +146,8 @@ bool readLoopStates(
     const rt::GCGraph *function, gc_node_ref_t loop, LoopCut &cut, std::string &why) {
     const camel::graph::GraphView &view = function->view();
     cut.loop                            = loop;
+    const rt::GCNode *loopNode          = function->node(loop);
+    cut.terminalRecord                  = loopNode != nullptr && loopNode->isTerminalRecord();
     cut.states.clear();
     cut.paired.clear();
     cut.bodyRegion                    = 0;
@@ -190,7 +192,7 @@ bool readLoopStates(
     // stands rather than halved: half of an even count is not a pair. The mark is what this reads;
     // the checks inside `loopPairsOf` are only that the mark and the loop agree.
     cut.collected = 0;
-    if (cut.body.collectionCount != 0) {
+    if (cut.body.collectionCount != 0 && !cut.terminalRecord) {
         const std::optional<LoopPairs> pairs = loopPairsOf(
             function->nodeAttrs(loop),
             stateCount,
@@ -293,8 +295,11 @@ bool readLoopStates(
         return false;
     }
     // The forward half rebuilds the gate the body waited behind, so the statement the round runs
-    // stays in it (see `LoopCut::bodyGate`).
-    if (sourceBodyResult != bodyResult) {
+    // stays in it (see `LoopCut::bodyGate`). A terminal record's loop keeps the gate its collection
+    // write rides on; that gate orders the collection of the original loop, which the cut replaces
+    // with its tape, and its round order would put the round port inside the forward body. The
+    // cut builds the body result it needs itself, so the gate is not part of what it copies.
+    if (sourceBodyResult != bodyResult && !cut.terminalRecord) {
         cut.bodyGate = sourceBodyResult;
     }
     std::vector<gc_node_ref_t> members;
@@ -327,6 +332,17 @@ bool readLoopStates(
                 const_cast<camel::core::type::Type *>(
                     camel::core::type::tree::childType(valueType, places.tangentIndex(c))));
         }
+    } else if (cut.terminalRecord) {
+        // The terminal record's loop still collects, but the record exposes only the terminal and
+        // the rounds; the collection slot is the tape of the cut, so the body's collected values
+        // are not read here and the state members are the leading ones.
+        const std::vector<camel::graph::NodeRef> held = constructionValuesOf(view, bodyResult);
+        if (held.size() != stateCount + cut.body.collectionCount) {
+            why = "the loop's body does not yield one member for each of its states and collected "
+                  "values";
+            return false;
+        }
+        members.assign(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(stateCount));
     } else if (stateCount == 1) {
         members.push_back(bodyResult);
     } else {
@@ -1184,6 +1200,27 @@ bool loopsBehind(
                         }
                     }
                 }
+                if (function->node(ref)->isTerminalRecord()) {
+                    // A terminal record's state pairs are one member deeper than a loop's own
+                    // states: the record, then the terminal tuple, then the pair's halves. A
+                    // loop with several states is read through that extra member, so the readers
+                    // of a pair half are one level beyond the two the loop's own value needs.
+                    const std::vector<gc_node_ref_t> secondLevel = reach.visited;
+                    for (gc_node_ref_t reader = 0; reader < function->nodeCount(); ++reader) {
+                        if (function->node(reader) == nullptr || reader == ref) {
+                            continue;
+                        }
+                        for (gc_node_ref_t input : dataInputsOf(view, reader)) {
+                            if (std::find(secondLevel.begin(), secondLevel.end(), input) !=
+                                    secondLevel.end() &&
+                                std::find(reach.visited.begin(), reach.visited.end(), reader) ==
+                                    reach.visited.end()) {
+                                reach.visited.push_back(reader);
+                                break;
+                            }
+                        }
+                    }
+                }
                 std::vector<LoopProjection> reads;
                 if (!classifyLoopReads(function, reach, prior, reads)) {
                     os << "REINTERP split function=" << function->name()
@@ -1401,12 +1438,19 @@ bool buildOuterLoopsForward(
         }
         tapeValues.push_back(out.tapeValue);
         for (const LoopProjection &one : cut.projections) {
-            if (!one.tangent) {
-                forward.seed(
-                    one.node,
-                    one.collection >= 0 ? out.collected[static_cast<size_t>(one.collection)]
-                                        : out.values[one.state]);
+            if (one.tangent) {
+                continue;
             }
+            if (one.count) {
+                if (out.roundsValue != rt::kInvalidNodeRef) {
+                    forward.seed(one.node, out.roundsValue);
+                }
+                continue;
+            }
+            forward.seed(
+                one.node,
+                one.collection >= 0 ? out.collected[static_cast<size_t>(one.collection)]
+                                    : out.values[one.state]);
         }
         for (const Residual &one : cut.outside) {
             if (one.afterLoop && !forward.copyHalf(one.node, built)) {
@@ -1484,6 +1528,12 @@ static const InnerLoopCut *innerLoopOf(const LoopCut &cut, gc_node_ref_t loop) {
 void seedForwardProjections(Half &forward, const LoopCut &cut, const LoopSubCut::ForwardOut &out) {
     for (const LoopProjection &one : cut.projections) {
         if (one.tangent) {
+            continue;
+        }
+        if (one.count) {
+            if (out.roundsValue != rt::kInvalidNodeRef) {
+                forward.seed(one.node, out.roundsValue);
+            }
             continue;
         }
         const gc_node_ref_t value = one.collection >= 0
@@ -1806,7 +1856,14 @@ bool LoopSubCut::buildForward(
     out.values    = values;
     out.collected = collectedValues;
     out.tapeValue = tapeValue;
-    out.loop      = forwardLoop;
+    if (cut.terminalRecord) {
+        // The terminal record's rounds are the length of the tape: one value per round the forward
+        // loop ran, which is what the backward loop walks. The count projection of the record is
+        // seeded with this after the loop.
+        out.roundsValue = draft.addOperNode(Type::Int64(), nullptr, camel::core::uri::StructLenArr);
+        draft.setNormInputs(out.roundsValue, std::span<const gc_node_ref_t>(&tapeValue, 1));
+    }
+    out.loop = forwardLoop;
     return true;
 }
 
@@ -2293,13 +2350,19 @@ SplitGraph cutLoopGraph(
                 return built;
             }
             for (const LoopProjection &one : priors[k].projections) {
-                if (!one.tangent) {
-                    forward.seed(
-                        one.node,
-                        one.collection >= 0
-                            ? priorOut.collected[static_cast<size_t>(one.collection)]
-                            : priorOut.values[one.state]);
+                if (one.tangent) {
+                    continue;
                 }
+                if (one.count) {
+                    if (priorOut.roundsValue != rt::kInvalidNodeRef) {
+                        forward.seed(one.node, priorOut.roundsValue);
+                    }
+                    continue;
+                }
+                forward.seed(
+                    one.node,
+                    one.collection >= 0 ? priorOut.collected[static_cast<size_t>(one.collection)]
+                                        : priorOut.values[one.state]);
             }
             priorTapeValues.push_back(priorOut.tapeValue);
         }
@@ -2333,12 +2396,19 @@ SplitGraph cutLoopGraph(
         // is: a residual taken *after* the loop reads one of these projections, so its copy needs
         // them in place even when the program's own exit is the cell itself.
         for (const LoopProjection &one : cut.projections) {
-            if (!one.tangent) {
-                forward.seed(
-                    one.node,
-                    one.collection >= 0 ? mainOut.collected[static_cast<size_t>(one.collection)]
-                                        : values[one.state]);
+            if (one.tangent) {
+                continue;
             }
+            if (one.count) {
+                if (mainOut.roundsValue != rt::kInvalidNodeRef) {
+                    forward.seed(one.node, mainOut.roundsValue);
+                }
+                continue;
+            }
+            forward.seed(
+                one.node,
+                one.collection >= 0 ? mainOut.collected[static_cast<size_t>(one.collection)]
+                                    : values[one.state]);
         }
         // The residuals computed from the loop's result: copied once, here -- after the loop, after
         // its projections, and outside the body region, so one value for the whole loop and never

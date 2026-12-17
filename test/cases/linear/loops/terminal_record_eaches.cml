@@ -1,0 +1,20 @@
+// A terminal-record EACH (test::loop_terminal_record): the EACH's value is
+// (last delivered result, delivered rounds), not the array of its results. A filtered-out round
+// delivers nothing; a spread round delivers its run's elements and its terminal is the run's last
+// element.
+func main() sync {
+    // Three kept results; the last is 6.
+    println(each for x in [1, 2, 3] do x * 2)
+    // Two kept results out of four rounds; the last is 40.
+    println(each for x in [1, 2, 3, 4] if x % 2 == 0 do x * 10)
+    // Every round is filtered out: no delivered value, no delivered position. An array result is
+    // used so the empty terminal is visibly the null slot (an untraced scalar's null slot prints
+    // its zero bits; the rounds member is what a reader decides emptiness by).
+    println(each for x in [1, 2, 3] if x > 10 do [x])
+    // A result that is itself an array: the terminal is the last such array.
+    println(each for x in [1, 2] do [x, x + 1])
+    // Two spread rounds, two elements each: four delivered elements, last 20.
+    println(each for x in [1, 2] do ...[x, x * 10])
+    // One of the two rounds is filtered out; the other spreads two elements.
+    println(each for x in [1, 2, 3] if x > 1 do ...[x, x * 10])
+}

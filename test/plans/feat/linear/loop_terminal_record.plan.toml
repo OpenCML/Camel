@@ -1,0 +1,33 @@
+id = "linear.loop_terminal_record"
+order = 350
+tier = "feat"
+tags = ["feat", "linear", "loops", "repetition"]
+desc = "The optional terminal-record form of a state LOOP and of an EACH (ExecLoop::terminalRecord, kGCNodeFlagTerminalRecord): the node's value is (terminal, delivered rounds), with no delivery sequence. A LOOP's terminal is its final state (the tuple of them when it has several); an EACH's is the last result it delivered. The rounds count the elements actually delivered, so a filtered-out round, a condition that keeps nothing, and an EACH whose body kept nothing are not counted; a spread round counts its run's elements. No source syntax asks for this form yet and the standard library's terminal readers are the P4a work, so the test-only pass `test::loop_terminal_record` builds such loops and the cases print their value."
+
+[[tests]]
+name = "loops.terminal_record.loops"
+desc = "A state LOOP's terminal record: three rounds and a filtered round, a loop whose space is empty, a for-while that stops early, and a two-state loop (terminal is the tuple of its states and its round count)."
+kind = "behavior"
+case = "../../../cases/linear/loops/terminal_record_loops.cml"
+args = ["${case}", "test::loop_terminal_record", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "(6, 3)\n(0, 0)\n(6, 2)\n(3, 2)\n((6, 3), 3)\n((0, 0), 0)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "loops.terminal_record.eaches"
+desc = "An EACH's terminal record: the last kept result and the number of delivered elements, including an EACH whose value is arrays, a filtered-out one (null terminal, zero rounds), and two spread EACHs whose runs' elements are counted."
+kind = "behavior"
+case = "../../../cases/linear/loops/terminal_record_eaches.cml"
+args = ["${case}", "test::loop_terminal_record", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "(6, 3)\n(40, 2)\n(null, 0)\n([2, 3], 2)\n(20, 4)\n(30, 4)\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

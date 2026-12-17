@@ -12,6 +12,7 @@
 #include "camel/utils/type.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -301,6 +302,67 @@ class Frame : public rtdata::Object {
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
 
+    /// The references the plan prefetched for uses whose give-back row has not run, one count per
+    /// dynamic slot, in a tail after the slots. The slot's own reference is not in the table: a
+    /// produced value's table starts at zero and the give-back that returns its producing reference
+    /// does not subtract; a value whose reference the plan took at a further holder has that
+    /// reference among its `copies`, so every give-back to it subtracts. Frames that do not hold
+    /// counts never read the tail; a frame that is adopted into a store that holds counts starts at
+    /// zero unless its source held counts too.
+    void clearUnreturnedCopies() noexcept {
+        if (dynamicAreaType_ == nullptr) {
+            return;
+        }
+        std::memset(
+            unreturnedCopiesBase(),
+            0,
+            static_cast<size_t>(dynamicAreaType_->size()) * sizeof(uint32_t));
+    }
+
+    void retainUnreturnedCopies(data_idx_t slot, uint32_t count) noexcept {
+        if (count == 0 || !hasDynamicSlot(slot)) {
+            return;
+        }
+        unreturnedCopiesBase()[static_cast<size_t>(slot)] += count;
+    }
+
+    void consumeUnreturnedCopies(data_idx_t slot, uint32_t count) noexcept {
+        if (count == 0 || !hasDynamicSlot(slot)) {
+            return;
+        }
+        uint32_t &copies = unreturnedCopiesBase()[static_cast<size_t>(slot)];
+        copies           = copies > count ? copies - count : 0;
+    }
+
+    uint32_t unreturnedCopiesAt(data_idx_t slot) const noexcept {
+        if (!hasDynamicSlot(slot)) {
+            return 0;
+        }
+        return unreturnedCopiesBase()[static_cast<size_t>(slot)];
+    }
+
+    uint32_t takeUnreturnedCopies(data_idx_t slot) noexcept {
+        if (!hasDynamicSlot(slot)) {
+            return 0;
+        }
+        uint32_t &copies     = unreturnedCopiesBase()[static_cast<size_t>(slot)];
+        const uint32_t taken = copies;
+        copies               = 0;
+        return taken;
+    }
+
+    void copyUnreturnedCopiesFrom(const Frame &source) noexcept {
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        if (source.dynamicAreaType_ == nullptr || source.dynamicAreaType_->size() != slots) {
+            clearUnreturnedCopies();
+            return;
+        }
+        std::memcpy(
+            unreturnedCopiesBase(),
+            source.unreturnedCopiesBase(),
+            slots * sizeof(uint32_t));
+    }
+
     // Out of line (frame.cpp): its only callers are the JIT's dump of a frame's slots at a fault
     // (`fvm/jit/runtime/trampoline.cpp`), so no instruction reaches it. Measured with the build's
     // own C++ unit counts: an edit inside this body cost 349 rebuilt units while the body
@@ -350,6 +412,21 @@ class Frame : public rtdata::Object {
         // reusing freshly released frame memory on the hot path, and forcing
         // constructor-time initialization would add avoidable churn. Debug-mode
         // uninitialized-slot diagnostics therefore happen at access sites.
+    }
+
+    bool hasDynamicSlot(data_idx_t slot) const noexcept {
+        return slot > 0 && dynamicAreaType_ != nullptr &&
+               static_cast<size_t>(slot) < dynamicAreaType_->size();
+    }
+
+    uint32_t *unreturnedCopiesBase() noexcept {
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        return reinterpret_cast<uint32_t *>(dynamicArea_ + slots);
+    }
+
+    const uint32_t *unreturnedCopiesBase() const noexcept {
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        return reinterpret_cast<const uint32_t *>(dynamicArea_ + slots);
     }
 
     // The graph's record (camel/core/frame_layout.h), not the graph: a stable pointer the
@@ -460,6 +537,9 @@ class FramePool {
             if (UNLIKELY(hasGcSlots(lastFrame))) {
                 clearGcSlots(lastFrame);
             }
+            if (holdsCounts_) {
+                lastFrame->clearUnreturnedCopies();
+            }
             EXEC_WHEN_DEBUG({
                 CAMEL_LOG_INFO_S(
                     "FramePool",
@@ -493,6 +573,7 @@ class FramePool {
         }
         if (holdsCounts_) {
             frame->markHoldsCounts();
+            frame->clearUnreturnedCopies();
         }
 
         EXEC_WHEN_DEBUG({
@@ -798,20 +879,25 @@ class ActiveFrameStore {
         }
         if (holdsCounts_) {
             frame->markHoldsCounts();
+            frame->clearUnreturnedCopies();
         }
         frames_.push_back(frame);
         return frame;
     }
 
-    /// The bytes a frame occupies: the header every frame has, and one slot per dynamic slot. The
-    /// expression is written once, here, and every other answer is this one: `GCGraph::frameSize()`
+    /// The bytes a frame occupies: the header every frame has, one slot per dynamic slot, and the
+    /// four-byte unreturned-copy count per slot after them, the whole rounded to the frame's
+    /// alignment (the counts end on a four-byte boundary for an odd slot count). The expression is
+    /// written once, here, and every other answer is this one: `GCGraph::frameSize()`
     /// (kernel/runtime/graph.cpp) and `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it
     /// with the slot count of their own table, so there is no second writing of the formula to
     /// drift from this one. A frame reaches the layout through `runtimeDataLayout()`, which is that
     /// same tuple type -- so the count a copy steps by is the frame's own number of slots, not a
     /// bound on it.
     static constexpr size_t frameBytesOf(size_t slots) {
-        return sizeof(Frame) + sizeof(slot_t) * slots;
+        constexpr size_t alignment = alignof(Frame);
+        const size_t bytes = sizeof(Frame) + sizeof(slot_t) * slots + sizeof(uint32_t) * slots;
+        return (bytes + alignment - 1) & ~(alignment - 1);
     }
 
     /// The same number for a final layout: the layout's runtime data tuple is the frame's slot
@@ -837,6 +923,11 @@ class ActiveFrameStore {
         Frame *frame           = acquire(source->frameLayout());
         const size_t slotCount = source->runtimeDataLayout()->size();
         std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));
+        if (holdsCounts_ && source->holdsCounts()) {
+            frame->copyUnreturnedCopiesFrom(*source);
+        } else {
+            frame->clearUnreturnedCopies();
+        }
         return frame;
     }
 

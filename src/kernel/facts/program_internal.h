@@ -65,6 +65,8 @@ struct ProgramState {
     std::unordered_map<std::uint64_t, std::unordered_map<NodeId, Targets>> targets;
     /// The calls fact of each function in the scope, for `ProgramScope::callsOf`.
     std::unordered_map<std::uint64_t, Calls> calls;
+    /// The sequence-use fact of each function in the scope, for `ProgramScope::sequenceUseOf`.
+    std::unordered_map<std::uint64_t, camel::core::SequenceUse> sequenceUses;
     /// Every call site the scope knows: the known ones and the ones with an unknown callee.
     std::vector<ProgramCallSite> sites;
     /// The functions whose value escaped to code the call structure cannot see (or which are

@@ -848,7 +848,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "loops.compiled"
-desc = "A loop of regions in a function the JIT compiled (framed code, `std::jit hot_threshold=0` compiles the callee at its first call): one state over an array, two states under a condition, `for ... while` with an `if` body, an empty array, a nested loop, a loop that collects, a body that calls a function, a body that calls a function whose own loop runs while the outer loop is on the machine stack, a `sync` body whose effects run every round in order, and a block whose `return` ends it with the next state. The compiled values are the interpreters' (`backends_agree`), and the same under `std::cxx::inline`, where the loops are compiled as part of main."
+desc = "A loop of regions in a function the JIT compiled (framed code, `std::jit hot_threshold=0` compiles the callee at its first call): one state over an array, two states over a range, `for ... while` with an `if` body, an empty array, a nested loop, a loop that collects, a body that calls a function, a body that calls a function whose own loop runs while the outer loop is on the machine stack, a `sync` body whose effects run every round in order, and a block whose `return` ends it with the next state. The compiled values are the interpreters' (`backends_agree`), and the same under `std::cxx::inline`, where the loops are compiled as part of main."
 kind = "behavior"
 case = "../../../cases/linear/loops/compiled.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]

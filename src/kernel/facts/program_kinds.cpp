@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The program-level value facts of the core: `core.targets` and `core.calls`.
+ * The program-level value facts of the core: `core.targets`, `core.calls` and `core.sequenceUse`.
  *
  * `core.targets` says which functions a value may be. A function constant, a closure or a gate over
  * one names its function without looking at any caller; a parameter is the join of the actuals of
@@ -16,15 +16,21 @@
  * and whether the function can reach itself. It has no local computation: a call site is a fact of
  * the program, so the scope's call structure is its only author.
  *
- * Neither kind states `merge`: what a union of parts is and what two writings of one value agree
- * on are the `join`/`meet` laws, which is what the value facts across calls use (a set fact is
- * built from those two and the unknown, not from the merge of parts).
+ * `core.sequenceUse` says which question a function's result asks of its first ordinary sequence
+ * parameter (`last`, `last_or`, `count`, `first`, or none), derived from the function's graph with
+ * callees' answers passed through. It is a fact of the program, so it too has no local computation:
+ * the scope's graph analysis is its only author, and a function's own body is the only truth.
+ *
+ * None of these kinds states `merge`: what a union of parts is and what two writings of one value
+ * agree on are the `join`/`meet` laws, which is what the value facts across calls use (a set fact
+ * is built from those two and the unknown, not from the merge of parts).
  */
 
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/registration.h"
 
 #include "camel/core/oper_shape.h"
+#include "camel/core/sequence_use.h"
 #include "camel/core/type/base.h"
 #include "camel/graph/graph_view.h"
 
@@ -64,6 +70,10 @@ std::string printCalls(const Calls &calls) {
         calls.sites,
         calls.exact ? "yes" : "no",
         calls.recursive ? "yes" : "no");
+}
+
+std::string printSequenceUse(const camel::core::SequenceUse &use) {
+    return camel::core::sequenceUseName(use);
 }
 
 /// The targets of a node computed from the node alone: a function constant, a closure or a gate
@@ -178,5 +188,22 @@ CAMEL_FACT_KIND(
         // structure states it.
         .print = printCalls,
     }));
+
+CAMEL_FACT_KIND(
+    camel::facts, sequenceUseKind,
+    ::camel::facts::registerKind<camel::core::SequenceUse>(
+        ::camel::facts::Kind<camel::core::SequenceUse>{
+            .key        = "core.sequenceUse",
+            .owner      = "core",
+            .version    = 1,
+            .cls        = Class::Derived,
+            .scope      = Scope::Graph,
+            .dependence = Dependence::CallStructure,
+            .monotone   = false,
+            .program    = true,
+            // No local computation: a function's graph is the only truth for the question its
+            // body asks, and the program scope derives it for every function in reach.
+            .print = printSequenceUse,
+        }));
 
 } // namespace camel::facts

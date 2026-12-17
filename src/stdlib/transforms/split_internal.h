@@ -267,6 +267,10 @@ struct ArmCut {
     uint32_t index        = 0;
     gc_node_ref_t value   = rt::kInvalidNodeRef;
     gc_node_ref_t tangent = rt::kInvalidNodeRef;
+    /// The arm yields the result of a fault (`Never`): it has no value and no tangent, and each
+    /// half rebuilds it in its arm with the fault node it was written with.
+    bool fault           = false;
+    gc_node_ref_t result = rt::kInvalidNodeRef;
     /// The loops the arm runs: each forward loop is built in the arm, its tape is a field of the
     /// arm's variant, and its backward loop is built in the matched backward arm from that field.
     std::vector<std::shared_ptr<InnerLoopCut>> loops;
@@ -1653,6 +1657,10 @@ struct LoopProjection {
     /// The collection slot the node reads (the array of what a round collected, or the array of its
     /// tangents when `tangent`), or -1 when it reads a state.
     int collection = -1;
+    /// The node reads the count of a loop whose value is a terminal record, not one of its states.
+    /// The forward half answers it with the number of rounds in the tape; nothing of a state's
+    /// tangent belongs to it.
+    bool count = false;
 };
 
 /// A loop that runs in another loop's round: its cut and the tape type that rides in the outer
@@ -1665,6 +1673,10 @@ struct InnerLoopCut;
 /// invariants that cross the cut).
 struct LoopCut {
     gc_node_ref_t loop = rt::kInvalidNodeRef;
+    /// The loop's value is the terminal record `(terminal, rounds)` rather than the loop's own
+    /// state (and collected arrays). Its state is the terminal, its rounds are the tape's length,
+    /// and the collection the program wrote is not exposed by the record.
+    bool terminalRecord = false;
     rt::GCLoopBody body{};
     uint32_t bodyRegion = 0;
     /// A branch of the round whose enum rides in the tape: its Join -> the enum's type.
@@ -1833,7 +1845,10 @@ struct LoopSubCut {
         std::vector<gc_node_ref_t> values;
         std::vector<gc_node_ref_t> collected;
         gc_node_ref_t tapeValue = rt::kInvalidNodeRef;
-        gc_node_ref_t loop      = rt::kInvalidNodeRef;
+        /// The loop's delivered count (its tape's length) when its value is a terminal record,
+        /// valid beside the loop the forward half built.
+        gc_node_ref_t roundsValue = rt::kInvalidNodeRef;
+        gc_node_ref_t loop        = rt::kInvalidNodeRef;
     };
     struct BackwardOut {
         gc_node_ref_t loop = rt::kInvalidNodeRef;

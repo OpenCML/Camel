@@ -1,0 +1,16 @@
+// A loop whose collected states are read by its emptiness and, on the other arm, by its last
+// element. At x = 2 the loop makes three rounds, is not empty, and ends at 0.25, so the value is
+// 0.25 and the derivative 0.125. The empty arm is the initial state; reaching it with the wrong
+// reader would return x and change both numbers.
+import { with_grad } from vjp
+
+with <x: float>
+func emptiness_guard() => float {
+    let rounds = loop h = x for i in range(0, 3, 1) do h * 0.5
+    return if is_empty(rounds) then x else rounds->last
+}
+
+func main() sync {
+    let (value, gradient) = with_grad(emptiness_guard)<2.0>()
+    'terminal_array_empty value={} gradient={}'->format<value, gradient>->println
+}

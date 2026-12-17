@@ -1,0 +1,34 @@
+/**
+ * A delivering loop's terminal read is the stream's ending record: the terminal it ends with
+ * beside the number of elements that consumption delivered. The loop carries the loop variable and
+ * the state its body writes, so the terminal is their tuple `(i, state)`, and a state name read
+ * after the loop is a read of that terminal. `test::loop_terminal_record` turns that state read
+ * into a read of the ending's whole record, so the program prints `((i, state), rounds)`:
+ * zero rounds leave the initial states, three rounds leave the states after the last round, and a
+ * condition that stops after two rounds counts the two it delivered.
+ */
+func main() sync {
+    var z = 0
+    let empty = loop i = 0 while i < 0 do {
+        z = i * 10
+        i + 1
+    }
+    println(z)
+    println(empty->collect)
+
+    var n = 0
+    let three = loop i = 0 while i < 3 do {
+        n = i * 10
+        i + 1
+    }
+    println(n)
+    println(three->collect)
+
+    var m = 0
+    let two = loop i = 0 while i < 2 do {
+        m = i * 10
+        i + 1
+    }
+    println(m)
+    println(two->collect)
+}

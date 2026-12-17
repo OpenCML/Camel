@@ -2512,12 +2512,14 @@ node_handle_t Builder::attachSpreadLoopSequence(
 
 node_handle_t
 Builder::endingNodeOf(node_handle_t node, Type *terminal, const GCT::node_ptr_t &origin) {
-    // The compiler's own terminal read. The result type is the type the stream's producer states
-    // internally, so the operator is built here rather than declared in the library; the operator
-    // table entry and its kernel are the run's way to run one consumption to its end.
+    // The compiler's own terminal read. The result is the terminal value together with the number
+    // of elements that consumption delivered, `(terminal, rounds)`: the two are one read of the
+    // stream, not a second consumption. The operator is built here rather than declared in the
+    // library; the operator table entry and its kernel are the run's way to run one consumption to
+    // its end.
     FunctionTypeFactory parameters;
     parameters.addNormArg("s", nodeTypeOf(node), false);
-    parameters.setExitType(terminal);
+    parameters.setExitType(TupleType::create({terminal, Type::Int64()}));
     if (auto *stream = asStreamType(valueTypeOf(nodeTypeOf(node)))) {
         parameters.setResources(stream->resources());
     }
@@ -2549,9 +2551,12 @@ void Builder::handCarriedStatesOut(
         // A loop that delivers a stream is a recipe until something consumes it. A read of a state
         // name after the loop is that consumer: it reads the loop's terminal, which runs the loop
         // to its end once. The ending is its own node, so two reads of the name share one run, and
-        // an explicit consumer of the loop's value beside it is a second run.
-        Type *terminal = states.size() == 1 ? states.front() : TupleType::create(states);
-        source         = endingNodeOf(loopNode, terminal, gct);
+        // an explicit consumer of the loop's value beside it is a second run. The ending hands out
+        // the terminal beside its delivered-element count; a state name reads the terminal member.
+        Type *terminal     = states.size() == 1 ? states.front() : TupleType::create(states);
+        node_handle_t read = endingNodeOf(loopNode, terminal, gct);
+        source             = memberReadNodeOf(read, terminal, 0, gct);
+        registerNodeOrigin(context_, source, gct, "gir.loop.value");
     }
     for (size_t j = 0; j < carried.size(); ++j) {
         const size_t index  = firstState + j;

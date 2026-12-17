@@ -536,7 +536,7 @@ assert(Number(m[5]) === 0, `a graph the run never calls was appended: ${stderr}`
 
 [[tests]]
 name = "frame.bytes"
-desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 48 bytes and a slot is 8, so every printed size must be `48 + 8 * slots`. Changing the frame's header means changing that line deliberately; that is the point of writing it down."
+desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 48 bytes, a slot is 8, and each slot has a four-byte unreturned-copy count after the slots, so the whole is rounded to 8 bytes: `48 + 12 * slots` for an even slot count and one more four-byte pad (`48 + 12 * slots + 4`) for an odd one. Changing the frame's header or the count tail means changing that line deliberately; that is the point of writing it down."
 kind = "behavior"
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["${case}", "test::frame_bytes", "std::nop"]
@@ -554,10 +554,13 @@ for (const line of readings) {
     const cached = / cached=(\d+)/.exec(line)
     assert(slots && size && ofLayout && cached, `a reading names the slot count and all three numbers: ${line}`)
     assert(size[1] === ofLayout[1] && size[1] === cached[1], `the three readings are one number: ${line}`)
-    // The absolute reading: the header every frame has, then one slot each. The three readings
+    // The absolute reading: the header every frame has, one slot each, then a four-byte
+    // unreturned-copy count per slot, rounded to the frame's 8-byte alignment. The three readings
     // above agree by construction because the formula is written once, so this line is what
     // catches the formula itself being wrong.
-    assert(Number(size[1]) === 48 + 8 * Number(slots[1]), `the frame is a 48-byte header and 8 bytes a slot: ${line}`)
+    const count = Number(slots[1])
+    const expected = 48 + 12 * count + (count % 2 === 1 ? 4 : 0)
+    assert(Number(size[1]) === expected, `the frame is a 48-byte header, 8 bytes a slot and 4 bytes a count, rounded to 8: ${line}`)
     assert(Number(size[1]) > 0, `a frame has bytes: ${line}`)
 }
 const summary = lines[lines.length - 1]

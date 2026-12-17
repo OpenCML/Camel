@@ -1,0 +1,18 @@
+/**
+ * A box is made in a round and read once by each arm of a branch. The empty stream's `last` faults
+ * before the branch, so neither read runs: the frame still holds the producing reference and the
+ * copy the plan prefetched for the other arm. The unwind has to give both back; returning only the
+ * producing reference leaves the copy counted until the run's exit disposes it, which is the reading
+ * `released=0 live=1 disposed=1` rather than `released=1 live=0 disposed=0`.
+ */
+import state
+
+func main() sync {
+    let src = loop for i in stream([1]) do {
+        let r = state::ref(i)
+        let empty: int[] = []
+        let bad = stream(empty)->last
+        if bad > 0 then state::get(r) else state::get(r) + 1
+    }
+    println(src->collect)
+}

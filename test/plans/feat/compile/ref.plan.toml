@@ -928,6 +928,80 @@ verify_script = '''
     'the count anchor found the box and missed none: ' + line)
 }
 '''
+# ---- a fault before the last use of a box the frame holds ----
+#
+# The plan prefetches one reference for each use beyond the producing one and keeps how many of
+# those copies have not come back in the frame. A fault can stop the uses before their give-backs
+# run. `ref.fault_copies` has two arms, one use each, so one prefetched copy is outstanding;
+# `ref.round_fault_held` has one use, so the frame holds only the producing reference. In both the
+# empty stream's `last` faults before the branch, and the unwind has to return everything the frame
+# holds: `released=1 live=0 disposed=0`, not the `released=0 live=1 disposed=1` of a copy left
+# counted until the exit disposes it.
+
+[[tests]]
+name = "ref.fault_copies.count"
+tier = "slow"
+desc = "A box made in a round and read once by each arm of a branch, with an empty stream's `last` faulting before the branch: the plan prefetched one copy for the arm that does not run, and the frame holds the producing reference and that copy. Under `--gc kind=count` on nvm the unwind returns both (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the copy count is returned it gives back only the producing reference (`released=0 live=1 disposed=1`), which is the fault path this entry pins."
+kind = "negative"
+case = "../../../cases/compile/ref/ref_fault_copies.cml"
+backends = ["nvm"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_stdout_contains = ["FOREIGN_RESOURCES"]
+verify_script = '''
+({ input, assert }) => {
+  assert(input.exit_code === 1, 'the empty stream faults the run: exit ' + input.exit_code)
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const line = out.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 1 && counts.counted === 1,
+    'the one box the program made was counted: ' + line)
+  assert(counts.released === 1 && counts.live === 0,
+    'the unwind returns the producing reference and the prefetched copy: ' + line)
+  assert(counts.disposed === 0,
+    'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
+}
+'''
+
+[[tests]]
+name = "ref.round_fault_held.count"
+tier = "slow"
+desc = "A box made in a round with one use, in a branch after an empty stream's `last`; the read faults before the branch, so the use never runs and the frame holds only the producing reference. Under `--gc kind=count` on nvm the unwind returns it (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the frame gives its held slots back it leaves the box counted until the exit disposes it (`released=0 live=1 disposed=1`)."
+kind = "negative"
+case = "../../../cases/compile/ref/ref_round_fault_held.cml"
+backends = ["nvm"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
+expect_diagnostic_code = "0x04000002"
+expect_stdout_contains = ["FOREIGN_RESOURCES"]
+verify_script = '''
+({ input, assert }) => {
+  assert(input.exit_code === 1, 'the empty stream faults the run: exit ' + input.exit_code)
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const line = out.split('\n').find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 1 && counts.counted === 1,
+    'the one box the program made was counted: ' + line)
+  assert(counts.released === 1 && counts.live === 0,
+    'the unwind returns the producing reference: ' + line)
+  assert(counts.disposed === 0,
+    'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 1 && counts.missing === 0,
+    'the count anchor found the box and missed none: ' + line)
+}
+'''
+
 # ---- a box an array holds, read through an element ----
 #
 # The reference plan counts an operator's output as a value born with a reference of its own and

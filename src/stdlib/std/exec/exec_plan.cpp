@@ -361,7 +361,7 @@ const camel::core::type::TupleType *stateTupleOf(const camel::core::type::Type *
 bool planStateComponents(
     const GCGraph &graph, const ControlRegions &regions, ExecPlan &plan, uint32_t bodyRegion,
     gc_node_ref_t loopRef, ExecLoop &loop, size_t &elidedTopo) {
-    if (loop.delivers || loop.collectionCount != 0 || loop.stateCount < 2 ||
+    if (loop.delivers || loop.terminalRecord || loop.collectionCount != 0 || loop.stateCount < 2 ||
         loop.valueType == nullptr) {
         return false;
     }
@@ -743,6 +743,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // the state count does not account for.
         const bool tuplePulls = !each && streamFields > 0;
         size_t capExtra       = 0;
+        const GCNode *loopNode = graph.node(ref);
+        loop.terminalRecord    = loopNode != nullptr && loopNode->isTerminalRecord();
         if (each) {
             loop.stateCount = 0;
             loop.layout     = camel::runtime::LoopLayout{0, 0};
@@ -760,7 +762,7 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         // graph again for a fact its plan was built with.
         loop.bodyRegion   = bodyRegion;
         loop.handsOutARun = view.region(bodyRegion).exit == camel::graph::RegionExit::Spread;
-        if (!each && loop.collectionCount != 0) {
+        if (!each && loop.collectionCount != 0 && !loop.terminalRecord) {
             // How the collection slots are read is a question about storage, asked of the frozen
             // graph, where every reader is in it: the rounds of a slot with no reader are not
             // stored, and a slot whose readers ask only the emptiness or the last element keeps one
@@ -792,7 +794,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         }
         loop.stateSlot = dataIndexOf(graph, ref);
         if (!each && (loop.stateCount > 1 || loop.collectionCount != 0)) {
-            loop.valueType = stateTupleOf(view.typeOf(ref));
+            // The state layout a terminal-record loop keeps is its body's result type, not the
+            // node's value type: that value is the record `(terminal, rounds)`, while the body's
+            // result is still the state (and, for a collecting loop, the round's collection
+            // values) the frames bind. The source loop's node type no longer names it.
+            loop.valueType = loop.terminalRecord
+                                 ? stateTupleOf(view.typeOf(view.region(bodyRegion).result))
+                                 : stateTupleOf(view.typeOf(ref));
             if (loop.valueType == nullptr && loop.delivers && loop.handsOutARun) {
                 // A stream-delivering loop whose round hands out a run: its own value is the stream
                 // of the run's elements, while the body's result is the state values and the run
@@ -896,11 +904,12 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             "A loop of regions reads the results of its regions and its round.");
         loop.roundSlot      = dataIndexOf(graph, results.back());
         loop.bodyResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[0]));
-        if (loop.delivers) {
+        if (loop.delivers || loop.terminalRecord) {
             // The node's own slot is the delivered stream (the recipe in the frame the stream is
             // made in); the producer keeps the round's value in the body's result slot instead,
             // which has the round's type and is what the collector traces
-            // (`ExecLoop::roundValueSlot`).
+            // (`ExecLoop::roundValueSlot`). A terminal-record loop's node slot is its record, so
+            // its state (or last delivered value) is kept in the body's result slot the same way.
             loop.roundValueSlot = loop.bodyResultSlot;
         }
         if (loop.delivers && loop.handsOutARun) {
@@ -2468,6 +2477,15 @@ void planRefRows(
     // produces, or whose value has no slot, is dropped here: it could never have fired at run time.
     plan.refActionOffsets.assign(count + 1, 0);
     plan.refActions.clear();
+    // One answer to "does this value bring the slot's own reference, or only copies of one the plan
+    // took at a further holder": a produced value's last give-back returns that base reference and
+    // every other give-back returns a copy; a further holder's every give-back returns a copy.
+    const auto valueIsProduced = [&plan](gc_node_ref_t value) {
+        const size_t position =
+            value < plan.topoIndexByRef.size() ? plan.topoIndexByRef[value] : ExecPlan::kNotInPlan;
+        return position != ExecPlan::kNotInPlan && position < plan.refProducedAt.size() &&
+               plan.refProducedAt[position] != 0;
+    };
     for (size_t idx = 0; idx < count; ++idx) {
         for (const ExecPlan::RefEntry &entry : plan.refEntriesAt(idx)) {
             if (!rowsOfValueAreExecuted(plan, entry.value)) {
@@ -2488,19 +2506,24 @@ void planRefRows(
                     .count        = entry.count,
                     .kind         = entry.kind,
                     .usesProduced = usesProduced,
-                    .releasesSlot = entry.releasesSlot});
+                    .releasesSlot = entry.releasesSlot,
+                    .returnsBase  = entry.kind == ExecPlan::RefEntryKind::GiveBack &&
+                                    entry.releasesSlot && valueIsProduced(entry.value)});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
     }
 
     // The slots a frame holds a reference in: the value this graph makes (or the further holder the
-    // plan takes), its slot, and the reference the plan hands back at its last use. A frame that
-    // leaves before that row runs -- a fault, an abandoned activation -- gives these back; the
-    // slots the plan has already released are empty and are skipped. A value the plan keeps for the
-    // program is recorded beside its slot: an activation that ends normally leaves that slot for
-    // the caller, where a fault or an abandoned one gives it back.
+    // plan takes), its slot, the reference the plan hands back at its last use, and whether that
+    // reference is the value's producing reference (`frameHeldBase`) or one taken at a further
+    // holder. A frame that leaves before that row runs -- a fault, an abandoned activation -- gives
+    // these back together with the copies its count tail still holds; the slots the plan has
+    // already released are empty and are skipped. A value the plan keeps for the program is
+    // recorded beside its slot: an activation that ends normally leaves one reference for the
+    // caller, where a fault or an abandoned one gives all of them back.
     plan.refFrameHeldSlots.clear();
     plan.refFrameHeldKept.clear();
+    plan.refFrameHeldBase.clear();
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0) {
             continue;
@@ -2516,6 +2539,7 @@ void planRefRows(
         if (slot > 0) {
             plan.refFrameHeldSlots.push_back(slot);
             plan.refFrameHeldKept.push_back(plan.refKeptAt[idx] != 0 ? 1 : 0);
+            plan.refFrameHeldBase.push_back(valueIsProduced(value) ? 1 : 0);
         }
     }
 
@@ -2933,6 +2957,16 @@ void applyRefActions(
             camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
         if (object == nullptr) {
             continue;
+        }
+        // The frame's count of prefetched references that have not come back: a Retain takes its
+        // holds, and every give-back but the one that returns the slot's own base returns a
+        // prefetched copy. `returnsBase` is the plan's static answer for that one row.
+        if (holdsCounts) {
+            if (action.kind == ExecPlan::RefEntryKind::Retain) {
+                frame->retainUnreturnedCopies(action.slot, action.count);
+            } else if (!action.returnsBase) {
+                frame->consumeUnreturnedCopies(action.slot, action.count);
+            }
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
             if (holdsCounts) {

@@ -1890,11 +1890,13 @@ f12747526df1d52d ok test/cases/compile/ref/ref_closure.cml
 0d3449057d07c9a9 ok test/cases/compile/ref/ref_closure_capture_depth.cml
 42d2409c81969c3b ok test/cases/compile/ref/ref_closure_in_container_control.cml
 37e5990f4209bfaa ok test/cases/compile/ref/ref_content_survives.cml
+d73431101105f2b9 ok test/cases/compile/ref/ref_fault_copies.cml
 4f1c0971795a576e ok test/cases/compile/ref/ref_float.cml
 de61506778daf174 ok test/cases/compile/ref/ref_fold_takes_its_initial.cml
 3d4fc831663c7e82 ok test/cases/compile/ref/ref_foreach_gives_back.cml
 aa61b2e7ecdde97f ok test/cases/compile/ref/ref_member_read_in_arm_and_after.cml
 b9ecd536c1168918 ok test/cases/compile/ref/ref_one_box_two_names.cml
+2c2fb9d79ad27bd3 ok test/cases/compile/ref/ref_round_fault_held.cml
 de36f6e7f75d1841 ok test/cases/compile/ref/ref_struct.cml
 46654139253589d0 ok test/cases/compile/ref/ref_struct_field_read_twice.cml
 ba64a5b5ebecda38 ok test/cases/compile/ref/ref_tuple_member_read_twice.cml
@@ -2152,6 +2154,8 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2e91e4d33d03a1ae ok test/cases/compile/stream/each_filter_over_a_stream.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
+11cf74da053adddc ok test/cases/compile/stream/ending_rounds.cml
+11d2ec9e17043a66 ok test/cases/compile/stream/ending_rounds_join.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 eec9353e7e9f4323 ok test/cases/compile/stream/fanout_effects.cml
@@ -2434,6 +2438,8 @@ d9a3095a1901ea8e ok test/cases/compile/transforms/jvp_loop_array_state.cml
 27752b30fc2c0f4a ok test/cases/compile/transforms/jvp_loop_iterable_tangent.cml
 8d2d179bf27e66c7 ok test/cases/compile/transforms/jvp_loop_state_read_twice.cml
 59fea2636566179b ok test/cases/compile/transforms/jvp_loop_struct_state.cml
+ef555d677c3d9c36 ok test/cases/compile/transforms/jvp_loop_terminal_array.cml
+a766b8d137e6ec75 ok test/cases/compile/transforms/jvp_loop_terminal_stream.cml
 8da56b6d993c52b2 ok test/cases/compile/transforms/jvp_loop_value_only.cml
 83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
 946b7de8c1603912 ok test/cases/compile/transforms/jvp_no_rule_when_no_tangent.cml
@@ -2461,6 +2467,7 @@ b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_t
 7ea7b98b06f06940 ok test/cases/compile/transforms/loop_array_append_gradient.cml
 b22ff67fa2e1832e ok test/cases/compile/transforms/loop_for_while_gradient.cml
 dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
+877d73bc221c03a4 ok test/cases/compile/transforms/loop_terminal_ending.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 9306a3fd661040e3 ok test/cases/compile/transforms/loop_while_gradient.cml
@@ -2559,6 +2566,10 @@ f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient
 e6ffc4a430b14c1f ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 d9eef72056a49f4d ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
 baccb3c6e09c0cea ok test/cases/compile/transforms/tanh_gradient_through_the_library.cml
+331a4e9899ddc5b4 ok test/cases/compile/transforms/terminal_array_count.cml
+3c902768addbbcd9 ok test/cases/compile/transforms/terminal_array_emptiness.cml
+6acc1b0dd4c5cf75 ok test/cases/compile/transforms/terminal_array_last.cml
+7895b94f5fbd4de5 ok test/cases/compile/transforms/terminal_array_last_or_empty.cml
 9642a8eb58b9f1ad ok test/cases/compile/transforms/transformer_step_gradient.cml
 fb562fff581864dd ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 51a686a06dbff808 ok test/cases/compile/transforms/transpose_after_algebra.cml
@@ -3473,10 +3484,10 @@ b867685b285405d6 ok test/cases/linear/loops/arm_loops.cml
 4e5c4e6a1eb95c89 ok test/cases/linear/loops/captures_constants.cml
 a247405fd0048d57 ok test/cases/linear/loops/carried_var_after_stream_loop.cml
 cc70c9e07769ef04 ok test/cases/linear/loops/collection.cml
-1dbee0a4d1153481 ok test/cases/linear/loops/collection_in_place.cml
+b0d6e6c7b23907bf ok test/cases/linear/loops/collection_in_place.cml
 80b5dc38a0b87056 ok test/cases/linear/loops/collection_large.cml
 69c5640f8d3ac0dd ok test/cases/linear/loops/collection_oom.cml
-600605db640e4ee3 ok test/cases/linear/loops/compiled.cml
+1cc388f1314ad426 ok test/cases/linear/loops/compiled.cml
 14195ebb82ef0cf7 ok test/cases/linear/loops/compiled_churn.cml
 23a3a1a860e6879c ok test/cases/linear/loops/compiled_fault.cml
 27d7abb2cd163c57 ok test/cases/linear/loops/compiled_native.cml
@@ -3510,7 +3521,7 @@ b1b4732326d1a7d6 ok test/cases/linear/loops/iterate_tensor.cml
 6f2902beeb36d72e ok test/cases/linear/loops/let_loop_then_statement.cml
 ce0018b12e245e3c ok test/cases/linear/loops/loop_collect_multi.cml
 875b67c0089956a5 ok test/cases/linear/loops/loop_value_with_a_constant_element.cml
-f3810125f181136a ok test/cases/linear/loops/macro.cml
+ca549178023913b0 ok test/cases/linear/loops/macro.cml
 187ab7f288051f02 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 fda0cd8a8d413667 ok test/cases/linear/loops/nested_loop_counter_in_index.cml
@@ -3531,6 +3542,8 @@ f5233fc2b6a6112b ok test/cases/linear/loops/state_in_place_block.cml
 9f03b4ce5b0c77ae ok test/cases/linear/loops/state_nested_in_place.cml
 2fee53c7a35381c9 ok test/cases/linear/loops/state_sequence_struct.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
+2dae1d8d59e8082d ok test/cases/linear/loops/terminal_record_eaches.cml
+c110baef6f712fe9 ok test/cases/linear/loops/terminal_record_loops.cml
 c8b9f08950b36fec ok test/cases/linear/loops/tuple_destructure.cml
 1266adcf0f5a2873 ok test/cases/linear/loops/while_var_round_value.cml
 06b7deea1c692963 ok test/cases/linear/loops/without_state.cml
@@ -5646,7 +5659,7 @@ b403b269efb11d64 ok test/cases/trans/macro/library_instance_dropped.cml
 200af51105784dd5 ok test/cases/trans/macro/ordinary_function_graph.cml
 77df2ef0bf8313f1 ok test/cases/trans/macro/pipeline.cml
 7dacc9f5ecac7a42 ok test/cases/trans/macro/recursive_captures.cml
-803e9656f5a2dd3e ok test/cases/trans/macro/round_budget.cml
+c161c4946e9a5845 ok test/cases/trans/macro/round_budget.cml
 ea215a20290e20a0 ok test/cases/trans/macro/runtime_argument_stays_a_call.cml
 88bfb74a2802073d ok test/cases/trans/macro/runtime_boundary.cml
 7d2b82190a430d69 ok test/cases/trans/macro/static_object_access.cml

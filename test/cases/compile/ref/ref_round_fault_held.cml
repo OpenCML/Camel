@@ -1,0 +1,17 @@
+/**
+ * A box is made in a round and has one use, in a branch after an empty stream's `last`. The read
+ * faults before the branch, so the use never runs and the frame still holds the producing
+ * reference. No copy was prefetched for another use: the box has to come back as the frame winds
+ * down, and `released=1 live=0 disposed=0` is the reading that says the reference came home.
+ */
+import state
+
+func main() sync {
+    let src = loop for i in stream([1]) do {
+        let r = state::ref(i)
+        let empty: int[] = []
+        let bad = stream(empty)->last
+        if bad > 0 then state::get(r) else 0
+    }
+    println(src->collect)
+}

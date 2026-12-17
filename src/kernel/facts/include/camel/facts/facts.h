@@ -66,6 +66,7 @@
 
 #pragma once
 
+#include "camel/core/sequence_use.h"
 #include "camel/ops/operator_record.h"
 
 #include <cstdint>
@@ -691,6 +692,9 @@ class ProgramScope {
     bool covers(const graph::Graph &function) const;
     /// The calls `function` receives in this scope's call structure, when the scope contains it.
     std::optional<Calls> callsOf(const graph::Graph &function) const;
+    /// What `function`'s answer asks of its first ordinary sequence parameter in this scope, when
+    /// the scope contains it and its graph derives one (`core.sequenceUse`).
+    std::optional<camel::core::SequenceUse> sequenceUseOf(const graph::Graph &function) const;
     /// The call sites that may call `function`, including the sites whose callee set is unknown
     /// (those are not in this scope's `callsOf` count and make `exact` false).
     std::vector<ProgramCallSite> callSitesOf(const graph::Graph &function) const;

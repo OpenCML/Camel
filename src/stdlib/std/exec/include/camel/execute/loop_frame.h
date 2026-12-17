@@ -129,6 +129,9 @@ namespace detail {
 /// result slot, whose type is the round's type (`ExecLoop::roundValueSlot`).
 CAMEL_ALWAYS_INLINE camel::runtime::gc_data_idx_t
 roundValueSlotOf(const camel::runtime::ExecLoop &loop) {
+    if (loop.terminalRecord) {
+        return loop.roundValueSlot;
+    }
     return loop.delivers && loop.roundValueSlot != 0 ? loop.roundValueSlot : loop.stateSlot;
 }
 
@@ -161,12 +164,13 @@ struct LoopFrameHost {
 
 inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
     return LoopShape{
-        .iterates     = loop.iterates,
-        .layout       = loop.layout,
-        .handsOutARun = loop.handsOutARun,
-        .valueType    = loop.valueType,
-        .origin       = loop.origin,
-        .handedStates = loop.handedStates,
+        .iterates       = loop.iterates,
+        .layout         = loop.layout,
+        .handsOutARun   = loop.handsOutARun,
+        .valueType      = loop.valueType,
+        .origin         = loop.origin,
+        .handedStates   = loop.handedStates,
+        .terminalRecord = loop.terminalRecord,
     };
 }
 
@@ -188,6 +192,160 @@ CAMEL_ALWAYS_INLINE slot_t loopStateComponent(
         return frame.get<slot_t>(loop.stateSlots[j]);
     }
     return loopStateComponent(loopShapeOf(loop), frame.get<slot_t>(roundValueSlotOf(loop)), j);
+}
+
+/// The terminal state a LOOP hands out from the state storage `state`: the state itself when the
+/// loop has one value of state, and the tuple of its states when it has several. A loop of no
+/// state has no state terminal; its terminal is the last value it delivered, handled with an EACH's
+/// (`noteTerminalDelivery`). The tuple's type is the one the terminal record's first member names,
+/// so a lifted loop can make its terminal a pair or a tuple of pairs without the frame guessing.
+inline slot_t loopTerminalState(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, slot_t state) {
+    const size_t k = loop.stateCount;
+    if (k == 0) {
+        return NullSlot;
+    }
+    const LoopShape shape = loopShapeOf(loop);
+    if (k == 1) {
+        return loopStateComponent(shape, state, 0);
+    }
+    const auto *recordType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
+    const camel::core::type::Type *terminalType =
+        recordType != nullptr ? recordType->typeAt(0) : nullptr;
+    GUARD(
+        terminalType != nullptr && terminalType->code() == camel::core::type::TypeCode::Tuple &&
+            static_cast<const camel::core::type::TupleType *>(terminalType)->size() == k,
+        "A terminal record of a multi-state loop names a tuple of its states.");
+    auto *terminal = ::Tuple::create(k, camel::core::mm::autoSpace());
+    terminal->setType(static_cast<const camel::core::type::TupleType *>(terminalType));
+    for (size_t j = 0; j < k; ++j) {
+        terminal->set(j, loopStateComponent(shape, state, j));
+    }
+    return camel::core::rtdata::toSlot(terminal);
+}
+
+/// The record a terminal-mode loop keeps in its node slot (`ExecLoop::terminalRecord`): its
+/// terminal value and the number of elements it has delivered so far. The record is the node's
+/// value from the start of the loop to its end, so the slot is traced as the record throughout.
+inline ::Tuple *
+terminalRecordOf(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    auto *record = camel::core::rtdata::fromSlot<::Tuple *>(frame.get<slot_t>(loop.stateSlot));
+    GUARD(
+        record != nullptr && record->size() == 2,
+        "A terminal-record loop keeps its (terminal, delivered rounds) record in its node slot.");
+    return record;
+}
+
+inline int64_t
+terminalRoundsOf(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    return terminalRecordOf(frame, loop)->get<int64_t>(1);
+}
+
+inline void setTerminalRecord(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, slot_t terminal,
+    int64_t rounds) {
+    auto *record = terminalRecordOf(frame, loop);
+    record->set(0, terminal);
+    record->set(1, rounds);
+}
+
+/// Gives a terminal-mode loop its record at the start: a LOOP's terminal is its first state (or
+/// empty when it has no state), an EACH's is the null slot, and both have delivered nothing yet.
+inline void
+startTerminalRecord(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const auto *recordType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
+    GUARD(
+        recordType != nullptr && recordType->size() == 2,
+        "A terminal-record loop's node type is the (terminal, delivered rounds) record.");
+    auto *record = ::Tuple::create(2, camel::core::mm::autoSpace());
+    record->setType(recordType);
+    frame.set(loop.stateSlot, camel::core::rtdata::toSlot(record));
+    slot_t terminal = NullSlot;
+    if (loop.join == camel::runtime::ExecLoop::Join::Loop && loop.stateCount > 0) {
+        // The state terminal may build a tuple of several states; the record is already in the
+        // node's slot, so it stays rooted across that allocation.
+        terminal = loopTerminalState(frame, loop, frame.get<slot_t>(roundValueSlotOf(loop)));
+    }
+    record = terminalRecordOf(frame, loop);
+    record->set(0, terminal);
+    record->set(1, int64_t{0});
+}
+
+/// One round delivered `count` elements whose last is `last`: adds them to the record's rounds and
+/// makes `last` its terminal. A round that delivered nothing does not call this.
+inline void noteTerminalDelivery(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, slot_t last,
+    int64_t count) {
+    if (count == 0) {
+        return;
+    }
+    setTerminalRecord(frame, loop, last, terminalRoundsOf(frame, loop) + count);
+}
+
+/// A LOOP's body round is done: its terminal becomes the state the round left, and the state
+/// positions it delivered are counted. A loop with no state delivered its body's value (or the
+/// run's elements) instead. The state was already moved to the round's result slot; nothing here
+/// writes that slot.
+inline void
+noteLoopTerminalRound(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.stateCount > 0) {
+        noteTerminalDelivery(
+            frame,
+            loop,
+            loopTerminalState(frame, loop, frame.get<slot_t>(roundValueSlotOf(loop))),
+            1);
+        return;
+    }
+    const auto *bodyType = frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot);
+    if (bodyType != nullptr && bodyType->code() == camel::core::type::TypeCode::Void) {
+        return;
+    }
+    if (loop.handsOutARun) {
+        ::Array *run = frame.get<::Array *>(loop.bodyResultSlot);
+        GUARD(run != nullptr, "A spread round's run is an array, and this round gave none.");
+        const size_t count = run->size();
+        if (count == 0) {
+            return;
+        }
+        const auto *recordType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
+        const slot_t last      = loopRoundValue(run, count - 1, recordType->typeAt(0));
+        noteTerminalDelivery(frame, loop, last, static_cast<int64_t>(count));
+        return;
+    }
+    noteTerminalDelivery(frame, loop, frame.get<slot_t>(loop.bodyResultSlot), 1);
+}
+
+/// An EACH's kept body round delivered its body's result (or, for a spread body, the run's
+/// elements). A `void` body delivers nothing, and a one-round join's null result is a round that
+/// kept nothing; neither changes the record.
+inline void
+noteEachTerminalRound(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    const auto *bodyType = frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot);
+    if (bodyType != nullptr && bodyType->code() == camel::core::type::TypeCode::Void) {
+        return;
+    }
+    if (loop.handsOutARun) {
+        ::Array *run = frame.get<::Array *>(loop.bodyResultSlot);
+        GUARD(run != nullptr, "A spread round's run is an array, and this round gave none.");
+        const size_t count = run->size();
+        if (count == 0) {
+            return;
+        }
+        const auto *recordType = frame.typeAt<camel::core::type::TupleType>(loop.stateSlot);
+        const slot_t last      = loopRoundValue(run, count - 1, recordType->typeAt(0));
+        noteTerminalDelivery(frame, loop, last, static_cast<int64_t>(count));
+        return;
+    }
+    const slot_t result = frame.get<slot_t>(loop.bodyResultSlot);
+    const bool bodyCanBeNull =
+        camel::core::type::asNullable(frame.typeAt<camel::core::type::Type>(loop.bodyResultSlot)) !=
+        nullptr;
+    if (bodyCanBeNull && result == NullSlot &&
+        (loop.join == camel::runtime::ExecLoop::Join::First ||
+         loop.join == camel::runtime::ExecLoop::Join::Fastest)) {
+        return;
+    }
+    noteTerminalDelivery(frame, loop, result, 1);
 }
 
 /// Gives the ports at `loop.slots[first ..< first + count]` the values of one round of an EACH: the
@@ -713,6 +871,12 @@ inline bool roundKept(camel::core::context::Frame &frame, const camel::runtime::
 /// appends the kept elements, in the order the rounds finish.
 inline void
 startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    if (loop.terminalRecord) {
+        // The value is the record `(last delivered result, delivered rounds)`: it starts as
+        // `(null, 0)` and is the node's slot throughout, not an array the rounds fill.
+        startTerminalRecord(frame, loop);
+        return;
+    }
     if (eachGivesNothing(frame, loop)) [[unlikely]] {
         // A walk whose body gives no value keeps nothing: the rounds run for their effects and the
         // value is `void`, so there is no array to start and no count to give one. The slot stays
@@ -794,6 +958,12 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
 /// "按位置保留：留下条件为真的那几轮的结果，保持原来的顺序，对应带 `if` 的推导式").
 inline void joinEachRound(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, int64_t round) {
+    if (loop.terminalRecord) {
+        // The value is the record, not an array: the round's delivered value becomes its terminal
+        // and its elements are counted. Nothing is written at a position or appended.
+        noteEachTerminalRound(frame, loop);
+        return;
+    }
     if (eachGivesNothing(frame, loop)) [[unlikely]] {
         // A walk whose body gives no value joins nothing: the round's result is dropped where it
         // was made and the value is `void`, so no position is written and nothing is appended. The
@@ -937,6 +1107,11 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
         detail::openStreamConsumption(frame, loop);
     }
     startLoopState(detail::loopShapeOf(loop), host);
+    if (loop.terminalRecord) {
+        // The node's slot becomes the record `(initial state, 0)`, while the state itself stays in
+        // the round's value slot and is moved there by `startLoopState`.
+        detail::startTerminalRecord(frame, loop);
+    }
     if (loop.stateComponents) {
         // The loop's value tuple was made from the first state, as a loop of one value makes its
         // value; the rounds then work on the components in the body's own slots. The tuple stays
@@ -1210,6 +1385,12 @@ inline bool endedWithRepetition(
         tuple->setType(camel::core::type::TupleType::create());
         return toSlot(tuple);
     };
+    if (loop.terminalRecord) {
+        // The terminal record already holds the terminal of what was delivered, and the rounds it
+        // took: a terminal-mode repetition has no source terminal of its own to hand over.
+        value = detail::terminalRecordOf(frame, loop)->get<slot_t>(0);
+        return true;
+    }
     if (loop.join == camel::runtime::ExecLoop::Join::Loop) {
         if (loop.stateCount == 0) {
             value = emptyTuple();
@@ -1298,7 +1479,7 @@ inline bool loopEnd(
         }
         if ((loop.join == camel::runtime::ExecLoop::Join::Keep ||
              loop.join == camel::runtime::ExecLoop::Join::Arrived) &&
-            !loop.delivers && !detail::eachGivesNothing(frame, loop)) {
+            !loop.delivers && !loop.terminalRecord && !detail::eachGivesNothing(frame, loop)) {
             // The kept elements were appended a round at a time, so the value's last array has the
             // room the rounds that kept nothing did not use: the same call `filter`'s kernel makes
             // when its rounds are over. An EACH whose value is `void` kept nothing and has no array
@@ -1335,13 +1516,22 @@ inline bool loopEnd(
         // `loopTest` and the body never ran, so there is no result to join: the condition's verdict
         // is what says which of the two this round was.
         if (!loop.hasCond || fromSlot<bool>(frame.get<slot_t>(loop.condResultSlot))) {
+            const int64_t before =
+                loop.terminalRecord ? detail::terminalRoundsOf(frame, loop) : int64_t{0};
             detail::joinEachRound(frame, loop, round);
             // A round that kept a value ends the EACH: the stop is the same one `loopTest` writes
             // when the space runs out (`roundSlot` = -1), which the exit below reads -- the value
-            // is final there, and so is the count the plan applies at the loop's exit.
+            // is final there, and so is the count the plan applies at the loop's exit. A terminal
+            // record carries its rounds, not the round's value in a slot a null test would read:
+            // the round kept something exactly when its count grew (a null result of a one-round
+            // join keeps nothing, and a delivered zero is a value the old slot test could not tell
+            // from the null slot).
+            const bool kept = loop.terminalRecord
+                                  ? detail::terminalRoundsOf(frame, loop) > before
+                                  : frame.get<slot_t>(detail::roundValueSlotOf(loop)) != NullSlot;
             if ((loop.join == camel::runtime::ExecLoop::Join::First ||
                  loop.join == camel::runtime::ExecLoop::Join::Fastest) &&
-                frame.get<slot_t>(detail::roundValueSlotOf(loop)) != NullSlot) {
+                kept) {
                 frame.set(loop.roundSlot, toSlot(int64_t{-1}));
                 return loopEnd(frame, loop, roundDone);
             }
@@ -1388,7 +1578,13 @@ inline bool loopEnd(
         }
         return true;
     }
-    if (!loop.stateComponents) {
+    if (loop.terminalRecord) {
+        // The body's result slot is already the state storage (`roundValueSlot`): the next round
+        // reads its state from there. Nothing is collected -- a terminal record has no delivery
+        // sequence -- so the round only updates the record with the state it left and the position
+        // it delivered.
+        detail::noteLoopTerminalRound(frame, loop);
+    } else if (!loop.stateComponents) {
         detail::LoopFrameHost host{frame, loop};
         if (loop.collectionCount == 0) [[likely]] {
             // A loop that collects nothing: the next state is what the body returned, and

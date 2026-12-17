@@ -801,9 +801,10 @@ void registerBuiltinOperatorTraits() {
     registry.set("std:op/followed_by", {.pure = true, .elementwise = false, .mayFault = false});
     // Reading the terminal a delivering loop's stream ends with (`std:op/ending`): the builder
     // emits it when a state name is read after the loop, so the read is a consumer of the stream
-    // and runs it to its end once. The call's own type carries the stream's resources, as a
-    // consumer's does; the operator itself only reads the terminal that run produces, which is
-    // the sequence question `Last` it declares here.
+    // and runs it to its end once, answering the terminal together with the number of elements
+    // that consumption delivered. The call's own type carries the stream's resources, as a
+    // consumer's does; the operator itself only reads the terminal and the count of that run, which
+    // is the sequence question `Last` it declares here.
     registry.set("std:op/ending", {.pure = true, .elementwise = false, .mayFault = false});
     registry.declareSequenceUse("std:op/ending", camel::core::SequenceUse::Last);
     // The record's `panic` for `:op/copy` is one entry of the same list
@@ -864,6 +865,14 @@ void registerBuiltinOperatorTraits() {
     // Whether a sequence has an element at all: `is_empty(xs)`. It reads no element, and the answer
     // a repetition's value can give for it is one place -- whether any round ran.
     registry.declareShape("std:struct/is_empty_arr", camel::ops::OperShape::Emptiness);
+    // What each body-less native reader asks of a sequence's rounds (camel/core/sequence_use.h).
+    // The shapes above say which part of the array is read; this says whether the reader is one
+    // of the terminal readers a derivative can carry through a loop without lifting the whole
+    // sequence's tangent. `last_or`, stream `last` and `first` have bodies: their question is the
+    // program fact `core.sequenceUse`, derived from their own graphs, not declared here.
+    registry.declareSequenceUse("std:struct/last_arr", camel::core::SequenceUse::Last);
+    registry.declareSequenceUse("std:struct/len_arr", camel::core::SequenceUse::Count);
+    registry.declareSequenceUse("std:struct/is_empty_arr", camel::core::SequenceUse::Count);
     // Which subscript form of the language each of these is: the fact a reader asks instead of the
     // letters of a URI when what it needs is not *which* operator the node names but *what kind of
     // form* it is -- how many ordinary operands it carries, and which one of them is the step

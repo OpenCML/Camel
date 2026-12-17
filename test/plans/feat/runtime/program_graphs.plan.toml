@@ -5,7 +5,7 @@ tags = ["feat", "runtime", "graph"]
 
 [[tests]]
 name = "runtime.program_graphs.the_program_is_the_graphs_its_entry_reaches"
-desc = "A program is the graphs its entry reaches and nothing else: `std::stats` counts them, `std::jgir` writes the same set, and naming a pass written in Camel (`opt::cse`, after `std::nop`, where it never runs) adds no graph and no node -- the pass's library is compiled as a program of its own. Two readings of one number, on one program: graphs, nodes and the graph names must be equal with and without the named pass, and no graph of the document may be a library graph (`opt::`, `rules::`, `types::`)."
+desc = "A program is the graphs its entry reaches and nothing else: `std::stats` counts them, `std::jgir` writes the same set, and naming a pass written in Camel (`opt::cse`, after `std::nop`, where it never runs) adds no graph and no node -- the pass's library is compiled as a program of its own. Two readings of one number, on one program: graphs, nodes and the graph names must be equal with and without the named pass, and no graph of the document may be a library graph (`opt::`, `rules::`, `types::`). The program's four graphs are its entry, `main`, and the two `prelude::last` instances its `->last` calls reach (`prelude::last<int>` and `prelude::last<(int, int)>`); the pass's library graphs stay outside the program."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/runtime/program_graphs.py"

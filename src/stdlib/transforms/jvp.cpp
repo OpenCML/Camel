@@ -5,6 +5,7 @@
 #include "camel/runtime/branch_draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/stream_constructs.h"
+#include "camel/runtime/terminal_readers.h"
 #include "reinterp_walk.h"
 
 #include "camel/graph/graph_view.h"
@@ -67,6 +68,7 @@ namespace mm = camel::core::mm;
 namespace rt = camel::runtime;
 using camel::core::type::ArrayType;
 using camel::core::type::FunctionType;
+using camel::core::type::StreamType;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::runtime::gc_node_ref_t;
@@ -812,10 +814,16 @@ JvpGraph buildJvpGraph(
     }
     // Differentiation reads only fused streams (streams note 2.10/R7): a stream still delivered by
     // its own construct, or a loop/EACH whose iteration space is a stream, is refused by name
-    // before the walk reaches a primitive it has no rule for. Running the library pass is the
-    // caller's step (`opt::fuse` or `std::opt`); the entry does not run it, and the refusal names
-    // the pass to run first.
-    if (const auto stream = camel::runtime::firstStreamConstruct(*function); stream.found()) {
+    // before the walk reaches a primitive it has no rule for. A loop whose delivered sequence is
+    // read only by terminal readers is not such a construct: its rounds reach the cut as the final
+    // state, and the shared reader question is asked by the lift's loop-value rule too.
+    // Running the library pass is the caller's step (`opt::fuse` or `std::opt`); the entry does
+    // not run it, and the refusal names the pass to run first.
+    if (const auto stream = camel::runtime::firstStreamConstructForDerivative(
+            *function,
+            program,
+            &context->factsStore());
+        stream.found()) {
         WalkStop stop;
         stop.origin    = function->nodeOrigin(stream.node);
         stop.construct = stream.construct;
@@ -1111,6 +1119,21 @@ struct JvpLift {
     std::vector<bool> &copied;
     std::vector<gc_node_ref_t> &valueOf;
     std::vector<gc_node_ref_t> &tangentOf;
+
+    /// A loop this lift rebuilt as a terminal-record loop: the node's value is the pair
+    /// `(terminal state, delivered rounds)` the run time keeps, not the sequence of the rounds'
+    /// states. The terminal state is the lift of the loop's state(s), one pair per state that has
+    /// a tangent.
+    struct TerminalLoop {
+        gc_node_ref_t record   = rt::kInvalidNodeRef;
+        Type *terminalType     = nullptr;
+        size_t stateCount      = 0;
+        size_t collectionCount = 0;
+        size_t sequenceStart   = 0;
+        size_t sequenceEnd     = 0;
+    };
+    std::unordered_map<gc_node_ref_t, TerminalLoop> terminalLoops;
+    std::optional<rt::terminal_readers_detail::SequenceFactReader> sequenceFacts;
 
     std::unordered_map<const Type *, TupleType *> pairTypes;
     TupleType *pairOf(Type *type) {
@@ -1772,14 +1795,640 @@ struct JvpLift {
                 collectedTangents.push_back(tangent);
                 continue;
             }
-            const gc_node_ref_t kept = transaction.edit().addMemberReadNode(
-                tuple->typeAt(index),
-                static_cast<uint32_t>(index));
-            transaction.edit().setNormInputs(kept, std::span<const gc_node_ref_t>(&exitCopy, 1));
+            // The body's collection is written at the shape the walk gave it. A terminal
+            // loop keeps only its value: the walk still writes a member with a tangent as
+            // its pair, so the value half is projected and the tangent half is left out.
+            Type *memberType                 = tuple->typeAt(index);
+            const gc_node_ref_t filledMember = [&]() -> gc_node_ref_t {
+                if (const auto filled = membersOfFill.find(exitCopy);
+                    filled != membersOfFill.end() && index < filled->second.size()) {
+                    return filled->second[index];
+                }
+                return rt::kInvalidNodeRef;
+            }();
+            const gc_node_ref_t kept = [&]() -> gc_node_ref_t {
+                const gc_node_ref_t held =
+                    filledMember != rt::kInvalidNodeRef ? filledMember : [&]() -> gc_node_ref_t {
+                    const rt::DraftNodeHeader *copyHeader = transaction.edit().header(exitCopy);
+                    Type *copyType =
+                        copyHeader != nullptr ? const_cast<Type *>(copyHeader->dataType) : nullptr;
+                    const auto *copyTuple =
+                        copyType != nullptr &&
+                                copyType->code() == camel::core::type::TypeCode::Tuple &&
+                                static_cast<const TupleType *>(copyType)->size() > index
+                            ? static_cast<const TupleType *>(copyType)
+                            : nullptr;
+                    if (copyTuple == nullptr) {
+                        return rt::kInvalidNodeRef;
+                    }
+                    const gc_node_ref_t read = transaction.edit().addMemberReadNode(
+                        const_cast<Type *>(copyTuple->typeAt(index)),
+                        static_cast<uint32_t>(index));
+                    transaction.edit().setNormInputs(
+                        read,
+                        std::span<const gc_node_ref_t>(&exitCopy, 1));
+                    return read;
+                }();
+                if (held == rt::kInvalidNodeRef) {
+                    return rt::kInvalidNodeRef;
+                }
+                const rt::DraftNodeHeader *heldHeader = transaction.edit().header(held);
+                Type *heldType =
+                    heldHeader != nullptr ? const_cast<Type *>(heldHeader->dataType) : nullptr;
+                TupleType *memberPair = interiorPairOf(memberType);
+                if (memberPair != nullptr && heldType != nullptr &&
+                    (heldType == memberPair || memberPair->equals(heldType))) {
+                    return addRead(held, memberPair->typeAt(0), 0);
+                }
+                return held;
+            }();
+            if (kept == rt::kInvalidNodeRef) {
+                return rt::kInvalidNodeRef;
+            }
             members.push_back(kept);
         }
         members.insert(members.end(), collectedTangents.begin(), collectedTangents.end());
         return fillTupleOf(liftedType, members);
+    }
+    /// The sequence question a call asks, read the way the terminal-reader classification reads
+    /// it: an operator states it on its record, a function with a body on its program fact. A call
+    /// that asks no such question answers `None`.
+    camel::core::SequenceUse terminalReaderUse(gc_node_ref_t ref) {
+        const rt::GCNode *node = nodeOf(function, ref);
+        if (node == nullptr) {
+            return camel::core::SequenceUse::None;
+        }
+        if (node->kind == rt::GCNodeKind::Oper) {
+            const auto *oper = nodeBodyOrNull<rt::GCOperBody>(function, ref);
+            if (oper == nullptr) {
+                return camel::core::SequenceUse::None;
+            }
+            return camel::core::OperatorTable::instance().sequenceUseOf(oper->oper);
+        }
+        if (node->kind == rt::GCNodeKind::Func) {
+            if (program == nullptr || !sequenceFacts.has_value()) {
+                return camel::core::SequenceUse::None;
+            }
+            const GraphId callee = function.calleeIdOf(ref);
+            if (callee == rt::kInvalidGraphId) {
+                return camel::core::SequenceUse::None;
+            }
+            const rt::GCGraph *calleeGraph = program->graph(callee);
+            if (calleeGraph == nullptr) {
+                return camel::core::SequenceUse::None;
+            }
+            return sequenceFacts->of(*calleeGraph);
+        }
+        return camel::core::SequenceUse::None;
+    }
+    /// A call of a reader whose question only a final state and a count can answer. Its callee's
+    /// own lift would ask for a tangent of the collection the call never builds; the reader is
+    /// lifted at the call instead, so the callee is left for that call to handle.
+    bool terminalReaderCall(gc_node_ref_t ref) {
+        const camel::core::SequenceUse use = terminalReaderUse(ref);
+        if (use != camel::core::SequenceUse::Last && use != camel::core::SequenceUse::LastOr &&
+            use != camel::core::SequenceUse::Count) {
+            return false;
+        }
+        return !function.normInputsOf(ref).empty();
+    }
+    /// The lifted type a loop state has in the terminal record's first member: the state's interior
+    /// pair when it has one, its tuple of member lifts when it is carried member by member, and the
+    /// state itself otherwise.
+    Type *terminalStateTypeOf(Type *stateType) {
+        if (TupleType *pair = interiorPairOf(stateType); pair != nullptr) {
+            return static_cast<Type *>(pair);
+        }
+        if (Type *members = mixedMemberTypeOf(stateType); members != nullptr) {
+            return members;
+        }
+        return stateType;
+    }
+    /// The state types of a loop whose value is a delivered sequence, in the shape the loop's body
+    /// result writes them: a stream's element/terminal state, a collection tuple's leading state
+    /// components, or the whole value of a loop that collects nothing.
+    std::vector<Type *>
+    terminalLoopStateTypes(Type *valueType, size_t stateCount, size_t collectionCount) {
+        std::vector<Type *> states;
+        if (valueType == nullptr || stateCount == 0) {
+            return states;
+        }
+        if (valueType->code() == camel::core::type::TypeCode::Stream) {
+            const auto *stream = static_cast<const StreamType *>(valueType);
+            Type *stateValue   = const_cast<Type *>(stream->terminalType());
+            if (stateValue == nullptr) {
+                stateValue = const_cast<Type *>(stream->elemType());
+            }
+            if (stateValue == nullptr) {
+                return states;
+            }
+            if (stateCount == 1) {
+                states.push_back(stateValue);
+                return states;
+            }
+            if (stateValue->code() != camel::core::type::TypeCode::Tuple) {
+                return {};
+            }
+            const auto *tuple = static_cast<const TupleType *>(stateValue);
+            if (tuple->size() != stateCount) {
+                return {};
+            }
+            for (size_t j = 0; j < stateCount; ++j) {
+                states.push_back(const_cast<Type *>(tuple->typeAt(j)));
+            }
+            return states;
+        }
+        if (stateCount == 1 && collectionCount == 0) {
+            states.push_back(valueType);
+            return states;
+        }
+        if (valueType->code() != camel::core::type::TypeCode::Tuple) {
+            return states;
+        }
+        const auto *tuple = static_cast<const TupleType *>(valueType);
+        if (tuple->size() != stateCount + collectionCount &&
+            !(collectionCount == 0 && tuple->size() == stateCount)) {
+            return states;
+        }
+        for (size_t j = 0; j < stateCount; ++j) {
+            states.push_back(const_cast<Type *>(tuple->typeAt(j)));
+        }
+        return states;
+    }
+    /// Whether a loop's terminal readers are all in the set this lift writes, and whether its state
+    /// components are untouched. A reader of the first position is left for its own lift, and a
+    /// state component read after the loop still wants the collected states, which the record does
+    /// not hold. The classifier already said every sequence use is terminal.
+    bool terminalSequenceUsesLiftable(gc_node_ref_t loopRef, size_t stateCount, Type *valueType) {
+        const bool streamLoop =
+            valueType != nullptr && valueType->code() == camel::core::type::TypeCode::Stream;
+        bool sawReader                           = false;
+        std::function<bool(gc_node_ref_t)> visit = [&](gc_node_ref_t value) -> bool {
+            bool any = false;
+            for (gc_node_ref_t user = 0; user < function.nodeCount(); ++user) {
+                const rt::GCNode *node = nodeOf(function, user);
+                if (node == nullptr || node->kind == rt::GCNodeKind::Dead) {
+                    continue;
+                }
+                const auto norm      = function.normInputsOf(user);
+                const auto with      = function.withInputsOf(user);
+                const bool asNormal  = std::find(norm.begin(), norm.end(), value) != norm.end();
+                const bool asCapture = std::find(with.begin(), with.end(), value) != with.end();
+                if (!asNormal && !asCapture) {
+                    continue;
+                }
+                any = true;
+                if (asCapture) {
+                    return false;
+                }
+                const camel::core::SequenceUse use = terminalReaderUse(user);
+                if (use != camel::core::SequenceUse::None) {
+                    if (norm.empty() || norm.front() != value) {
+                        return false;
+                    }
+                    if (use != camel::core::SequenceUse::Last &&
+                        use != camel::core::SequenceUse::LastOr &&
+                        use != camel::core::SequenceUse::Count) {
+                        return false;
+                    }
+                    sawReader = true;
+                    continue;
+                }
+                if (node->kind == rt::GCNodeKind::Gate) {
+                    if (!visit(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (const auto read = memberReadOf(function, user);
+                    read.has_value() && read->kind == rt::MemberKind::TupleIndex &&
+                    read->value == value) {
+                    if (value == loopRef) {
+                        if (streamLoop || read->place < stateCount) {
+                            // A state component's reader needs the collected states, not the
+                            // record's final state.
+                            return false;
+                        }
+                    }
+                    if (!visit(user)) {
+                        return false;
+                    }
+                    continue;
+                }
+                return false;
+            }
+            return any;
+        };
+        return visit(loopRef) && sawReader;
+    }
+    bool terminalLoopLiftable(
+        gc_node_ref_t loopRef, Type *valueType, size_t stateCount, size_t collectionCount) {
+        if (!sequenceFacts.has_value() || program == nullptr || stateCount == 0 ||
+            valueType == nullptr) {
+            return false;
+        }
+        if (valueType->code() == camel::core::type::TypeCode::Tuple) {
+            const auto *tuple = static_cast<const TupleType *>(valueType);
+            for (size_t j = 0; j < tuple->size(); ++j) {
+                if (tuple->typeAt(j) != nullptr &&
+                    tuple->typeAt(j)->code() == camel::core::type::TypeCode::Stream) {
+                    // A stream component among the state slots is a stream consumer this lift
+                    // does not take; the classifier sees it, the record cannot carry it.
+                    return false;
+                }
+            }
+        }
+        if (!rt::terminal_readers_detail::loopDeliveredSequenceIsTerminal(
+                function,
+                program,
+                *sequenceFacts,
+                loopRef)) {
+            return false;
+        }
+        const std::vector<Type *> stateTypes =
+            terminalLoopStateTypes(valueType, stateCount, collectionCount);
+        if (stateTypes.size() != stateCount) {
+            return false;
+        }
+        for (Type *stateType : stateTypes) {
+            if (stateType == nullptr) {
+                return false;
+            }
+            if (interiorPairOf(stateType) == nullptr) {
+                if (mixedMemberTypeOf(stateType) != nullptr) {
+                    // A state carried member by member is not a pair the body's result writes
+                    // beside the other states.
+                    return false;
+                }
+                if ((stateType->code() == camel::core::type::TypeCode::Tuple ||
+                     stateType->code() == camel::core::type::TypeCode::Struct) &&
+                    !camel::core::discreteZeroSlot(stateType).has_value() &&
+                    camel::core::discreteZeroOperatorOf(stateType).empty()) {
+                    // No tangent pair and no zero this lift can write for the state: the
+                    // terminal record would need a tangent it cannot build.
+                    return false;
+                }
+            }
+        }
+        return terminalSequenceUsesLiftable(loopRef, stateCount, valueType);
+    }
+    gc_node_ref_t addRead(gc_node_ref_t whole, Type *type, uint32_t index) {
+        const gc_node_ref_t node = transaction.edit().addMemberReadNode(type, index);
+        transaction.edit().setNormInputs(node, std::span<const gc_node_ref_t>(&whole, 1));
+        return node;
+    }
+    /// The value and tangent of a tuple or struct whose lifted form is the tuple of its members'
+    /// lifts. The terminal record's first member has this shape when the loop's state is several
+    /// states (the terminal is the tuple of them) or one aggregate carried member by member.
+    std::optional<std::pair<gc_node_ref_t, gc_node_ref_t>>
+    pairOfAggregateMembers(Type *valueType, gc_node_ref_t whole) {
+        if (valueType == nullptr || (valueType->code() != camel::core::type::TypeCode::Tuple &&
+                                     valueType->code() != camel::core::type::TypeCode::Struct)) {
+            return std::nullopt;
+        }
+        const LiftedShape shape = liftedShapeOf(valueType);
+        if (!shape.pair || shape.type == nullptr) {
+            return std::nullopt;
+        }
+        const size_t memberCount          = camel::core::aggregateSize(valueType);
+        const rt::DraftNodeHeader *header = transaction.edit().header(whole);
+        Type *wholeType = header != nullptr ? const_cast<Type *>(header->dataType) : nullptr;
+        if (wholeType == nullptr || wholeType->code() != camel::core::type::TypeCode::Tuple ||
+            camel::core::aggregateSize(wholeType) != memberCount) {
+            // The members are read by their number, which only a tuple answers with the number
+            // the struct field carries; a struct whole is read by key elsewhere.
+            return std::nullopt;
+        }
+        std::vector<gc_node_ref_t> values;
+        std::vector<gc_node_ref_t> tangents;
+        values.reserve(memberCount);
+        tangents.reserve(memberCount);
+        for (size_t j = 0; j < memberCount; ++j) {
+            Type *memberType = camel::core::aggregateElement(valueType, j);
+            Type *liftedType = camel::core::aggregateElement(wholeType, j);
+            if (memberType == nullptr || liftedType == nullptr) {
+                return std::nullopt;
+            }
+            const gc_node_ref_t member = addRead(whole, liftedType, static_cast<uint32_t>(j));
+            if (TupleType *pair = interiorPairOf(memberType); pair != nullptr) {
+                values.push_back(addRead(member, pair->typeAt(0), 0));
+                tangents.push_back(addRead(member, pair->typeAt(1), 1));
+                continue;
+            }
+            values.push_back(member);
+            const gc_node_ref_t zero = discreteZeroOf(memberType, member);
+            if (zero == rt::kInvalidNodeRef) {
+                return std::nullopt;
+            }
+            tangents.push_back(zero);
+        }
+        const auto *shapePair = static_cast<const TupleType *>(shape.type);
+        Type *tangentType     = const_cast<Type *>(shapePair->typeAt(1));
+        if (tangentType == nullptr ||
+            (tangentType->code() != camel::core::type::TypeCode::Tuple &&
+             tangentType->code() != camel::core::type::TypeCode::Struct) ||
+            camel::core::aggregateSize(tangentType) != memberCount) {
+            return std::nullopt;
+        }
+        Type *valueNodeType = const_cast<Type *>(shapePair->typeAt(0));
+        const bool valueNodeIsAggregate =
+            valueNodeType != nullptr &&
+            (valueNodeType->code() == camel::core::type::TypeCode::Tuple ||
+             valueNodeType->code() == camel::core::type::TypeCode::Struct) &&
+            camel::core::aggregateSize(valueNodeType) == memberCount;
+        const gc_node_ref_t valueNode =
+            fillTupleOf(valueNodeIsAggregate ? valueNodeType : valueType, values);
+        const gc_node_ref_t tangentNode = fillTupleOf(tangentType, tangents);
+        if (valueNode == rt::kInvalidNodeRef || tangentNode == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        return std::make_pair(valueNode, tangentNode);
+    }
+    /// The lifted boundary value (`Lift<T>`) of a source node: the pair for a paired type, the
+    /// lifted value for one that lifts by component. A tuple carried member by member is converted
+    /// from its tuple of member lifts.
+    std::optional<gc_node_ref_t> liftedBoundaryValue(gc_node_ref_t source, Type *type) {
+        if (source == rt::kInvalidNodeRef || source >= function.nodeCount() || type == nullptr) {
+            return std::nullopt;
+        }
+        const LiftedShape shape = liftedShapeOf(type);
+        if (shape.type == nullptr) {
+            return copyOf[source] != rt::kInvalidNodeRef
+                       ? std::optional<gc_node_ref_t>(copyOf[source])
+                       : std::nullopt;
+        }
+        if (!shape.pair) {
+            const gc_node_ref_t via = liftedValueOf(source, type);
+            if (via != rt::kInvalidNodeRef) {
+                return via;
+            }
+            if (copyOf[source] != rt::kInvalidNodeRef) {
+                const auto *header = transaction.edit().header(copyOf[source]);
+                if (header != nullptr && header->dataType == shape.type) {
+                    return copyOf[source];
+                }
+            }
+            return std::nullopt;
+        }
+        const gc_node_ref_t via = liftedValueOf(source, type);
+        if (via != rt::kInvalidNodeRef) {
+            return via;
+        }
+        if ((type->code() == camel::core::type::TypeCode::Tuple ||
+             type->code() == camel::core::type::TypeCode::Struct) &&
+            copyOf[source] != rt::kInvalidNodeRef) {
+            if (const auto parts = pairOfAggregateMembers(type, copyOf[source]);
+                parts.has_value()) {
+                const gc_node_ref_t paired = liftedPair(type, parts->first, parts->second);
+                if (paired != rt::kInvalidNodeRef) {
+                    return paired;
+                }
+            }
+        }
+        const gc_node_ref_t value =
+            valueOf[source] != rt::kInvalidNodeRef ? valueOf[source] : copyOf[source];
+        if (value == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        const gc_node_ref_t tangent = tangentOf[source] != rt::kInvalidNodeRef
+                                          ? tangentOf[source]
+                                          : discreteZeroOf(type, value);
+        if (tangent == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        const gc_node_ref_t paired = liftedPair(type, value, tangent);
+        return paired != rt::kInvalidNodeRef ? std::optional<gc_node_ref_t>(paired) : std::nullopt;
+    }
+    bool terminalLoopSourceOf(gc_node_ref_t value, TerminalLoop &info) {
+        if (value == rt::kInvalidNodeRef || value >= function.nodeCount()) {
+            return false;
+        }
+        const gc_node_ref_t forwarded = rt::valueBehindGates(function, value);
+        if (const auto at = terminalLoops.find(forwarded); at != terminalLoops.end()) {
+            info = at->second;
+            return true;
+        }
+        const auto read = memberReadOf(function, forwarded);
+        if (read.has_value() && read->kind == rt::MemberKind::TupleIndex) {
+            const gc_node_ref_t base = rt::valueBehindGates(function, read->value);
+            if (const auto at = terminalLoops.find(base);
+                at != terminalLoops.end() &&
+                static_cast<size_t>(read->place) >= at->second.sequenceStart) {
+                info = at->second;
+                return true;
+            }
+        }
+        return false;
+    }
+    gc_node_ref_t intEqualsZero(gc_node_ref_t value) {
+        const gc_node_ref_t zero = transaction.edit().materializeStaticValue(
+            camel::core::rtdata::toSlot<int64_t>(0),
+            Type::Int64());
+        const gc_node_ref_t eq =
+            transaction.edit().addOperNode(Type::Bool(), nullptr, camel::core::uri::EqualsInt64);
+        const std::array<gc_node_ref_t, 2> operands{value, zero};
+        transaction.edit().setNormInputs(eq, operands);
+        return eq;
+    }
+    gc_node_ref_t terminalLastFault() {
+        const auto text = [&](std::string_view value) {
+            return transaction.edit().materializeStaticValue(
+                camel::core::rtdata::toSlot<::String *>(
+                    ::String::from(std::string(value), mm::autoSpace())),
+                Type::String());
+        };
+        const std::array<gc_node_ref_t, 2> said{
+            text("IndexOutOfRange"),
+            text("the loop delivered no value")};
+        const gc_node_ref_t fault =
+            transaction.edit().addOperNode(Type::Never(), nullptr, camel::core::kFailOperatorUri);
+        transaction.edit().setNormInputs(fault, said);
+        return fault;
+    }
+    gc_node_ref_t terminalBranch(
+        gc_node_ref_t condition, const std::function<gc_node_ref_t()> &whenTrue,
+        const std::function<gc_node_ref_t()> &whenFalse, Type *resultType, uint32_t region) {
+        auto &draft             = transaction.edit();
+        const uint32_t outer    = region < liftedRegion.size() ? liftedRegion[region] : 0;
+        auto branch             = rt::beginBranch(draft);
+        const uint32_t trueArm  = branch.addArm(outer);
+        const uint32_t falseArm = branch.addArm(outer);
+        // The arm values are built in their arms: a reader that faults when the loop delivered
+        // nothing must not run the fault outside the arm that chooses it.
+        draft.setInsertRegion(trueArm);
+        const gc_node_ref_t trueValue = whenTrue();
+        draft.setInsertRegion(falseArm);
+        const gc_node_ref_t falseValue = whenFalse();
+        draft.setInsertRegion(outer);
+        branch.setArmResult(trueArm, trueValue);
+        branch.setArmResult(falseArm, falseValue);
+        return branch.finishBranch(resultType, condition);
+    }
+    /// Lift a call of a terminal reader (`last`, `last_or`, `len`, `is_empty`) of a loop this lift
+    /// rebuilt as a terminal record. `handled` is set when the call was such a reader, whether or
+    /// not its answer could be written.
+    std::optional<bool>
+    liftTerminalReader(gc_node_ref_t ref, const rt::GCNode *node, uint32_t region, bool &handled) {
+        handled = false;
+        if (node == nullptr || node->dataType() == nullptr) {
+            return std::nullopt;
+        }
+        const auto norm = function.normInputsOf(ref);
+        if (norm.empty()) {
+            return std::nullopt;
+        }
+        TerminalLoop info;
+        if (!terminalLoopSourceOf(norm.front(), info) || info.record == rt::kInvalidNodeRef) {
+            return std::nullopt;
+        }
+        const camel::core::SequenceUse use = terminalReaderUse(ref);
+        if (use != camel::core::SequenceUse::Last && use != camel::core::SequenceUse::LastOr &&
+            use != camel::core::SequenceUse::Count) {
+            return std::nullopt;
+        }
+        handled                 = true;
+        Type *resultType        = const_cast<Type *>(node->dataType());
+        const LiftedShape shape = liftedShapeOf(resultType);
+        if (shape.type == nullptr) {
+            refusal.stop.construct = "a terminal reader whose result has no lifted shape";
+            refusal.stop.why =
+                "the reader's result has no value-and-tangent form in the forward lift";
+            return std::optional<bool>(fail(refusal));
+        }
+        const gc_node_ref_t terminal = addRead(info.record, info.terminalType, 0);
+        const gc_node_ref_t rounds   = addRead(info.record, Type::Int64(), 1);
+        if (use == camel::core::SequenceUse::Count) {
+            gc_node_ref_t value = rt::kInvalidNodeRef;
+            if (resultType->code() == camel::core::type::TypeCode::Int64) {
+                value = rounds;
+            } else if (resultType->code() == camel::core::type::TypeCode::Bool) {
+                value = intEqualsZero(rounds);
+            } else if (resultType->code() == camel::core::type::TypeCode::Int32) {
+                value = transaction.edit().addOperNode(
+                    Type::Int32(),
+                    nullptr,
+                    camel::core::constructedOperators().cast);
+                transaction.edit().setNormInputs(value, std::span<const gc_node_ref_t>(&rounds, 1));
+            }
+            if (value == rt::kInvalidNodeRef) {
+                refusal.stop.construct = "a sequence count with an unexpected result type";
+                refusal.stop.why = "the count reader answers a type this lift has no value for";
+                return std::optional<bool>(fail(refusal));
+            }
+            if (shape.pair) {
+                const gc_node_ref_t zero = discreteZeroOf(resultType, value);
+                if (zero == rt::kInvalidNodeRef) {
+                    refusal.stop.construct = "a sequence count with no zero tangent";
+                    refusal.stop.why       = "the count's tangent has no zero this lift can write";
+                    return std::optional<bool>(fail(refusal));
+                }
+                const gc_node_ref_t paired = liftedPair(resultType, value, zero);
+                if (paired == rt::kInvalidNodeRef) {
+                    refusal.stop.construct = "a sequence count with no lifted pair";
+                    refusal.stop.why       = "the count's value and zero tangent have no pair";
+                    return std::optional<bool>(fail(refusal));
+                }
+                copyOf[ref]    = paired;
+                valueOf[ref]   = value;
+                tangentOf[ref] = zero;
+                pairIsTheCopy.insert(ref);
+            } else {
+                copyOf[ref]  = value;
+                valueOf[ref] = value;
+            }
+            copied[ref] = true;
+            ++copiedKinds;
+            return std::nullopt;
+        }
+        const auto terminalValue = [&]() -> std::optional<gc_node_ref_t> {
+            if (shape.pair) {
+                Type *valueType   = nullptr;
+                Type *tangentType = nullptr;
+                if (info.terminalType != nullptr &&
+                    (info.terminalType == shape.type || shape.type->equals(info.terminalType))) {
+                    const auto *pair            = static_cast<const TupleType *>(shape.type);
+                    valueType                   = const_cast<Type *>(pair->typeAt(0));
+                    tangentType                 = const_cast<Type *>(pair->typeAt(1));
+                    const gc_node_ref_t value   = addRead(terminal, valueType, 0);
+                    const gc_node_ref_t tangent = addRead(terminal, tangentType, 1);
+                    return liftedPair(resultType, value, tangent);
+                }
+                if (resultType->code() == camel::core::type::TypeCode::Tuple ||
+                    resultType->code() == camel::core::type::TypeCode::Struct) {
+                    if (const auto parts = pairOfAggregateMembers(resultType, terminal);
+                        parts.has_value()) {
+                        return liftedPair(resultType, parts->first, parts->second);
+                    }
+                    return std::nullopt;
+                }
+                const gc_node_ref_t zero = discreteZeroOf(resultType, terminal);
+                if (zero == rt::kInvalidNodeRef) {
+                    return std::nullopt;
+                }
+                return liftedPair(resultType, terminal, zero);
+            }
+            return terminal;
+        }();
+        if (!terminalValue.has_value() || *terminalValue == rt::kInvalidNodeRef) {
+            refusal.stop.construct = "a terminal reader whose state cannot be paired";
+            refusal.stop.why = "the loop's final state has no lifted value this lift can build";
+            return std::optional<bool>(fail(refusal));
+        }
+        gc_node_ref_t answer = *terminalValue;
+        if (use == camel::core::SequenceUse::LastOr) {
+            const auto withs = function.withInputsOf(ref);
+            if (withs.empty()) {
+                refusal.stop.construct = "a last_or with no default state";
+                refusal.stop.why =
+                    "the reader has no default to answer when the loop made no round";
+                return std::optional<bool>(fail(refusal));
+            }
+            const auto defaulted = liftedBoundaryValue(withs.front(), resultType);
+            if (!defaulted.has_value() || *defaulted == rt::kInvalidNodeRef) {
+                refusal.stop.construct = "a last_or default that cannot be lifted";
+                refusal.stop.why       = "the default state has no lifted value the arms can carry";
+                return std::optional<bool>(fail(refusal));
+            }
+            const gc_node_ref_t condition = intEqualsZero(rounds);
+            const gc_node_ref_t fallback  = answer;
+            answer                        = terminalBranch(
+                condition,
+                [&] { return *defaulted; },
+                [&] { return fallback; },
+                shape.type,
+                region);
+            if (answer == rt::kInvalidNodeRef) {
+                refusal.stop.construct = "a last_or whose branch has no value";
+                refusal.stop.why = "the default and the loop's final state have no common arm";
+                return std::optional<bool>(fail(refusal));
+            }
+        } else {
+            const gc_node_ref_t condition   = intEqualsZero(rounds);
+            const gc_node_ref_t stateAnswer = answer;
+            answer                          = terminalBranch(
+                condition,
+                [&] { return terminalLastFault(); },
+                [&] { return stateAnswer; },
+                shape.type,
+                region);
+            if (answer == rt::kInvalidNodeRef) {
+                refusal.stop.construct = "a last whose empty branch has no value";
+                refusal.stop.why = "the empty branch and the loop's final state have no common arm";
+                return std::optional<bool>(fail(refusal));
+            }
+        }
+        copyOf[ref] = answer;
+        if (shape.pair) {
+            const auto *pair = static_cast<const TupleType *>(shape.type);
+            valueOf[ref]     = addRead(answer, const_cast<Type *>(pair->typeAt(0)), 0);
+            tangentOf[ref]   = addRead(answer, const_cast<Type *>(pair->typeAt(1)), 1);
+            pairIsTheCopy.insert(ref);
+        } else {
+            valueOf[ref] = answer;
+        }
+        copied[ref] = true;
+        ++copiedKinds;
+        return std::nullopt;
     }
     std::vector<uint32_t> liftedRegion;
     std::unordered_map<
@@ -2128,7 +2777,11 @@ struct JvpLift {
           sourceType(typeOfSource), signature(liftedSignature), context(liftState.context),
           program(liftState.program), group(liftState.group),
           transaction(liftState.group.transaction(memberId)), store(sourceFunction.nodeCount()),
-          copyOf(store.chain), copied(store.copied), valueOf(store.half), tangentOf(store.side) {}
+          copyOf(store.chain), copied(store.copied), valueOf(store.half), tangentOf(store.side) {
+        if (program != nullptr && context != nullptr) {
+            sequenceFacts.emplace(&function, program, &context->factsStore());
+        }
+    }
 
     bool run();
     std::optional<bool> liftPort(
@@ -2648,6 +3301,23 @@ std::optional<bool> JvpLift::liftAccs(
     // a keyed access by the number the payload carries would project another member.
     const std::optional<MemberRead> read = memberReadOf(function, ref);
     const auto inputs                    = function.normInputsOf(ref);
+    // A terminal-record loop carries no delivered sequence: a projection that selected one of
+    // its sequence components reads the record itself. Its readers (`len`, `last`, `last_or`)
+    // are lifted from the record's terminal and rounds members; the projection must not be
+    // rebuilt over the record, whose member at that place is a different value.
+    if (read.has_value() && read->kind == rt::MemberKind::TupleIndex) {
+        const gc_node_ref_t base = rt::valueBehindGates(function, read->value);
+        if (const auto at = terminalLoops.find(base);
+            at != terminalLoops.end() &&
+            static_cast<size_t>(read->place) >= at->second.sequenceStart &&
+            (at->second.sequenceEnd == 0 ||
+             static_cast<size_t>(read->place) < at->second.sequenceEnd)) {
+            copyOf[ref] = at->second.record;
+            copied[ref] = true;
+            ++copiedKinds;
+            return std::nullopt;
+        }
+    }
     // The projection's aggregate is its first normal input: a member read is a call of
     // `:op/access` (by place) or `:op/access_key` (by name), whose only normal input is the
     // aggregate -- the member travels as that call's `with` argument -- so `front()` is the
@@ -3045,6 +3715,18 @@ std::optional<bool> JvpLift::liftFunc(
     // inputs are the arguments). A call is lifted as a call: the lifted callee takes
     // pairs and answers with one, so the arguments go in as `(value, tangent)` and the
     // readers of the result project the pair.
+    {
+        bool handled  = false;
+        auto terminal = liftTerminalReader(ref, node, region, handled);
+        if (handled) {
+            return terminal;
+        }
+    }
+    if (liftedCalleeOf.find(ref) == liftedCalleeOf.end() && terminalReaderCall(ref) &&
+        !liftFuncValue(ref)) {
+        discardBranches();
+        return std::optional<bool>(fail(refusal));
+    }
     if (constantCalls.contains(ref)) {
         // A call to a function of no ordinary parameters: the value the call answers is
         // the whole of what moves, and nothing of it does (the pre-pass says why). So
@@ -3726,15 +4408,54 @@ std::optional<bool> JvpLift::liftLoop(
     }
     rt::GCLoopBody liftedBody = body;
     const size_t stateCount   = loopStateCountOf(ref, body);
+    // A loop whose delivered sequence is read only by terminal readers keeps its state
+    // terminal and its delivered element count, not the sequence of the rounds' states:
+    // its node's value is the terminal record `(terminal state, delivered rounds)` and its
+    // body result keeps the (lifted) states and the collections as they were written.
+    // The readers then answer for the final state or for the count, and `split` never sees
+    // the whole sequence.
+    bool terminalMode =
+        terminalLoopLiftable(ref, node->dataType(), stateCount, body.collectionCount);
+    Type *terminalType = nullptr;
+    if (terminalMode) {
+        const std::vector<Type *> stateTypes =
+            terminalLoopStateTypes(node->dataType(), stateCount, body.collectionCount);
+        std::vector<Type *> terminalStateTypes;
+        terminalStateTypes.reserve(stateCount);
+        for (Type *stateType : stateTypes) {
+            terminalStateTypes.push_back(terminalStateTypeOf(stateType));
+        }
+        if (terminalStateTypes.size() != stateCount) {
+            terminalMode = false;
+        } else if (stateCount == 1) {
+            terminalType = terminalStateTypes.front();
+        } else {
+            terminalType = TupleType::create(std::move(terminalStateTypes));
+        }
+        if (terminalType == nullptr) {
+            terminalMode = false;
+        }
+    }
     // A loop that collects values whose tangents exist collects the tangents too, in
-    // slots of their own: the lifted loop has twice the collection slots.
-    const bool liftCollections = loopLiftsCollections(ref, body, stateCount);
+    // slots of their own: the lifted loop has twice the collection slots. A terminal-mode
+    // loop has no reader of the collected values, so it keeps the one collection layout
+    // its body result already lifts for the states.
+    const bool liftCollections = !terminalMode && loopLiftsCollections(ref, body, stateCount);
     if (liftCollections) {
         liftedBody.collectionCount =
             static_cast<decltype(liftedBody.collectionCount)>(body.collectionCount * 2);
     }
-    Type *liftedValueType =
-        liftedLoopValueType(node->dataType(), body.collectionCount, stateCount, liftCollections);
+    Type *liftedValueType = nullptr;
+    if (terminalMode) {
+        const std::vector<Type *> recordParts{terminalType, Type::Int64()};
+        liftedValueType = TupleType::create(recordParts);
+    } else {
+        liftedValueType = liftedLoopValueType(
+            node->dataType(),
+            body.collectionCount,
+            stateCount,
+            liftCollections);
+    }
 
     if (liftedValueType == nullptr) {
         // A loop whose state this transform cannot pair: the copy would have the old
@@ -3745,6 +4466,18 @@ std::optional<bool> JvpLift::liftLoop(
         return std::nullopt;
     }
     copyOf[ref] = transaction.edit().addLoopNode(liftedBody, liftedValueType);
+    if (terminalMode) {
+        transaction.edit().markTerminalRecord(copyOf[ref]);
+        terminalLoops.emplace(
+            ref,
+            TerminalLoop{
+                copyOf[ref],
+                terminalType,
+                stateCount,
+                body.collectionCount,
+                stateCount,
+                stateCount + body.collectionCount});
+    }
     copied[ref] = true;
     ++copiedKinds;
     // The mark that says which of this loop's collection slots are the values and which are their
@@ -3777,7 +4510,7 @@ std::optional<bool> JvpLift::liftLoop(
     // tuple and the tangent tuple, filled from the components' halves. A loop that
     // keeps collection slots is left alone: its value carries the tapes, and no reader
     // wants half of a recording.
-    if ((body.collectionCount == 0 || liftCollections) &&
+    if (!terminalMode && (body.collectionCount == 0 || liftCollections) &&
         interiorPairOf(node->dataType()) != nullptr) {
         if (stateCount == 1 && body.collectionCount == 0) {
             const gc_node_ref_t loopPair = copyOf[ref];
@@ -3852,6 +4585,27 @@ std::optional<bool> JvpLift::liftLoop(
 std::optional<bool> JvpLift::liftOper(
     [[maybe_unused]] gc_node_ref_t ref, [[maybe_unused]] const rt::GCNode *node,
     [[maybe_unused]] uint32_t region, [[maybe_unused]] NodeCase nodeCase) {
+    if (const auto read = memberReadOf(function, ref);
+        read.has_value() && read->kind == rt::MemberKind::TupleIndex) {
+        const gc_node_ref_t base = rt::valueBehindGates(function, read->value);
+        if (const auto at = terminalLoops.find(base);
+            at != terminalLoops.end() &&
+            static_cast<size_t>(read->place) >= at->second.sequenceStart &&
+            (at->second.sequenceEnd == 0 ||
+             static_cast<size_t>(read->place) < at->second.sequenceEnd)) {
+            copyOf[ref] = at->second.record;
+            copied[ref] = true;
+            ++copiedKinds;
+            return std::nullopt;
+        }
+    }
+    {
+        bool handled  = false;
+        auto terminal = liftTerminalReader(ref, node, region, handled);
+        if (handled) {
+            return terminal;
+        }
+    }
     const auto *body = nodeBodyOrNull<camel::runtime::GCOperBody>(function, ref);
     // The reverse transform is recognised by the id the operator table gave it, not by URI text
     // (`transpose_operator.h`, `transposeOperator`); a node that names no operator carries
@@ -4630,6 +5384,11 @@ bool JvpLift::run() {
         } else if (function.view().kindOf(ref) != camel::graph::NodeKind::Func) {
             continue;
         }
+        if (terminalReaderCall(ref)) {
+            // The call is lifted where it stands, as a final state and a count; lifting its callee
+            // first would ask that callee's body for a lift of the collection it casts.
+            continue;
+        }
         if (!liftFuncValue(ref)) {
             // Kept, not replaced: when the callee's own lift refused it left its refusal here
             // (`refusal = sub` above, a named construct and the node it stands at), and
@@ -5112,7 +5871,8 @@ bool JvpLift::run() {
             body = *read;
         }
         const size_t stateCount    = loopStateCountOf(ref, body);
-        const bool liftCollections = loopLiftsCollections(ref, body, stateCount);
+        const bool terminalMode    = terminalLoops.find(ref) != terminalLoops.end();
+        const bool liftCollections = !terminalMode && loopLiftsCollections(ref, body, stateCount);
         // The body region comes first: its result is the pair the state becomes, and the loop
         // node's *first with-input* is that same result (LoopView::bodyResult reads it there),
         // so it has to be the pair and not the copy of the old exit.
@@ -5189,10 +5949,16 @@ bool JvpLift::run() {
             };
             newState = liftTheBodyState(exitValue);
             if (newState != rt::kInvalidNodeRef && exitIsAGate) {
-                Type *forwardedType = valueTypeOf(exitValue);
-                Type *gateType      = forwardedType != nullptr ? pairOf(forwardedType) : nullptr;
-                newState =
-                    addCopiedGate(exit, gateType != nullptr ? gateType : forwardedType, newState);
+                // The gate forwards what the loop body actually yields, which for a loop with
+                // collection slots is the flat lifted tuple `(state pairs…, values…, tangents…)`
+                // and not the pair of the original tuple. Its type is the type the lifted result
+                // was given, the same rule `newState` was made by; pairing the original value
+                // type again would invent a nested pair the result does not have.
+                Type *gateType = transaction.edit().node(newState)->header.dataType;
+                if (gateType == nullptr) {
+                    gateType = valueTypeOf(exitValue);
+                }
+                newState = addCopiedGate(exit, gateType, newState);
             }
             if (newState == rt::kInvalidNodeRef && exitIsAGate && complete) {
                 loopGiveUp = "the gate that hands the round's state on has no lifted copy";

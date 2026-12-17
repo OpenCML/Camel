@@ -15,7 +15,7 @@ ways:
     library graph (`opt::`, `rules::`, `types::` are what a pass library's graphs are called).
 
 The comparison is the point, not the absolute numbers: the same numbers twice on a tree that
-keeps a pass's program out of the entry program, and 210 against 5 on a tree that does not.
+keeps a pass's program out of the entry program, and 209 against 4 on a tree that does not.
 """
 import json
 import subprocess
@@ -52,11 +52,17 @@ def stats(*named_passes):
 
 plain = stats()
 named = stats("opt::cse")
-# The program this case measures: its entry and the one function the entry calls. Pinned, because
-# the count is the reading: a pass's 205 library graphs joining the program would show up here as
-# 207, and a program that grew a graph for another reason would show up as 3.
-assert plain["graphs"] == 2, f"{plain['graphs']} graphs: {plain['graph_names']}"
-assert plain["graph_names"] == ["__root__", "main"], plain["graph_names"]
+# The program this case measures: its entry, the one function the entry calls, and the two
+# `prelude::last` instances the program's `->last` calls reach. Pinned, because the count is the
+# reading: a pass's 205 library graphs joining the program would show up here as 209, and a
+# program that grew a graph for another reason would show up as 5.
+assert plain["graphs"] == 4, f"{plain['graphs']} graphs: {plain['graph_names']}"
+assert plain["graph_names"] == [
+    "__root__",
+    "main",
+    "prelude::last<int>",
+    "prelude::last<(int, int)>",
+], plain["graph_names"]
 assert named["graphs"] == plain["graphs"], (
     f"naming a Camel pass added {named['graphs'] - plain['graphs']} graph(s) to the program: "
     f"{plain['graphs']} without it, {named['graphs']} with it"

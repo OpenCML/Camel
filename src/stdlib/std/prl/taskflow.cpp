@@ -1400,10 +1400,12 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
                     return;
                 }
                 if (!(loop_->delivers && loop_->handsOutARun)) {
+                    noteDelivered();
                     return;
                 }
                 pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
                 if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                    noteDelivered();
                     return;
                 }
                 if (yieldPendingRun()) {
@@ -1440,6 +1442,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             }
             walk_.answer  = element;
             walk_.yielded = true;
+            noteDelivered();
             return true;
         }
 
@@ -2775,6 +2778,14 @@ bool TaskflowExecSchedPass::runEachInBlocks(
                 "[taskflow] each '{}' runs the linear way: its graph has an atomic block\n",
                 graph->name());
         }
+        return false;
+    }
+
+    // A terminal-record EACH's value is the `(last delivered, delivered rounds)` record the linear
+    // walk keeps in its frame, not an array the blocks collect and the merge joins: the rounds'
+    // results are not gathered. Running its rounds in the linear walk keeps that record in one
+    // place, with the same `joinEachRound`/`loopEnd` a LOOP uses.
+    if (loop.terminalRecord) {
         return false;
     }
 

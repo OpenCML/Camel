@@ -1,0 +1,37 @@
+// A stream loop with two states, an array and a count, read by `last_or` with a tuple default.
+// The loop delivers a stream, but every use of that stream is the terminal reader, so the forward
+// lift keeps the final state and the delivered round count instead of the stream.
+//
+// The body swaps the two array entries and increments the count. Three rounds on [1.0, 2.0] end
+// at [2.0, 1.0], so the last state's first entry is 2.0: the seed [1.0, 0.0] ends at tangent 0.0
+// after the odd number of swaps, and the seed [0.0, 1.0] ends at tangent 1.0. A zero-round loop
+// takes the default `(h0, 0)`, so its first entry is h0's with tangent 1.0. Reading the initial
+// state as a non-empty last, or ignoring the reader's zero-round default, would put the wrong
+// value or the wrong tangent in one of these lines.
+import rulesets.jvp
+import { jvp } from transforms
+
+func three_rounds(h0: float[]) => float {
+    let states = loop h = h0, i = 0 while i < 3 do {
+        return ([h[1], h[0]], i + 1)
+    }
+    let (h, n) = states->last_or<(h0, 0)>
+    return h[0]
+}
+
+func no_rounds(h0: float[]) => float {
+    let states = loop h = h0, i = 0 while i < 0 do {
+        return ([h[1], h[0]], i + 1)
+    }
+    let (h, n) = states->last_or<(h0, 0)>
+    return h[0]
+}
+
+func main() sync {
+    let (value_x, tangent_x) = jvp(three_rounds)([1.0, 2.0], [1.0, 0.0])
+    'jvp_stream swap_e1 value={} tangent={}'->format<value_x, tangent_x>->println
+    let (value_y, tangent_y) = jvp(three_rounds)([1.0, 2.0], [0.0, 1.0])
+    'jvp_stream swap_e2 value={} tangent={}'->format<value_y, tangent_y>->println
+    let (default_value, default_tangent) = jvp(no_rounds)([1.0, 2.0], [1.0, 0.0])
+    'jvp_stream default value={} tangent={}'->format<default_value, default_tangent>->println
+}

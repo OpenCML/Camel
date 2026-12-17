@@ -46,8 +46,8 @@ using camel::runtime::kInvalidNodeRef;
 constexpr uint32_t kMaxPairRegions = 512;
 
 bool isControlRegion(GCRegionKind kind) {
-    return kind == GCRegionKind::Arm || kind == GCRegionKind::LoopCond ||
-           kind == GCRegionKind::LoopFilter || kind == GCRegionKind::LoopBody;
+    // The kinds are the kernel's answer; a list here would be a second statement of it.
+    return camel::runtime::isControlRegionKind(kind);
 }
 
 /// The answer the debugger computed for itself before `core.controlRegions` existed: the region

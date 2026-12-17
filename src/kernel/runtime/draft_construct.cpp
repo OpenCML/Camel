@@ -625,6 +625,18 @@ void GraphDraft::setNodeRuntimeFlags(gc_node_ref_t id, uint8_t runtimeFlags) {
     draftNode->header.runtimeFlags = runtimeFlags;
 }
 
+void GraphDraft::markTerminalRecord(gc_node_ref_t id) {
+    noteOriginalNode(id);
+    ++mutations_;
+    DraftNode *draftNode = node(id);
+    ASSERT(
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Loop ||
+                                 draftNode->header.kind == GCNodeKind::Each),
+        "Only a LOOP or EACH node can make a terminal record.");
+    draftNode->header.runtimeFlags =
+        static_cast<uint8_t>(draftNode->header.runtimeFlags | kGCNodeFlagTerminalRecord);
+}
+
 void GraphDraft::setLoopCollectionCount(gc_node_ref_t id, uint32_t count) {
     noteOriginalNode(id);
     ++mutations_;

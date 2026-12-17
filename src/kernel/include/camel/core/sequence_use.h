@@ -4,9 +4,10 @@
 /*
  * What a reader asks of a sequence. A loop delivers its rounds as an array or a stream; a
  * consumer either reads the sequence whole, or asks one of the questions whose answer is the
- * repetition's own final state or round count. A native reader states that question in the
- * operator table, so a pass decides by what the reader is rather than by the letters of its
- * name.
+ * repetition's own final state or round count. A body-less native reader states that question in
+ * the operator table. A function with a body has only one truth for it -- the body's graph -- so
+ * the question is the program fact `core.sequenceUse`, computed from that graph. Either way a
+ * pass decides by what the reader is, not by the letters of its name.
  */
 
 #pragma once

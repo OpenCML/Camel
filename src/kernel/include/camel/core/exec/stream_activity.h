@@ -4,6 +4,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 
 #include "camel/core/rtdata/stream.h"
@@ -49,6 +50,23 @@ class StreamActivity {
     /// child, and is not resumed again. The consumer puts the child where this activity stood
     /// (`FrameActivities::replace`); null when there is no such child.
     virtual std::unique_ptr<StreamActivity> handover() { return nullptr; }
+
+    /// The number of elements this consumption has delivered, counting the elements a composite
+    /// consumption delivered before this activity took its place. Reading it beside `endedWith` is
+    /// the one terminal read: `present` is this count being nonzero, and an empty stream has none.
+    std::int64_t deliveredRounds() const { return priorRounds_ + delivered_; }
+    /// Counts the elements a composite consumption delivered before it handed this activity the
+    /// rest of its stream (`handover`); the child's own deliveries come after them.
+    void addPriorRounds(std::int64_t rounds) { priorRounds_ += rounds; }
+
+  protected:
+    /// Records the one element this consumption just handed out. It is counted here, at the point
+    /// the activity produces an element, not whenever a consumer asks to read the last one again.
+    void noteDelivered() { ++delivered_; }
+
+  private:
+    std::int64_t delivered_   = 0;
+    std::int64_t priorRounds_ = 0;
 };
 
 /// Opens one consumption of a `Region` recipe. A region's elements are made by running the graph
@@ -84,12 +102,14 @@ class SequenceActivity final : public StreamActivity {
         }
         index = index_;
         ++index_;
+        noteDelivered();
         return true;
     }
     /// The common protocol's "go on": for a sequence that is one position.
     void resume() override {
         if (index_ < recipe_->count()) {
             ++index_;
+            noteDelivered();
         }
     }
     bool done() const override { return index_ >= recipe_->count(); }

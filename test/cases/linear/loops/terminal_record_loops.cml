@@ -1,0 +1,17 @@
+// A terminal-record LOOP (test::loop_terminal_record): the loop's value is
+// (final state, delivered rounds), not its sequence. `test::loop_terminal_record` marks every state
+// LOOP in this entry graph, so the printed values are records.
+func main() sync {
+    // Three rounds, final state 6.
+    println(loop acc = 0 for x in [1, 2, 3] do acc + x)
+    // No round runs: the initial state, and no delivered position.
+    let none: int[] = []
+    println(loop acc = 0 for x in none do acc + x)
+    // A filtered-out round delivers nothing: two rounds, final state 6.
+    println(loop acc = 0 for x in [1, 2, 3, 4] if x % 2 == 0 do acc + x)
+    // The condition ends the loop after the second round: final state 3, two positions.
+    println(loop acc = 0 for x in [1, 2, 3, 4] while acc < 3 do acc + x)
+    // Several states: the terminal is the tuple of their final values.
+    println(loop a = 0, b = 0 for x in [1, 2, 3] do (a + x, b + 1))
+    println(loop a = 0, b = 0 for x in none do (a + x, b + 1))
+}
