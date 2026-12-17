@@ -307,4 +307,61 @@ template <typename Call> slot_t callOperator(const OperatorCallSite &site, Call 
     return runNode(site, std::forward<Call>(call));
 }
 
+/// The call boundary, shared by the four back ends: the caller's pre-call rows (the copies it
+/// retains for a constant, a capture or a per-round argument, and the handoffs that move references
+/// into the callee's formals), then the callee's incoming rows (the copies a formal with several
+/// uses prefetches, and the give-back of a formal that is never read). The caller must have bound
+/// the arguments into the callee's frame before the second half; the caller's own references are
+/// still in its slots for the first. This is the only place a call enters a frame with the count,
+/// so no back end can drop the handoff or the formal's own rows.
+inline void prepareCallFrame(
+    const camel::runtime::ExecPlan &callerPlan, camel::core::context::Frame *caller,
+    camel::runtime::gc_node_ref_t callNode, const camel::runtime::ExecPlan &calleePlan,
+    camel::core::context::Frame *callee) noexcept {
+    camel::runtime::applyRefEntriesBeforeCall(callerPlan, caller, callNode);
+    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+}
+
+inline void prepareCallFrame(
+    const OperatorCallSite &site, const camel::runtime::ExecPlan &calleePlan,
+    camel::core::context::Frame *callee) noexcept {
+    prepareCallFrame(site.plan, &site.frame, site.node, calleePlan, callee);
+}
+
+/// The rows a tail call runs at its source position before the frame is handed to the target: the
+/// pre-call rows and the source's post-call rows, without the call's own result (which the target
+/// produces). The target's incoming formals run after the arguments are bound.
+inline void applyTailCallRows(
+    const camel::runtime::ExecPlan &plan, camel::core::context::Frame *source,
+    camel::runtime::gc_node_ref_t callNode) noexcept {
+    camel::runtime::applyRefEntriesAtCallForTail(plan, source, callNode);
+}
+
+inline void applyCalleeIncoming(
+    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee) noexcept {
+    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+}
+
+/// The call boundary for a bytecode call, which names its position by the destination slot rather
+/// than by a node reference (`siteOfSlot` is the one translation). A call whose result is void has
+/// no slot to name and no position rows to apply.
+inline void prepareCallFrameForSlot(
+    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result,
+    const camel::runtime::ExecPlan &calleePlan, camel::core::context::Frame *callee) noexcept {
+    if (result != 0) {
+        const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
+        camel::runtime::applyRefEntriesBeforeCall(site.plan, &site.frame, site.node);
+    }
+    camel::runtime::applyRefIncomingFormals(calleePlan, callee);
+}
+
+inline void applyTailCallRowsForSlot(
+    camel::core::context::Frame &caller, camel::runtime::gc_data_idx_t result) noexcept {
+    if (result == 0) {
+        return;
+    }
+    const OperatorCallSite site = siteOfSlot(caller, result, planOf(caller));
+    applyTailCallRows(site.plan, &site.frame, site.node);
+}
+
 } // namespace camel::execute

@@ -993,18 +993,18 @@ timeout_ms = 120000
 # The rows a value's count is made of, where a scheduler that only connects what the graph connects
 # can reach them. `make_box` answers a box a call made; `take_late` and `take_now` are two readers
 # of that one handle, and `junk` is an operator with an edge to none of the three. The hold is
-# taken where the call made the box and each reader gives its reference back at its own position,
-# so neither the reader that finishes first nor the operator that runs at once can take the box
-# down while the other reader still has it. Before the placement was fixed the rows were moved off
-# the calls onto the next operator, which no edge orders after either reader: `PLAN_REF_ENTRIES
-# both at 4 retain value 2` with both give-backs at that same position 4. Read now, the hold is at
-# the producing call's position and each give-back at a reader's own; in this value representation
-# the give-backs end the plan's holds, so all four back ends print 82 and read
-# `created=1 counted=1 released=0 live=1 disposed=1`.
+# taken where the call made the box and each reader hands its copy on at its own position, so
+# neither the reader that finishes first nor the operator that runs at once can take the box down
+# while the other reader still has it. Before the placement was fixed the rows were moved off the
+# calls onto the next operator, which no edge orders after either reader: `PLAN_REF_ENTRIES both at
+# 4 retain value 2` with both rows at that same position 4. Read now, the hold is at the producing
+# call's position and each handoff at a reader's own; in this value representation the handoffs end
+# the plan's holds, so all four back ends print 82 and read `created=1 counted=1 released=0 live=1
+# disposed=1`.
 [[tests]]
 name = "concurrent_readers_of_a_call_box"
 tier = "slow"
-desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and gives one reference back at each reader's own position. In this value representation the give-backs end the plan's holds; the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
+desc = "Two readers of one box that a call made, with an operator that has an edge to neither: the plan holds the box at the call that made it and hands one reference on at each reader's own position. In this value representation the handoffs end the plan's holds; the box is still live when the program stops and the exit disposes it (`created=1 counted=1 released=0 live=1 disposed=1`)."
 kind = "behavior"
 case = "../../../cases/para/core/concurrent_readers_of_a_call_box.cml"
 backends = ["nvm", "fvm", "jit", "prl"]
@@ -1029,15 +1029,15 @@ const kind = box[0].match(/ kind ([A-Z]+) /)[1]
 // The hold is taken at the node that made the box: only there is an edge to every reader.
 const retains = lines.filter(l => l === 'PLAN_REF_ENTRIES both at ' + position + ' retain value ' + value + ' x1')
 assert(retains.length === 1, 'the hold is at the producing node\'s position: ' + (retains.join(' | ') || 'none') + ' of ' + lines.filter(l => l.startsWith('PLAN_REF_ENTRIES both')).join(' | '))
-// The two give-backs are at the two readers' own positions, and at no other: each reader hands its
-// own reference back where it read, so no third position can release the box for both of them.
-const gives = lines.filter(l => /^PLAN_REF_ENTRIES both at \d+ give value \d+ x1$/.test(l))
-const mine = gives.filter(l => new RegExp(' give value ' + value + ' x1$').test(l))
-assert(mine.length === 2, 'the box comes back twice: ' + (mine.join(' | ') || 'none'))
+// The two handoffs are at the two readers' own positions, and at no other: each reader hands its
+// own copy on where it read, so no third position can end the plan's hold for both of them.
+const handoffs = lines.filter(l => /^PLAN_REF_ENTRIES both at \d+ handoff value \d+ x1$/.test(l))
+const mine = handoffs.filter(l => new RegExp(' handoff value ' + value + ' x1$').test(l))
+assert(mine.length === 2, 'the box is handed on twice: ' + (mine.join(' | ') || 'none'))
 const at = mine.map(l => Number(l.match(/ at (\d+) /)[1]))
 assert(at[0] !== at[1] && !at.includes(position), 'at the two readers, not at the producing node: ' + mine.join(' | '))
 const nodes = at.map(p => lines.find(l => new RegExp('^PLAN_REFS both at ' + p + ' value ').test(l)) || '')
-assert(nodes.every(l => l.includes(' kind ' + kind + ' ')), 'each give-back is at a node of the kind that made the box (a call): ' + nodes.join(' | '))
+assert(nodes.every(l => l.includes(' kind ' + kind + ' ')), 'each handoff is at a node of the kind that made the box (a call): ' + nodes.join(' | '))
 // The run: the plan gave its holds back, but the box is still live at exit and is disposed there.
 const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
 assert(line !== undefined, 'the counted blocks are read at exit: ' + said)

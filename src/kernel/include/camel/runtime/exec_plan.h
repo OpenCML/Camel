@@ -872,6 +872,17 @@ class ExecPlan {
     /// of these either: the container holds it with its own count when the graph gives its
     /// reference back.
     std::vector<uint8_t> refKeptAt;
+    /// By node reference: the formal port's reference arrives with the call and is owned by this
+    /// graph (design `values-and-memory` 3, "被调者持有形参，在最后一次使用之后交还"). The value is
+    /// not produced here and its base is not one of the copies the plan takes; it is the reference
+    /// the caller transferred. Its rows -- the prefetched copies and a zero-use give-back -- run
+    /// when the callee enters (`applyRefIncomingFormals`), before the first node of the body.
+    std::vector<uint8_t> refIncomingAt;
+    /// By node reference: a value the graph reads but does not own -- a captured port or a constant
+    /// of the graph's static area. Such a value cannot transfer its base at a call; the caller
+    /// retains a copy at the call and hands that copy off. Marked so the executor reaches its rows
+    /// (at the call positions) rather than skipping them as "not a value this graph makes".
+    std::vector<uint8_t> refExternalAt;
     /// By topo index: refGiveBacks[refGiveBackOffsets[i] ..< refGiveBackOffsets[i + 1]] come back
     /// once the node at that position has run, in the order the producing values are laid out.
     std::vector<uint32_t> refGiveBackOffsets;
@@ -889,9 +900,12 @@ class ExecPlan {
     size_t refProducedTotal() const;
     size_t refCopiesTotal() const;
     size_t refGiveBacksTotal() const;
+    size_t refHandoffsTotal() const;
+    size_t refIncomingTotal() const;
     size_t refKeptTotal() const;
-    /// Whether the balance holds: every reference a value is born with is either given back by the
-    /// plan or kept by the program. False would mean this code and the rule disagree.
+    /// Whether the balance holds: every reference a value is born with (or arrives with, as an
+    /// incoming formal) is either handed off, given back by the plan or kept. False would mean this
+    /// code and the rule disagree.
     bool refBalanceHolds() const;
 
     /// ---- The position of the last use: route 4's column -------------------------------------
@@ -918,16 +932,24 @@ class ExecPlan {
     // entries a back end reads, one row per thing to do, so that "what the plan says" and "what the
     // count does" can be compared row by row rather than by two totals that happen to agree. A
     // `Retain` at a position is the node's output taking the holds beyond its own; a `GiveBack` is
-    // a reference coming back once that position has run.
+    // a reference coming back once that position has run; a `Handoff` moves a reference at a call,
+    // from the caller's value or slot to the callee's formal, without changing the count (design
+    // `values-and-memory` 3). Handoffs and the Retains that take a copy for a call run before the
+    // call; give-backs at the same position run after it.
     enum class RefEntryKind : uint8_t {
         Retain   = 0,
         GiveBack = 1,
+        Handoff  = 2,
     };
     struct RefEntry {
         RefEntryKind kind   = RefEntryKind::GiveBack;
         gc_node_ref_t value = kInvalidNodeRef; // the value the reference belongs to
         uint32_t count      = 0;
         bool releasesSlot   = false; // this give-back also returns the value's frame-slot hold
+        bool preCall        = false; // run before the call at this position (handoff / call retain)
+        // A handoff that moves the caller's own base reference (a produced or incoming value) to
+        // the callee's formal; every other handoff moves a copy the caller retained for the call.
+        bool returnsBase = false;
     };
     /// A row of the plan with everything the plan can decide decided: which slot it reads, whether
     /// that read is the position's own value, how many holds it takes or gives back, and which of
@@ -946,6 +968,15 @@ class ExecPlan {
         // reference is not one of the prefetched copies, so the action does not subtract from
         // the count. Every other give-back, including a further holder's `releasesSlot`, subtracts.
         bool returnsBase = false;
+        /// This row runs before the call at its position (a call-site retain or a handoff), not
+        /// after the node.
+        bool preCall = false;
+        /// The value is a graph constant, held by the static area (`slot` is its negative data
+        /// index): the executor resolves the object from the frame's graph, not from a frame slot.
+        bool fromStatic = false;
+        /// The node the value belongs to, for a static action's type (the frame has no slot for
+        /// it).
+        gc_node_ref_t value = kInvalidNodeRef;
     };
     std::vector<uint32_t> refEntryOffsets;
     std::vector<RefEntry> refEntries;
@@ -1228,6 +1259,27 @@ constexpr bool rowsRunAtRegionExit(GCNodeKind kind) noexcept {
 void applyRefEntriesForNode(
     const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node,
     slot_t produced) noexcept;
+
+/// The rows of a call position that run before the call: the retains that take a copy for a
+/// constant, a capture or a per-round argument, and the handoffs that move references into the
+/// callee's formals. The caller is the frame of the call node; the node lets the plan find the
+/// position. A give-back at the same position is left to `applyRefEntriesForNode` after the call.
+void applyRefEntriesBeforeCall(
+    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept;
+
+/// The rows of a tail call at its source position: the pre-call rows, then the post-call rows of
+/// every value except the call's own result (which the target graph produces and returns). The
+/// caller then transfers its frame to the target; the target's incoming formals are applied by
+/// `applyRefIncomingFormals` after the arguments are bound.
+void applyRefEntriesAtCallForTail(
+    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept;
+
+/// The rows of every incoming formal of the callee frame, run once when the callee enters: the
+/// prefetched copies of a formal that is read more than once, and the give-back of a formal that is
+/// never read. The caller has already transferred (or retained and handed off) the base reference;
+/// this is the callee taking hold of what it owns. The rows are the port positions' entries in the
+/// plan, the same rows the node form applies at a node's position.
+void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *frame) noexcept;
 
 /// Gives back what the arm not taken would have used or delivered, at the moment the arm is
 /// chosen. This is the one runtime entry for the arm-release table: NVM, macro and PRL reach it

@@ -1848,19 +1848,56 @@ slot_t TaskflowExecSchedPass::evalGraph(
         // What the call writes into the target frame is read before the caller frame may be
         // reused or released; a self call would otherwise overwrite its own arguments.
         camel::execute::StagedIndirectCall staged;
+        std::vector<slot_t> directValues;
+        std::vector<camel::runtime::gc_data_idx_t> directDstSlots;
         if (indirect) {
             staged = camel::execute::stageIndirectCall(currFrame, callerGraph, tailRef, target);
+        } else {
+            // Direct tail calls bind their arguments from the source frame; stage them here so
+            // the source rows (a handoff empties the slot) can run before the target is filled and
+            // a self call does not read values it has already overwritten.
+            const auto callerNorm = callerGraph->normInputsOf(tailRef);
+            const auto callerWith = callerGraph->withInputsOf(tailRef);
+            const auto targetNorm = target->normPorts();
+            const auto targetWith = target->withPorts();
+            auto stageArg         = [&](gc_node_ref_t arg, gc_node_ref_t port) {
+                const GCNode *argNode  = callerGraph->node(arg);
+                const GCNode *portNode = target->node(port);
+                GUARD(
+                    argNode != nullptr && portNode != nullptr,
+                    "Direct tail argument/port is null.");
+                directDstSlots.push_back(portNode->dataIndex);
+                directValues.push_back(currFrame->get<slot_t>(argNode->dataIndex));
+            };
+            for (size_t i = 0; i < callerNorm.size() && i < targetNorm.size(); ++i) {
+                stageArg(callerNorm[i], targetNorm[i]);
+            }
+            for (size_t i = 0; i < callerWith.size() && i < targetWith.size(); ++i) {
+                stageArg(callerWith[i], targetWith[i]);
+            }
         }
         Frame *const lastFrame = currFrame;
         const auto fill        = [&](Frame *dest) {
             if (indirect) {
                 camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
             } else {
-                camel::execute::fillFrameForDirectInvoke(lastFrame, dest, callerGraph, tailRef);
+                for (size_t i = 0; i < directDstSlots.size(); ++i) {
+                    dest->set(directDstSlots[i], directValues[i]);
+                }
+                camel::runtime::shareCallArgumentsForSecondName(*target, dest);
             }
         };
+        // The source's pre/post rows run before the target is filled, and the call's own result
+        // slot is cleared without a count: the result belongs to the target, which writes it where
+        // the caller reads it.
+        camel::execute::applyTailCallRows(camel::execute::planOf(*currFrame), currFrame, tailRef);
+        if (const GCNode *tailNode = callerGraph->node(tailRef);
+            tailNode != nullptr && tailNode->dataIndex != 0) {
+            currFrame->set(tailNode->dataIndex, NullSlot);
+        }
         if (target == callerGraph) {
             fill(currFrame);
+            camel::execute::applyCalleeIncoming(targetPlan->graph->execPlan(), currFrame);
             continue;
         }
         TailFrames::Entry *entry = nullptr;
@@ -1877,7 +1914,10 @@ slot_t TaskflowExecSchedPass::evalGraph(
                 // replaces the one open for this activation, so the count is the thread's as
                 // it stands. (A serial graph tail-calls serial graphs only: nothing comes back
                 // here.)
-                return handoff_->call(targetPlan->bytecodeEntry, target, region, fill);
+                return handoff_->call(targetPlan->bytecodeEntry, target, region, [&](Frame *dest) {
+                    fill(dest);
+                    camel::execute::applyCalleeIncoming(targetPlan->graph->execPlan(), dest);
+                });
             }
             if (tailFrames.count < tailFrames.entries.size()) {
                 entry = &tailFrames.entries[tailFrames.count];
@@ -1900,6 +1940,7 @@ slot_t TaskflowExecSchedPass::evalGraph(
         plan      = entry->plan;
         currFrame = entry->frame;
         fill(currFrame);
+        camel::execute::applyCalleeIncoming(targetPlan->graph->execPlan(), currFrame);
     }
 
     region.enter();
@@ -3662,6 +3703,12 @@ void TaskflowExecSchedPass::executeCallNode(
             } else {
                 camel::execute::fillFrameForDirectInvoke(frame, dest, graph, nodeRef);
             }
+            camel::execute::prepareCallFrame(
+                graph->execPlan(),
+                frame,
+                nodeRef,
+                targetGraph->execPlan(),
+                dest);
         },
         callerWaitsOnCall);
     frame->set(node->dataIndex, result);
@@ -3770,6 +3817,12 @@ bool TaskflowExecSchedPass::startPendingCall(
     } else {
         camel::execute::fillFrameForIndirectCall(frame, callee, graph, item.node);
     }
+    camel::execute::prepareCallFrame(
+        camel::execute::planOf(*frame),
+        frame,
+        item.node,
+        calleePlan->graph->execPlan(),
+        callee);
     // The activation runs on a worker, so the parameters copied into its frame above are held by
     // two tasks from here on -- the caller's, in its own frame, and the worker's -- and neither of
     // them may write through a value believing it is alone with it. The hand-out is marked where it
@@ -4286,6 +4339,12 @@ Frame *TaskflowExecSchedPass::acquirePreparedRuntimeCallFrame(
             sourceFrame->runtimeGraph(),
             callNodeRuntimeIndex);
     }
+    camel::execute::prepareCallFrame(
+        sourceFrame->runtimeGraph()->execPlan(),
+        sourceFrame,
+        callNodeRuntimeIndex,
+        targetGraph->execPlan(),
+        dest);
     return dest;
 }
 

@@ -4,7 +4,8 @@
 /*
  * The balance of the references the plan gives back, over every case the tree has.
  *
- * `test::plan_refs` prints, per graph, `produced + copies == give-backs + kept`. That
+ * `test::plan_refs` prints, per graph, `produced + copies + incoming == give-backs + handoffs +
+ * kept`. That
  * arithmetic is a property of the walk, not of a program, so it must hold on every graph of every
  * case; one graph that does not balance means the walk missed a path, and a missed path is a
  * reference given back too early once a back end executes the table

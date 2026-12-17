@@ -1255,6 +1255,27 @@ struct ValueUses {
     std::vector<std::vector<gc_node_ref_t>> further; // by node ref
     std::vector<std::vector<uint32_t>> usesAt;       // by node ref, topo positions
     std::vector<uint8_t> keptByProgram;              // by node ref
+    /// By node ref: a value the graph reads but does not own. Formal ports and captures arrive with
+    /// the call or the closure; a constant lives in the static area. Such values are not in
+    /// `carried` (the storage-reuse walk's answer must not change because they now have uses), so
+    /// they travel in their own column to the use rows: a formal read through a GATE is still a use
+    /// of the formal, and a capture passed to a call is an external argument.
+    std::vector<std::vector<gc_node_ref_t>> incomingCarried; // by node ref
+    std::vector<uint8_t> incomingFormal;                     // by node ref: owned formal port
+    std::vector<uint8_t> externalValue;                      // by node ref: capture or constant
+    /// By node ref: the positions at which a call receives this value as a formal argument. A
+    /// handoff replaces the give-back row at that use; the count does not change, the reference
+    /// moves. Values not counted, or used as a capture/function value, keep their give-back row.
+    std::vector<std::unordered_map<uint32_t, uint32_t>> handoffAt; // by node ref, position -> rows
+    /// Constant or capture arguments at calls: the caller retains a copy at the call and hands it
+    /// off (design `values-and-memory` 3: a constant read is borrowed, so its pool reference cannot
+    /// transfer). `staticValue` says which kind: a static area constant or a captured slot.
+    struct ExternalUse {
+        gc_node_ref_t value = kInvalidNodeRef;
+        uint32_t position   = 0;
+        bool staticValue    = false;
+    };
+    std::vector<ExternalUse> externalUses;
 };
 void planValueUses(
     const GCGraph &graph, ExecPlan &plan, ValueUses &uses, const runtime::CalleeGraphOf &calleeOf);
@@ -2032,11 +2053,62 @@ void planValueUses(
     auto &further          = uses.further;
     auto &usesAt           = uses.usesAt;
     auto &keptByProgram    = uses.keptByProgram;
+    auto &incomingCarried  = uses.incomingCarried;
+    auto &incomingFormal   = uses.incomingFormal;
+    auto &externalValue    = uses.externalValue;
     carried.assign(nodeCount, {});
     further.assign(nodeCount, {});
     usesAt.assign(nodeCount, {});
     keptByProgram.assign(nodeCount, 0);
+    incomingCarried.assign(nodeCount, {});
+    incomingFormal.assign(nodeCount, 0);
+    externalValue.assign(nodeCount, 0);
+    uses.handoffAt.assign(nodeCount, {});
+    uses.externalUses.clear();
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
+
+    // The ports a call binds. A normal or declared `with` port is a formal the callee owns; it is
+    // the value the caller handed off. A capture port (a closure's captured value, or a trailing
+    // `with` port past the declared ones) is external: the closure owns the reference, and a call
+    // that passes it on retains its own copy. Seed both so a reader of a port is a use of the port
+    // and not of a value that has no producer; keep them out of `carried` so the storage-reuse
+    // walk's answer for a `var` parameter stays the one it was.
+    {
+        auto seed = [&](gc_node_ref_t port) {
+            if (port >= nodeCount) {
+                return;
+            }
+            if (incomingCarried[port].empty()) {
+                incomingCarried[port].push_back(port);
+            }
+        };
+        for (const gc_node_ref_t port : graph.normPorts()) {
+            if (port < nodeCount) {
+                incomingFormal[port] = 1;
+            }
+            seed(port);
+        }
+        const size_t declared = declaredWithPorts(graph);
+        const auto with       = graph.withPorts();
+        for (size_t at = 0; at < with.size(); ++at) {
+            const gc_node_ref_t port = with[at];
+            if (port >= nodeCount) {
+                continue;
+            }
+            if (at < declared) {
+                incomingFormal[port] = 1;
+            } else {
+                externalValue[port] = 1;
+            }
+            seed(port);
+        }
+        for (const gc_node_ref_t port : graph.closureNodes()) {
+            if (port < nodeCount) {
+                externalValue[port] = 1;
+            }
+            seed(port);
+        }
+    }
 
     // The values each node carries: `{its own}` for a producer, the union of its inputs for a node
     // that only carries a value on (a merge, a GATE, a port). A constant carries nothing: the
@@ -2058,6 +2130,9 @@ void planValueUses(
                                 graph.view().kindOf(at) == camel::graph::NodeKind::Data)) {
             continue; // a constant is the program's: the graph neither takes nor gives it
         }
+        if (incomingFormal[at] || externalValue[at]) {
+            continue; // a formal or capture port: seeded above, not a value this graph makes
+        }
         // A part of a packed call's value that stands for a `var` argument is the caller's own
         // place, not a value the callee made (design principles 3.5; `runtime::handedBackPlaceOf`).
         // The part carries what the place carries, so a read of the part is a use of that place at
@@ -2067,6 +2142,7 @@ void planValueUses(
             place.has_value() && *place < nodeCount) {
             carried[at] = carried[*place];
             further[at] = further[*place];
+            incomingCarried[at] = incomingCarried[*place];
             // The read that hands the caller's place back is still a read: the plan takes a
             // reference for what it answers (`takesTheReferenceForItsValue`), and the reads of the
             // part are the uses of that reference. Without this the reads belong to the place
@@ -2089,6 +2165,12 @@ void planValueUses(
             for (const gc_node_ref_t value : further[predecessor]) {
                 if (std::find(further[at].begin(), further[at].end(), value) == further[at].end()) {
                     further[at].push_back(value);
+                }
+            }
+            for (const gc_node_ref_t value : incomingCarried[predecessor]) {
+                if (std::find(incomingCarried[at].begin(), incomingCarried[at].end(), value) ==
+                    incomingCarried[at].end()) {
+                    incomingCarried[at].push_back(value);
                 }
             }
         }
@@ -2114,6 +2196,9 @@ void planValueUses(
             }
         } else {
             for (const gc_node_ref_t value : carried[plan.tailValueRef]) {
+                keptByProgram[value] = 1;
+            }
+            for (const gc_node_ref_t value : incomingCarried[plan.tailValueRef]) {
                 keptByProgram[value] = 1;
             }
         }
@@ -2158,6 +2243,9 @@ void planValueUses(
                 usesAt[value].push_back(static_cast<uint32_t>(idx));
             }
             for (const gc_node_ref_t value : further[predecessor]) {
+                usesAt[value].push_back(static_cast<uint32_t>(idx));
+            }
+            for (const gc_node_ref_t value : incomingCarried[predecessor]) {
                 usesAt[value].push_back(static_cast<uint32_t>(idx));
             }
         }
@@ -2207,10 +2295,16 @@ void planValueUses(
         std::vector<gc_node_ref_t> captured;
         for (const gc_data_idx_t slot : join.inputSlots) {
             for (size_t ref = 0; ref < nodeCount && ref < plan.dataIndexByRef.size(); ++ref) {
-                if (plan.dataIndexByRef[ref] != slot || carried[ref].empty()) {
+                if (plan.dataIndexByRef[ref] != slot ||
+                    (carried[ref].empty() && incomingCarried[ref].empty())) {
                     continue;
                 }
                 for (const gc_node_ref_t value : carried[ref]) {
+                    if (std::find(captured.begin(), captured.end(), value) == captured.end()) {
+                        captured.push_back(value);
+                    }
+                }
+                for (const gc_node_ref_t value : incomingCarried[ref]) {
                     if (std::find(captured.begin(), captured.end(), value) == captured.end()) {
                         captured.push_back(value);
                     }
@@ -2222,6 +2316,126 @@ void planValueUses(
         }
     }
 
+    // At a call, a formal argument is handed off, not given back at the call. The caller's
+    // reference moves to the callee's formal (design `values-and-memory` 3: "实参在调用者最后一次
+    // 用到它的地方移交，否则加一；被调者持有形参，在最后一次使用之后交还"). A constant or a
+    // capture is the exception the same section states: its read is borrowed, so the caller cannot
+    // transfer the pool's or the closure's reference -- it retains a copy at the call and hands
+    // that copy off. Both are recorded here, at the call position, and the row builder below turns
+    // them into `Handoff` and `Retain` rows instead of the give-back that non-handoff uses keep.
+    {
+        auto constantOf = [&](auto &&self, gc_node_ref_t ref) -> gc_node_ref_t {
+            if (ref >= nodeCount) {
+                return kInvalidNodeRef;
+            }
+            const GCNode *node = graph.node(ref);
+            if (node == nullptr) {
+                return kInvalidNodeRef;
+            }
+            if (node->kind == GCNodeKind::Data) {
+                return ref;
+            }
+            if (!forwardsItsValue(graph.view(), ref)) {
+                return kInvalidNodeRef;
+            }
+            gc_node_ref_t found = kInvalidNodeRef;
+            for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, ref)) {
+                if (predecessor >= nodeCount || !further[predecessor].empty() ||
+                    !carried[predecessor].empty() || !incomingCarried[predecessor].empty()) {
+                    return kInvalidNodeRef;
+                }
+                const gc_node_ref_t constant = self(self, predecessor);
+                if (constant == kInvalidNodeRef) {
+                    return kInvalidNodeRef;
+                }
+                if (found != kInvalidNodeRef && found != constant) {
+                    return kInvalidNodeRef;
+                }
+                found = constant;
+            }
+            return found;
+        };
+        for (size_t idx = 0; idx < count; ++idx) {
+            if (plan.step[idx] == ExecStep::BranchHead) {
+                continue;
+            }
+            const gc_node_ref_t at = plan.topo[idx];
+            if (at >= nodeCount) {
+                continue;
+            }
+            const camel::graph::NodeKind kind = graph.view().kindOf(at);
+            if (kind != camel::graph::NodeKind::Func && kind != camel::graph::NodeKind::Call) {
+                continue;
+            }
+            const GCGraph *target = calleeOf ? calleeOf(graph, at) : nullptr;
+            const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(at);
+            const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(at);
+            const size_t declared = target != nullptr ? declaredWithPorts(*target) : 0;
+            auto noteArgument     = [&](gc_node_ref_t pred) {
+                if (pred >= nodeCount) {
+                    return;
+                }
+                gc_node_ref_t constant = kInvalidNodeRef;
+                if (carried[pred].empty() && incomingCarried[pred].empty() &&
+                    further[pred].empty()) {
+                    constant = constantOf(constantOf, pred);
+                }
+                if (constant != kInvalidNodeRef) {
+                    if (valueIsCounted(graph.view(), constant)) {
+                        uses.externalUses.push_back(
+                            ValueUses::ExternalUse{
+                                .value       = constant,
+                                .position    = static_cast<uint32_t>(idx),
+                                .staticValue = true});
+                    }
+                    return; // a constant was never a use row of its own
+                }
+                const std::vector<gc_node_ref_t> *values = nullptr;
+                if (!further[pred].empty()) {
+                    values = &further[pred];
+                } else if (!incomingCarried[pred].empty()) {
+                    values = &incomingCarried[pred];
+                } else if (!carried[pred].empty()) {
+                    values = &carried[pred];
+                }
+                if (values == nullptr) {
+                    return;
+                }
+                for (const gc_node_ref_t value : *values) {
+                    if (value >= nodeCount || !valueIsCounted(graph.view(), value)) {
+                        continue;
+                    }
+                    if (externalValue[value]) {
+                        uses.externalUses.push_back(
+                            ValueUses::ExternalUse{
+                                .value       = value,
+                                .position    = static_cast<uint32_t>(idx),
+                                .staticValue = false});
+                    } else {
+                        ++uses.handoffAt[value][static_cast<uint32_t>(idx)];
+                    }
+                }
+            };
+            for (const gc_node_ref_t arg : normArgs) {
+                noteArgument(arg);
+            }
+            if (kind == camel::graph::NodeKind::Func) {
+                const size_t formals = std::min(declared, withArgs.size());
+                for (size_t at = 0; at < formals; ++at) {
+                    noteArgument(withArgs[at]);
+                }
+            } else if (declared != 0 && !withArgs.empty()) {
+                // CALL's first with argument is the function value; the declared `with` formals
+                // follow it. Trailing capture arguments stay give-back uses (captures are owned by
+                // the closure, not moved by the call).
+                const size_t formals = std::min(declared, withArgs.size() - 1);
+                for (size_t at = 0; at < formals; ++at) {
+                    noteArgument(withArgs[at + 1]);
+                }
+            }
+        }
+    }
+
     // Route 4's column, filled from the same walk: for every value this graph makes, the position
     // after which it is never read again. A value nothing reads has no such position and says so
     // instead of naming its own.
@@ -2230,7 +2444,13 @@ void planValueUses(
             continue; // the branch is read and written once, at its merge
         }
         const gc_node_ref_t value = plan.topo[idx];
-        if (value >= nodeCount || carried[value].empty() || carried[value].front() != value) {
+        if (value >= nodeCount) {
+            continue;
+        }
+        const bool made = !carried[value].empty() && carried[value].front() == value;
+        const bool incoming =
+            !incomingCarried[value].empty() && incomingCarried[value].front() == value;
+        if (!made && !incoming) {
             continue;
         }
         if (!usesAt[value].empty()) {
@@ -2371,12 +2591,16 @@ void planRefRows(
     const size_t count        = plan.topo.size();
     const size_t nodeCount    = graph.nodeCount();
     const auto &carried       = uses.carried;
+    const auto &incomingCarried = uses.incomingCarried;
+    const auto &externalValue   = uses.externalValue;
     const auto &usesAt        = uses.usesAt;
     const auto &keptByProgram = uses.keptByProgram;
     plan.refHoldsAt.assign(count, 0);
     plan.refProducedAt.assign(count, 0);
     plan.refTakesAt.assign(count, 0);
     plan.refKeptAt.assign(count, 0);
+    plan.refIncomingAt.assign(nodeCount, 0);
+    plan.refExternalAt.assign(nodeCount, 0);
     plan.refGiveBackOffsets.assign(count + 1, 0);
     plan.refEntryOffsets.assign(count + 1, 0);
     plan.refEntries.clear();
@@ -2384,8 +2608,25 @@ void planRefRows(
 
     // The rows, in topo order so that the table is a function of the graph and nothing else.
     std::vector<std::vector<ExecPlan::RefGiveBack>> rows(count);
-    // The holds, one per reference taken beyond a value's own, by the position that takes it.
-    std::vector<std::vector<gc_node_ref_t>> holds(count);
+    struct HoldRow {
+        gc_node_ref_t value;
+        uint32_t count;
+        bool preCall;
+    };
+    struct HandoffRow {
+        gc_node_ref_t value;
+        bool returnsBase;
+        bool releasesSlot;
+    };
+    // The holds, one per reference taken beyond a value's own, by the position that takes it; and
+    // the handoffs, by the call position where the reference moves to the formal.
+    std::vector<std::vector<HoldRow>> holds(count);
+    std::vector<std::vector<HandoffRow>> handoffRows(count);
+    // The references a value's frame is holding when it reaches a branch head: its base (when it
+    // has one) plus the copies prefetched before the branch. The arm-release table is laid from
+    // this number, not from the rows, because a per-round retain is taken inside the loop and is
+    // not part of what is held before the branch.
+    std::unordered_map<gc_node_ref_t, uint32_t> heldAtStart;
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.step[idx] == ExecStep::BranchHead) {
             continue; // the branch is read and written once, at its merge
@@ -2394,23 +2635,35 @@ void planRefRows(
         if (value >= nodeCount) {
             continue; // a node the plan does not run
         }
+        const bool incomingFormal = uses.incomingFormal[value] != 0;
+        if (uses.externalValue[value] != 0) {
+            continue; // a capture port: its rows are the call-site retain+handoff ones, below
+        }
         // The values the table carries: `{its own}` for a producer, the union of its inputs for a
         // carrier (a merge, a GATE, a port, `:enum/field`, `:op/idx_arr`). A carrier's own value
         // can still be a counted handle that is a further holder of what it handed on
         // (`takesTheReferenceForItsValue`): `carried` says whose *uses* these are, and that is the
         // array for an element read, but the read holds the box too and the plan is where that
         // reference is taken. So such a value has rows of its own, laid the same way a producer's
-        // are and with one hold more: its own, which its operator did not take.
+        // are and with one hold more: its own, which its operator did not take. A formal port is
+        // not made here: it arrives with the call, and the plan's incoming base is the reference
+        // the caller transferred.
         const bool made    = !carried[value].empty() && carried[value].front() == value;
         const bool takesIt = takesTheReferenceForItsValue(graph, value);
-        if (!made && !takesIt) {
+        if (!made && !takesIt && !incomingFormal) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
+        const bool counted = valueIsCounted(graph.view(), value);
+        if (incomingFormal && !counted) {
+            continue; // a formal whose type carries no count has no base or rows to plan
+        }
+        const bool produced = made && !incomingFormal;
         // The uses of the value, from the same walk that filled `usesAt`: a further holder's value
         // is carried by the read's carriers beside the operand, so its uses are the readers the
         // chain reaches and not only the first carrier that takes the read's slot.
         const std::vector<uint32_t> &usePositions = usesAt[value];
-        const uint32_t uses                       = static_cast<uint32_t>(usePositions.size());
+        const uint32_t useCount                   = static_cast<uint32_t>(usePositions.size());
+        const bool kept                           = keptByProgram[value] != 0;
         // A use the plan runs more than once while the value it reads is made outside that
         // repetition cannot have its row at the use: the round would run it again and give the
         // reference back at the end of the first round. It is due at the exit of the outermost
@@ -2423,67 +2676,169 @@ void planRefRows(
         // while they may run at once, so a use inside the group returns the reference only
         // there. A top-level group keeps its per-use rows (its join row is left for a later
         // step).
-        const bool counted = valueIsCounted(graph.view(), value);
-        // The rows written, and the holds taken beyond the value's own reference -- the two numbers
-        // `1 + copies == give-backs + kept` is read from.
-        uint32_t held   = 0;
-        uint32_t copies = 0;
-        // The last row this value gives a reference back at. For a value the graph does not keep,
-        // its give-back is the last reference the frame holds, so that row clears the producing
-        // slot. A kept value is different: the extra reference lives in the producing slot, which
-        // is also the gate/port slot a caller reads the graph's result from, so the slot must stay
-        // for the transfer and none of its rows may clear it.
-        size_t lastRowAt    = SIZE_MAX;
-        size_t lastRowIndex = 0;
-        const auto addRow   = [&](uint32_t at, ExecPlan::RefGiveBack row) {
-            if (lastRowAt == SIZE_MAX || at >= lastRowAt) {
-                lastRowAt    = at;
-                lastRowIndex = rows[at].size();
+        //
+        // A formal argument is different: its reference moves to the callee's formal at the
+        // call, so the row is a handoff at the call position and not a give-back at a loop exit.
+        // An argument read once and left there transfers its base; one read again (a loop, or a
+        // second use) leaves the base for the other rows and hands off a copy taken at the call.
+        uint32_t held         = 0;
+        uint32_t handoffCount = 0;
+        uint32_t perRound     = 0;
+        std::vector<uint32_t> repeatedHandoffPositions;
+        std::unordered_map<uint32_t, uint32_t> remainingHandoffs = uses.handoffAt[value];
+        size_t lastGiveAt                                        = SIZE_MAX;
+        size_t lastGiveIndex                                     = 0;
+        size_t lastHandoffAt                                     = SIZE_MAX;
+        size_t lastHandoffIndex                                  = 0;
+        bool lastHandoffRepeated                                 = false;
+        std::optional<uint32_t> lastHandoffExit;
+        const auto addGiveRow = [&](uint32_t at, ExecPlan::RefGiveBack row) {
+            if (lastGiveAt == SIZE_MAX || at >= lastGiveAt) {
+                lastGiveAt    = at;
+                lastGiveIndex = rows[at].size();
             }
             rows[at].push_back(row);
         };
         for (const uint32_t usePosition : usePositions) {
+            if (auto hand = remainingHandoffs.find(usePosition);
+                hand != remainingHandoffs.end() && hand->second != 0) {
+                --hand->second;
+                const auto exit =
+                    counted ? loopRepeatingOver(plan, idx, usePosition) : std::optional<uint32_t>{};
+                // The row is at the call itself; it is not hoisted to a loop's exit, because the
+                // callee owns the reference only for this round. A repeated handoff also retains a
+                // copy at the call (below), so the caller's base survives the round.
+                const size_t rowIndex = handoffRows[usePosition].size();
+                handoffRows[usePosition].push_back(
+                    HandoffRow{.value = value, .returnsBase = false, .releasesSlot = false});
+                if (lastHandoffAt == SIZE_MAX || usePosition >= lastHandoffAt) {
+                    lastHandoffAt       = usePosition;
+                    lastHandoffIndex    = rowIndex;
+                    lastHandoffRepeated = exit.has_value();
+                    lastHandoffExit     = exit;
+                }
+                if (exit.has_value()) {
+                    ++perRound;
+                    repeatedHandoffPositions.push_back(usePosition);
+                }
+                ++handoffCount;
+                ++held;
+                continue;
+            }
             const auto exit =
                 counted ? loopRepeatingOver(plan, idx, usePosition) : std::optional<uint32_t>{};
             const uint32_t joinAt =
                 usePosition < forkReturnAt.size() ? forkReturnAt[usePosition] : UINT32_MAX;
             const uint32_t at = joinAt != UINT32_MAX ? joinAt : (exit ? *exit : usePosition);
-            addRow(at, ExecPlan::RefGiveBack{.value = value, .at = plan.topo[at], .count = 1});
+            addGiveRow(at, ExecPlan::RefGiveBack{.value = value, .at = plan.topo[at], .count = 1});
             ++held;
         }
-        if (uses == 0 && keptByProgram[value] == 0) {
+        if (useCount == 0 && !kept) {
             // Born with a reference nothing reads: it comes back as soon as the value exists, at
-            // the node that made it.
-            addRow(idx, ExecPlan::RefGiveBack{.value = value, .at = plan.topo[idx], .count = 1});
+            // the node that made it. A formal with no reader gives its base back at entry.
+            addGiveRow(
+                idx,
+                ExecPlan::RefGiveBack{.value = value, .at = plan.topo[idx], .count = 1});
             ++held;
         }
-        const bool kept = keptByProgram[value] != 0;
+        // Which row moves the base: the last give-back if one runs after every handoff, the last
+        // handoff if it is read once, or a give-back at the loop's exit when the last handoff
+        // repeats and nothing later reads the value. A kept value transfers no base at all.
+        enum class BaseMode : uint8_t { Kept, Give, Handoff, Synthetic };
+        BaseMode baseMode = BaseMode::Give;
+        if (kept) {
+            baseMode = BaseMode::Kept;
+        } else if (handoffCount == 0) {
+            baseMode = BaseMode::Give;
+        } else if (lastGiveAt != SIZE_MAX && lastGiveAt >= lastHandoffAt) {
+            // A give-back at the same position is the post-call row of the callee function value
+            // or another use; it runs after the pre-call handoffs.
+            baseMode = BaseMode::Give;
+        } else if (lastHandoffRepeated) {
+            baseMode = BaseMode::Synthetic;
+        } else {
+            baseMode = BaseMode::Handoff;
+        }
+        if (baseMode == BaseMode::Synthetic) {
+            ASSERT(lastHandoffExit.has_value(), "A repeated handoff names the loop it repeats in.");
+            addGiveRow(
+                *lastHandoffExit,
+                ExecPlan::RefGiveBack{
+                    .value = value,
+                    .at    = plan.topo[*lastHandoffExit],
+                    .count = 1});
+            ++held;
+        }
+        // Mark the one row that clears the slot and returns the base. A value the graph keeps
+        // leaves its reference in the slot for the caller; none of its rows may clear it. A further
+        // holder has no producing base, so its terminal row clears the slot but gives back a copy.
+        if (baseMode == BaseMode::Give) {
+            if (lastGiveAt != SIZE_MAX) {
+                rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+            }
+        } else if (baseMode == BaseMode::Handoff) {
+            handoffRows[lastHandoffAt][lastHandoffIndex].releasesSlot = true;
+            handoffRows[lastHandoffAt][lastHandoffIndex].returnsBase  = produced || incomingFormal;
+        } else if (baseMode == BaseMode::Synthetic) {
+            rows[lastGiveAt][lastGiveIndex].releasesSlot = true;
+        }
+        // The holds the plan takes, beyond the reference a value is born with: one for each
+        // reference it gives back or hands off, less that own reference, and one more when the
+        // graph keeps it. Every row is written now -- there is no position that cannot take one --
+        // and a loop's exits are counted one each because each of them gives one back. A further
+        // holder adds one: the hold the operator did not take is the plan's, and it is what makes
+        // the read safe. A repeated handoff takes its copies at the calls (one per round), so the
+        // producer's prefetch leaves those out.
+        const uint32_t copies =
+            static_cast<uint32_t>(held + (kept ? 1u : 0u) + (takesIt ? 1u : 0u)) - 1u;
+        ASSERT(copies >= perRound, "A repeated handoff takes more copies than the value holds.");
+        const uint32_t prefetch = copies - perRound;
+        if (prefetch != 0) {
+            holds[idx].push_back(
+                HoldRow{.value = value, .count = prefetch, .preCall = incomingFormal});
+            plan.refHoldsAt[idx] += prefetch;
+        }
+        for (const uint32_t position : repeatedHandoffPositions) {
+            holds[position].push_back(HoldRow{.value = value, .count = 1, .preCall = true});
+            plan.refHoldsAt[position] += 1;
+        }
+        heldAtStart[value] = (produced || incomingFormal ? 1u : 0u) + prefetch;
         // A further holder's value is not born with a reference the operator took: the plan takes
         // it, at this node's position, and `refTakesAt` is that answer (`refProducedAt` keeps the
         // one it means -- a value made with a reference of its own -- and `rowsOfValueAreExecuted`
-        // admits both, because both have rows that run).
+        // admits both, because both have rows that run). A formal's base is the incoming reference
+        // the caller transferred; it is not produced here.
         if (takesIt) {
             plan.refTakesAt[idx] = 1;
-        } else {
+        } else if (produced) {
             plan.refProducedAt[idx] = 1;
         }
+        if (incomingFormal) {
+            plan.refIncomingAt[value] = 1;
+        }
         plan.refKeptAt[idx] = kept ? 1 : 0;
-        // The holds the plan takes, beyond the reference a value is born with: one for each
-        // reference it gives back, less that own reference, and one more when the graph keeps it.
-        // Every row is written now -- there is no position that cannot take one -- so this is
-        // `uses - 1` again, and a loop's exits are counted one each because each of them gives one
-        // back. A further holder adds one: the hold the operator did not take is the plan's, and it
-        // is what makes the read safe: with no hold at the read, the release the array's own
-        // hold is made of would take the box to zero while the value the read handed on still named
-        // it.
-        copies = static_cast<uint32_t>(held + (kept ? 1u : 0u) + (takesIt ? 1u : 0u)) - 1u;
-        for (uint32_t take = 0; take < copies; ++take) {
-            holds[idx].push_back(value);
+    }
+    // The call-site rows for a constant or a capture: a constant is borrowed from the static area
+    // and a capture is borrowed from the closure, so neither can transfer its base. The caller
+    // retains a copy at the call and hands that copy off; the callee's formal then holds it like
+    // any other incoming formal.
+    for (const ValueUses::ExternalUse &external : uses.externalUses) {
+        if (external.value >= nodeCount || external.position >= count) {
+            continue;
         }
-        plan.refHoldsAt[idx] += copies;
-        if (lastRowAt != SIZE_MAX && !kept) {
-            rows[lastRowAt][lastRowIndex].releasesSlot = true;
+        const GCNode *node = graph.node(external.value);
+        if (node == nullptr || !valueIsCounted(graph.view(), external.value)) {
+            continue;
         }
+        plan.refExternalAt[external.value] = 1;
+        if (external.value < plan.dataIndexByRef.size()) {
+            plan.dataIndexByRef[external.value] = node->dataIndex;
+        }
+        holds[external.position].push_back(
+            HoldRow{.value = external.value, .count = 1, .preCall = true});
+        plan.refHoldsAt[external.position] += 1;
+        handoffRows[external.position].push_back(
+            HandoffRow{.value = external.value, .returnsBase = false, .releasesSlot = false});
     }
     plan.refGiveBackAt.assign(count, 0);
     for (size_t idx = 0; idx < count; ++idx) {
@@ -2503,20 +2858,37 @@ void planRefRows(
     // out, in the same order at the same positions.
     plan.refEntryOffsets[0] = 0;
     for (size_t idx = 0; idx < count; ++idx) {
-        for (const gc_node_ref_t value : holds[idx]) {
+        for (const HoldRow &hold : holds[idx]) {
             plan.refEntries.push_back(
                 ExecPlan::RefEntry{
-                    .kind  = ExecPlan::RefEntryKind::Retain,
-                    .value = value,
-                    .count = 1});
+                    .kind    = ExecPlan::RefEntryKind::Retain,
+                    .value   = hold.value,
+                    .count   = hold.count,
+                    .preCall = hold.preCall});
+        }
+        for (const HandoffRow &row : handoffRows[idx]) {
+            plan.refEntries.push_back(
+                ExecPlan::RefEntry{
+                    .kind         = ExecPlan::RefEntryKind::Handoff,
+                    .value        = row.value,
+                    .count        = 1,
+                    .releasesSlot = row.releasesSlot,
+                    .preCall      = true,
+                    .returnsBase  = row.returnsBase});
         }
         for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(idx)) {
+            // A zero-use formal's give-back is its entry row: it runs with the other entry rows
+            // when the frame arrives, not again when the walk passes the port.
+            const bool incomingEntry =
+                row.value < plan.refIncomingAt.size() && plan.refIncomingAt[row.value] != 0 &&
+                row.value < plan.topoIndexByRef.size() && plan.topoIndexByRef[row.value] == idx;
             plan.refEntries.push_back(
                 ExecPlan::RefEntry{
                     .kind         = ExecPlan::RefEntryKind::GiveBack,
                     .value        = row.value,
                     .count        = row.count,
-                    .releasesSlot = row.releasesSlot});
+                    .releasesSlot = row.releasesSlot,
+                    .preCall      = incomingEntry});
         }
         plan.refEntryOffsets[idx + 1] = static_cast<uint32_t>(plan.refEntries.size());
     }
@@ -2549,8 +2921,21 @@ void planRefRows(
             if (slot == 0) {
                 continue; // the value has no slot: a node whose type is void counted nothing
             }
+            const bool external =
+                entry.value < plan.refExternalAt.size() && plan.refExternalAt[entry.value] != 0;
+            const bool incoming =
+                entry.value < plan.refIncomingAt.size() && plan.refIncomingAt[entry.value] != 0;
+            const bool inTopo = entry.value < plan.topoIndexByRef.size() &&
+                                plan.topoIndexByRef[entry.value] != ExecPlan::kNotInPlan;
             const bool usesProduced =
-                entry.value < plan.topoIndexByRef.size() && plan.topoIndexByRef[entry.value] == idx;
+                !external && !incoming && inTopo && plan.topoIndexByRef[entry.value] == idx;
+            const auto returnsBaseFor = [&](const ExecPlan::RefEntry &row) {
+                if (row.kind == ExecPlan::RefEntryKind::Handoff) {
+                    return row.returnsBase;
+                }
+                return row.kind == ExecPlan::RefEntryKind::GiveBack && row.releasesSlot &&
+                       (valueIsProduced(entry.value) || incoming);
+            };
             plan.refActions.push_back(
                 ExecPlan::RefAction{
                     .slot         = slot,
@@ -2558,8 +2943,10 @@ void planRefRows(
                     .kind         = entry.kind,
                     .usesProduced = usesProduced,
                     .releasesSlot = entry.releasesSlot,
-                    .returnsBase  = entry.kind == ExecPlan::RefEntryKind::GiveBack &&
-                                    entry.releasesSlot && valueIsProduced(entry.value)});
+                    .returnsBase  = returnsBaseFor(entry),
+                    .preCall      = entry.preCall,
+                    .fromStatic   = external && !inTopo,
+                    .value        = entry.value});
         }
         plan.refActionOffsets[idx + 1] = static_cast<uint32_t>(plan.refActions.size());
     }
@@ -2576,10 +2963,12 @@ void planRefRows(
     plan.refFrameHeldKept.clear();
     plan.refFrameHeldBase.clear();
     for (size_t idx = 0; idx < count; ++idx) {
-        if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0) {
+        const gc_node_ref_t value = plan.topo[idx];
+        const bool incoming       = value < nodeCount && value < plan.refIncomingAt.size() &&
+                                    plan.refIncomingAt[value] != 0;
+        if (plan.refProducedAt[idx] == 0 && plan.refTakesAt[idx] == 0 && !incoming) {
             continue;
         }
-        const gc_node_ref_t value = plan.topo[idx];
         if (value >= nodeCount || !rowsOfValueAreExecuted(plan, value)) {
             continue;
         }
@@ -2590,7 +2979,7 @@ void planRefRows(
         if (slot > 0) {
             plan.refFrameHeldSlots.push_back(slot);
             plan.refFrameHeldKept.push_back(plan.refKeptAt[idx] != 0 ? 1 : 0);
-            plan.refFrameHeldBase.push_back(valueIsProduced(value) ? 1 : 0);
+            plan.refFrameHeldBase.push_back((valueIsProduced(value) || incoming) ? 1 : 0);
         }
     }
 
@@ -2667,6 +3056,11 @@ void planRefRows(
                     tailKept[value] = 1;
                 }
             }
+            for (const gc_node_ref_t value : incomingCarried[plan.tailValueRef]) {
+                if (value < nodeCount) {
+                    tailKept[value] = 1;
+                }
+            }
         }
         const auto isStaticHold = [&](gc_node_ref_t value) {
             const GCNode *node = graph.node(value);
@@ -2680,11 +3074,14 @@ void planRefRows(
             uint32_t position = 0;
             uint32_t count    = 0;
         };
-        std::unordered_map<gc_node_ref_t, std::vector<RowInfo>> giveBacksByValue;
+        std::unordered_map<gc_node_ref_t, std::vector<RowInfo>> referencesByValue;
         for (size_t position = 0; position < count; ++position) {
             for (const ExecPlan::RefGiveBack &row : plan.refGiveBacksAt(position)) {
-                giveBacksByValue[row.value].push_back(
+                referencesByValue[row.value].push_back(
                     RowInfo{static_cast<uint32_t>(position), row.count});
+            }
+            for (const HandoffRow &row : handoffRows[position]) {
+                referencesByValue[row.value].push_back(RowInfo{static_cast<uint32_t>(position), 1});
             }
         }
         for (const ExecBranch &branch : plan.branches) {
@@ -2724,14 +3121,17 @@ void planRefRows(
                             .count        = count,
                             .kind         = ExecPlan::RefEntryKind::GiveBack,
                             .usesProduced = false,
-                            .releasesSlot = releasesSlot});
+                            .releasesSlot = releasesSlot,
+                            .value        = value});
                 };
                 // A value whose rows all lie in one arm that is not the one taken: every use it
                 // has is there, so the whole list comes back at the head and the slot is cleared.
-                for (const auto &[value, rowInfos] : giveBacksByValue) {
+                for (const auto &[value, rowInfos] : referencesByValue) {
+                    const auto heldIt = heldAtStart.find(value);
                     if (value >= nodeCount || keptByProgram[value] != 0 || isStaticHold(value) ||
-                        isTailCall(value) || !valueIsCounted(graph.view(), value) ||
-                        !rowsOfValueAreExecuted(plan, value)) {
+                        isTailCall(value) || externalValue[value] != 0 ||
+                        !valueIsCounted(graph.view(), value) ||
+                        !rowsOfValueAreExecuted(plan, value) || heldIt == heldAtStart.end()) {
                         continue;
                     }
                     const size_t produced = value < plan.topoIndexByRef.size()
@@ -2741,7 +3141,6 @@ void planRefRows(
                         continue;
                     }
                     uint32_t rowArm = UINT32_MAX;
-                    uint32_t total  = 0;
                     bool oneArm     = true;
                     for (const RowInfo &row : rowInfos) {
                         const uint32_t arm = armOfRow(row.position);
@@ -2750,12 +3149,11 @@ void planRefRows(
                             break;
                         }
                         rowArm = arm;
-                        total += row.count;
                     }
                     if (!oneArm || rowArm == UINT32_MAX || rowArm == chosen) {
                         continue;
                     }
-                    addAction(value, total, true);
+                    addAction(value, heldIt->second, true);
                 }
                 // An arm result can be a parameter port itself: a `with` value is a port of the
                 // callee, not a value the graph makes, so it is in no carried set and has no row
@@ -2839,7 +3237,24 @@ void planRefRows(
                         if (readOnChosenPath) {
                             continue;
                         }
-                        addAction(result, 1, true);
+                        // The whole hold goes back at the head, not just the one base: a
+                        // prefetched copy is still held, and a merge row that would have returned
+                        // it does not run once the slot is cleared.
+                        uint32_t remaining = 0;
+                        if (const auto heldIt = heldAtStart.find(result);
+                            heldIt != heldAtStart.end()) {
+                            remaining = heldIt->second;
+                            if (const auto rowsIt = referencesByValue.find(result);
+                                rowsIt != referencesByValue.end()) {
+                                for (const RowInfo &row : rowsIt->second) {
+                                    if (row.position < branch.head) {
+                                        remaining =
+                                            remaining > row.count ? remaining - row.count : 0;
+                                    }
+                                }
+                            }
+                        }
+                        addAction(result, remaining, true);
                     }
                 }
                 // A value the tail branch can hand on to the program: when the chosen arm does
@@ -2847,60 +3262,82 @@ void planRefRows(
                 // supply. It is released at the head only when no row of it runs after the
                 // selection; a value the chosen arm still reads keeps its slot for that read.
                 if (!tailKept.empty() && chosen < armResults.size()) {
+                    const auto considerTailKept = [&](gc_node_ref_t value) {
+                        if (value >= nodeCount || tailKept[value] == 0 ||
+                            keptByProgram[value] == 0 || isStaticHold(value) || isTailCall(value) ||
+                            externalValue[value] != 0 || !valueIsCounted(graph.view(), value) ||
+                            !rowsOfValueAreExecuted(plan, value)) {
+                            return;
+                        }
+                        const auto heldIt = heldAtStart.find(value);
+                        if (heldIt == heldAtStart.end()) {
+                            return;
+                        }
+                        const size_t produced = value < plan.topoIndexByRef.size()
+                                                    ? plan.topoIndexByRef[value]
+                                                    : ExecPlan::kNotInPlan;
+                        if (produced == ExecPlan::kNotInPlan || produced >= branch.head) {
+                            return;
+                        }
+                        bool deliveredByChosen = false;
+                        for (const gc_node_ref_t chosenValue : carried[armResults[chosen]]) {
+                            if (chosenValue == value) {
+                                deliveredByChosen = true;
+                                break;
+                            }
+                        }
+                        for (const gc_node_ref_t chosenValue :
+                             incomingCarried[armResults[chosen]]) {
+                            if (chosenValue == value) {
+                                deliveredByChosen = true;
+                                break;
+                            }
+                        }
+                        if (deliveredByChosen) {
+                            return;
+                        }
+                        bool readAfterSelection = false;
+                        // The value is held at the head by its base and every prefetched copy; rows
+                        // before the head have already returned what they own. The merge rows are
+                        // covered by the full release here, because clearing the slot makes them
+                        // no-ops; only a row the chosen path still needs keeps the slot alive.
+                        uint32_t remaining = heldIt->second;
+                        const auto rowsIt  = referencesByValue.find(value);
+                        if (rowsIt != referencesByValue.end()) {
+                            for (const RowInfo &row : rowsIt->second) {
+                                if (row.position < branch.head) {
+                                    remaining = remaining > row.count ? remaining - row.count : 0;
+                                    continue;
+                                }
+                                if (row.position == branch.merge) {
+                                    continue;
+                                }
+                                if (row.position > branch.merge ||
+                                    armOfRow(row.position) == chosen) {
+                                    readAfterSelection = true;
+                                    break;
+                                }
+                                if (row.position >= branch.head &&
+                                    armOfRow(row.position) == UINT32_MAX) {
+                                    readAfterSelection = true;
+                                    break;
+                                }
+                            }
+                        }
+                        if (readAfterSelection) {
+                            return;
+                        }
+                        addAction(value, remaining, true);
+                    };
                     for (uint32_t arm = 0; arm < branch.armCount; ++arm) {
                         if (arm == chosen || arm >= armResults.size()) {
                             continue;
                         }
                         for (const gc_node_ref_t value : carried[armResults[arm]]) {
-                            if (value >= nodeCount || tailKept[value] == 0 ||
-                                keptByProgram[value] == 0 || isStaticHold(value) ||
-                                isTailCall(value) || !valueIsCounted(graph.view(), value) ||
-                                !rowsOfValueAreExecuted(plan, value)) {
-                                continue;
-                            }
-                            const size_t produced = value < plan.topoIndexByRef.size()
-                                                        ? plan.topoIndexByRef[value]
-                                                        : ExecPlan::kNotInPlan;
-                            if (produced == ExecPlan::kNotInPlan || produced >= branch.head) {
-                                continue;
-                            }
-                            bool deliveredByChosen = false;
-                            for (const gc_node_ref_t chosenValue : carried[armResults[chosen]]) {
-                                if (chosenValue == value) {
-                                    deliveredByChosen = true;
-                                    break;
-                                }
-                            }
-                            if (deliveredByChosen) {
-                                continue;
-                            }
-                            bool readAfterSelection = false;
-                            uint32_t remaining      = 1; // the kept reference in the slot
-                            const auto rowsIt       = giveBacksByValue.find(value);
-                            if (rowsIt != giveBacksByValue.end()) {
-                                for (const RowInfo &row : rowsIt->second) {
-                                    if (row.position == branch.merge) {
-                                        remaining += row.count;
-                                        continue;
-                                    }
-                                    if (row.position > branch.merge ||
-                                        armOfRow(row.position) == chosen) {
-                                        readAfterSelection = true;
-                                        break;
-                                    }
-                                    if (row.position >= branch.head) {
-                                        if (armOfRow(row.position) == UINT32_MAX) {
-                                            readAfterSelection = true;
-                                            break;
-                                        }
-                                        remaining += row.count;
-                                    }
-                                }
-                            }
-                            if (readAfterSelection) {
-                                continue;
-                            }
-                            addAction(value, remaining, true);
+                            considerTailKept(value);
+                        }
+                        for (const gc_node_ref_t value : incomingCarried[armResults[arm]]) {
+                            considerTailKept(value);
                         }
                     }
                 }
@@ -2948,8 +3385,9 @@ size_t ExecPlan::refEntriesOfKind(RefEntryKind kind) const {
 }
 
 bool ExecPlan::refEntriesBalance() const {
-    return refProducedTotal() + refEntriesOfKind(RefEntryKind::Retain) ==
-           refEntriesOfKind(RefEntryKind::GiveBack) + refKeptTotal();
+    return refProducedTotal() + refEntriesOfKind(RefEntryKind::Retain) + refIncomingTotal() ==
+           refEntriesOfKind(RefEntryKind::GiveBack) + refEntriesOfKind(RefEntryKind::Handoff) +
+               refKeptTotal();
 }
 
 namespace {
@@ -2968,7 +3406,18 @@ namespace {
 /// only the first would leave a further holder's hold and its give-back in the table and no back
 /// end applying them, which is the same leak from the other side.
 bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept {
-    if (plan.graph == nullptr || value >= plan.topoIndexByRef.size()) {
+    if (plan.graph == nullptr) {
+        return false;
+    }
+    // An external value (a constant of the static area, a capture) has no position of its own in
+    // the plan; its rows are the call-site retain/handoff rows and it is reached by that flag.
+    if (value < plan.refExternalAt.size() && plan.refExternalAt[value] != 0) {
+        return true;
+    }
+    if (value < plan.refIncomingAt.size() && plan.refIncomingAt[value] != 0) {
+        return true;
+    }
+    if (value >= plan.topoIndexByRef.size()) {
         return false;
     }
     const size_t position = plan.topoIndexByRef[value];
@@ -2991,7 +3440,8 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
 /// layout, so moving the question into the build would mean reading a type the frame may not use.
 void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
-    slot_t produced) noexcept {
+    slot_t produced, bool preCallOnly = false, bool postCallOnly = false,
+    bool skipProduced = false) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3000,19 +3450,52 @@ void applyRefActions(
     // the slot question above are one for both, so only the call changes.
     const bool holdsCounts = frame->holdsCounts();
     for (const ExecPlan::RefAction &action : actions) {
-        if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
+        if (preCallOnly && !action.preCall) {
             continue;
         }
-        const slot_t value = action.usesProduced ? produced : frame->get<slot_t>(action.slot);
+        if (postCallOnly && action.preCall) {
+            continue;
+        }
+        if (skipProduced && action.usesProduced) {
+            continue;
+        }
+        // A static-area constant has no frame slot: its type is the node's and its object lives in
+        // the graph's static area. A capture is a frame slot of a value this graph does not own.
+        const bool staticRow                 = action.fromStatic;
+        const camel::runtime::GCGraph *graph = frame->graph();
+        const camel::core::type::Type *type  = nullptr;
+        slot_t value                         = NullSlot;
+        if (staticRow) {
+            if (graph == nullptr || graph->staticArea() == nullptr || action.slot >= 0) {
+                continue;
+            }
+            const GCNode *node =
+                action.value < graph->nodeCount() ? graph->node(action.value) : nullptr;
+            if (node == nullptr) {
+                continue;
+            }
+            type = node->dataType();
+            if (!isCountedType(type)) {
+                continue;
+            }
+            value = graph->staticArea()->get<slot_t>(static_cast<size_t>(-action.slot));
+        } else {
+            if (!isCountedType(frame->typeAt<camel::core::type::Type>(action.slot))) {
+                continue;
+            }
+            value = action.usesProduced ? produced : frame->get<slot_t>(action.slot);
+        }
         camel::core::rtdata::Object *object =
             camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(value);
         if (object == nullptr) {
             continue;
         }
         // The frame's count of prefetched references that have not come back: a Retain takes its
-        // holds, and every give-back but the one that returns the slot's own base returns a
-        // prefetched copy. `returnsBase` is the plan's static answer for that one row.
-        if (holdsCounts) {
+        // holds, and every give-back or handoff that is not the base returns a prefetched copy.
+        // `returnsBase` is the plan's static answer for that one row. A static constant has no
+        // frame slot and no copy tail: the retained copy lives in the callee's formal.
+        const bool frameSlot = !staticRow;
+        if (holdsCounts && frameSlot) {
             if (action.kind == ExecPlan::RefEntryKind::Retain) {
                 frame->retainUnreturnedCopies(action.slot, action.count);
             } else if (!action.returnsBase) {
@@ -3020,6 +3503,9 @@ void applyRefActions(
             }
         }
         for (uint32_t taken = 0; taken < action.count; ++taken) {
+            if (action.kind == ExecPlan::RefEntryKind::Handoff) {
+                continue; // moving a reference changes no count
+            }
             if (holdsCounts) {
                 if (action.kind == ExecPlan::RefEntryKind::Retain) {
                     camel::core::rtdata::retainTracedCount(object);
@@ -3032,23 +3518,31 @@ void applyRefActions(
                 camel::core::rtdata::giveBackCountNow(object);
             }
         }
-        // A frame that holds counts returns the slot's own reference at the value's last use: the
-        // row above gave that reference back, so the slot is empty from here on. A frame that does
-        // not hold counts (fvm, JIT, prl) keeps the slot as it was; its rows are the pre-counting
-        // ones. The slot is cleared before any later use of the frame can read it as still owned.
-        if (holdsCounts && action.kind == ExecPlan::RefEntryKind::GiveBack && action.releasesSlot) {
+        // A frame that holds counts returns the slot's own reference at the value's last use or
+        // hands its base off to the callee: the slot is empty from here on. A frame that does not
+        // hold counts (fvm, JIT, prl) keeps the slot as it was; its rows are the pre-counting ones.
+        if (holdsCounts && frameSlot &&
+            (action.kind == ExecPlan::RefEntryKind::GiveBack ||
+             action.kind == ExecPlan::RefEntryKind::Handoff) &&
+            action.releasesSlot) {
             frame->set(action.slot, NullSlot);
         }
     }
 }
 
 void applyRefEntriesAtPosition(
-    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position,
-    slot_t produced) noexcept {
+    const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
+    bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false) noexcept {
     if (frame == nullptr || plan.graph == nullptr) {
         return;
     }
-    applyRefActions(frame, plan.refActionsAt(position), produced);
+    applyRefActions(
+        frame,
+        plan.refActionsAt(position),
+        produced,
+        preCallOnly,
+        postCallOnly,
+        skipProduced);
 }
 
 } // namespace
@@ -3063,7 +3557,53 @@ void applyRefEntriesForNode(
     if (position == ExecPlan::kNotInPlan) {
         return;
     }
-    applyRefEntriesAtPosition(plan, frame, position, produced);
+    // The pre-call rows of this position (a handoff or a call-site retain) are run by the caller
+    // before it enters the callee; what runs when the node has run is the post-call part.
+    applyRefEntriesAtPosition(plan, frame, position, produced, false, true);
+}
+
+void applyRefEntriesBeforeCall(
+    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept {
+    if (frame == nullptr || node >= plan.topoIndexByRef.size()) {
+        return;
+    }
+    const size_t position = plan.topoIndexByRef[node];
+    if (position == ExecPlan::kNotInPlan) {
+        return;
+    }
+    applyRefEntriesAtPosition(plan, frame, position, NullSlot, true, false);
+}
+
+void applyRefEntriesAtCallForTail(
+    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept {
+    if (frame == nullptr || node >= plan.topoIndexByRef.size()) {
+        return;
+    }
+    const size_t position = plan.topoIndexByRef[node];
+    if (position == ExecPlan::kNotInPlan) {
+        return;
+    }
+    // Both parts run at the source; only the call's own result is not a value of this frame (the
+    // target graph produces and returns it), so its row is skipped.
+    applyRefEntriesAtPosition(plan, frame, position, NullSlot, false, false, true);
+}
+
+void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *frame) noexcept {
+    if (frame == nullptr || plan.graph == nullptr || frame->graph() != plan.graph) {
+        return;
+    }
+    for (size_t value = 0; value < plan.refIncomingAt.size(); ++value) {
+        if (plan.refIncomingAt[value] == 0 || value >= plan.topoIndexByRef.size()) {
+            continue;
+        }
+        const size_t position = plan.topoIndexByRef[value];
+        if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
+            continue;
+        }
+        // Only the formal's own port position carries its entry rows (the prefetched copies and a
+        // zero-use give-back); its use rows at other positions run where those nodes run.
+        applyRefEntriesAtPosition(plan, frame, position, NullSlot);
+    }
 }
 
 void releaseUnselectedArmRefs(
@@ -3163,8 +3703,15 @@ size_t ExecPlan::refKeptTotal() const {
     return static_cast<size_t>(std::count(refKeptAt.begin(), refKeptAt.end(), uint8_t{1}));
 }
 
+size_t ExecPlan::refHandoffsTotal() const { return refEntriesOfKind(RefEntryKind::Handoff); }
+
+size_t ExecPlan::refIncomingTotal() const {
+    return static_cast<size_t>(std::count(refIncomingAt.begin(), refIncomingAt.end(), uint8_t{1}));
+}
+
 bool ExecPlan::refBalanceHolds() const {
-    return refProducedTotal() + refCopiesTotal() == refGiveBacksTotal() + refKeptTotal();
+    return refProducedTotal() + refCopiesTotal() + refIncomingTotal() ==
+           refGiveBacksTotal() + refHandoffsTotal() + refKeptTotal();
 }
 
 bool ExecPlan::crossesFaultBoundaryAt(size_t topoIndex) const {
