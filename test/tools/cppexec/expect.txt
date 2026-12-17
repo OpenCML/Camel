@@ -66,6 +66,7 @@ test/cases/trans/cpp/narrow_div_zero.cml
 
 # Tail calls.
 test/cases/consistency/values/tail_deep.cml
+test/cases/consistency/values/tail_value.cml
 test/cases/linear/nvm/mutual_tail.cml
 
 # Operators of runtime modules (the program links the core's libraries).
