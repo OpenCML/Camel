@@ -1170,6 +1170,15 @@ bool loopsBehind(
                     ok = false;
                     return;
                 }
+                // A terminal record exposes the state history; the cut reads every state's leading
+                // member and the tangents of the paired ones. A loop carrying a state without a
+                // tangent is not one this cut can plan here: leave it on the straight chain,
+                // where the half walk names the loop. A terminal loop whose states are all paired
+                // is cut as before.
+                if (prior.terminalRecord && prior.body.collectionCount != 0 &&
+                    prior.paired.size() != prior.states.size()) {
+                    continue;
+                }
                 // The nodes that read the loop's cell, and the nodes that read those: the two
                 // levels a read of one half of one state goes through.
                 LoopReach reach;
