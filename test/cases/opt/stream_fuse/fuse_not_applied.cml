@@ -1,14 +1,10 @@
-// A stateful stream producer with a consumer whose value is read is a shape the fusion primitive
-// does not recognize: `opt::fuse` leaves both loops in place and the program keeps its value.
+// An EACH delivers a stream, but it is not a loop producer: a for consumer over it stays separate
+// from the EACH, and `opt::fuse` leaves the graph as it was.
 
 func main() => int sync {
-    let p: int.. = loop i = 0 while i < 3 do sync {
-        println(`p${i}`)
-        i + 1
-    }
-    let total = loop acc = 0 for x in p do sync {
-        println(`c${x}`)
-        acc + x
+    let p: int.. = each for x in 0 .. 3 do x + 1
+    let total = loop acc = 0 for y in p do sync {
+        acc + y
     }
     println(`total=${total->last}`)
     return 0

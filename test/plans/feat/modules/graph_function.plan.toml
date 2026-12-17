@@ -172,20 +172,19 @@ args = ["${case}", "std::nvm"]
 expect_exit = 0
 expect_stdout_exact = "[refused] GraphInvalid: 'graph::commit' committed a graph whose conflicting effects are not ordered: node 4 of graph 'square' (std:io/println), in one region of graph 'square', has no order against node 10 of graph 'square' (std:io/println), and at least one of the two writes (write console / write console): no data edge, no sync edge, no order edge and no region's GATE input makes one wait for the other, so the commit would publish two effects on one resource that the program leaves free to happen in either order\nsquare 9.0\n[untouched] 9.0\n"
 
-# `fuse`: the for consumer and the stream loop it ranges over become one loop. Shape two (the stream
-# producer has state, the consumer reads no value) is the shape the current front end can write; the
-# shape with a stateless stream producer is the primitive's other form and awaits a producer the
-# compiler can build. The case pins the replacement, the fan-out that keeps a producer another
-# consumer reads, the producer taken out once nothing reads it, the effect order inside each round,
-# and the null a valued consumer answers.
+# `fuse`: the for consumer and the stream loop it ranges over become one loop. The case pins the
+# replacement, the fan-out that keeps a producer another consumer reads, the producer taken out once
+# nothing reads it, the effect order inside each round, and a stateful consumer whose value is read
+# fusing into one loop plus an EACH projection. The shape with a stateless stream producer is the
+# primitive's other form and awaits a producer the compiler can build.
 [[tests]]
 name = "graph_function.fuse_primitive"
-desc = "`fuse` of an effect-only for loop over a stateful stream loop: the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one, and a consumer whose value is read is left alone with null."
+desc = "`fuse` of an effect-only for loop over a stateful stream loop on the node VM: the fused loop takes the consumer's place, runs on the producer's state value as a plain loop, the producer's body before the consumer's in each round, the producer is kept while another reader remains and taken out after the last one; a stateful consumer whose value is read fuses into one loop and an EACH projection that keeps the value."
 kind = "behavior"
 case = "../../../cases/modules/graph_function/fuse_primitive.cml"
-args = ["${case}"]
+args = ["${case}", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=int norm=1 with=3 value_users=0", "[one] after\n0\n1\n1\n2\n2\n3\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na1\n1\na2\n2\na3\n3\na4\n0\nb1\n1\nb2\n2\nb3\n3\nb4\n[valued] null=true same=true nodes=", "0\n1\n1\n2\n2\n3\n[valued] run=6"]
+expect_stdout_contains = ["[one] before loops=2 consumers=1", "[one] fused=true mid_loops=1 mid_consumers=0 loops=1 consumers=0 type=int norm=1 with=3 value_users=0", "[one] after\n0\n1\n1\n2\n2\n3\n[two] before loops=3", "[two] made=true,true kept=true users=1 mid_loops=3 mid_consumers=1 gone=true loops=2 consumers=0", "[two] after\n0\na1\n1\na2\n2\na3\n3\na4\n0\nb1\n1\nb2\n2\nb3\n3\nb4", "[valued] null=false loops=1 consumers=0", "0\n1\n1\n2\n2\n3\n[valued] run=6"]
 
 [[tests]]
 name = "graph_function.fuse_jgir"
