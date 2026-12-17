@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 266,
-  "tip": "209d39bfe514137107c0abf4955c92ff9c545cee",
+  "promotion": 269,
+  "tip": "c2d48ad9b50ebbb6f1dcd4ce81add4411bfd258a",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.h (fvm), src/stdlib/std/prl/taskflow.cpp (prl) changed)",
-    "note": "1184 entries of the fast layer declare more than one back end (4004 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1184,
-    "copies": 4004,
+    "why": "all (because src/stdlib/std/cxx/opt/generic/generic.cpp (cxx) changed)",
+    "note": "1197 entries of the fast layer declare more than one back end (4048 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1197,
+    "copies": 4048,
     "names": [
       "fvm",
       "inline_fvm",
@@ -502,15 +502,15 @@
       "test/plans/smoke/core.plan.toml"
     ],
     "count": 473,
-    "hash": "abe253c82daf566dd22c071a51e7745fdd0c04cbe3e0367efd76e668c87caeb9"
+    "hash": "3b05b73d5e410e8e84a9a35bea8ebccb4a55b2d3fc6ec2431117377e6a2fb0b3"
   },
   "jobs": 8,
-  "measured_at": "2026-12-17T02:37:57.667Z",
+  "measured_at": "2026-12-17T07:00:13.105Z",
   "readings": {
-    "total": 8719,
-    "pass": 8409,
-    "fail": 239,
-    "red": 239,
+    "total": 8772,
+    "pass": 8467,
+    "fail": 234,
+    "red": 234,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -524,23 +524,38 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-265-reds.tsv",
+    "against": "2026-12-17-promotion-268-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 4,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 26,
+    "unattributed_reds": [
+      "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
+      "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm",
+      "gpu.block_residency adam_three_rounds_cuda",
+      "gpu.block_residency adam_zero_rounds_cuda"
+    ],
+    "vanished_reds": 7,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-17-promotion-266-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises",
+        "card": "C-1216-49"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "runtime.graph_draft_ledger runtime.graph_draft_ledger.never_rises",
+        "card": "C-1216-49"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-17-promotion-269-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -551,19 +566,62 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-17-promotion-266-reds.tsv",
-  "red_table_rows": 239,
-  "durations_file": "internal/reports/2026-12-17-promotion-266-durations.tsv",
-  "durations_on": "record/promotion-266-209d39bfe514",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-266-reds.tsv",
-  "cards_read_at": "209d39bfe514137107c0abf4955c92ff9c545cee",
+  "missing_cases": [
+    "transforms/transpose_refuses_a_device_value_by_name.nvm"
+  ],
+  "red_table": "internal/reports/2026-12-17-promotion-269-reds.tsv",
+  "red_table_rows": 234,
+  "durations_file": "internal/reports/2026-12-17-promotion-269-durations.tsv",
+  "durations_on": "record/promotion-269-c2d48ad9b50e",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-269-reds.tsv",
+  "new_red_names": [
+    "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
+    "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm",
+    "gpu.block_residency adam_three_rounds_cuda",
+    "gpu.block_residency adam_zero_rounds_cuda"
+  ],
+  "merges_in_range": [
+    "c2d48ad9b5 Record the stream-law batch, the ending fixes and the two forward cards",
+    "1b2ca71738 generated files checked and regenerated on the merged tree",
+    "650b6242e1 Merge lane/release-0-3-0-route-five-scatter-into into integration",
+    "f15bbe4014 Merge lane/release-0-3-0-jvp-effect-laws into integration",
+    "a774524665 Merge lane/release-0-3-0-route-five-broadcast-like into integration",
+    "f75c0f4cb0 Merge lane/release-0-3-0-route-five-softmax-ce into integration",
+    "f61744f0d0 Add the afternoon report page, the card for the passive debug observation gap, and the timeline through the afternoon",
+    "a951ab8f40 generated files checked and regenerated on the merged tree",
+    "ccfc019f24 Merge lane/release-0-3-0-nested-loop-cut-p3 into integration",
+    "a4a6023066 Merge lane/release-0-3-0-branch-capture-residual into integration",
+    "d49770c22c Merge lane/release-0-3-0-str-split-opt-region into integration",
+    "67429cbfdc Merge lane/release-0-3-0-engine-upload-transpose into integration",
+    "ed80e2996d Merge lane/release-0-3-0-upload-transpose into integration",
+    "4127b46354 Merge record/promotion-268-4272882e99ec into integration",
+    "d75d02c6ba Record the afternoon hand-backs, the promotion reading and the card for its new reds"
+  ],
+  "cards_read_at": "60f8d8d2a17161cbd19cbfdd87de5de03589d964",
   "cards_at_publish": {
-    "read_at": "209d39bfe514137107c0abf4955c92ff9c545cee",
-    "known_by_card": [],
+    "read_at": "60f8d8d2a17161cbd19cbfdd87de5de03589d964",
+    "known_by_card": [
+      {
+        "case": "compile.rulesets rulesets_rule_heads_twice_is_idempotent.fvm",
+        "card": "C-1216-154"
+      },
+      {
+        "case": "compile.rulesets rulesets_rule_heads_twice_is_idempotent.nvm",
+        "card": "C-1216-154"
+      },
+      {
+        "case": "gpu.block_residency adam_three_rounds_cuda",
+        "card": "C-1216-155"
+      },
+      {
+        "case": "gpu.block_residency adam_zero_rounds_cuda",
+        "card": "C-1216-155"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a8656410d44f72a138866d9d533713db31cf0be4",
-  "pushed_develop_sha": "209d39bfe514137107c0abf4955c92ff9c545cee",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "4272882e99ecc0d5921855d1a7dadd568d780806",
+  "pushed_develop_sha": "c2d48ad9b50ebbb6f1dcd4ce81add4411bfd258a",
+  "published_by": "promote.mjs publish, after the measurement"
 }
