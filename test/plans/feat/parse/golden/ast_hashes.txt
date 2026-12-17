@@ -3813,7 +3813,7 @@ b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_bo
 cab6a281085251c0 ok test/cases/modules/autodiff/library_struct_discrete_member.cml
 0557e480af2a838b ok test/cases/modules/autodiff/library_struct_loop_state.cml
 233bbf2a20f59f5d ok test/cases/modules/autodiff/library_struct_whole_and_member_both_legs.cml
-6e4b29aa0277ce78 ok test/cases/modules/autodiff/library_tuple_state_while_write.cml
+0db4cdf0ab3ce1c1 ok test/cases/modules/autodiff/library_tuple_state_while_write.cml
 14a97da8c1827c97 ok test/cases/modules/autodiff/library_two_loops.cml
 bb49cbd414405e95 ok test/cases/modules/autodiff/library_unread_member.cml
 ec01840c794c7919 ok test/cases/modules/autodiff/library_vjp_rule.cml

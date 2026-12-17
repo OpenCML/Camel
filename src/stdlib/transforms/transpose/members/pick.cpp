@@ -61,7 +61,15 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
     // both arms are cotangents of. A join created as `float` and then fed one `f32` arm
     // and one `f32` arm breaks the graph's own edge invariant ("arm 0 yields a f32, the
     // merge is a float"), which is a graph the run cannot carry.
-    Type *const joinType = cotangentTypeOf(ref);
+    Type *joinType = cotangentTypeOf(ref);
+    if (joinType == nullptr && ctJoin != rt::kInvalidNodeRef && node->dataType() != nullptr &&
+        camel::core::hasPartialTangent(node->dataType())) {
+        // A join of a tuple that mixes moving and discrete members has no cotangent space as
+        // a whole, but a gradient type of its own (the same type its member cotangents join
+        // into). The arms carry the memberwise tuple, and the member join already built
+        // `ctJoin`; the branch is reversed once, with the aggregate cotangent it holds.
+        joinType = camel::core::gradientTypeOf(const_cast<Type *>(node->dataType()));
+    }
     if (joinType == nullptr) {
         refuse(TransposeRefusalCause::Join);
         os << " node=" << ref << " no-cotangent-space\n";

@@ -2177,6 +2177,15 @@ struct JvpLift {
         if ((type->code() == camel::core::type::TypeCode::Tuple ||
              type->code() == camel::core::type::TypeCode::Struct) &&
             copyOf[source] != rt::kInvalidNodeRef) {
+            // A fill of a value carried member by member recorded the value and the tangent of
+            // each field. Read the boundary pair from those fields: reading it back through the
+            // fill's paired members would make the value depend on the tangent half.
+            if (const auto mixed = pairOfMixedLoopValue(source); mixed.has_value()) {
+                const gc_node_ref_t paired = liftedPair(type, mixed->first, mixed->second);
+                if (paired != rt::kInvalidNodeRef) {
+                    return paired;
+                }
+            }
             if (const auto parts = pairOfAggregateMembers(type, copyOf[source]);
                 parts.has_value()) {
                 const gc_node_ref_t paired = liftedPair(type, parts->first, parts->second);
@@ -3054,6 +3063,9 @@ std::optional<bool> JvpLift::liftFill(
     std::vector<gc_node_ref_t> values;
     std::vector<gc_node_ref_t> memberTangents;
     std::vector<std::pair<gc_node_ref_t, gc_node_ref_t>> memberParts;
+    // A constant member a tuple fill leaves to its template is still one of the fields a
+    // boundary pair reads; record it by field without listing it in the fill.
+    std::vector<std::pair<size_t, gc_node_ref_t>> templateOnlyFields;
     values.reserve(members.size());
     memberTangents.reserve(members.size());
     bool allCopied = true;
@@ -3136,6 +3148,18 @@ std::optional<bool> JvpLift::liftFill(
             }
             if (tupleWithConstantPairs &&
                 interiorPairOf(camel::core::aggregateElement(node->dataType(), field)) == nullptr) {
+                // The fill leaves this member to its template. The boundary pair reads the field
+                // by value, so record the template's constant; a member with no tangent space has
+                // no tangent of its own. A template that is not a constant has no value to record.
+                if (templateSlot.has_value()) {
+                    Type *fieldType = camel::core::aggregateElement(node->dataType(), field);
+                    const gc_node_ref_t constant = transaction.edit().materializeStaticValue(
+                        camel::core::rtdata::fromSlot<const ::Tuple *>(*templateSlot)
+                            ->slotAt(field),
+                        fieldType,
+                        rt::kGCNodeFlagConstant);
+                    templateOnlyFields.emplace_back(field, constant);
+                }
                 continue;
             }
             if (!templateSlot.has_value()) {
@@ -3196,6 +3220,11 @@ std::optional<bool> JvpLift::liftFill(
         for (size_t i = 0; i < fillSlots.size() && i < memberParts.size(); ++i) {
             if (fillSlots[i] < arity) {
                 byField[fillSlots[i]] = memberParts[i];
+            }
+        }
+        for (const auto &[field, constant] : templateOnlyFields) {
+            if (field < byField.size()) {
+                byField[field] = {constant, rt::kInvalidNodeRef};
             }
         }
         fieldsOfStructFill[made] = std::move(byField);
