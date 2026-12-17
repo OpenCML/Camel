@@ -115,3 +115,6 @@ EACH 的并行执行（`taskflow.cpp`/`taskflow.h`，+460/+16）合入：枝面 
 
 - 2026-12-17 05:29（协调者）**263 读数核对**：`attempt.library.*` 全无、`loops.compiled.native.*` 全无、`rewrite_function.ordered` 全无（C-1216-84/87/100 的修与 C-1216-101 在 L74 已验）；`turned red` 只 1 条且是 C-1216-49（ledger，归 C-1216-104）；`var_param.hot_stages_timed_permute` SIGABRT 仍为旧 signal 红（不阻发布）；`compile.var_param_function` 旧账。C-1216-77/78 可关、C-1216-100 记 fixed、C-1216-86 留 park（§九）。
 - 2026-12-17 06:20（协调者）**C-1216-106 派 lane-streams**：枝 `lane/prl-each-c1216-106`（基 L75 `cd479426af` 推入后）；修 `prl/taskflow.cpp` `runEachInBlocks` 的 `collects` 补 `Position+handsOutARun`（或该形态走线性），读数值验；点名 `compile.join`/`each_spread` + prl 相关四后端、对 263 表 0 新红/0 新崩、AST/guards。**S3b 前置**：批 A 迁移另起 `lane/loop-stream-delivery-batch-a` 先落、由 lane-streams 做（task-98 零构建清单仍 lane-misc 交）。
+- 2026-12-17 07:54（协调者）**C-1216-106 已落批 77**：`63f1591395`（`prl/taskflow.cpp` 每轮 106）；批 77 落点 `db380468e1`。
+- 2026-12-17 09:18（协调者）**C-1216-108（task-137）在飞**：lane-prl-race 在做；无新读数/无交回。**C-1216-132** 的 PRL 一类（`openRegionOnTaskflow` 建无 `RunPrograms` 的新 pass）与 C-1216-128 症状同族，等 132 的交回。
+- 2026-12-17 09:40–10:07（协调者）**task-82 换底 M79 中**（`lane/release-0-3-0-showcase-migration`，原 `ac9defb904`，树 `showcase-mig`），随后 `-NoBuild` 复核 + AST 对齐 → 批 81。

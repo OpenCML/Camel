@@ -5,11 +5,12 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：15 页（`<日期>-<主题>.cn.md`）
+## 索引：16 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-17 | [`2026-12-17-early-coordinator.cn`](2026-12-17-early-coordinator.cn.md) — 2026-12-17 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-16 22:00 之后的这一段） |
+| 2026-12-17 | [`2026-12-17-forenoon-coordinator.cn`](2026-12-17-forenoon-coordinator.cn.md) — 2026-12-17 上午协调者报点（北京时间 10:00 落笔；覆盖 06:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-morning-coordinator.cn`](2026-12-17-morning-coordinator.cn.md) — 2026-12-17 清晨协调者报点（北京时间 06:00 落笔；覆盖 02:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-value-repr-root-cause.cn`](2026-12-17-value-repr-root-cause.cn.md) — Value-representation root cause: a read result is not its operand |
 | 2026-12-16 | [`2026-12-16-daily-all-new-reds-triage.cn`](2026-12-16-daily-all-new-reds-triage.cn.md) — 2026-12-16 daily-all 101 条新红按族归类：查已有卡/来源、给开卡清单 |
