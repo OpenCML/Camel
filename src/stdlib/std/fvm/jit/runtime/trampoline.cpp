@@ -440,7 +440,7 @@ slot_t jitHelperBranchArm(slot_t *slots, void *ctx, size_t pc) {
     });
 }
 
-// The three events of a loop of regions. The rules of a round are the interpreter's own
+// The events of a loop of regions. The rules of a round are the interpreter's own
 // (camel/execute/loop_frame.h), so the compiled code runs exactly what gotovm.cpp
 // runs at the same bytecode: the state, the ports and the round counter live in the frame.
 slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
@@ -462,6 +462,16 @@ slot_t jitHelperLoopTest(slot_t *slots, void *ctx, size_t pc) {
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
         return camel::execute::loopTest(*frame, *bc.extra()->loop) ? slot_t{1} : slot_t{0};
+    });
+}
+
+slot_t jitHelperLoopFilter(slot_t *slots, void *ctx, size_t pc) {
+    return runJitHelper(ctx, [&]() -> slot_t {
+        auto *jc     = static_cast<JitContext *>(ctx);
+        Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
+        Frame *frame = reinterpret_cast<Frame *>(slots[0]);
+        GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
+        return camel::execute::loopFilter(*frame, *bc.extra()->loop) ? slot_t{1} : slot_t{0};
     });
 }
 
@@ -492,6 +502,7 @@ slot_t jitHelperBytecode(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperBranchArm(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperLoopBegin(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperLoopTest(slot_t *, void *, size_t) { return {}; }
+slot_t jitHelperLoopFilter(slot_t *, void *, size_t) { return {}; }
 slot_t jitHelperLoopEnd(slot_t *, void *, size_t) { return {}; }
 #endif
 

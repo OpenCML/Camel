@@ -1,0 +1,24 @@
+# A filtered loop over an array is compiled by the JIT: no loop of the graph pulls a stream, so the
+# graph is not left to the interpreter; the filter test itself must keep a refused round out of the
+# body.
+id = "compile.loop_filter_jit"
+order = 340
+tier = "fast"
+tags = ["feat", "compile", "loop", "jit"]
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "loop_filter_jit.body_not_on_refused_round"
+desc = "A JIT-compiled filtered loop over an array: the filter test runs in framed compiled code, and a round the filter refuses runs no body, so its print is not emitted and its division is not evaluated."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_filter_jit.cml"
+args = ["-vv", "${case}", "${backend}"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "2\n[10]\n"
+expect_output_contains = ["compiled & cached graph 'main' as framed code; loop rounds: helper: the loop has an if filter\n"]
+expect_output_not_contains = ["UnknownInternalError", "[Error]", "JIT declined graph 'main'"]

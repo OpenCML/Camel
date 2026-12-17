@@ -8,29 +8,22 @@
 // `inside` and `work` the classic program prints for that n.
 
 func escape_count(cr: float, ci: float) => int sync {
-    var zr = 0.0
-    var zi = 0.0
-    var i = 0
-    loop step = 0 while step < 200 && zr * zr + zi * zi <= 4.0 do {
+    let r = loop zr = 0.0, zi = 0.0, i = 0, step = 0 while step < 200 && zr * zr + zi * zi <= 4.0 do {
         let nr = zr * zr - zi * zi + cr
         let ni = 2.0 * zr * zi + ci
-        zr = nr
-        zi = ni
-        i = i + 1
-        step + 1
+        (nr, ni, i + 1, step + 1)
     }
-    return i
+    return (r->last_or<(0.0, 0.0, 0, 0)>).2
 }
 
 func row(r: int, n: int) => (int, int) sync {
     let cr = float(r) * 3.0 / float(n) - 2.0
     var inside = 0
     var work = 0
-    loop c = 0 while c < n do {
+    loop for c in 0 .. n do {
         let v = escape_count(cr, float(c) * 2.0 / float(n) - 1.0)
         inside = inside + (if v == 200 then 1 else 0)
         work = work + v
-        c + 1
     }
     return (inside, work)
 }

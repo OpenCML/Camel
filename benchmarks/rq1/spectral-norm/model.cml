@@ -20,22 +20,22 @@ func a(i: int, j: int) => float {
 
 /** out[i] = sum_j a(i, j) * v[j] */
 export func multiply_av(v: float[], n: int, var out: float[]) => int {
-    let rounds = loop i = 0 while i < n do {
+    let r = loop total = 0 for i in 0 .. n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(i, j) * v[j])
-        out[i] = (if len(s) == 0 then 0.0 else (s->last).1)
-        i + 1
+        out[i] = (s->last_or<(0, 0.0)>).1
+        total + 1
     }
-    return if len(rounds) == 0 then 0 else rounds->last
+    return r->last_or<0>
 }
 
 /** out[i] = sum_j a(j, i) * v[j] */
 func multiply_atv(v: float[], n: int, var out: float[]) => int {
-    let rounds = loop i = 0 while i < n do {
+    let r = loop total = 0 for i in 0 .. n do {
         let s = loop j = 0, acc = 0.0 while j < n do (j + 1, acc + a(j, i) * v[j])
-        out[i] = (if len(s) == 0 then 0.0 else (s->last).1)
-        i + 1
+        out[i] = (s->last_or<(0, 0.0)>).1
+        total + 1
     }
-    return if len(rounds) == 0 then 0 else rounds->last
+    return r->last_or<0>
 }
 
 func main(n: int) sync {
@@ -44,7 +44,7 @@ func main(n: int) sync {
     var v: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
     var tmp: float[] = (0 .. n)->map<func (i: int) => float { 0.0 }>
 
-    loop k = 0 while k < rounds do {
+    loop for k in 0 .. rounds do {
         multiply_av(u, n, tmp)
         multiply_atv(tmp, n, v)
         multiply_av(v, n, tmp)
@@ -55,7 +55,7 @@ func main(n: int) sync {
     let bv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + u[i] * v[i])
     let vv = loop i = 0, acc = 0.0 while i < n do (i + 1, acc + v[i] * v[i])
 
-    let bvLast = (if len(bv) == 0 then (0, 0.0) else bv->last).1
-    let vvLast = (if len(vv) == 0 then (0, 0.0) else vv->last).1
+    let bvLast = (bv->last_or<(0, 0.0)>).1
+    let vvLast = (vv->last_or<(0, 0.0)>).1
     '{:.9f}'->format<sqrt(bvLast / vvLast)>->println
 }

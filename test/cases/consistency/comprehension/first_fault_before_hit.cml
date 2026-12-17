@@ -1,0 +1,12 @@
+/**
+ * A round before the first hit that faults ends the read with that fault, not with `null` and not
+ * with a later round's element. Round 0's condition holds but its body fails; round 1 would be the
+ * first hit. The answer is round 0's fault, reported with its kind and message.
+ */
+func body(x: int) => int {
+    if x == 0 then fail('FirstFault', 'a round before the first hit faults') else x
+}
+
+func main() sync {
+    println((each for x in [0, 1, 2]->stream if x < 2 do body(x))->first)
+}

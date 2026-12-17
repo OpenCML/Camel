@@ -1,0 +1,48 @@
+/**
+ * The library search words have one definition over an array and over a stream: `find` is the
+ * first kept round, `any` is whether a kept round exists, `all` is whether no round is refused,
+ * and `first_of` is the first round to answer. Arrays are read through their stream, so a word
+ * that stops at the first answer does not ask for the positions after it.
+ */
+func find_pred(x: int) => bool {
+    if x == 2 then fail('FindLate', 'find asked for an element after the first kept one') else x == 1
+}
+
+func all_pred(x: int) => bool {
+    if x == 2 then fail('AllLate', 'all asked for an element after the first refused one') else x == 0
+}
+
+func first_value(x: int) => int {
+    if x == 2 then fail('FirstOfLate', 'first_of started a round after the first result') else x * 10
+}
+
+func main() sync {
+    // find, over an array and over a stream
+    println([3, 9, 2]->find<func (x: int) => bool { x > 4 }> ?? -1)
+    println([3, 9, 2]->find<func (x: int) => bool { x > 9 }> ?? -1)
+    println(stream([3, 9, 2])->find<func (x: int) => bool { x > 4 }>)
+    println(stream([3, 9, 2])->find<func (x: int) => bool { x > 9 }>)
+    // any, over an array and over a stream
+    println([3, 9, 2]->any<func (x: int) => bool { x > 4 }>)
+    println([3, 9, 2]->any<func (x: int) => bool { x > 9 }>)
+    println(stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>)
+    println(stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>)
+    // all, over an array and over a stream
+    println([3, 9, 2]->all<func (x: int) => bool { x > 1 }>)
+    println([3, 9, 2]->all<func (x: int) => bool { x > 2 }>)
+    println(stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>)
+    println(stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>)
+    // first_of, over an array and over a stream; one round and no round
+    println([1]->first_of<func (x: int) => int { x * 10 }>)
+    println(stream([1])->first_of<func (x: int) => int { x * 10 }>)
+    println(([] as int[])->first_of<func (x: int) => int { x * 10 }>)
+    println(stream([] as int[])->first_of<func (x: int) => int { x * 10 }>)
+    // The search words stop at the first answer; the element after it would fault if asked.
+    println([1, 2, 3]->find<find_pred> ?? -1)
+    println(stream([1, 2, 3])->find<find_pred>)
+    println([1, 2, 3]->any<find_pred>)
+    println([1, 2, 3]->all<all_pred>)
+    // first_of starts no round after the one that answered.
+    println([1, 2, 3]->first_of<first_value>)
+    println(stream([1, 2, 3])->first_of<first_value>)
+}
