@@ -246,7 +246,7 @@ expect_stdout_exact = "[a, b]\n2\n[a, b, c]\n[ax, by]\n[]\n0\n[h, €]\n"
 
 [[tests]]
 name = "each.find_gives_one_or_none"
-desc = "`find for` is one EACH whose join stops at the first round whose condition holds: the value is that round's element, and null when no round's condition holds."
+desc = "An `each` over a stream with `->first` answers the first kept round's element, and null when no round's condition holds."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
 args = ["${case}", "std::nvm"]
@@ -256,7 +256,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.find_gives_one_or_none.fvm"
-desc = "The same `find for` with the bytecode back end running it: the round it stops at and the null of the one it does not are the ones nvm answers."
+desc = "The same first-kept `each` with the bytecode back end running it: the round it answers and the null of the one it does not are the ones nvm answers."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_for_one_or_none.cml"
 args = ["${case}", "std::fvm"]
@@ -474,7 +474,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.a_zero_is_a_value"
-desc = "`find` and `race` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the round itself -- a condition that did not hold, or a body whose own type is `T?` that answered null -- and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
+desc = "The first kept round of an `each` and the first answering round of an arrived `each` give one round's result, and `0` is a value: a round that hands out 0 kept something, so the search stops there instead of running on to the round after it. What keeps nothing is the condition that did not hold, and the same holds for `false`. A run that read the slot rather than the round answered `1` where the first round was the answer."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_zero_is_a_value.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -532,7 +532,7 @@ timeout_ms = 30000
 # set and the values by position.
 [[tests]]
 name = "each.range_rounds_are_walked"
-desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either keeps its `EACH` -- a round's element comes from the two bounds and the round's number, never from an array it builds -- so the rounds' prints interleave while the collected value keeps round order; a pure find over an interval answers the lowest round whose condition holds. Every shape is accepted -- no round is refused with it iterates over a Range -- and each back end's lines are read by the script below: the prints as a set, the six values in order."
+desc = "A loop over a Range value and over an interval both count the integers they name; an effectful each over either keeps its `EACH` -- a round's element comes from the two bounds and the round's number, never from an array it builds -- so the rounds' prints interleave while the collected value keeps round order; a first-kept each over an interval answers the lowest round whose condition holds. Every shape is accepted -- no round is refused with it iterates over a Range -- and each back end's lines are read by the script below: the prints as a set, the six values in order."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/range_rounds.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -560,16 +560,17 @@ assert(values[i] === expected[i], `value ${i + 1} is ${values[i]}, expected ${ex
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
-# `race`'s join is `fastest`, and the first two readings below are the same program at two thread
-# counts: the arm written first spins for tens of milliseconds in a plain (non-recursive) function and
-# answers its sum, the arm written second answers 987 at once, and the race runs five times so a winner
-# that is only sometimes the fast arm shows as a mixed column. The arm is plain on purpose: one that
-# calls a function *value* keeps its `EACH[fastest]` too -- the reach of an arm does not make a
-# repetition give its EACH up -- and the `race_with_a_function_value_arm_*` entries below read that.
+# The arrived shape over a counted space with `->first`, and the first two readings below are the same
+# program at two thread counts: the arm written first spins for tens of milliseconds in a plain
+# (non-recursive) function and answers its sum, the arm written second answers 987 at once, and the
+# run repeats five times so a winner that is only sometimes the fast arm shows as a mixed column. The
+# arm is plain on purpose: one that calls a function *value* keeps the old race form's `EACH[fastest]`
+# too -- the reach of an arm does not make a repetition give its EACH up -- and the
+# `race_with_a_function_value_arm_*` entries below read that shape.
 [[tests]]
 cores = 8
 name = "each.race_fastest_takes_the_fast_arm"
-desc = "`race` answers with the first round that finishes, and at eight threads that is the arm written second: it answers at once while the arm written first spins, so all five lines are `987`. The entry pins that value, not a set of the arms' values -- the slow arm's value here is the round that cannot win at this thread count, and accepting it would let a run that took the wrong arm pass. What makes it red: any line that is not `987`, which is what a fallback to `first`, a serial walk or a race that handed the wrong round its answer would print. The graph shape is read by the nvm entry `each.race_is_one_each_with_the_fastest_join`, which is an `EACH[fastest]`."
+desc = "The arrived shape of `each` over a counted space with `->first` answers with the first round that finishes, and at eight threads that is the arm written second: it answers at once while the arm written first spins, so all five lines are `987`. The entry pins that value, not a set of the arms' values -- the slow arm's value here is the round that cannot win at this thread count, and accepting it would let a run that took the wrong arm pass. The space is an array of two rounds and both run; what makes it red: any line that is not `987`, which is what a fallback to program order, a serial walk or a join that handed the wrong round its answer would print."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -593,7 +594,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: there is no worker to finish a round early, so `fastest` falls back to `first`, the round that completes first in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a race that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
+desc = "The same program on one thread: there is no worker to finish a round early, so the rounds are read in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose program-order fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -601,8 +602,8 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// One thread: no round can finish before the round started earlier, so `first` decides, and the arm
-// written first spins and answers its sum. The fast arm's value cannot appear here.
+// One thread: no round can finish before the round started earlier, so the first completion is the arm
+// written first, which spins and answers its sum. The fast arm's value cannot appear here.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 5, `${lines.length} result(s), expected 5`)
 const allowed = ['1124999250000']
@@ -988,7 +989,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "find.over_string"
-desc = "`find for c in s` walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. The rounds are the ones `each.over_string` walks, stopped at the first that holds; the three answers run on the four back ends with one output."
+desc = "A first-kept `each` over a string walks the space `each` and `for` walk -- a string's code points in order -- and answers the element of the first round whose condition holds, null when none does. A string is a counted space, so the rounds are computed as an array and `->first` reads the first kept round; the three answers run on the four back ends with one output."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1000,12 +1001,13 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
-# A map is a space the three words share, and `find` and `race` are the two that read one answer out
-# of it. `each` over a map is `each.over_map`, and what `for` walks is `each.and_for.over_map`: the
-# rounds of an entry here are those rounds, read by the join that stops early.
+# A map is a space the by-position and first-kept shapes share, and the first-kept and arrived shapes
+# read one answer out of it. `each` over a map is `each.over_map`, and what `for` walks is
+# `each.and_for.over_map`: the rounds of an entry here are those rounds, computed as an array; a
+# counted space is eager, so the first-kept shape reads the first kept round after the rounds run.
 [[tests]]
 name = "find.over_map"
-desc = "`find for p in m` walks the pairs of a map in key order and answers the element of the first round whose condition holds, null when none does: the keys are read in the map's own order, so the answer does not depend on which round the scheduler starts first. The four back ends give the same three answers."
+desc = "A first-kept `each` over a map walks the pairs of a map in key order and answers the element of the first round whose condition holds, null when none does. A map is a counted space, so the rounds are computed as an array and `->first` reads the first kept round; the keys are read in the map's own order, so the answer does not depend on which round the scheduler starts first. The four back ends give the same three answers."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1019,7 +1021,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "race.over_map"
-desc = "`race for p in m` walks the same pairs and answers the round that hands out a non-null value: a round that hands out `null` did not answer, so a map where exactly one round answers has one answer on every back end. The value is that round's, and null when no round answers."
+desc = "The arrived shape over a map's iteration space walks the same pairs and answers the round the condition keeps: a map where exactly one round answers has one answer on every back end. The value is that round's, and null when no round answers."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_map.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1038,7 +1040,7 @@ timeout_ms = 60000
 # agreement is pinned on the entry itself (`expect_stdout_exact` for every one of them).
 [[tests]]
 name = "race.over_string"
-desc = "`race for c in s` walks the space `for` and `each` walk -- a string's code points in order -- and answers the round that hands out a non-null value: a round that hands out `null` did not answer, so a string where exactly one round answers has one answer on every back end, and null when none does. The value is that round's, and its type is the round's; the three answers run on the four back ends with one output."
+desc = "The arrived shape over a string's code points walks the space `for` and `each` walk -- in order -- and answers the round the condition keeps: a string where exactly one round answers has one answer on every back end, and null when none does. The value is that round's, and its type is the round's; the three answers run on the four back ends with one output."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_over_string.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1685,7 +1687,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 8
 name = "each.find_around_a_round_that_repeats"
-desc = "A stopping `find` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` when it did, which is what the boundary has to hand back."
+desc = "A first-kept `each` whose answering round runs a repetition that counts itself into a resource: the answer is the round's value (`3`) and the last line says whether that repetition left a mark at all -- `counted` when it did, which is what the boundary has to hand back."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_nested_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
