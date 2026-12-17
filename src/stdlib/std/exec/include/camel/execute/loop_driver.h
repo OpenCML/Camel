@@ -92,6 +92,10 @@ struct LoopShape {
     /// name of it (`ExecLoop::handedStates`, decided where the plan is built): the value is the one
     /// this graph's own update made, with no other reader, so no share is made at the entry.
     uint32_t handedStates = 0;
+    /// The loop's node value is the terminal record `(terminal, rounds)`, not its state and
+    /// collection (ExecLoop::terminalRecord). Its body result's collection components are the
+    /// values a round collects, not the arrays of a non-terminal collecting loop's value.
+    bool terminalRecord = false;
 
     bool valueIsTuple() const { return layout.stateCount > 1 || layout.collectionCount != 0; }
     bool collecting() const { return layout.collectionCount != 0; }
@@ -298,12 +302,21 @@ template <typename Host> inline void startLoopState(const LoopShape &shape, Host
             shape.valueType);
     }
     for (size_t c = 0; c < shape.layout.collectionCount; ++c) {
-        const auto *arrayType = static_cast<const camel::core::type::ArrayType *>(
-            shape.valueType->typeAt(shape.layout.collectionValueIndex(c)));
-        work->set(
-            shape.layout.collectionValueIndex(c),
-            detail::newCollectionArray(arrayType),
-            shape.valueType);
+        const size_t index                 = shape.layout.collectionValueIndex(c);
+        camel::core::type::Type *component = shape.valueType->typeAt(index);
+        // In a terminal-record loop the body result's collection component is the value a round
+        // collects, not an array (ExecLoop::terminalRecord); the initial tape is an empty array of
+        // that element type. A collecting loop's own value still names the array itself.
+        const auto *arrayType = shape.terminalRecord
+                                    ? camel::core::type::ArrayType::create(component)
+                                    : static_cast<const camel::core::type::ArrayType *>(component);
+        if (shape.terminalRecord) {
+            // The body result's component type is the collected element, not an array; store the
+            // empty initial tape as its own value rather than materialising it through that type.
+            work->set(index, detail::newCollectionArray(arrayType));
+        } else {
+            work->set(index, detail::newCollectionArray(arrayType), shape.valueType);
+        }
     }
     host.setStateValue(camel::core::rtdata::toSlot(work));
 }

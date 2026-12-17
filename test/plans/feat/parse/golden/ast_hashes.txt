@@ -2154,8 +2154,8 @@ d02b21dbcf6dcf18 ok test/cases/compile/stream/delivering_loop_not_run.cml
 b43301604286fd1e ok test/cases/compile/stream/each_filter_keeps_nothing.cml
 2e91e4d33d03a1ae ok test/cases/compile/stream/each_filter_over_a_stream.cml
 9047ec91c6258444 ok test/cases/compile/stream/each_paired_stream_space.cml
-3796d491cd14e09d ok test/cases/compile/stream/ending_rounds.cml
-80271886118b14d6 ok test/cases/compile/stream/ending_rounds_join.cml
+11cf74da053adddc ok test/cases/compile/stream/ending_rounds.cml
+11d2ec9e17043a66 ok test/cases/compile/stream/ending_rounds_join.cml
 0f803e679ae660a0 ok test/cases/compile/stream/err_last_of_an_empty_stream.cml
 2b064075f874affa ok test/cases/compile/stream/err_stream_type_resources_pure.cml
 eec9353e7e9f4323 ok test/cases/compile/stream/fanout_effects.cml
@@ -3535,6 +3535,8 @@ f5233fc2b6a6112b ok test/cases/linear/loops/state_in_place_block.cml
 9f03b4ce5b0c77ae ok test/cases/linear/loops/state_nested_in_place.cml
 2fee53c7a35381c9 ok test/cases/linear/loops/state_sequence_struct.cml
 73ad784f46cafcfa ok test/cases/linear/loops/struct_state.cml
+2dae1d8d59e8082d ok test/cases/linear/loops/terminal_record_eaches.cml
+c110baef6f712fe9 ok test/cases/linear/loops/terminal_record_loops.cml
 c8b9f08950b36fec ok test/cases/linear/loops/tuple_destructure.cml
 1266adcf0f5a2873 ok test/cases/linear/loops/while_var_round_value.cml
 06b7deea1c692963 ok test/cases/linear/loops/without_state.cml

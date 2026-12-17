@@ -164,12 +164,13 @@ struct LoopFrameHost {
 
 inline LoopShape loopShapeOf(const camel::runtime::ExecLoop &loop) {
     return LoopShape{
-        .iterates     = loop.iterates,
-        .layout       = loop.layout,
-        .handsOutARun = loop.handsOutARun,
-        .valueType    = loop.valueType,
-        .origin       = loop.origin,
-        .handedStates = loop.handedStates,
+        .iterates       = loop.iterates,
+        .layout         = loop.layout,
+        .handsOutARun   = loop.handsOutARun,
+        .valueType      = loop.valueType,
+        .origin         = loop.origin,
+        .handedStates   = loop.handedStates,
+        .terminalRecord = loop.terminalRecord,
     };
 }
 

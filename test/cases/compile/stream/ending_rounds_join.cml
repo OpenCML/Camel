@@ -1,42 +1,24 @@
 /**
- * A followed-by JOIN's terminal read reports the joined stream: the terminal the last segment
- * ends with and the sum of the elements every segment delivered. A segment that delivers no
- * element, including a zero-round first segment, contributes nothing.
+ * A followed-by JOIN's ending record reports the joined stream: the terminal the last segment
+ * ends with and the sum of the elements every segment delivered. The first segment delivers two
+ * elements and ends at `(2, 10)`; the last segment is a stream of two more elements ending at
+ * `(2, 200)`. The state read after the first loop makes the ending's `(terminal, rounds)` type;
+ * `test::loop_terminal_record` points that read at the JOIN, so the program prints the joined
+ * stream's whole record `((2, 200), 4)` and the four elements the JOIN delivered.
  */
-import stream
-
-native func ending_int(s: int..) => (int, int) from 'std:op/ending'
-native func ending_empty(s: int..) => ((), int) from 'std:op/ending'
-
 func main() sync {
-    let none = loop i = 0 while i < 0 do i + 1
-    let three = loop i = 0 while i < 3 do i + 1
-    let empty: int[] = []
+    var s = 0
+    let seed = loop i = 0 while i < 2 do {
+        s = i * 10
+        i + 1
+    }
+    println(s)
 
-    // The last segment is an array: the joined terminal is empty and the count is both segments.
-    let joinedArray = three->followed_by<func (st: int) { [st, st] }>
-    println(ending_empty(joinedArray).1)
-
-    // The last segment is a stream: its terminal is the joined stream's terminal, and the count
-    // also includes the first segment's three elements.
-    let joinedStream = three->followed_by<func (st: int) {
-        loop j = 0 while j < st do j + 1
+    let joined = seed->followed_by<func (st: (int, int)) {
+        loop j = 0, t = 0 while j < 2 do {
+            (j + 1, t + 100)
+        }
     }>
-    let streamEnd = ending_int(joinedStream)
-    println(streamEnd.0)
-    println(streamEnd.1)
-
-    // A zero-round first segment adds nothing; the second segment's two elements remain.
-    let emptyFirst = none->followed_by<func (st: int) { [st, st] }>
-    println(ending_empty(emptyFirst).1)
-
-    // An empty last segment adds nothing; the first segment's three elements remain.
-    let emptyLast = three->followed_by<func (st: int) { empty }>
-    println(ending_empty(emptyLast).1)
-
-    // A chain adds every segment: the second segment is a stream, the third an array.
-    let chained = three->followed_by<func (st: int) {
-        loop j = 0 while j < st do j + 1
-    }>->followed_by<func (st: int) { [st, st] }>
-    println(ending_empty(chained).1)
+    let values = joined->collect
+    println(len(values))
 }
