@@ -3998,28 +3998,37 @@ std::optional<bool> JvpLift::liftOper(
         return std::nullopt;
     }
     const std::string_view uri = body->uri();
-    // An operator with an external effect (a print, the clock, the profiler) is
-    // executed as written, and its derivative is zero: asking the rule table for a
-    // forward rule would ask it to differentiate a write to the outside world, and the
-    // honest answer -- "there is no such rule" -- would stop a program whose effect
-    // the lift has no business touching. The copy keeps the operator and its inputs, so
-    // the effect runs the same number of times it ran before. The record's answer is
-    // read here (`Effectful` reaches outside the program, and a clause nobody stated is
-    // read the same way).
+    // An operator with an external effect and no forward law (a print, the clock, the profiler) is
+    // executed as written, and its derivative is zero: asking the rule table where there is no law
+    // for it would ask the lift to differentiate a write to the outside world, and the honest
+    // answer -- "there is no such rule" -- would stop a program whose effect the lift has no
+    // business touching. The copy keeps the operator and its inputs, so the effect runs the same
+    // number of times it ran before. The record's answer is read here (`Effectful` reaches outside
+    // the program, and a clause nobody stated is read the same way).
+    //
+    // A law changes the question. When the family holds a forward law for the operator and its
+    // operand count, the law is the operator's own statement of its tangent, and the lift must ask
+    // it: `debug::print` is the first, an observed write that gives its operand back and whose laws
+    // say the derivative is the identity (`lib/rulesets/jvp.cml#jvp_print`). Its forward copy
+    // still runs in the value half, while the law supplies the direction. An effectful operator
+    // with no law still takes the zero below; an effectful operator with a law whose law does not
+    // fit the node is refused by the rule path, not silently given a derivative of zero.
     const camel::core::sem::Effect effect = camel::core::OperatorTable::instance().effectOf(uri);
     // What the record states decides, and nothing else: an operator whose effect reaches outside
-    // the program has no derivative, whatever its operands do. Its copy is the statement itself,
-    // it runs once, in the forward half -- the half that holds the values, which is what `inputs`
-    // above already reads (`valueOf`, never the pair) -- and no direction is produced for it. A
-    // derivative must not depend on whether a program printed something: the same body with and
-    // without the print has to answer the same numbers, which is why the operand moving is not a
-    // reason to refuse.
+    // the program and declares no forward law has no derivative, whatever its operands do. Its copy
+    // is the statement itself, it runs once, in the forward half -- the half that holds the values,
+    // which is what `inputs` above already reads (`valueOf`, never the pair) -- and no direction is
+    // produced for it. A derivative must not depend on whether a program printed something: the
+    // same body with and without the print has to answer the same numbers, which is why the
+    // operand moving is not a reason to refuse.
     //
     // The two readings that stay conservative are the ones where the record does not say the
     // operator reaches outside: a clause nobody stated, and one that calls a function it is handed.
     // There a value with a direction and a result with a space is differentiated by its rule or
     // refused by name, because a zero would be a derivative nobody computed (`:mark/reduce_arr`
     // answered zeros that way).
+    const bool hasForwardLaw  = effect == camel::core::sem::Effect::Effectful &&
+                                !state.family.rulesOf(std::string(uri), dataOperandCount).empty();
     bool readsAMovingValue    = false;
     bool callsAHandedFunction = false;
     for (const gc_node_ref_t original : originals) {
@@ -4041,7 +4050,8 @@ std::optional<bool> JvpLift::liftOper(
         readsAMovingValue =
             readsAMovingValue && camel::core::tangentSpaceOf(node->dataType()).hasSpace();
     }
-    if ((effect == camel::core::sem::Effect::Effectful && !callsAHandedFunction) ||
+    if ((effect == camel::core::sem::Effect::Effectful && !callsAHandedFunction &&
+         !hasForwardLaw) ||
         (effect == camel::core::sem::Effect::Undeclared && !readsAMovingValue)) {
         if (pairOf(node->dataType()) != nullptr) {
             tangentOf[ref] = zeroConstantFor(node->dataType());
