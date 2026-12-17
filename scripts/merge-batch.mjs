@@ -198,6 +198,8 @@
  */
 
 import { spawnSync } from './lib/child-process.mjs'
+import { fileURLToPath } from 'node:url'
+import { ALLOW_STALE_TOOL_FLAG, guardToolVersion } from './lib/tool-self-version.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -446,6 +448,7 @@ function parseArgs(argv) {
         else if (name === '--push') out.push = true
             else if (name === '--allow-revert') out.allowRevert = true
         else if (name === '--atomic') out.atomic = true
+        else if (name === ALLOW_STALE_TOOL_FLAG) continue
         else fail(2, `unknown argument '${name}'`)
     }
     if (!out.seat) fail(2, '--seat <worktree> is required')
@@ -1841,6 +1844,7 @@ function refuseUnhookedSeat() {
 }
 
 function main() {
+    guardToolVersion({ tool: 'merge-batch', scriptPath: fileURLToPath(import.meta.url), argv: process.argv.slice(2), refuseCode: 2 })
     const args = parseArgs(process.argv.slice(2))
     batchArgs = args
     seat = path.resolve(args.seat)
