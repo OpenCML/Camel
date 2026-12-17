@@ -486,16 +486,6 @@ slot_t isConstantKernel(ArgsView &, ArgsView &norm, Context &) {
     return toSlot<Bool>(node.kind() == GCNodeKind::Data && node.dataIndex() < 0);
 }
 
-/// Whether the node's value is held through the GC heap (a string, an array, a tensor, a Json, a
-/// function, or a composite with such a field) rather than by its bytes. A fold rule's `const`
-/// parameter matches a plain constant through the graph's static slot; a GC-traced value is one
-/// the evaluator has to compute and copy.
-slot_t isGcTracedKernel(ArgsView &, ArgsView &norm, Context &) {
-    const auto *handle  = norm.get<Handle *>(0);
-    const NodeView node = viewOf(handle, "graph.is_gc_traced");
-    return toSlot<Bool>(node.dataType() != nullptr && node.dataType()->isGCTraced());
-}
-
 /// The value a constant keeps in the graph's static area: a DATA node whose `dataIndex` is the
 /// negative half of the one field, read from the area its own representation keeps (`isDraft()`),
 /// with that area's bound checked. `std::nullopt` for a node that is no constant and for an index
@@ -1554,7 +1544,6 @@ const std::vector<ReadOp> &readOps() {
         {"alive", aliveKernel},
         {"value_users", valueUsersKernel},
         {"is_constant", isConstantKernel},
-        {"is_gc_traced", isGcTracedKernel},
         {"constant_bytes", constantBytesKernel},
         {"bit_pattern", bitPatternKernel},
         {"kind", kindKernel},
