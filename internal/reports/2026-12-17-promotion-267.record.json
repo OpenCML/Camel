@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 264,
-  "tip": "53e2c767a7e5f53da3c04b069ab52353e5589685",
+  "promotion": 267,
+  "tip": "5afcdda6055bd169021a5e902e97078ff74066c2",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cpp/standalone_bridge.cpp (cpp), src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/stdlib/std/exec/exec_plan.cpp (exec), src/compile/include/camel/compile/gct/tree.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gir/builder_call.cpp (shared) and 18 more changed)",
-    "note": "1178 entries of the fast layer declare more than one back end (3984 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1178,
-    "copies": 3984,
+    "why": "all (because src/kernel/core/operator_table.cpp (shared) changed)",
+    "note": "1184 entries of the fast layer declare more than one back end (4004 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1184,
+    "copies": 4004,
     "names": [
       "fvm",
       "inline_fvm",
@@ -93,6 +93,7 @@
       "test/plans/feat/compile/literals.plan.toml",
       "test/plans/feat/compile/long_expression.plan.toml",
       "test/plans/feat/compile/loop_filter.plan.toml",
+      "test/plans/feat/compile/loop_filter_jit.plan.toml",
       "test/plans/feat/compile/loop_value_stateless.plan.toml",
       "test/plans/feat/compile/loop_value_states.plan.toml",
       "test/plans/feat/compile/match_guard.plan.toml",
@@ -500,16 +501,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 472,
-    "hash": "c13303e73a591130ca9deb47a7b7043d81165167444683fdf5f1d6961dfe5034"
+    "count": 473,
+    "hash": "40da42c7f0b736bc3b2c20e7f74362127ef822cadf8d217c9b2219007b899494"
   },
   "jobs": 8,
-  "measured_at": "2026-12-16T22:47:52.670Z",
+  "measured_at": "2026-12-17T03:50:48.159Z",
   "readings": {
-    "total": 8692,
-    "pass": 8348,
-    "fail": 273,
-    "red": 273,
+    "total": 8722,
+    "pass": 8414,
+    "fail": 237,
+    "red": 237,
     "not_run": 0,
     "skip": 66,
     "known": 5,
@@ -520,32 +521,84 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ],
-    "crashed": 1,
-    "hung": 0,
-    "load_induced": 0,
-    "unmeasured": 0
+    ]
   },
   "comparison": {
-    "against": "2026-12-17-promotion-263-reds.tsv",
+    "against": "2026-12-17-promotion-266-reds.tsv",
     "baseline_note": null,
-    "new_reds": 1,
+    "new_reds": 0,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [
-      "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable"
-    ],
-    "vanished_reds": 0,
+    "unattributed_reds": [],
+    "vanished_reds": 9,
     "unread_reds": 0,
     "unread_red_names": [],
     "unread_note": null,
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [],
-    "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-17-promotion-264-reds.tsv"
+    "known_by_card": [
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+        "card": "C-1216-141"
+      }
+    ],
+    "turned_red_with_card": [
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+        "card": "C-1216-141"
+      }
+    ],
+    "red_names_file": "internal/reports/2026-12-17-promotion-267-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -556,52 +609,48 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "host_fate": {
-    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
-    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
-    "hung_cpu_share": 0.25,
-    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
-    "crashed": [
-      {
-        "case": "compile.var_param_function/var_param.hot_stages_timed_permute",
-        "signal": "SIGABRT"
-      }
-    ],
-    "hung": [],
-    "load_induced": [],
-    "unmeasured": []
-  },
-  "red_table": "internal/reports/2026-12-17-promotion-264-reds.tsv",
-  "red_table_rows": 273,
-  "durations_file": "internal/reports/2026-12-17-promotion-264-durations.tsv",
-  "durations_on": "record/promotion-264-53e2c767a7e5",
-  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-264-reds.tsv",
-  "new_red_names": [
-    "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable"
-  ],
-  "merges_in_range": [
-    "53e2c767a7 Add morning report, cards for the new reds, and item records after the rules and split-library merge",
-    "cd479426af generated files checked and regenerated on the merged tree",
-    "67f9a67352 Merge lane/release-0-3-0-libcamel-split-s3 into integration",
-    "d8c1372fd7 Merge lane/release-0-3-0-rules-3a into integration",
-    "b1f6d41566 Record the two guard findings that stopped the batch and the state of the reports before the rerun",
-    "7b81ac74c7 Add the morning report, the value-representation page and the work items behind the new cards, and retire the older promotion card tables",
-    "6602dc07ee Merge record/promotion-263-e45c9ee4175c into integration",
-    "939ffc41f3 Record the cards for the seven reds promotion 263 found and the work items behind them"
-  ],
-  "cards_read_at": "47d3c88911934c62e89d244745694bfe21d8d190",
+  "red_table": "internal/reports/2026-12-17-promotion-267-reds.tsv",
+  "red_table_rows": 237,
+  "durations_file": "internal/reports/2026-12-17-promotion-267-durations.tsv",
+  "durations_on": "record/promotion-267-5afcdda6055b",
+  "next_promotion_compares_against": "internal/reports/2026-12-17-promotion-267-reds.tsv",
+  "cards_read_at": "5afcdda6055bd169021a5e902e97078ff74066c2",
   "cards_at_publish": {
-    "read_at": "47d3c88911934c62e89d244745694bfe21d8d190",
+    "read_at": "5afcdda6055bd169021a5e902e97078ff74066c2",
     "known_by_card": [
       {
-        "case": "opt.commit_fault_shapes fig5_rejected_commit.mnist_anchor_unreachable",
-        "card": "C-1216-113"
+        "case": "modules.stdlib_faults stdlib.fault.index.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_empty.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.index_negative.opt",
+        "card": "C-1216-63"
+      },
+      {
+        "case": "modules.stdlib_faults stdlib.fault.repeat_huge.opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.str_chars.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "modules.stdlib_values stdlib.utf8_string.inline_opt",
+        "card": "C-1216-141"
+      },
+      {
+        "case": "runtime.held_graphs runtime.held_graphs.the_program_runs_after_the_optimizer",
+        "card": "C-1216-141"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "e45c9ee4175c46063a8f0a02a1068d4a5b244bfd",
-  "pushed_develop_sha": "53e2c767a7e5f53da3c04b069ab52353e5589685",
-  "published_by": "promote.mjs publish, after the measurement"
+  "develop_before": "209d39bfe514137107c0abf4955c92ff9c545cee",
+  "pushed_develop_sha": "5afcdda6055bd169021a5e902e97078ff74066c2",
+  "published_by": "promote.mjs start --publish, after the measurement"
 }
