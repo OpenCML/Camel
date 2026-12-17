@@ -927,6 +927,11 @@ class ExecPlan {
     /// leaves before that row runs gives it back here. Built with the rows.
     std::vector<gc_data_idx_t> refFrameHeldSlots;
     std::span<const gc_data_idx_t> frameHeldSlots() const { return refFrameHeldSlots; }
+    /// By entry of `refFrameHeldSlots`: the value at that slot is kept for the program (the graph's
+    /// result or a module's static hold), so an activation that ends normally leaves the slot for
+    /// the caller instead of giving it back. A fault or an abandoned activation gives it back.
+    std::vector<uint8_t> refFrameHeldKept;
+    std::span<const uint8_t> frameHeldKept() const { return refFrameHeldKept; }
     /// By data slot: the node whose rows run where the instruction that writes the slot runs, and
     /// `kInvalidNodeRef` for a slot no such node writes. A back end that runs bytecode has the
     /// instruction's destination slot where the node-form back ends have the node, and the rows are

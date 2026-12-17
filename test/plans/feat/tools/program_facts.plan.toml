@@ -345,7 +345,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "program_facts.range_narrowing"
-desc = "A loop state is joined from its initial value and its body's next value, and the body's state port is narrowed by the loop's ordering condition: `i < 10` gives the head [0, 9] and the loop value [0, 10], `i > 0` gives the head [1, 10]. The loop node anchors that state range even when it delivers the states as a stream or a sequence. A branch arm is narrowed under the comparison that selects it. A condition that is not an ordering comparison of the state, or an ordering comparison of another value, narrows nothing and the loop reaches the top. The value of a `(loop…)->last` call is the top: it reads the last element of a stream through `EACH[collect]` and `last_arr`, and range propagation through streams and arrays is outside this batch; the call result in `main` is asserted as `all` accordingly."
+desc = "A loop state is joined from its initial value and its body's next value, and the body's state port is narrowed by the loop's ordering condition: `i < 10` gives the head [0, 9] and the loop value [0, 10], `i > 0` gives the head [1, 10]. The loop node anchors that state range even when it delivers the states as a stream or a sequence. A branch arm is narrowed under the comparison that selects it. A condition that is not an ordering comparison of the state, or an ordering comparison of another value, narrows nothing and the loop reaches the top. The last element of a collecting loop keeps the loop's state range: a collecting `for` loop hands out its collection through a member read, and `last_arr` reads the loop's range through it; the plain loop's call result is `[0, 0]` and the guarded loop's is `[0, 10]`. A `while` loop's `(loop…)->last`, which reads a stream through `EACH[collect]`, stays at the top; a non-last read of the same loop's sequence and `last` of an ordinary array literal also stay at the top, so `main` still contains `all` while it contains `[0, 10]`."
 kind = "behavior"
 case = "../../../cases/tools/facts/range_narrowing.cml"
 args = ["inspect", "--facts", "${case}"]
@@ -370,6 +370,15 @@ assert(values('loop_for_ten').includes('[0, 9]'), `loop_for_ten head: ${values('
 assert(values('loop_for_ten').includes('[0, 10]'), `loop_for_ten loop value: ${values('loop_for_ten')}`)
 const plain = values('loop_for_plain')
 assert(plain.includes('[0, 0]'), `loop_for_plain: ${plain}`)
+const tenResult = values('loop_for_ten_result')
+assert(tenResult.includes('[0, 10]'), `loop_for_ten_result: ${tenResult}`)
+assert(tenResult.every(v => v !== 'all'), `loop_for_ten_result reached the top: ${tenResult}`)
+const plainResult = values('loop_for_plain_result')
+assert(plainResult.includes('[0, 0]'), `loop_for_plain_result: ${plainResult}`)
+assert(plainResult.every(v => v !== 'all'), `loop_for_plain_result reached the top: ${plainResult}`)
+assert(values('loop_for_first').includes('all'), `a non-last read should stay the top: ${values('loop_for_first')}`)
+assert(values('literal_last').includes('all'), `the last of an ordinary array should stay the top: ${values('literal_last')}`)
+assert(values('loop_to_ten').includes('all'), `a stream's last should stay the top: ${values('loop_to_ten')}`)
 const upper = values('branch_upper')
 assert(upper.includes('[0, 7]'), `branch_upper: ${upper}`)
 assert(!upper.includes('[0, 8]'), `branch_upper was not narrowed: ${upper}`)
@@ -383,7 +392,8 @@ assert(!impossible.includes('[3, 10]'), `branch_impossible was not narrowed: ${i
 assert(values('branch_other').includes('[1, 2]'), `branch_other: ${values('branch_other')}`)
 assert(values('loop_other').includes('all'), `loop_other: ${values('loop_other')}`)
 assert(values('loop_not_equal').includes('all'), `loop_not_equal: ${values('loop_not_equal')}`)
-assert(values('main').includes('all'), `a last call result should stay the top: ${values('main')}`)
+assert(values('main').includes('all'), `a while or non-last call should stay the top: ${values('main')}`)
+assert(values('main').includes('[0, 10]'), `a collecting loop's last call should be narrowed: ${values('main')}`)
 }
 """
 timeout_ms = 20000

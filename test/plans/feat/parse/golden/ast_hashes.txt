@@ -3791,7 +3791,7 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 120b9ee817635bfa ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
-b81ec96cb7dc3794 ok test/cases/modules/autodiff/library_scatter_into.cml
+9448f21034ab3159 ok test/cases/modules/autodiff/library_scatter_into.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 5e215af8cb4dfb52 ok test/cases/modules/autodiff/library_slice_index_take_forms_both_legs.cml
 b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml
@@ -5461,7 +5461,7 @@ b4f87dc8815fbd31 ok test/cases/tools/facts/a_gradient_value.cml
 9bda471694c34295 ok test/cases/tools/facts/escaping_function_value.cml
 530bb40d67c2a9e3 ok test/cases/tools/facts/functions_and_values.cml
 39bc3859c654d449 ok test/cases/tools/facts/range_integer_ops.cml
-2fd1573bc258bc05 ok test/cases/tools/facts/range_narrowing.cml
+2447f33524d27830 ok test/cases/tools/facts/range_narrowing.cml
 ddedbc8cca3548fe ok test/cases/tools/facts/range_values.cml
 d925b325424b6a5c ok test/cases/tools/facts/range_widen.cml
 92d3642947f35c1e ok test/cases/tools/facts/tensors_and_loops.cml

@@ -425,7 +425,12 @@ slot_t NodeVMSchedPass::call(
                     NodeVMSchedPass *pass, const NodeWalk &walk,
                     std::unique_ptr<ActiveFrameStore> frames)
                     : pass_(pass), walk_(walk), frames_(std::move(frames)) {}
-                void resume() override { outcome_ = pass_->run(walk_); }
+                void resume() override {
+                    outcome_ = pass_->run(walk_);
+                    if (outcome_.answer == WalkAnswer::Done) {
+                        frames_->markNormalEnd();
+                    }
+                }
                 bool done() const override { return outcome_.answer == WalkAnswer::Done; }
 
               private:
@@ -439,7 +444,7 @@ slot_t NodeVMSchedPass::call(
             // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
             // may take over is the pool's still.
             releaseTailFrames(walk.tailLow, walk.tailHigh);
-            auto frames = std::make_unique<ActiveFrameStore>();
+            auto frames = std::make_unique<ActiveFrameStore>(true);
             frames->registerGcTracer();
             Frame *held = frames->adopt(walk.rootFrame);
             framePool_.release(walk.rootFrame);
@@ -1520,7 +1525,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
     // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
-    auto frames = std::make_unique<ActiveFrameStore>();
+    auto frames = std::make_unique<ActiveFrameStore>(true);
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     // What the run starts with, put back where the graph's constructs read it: the graph's
@@ -1578,6 +1583,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     outcome_ = owner_->run(walk_);
                     started_ = true;
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
+                        if (outcome_.answer != WalkAnswer::Yielded) {
+                            frames_->markNormalEnd();
+                        }
                         return;
                     }
                     pending_ =
@@ -1677,7 +1685,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
             plan.joins.size()));
     const camel::runtime::ExecJoin *join = &plan.joins[recipe.construct()];
 
-    auto frames = std::make_unique<ActiveFrameStore>();
+    auto frames = std::make_unique<ActiveFrameStore>(true);
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     camel::execute::putRecipeCapturesBack(plan, *graph, *join, recipe.captures(), *pooled);
@@ -1745,6 +1753,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                 }
                 if (segment_ >= join_->segments.size()) {
                     finished_ = true;
+                    frames_->markNormalEnd();
                     return;
                 }
                 writeJoinTerminals(segment_);
@@ -1797,6 +1806,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                         // The last segment is a stream: the consumer takes the child over and this
                         // activity ends (the chain costs one activity, not one frame per join).
                         handoverChild_ = std::move(opened);
+                        frames_->markNormalEnd();
                         return;
                     }
                     child_ = std::move(opened);

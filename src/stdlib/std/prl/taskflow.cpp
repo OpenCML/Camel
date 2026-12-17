@@ -1333,7 +1333,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
     // The consumption's frames are its own: a producer that stops between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
     // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
-    auto frames = std::make_unique<ctx::ActiveFrameStore>();
+    auto frames = std::make_unique<ctx::ActiveFrameStore>(true);
     frames->registerGcTracer();
     ctx::Frame *pooled = framePool_.acquire(graph->frameLayout());
     // What the run starts with, put back where the graph's constructs read it: the graph's
@@ -1396,6 +1396,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
                 std::atomic<uint32_t> tailNode{0};
                 owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
                 if (!walk_.yielded) {
+                    frames_->markNormalEnd();
                     return;
                 }
                 if (!(loop_->delivers && loop_->handsOutARun)) {

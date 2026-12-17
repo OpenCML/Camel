@@ -1335,14 +1335,49 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             return Interval::all();
         }
         log.record(oper);
+        const std::span<const graph::NodeRef> operands =
+            view->inputs(ref, graph::PortGroup::Normal);
+        // The last element of a sequence is one of the values the sequence's range describes.
+        // A collecting loop hands its sequence out through a member read of the loop's
+        // collection slot; that read has no range of its own, because only the LOOP anchors the
+        // state range the sequence was collected from. Resolve that one structural read to the
+        // loop for this reader, without giving the member read a fact of its own. A stream or
+        // an ordinary array has no element range here: an array literal or an append keeps none,
+        // and the stream path through EACH[collect] is not read by this batch, so both stay at
+        // the top.
+        if (view->shapeOf(ref) == camel::ops::OperShape::LastElement) {
+            if (operands.size() != 1) {
+                return Interval::all();
+            }
+            graph::NodeRef sequence = operands[0];
+            log.node(static_cast<NodeId>(sequence));
+            if (view->kindOf(sequence) == graph::NodeKind::Oper &&
+                view->shapeOf(sequence) == camel::ops::OperShape::Access) {
+                const std::span<const graph::NodeRef> base =
+                    view->inputs(sequence, graph::PortGroup::Normal);
+                if (base.size() == 1 && view->kindOf(base[0]) == graph::NodeKind::Loop &&
+                    view->loopFormOf(base[0]).kind != LoopKind::While) {
+                    sequence = base[0];
+                    log.node(static_cast<NodeId>(sequence));
+                }
+            }
+            Interval last;
+            const int state = readValue(sequence, last);
+            if (state == 0) {
+                log.defer();
+                return std::nullopt;
+            }
+            if (state < 0) {
+                return Interval::all();
+            }
+            return last;
+        }
         const camel::core::sem::OperatorSemantics *semantics =
             camel::core::OperatorTable::instance().semantics(oper);
         if (semantics == nullptr) {
             return Interval::all();
         }
         const RangeTransfer transfer = semantics->range;
-        const std::span<const graph::NodeRef> operands =
-            view->inputs(ref, graph::PortGroup::Normal);
         const bool unary  = transfer == RangeTransfer::Neg || transfer == RangeTransfer::Abs ||
                             transfer == RangeTransfer::Shl || transfer == RangeTransfer::Shr ||
                             transfer == RangeTransfer::Cast;

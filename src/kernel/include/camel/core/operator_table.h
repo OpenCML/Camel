@@ -747,6 +747,17 @@ class OperatorTable {
     /// reads its operand whole or the operator is unknown.
     SequenceUse sequenceUseOf(OperId id) const;
 
+    /// Declares that the operator carries no tangent for any of its inputs: every input is
+    /// discrete, so there is no input position to take a derivative with respect to. `one_hot` is
+    /// the case this exists for: its labels and its class count are integers, and the float rows it
+    /// answers are constant in them. A derivative comparison reads this fact rather than naming
+    /// the operator; forward and reverse rules may still exist and are not contradicted, because
+    /// the question "what is the tangent with respect to an input" has no input to ask about.
+    void declareNoTangentInputs(std::string_view uri, bool noTangent = true);
+
+    /// Whether the operator was declared to have no tangent input (declareNoTangentInputs).
+    bool noTangentInputs(OperId id) const;
+
     // ---- The implementation of a pass ------------------------------------------------------
     //
     // A pass is a function of the standard library (design principles 9.3) and it is an operator
@@ -1164,6 +1175,9 @@ class OperatorTable {
         /// `Count`, or `First`, and `None` when it reads the sequence whole. Written at module
         /// load time only.
         SequenceUse sequenceUse = SequenceUse::None;
+        /// The operator carries no tangent for any of its inputs (declareNoTangentInputs): every
+        /// input is discrete, so there is no input position to differentiate with respect to.
+        bool noTangentInputs = false;
         /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
         /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says
         /// that holds only when the result is not an array -- a row of a higher-rank value is a

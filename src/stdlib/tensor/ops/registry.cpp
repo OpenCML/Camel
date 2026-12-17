@@ -329,6 +329,11 @@ void OpRegistry::add(std::string_view protocol, std::vector<OpDef> defs) {
         if (def.vjp) {
             camel::core::DerivativeRegistry::instance().setRule(uri, def.vjp);
         }
+        if (def.noTangentInputs) {
+            // Every input is discrete: state the fact on the operator itself, so a derivative
+            // comparison reads it there rather than naming the operator.
+            camel::core::OperatorTable::instance().declareNoTangentInputs(uri);
+        }
         if (def.foldFromTypes) {
             camel::core::OperatorTable::instance().setTypeFolder(
                 uri,
