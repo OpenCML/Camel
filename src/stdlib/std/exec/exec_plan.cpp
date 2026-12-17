@@ -2104,21 +2104,6 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
     return exit;
 }
 
-/// Whether a value of this type is one the plan counts: a value the collector reads through, which
-/// is the set the frame layout marks and the set the count is kept for. The type declares it, at
-/// the moment its owner registers the code (`TypeFlag::GC_Traced`, camel/core/type/base.h), so the
-/// answer is a fact of the type and not a list of codes kept here; every other value -- a
-/// primitive, a view, a handle whose type declares no trace -- answers false.
-///
-/// The plan asks by type and the run asks by the frame's slot type (`applyRefEntriesAtPosition`):
-/// one question, two moments, so a row the plan laid as live and a row the run applies cannot
-/// drift apart. What a value of a counted type *is* reclaimed by stays the runtime's answer: a
-/// traced type is the collector's, and a handle type whose owner also declares a count
-/// (`ForeignResourceDescriptor::counted`) goes when its last holder gives the reference back.
-bool isCountedType(const camel::core::type::Type *type) noexcept {
-    return type != nullptr && type->isGCTraced();
-}
-
 /// Whether the value the node makes is a *further holder* of an object an operand already holds:
 /// the node answers a value it was given, and the operator takes no reference for it. The count is
 /// the number of holders (design principles 10.5), so such a value has a reference of its own, and
