@@ -2550,7 +2550,37 @@ bool buildTransposeMember(
                     escapes.clear();
                 }
                 gc_node_ref_t armCotangent = rt::kInvalidNodeRef;
-                if (armStopAnswers.empty()) {
+                const rt::GCNode *armNode  = function->node(arms[k]);
+                const bool armFaults =
+                    armNode != nullptr && armNode->dataType() != nullptr &&
+                    armNode->dataType()->code() == camel::core::type::TypeCode::Never;
+                if (armFaults) {
+                    // An arm that faults answers no value, so nothing it computes has a
+                    // cotangent: it contributes the zero of the arm's answer space. The
+                    // arriving cotangent gives that space's shape where the type does not
+                    // state one.
+                    if (armStopAnswers.empty()) {
+                        armCotangent = zeroOfSpaceOf(draft, joinType, ctIn);
+                        if (armCotangent == rt::kInvalidNodeRef) {
+                            armCotangent = zeroOfType(joinType, joinType);
+                        }
+                    } else {
+                        std::vector<gc_node_ref_t> parts;
+                        std::vector<Type *> partTypes;
+                        bool complete = true;
+                        for (const size_t at : armStopAnswers) {
+                            Type *const space = cotangentTypeOf(stops[at]);
+                            const gc_node_ref_t got =
+                                space != nullptr ? zeroOf(stops[at]) : rt::kInvalidNodeRef;
+                            complete = complete && got != rt::kInvalidNodeRef;
+                            parts.push_back(got);
+                            partTypes.push_back(space);
+                        }
+                        if (complete) {
+                            armCotangent = tupleOf(parts, partTypes).first;
+                        }
+                    }
+                } else if (armStopAnswers.empty()) {
                     armCotangent = runArm(oldRegion, arms[k], ctIn, stops);
                 } else {
                     // The arm answers a tuple: the cotangent of each tangent port that has a space,
