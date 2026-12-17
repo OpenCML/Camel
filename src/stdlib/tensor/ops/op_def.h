@@ -183,6 +183,10 @@ struct OpDef {
     /// semantics->indexing; a back end that already holds an InferContext (Tiles) can call it
     /// through ops::instantiate (indexing.h). Its reduction laws are semantics->laws.
     IndexFn index = nullptr;
+    /// No input has a tangent space (`one_hot`: the labels and the class count are integers): the
+    /// registry declares this to the core OperatorTable as declareNoTangentInputs, so a derivative
+    /// comparison reads the fact from the operator rather than listing the operator by name.
+    bool noTangentInputs = false;
 
     /// Human-readable signature, e.g. "(lhs: Tensor | number, rhs: Tensor | number) => Tensor".
     std::string signature() const;

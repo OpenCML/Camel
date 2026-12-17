@@ -13,10 +13,16 @@
 #       was, and the merge that closed it (`lane-pickatvjp`) took this file's row with it -- which
 #       is the rule for the whole file, see below.
 #   乙  the law belongs to the library alone: the operator is machinery the engine's own rules
-#       build (`:tangent/*`, `:struct/*`, `cast_like`, ...), or it answers an integer or a mask and
+#       build (`:tangent/*`, `:struct/*`, ...), or it answers an integer or a mask and
 #       has no tangent to carry.
 #   丙  the rule belongs to the engine alone: the library's forward half (`rulesets.jvp`) files no
 #       `jvp_<op>`, so the reverse question is never asked of the library at all.
+#
+# The engine's own machinery -- a declared operator that no source-level spelling names and no
+# ruleset emits (`cast_like`, `expand_axis`, `permute_inverse`, `:tangent/add_arr`,
+# `:tangent/zeros_arr`) -- is read as its own class by `scripts/vjp-parity.mjs` and needs no row:
+# no law can name it and no program can write it. The declared-operator test keeps a bare engine
+# registration out of that class, so an undeclared rule is still a gap.
 #
 # A row leaves this file the moment it stops holding a difference -- the law landed, the engine row
 # landed, or the key derivation moved the row under another marker. A row that stays past that
@@ -26,15 +32,15 @@
 #
 # marker	owner	reason
 
-# ---- 乙: the tangent space's own operators (design principles 9.9) -----------------------------
+# ---- 乙: the tangent space's own scatters (design principles 9.9) -------------------------------
 #
-# A gradient is summed and written with these, so a rule for them is a rule about the *tangent*
-# space. Most are declared with no export (`:tangent/*` in the core, `internal(...)` in the tensor
-# module), so a program cannot write one. `scatter_into` is exported and its row is gone: the
-# value a program writes is answered by both tables now.
+# A gradient is scattered back into its shape with these, so a rule for them is a rule about the
+# *tangent* space, and only the engine's rules build the nodes they answer. They have source-level
+# spellings because the library writes them (`std::kernels` in `src/stdlib/std.cml`), so no
+# program has to: a program's tangent never contains a scatter. The tangent sums and zeros the
+# engine builds directly are declared with no source-level spelling and no ruleset emits them;
+# the comparison reads those as engine machinery, not as rows here.
 
-tangent/add_arr	engine-autodiff	the tangent space's own sum: only a rule builds one, no program writes one
-tangent/zeros_arr	engine-autodiff	the tangent space's own zero: only a rule builds one, no program writes one
 scatter_slice	engine-autodiff	the tangent space's own slice scatter: only a rule builds one
 scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule builds one
 
@@ -71,16 +77,11 @@ scatter_rows	engine-autodiff	the tangent space's own row scatter: only a rule bu
 # shape-class dispatch in one rule. The key is now one both tables answer;
 # `test/cases/modules/autodiff/library_broadcast_like.cml` is the reading, and the row is gone.
 #
-# The other three are declared nowhere in CML -- `expand_axis`, `cast_like` and `permute_inverse`
-# have no `export func` -- so a law cannot even name one on its left side without a private
-# `#op('tensor:...')` declaration of an operator their own module does not export. They are the
-# machinery between one rule's node and the next (`expandAxisVjp` sums over the axis it spread,
-# `castLikeVjp` casts back, `permuteInverseVjp` permutes by the same list), and no program's word
-# reaches one.
-
-expand_axis	engine-autodiff	no `export func` in the tensor module: a spread along an axis, written only by the engine's reduction rules; a program cannot name it
-cast_like	engine-autodiff	no `export func`: an element-type change between two of the engine's nodes, and the type it casts to is the node's own
-permute_inverse	engine-autodiff	no `export func`: the inverse permutation a `permute`'s adjoint needs, written only by the engine's rule
+# The other three gradient operators the module builds (`expand_axis`, `cast_like`,
+# `permute_inverse`) are declared with `internal(...)`: no source-level spelling names them and no
+# ruleset emits them, so a law cannot even name one on its left side. The comparison reads them as
+# engine machinery (`expandAxisVjp` sums over the axis it spread, `castLikeVjp` casts back,
+# `permuteInverseVjp` permutes by the same list), and they need no row here.
 
 # ---- 乙: the operators the front end introduces (no source construct of that name) --------------
 #
