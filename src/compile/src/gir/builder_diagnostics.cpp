@@ -13,9 +13,9 @@
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/array.h"
 #include "camel/core/numeric_convert.h"
-#include "camel/core/operator_names.h"
 #include "camel/core/resource_semantics.h"
 #include "camel/core/rtdata/string.h"
+#include "camel/core/sequence_use.h"
 #include "camel/execute/entry_args.h"
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/control.h"
@@ -1427,13 +1427,19 @@ void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report
                 what = kind == runtime::GCNodeKind::Loop ? "a loop" : "an each";
             } else if (kind == runtime::GCNodeKind::Oper) {
                 const oper_idx_ptr_t *target = graph->operTarget(node);
-                if (target == nullptr || *target == nullptr ||
-                    (*target)->uri() != camel::core::kEndingOperatorUri) {
+                if (target == nullptr || *target == nullptr) {
                     continue;
                 }
-                // A state name the program binds and never reads leaves the ending node with no
-                // reader of its value; a read that is written for its value needs it. Only the
-                // second is a consumer of the stream.
+                const camel::core::SequenceUse use =
+                    camel::core::OperatorTable::instance().sequenceUseOf((*target)->oper());
+                if (use != camel::core::SequenceUse::Last &&
+                    use != camel::core::SequenceUse::LastOr &&
+                    use != camel::core::SequenceUse::Count) {
+                    continue;
+                }
+                // A read of a sequence's terminal consumes the stream only when its value is
+                // needed: a state name the program binds and never reads leaves the ending node
+                // with no reader of its value, while a read written for its value needs it.
                 if (!needed.contains(id)) {
                     continue;
                 }
