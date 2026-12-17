@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <memory>
 #include <utility>
 
 namespace camel::execute {
@@ -1497,8 +1498,20 @@ inline bool endedWithRepetition(
 
 template <typename RoundDone>
 inline bool loopEnd(
-    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
-    RoundDone &&roundDone) {
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, RoundDone &&roundDone,
+    const camel::runtime::ExecPlan *plan = nullptr) {
+    // The plan the loop runs under when the caller holds one: a concurrent worker may replace
+    // and release the graph's plan fact while this round ends, so reading the fact here would
+    // leave this call holding a freed plan. The single-threaded back ends pass nothing and keep
+    // the fact read as before.
+    const camel::runtime::ExecPlan *heldPlan = plan;
+    std::shared_ptr<const camel::runtime::ExecPlan> fallbackPlan;
+    if (heldPlan == nullptr) {
+        if (const auto *graph = frame.graph()) {
+            fallbackPlan = graph->execPlan();
+            heldPlan     = fallbackPlan.get();
+        }
+    }
     using camel::core::rtdata::fromSlot;
     using camel::core::rtdata::toSlot;
     const int64_t round = fromSlot<int64_t>(frame.get<slot_t>(loop.roundSlot));
@@ -1545,8 +1558,8 @@ inline bool loopEnd(
         // is the moment it means: the loop is leaving, so what the rounds held a value for comes
         // back (camel/runtime/exec_plan.h, `applyRefEntriesForLoopExit`, the give-back at the loop's exit). The loop's value is final here, which is why
         // this runs after the tuple above was brought up to date.
-        if (const auto *graph = frame.graph()) {
-            camel::runtime::applyRefEntriesForLoopExit(graph->execPlan(), &frame, loop.position);
+        if (heldPlan != nullptr) {
+            camel::runtime::applyRefEntriesForLoopExit(*heldPlan, &frame, loop.position);
         }
         return false;
     }
@@ -1573,7 +1586,7 @@ inline bool loopEnd(
                  loop.join == camel::runtime::ExecLoop::Join::Fastest) &&
                 kept) {
                 frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-                return loopEnd(frame, loop, roundDone);
+                return loopEnd(frame, loop, roundDone, heldPlan);
             }
         }
         frame.set(loop.roundSlot, toSlot(round + 1));
@@ -1595,7 +1608,7 @@ inline bool loopEnd(
         }
         if (loop.hasCond && !detail::eachRoundExists(frame, loop, static_cast<size_t>(round + 1))) {
             frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-            return loopEnd(frame, loop, roundDone);
+            return loopEnd(frame, loop, roundDone, heldPlan);
         }
         // The condition's ports name the next round: this is where a round after the first gets
         // them, because it resumes at the condition without running `loopBegin` again.
@@ -1642,8 +1655,8 @@ inline bool loopEnd(
             takeLoopRound(detail::loopShapeOf(loop), host, frame.get<slot_t>(loop.bodyResultSlot));
         }
     }
-    if (const auto *roundGraph = frame.graph()) {
-        camel::runtime::applyRefEntriesForLoopRound(roundGraph->execPlan(), &frame, loop);
+    if (heldPlan != nullptr) {
+        camel::runtime::applyRefEntriesForLoopRound(*heldPlan, &frame, loop);
     }
     frame.set(loop.roundSlot, toSlot(round + 1));
     roundDone(loop, static_cast<size_t>(round + 1));
@@ -1732,7 +1745,7 @@ inline size_t stepLoops(
             }
             break;
         case ExecLoopEvent::End:
-            if (loopEnd(frame, loop, roundDone)) {
+            if (loopEnd(frame, loop, roundDone, &plan)) {
                 resumed = index;
                 return loop.begin;
             }

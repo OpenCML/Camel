@@ -11,6 +11,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/exec_plan.h"
 
+#include <memory>
 #include <vector>
 
 namespace {
@@ -19,12 +20,12 @@ using namespace camel::runtime;
 
 /// The plan of `graph`, written through as the order a back end runs, with its positions renumbered:
 /// a test pass that reorders `topo` has to keep the position of a ref in step with it.
-bool takePlan(GCGraph *graph, ExecPlan *&plan) {
+bool takePlan(GCGraph *graph, std::shared_ptr<const ExecPlan> &heldPlan) {
     if (graph == nullptr || !graph->hasNodePayload() || graph->nodeCount() == 0) {
         return false;
     }
-    plan = const_cast<ExecPlan *>(&graph->execPlan());
-    return plan->topo.size() > 1;
+    heldPlan = graph->execPlan();
+    return heldPlan->topo.size() > 1;
 }
 
 void renumber(ExecPlan &plan) {
@@ -47,10 +48,11 @@ void moveRange(ExecPlan &plan, uint32_t first, uint32_t last, uint32_t at) {
 const camel::runtime::Program *
 InterleaveLoopRangeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     for (auto *graph : program->graphs()) {
-        ExecPlan *plan = nullptr;
-        if (!takePlan(graph, plan) || plan->loops.size() < 2) {
+        std::shared_ptr<const ExecPlan> heldPlan;
+        if (!takePlan(graph, heldPlan) || heldPlan->loops.size() < 2) {
             continue;
         }
+        ExecPlan *plan = const_cast<ExecPlan *>(heldPlan.get());
         const ExecLoop &first  = plan->loops.front();
         const ExecLoop &second = plan->loops[1];
         if (first.position < 2 || second.position <= first.position) {

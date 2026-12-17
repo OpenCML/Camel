@@ -60,7 +60,8 @@ LoopInputsTestPass::apply(const camel::runtime::Program *program, std::ostream &
             const std::vector<gc_node_ref_t> withConstants = view.externalInputs(true);
             // The plan's record for this loop, found by the position it gives the node, so the
             // graph's state count and the plan's can be read side by side.
-            const ExecPlan &plan = graph->execPlan();
+            const auto heldPlan  = graph->execPlan();
+            const ExecPlan &plan = *heldPlan;
             size_t planStateCount = 0;
             size_t planLayoutState = 0;
             for (const ExecLoop &record : plan.loops) {

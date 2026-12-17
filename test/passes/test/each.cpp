@@ -338,7 +338,8 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     // round makes, and the range the body's nodes occupy -- [begin, position), which ends at the
     // node because the node ends a round. A body whose ports did not survive the commit would have
     // that range empty and its rounds would run no node at all.
-    const camel::runtime::ExecPlan &plan = root->execPlan();
+    const auto heldPlan                  = root->execPlan();
+    const camel::runtime::ExecPlan &plan = *heldPlan;
     for (size_t i = 0; i < plan.loops.size(); ++i) {
         const camel::runtime::ExecLoop &loop = plan.loops[i];
         if (loop.guard) {

@@ -730,7 +730,8 @@ struct NodeVMSchedPass::NodePolicy {
                 // when the graph version is shared, and a direct callee is read in the function
                 // value's program.
                 currRuntimeGraph = funcRuntimeGraph;
-                currPlan         = &currRuntimeGraph->execPlan();
+                walk.planHolder  = currRuntimeGraph->execPlan();
+                currPlan         = walk.planHolder.get();
                 currRecordsOf    = currPlan->nodesOfTopo();
                 walk.records     = currRecordsOf.data();
                 currOpers        = owner.resolvedOpersOf(*currPlan);
@@ -748,7 +749,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::fillFrameFromStagedIndirectCall(dest, staged);
                 },
                 [] {});
-            camel::execute::applyCalleeIncoming(funcRuntimeGraph->execPlan(), currFrame);
+            camel::execute::applyCalleeIncoming(*funcRuntimeGraph->execPlan(), currFrame);
             walk.position = 0;
             return NodeOutcome::TailCall;
         }
@@ -785,7 +786,7 @@ struct NodeVMSchedPass::NodePolicy {
                         *currPlan,
                         currFrame,
                         nodeRef,
-                        funcRuntimeGraph->execPlan(),
+                        *funcRuntimeGraph->execPlan(),
                         calleeFrame);
                     return owner.call(funcRuntimeGraph, calleeFrame, func->program());
                 });
@@ -800,7 +801,7 @@ struct NodeVMSchedPass::NodePolicy {
                 *currPlan,
                 currFrame,
                 nodeRef,
-                funcRuntimeGraph->execPlan(),
+                *funcRuntimeGraph->execPlan(),
                 funcFrame);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
         }
@@ -860,7 +861,8 @@ struct NodeVMSchedPass::NodePolicy {
             enclosingArms.clear();
 
             const auto argSlots = currPlan->directCallArgSlotsOf(i);
-            const auto *layout  = &runtimeTarget->execPlan();
+            const auto targetPlan = runtimeTarget->execPlan();
+            const auto *layout    = targetPlan.get();
             // Stage every argument before the source frame's rows run: a handoff empties the
             // source slot, and a reused frame is filled only from these staged values.
             callArgScratch_.resize(argSlots.size());
@@ -879,13 +881,13 @@ struct NodeVMSchedPass::NodePolicy {
             if (runtimeTarget != currRuntimeGraph) {
                 // Switch to the callee graph and its topo sequence.
                 currRuntimeGraph = runtimeTarget;
-                currPlan         = &currRuntimeGraph->execPlan();
+                walk.planHolder  = targetPlan;
+                currPlan         = walk.planHolder.get();
                 currRecordsOf    = currPlan->nodesOfTopo();
                 walk.records     = currRecordsOf.data();
                 currOpers        = owner.resolvedOpersOf(*currPlan);
                 currNodes        = currPlan->topo;
             }
-            const auto *targetPlan = &runtimeTarget->execPlan();
             currFrame              = owner.tailCallFrame(
                 runtimeTarget,
                 rootFrame,
@@ -920,7 +922,8 @@ struct NodeVMSchedPass::NodePolicy {
                              : camel::execute::exitValueType(*runtimeTarget);
         Frame *funcFrame    = nullptr;
         const auto argSlots = currPlan->directCallArgSlotsOf(i);
-        const auto *layout  = &runtimeTarget->execPlan();
+        const auto targetPlan = runtimeTarget->execPlan();
+        const auto *layout    = targetPlan.get();
         slot_t callResult   = NullSlot;
         if (isolatedCall) {
             // Not reachable for a tail call: that arm above rebinds this activation and goes on,
@@ -1117,7 +1120,10 @@ NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
     // than one program, and only the value says whose table its ids are read in.
     const camel::runtime::Program *&currProgram = walk.program;
 
-    currPlan      = &currRuntimeGraph->execPlan();
+    if (walk.planHolder == nullptr) {
+        walk.planHolder = currRuntimeGraph->execPlan();
+    }
+    currPlan      = walk.planHolder.get();
     currNodes     = currPlan->topo;
     currRecordsOf = currPlan->nodesOfTopo();
     currRecords   = currRecordsOf.data();
@@ -1575,7 +1581,8 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // of the plan that construct occupies, not the whole graph (design/release streams 2.3). The
     // recipe's number is the place its `ExecLoop` has in the plan, so the two cannot disagree about
     // which repetition they mean.
-    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    const auto heldPlan                  = graph->execPlan();
+    const camel::runtime::ExecPlan &plan = *heldPlan;
     GUARD(
         recipe.construct() < plan.loops.size(),
         std::format(
@@ -1593,6 +1600,8 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     walk.position     = construct->begin;
     walk.producing    = construct;
     walk.started      = true;
+    walk.planHolder   = heldPlan;
+    walk.plan         = walk.planHolder.get();
 
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
@@ -1752,7 +1761,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
     GUARD(program != nullptr, "A join recipe names the program its graph is read in.");
     auto *graph = const_cast<camel::runtime::GCGraph *>(program->graph(recipe.graphId()));
     GUARD(graph != nullptr, "A join recipe names a graph its program no longer holds.");
-    const camel::runtime::ExecPlan &plan = graph->execPlan();
+    const auto heldPlan                  = graph->execPlan();
+    const camel::runtime::ExecPlan &plan = *heldPlan;
     GUARD(
         recipe.construct() < plan.joins.size(),
         std::format(
@@ -1778,8 +1788,8 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
             const camel::runtime::Program *program, const camel::runtime::ExecJoin *join,
             uint32_t joinIndex, std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
             : owner_(std::move(owner)), graph_(graph), program_(program), join_(join),
-              joinIndex_(joinIndex), plan_(&graph->execPlan()), frames_(std::move(frames)),
-              frame_(frame) {}
+              joinIndex_(joinIndex), planHolder_(graph->execPlan()), plan_(planHolder_.get()),
+              frames_(std::move(frames)), frame_(frame) {}
 
         void resume() override {
             hasElement_ = false;
@@ -1966,6 +1976,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         const camel::runtime::Program *program_;
         const camel::runtime::ExecJoin *join_;
         uint32_t joinIndex_ = 0;
+        std::shared_ptr<const camel::runtime::ExecPlan> planHolder_;
         const camel::runtime::ExecPlan *plan_;
         std::unique_ptr<ActiveFrameStore> frames_;
         Frame *frame_;

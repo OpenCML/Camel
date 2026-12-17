@@ -4,6 +4,10 @@
 // test compares the debugger with the library on one record instead of pinning numbers that a
 // change of layout would make stale.
 //
+// The stop is before the last uses of the formals, so they are still held and readable here; the
+// separate `explain_returned` test stops after their last uses, where the slots are returned, and
+// checks the returned-name marker and the commands' refusal of a name that has no value.
+//
 // The last part asks for a value that has no value yet and for a run of the wrong type: the
 // command reports a located diagnostic and the session stays stopped and usable.
 

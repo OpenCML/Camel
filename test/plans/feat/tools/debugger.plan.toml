@@ -122,6 +122,12 @@ case = "../../../cases/tools/debugger/index_lookup.test.mjs"
 
 [[tests]]
 name = "debugger.explain"
-desc = "The attribution commands of camel-db (rewrite design 8.7) on a run made by the program itself: `explain` reports the same rule and the same two node positions as the library's own print of the same record, `explain` without two values reads the whole record, `why_not` names the rule and the reason, and a value the frame does not have and an argument of the wrong type are located diagnostics that leave the session stopped and usable."
+desc = "The attribution commands of camel-db (rewrite design 8.7) on a run made by the program itself: `explain` reports the same rule and the same two node positions as the library's own print of the same record, `explain` without two values reads the whole record, `why_not` names the rule and the reason, and a value the frame does not have and an argument of the wrong type are located diagnostics that leave the session stopped and usable. The stop is before the last uses of the formals, so the values they hold are still readable here."
 case = "../../../cases/tools/debugger/explain.test.mjs"
+timeout_ms = 300000
+
+[[tests]]
+name = "debugger.explain_returned"
+desc = "A stop after the last use of a formal and of a local: the returned slots show `已交还（最后一次使用在 文件:行）` in `print` and `locals` (the display path DAP uses) while a live true null stays `null`; commands that need a returned name (`explain`, `why_not`) refuse it by name and last use, and the worker stays paused and usable for the later reads and `continue`."
+case = "../../../cases/tools/debugger/explain_returned.test.mjs"
 timeout_ms = 300000

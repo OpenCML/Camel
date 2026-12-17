@@ -232,7 +232,8 @@ ForkMirrorPass::apply(const camel::runtime::Program *program, std::ostream &os) 
         // the instructions above stand at its boundaries.
         size_t two = 0, more = 0;
         if (const auto *graph = findGraphByName(reachable, name); graph != nullptr) {
-            const auto &plan = graph->execPlan();
+            const auto heldPlan = graph->execPlan();
+            const auto &plan    = *heldPlan;
             if (plan.regionsBuilt) {
                 for (const auto &region : plan.regions) {
                     if (region.chainCount == 2) {

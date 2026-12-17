@@ -72,7 +72,8 @@ PlanRefsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         if (!graph->hasNodePayload()) {
             continue;
         }
-        const ExecPlan &plan   = graph->execPlan();
+        const auto heldPlan    = graph->execPlan();
+        const ExecPlan &plan   = *heldPlan;
         const std::string name = graph->name();
         const size_t produced  = plan.refProducedTotal();
         const size_t copies    = plan.refCopiesTotal();

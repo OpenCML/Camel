@@ -26,6 +26,7 @@
 #include "camel/execute/fault_inputs.h"
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/execute/observer.h"
 #include "camel/execute/shaped_operators.h"
 #include "camel/facts/control_regions.h"
 #include "camel/facts/registration.h"
@@ -3442,7 +3443,7 @@ void applyRefActions(
     camel::core::context::Frame *frame, std::span<const ExecPlan::RefAction> actions,
     slot_t produced, bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false,
     const ExecPlan *valuePlan = nullptr, const camel::runtime::ExecLoop *valueLoop = nullptr,
-    bool insideLoop = true) noexcept {
+    bool insideLoop = true, gc_node_ref_t useNode = kInvalidNodeRef) noexcept {
     if (frame == nullptr || actions.empty()) {
         return;
     }
@@ -3458,10 +3459,14 @@ void applyRefActions(
             continue;
         }
         if (valueLoop != nullptr && valuePlan != nullptr) {
+            // The LOOP node at `position` makes the loop's own value at the exit, not a value of
+            // the round: its rows are the exit's (an unused loop value gives its base back there),
+            // and running them at the end of every round releases the state the next round reads.
+            // Only positions before the loop node are the round's own values.
             const bool inLoop = action.value < valuePlan->topoIndexByRef.size() &&
                                 valuePlan->topoIndexByRef[action.value] != ExecPlan::kNotInPlan &&
                                 valuePlan->topoIndexByRef[action.value] >= valueLoop->begin &&
-                                valuePlan->topoIndexByRef[action.value] <= valueLoop->position;
+                                valuePlan->topoIndexByRef[action.value] < valueLoop->position;
             if (inLoop != insideLoop) {
                 continue;
             }
@@ -3535,6 +3540,9 @@ void applyRefActions(
             (action.kind == ExecPlan::RefEntryKind::GiveBack ||
              action.kind == ExecPlan::RefEntryKind::Handoff) &&
             action.releasesSlot) {
+            if (camel::execute::ExecutionObserver *observer = camel::execute::executionObserver()) {
+                observer->slotReturned(frame, action.slot, useNode);
+            }
             frame->set(action.slot, NullSlot);
         }
     }
@@ -3552,7 +3560,11 @@ void applyRefEntriesAtPosition(
         produced,
         preCallOnly,
         postCallOnly,
-        skipProduced);
+        skipProduced,
+        nullptr,
+        nullptr,
+        true,
+        position < plan.topo.size() ? plan.topo[position] : kInvalidNodeRef);
 }
 
 } // namespace
@@ -3611,8 +3623,20 @@ void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *
             continue;
         }
         // Only the formal's own port position carries its entry rows (the prefetched copies and a
-        // zero-use give-back); its use rows at other positions run where those nodes run.
-        applyRefEntriesAtPosition(plan, frame, position, NullSlot);
+        // zero-use give-back); its use rows at other positions run where those nodes run. These
+        // rows have no use of the value: a zero-use give-back is marked as such, and its release
+        // action's node is the port itself, which still gives the location for that last row.
+        applyRefActions(
+            frame,
+            plan.refActionsAt(position),
+            NullSlot,
+            false,
+            false,
+            false,
+            nullptr,
+            nullptr,
+            true,
+            plan.topo[position]);
     }
 }
 
@@ -3622,7 +3646,19 @@ void releaseUnselectedArmRefs(
     if (frame == nullptr || plan.graph == nullptr || chosen >= branch.armCount) {
         return;
     }
-    applyRefActions(frame, plan.armReleasesAt(branch, chosen), NullSlot);
+    // The release action is at the PICK that chose the arm; an untouched arm's value has no use,
+    // so that action's node is the location the debugger can still name.
+    applyRefActions(
+        frame,
+        plan.armReleasesAt(branch, chosen),
+        NullSlot,
+        false,
+        false,
+        false,
+        nullptr,
+        nullptr,
+        true,
+        branch.pick);
 }
 
 void applyRefEntriesForLoopExit(
@@ -3667,7 +3703,8 @@ void applyRefEntriesForLoopExit(
         false,
         loop != nullptr ? &plan : nullptr,
         loop,
-        false);
+        false,
+        node);
 }
 
 void applyRefEntriesForLoopRound(
@@ -3689,7 +3726,8 @@ void applyRefEntriesForLoopRound(
         false,
         &plan,
         &loop,
-        true);
+        true,
+        node);
 }
 
 void applyRefEntriesForDeliveredValue(
@@ -3709,7 +3747,8 @@ void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {
     if (graph == nullptr) {
         return;
     }
-    const ExecPlan &plan = graph->execPlan();
+    const auto heldPlan  = graph->execPlan();
+    const ExecPlan &plan = *heldPlan;
     for (const ExecLoop &loop : plan.loops) {
         if (loop.roundSlot == 0) {
             continue;
@@ -4186,7 +4225,8 @@ void noteCountedCreationForNode(const void *graph, gc_node_ref_t node, uint64_t 
         return;
     }
     const auto *version  = static_cast<const GCGraph *>(graph);
-    const ExecPlan &plan = version->execPlan();
+    const auto heldPlan  = version->execPlan();
+    const ExecPlan &plan = *heldPlan;
     // A node the plan names no position for is not a producing row either: the same answer an
     // unknown pc gets, and not an excuse to skip the question.
     const size_t position =

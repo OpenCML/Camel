@@ -104,7 +104,8 @@ PlanChainsTestPass::apply(const camel::runtime::Program *program, std::ostream &
     size_t interleavedTotal = 0;
 
     for (auto *graph : allGraphs) {
-        const camel::runtime::ExecPlan &plan = graph->execPlan();
+        const auto heldPlan                  = graph->execPlan();
+        const camel::runtime::ExecPlan &plan = *heldPlan;
         ++graphs;
         if (!plan.regionsBuilt || plan.regions.empty()) {
             continue;
