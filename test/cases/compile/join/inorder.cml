@@ -1,16 +1,14 @@
 // An in-order walk spreads the left subtree's stream, the node's value and the right subtree's
-// stream into one stream. A leaf is the empty stream, written explicitly because an empty array
-// literal in a stream position is a separate conversion this test does not take.
-import stream
-
+// stream into one stream. A leaf gives the empty array literal; the match is the function's value,
+// so the empty literal takes the stream the declared result states.
 type Tree = enum {
     Leaf,
     Node(Tree, int, Tree)
 }
 
 func inorder(t: Tree) => int.. {
-    return match t {
-        case Tree::Leaf => stream::<int>([])
+    match t {
+        case Tree::Leaf => []
         case Tree::Node(l, v, r) => [...inorder(l), v, ...inorder(r)]
     }
 }

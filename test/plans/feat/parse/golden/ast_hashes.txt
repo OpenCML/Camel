@@ -1267,7 +1267,7 @@ f0896e8bb00296f3 ok test/cases/compile/join/dfs.cml
 eabcbff37a27236a ok test/cases/compile/join/each_stream_spread.cml
 41c86d81911d23e0 ok test/cases/compile/join/fibs.cml
 ef7670e5b2108433 ok test/cases/compile/join/fibs_depth.cml
-d484e21b4e4dd067 ok test/cases/compile/join/inorder.cml
+0ac4f4ba9af30423 ok test/cases/compile/join/inorder.cml
 f4deea99aa34cbc6 ok test/cases/compile/join/join_empty_stream.cml
 a80b96f41eb05541 ok test/cases/compile/join/join_order.cml
 240fc19a91e0d1bd ok test/cases/compile/join/join_stream_spread.cml
