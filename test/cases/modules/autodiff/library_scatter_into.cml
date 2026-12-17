@@ -20,14 +20,14 @@
  *   * transpose: cotangent `[1, 2, 3]` gives base `[1, 2, 3]` and delta `2`; cotangent
  *     `[[1, 2], [3, 4]]` gives base `[[1, 2], [3, 4]]` and delta `[1, 3]`.
  *   * the cube sum of the written array, with the base and delta carried by one weight `w`, is
- *     `244 w^3` without an axis and `1017 w^3` with one: at `w = 1` the first and second
- *     derivatives are `732, 1464` and `3051, 6102`. The library refuses a nested `grad`, so the
- *     second order is its forward nest against the engine's reverse nest, as for
- *     `broadcast_like`. Without an axis the engine differentiates both operands. With an axis,
- *     its reverse reaches the base (the same cube sum with `delta` held at `[10, 20]` gives
- *     `5340` and `1740`); with `delta` active the engine's scatter reverse crashes while
- *     gathering the written column, so the axis delta path is read only through the library's
- *     `grad` and forward nest, against the same arithmetic.
+ *     `244 w^3` without an axis, `1017 w^3` along axis 1 and `819 w^3` along axis 0: at `w = 1`
+ *     the first and second derivatives are `732, 1464`, `3051, 6102` and `2457, 4914`. Holding
+ *     the base at `[1, 2; 3, 4]` and moving only the written slab gives `1998, 2844` along axis 1
+ *     and `1692, 2628` along axis 0; holding the slab at `[10, 20]` gives `5340, 1740` along
+ *     axis 1 and `3540, 1140` along axis 0. The library refuses a nested `grad`, so the second
+ *     order is its forward nest against the engine's reverse nest, as for `broadcast_like`; the
+ *     engine and the library agree with the hand arithmetic for both orders, both axes and the
+ *     base-only, both-active and delta-only patterns.
  */
 
 import { grad as engine_grad } from autodiff
@@ -79,6 +79,60 @@ func scatter_axis_base_loss() => float {
     let base = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
     let delta = [10.0, 20.0] as float[2]
     let y = scatter_into_axis(base, 0, delta, 1) as float[2, 2]
+    return sum(y * y * y)
+}
+
+func scatter_axis0_cube(base: float[2, 2], delta: float[2]) => float {
+    let y = scatter_into_axis(base, 0, delta, 0)
+    return sum(y * y * y)
+}
+
+func axis0_base_cube(base: float[2, 2]) => float {
+    let y = scatter_into_axis(base, 0, [10.0, 20.0] as float[2], 0)
+    return sum(y * y * y)
+}
+
+func scatter_axis_delta_cube(delta: float[2]) => float {
+    let base = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let y = scatter_into_axis(base, 0, delta, 1)
+    return sum(y * y * y)
+}
+
+func scatter_axis0_delta_cube(delta: float[2]) => float {
+    let base = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let y = scatter_into_axis(base, 0, delta, 0)
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis0_loss() => float {
+    let base = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
+    let delta = [5.0 * w, 6.0 * w] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 0) as float[2, 2]
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis0_base_loss() => float {
+    let base = [[w, 2.0 * w], [3.0 * w, 4.0 * w]] as float[2, 2]
+    let delta = [10.0, 20.0] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 0) as float[2, 2]
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis_delta_loss() => float {
+    let base = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let delta = [5.0 * w, 6.0 * w] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 1) as float[2, 2]
+    return sum(y * y * y)
+}
+
+with <w: float>
+func scatter_axis0_delta_loss() => float {
+    let base = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
+    let delta = [5.0 * w, 6.0 * w] as float[2]
+    let y = scatter_into_axis(base, 0, delta, 0) as float[2, 2]
     return sum(y * y * y)
 }
 
@@ -148,18 +202,23 @@ func main() sync {
     let axis_loss_delta = [5.0, 6.0] as float[2]
     let axis_w_dbase = [[1.0, 2.0], [3.0, 4.0]] as float[2, 2]
     let axis_w_ddelta = [5.0, 6.0] as float[2]
+    let axis_zero_base = [[0.0, 0.0], [0.0, 0.0]] as float[2, 2]
+    let axis_zero_delta = [0.0, 0.0] as float[2]
+
     let axis_engine_first = engine_grad(scatter_axis_base_loss)<1.0>()
     let axis_library_base_first = grad(scatter_axis_base_loss)<1.0>()
     let axis_base_grad_ok = axis_engine_first == 5340.0 && axis_library_base_first == 5340.0
     'scatter_into axis grad base engine={} library={} ok={}'->format<
         axis_engine_first, axis_library_base_first, axis_base_grad_ok>->println
+    let axis_both_engine_first = engine_grad(scatter_axis_loss)<1.0>()
     let axis_library_delta_first = grad(scatter_axis_loss)<1.0>()
-    let axis_delta_grad_ok = axis_library_delta_first == 3051.0
-    'scatter_into axis grad delta library={} ok={}'->format<
-        axis_library_delta_first, axis_delta_grad_ok>->println
+    let axis_both_grad_ok = axis_both_engine_first == 3051.0
+        && axis_library_delta_first == 3051.0
+    'scatter_into axis grad both engine={} library={} ok={}'->format<
+        axis_both_engine_first, axis_library_delta_first, axis_both_grad_ok>->println
 
     let (_, axis_base_pair) = jvp(jvp(axis_base_cube))(
-        axis_base, axis_w_dbase, axis_w_dbase, [[0.0, 0.0], [0.0, 0.0]] as float[2, 2]
+        axis_base, axis_w_dbase, axis_w_dbase, axis_zero_base
     )
     let (axis_base_first2, axis_base_second2) = axis_base_pair
     let axis_engine_second = engine_grad(engine_grad(scatter_axis_base_loss))<1.0>()
@@ -173,18 +232,110 @@ func main() sync {
 
     let (_, axis_library_pair) = jvp(jvp(scatter_axis_cube))(
         axis_base, axis_loss_delta, axis_w_dbase, axis_w_ddelta,
-        axis_w_dbase, axis_w_ddelta,
-        [[0.0, 0.0], [0.0, 0.0]] as float[2, 2],
-        [0.0, 0.0] as float[2]
+        axis_w_dbase, axis_w_ddelta, axis_zero_base, axis_zero_delta
     )
     let (axis_library_first2, axis_library_second2) = axis_library_pair
-    let axis_delta_second_ok = axis_library_first2 == axis_library_delta_first
+    let axis_both_engine_second = engine_grad(engine_grad(scatter_axis_loss))<1.0>()
+    let axis_both_second_ok = axis_library_first2 == axis_both_engine_first
+        && axis_library_second2 == axis_both_engine_second
         && axis_library_first2 == 3051.0 && axis_library_second2 == 6102.0
-    'scatter_into axis second delta library_first={} library_second={} ok={}'->format<
-        axis_library_first2, axis_library_second2, axis_delta_second_ok>->println
+        && axis_both_engine_first == 3051.0 && axis_both_engine_second == 6102.0
+    'scatter_into axis second both library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis_library_first2, axis_library_second2,
+        axis_both_engine_first, axis_both_engine_second, axis_both_second_ok>->println
+
+    let axis_delta_only_engine_first = engine_grad(scatter_axis_delta_loss)<1.0>()
+    let axis_delta_only_library_first = grad(scatter_axis_delta_loss)<1.0>()
+    let axis_delta_only_grad_ok = axis_delta_only_engine_first == 1998.0
+        && axis_delta_only_library_first == 1998.0
+    'scatter_into axis grad delta_only engine={} library={} ok={}'->format<
+        axis_delta_only_engine_first, axis_delta_only_library_first,
+        axis_delta_only_grad_ok>->println
+    let (_, axis_delta_only_pair) = jvp(jvp(scatter_axis_delta_cube))(
+        axis_loss_delta, axis_loss_delta, axis_loss_delta, axis_zero_delta
+    )
+    let (axis_delta_only_first2, axis_delta_only_second2) = axis_delta_only_pair
+    let axis_delta_only_engine_second =
+        engine_grad(engine_grad(scatter_axis_delta_loss))<1.0>()
+    let axis_delta_only_second_ok = axis_delta_only_first2 == axis_delta_only_engine_first
+        && axis_delta_only_second2 == axis_delta_only_engine_second
+        && axis_delta_only_first2 == 1998.0 && axis_delta_only_second2 == 2844.0
+        && axis_delta_only_engine_first == 1998.0
+        && axis_delta_only_engine_second == 2844.0
+    'scatter_into axis second delta_only library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis_delta_only_first2, axis_delta_only_second2,
+        axis_delta_only_engine_first, axis_delta_only_engine_second,
+        axis_delta_only_second_ok>->println
+
+    let axis0_engine_base_first = engine_grad(scatter_axis0_base_loss)<1.0>()
+    let axis0_library_base_first = grad(scatter_axis0_base_loss)<1.0>()
+    let axis0_base_grad_ok = axis0_engine_base_first == 3540.0
+        && axis0_library_base_first == 3540.0
+    'scatter_into axis0 grad base engine={} library={} ok={}'->format<
+        axis0_engine_base_first, axis0_library_base_first, axis0_base_grad_ok>->println
+    let (_, axis0_base_pair) = jvp(jvp(axis0_base_cube))(
+        axis_base, axis_w_dbase, axis_w_dbase, axis_zero_base
+    )
+    let (axis0_base_first2, axis0_base_second2) = axis0_base_pair
+    let axis0_engine_base_second =
+        engine_grad(engine_grad(scatter_axis0_base_loss))<1.0>()
+    let axis0_base_second_ok = axis0_base_first2 == axis0_engine_base_first
+        && axis0_base_second2 == axis0_engine_base_second
+        && axis0_base_first2 == 3540.0 && axis0_base_second2 == 1140.0
+        && axis0_engine_base_first == 3540.0 && axis0_engine_base_second == 1140.0
+    'scatter_into axis0 second base library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis0_base_first2, axis0_base_second2,
+        axis0_engine_base_first, axis0_engine_base_second, axis0_base_second_ok>->println
+
+    let axis0_engine_both_first = engine_grad(scatter_axis0_loss)<1.0>()
+    let axis0_library_both_first = grad(scatter_axis0_loss)<1.0>()
+    let axis0_both_grad_ok = axis0_engine_both_first == 2457.0
+        && axis0_library_both_first == 2457.0
+    'scatter_into axis0 grad both engine={} library={} ok={}'->format<
+        axis0_engine_both_first, axis0_library_both_first, axis0_both_grad_ok>->println
+    let (_, axis0_both_pair) = jvp(jvp(scatter_axis0_cube))(
+        axis_base, axis_loss_delta, axis_w_dbase, axis_w_ddelta,
+        axis_w_dbase, axis_w_ddelta, axis_zero_base, axis_zero_delta
+    )
+    let (axis0_both_first2, axis0_both_second2) = axis0_both_pair
+    let axis0_engine_both_second =
+        engine_grad(engine_grad(scatter_axis0_loss))<1.0>()
+    let axis0_both_second_ok = axis0_both_first2 == axis0_engine_both_first
+        && axis0_both_second2 == axis0_engine_both_second
+        && axis0_both_first2 == 2457.0 && axis0_both_second2 == 4914.0
+        && axis0_engine_both_first == 2457.0 && axis0_engine_both_second == 4914.0
+    'scatter_into axis0 second both library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis0_both_first2, axis0_both_second2,
+        axis0_engine_both_first, axis0_engine_both_second, axis0_both_second_ok>->println
+
+    let axis0_delta_only_engine_first = engine_grad(scatter_axis0_delta_loss)<1.0>()
+    let axis0_delta_only_library_first = grad(scatter_axis0_delta_loss)<1.0>()
+    let axis0_delta_only_grad_ok = axis0_delta_only_engine_first == 1692.0
+        && axis0_delta_only_library_first == 1692.0
+    'scatter_into axis0 grad delta_only engine={} library={} ok={}'->format<
+        axis0_delta_only_engine_first, axis0_delta_only_library_first,
+        axis0_delta_only_grad_ok>->println
+    let (_, axis0_delta_only_pair) = jvp(jvp(scatter_axis0_delta_cube))(
+        axis_loss_delta, axis_loss_delta, axis_loss_delta, axis_zero_delta
+    )
+    let (axis0_delta_only_first2, axis0_delta_only_second2) = axis0_delta_only_pair
+    let axis0_delta_only_engine_second =
+        engine_grad(engine_grad(scatter_axis0_delta_loss))<1.0>()
+    let axis0_delta_only_second_ok = axis0_delta_only_first2 == axis0_delta_only_engine_first
+        && axis0_delta_only_second2 == axis0_delta_only_engine_second
+        && axis0_delta_only_first2 == 1692.0 && axis0_delta_only_second2 == 2628.0
+        && axis0_delta_only_engine_first == 1692.0
+        && axis0_delta_only_engine_second == 2628.0
+    'scatter_into axis0 second delta_only library_first={} library_second={} engine_first={} engine_second={} ok={}'->format<
+        axis0_delta_only_first2, axis0_delta_only_second2,
+        axis0_delta_only_engine_first, axis0_delta_only_engine_second,
+        axis0_delta_only_second_ok>->println
 
     let all_same = jvp_ok && back_ok && grad_ok && second_ok
-        && axis_jvp_ok && axis_back_ok && axis_base_grad_ok && axis_delta_grad_ok
-        && axis_base_second_ok && axis_delta_second_ok
+        && axis_jvp_ok && axis_back_ok && axis_base_grad_ok && axis_both_grad_ok
+        && axis_base_second_ok && axis_both_second_ok && axis_delta_only_grad_ok
+        && axis_delta_only_second_ok && axis0_base_grad_ok && axis0_base_second_ok
+        && axis0_both_grad_ok && axis0_both_second_ok && axis0_delta_only_grad_ok
+        && axis0_delta_only_second_ok
     'scatter_into all_same={}'->format<all_same>->println
 }
