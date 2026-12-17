@@ -966,8 +966,9 @@ struct NodeVMSchedPass::NodePolicy {
         // program does not keep -- there is nothing left to store: in Count mode the value is gone,
         // and a slot holding it would name a value whose count was already returned. The call,
         // construction and marked paths write the slot before the rows; their final give-back
-        // clears it there.
-        if (!camel::execute::nodeReleasesProducedValue(*currPlan, nodeRef)) {
+        // clears it there. The rows are inert for a value the count does not own; its type in the
+        // frame, not merely the presence of a row, decides whether the last reference went back.
+        if (!camel::execute::nodeReleasesProducedValue(*currPlan, nodeRef, currFrame)) {
             currFrame->set(n->dataIndex, result);
         }
         return NodeOutcome::Continue;

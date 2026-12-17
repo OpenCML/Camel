@@ -48,6 +48,21 @@ class Frame; // the slots a back end reads a node's values from (camel/core/cont
 
 namespace camel::runtime {
 
+/// Whether a value of this type is one the plan counts: a value the collector reads through, which
+/// is the set the frame layout marks and the set the count is kept for. The type declares it, at
+/// the moment its owner registers the code (`TypeFlag::GC_Traced`, camel/core/type/base.h), so the
+/// answer is a fact of the type and not a list of codes kept here; every other value -- a
+/// primitive, a view, a handle whose type declares no trace -- answers false.
+///
+/// The plan asks by type and the run asks by the frame's slot type (`applyRefEntriesAtPosition`):
+/// one question, two moments, so a row the plan laid as live and a row the run applies cannot
+/// drift apart. What a value of a counted type *is* reclaimed by stays the runtime's answer: a
+/// traced type is the collector's, and a handle type whose owner also declares a count
+/// (`ForeignResourceDescriptor::counted`) goes when its last holder gives the reference back.
+inline bool isCountedType(const camel::core::type::Type *type) noexcept {
+    return type != nullptr && type->isGCTraced();
+}
+
 /// A node of the plan with what a back end reads of it while running, resolved once: the record,
 /// the input runs, the payload and the arms of a PICK. They point into the frozen graph, which
 /// does not move, so running a node does not look anything up in the graph.

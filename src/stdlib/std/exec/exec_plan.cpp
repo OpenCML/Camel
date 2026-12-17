@@ -1144,6 +1144,13 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
 /// Declared here because planStorageReuse runs the walk and both of its tables are filled from it.
 struct ValueUses {
     std::vector<std::vector<gc_node_ref_t>> carried; // by node ref
+    /// By node ref: the values read out of a container by this node
+    /// (`takesTheReferenceForItsValue`) and the carriers that pass them on. A further holder's uses
+    /// are not the reader of the read node alone: a GATE or a merge hands the slot on, and the hold
+    /// comes back at the last reader the chain reaches, not at the first carrier. The read node's
+    /// own value is not one of `carried`: it is not the operand's value, so it travels in this
+    /// second column beside it.
+    std::vector<std::vector<gc_node_ref_t>> further; // by node ref
     std::vector<std::vector<uint32_t>> usesAt;       // by node ref, topo positions
     std::vector<uint8_t> keptByProgram;              // by node ref
 };
@@ -1920,9 +1927,11 @@ void planValueUses(
     const size_t count     = plan.topo.size();
     const size_t nodeCount = graph.nodeCount();
     auto &carried          = uses.carried;
+    auto &further          = uses.further;
     auto &usesAt           = uses.usesAt;
     auto &keptByProgram    = uses.keptByProgram;
     carried.assign(nodeCount, {});
+    further.assign(nodeCount, {});
     usesAt.assign(nodeCount, {});
     keptByProgram.assign(nodeCount, 0);
     plan.lastUseAt.assign(count, ExecPlan::kNoLastUse);
@@ -1955,6 +1964,14 @@ void planValueUses(
         if (const auto place = runtime::handedBackPlaceOf(graph, at, calleeOf);
             place.has_value() && *place < nodeCount) {
             carried[at] = carried[*place];
+            further[at] = further[*place];
+            // The read that hands the caller's place back is still a read: the plan takes a
+            // reference for what it answers (`takesTheReferenceForItsValue`), and the reads of the
+            // part are the uses of that reference. Without this the reads belong to the place
+            // alone and the reference the read took has no use to come back at.
+            if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
+                further[at].push_back(at);
+            }
             continue;
         }
         if (!forwardsItsValue(graph.view(), at)) {
@@ -1967,6 +1984,19 @@ void planValueUses(
                     carried[at].push_back(value);
                 }
             }
+            for (const gc_node_ref_t value : further[predecessor]) {
+                if (std::find(further[at].begin(), further[at].end(), value) == further[at].end()) {
+                    further[at].push_back(value);
+                }
+            }
+        }
+        // A read of a member or an element answers a value the operand's container holds, and the
+        // operator takes no reference for it: the value is a further holder the plan took a
+        // reference for at this node. It is handed on by the carriers above (a GATE or a merge
+        // forwards the slot without reading it), so it travels beside the operand's value until a
+        // reader that is not a carrier consumes it.
+        if (readsAPartOfOperand(graph, at) && valueIsCounted(graph.view(), at)) {
+            further[at].push_back(at);
         }
     }
 
@@ -2024,6 +2054,44 @@ void planValueUses(
         for (const gc_node_ref_t predecessor : dataPredecessorsReadAsValues(graph, at)) {
             for (const gc_node_ref_t value : carried[predecessor]) {
                 usesAt[value].push_back(static_cast<uint32_t>(idx));
+            }
+            for (const gc_node_ref_t value : further[predecessor]) {
+                usesAt[value].push_back(static_cast<uint32_t>(idx));
+            }
+        }
+    }
+
+    // A JOIN's segment result is read by the consumption of the join, not by a node of this graph:
+    // `openJoin` runs the segment and then reads its result out of the segment's slot. The use is
+    // therefore not among the edges above, and a zero-use row at the producer would give the stream
+    // or array back before the join could read it. Such a result is kept by the join's own frame
+    // until the consumption ends. Only a result the segment makes is marked here; a result made
+    // before the join is one of its captures and keeps the use its own node gives it.
+    {
+        const View &view = graph.view();
+        std::optional<camel::runtime::ControlRegions> regions;
+        for (size_t li = 0; li < count; ++li) {
+            const gc_node_ref_t ref = plan.topo[li];
+            if (view.kindOf(ref) != camel::graph::NodeKind::Join) {
+                continue;
+            }
+            if (!regions) {
+                regions.emplace(graph);
+            }
+            const std::vector<uint32_t> owned = view.regionsOwnedBy(ref);
+            for (const uint32_t region : owned) {
+                const gc_node_ref_t result = view.region(region).result;
+                if (result >= nodeCount || carried[result].empty() ||
+                    carried[result].front() != result) {
+                    continue;
+                }
+                const uint32_t resultControl = regions->controlOf(result);
+                for (const uint32_t ownedRegion : owned) {
+                    if (regions->within(resultControl, ownedRegion)) {
+                        keptByProgram[result] = 1;
+                        break;
+                    }
+                }
             }
         }
     }
@@ -2102,21 +2170,6 @@ std::optional<uint32_t> loopRepeatingOver(const ExecPlan &plan, size_t produced,
         }
     }
     return exit;
-}
-
-/// Whether a value of this type is one the plan counts: a value the collector reads through, which
-/// is the set the frame layout marks and the set the count is kept for. The type declares it, at
-/// the moment its owner registers the code (`TypeFlag::GC_Traced`, camel/core/type/base.h), so the
-/// answer is a fact of the type and not a list of codes kept here; every other value -- a
-/// primitive, a view, a handle whose type declares no trace -- answers false.
-///
-/// The plan asks by type and the run asks by the frame's slot type (`applyRefEntriesAtPosition`):
-/// one question, two moments, so a row the plan laid as live and a row the run applies cannot
-/// drift apart. What a value of a counted type *is* reclaimed by stays the runtime's answer: a
-/// traced type is the collector's, and a handle type whose owner also declares a count
-/// (`ForeignResourceDescriptor::counted`) goes when its last holder gives the reference back.
-bool isCountedType(const camel::core::type::Type *type) noexcept {
-    return type != nullptr && type->isGCTraced();
 }
 
 /// Whether the value the node makes is a *further holder* of an object an operand already holds:
@@ -2227,27 +2280,11 @@ void planRefRows(
         if (!made && !takesIt) {
             continue; // a forwarder, a port, a constant, or a value nothing counts
         }
-        // The uses of the value. The table names them for a value it carries; for a value only the
-        // reader makes (a further holder) the uses are the nodes that read what it handed on, and
-        // they are read off the same edges the walk above reads.
-        std::vector<uint32_t> usePositions = usesAt[value];
-        if (!made) {
-            for (size_t reader = 0; reader < count; ++reader) {
-                const gc_node_ref_t user = plan.topo[reader];
-                if (user >= nodeCount) {
-                    continue;
-                }
-                for (const camel::execute::ExecutionPredecessor &predecessor :
-                     camel::execute::executionPredecessorsOf(graph, user)) {
-                    if (predecessor.kind == camel::execute::ExecutionPredecessor::Kind::Data &&
-                        predecessor.node == value) {
-                        usePositions.push_back(static_cast<uint32_t>(reader));
-                        break;
-                    }
-                }
-            }
-        }
-        const uint32_t uses = static_cast<uint32_t>(usePositions.size());
+        // The uses of the value, from the same walk that filled `usesAt`: a further holder's value
+        // is carried by the read's carriers beside the operand, so its uses are the readers the
+        // chain reaches and not only the first carrier that takes the read's slot.
+        const std::vector<uint32_t> &usePositions = usesAt[value];
+        const uint32_t uses                       = static_cast<uint32_t>(usePositions.size());
         // A use the plan runs more than once while the value it reads is made outside that
         // repetition cannot have its row at the use: the round would run it again and give the
         // reference back at the end of the first round. It is due at the exit of the outermost

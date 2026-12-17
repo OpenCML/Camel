@@ -1,4 +1,4 @@
-# 272 failed in this layer; 5 taken in as known; 267 left in this table
+# 270 failed in this layer; 5 taken in as known; 265 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq1.a2_binary_trees	exit	expected exit 0, got exit 1
@@ -35,7 +35,7 @@ compile.static_expansion	comprehension_graph	assertion	verification exited 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
-compile.var_param_function	var_param.hot_stages_timed_permute	signal	expected exit 0, got signal SIGABRT (rc=134, 1.50 s)
+compile.var_param_function	var_param.hot_stages_timed_permute	signal	expected exit 0, got signal SIGABRT (rc=134, 1.27 s)
 compile.var_param_function	var_param.hot_stages_timed_queens	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.fvm	exit	expected exit 0, got exit 1
 consistency.comprehension	each.imported_stream_for_walks.jit	exit	expected exit 0, got exit 1
@@ -88,6 +88,7 @@ linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact di
 linear.loops	loops.macro	exit	expected exit 0, got exit 1
 linear.loops	loops.state_in_place.prl	exit	expected exit 0, got exit 1
 linear.loops	loops.while_var_round_value	assertion	expect_stdout_exact differs: first difference at offset 3 (expected 36 chars, got 74 chars): expected "3 [1, 2, 3] [0, 1, 2]\n3 [1, 2, 3] 3\n", got "3 [(1, [0]), (2, [0, 1]), (3, [0, 1, 2])] []\n3 [(1, 0), (2, 1), (3, 3)] 0\n"
+linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
 linear.var_reference	path_assigned.allocs.fvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.jit	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
 linear.var_reference	path_assigned.allocs.nvm	assertion	expect_stdout_exact differs: first difference at offset 4 (expected 34 chars, got 35 chars): expected "1 0 0\n10 11 39 3\n1\n10 100\n10\n9 19\n", got "1 0 30\n10 11 39 3\n1\n10 100\n10\n9 19\n"
@@ -127,8 +128,6 @@ modules.autodiff	loop_grad_tuple_state	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_zero_rounds	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.macro.nvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_residual_grad.runtime.nvm	exit	expected exit 0, got exit 1
-modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.fvm	assertion	stderr does not contain '"construct":"a linear half"'
-modules.autodiff_library_forward	autodiff.reduce_statement_keeps_the_fold.nvm	assertion	stderr does not contain '"construct":"a linear half"'
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.fvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
 modules.autodiff_library_reverse	autodiff.gradient_kernels_refuse_f16_tensor.nvm	assertion	output does not contain 'does not support a value of type 'f16[...]''
 modules.autodiff_library_reverse	autodiff.int_array_state_last.fvm	assertion	output does not contain 'split does not build this function'
@@ -176,7 +175,6 @@ modules.onnx_loop_collect	loop_collect_for_while_stops_early	exit	expected exit 
 modules.onnx_loop_collect	loop_collect_forward_main.export	exit	expected exit 0, got exit 1
 modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, got exit 1
 modules.optim	optim.trajectory_matches_native.prl	exit	expected exit 0, got exit 1
-modules.rewrite_function	rewrite_function.ordered	exit	expected exit 0, got exit 1
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
 modules.stdlib_faults	stdlib.fault.index.prl	assertion	expected diagnostic RuntimeDiag::IndexOutOfRange, line 6
