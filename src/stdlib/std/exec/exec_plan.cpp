@@ -2028,6 +2028,41 @@ void planValueUses(
         }
     }
 
+    // A JOIN's segment result is read by the consumption of the join, not by a node of this graph:
+    // `openJoin` runs the segment and then reads its result out of the segment's slot. The use is
+    // therefore not among the edges above, and a zero-use row at the producer would give the stream
+    // or array back before the join could read it. Such a result is kept by the join's own frame
+    // until the consumption ends. Only a result the segment makes is marked here; a result made
+    // before the join is one of its captures and keeps the use its own node gives it.
+    {
+        const View &view = graph.view();
+        std::optional<camel::runtime::ControlRegions> regions;
+        for (size_t li = 0; li < count; ++li) {
+            const gc_node_ref_t ref = plan.topo[li];
+            if (view.kindOf(ref) != camel::graph::NodeKind::Join) {
+                continue;
+            }
+            if (!regions) {
+                regions.emplace(graph);
+            }
+            const std::vector<uint32_t> owned = view.regionsOwnedBy(ref);
+            for (const uint32_t region : owned) {
+                const gc_node_ref_t result = view.region(region).result;
+                if (result >= nodeCount || carried[result].empty() ||
+                    carried[result].front() != result) {
+                    continue;
+                }
+                const uint32_t resultControl = regions->controlOf(result);
+                for (const uint32_t ownedRegion : owned) {
+                    if (regions->within(resultControl, ownedRegion)) {
+                        keptByProgram[result] = 1;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
     // Route 4's column, filled from the same walk: for every value this graph makes, the position
     // after which it is never read again. A value nothing reads has no such position and says so
     // instead of naming its own.
