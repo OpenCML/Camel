@@ -199,7 +199,7 @@ desc = "The corpus with no pass: `debug::print(5)` is a passive observation whos
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
-expect_stderr_contains = ["[divergence.cml:31:13] 5"]
+expect_stderr_contains = ["[divergence.cml:33:13] 5"]
 
 [[tests]]
 name = "algebra_rules.divergence.cxx_runs"
@@ -208,7 +208,7 @@ desc = "The legacy side keeps the observation: the reference mode has no `x * 0`
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "std::cxx::algebra neutral_only=true", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
-expect_stderr_contains = ["[divergence.cml:31:13] 5"]
+expect_stderr_contains = ["[divergence.cml:33:13] 5"]
 
 [[tests]]
 name = "algebra_rules.divergence.library_runs"
@@ -217,7 +217,7 @@ desc = "The library keeps the observation and the product, so it agrees with the
 case = "../../../cases/opt/algebra_rules/divergence.cml"
 args = ["${case}", "rules::simplify", "std::nvm"]
 expect_stdout_exact = "7\n9\n0\n0\n"
-expect_stderr_contains = ["[divergence.cml:31:13] 5"]
+expect_stderr_contains = ["[divergence.cml:33:13] 5"]
 
 # ---- the rewrites only the rule library performs ----
 
