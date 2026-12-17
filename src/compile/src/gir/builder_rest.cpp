@@ -446,24 +446,35 @@ node_handle_t Builder::visitArrayLiteralWithSpreads(const GCT::node_ptr_t &gct) 
             }
             return false;
         };
+        const runtime::gc_node_ref_t joinRef = nodeIdOf(joinNode);
         for (bool removed = true; removed;) {
             removed = false;
             for (size_t k = 0; k < pieces.size(); ++k) {
+                const uint32_t resultId = static_cast<uint32_t>(nodeIdOf(pieces[k].node));
                 for (auto it = segmentNodes[k].begin(); it != segmentNodes[k].end();) {
                     const uint32_t id     = *it;
                     bool external         = false;
-                    const auto checkUsers = [&](std::span<const runtime::gc_node_ref_t> users) {
+                    const auto checkUsers = [&](std::span<const runtime::gc_node_ref_t> users,
+                                                bool normal) {
                         for (const runtime::gc_node_ref_t user : users) {
-                            if (user != id && draft.alive(user) &&
-                                !segmentNodes[k].contains(static_cast<uint32_t>(user))) {
-                                external = true;
-                                break;
+                            if (user == id || !draft.alive(user) ||
+                                segmentNodes[k].contains(static_cast<uint32_t>(user))) {
+                                continue;
                             }
+                            // The JOIN reads its segment's result; that read is how the join
+                            // consumes the segment, not a reader outside it that would make the
+                            // result a node of the outer region. The segment still has to run the
+                            // result itself, or a lazy join would evaluate it before its turn.
+                            if (normal && user == joinRef && id == resultId) {
+                                continue;
+                            }
+                            external = true;
+                            break;
                         }
                     };
-                    checkUsers(draft.normUsersOf(id));
+                    checkUsers(draft.normUsersOf(id), true);
                     if (!external) {
-                        checkUsers(draft.withUsersOf(id));
+                        checkUsers(draft.withUsersOf(id), false);
                     }
                     if (!external) {
                         for (const runtime::gc_node_ref_t user : draft.waitUsersOf(id)) {
