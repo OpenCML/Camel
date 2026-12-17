@@ -255,10 +255,15 @@ node_handle_t Builder::visitFollowedBy(const GCT::node_ptr_t &gct, const GCT::no
     if (stream == nullptr && !arraySource) {
         reject("the receiver of followed_by must be a stream or an array");
     }
+    // An annotation that wrote `T..` erased the terminal from the name's type without changing
+    // the value; a read through that name is the boundary the annotation drew, even though the
+    // node still carries the terminal for the step after it.
+    const bool sealedReceiver =
+        receiver->type() == GCT::NodeKind::DREF && isTerminalSealedName(receiver->name());
     // An array in a stream position is a stream of its elements with the empty terminal: the
     // first segment is the array itself, which the join spreads and ends, handing `()` on.
     Type *terminal = arraySource ? TupleType::create() : stream->terminalType();
-    if (terminal == nullptr) {
+    if (sealedReceiver || terminal == nullptr) {
         reject(
             "the terminal type cannot pass this annotation: a stream whose type is written 'T..' "
             "or comes from another function has no terminal value here; read it at the later step");

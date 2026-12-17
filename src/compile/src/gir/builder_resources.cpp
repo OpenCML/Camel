@@ -1402,6 +1402,94 @@ std::optional<camel::core::sem::ResourceSignature> Builder::footprintOf(
     return walk.reach;
 }
 
+void Builder::resolvePureStreamProducers(const compile_graph_ptr_t &graph) {
+    // A repetition over a stream runs its body and condition on every pull, and pulling the stream
+    // it delivers consumes its space. Where the body and condition reach nothing, what those pulls
+    // reach is exactly what the space's pulls reach. Filling the delivered stream from the space
+    // lets a JOIN that follows it be measured as one producer; an open repetition inside the JOIN
+    // otherwise reads as reaching anything, and the function's open return stays unresolved.
+    //
+    // The body and condition are measured here, after the bodies they call are built, so a pure
+    // repetition is not missed because one of its callees had not settled when it was written. A
+    // body that reaches anything at all keeps the open signature: a stream type cannot name a
+    // parameter or a captured value, and leaving it open is the conservative reading.
+    if (graph == nullptr) {
+        return;
+    }
+    const auto &draft = graph->transaction().graph();
+    bool changed      = true;
+    while (changed) {
+        changed = false;
+        for (runtime::gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            node_handle_t node = graph->view().ref(id);
+            if (node == nullptr) {
+                continue;
+            }
+            Type *type = nodeTypeOf(node);
+            if (type == nullptr || type->code() != TypeCode::Stream) {
+                continue;
+            }
+            auto *out = tt::as_ptr<StreamType>(type);
+            if (out->resources().mode != sem::ResourceSignature::Mode::Generic) {
+                continue;
+            }
+            const runtime::GCNodeKind kind = nodeKindOf(node);
+            if (kind != runtime::GCNodeKind::Loop && kind != runtime::GCNodeKind::Each &&
+                kind != runtime::GCNodeKind::Join) {
+                continue;
+            }
+            sem::ResourceSignature resources;
+            if (kind == runtime::GCNodeKind::Join) {
+                // A JOIN runs both segments. Measuring it after the producers inside its segments
+                // settled reads the receiver's pull and the function's answer together.
+                const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+                if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
+                    !measured->params.empty() || !measured->captures.empty() ||
+                    !measured->ambient.empty() || !measured->anyOf.empty() ||
+                    measured->allocates.has_value() || measured->external || measured->spelling) {
+                    continue;
+                }
+                resources = *measured;
+            } else {
+                const auto inputs = draft.normInputsOf(id);
+                if (inputs.empty()) {
+                    continue;
+                }
+                Type *spaceType = nodeTypeOf(graph->view().ref(inputs.front()));
+                if (spaceType == nullptr) {
+                    continue;
+                }
+                if (spaceType->code() == TypeCode::Stream) {
+                    const auto *space = tt::as_ptr<StreamType>(spaceType);
+                    if (space->resources().mode != sem::ResourceSignature::Mode::Concrete ||
+                        !space->resources().params.empty() ||
+                        !space->resources().captures.empty()) {
+                        continue;
+                    }
+                    resources = space->resources();
+                } else {
+                    // A counted or `while` space has no stream input: what its pulls reach is what
+                    // its body and condition reach, which this walk does not read yet.
+                    continue;
+                }
+                const auto measured = footprintOf(graph.get(), std::nullopt, nullptr, nullptr, id);
+                if (!measured || measured->mode != sem::ResourceSignature::Mode::Concrete ||
+                    !measured->params.empty() || !measured->captures.empty() ||
+                    !measured->ambient.empty() || !measured->anyOf.empty() ||
+                    measured->allocates.has_value() || measured->external || measured->spelling) {
+                    continue;
+                }
+            }
+            Type *filled = StreamType::create(out->elemType(), resources, out->terminalType());
+            setNodeType(node, filled);
+            changed = true;
+        }
+    }
+}
+
 void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
     if (graph == nullptr || graph->funcType() == nullptr) {
         return;
@@ -1420,6 +1508,7 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
         containsTypeVar(open->elemType())) {
         return;
     }
+    resolvePureStreamProducers(graph);
     const auto &view                      = graph->view();
     const runtime::gc_node_ref_t returned = view.returnNode();
     if (returned == runtime::kInvalidNodeRef) {
@@ -1452,10 +1541,14 @@ void Builder::resolveOpenReturnStream(const compile_graph_ptr_t &graph) {
             return stream->resources();
         }
         const runtime::GCNodeKind kind = nodeKindOf(node);
-        if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop) {
+        if (kind == runtime::GCNodeKind::Each || kind == runtime::GCNodeKind::Loop ||
+            kind == runtime::GCNodeKind::Join) {
             // Pulling a returned repetition runs the regions it owns, so its stream reaches what
-            // its input pull reaches (the node itself) and what those regions do. Other statements
-            // of the function are outside this producer and are not part of the stream.
+            // its input pull reaches (the node itself) and what those regions do. A JOIN's stream
+            // reaches what both of its segments run, and those segments are the regions the JOIN
+            // owns: measuring the node walks them and the function the second segment calls.
+            // Other statements of the function are outside this producer and are not part of the
+            // stream.
             const bool outer           = measuredThroughOpenCallee_;
             measuredThroughOpenCallee_ = false;
             const auto measured =
