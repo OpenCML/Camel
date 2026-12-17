@@ -1,0 +1,5 @@
+/** The subject a dependent generic pass leaves unchanged; it prints the value it was given. */
+
+func main() sync {
+    println(5)
+}

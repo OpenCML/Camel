@@ -1,0 +1,19 @@
+/**
+ * A dependent generic declaration may write `Match<rules>` symbolically; a call that only hands
+ * on a rule set held in a variable is legal while no metric reads the record. A metric that names
+ * that variable is refused where it is written.
+ */
+
+import { Rule } from rewrite
+
+rule plus_zero(x: int) { x + 0 => x }
+
+with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
+func read_metric::<F>(f: F) => F sync {
+    return f
+}
+
+export func bad_generic::<F>(f: F) => F sync {
+    let rs: Rule[] = [plus_zero]
+    return f->read_metric<rs, score: func (m: Match<rs>) => int { 1 }>
+}

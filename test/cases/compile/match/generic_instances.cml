@@ -1,0 +1,30 @@
+/**
+ * A dependent type in a generic declaration, outside rewrite: `Match<rules>` is written on a
+ * parameter and on a result, and the call's literal rule set decides the record or enum each
+ * instance uses. Two rule sets give two instances; a rule set held in a variable still works
+ * when no metric reads the record.
+ */
+
+import { Rule } from rewrite
+
+rule add_const(x: int, const k: int) { x + k => x + 1000 }
+rule plus_zero(x: int) { x + 0 => x }
+
+with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
+func read_metric::<F>(f: F) => F sync {
+    return f
+}
+
+with <rules: Rule[], score: ((m: Match<rules>) => int)? = null>
+func read_match::<F>(f: F) => Match<rules>? sync {
+    return null
+}
+
+export func general_marker::<F>(f: F) => F sync {
+    let rs: Rule[] = [plus_zero]
+    let a = f->read_metric<[add_const], score: func (m: Match<add_const>) => int { m.k }>
+    let b = f->read_metric<[plus_zero]>
+    let c = f->read_match<[plus_zero], score: func (m: Match<plus_zero>) => int { m.x }>
+    let d = f->read_metric<rs>
+    return f
+}

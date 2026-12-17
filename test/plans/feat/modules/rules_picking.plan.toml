@@ -13,42 +13,57 @@ name = "rules_picking.score_orders_candidates"
 desc = "Two roots match different rules; the candidate with the higher score is selected under a budget of one, so the plus is rewritten (`14`)."
 kind = "behavior"
 case = "../../../cases/compile/match/pick_target.cml"
-args = ["${case}", "pick::pick_plus", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_plus", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "14\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
 
 [[tests]]
 name = "rules_picking.score_second_candidate"
 desc = "Reversing the scores selects the times root instead; the other candidate stays (`42`)."
 kind = "behavior"
 case = "../../../cases/compile/match/pick_target.cml"
-args = ["${case}", "pick::pick_times", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_times", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "42\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
 
 [[tests]]
 name = "rules_picking.cost_skips_unaffordable_candidate"
 desc = "The higher-scored candidate costs two and the budget is one, so it is skipped and the affordable candidate is selected (`42`)."
 kind = "behavior"
 case = "../../../cases/compile/match/pick_target.cml"
-args = ["${case}", "pick::pick_cost", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_cost", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "42\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
 
 [[tests]]
 name = "rules_picking.key_charges_once"
 desc = "Both candidates have the same key: the first charges the budget, the second is selected without charging it, so both rewrites apply (`52`)."
 kind = "behavior"
 case = "../../../cases/compile/match/pick_target.cml"
-args = ["${case}", "pick::pick_key", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_key", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "52\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
 
 [[tests]]
 name = "rules_picking.budget_zero_selects_nothing"
 desc = "A budget of zero leaves both candidates unselected, so the original computation runs (`4`)."
 kind = "behavior"
 case = "../../../cases/compile/match/pick_target.cml"
-args = ["${case}", "pick::pick_none", "std::nvm"]
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_none", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "4\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
