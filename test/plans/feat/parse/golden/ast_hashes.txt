@@ -2438,6 +2438,8 @@ d9a3095a1901ea8e ok test/cases/compile/transforms/jvp_loop_array_state.cml
 27752b30fc2c0f4a ok test/cases/compile/transforms/jvp_loop_iterable_tangent.cml
 8d2d179bf27e66c7 ok test/cases/compile/transforms/jvp_loop_state_read_twice.cml
 59fea2636566179b ok test/cases/compile/transforms/jvp_loop_struct_state.cml
+ef555d677c3d9c36 ok test/cases/compile/transforms/jvp_loop_terminal_array.cml
+a766b8d137e6ec75 ok test/cases/compile/transforms/jvp_loop_terminal_stream.cml
 8da56b6d993c52b2 ok test/cases/compile/transforms/jvp_loop_value_only.cml
 83378c831728797c ok test/cases/compile/transforms/jvp_matmul.cml
 946b7de8c1603912 ok test/cases/compile/transforms/jvp_no_rule_when_no_tangent.cml
@@ -2465,6 +2467,7 @@ b7c34eaacec00fea ok test/cases/compile/transforms/log_softmax_gradient_through_t
 7ea7b98b06f06940 ok test/cases/compile/transforms/loop_array_append_gradient.cml
 b22ff67fa2e1832e ok test/cases/compile/transforms/loop_for_while_gradient.cml
 dae5312dd8965776 ok test/cases/compile/transforms/loop_struct_weight_gradient.cml
+d02a0dbaebef0f63 ok test/cases/compile/transforms/loop_terminal_ending.cml
 8f2973bd7695a883 ok test/cases/compile/transforms/loop_two_states_gradient.cml
 4841bc9e9a5168dc ok test/cases/compile/transforms/loop_two_tangent_states_gradient.cml
 9306a3fd661040e3 ok test/cases/compile/transforms/loop_while_gradient.cml
@@ -2563,6 +2566,10 @@ f13b0e60486460b9 ok test/cases/compile/transforms/tail_recursion_tensor_gradient
 e6ffc4a430b14c1f ok test/cases/compile/transforms/tanh_gradient_of_a_stated_shape.cml
 d9eef72056a49f4d ok test/cases/compile/transforms/tanh_gradient_through_the_engine.cml
 baccb3c6e09c0cea ok test/cases/compile/transforms/tanh_gradient_through_the_library.cml
+331a4e9899ddc5b4 ok test/cases/compile/transforms/terminal_array_count.cml
+3c902768addbbcd9 ok test/cases/compile/transforms/terminal_array_emptiness.cml
+6acc1b0dd4c5cf75 ok test/cases/compile/transforms/terminal_array_last.cml
+7895b94f5fbd4de5 ok test/cases/compile/transforms/terminal_array_last_or_empty.cml
 9642a8eb58b9f1ad ok test/cases/compile/transforms/transformer_step_gradient.cml
 fb562fff581864dd ok test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 51a686a06dbff808 ok test/cases/compile/transforms/transpose_after_algebra.cml
