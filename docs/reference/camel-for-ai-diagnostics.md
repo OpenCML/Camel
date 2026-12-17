@@ -323,7 +323,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `ArrayLiteralSpreadElementType` | The items of this array literal and the elements of its '...' spread have no one type: the spread is a '{0}'. |
 | `LoopStateBodySpread` | A 'loop' whose head declares a state writes '...' where its body's value goes. |
 
-**Semantic — warnings** (`SemanticDiag`) — 15
+**Semantic — warnings** (`SemanticDiag`) — 17
 
 | `ExitInUnusedBranch` | This '{0}' gives the value of the '{1}' it is in, and nothing uses that value: it does not leave the function. |
 | `UnusedFallibleValue` | This value has type '{0}' and nothing uses it: an error it holds is lost{1}. |
@@ -340,6 +340,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `UnusedAssignedValue` | The value this assignment stores is never read. |
 | `AtomicListedUntouched` | '{0}' is in the list of this 'atomic' block but nothing in the block touches it. |
 | `UnusedWait` | This wait is used by nothing: no value reads the moment it gives, and it is not a statement of a 'sync' block. |
+| `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
+| `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 
 **Run time and passes — errors** (`RuntimeDiag`) — 54
 

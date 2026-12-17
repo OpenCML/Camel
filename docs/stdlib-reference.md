@@ -699,6 +699,22 @@ An array in a stream position is that same value (design principles 5.4).
 - Pure.
 - Example: `loop acc = 0 for x in stream([1, 2, 3]) do acc + x` gives `6`
 
+#### `followed_by`
+
+```camel
+followed_by: <f: (st: T) => U> (s: E..) => U.. pure
+```
+
+What `f` answers for the terminal value of `s`, as a stream: `f` is called once, when `s` ends,
+and its answer is the elements the result hands out (its elements when it answers an array or a
+stream, its one value otherwise). The result ends with what `f`'s answer ends with; a literal
+answer ends with the empty tuple. The terminal is the stream's own and is known only where its
+producer states it: `T..` written as a type and a stream returned by another function carry no
+terminal here. The call is lowered to a JOIN whose second segment reads the terminal through a
+gate the first segment's ending fills.
+
+- Pure.
+
 #### `cast`
 
 ```camel
@@ -4778,8 +4794,8 @@ nothing here needs a node kind of its own.
 - What depends on the order of arrival or on time (merging streams, windows by time) is not
   here: those declare their non-determinism and belong to the libraries that own a clock.
 - `map`, `filter`, `scan` and `collect` are declared in the prelude beside the array versions, so
-  they are available without importing this module; the producers, `take`, `chunks` and `zip`
-  remain here.
+  they are available without importing this module; the producers, `take`, `chunks`, `segments`
+  and `zip` remain here.
 
 ### Producing
 
@@ -4848,11 +4864,24 @@ is what ends the repetition, so the element after the n-th is never asked for.
 chunks: <k: int> (s: T..) => T[]..
 ```
 
-The elements in arrays of k, in order: a segment is handed out on the round that fills it, so a
-stream that ends in the middle of one leaves it unsaid.
+The elements in arrays of k, in order: a full segment is handed out on the round that fills it,
+and a stream that ends in the middle of one hands that last, partial segment out when it ends.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `from_array([1, 2, 3, 4])->chunks<2>->collect` gives `[[1, 2], [3, 4]]`
+- Example: `from_array([1, 2, 3])->chunks<2>->collect` gives `[[1, 2], [3]]`
+
+#### `segments`
+
+```camel
+segments: <key: (x: T) => K> (s: T..) => (K, T[])..
+```
+
+Runs of adjacent elements with the same key, as `(key, elements)` pairs in stream order. The
+last run is handed out when the stream ends, before a fault if the stream faults.
+
+- Written in Camel: a subgraph, pure when the functions passed to it are.
+- Example: `from_array([1, 1, 2, 2, 1])->segments<func (x: int) { x }>->collect` gives `[(1, [1, 1]), (2, [2, 2]), (1, [1])]`
 
 #### `zip`
 

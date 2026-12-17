@@ -10648,7 +10648,25 @@ The stream written here has more than one consumer, including {0} and {1}: its w
 A stream is a recipe: each consumer runs it, and a stream that writes a resource writes it again on every run. If the writes were meant once, consume the stream once and carry the values on; if two runs are intended, the type should say the stream is pure.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/stream/state_read_write_consumers.cml`, run as `camel test/cases/compile/stream/state_read_write_consumers.cml std::fvm`)
+
+```camel
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() sync {
+    var n = 0
+    let s = loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    println(n)
+    loop for x in s do println(x.1)
+}
+```
 
 ### StreamWritesUnread
 
@@ -10670,7 +10688,24 @@ The stream written here is never read, so the writes its elements would do never
 A stream is a recipe: it runs only where something consumes it. A loop or an each that reads it runs its writes; returning it hands it to another place. If the writes were meant to run, consume the stream or return it; if they were not, remove them.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/compile/stream/write_stream_unread.cml`, run as `camel test/cases/compile/stream/write_stream_unread.cml std::fvm`)
+
+```camel
+resource mark
+
+func mark_it(x: int) => int uses var mark {
+    return x
+}
+
+func main() {
+    var n = 0
+    let s = loop i = 0 while i < 3 do {
+        n = mark_it(i)
+        i + 1
+    }
+    println('done')
+}
+```
 
 ## Run time and passes (`RuntimeDiag`)
 
