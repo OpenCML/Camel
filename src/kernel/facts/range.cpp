@@ -17,8 +17,12 @@
 #include "camel/core/operator_semantics.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/struct.h"
+#include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/facts/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/utils/number_text.h"
@@ -51,12 +55,46 @@ constexpr std::int64_t kInt64Max = std::numeric_limits<std::int64_t>::max();
 // ---- the lattice -------------------------------------------------------------------------------
 
 /// A scalar number the interval domain covers, a numeric value it does not (f16, bf16, a complex
-/// number, a numeric aggregate), or a node with no range fact at all.
-enum class RangeType { None, Scalar, Numeric };
+/// number, a numeric aggregate), a `Range` value whose elements are integers, or a node with no
+/// range fact at all.
+enum class RangeType { None, Scalar, Numeric, RangeValue };
+
+/// Whether `type` is the record `Range`: the three fields the range type is defined by, with the
+/// two ends optional integers and the step an integer. The recognition is by the shape and not by
+/// the name, because a value of that shape is what the operations that read a range understand.
+bool isRangeValueType(const camel::core::type::Type *type) {
+    if (type == nullptr || type->code() != TypeCode::Struct) {
+        return false;
+    }
+    const auto *record = static_cast<const camel::core::type::StructType *>(type);
+    if (record->size() != 3) {
+        return false;
+    }
+    const std::optional<std::size_t> start = record->findField("start");
+    const std::optional<std::size_t> stop  = record->findField("stop");
+    const std::optional<std::size_t> step  = record->findField("step");
+    if (!start || !stop || !step) {
+        return false;
+    }
+    const auto nullableInteger = [&](std::size_t index) {
+        const camel::core::type::Type *field = record->typeAt(index);
+        if (field == nullptr || field->code() != TypeCode::Tuple) {
+            return false;
+        }
+        const auto *tagged = static_cast<const camel::core::type::TupleType *>(field);
+        return tagged->isNullable() && tagged->payloadType() != nullptr &&
+               tagged->payloadType()->code() == TypeCode::Int64;
+    };
+    return nullableInteger(*start) && nullableInteger(*stop) && record->typeAt(*step) != nullptr &&
+           record->typeAt(*step)->code() == TypeCode::Int64;
+}
 
 RangeType rangeTypeOf(const camel::core::type::Type *type) {
     if (type == nullptr) {
         return RangeType::None;
+    }
+    if (isRangeValueType(type)) {
+        return RangeType::RangeValue;
     }
     switch (type->code()) {
     case TypeCode::Int32:
@@ -350,6 +388,91 @@ Interval intRange(IntervalDomain domain, std::int64_t lo, std::int64_t hi) {
     result.lo     = lo;
     result.hi     = hi;
     return result;
+}
+
+/// The integer bounds of a known range, widened to the integer type the element domain uses.
+bool integerBounds(const Interval &range, std::int64_t &lo, std::int64_t &hi) {
+    if (range.top || range.bottom) {
+        return false;
+    }
+    if (range.domain != IntervalDomain::Int32 && range.domain != IntervalDomain::Int64) {
+        return false;
+    }
+    lo = range.lo;
+    hi = range.hi;
+    return true;
+}
+
+/// The elements of a closed range built from its two ends and its step: an over-approximation of
+/// the integers `start, start + step, ...` up to, not including, `stop`. A positive step reaches
+/// from the smallest start up to one below the largest stop; a negative one from one above the
+/// smallest stop up to the largest start. The step must be one known moving integer: a range whose
+/// step can be zero or whose direction is not known is the top, because the operation faults or
+/// its order of elements is not decided.
+Interval closedRangeElements(const Interval &start, const Interval &stop, const Interval &step) {
+    std::int64_t startLo = 0;
+    std::int64_t startHi = 0;
+    std::int64_t stopLo  = 0;
+    std::int64_t stopHi  = 0;
+    std::int64_t stepLo  = 0;
+    std::int64_t stepHi  = 0;
+    if (!integerBounds(start, startLo, startHi) || !integerBounds(stop, stopLo, stopHi) ||
+        !integerBounds(step, stepLo, stepHi) || stepLo != stepHi || stepLo == 0) {
+        return Interval::all();
+    }
+    if (stepLo > 0) {
+        if (startLo >= stopHi) {
+            return Interval::empty();
+        }
+        return intRange(IntervalDomain::Int64, startLo, stopHi - 1);
+    }
+    if (startHi <= stopLo) {
+        return Interval::empty();
+    }
+    return intRange(IntervalDomain::Int64, stopLo + 1, startHi);
+}
+
+/// The element domain of a `Range` value that is held as a constant record (`Data`): the same
+/// closed-range reading as the constructors, from the record's own three fields. An open end has
+/// no element domain, and a record that is not the three-field shape is the top.
+Interval rangeConstantElements(slot_t constant) {
+    const auto *record = camel::core::rtdata::fromSlot<::Struct *>(constant);
+    if (record == nullptr || record->size() != 3) {
+        return Interval::all();
+    }
+    const slot_t startSlot = record->slotAt(0);
+    const slot_t stopSlot  = record->slotAt(1);
+    if (startSlot == NullSlot || stopSlot == NullSlot) {
+        return Interval::all();
+    }
+    const std::int64_t start = camel::core::rtdata::fromSlot<std::int64_t>(
+        camel::core::rtdata::nullablePayload(startSlot));
+    const std::int64_t stop =
+        camel::core::rtdata::fromSlot<std::int64_t>(camel::core::rtdata::nullablePayload(stopSlot));
+    const std::int64_t step = camel::core::rtdata::fromSlot<std::int64_t>(record->slotAt(2));
+    return closedRangeElements(
+        pointInt(IntervalDomain::Int64, start),
+        pointInt(IntervalDomain::Int64, stop),
+        pointInt(IntervalDomain::Int64, step));
+}
+
+/// The integers a counted loop over the interval `from..to` hands its element: `from` through
+/// `to - 1`, the element being `from + round`. An interval that ends where it starts or below it
+/// gives no element.
+Interval intervalLoopElements(const Interval &from, const Interval &to) {
+    std::int64_t fromLo = 0;
+    std::int64_t fromHi = 0;
+    std::int64_t toLo   = 0;
+    std::int64_t toHi   = 0;
+    if (!integerBounds(from, fromLo, fromHi) || !integerBounds(to, toLo, toHi)) {
+        return Interval::all();
+    }
+    (void)fromHi;
+    (void)toLo;
+    if (fromLo >= toHi) {
+        return Interval::empty();
+    }
+    return intRange(IntervalDomain::Int64, fromLo, toHi - 1);
 }
 
 bool isPointRange(const Interval &range) {
@@ -1187,9 +1310,13 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         if (rangeType == RangeType::Numeric) {
             return Interval::all();
         }
-        domain = intervalDomainOf(view->typeOf(ref));
-        if (!domain) {
-            return Interval::all();
+        if (rangeType == RangeType::RangeValue) {
+            domain = IntervalDomain::Int64;
+        } else {
+            domain = intervalDomainOf(view->typeOf(ref));
+            if (!domain) {
+                return Interval::all();
+            }
         }
     }
 
@@ -1306,6 +1433,9 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         if (!constant) {
             return Interval::all();
         }
+        if (rangeType == RangeType::RangeValue) {
+            return rangeConstantElements(*constant);
+        }
         switch (code) {
         case TypeCode::Int32:
             return pointInt(*domain, camel::core::rtdata::fromSlot<std::int32_t>(*constant));
@@ -1376,6 +1506,27 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
             camel::core::OperatorTable::instance().semantics(oper);
         if (semantics == nullptr) {
             return Interval::all();
+        }
+        // A `Range` value is a record of elements; its fact is the integer domain those elements
+        // occupy. The operator that builds the record declares its operands as the two ends and
+        // the step, so the domain is read off those facts and not off the operator's name.
+        if (rangeType == RangeType::RangeValue) {
+            if (semantics->rangeElements != camel::core::sem::RangeElements::FromBounds ||
+                operands.size() != 3) {
+                return Interval::all();
+            }
+            Interval bounds[3];
+            for (std::size_t index = 0; index < 3; ++index) {
+                const int state = readValue(operands[index], bounds[index]);
+                if (state == 0) {
+                    log.defer();
+                    return std::nullopt;
+                }
+                if (state < 0) {
+                    return Interval::all();
+                }
+            }
+            return closedRangeElements(bounds[0], bounds[1], bounds[2]);
         }
         const RangeTransfer transfer = semantics->range;
         const bool unary  = transfer == RangeTransfer::Neg || transfer == RangeTransfer::Abs ||
@@ -1485,13 +1636,46 @@ computeRange(std::span<const Anchor> anchors, const GraphAccess &graphs, ReadLog
         const bool hasIterable = form.kind != LoopKind::While;
         const std::span<const graph::NodeRef> loopInputs =
             view->inputs(region.owner, graph::PortGroup::Normal);
+        const std::span<const graph::NodeRef> parameters = view->regionParameters(regionId);
+        // The element of a counted interval loop is `from + round` over `0 <= round < to - from`,
+        // so it spans `[from, to)`. The value is read from the pair of bounds the LOOP keeps in
+        // its first input, not from the range value the head was written as: the head of this
+        // form holds no range node, only the two ends. The round port of a loop over a range
+        // value is this same counted interval `(0, count)`, so its range is `[0, count)`.
+        if (region.kind == graph::RegionKind::LoopBody && hasIterable &&
+            form.iterableForm == camel::core::LoopIterableForm::Interval && !parameters.empty() &&
+            parameters[0] == ref) {
+            if (loopInputs.empty()) {
+                return Interval::all();
+            }
+            const std::span<const graph::NodeRef> bounds =
+                view->inputs(loopInputs[0], graph::PortGroup::Normal);
+            // The pair is built by a record construction, whose first input is the tuple
+            // layout and whose next two inputs are the ends.
+            if (view->shapeOf(loopInputs[0]) != camel::ops::OperShape::Construction ||
+                bounds.size() < 3) {
+                return Interval::all();
+            }
+            Interval from;
+            Interval to;
+            for (std::size_t index = 0; index < 2; ++index) {
+                const int state = readValue(bounds[index + 1], index == 0 ? from : to);
+                if (state == 0) {
+                    log.defer();
+                    return std::nullopt;
+                }
+                if (state < 0) {
+                    return Interval::all();
+                }
+            }
+            return intervalLoopElements(from, to);
+        }
         if (loopInputs.size() != (hasIterable ? 2u : 1u)) {
             return Interval::all();
         }
         const std::size_t stateIndex = hasIterable ? 1u : 0u;
         const std::size_t statePortIndex =
             region.kind == graph::RegionKind::LoopBody && hasIterable ? 1u : 0u;
-        const std::span<const graph::NodeRef> parameters = view->regionParameters(regionId);
         if (parameters.size() != statePortIndex + 1 || parameters[statePortIndex] != ref) {
             // An element port of a `for` body carries an element of the sequence, not the state.
             return Interval::all();

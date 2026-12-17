@@ -34,6 +34,7 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/facts/core_values.h"
+#include "camel/facts/range.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/effects.h"
@@ -141,6 +142,102 @@ slot_t permissionsKernel(ArgsView &, ArgsView &norm, Context &) {
         camel::facts::permissionsOf(*anchor.graph, static_cast<camel::facts::NodeId>(anchor.node)));
 }
 
+/// The interval of the integers a node's value can take, as the `Interval<T>` record the query
+/// declares. A scalar node reads its own value range; a `Range` value reads the domain of the
+/// elements it names. The answer is the frozen fact of the graph the rewrite started from, so a
+/// node the draft changed still reads what it was before the change, and a node the draft made has
+/// no value.
+slot_t rangeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
+    const Handle *handle = norm.get<Handle *>(0);
+    const NodeView node  = viewOf(handle, "graph.range");
+
+    const camel::runtime::GCGraph *graph = nullptr;
+    camel::facts::NodeId nodeId          = camel::facts::kWholeGraph;
+    if (node.isDraft()) {
+        // A draft node's number is not always the number the frozen graph gave it (a draft that
+        // puts a new node where an erased one was); `sourceRefOf` is the one mapping back, and a
+        // node that mapping does not name was made by an edit and has no frozen fact.
+        const auto &draft                             = node.draft();
+        const camel::runtime::gc_node_ref_t sourceRef = draft.sourceRefOf(node.ref);
+        graph                                         = draft.baseGraph();
+        if (graph == nullptr || sourceRef == camel::runtime::kInvalidNodeRef ||
+            !graph->containsNodeRef(sourceRef) || graph->node(sourceRef) == nullptr ||
+            graph->node(sourceRef)->kind == camel::runtime::GCNodeKind::Dead) {
+            throw err::FactQueryNoValue(
+                "the node was made by the rewrite and has no value range in the frozen graph");
+        }
+        nodeId = static_cast<camel::facts::NodeId>(sourceRef);
+    } else {
+        const Anchor anchor = publishedAnchor(handle, "graph.range", true);
+        graph               = anchor.graph;
+        nodeId              = static_cast<camel::facts::NodeId>(anchor.node);
+    }
+
+    // The base program is frozen while a rewrite applies: the scope is solved once at the start
+    // and every read of it in this rewrite sees that snapshot. A function the scope does not
+    // reach still answers from the default scope rooted at its own graph, which is the local
+    // computation of its facts.
+    camel::facts::ProgramScope scope;
+    const camel::runtime::Program *program = handle->program();
+    if (program != nullptr && program->root() != nullptr) {
+        scope = ctx.factsStore().beginProgramScope(*program->root());
+    }
+    const camel::facts::Anchor anchor{graph, nodeId};
+    const std::span<const camel::facts::Anchor> anchors(&anchor, 1);
+    std::shared_ptr<const void> raw;
+    if (scope && scope.covers(*graph)) {
+        raw = ctx.factsStore().getValue(camel::facts::rangeKind(), anchors);
+    } else {
+        raw = ctx.factsStore().obtainValue(camel::facts::rangeKind(), anchors);
+    }
+    const auto *range = raw ? static_cast<const camel::facts::Interval *>(raw.get()) : nullptr;
+    if (range == nullptr || range->top || range->bottom) {
+        throw err::FactQueryNoValue("the node has no known value range");
+    }
+
+    const auto *record = dynamic_cast<const StructType *>(norm.resultType());
+    if (record == nullptr || record->size() != 2) {
+        err::throwRuntimeFault(
+            err::RuntimeDiag::InvalidArgument,
+            "graph.range",
+            "the result is not an Interval");
+    }
+    const auto fieldIsFloat = [&] {
+        const TypeCode code = record->typeAt(0)->code();
+        return code == TypeCode::Float32 || code == TypeCode::Float64;
+    }();
+    const bool domainIsFloat = range->domain == camel::facts::IntervalDomain::Float32 ||
+                               range->domain == camel::facts::IntervalDomain::Float64;
+    if (fieldIsFloat != domainIsFloat) {
+        throw err::FactQueryNoValue("the node's value range is in another type family");
+    }
+    ::Struct *out = ::Struct::create(2, mm::autoSpace());
+    for (std::size_t index = 0; index < 2; ++index) {
+        const Type *field = record->typeAt(index);
+        const bool lower  = index == 0;
+        switch (field->code()) {
+        case TypeCode::Int32:
+            out->set<Int32>(index, static_cast<Int32>(lower ? range->lo : range->hi), record);
+            break;
+        case TypeCode::Int64:
+            out->set<Int64>(index, lower ? range->lo : range->hi, record);
+            break;
+        case TypeCode::Float32:
+            out->set<Float32>(index, static_cast<Float32>(lower ? range->flo : range->fhi), record);
+            break;
+        case TypeCode::Float64:
+            out->set<Float64>(index, lower ? range->flo : range->fhi, record);
+            break;
+        default:
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                "graph.range",
+                "the interval's bounds are not a scalar number");
+        }
+    }
+    return toSlot(out);
+}
+
 struct FactOp {
     const char *name;
     operator_t kernel;
@@ -151,6 +248,7 @@ const std::vector<FactOp> &factOps() {
         {"effects", effectsKernel},
         {"shape_text", shapeKernel},
         {"permissions", permissionsKernel},
+        {"range", rangeKernel},
     };
     return ops;
 }
