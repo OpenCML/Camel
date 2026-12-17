@@ -2224,3 +2224,41 @@ export rule download_t::<T>(x: T) { download(x) => func (ct: T) {
 export rule download_tensor_t::<T>(x: T[...]) { download(x) => func (ct: T[...]) {
     upload(ct)
 } }
+
+
+// ---- the transpose rules of `softmax_cross_entropy` ----
+//
+// `softmax_cross_entropy` is overloaded on the target: one-hot rows are the left side with
+// `target: f32[...]`, and class numbers are the left side with `labels: int[...]`. Both keys were
+// the parity account's `forward-only` column: `jvp_softmax_cross_entropy` and
+// `jvp_softmax_cross_entropy_labels` answered a tangent while this family had no law for either
+// form. The engine's reverse is `softmaxCrossEntropyVjp` and `softmaxCrossEntropyLabelsVjp`
+// (`src/stdlib/nn/tensor_ops.cpp`), which call `requireVjpInputs(call, 2, 2)` and accumulate only
+// `call.inputs[0]`; the target and the labels are read by the loss and receive no cotangent. The
+// laws are therefore the engine's own gradient operator at the incoming cotangent, and the one-hot
+// form answers a zero target cotangent as well.
+//
+// The target is a floating operand with a tangent space, so its answer must keep its port. The
+// left side names two ports and the right side answers two components in that order -- the logits
+// cotangent first, then the target cotangent. Returning only the logits component would put the
+// target's port on the logits position; the reading `where_t` above records that failure mode. The
+// labels are integer class numbers with no tangent space, so, like `embedding_t`, that form answers
+// the one value it has: the logits cotangent.
+//
+// The loss is a `float` while both operands are `f32[...]`; `T` is the cotangent's element, the
+// scalar's own type, and not the operands' element. The operand ports are written at the signature's
+// `f32` and `int` widths so the two overloads are selected by the law's own left side.
+export rule softmax_cross_entropy_t::<T>(logits: f32[...], target: f32[...]) when is_float::<T>() {
+    softmax_cross_entropy(logits, target) => func (ct: T) {
+        (softmax_cross_entropy_grad(logits, target, ct), zeros_like(target))
+    }
+}
+
+/// The label form of `softmax_cross_entropy_t`: the labels have no tangent, and the engine's label
+/// pullback accumulates only the logits, so the law answers the logits cotangent and nothing else.
+export rule softmax_cross_entropy_labels_t::<T>(logits: f32[...], labels: int[...]) when is_float::<T>() {
+    softmax_cross_entropy(logits, labels) => func (ct: T) {
+        softmax_cross_entropy_grad(logits, labels, ct)
+    }
+}
+

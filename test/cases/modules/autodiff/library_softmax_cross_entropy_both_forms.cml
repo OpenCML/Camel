@@ -1,0 +1,140 @@
+/**
+ * The two forms of `softmax_cross_entropy` and their reverse laws (`rulesets.transpose.cml`:
+ * `softmax_cross_entropy_t`, `softmax_cross_entropy_labels_t`), read against the engine's own
+ * pullbacks and a central difference.
+ *
+ * The one-hot form is `softmax_cross_entropy(logits, target)` and the label form is
+ * `softmax_cross_entropy(logits, labels)`. They are one key in the parity table -- the call has two
+ * operands and the target's type selects the overload -- but two left sides in the reverse family:
+ * the one-hot target is a floating tensor with a tangent space, the labels are integer class numbers
+ * with none. The engine's `softmaxCrossEntropyVjp` and `softmaxCrossEntropyLabelsVjp` accumulate
+ * only `call.inputs[0]`, the logits; the target and the labels receive no cotangent. The reverse
+ * laws say the same: the one-hot form answers `(softmax_cross_entropy_grad(logits, target, ct),
+ * zeros_like(target))`, the label form only the logits cotangent.
+ *
+ * The readings are on a 2 x 3 logits table, not square and with distinct rows, with a direction that
+ * weighs the positions differently:
+ *
+ *   * target form, logits: the library's `grad` and `vjp` and the engine's `grad` answer the same
+ *     array; the central difference of the loss along the direction agrees with the directional
+ *     derivative the cotangent predicts.
+ *   * target form, target: `vjp`'s second component is zero, and both the library's and the engine's
+ *     derivative with the target as the differentiated value are zero -- the engine's own reading
+ *     of the target.
+ *   * label form: the library's `grad` and `vjp` and the engine's `grad` again agree, and the
+ *     difference is the one the one-hot target with the same classes gives.
+ *   * direct transpose of the one-hot form in the target: `softmax_cross_entropy(logits, target)`
+ *     is linear in the target while the logits are held, so `transpose` walks the new law at the
+ *     scalar cotangent 1 and answers the target's zero cotangent.
+ *
+ * The label form has no float linear input -- the logits enter through the softmax and the labels
+ * have no tangent space -- so a bare `transpose` of it is not a linear map to walk; its reverse law
+ * is filed for the key's parity and its gradient is read through `vjp` and the engine.
+ */
+import { grad as engine_grad } from autodiff
+import { softmax_cross_entropy } from nn
+import { abs as math_abs } from math
+import { abs, sum, zeros_like } from tensor
+import { grad, vjp } from vjp
+import { transpose } from transforms
+import rulesets.transpose
+
+func logits_value() => f32[2, 3] {
+    return [[1.0, 2.0, 3.0], [0.5, -1.0, 0.0]] as f32[2, 3]
+}
+
+func target_value() => f32[2, 3] {
+    return [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]] as f32[2, 3]
+}
+
+func direction() => f32[2, 3] {
+    return [[1.0, -2.0, 0.5], [0.25, 1.5, -1.0]] as f32[2, 3]
+}
+
+func target_plain(z: f32[2, 3], t: f32[2, 3]) => float {
+    return softmax_cross_entropy(z, t)
+}
+
+with <z: f32[2, 3]>
+func target_with(t: f32[2, 3]) => float {
+    return softmax_cross_entropy(z, t)
+}
+
+with <t: f32[2, 3]>
+func target_only(z: f32[2, 3]) => float {
+    return softmax_cross_entropy(z, t)
+}
+
+func labels_plain(z: f32[2, 3]) => float {
+    return softmax_cross_entropy(z, [2, 0] as int[2])
+}
+
+with <z: f32[2, 3]>
+func labels_with() => float {
+    return softmax_cross_entropy(z, [2, 0] as int[2])
+}
+
+func close(a: float, b: float, tol: float) => bool {
+    let scale = if math_abs(b) > 1.0 then math_abs(b) else 1.0
+    return math_abs(a - b) <= tol * scale
+}
+
+func array_close(a: f32[...], b: f32[...], tol: float) => bool {
+    return float(sum(abs(a - b))) <= tol
+}
+
+func main() sync {
+    let z = logits_value()
+    let t = target_value()
+    let dz = direction()
+    let h = 0.01
+
+    // ---- target form: logits ----
+    let target_engine = engine_grad(target_with)<z>(t)
+    let target_library = grad(target_with)<z>(t)
+    let (_, target_pull) = vjp(target_plain)(z, t)
+    let target_both = target_pull(1.0)
+    let target_vjp = target_both.0
+    let target_direction = float(sum(target_library * dz))
+    let target_fd = (target_plain(z + dz * h, t) - target_plain(z - dz * h, t)) / (2.0 * h)
+    let target_ok = array_close(target_engine, target_library, 0.0001)
+        && array_close(target_engine, target_vjp, 0.0001)
+        && close(target_direction, target_fd, 0.02)
+    `softmax_cross_entropy target grad library={} engine={} vjp={} fd={} ok={}`->format<
+        target_library, target_engine, target_vjp, target_fd, target_ok>->println
+
+    // ---- target form: the target receives no cotangent ----
+    let target_engine_zero = engine_grad(target_only)<t>(z)
+    let target_library_zero = grad(target_only)<t>(z)
+    let target_zero = array_close(target_engine_zero, zeros_like(t), 0.0)
+        && array_close(target_library_zero, zeros_like(t), 0.0)
+        && array_close(target_both.1, zeros_like(t), 0.0)
+    `softmax_cross_entropy target_zero library={} engine={} vjp={} ok={}`->format<
+        target_library_zero, target_engine_zero, target_both.1, target_zero>->println
+
+    // ---- label form: logits ----
+    let labels_engine = engine_grad(labels_with)<z>()
+    let labels_library = grad(labels_with)<z>()
+    let (_, labels_pull) = vjp(labels_plain)(z)
+    let labels_vjp = labels_pull(1.0).0
+    let labels_direction = float(sum(labels_library * dz))
+    let labels_fd = (labels_plain(z + dz * h) - labels_plain(z - dz * h)) / (2.0 * h)
+    let labels_ok = array_close(labels_engine, labels_library, 0.0001)
+        && array_close(labels_engine, labels_vjp, 0.0001)
+        && close(labels_direction, labels_fd, 0.02)
+        && array_close(target_library, labels_library, 0.0001)
+    `softmax_cross_entropy labels grad library={} engine={} vjp={} fd={} ok={}`->format<
+        labels_library, labels_engine, labels_vjp, labels_fd, labels_ok>->println
+
+    // ---- direct transpose of the one-hot form in the target ----
+    let held_logits = z
+    let target_map = func (u: f32[2, 3]) => float {
+        return softmax_cross_entropy(held_logits, u)
+    }
+    let target_back = transpose(target_map)(1.0)
+    let direct_ok = array_close(target_back.0, zeros_like(t), 0.0)
+    `softmax_cross_entropy direct_transpose target={} ok={}`->format<target_back.0, direct_ok>->println
+
+    let all_ok = target_ok && target_zero && labels_ok && direct_ok
+    `softmax_cross_entropy both_forms ok={}`->format<all_ok>->println
+}
