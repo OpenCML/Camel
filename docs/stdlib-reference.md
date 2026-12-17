@@ -959,7 +959,7 @@ them.
 #### `find`
 
 ```camel
-find: <pred: (item: int) => bool> (r: Range) => int?
+find: <pred: (item: int) => bool> (r: R) => int? when is_same::<R, Range>()
 ```
 
 The first integer of r for which pred is true, or null when none is. The calls of pred have
@@ -1126,6 +1126,31 @@ stream must end: a stream without end never returns.
 
 - Example: `stream([1, 2])->last_or<0>` gives `2`
 - Example: `stream([] as int[])->last_or<0>` gives `0`
+
+#### `first`
+
+```camel
+first: (xs: T[]) => T? when is_array::<T[]>()
+```
+
+The first element of an array, or `null` when the array has none. An array is a whole value:
+this reads the first position the array already holds and computes no round of it.
+
+- Example: `[1, 2, 3]->first` gives `1`
+- Example: `([] as int[])->first` gives `null`
+
+#### `first`
+
+```camel
+first: (s: T..) => T?
+```
+
+The first element a stream hands out, or `null` when it hands out none. A stream is read only
+to its first position: it is asked for the element at position 0 and not for the position after
+it, so the rounds a producer would start for the later positions do not start.
+
+- Example: `stream([1, 2, 3])->first` gives `1`
+- Example: `stream([] as int[])->first` gives `null`
 
 #### `collect`
 
@@ -1294,6 +1319,104 @@ is left out and leaves no position behind. The stream is driven as the consumer 
 positions.
 
 - Example: `stream([1, 2, 3, 4])->filter<func (x: int) { x % 2 == 0 }>->collect` gives `[2, 4]`
+
+#### `find`
+
+```camel
+find: <pred: (x: T) => bool> (xs: T[]) => T? when is_array::<T[]>()
+```
+
+The element of `xs` for which pred is true with the smallest position, or `null` when no
+element is. Written as a repetition over a stream, so a position after the first that pred keeps
+is never asked for: the stream is driven only as far as that kept round.
+
+- Example: `[3, 9, 2]->find<func (x: int) => bool { x > 4 }>` gives `9`
+- Example: `[3, 9, 2]->find<func (x: int) => bool { x > 9 }>` gives `null`
+
+#### `find`
+
+```camel
+find: <pred: (x: T) => bool> (s: T..) => T?
+```
+
+The first element of a stream for which pred is true, or `null` when no element is. The stream
+is pulled only to the round that first keeps a value; the positions after it are not asked for.
+
+- Example: `stream([3, 9, 2])->find<func (x: int) => bool { x > 4 }>` gives `9`
+- Example: `stream([3, 9, 2])->find<func (x: int) => bool { x > 9 }>` gives `null`
+
+#### `any`
+
+```camel
+any: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
+```
+
+Whether pred holds for at least one element of `xs`; false when `xs` has none. The search stops
+at the first element pred holds for, so later elements are not asked.
+
+- Example: `[3, 9, 2]->any<func (x: int) => bool { x > 4 }>` gives `true`
+- Example: `[3, 9, 2]->any<func (x: int) => bool { x > 9 }>` gives `false`
+
+#### `any`
+
+```camel
+any: <pred: (x: T) => bool> (s: T..) => bool
+```
+
+Whether pred holds for at least one element of a stream; false when the stream hands out none.
+The stream is pulled only to the first element pred holds for.
+
+- Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 4 }>` gives `true`
+- Example: `stream([3, 9, 2])->any<func (x: int) => bool { x > 9 }>` gives `false`
+
+#### `all`
+
+```camel
+all: <pred: (x: T) => bool> (xs: T[]) => bool when is_array::<T[]>()
+```
+
+Whether pred holds for every element of `xs`; true when `xs` has none. The search stops at the
+first element pred refuses, so later elements are not asked.
+
+- Example: `[3, 9, 2]->all<func (x: int) => bool { x > 1 }>` gives `true`
+- Example: `[3, 9, 2]->all<func (x: int) => bool { x > 2 }>` gives `false`
+
+#### `all`
+
+```camel
+all: <pred: (x: T) => bool> (s: T..) => bool
+```
+
+Whether pred holds for every element a stream hands out; true when the stream hands out none.
+The stream is pulled only to the first element pred refuses.
+
+- Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 1 }>` gives `true`
+- Example: `stream([3, 9, 2])->all<func (x: int) => bool { x > 2 }>` gives `false`
+
+#### `first_of`
+
+```camel
+first_of: <f: (x: T) => U> (xs: T[]) => U? when is_array::<T[]>()
+```
+
+The value f gives the first round of `xs` to finish, or `null` when `xs` has no round. The input
+is walked as a stream, so the rounds after the first one to answer are not asked for; an array's
+rounds are its elements, read through that same stream.
+
+- Example: `[1]->first_of<func (x: int) => int { x * 10 }>` gives `10`
+- Example: `([] as int[])->first_of<func (x: int) => int { x * 10 }>` gives `null`
+
+#### `first_of`
+
+```camel
+first_of: <f: (x: T) => U> (s: T..) => U?
+```
+
+The value f gives the first round of the stream to finish, or `null` when the stream hands out
+none. The rounds after the first one to answer are not asked for.
+
+- Example: `stream([1])->first_of<func (x: int) => int { x * 10 }>` gives `10`
+- Example: `stream([] as int[])->first_of<func (x: int) => int { x * 10 }>` gives `null`
 
 #### `select`
 
