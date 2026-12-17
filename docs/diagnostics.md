@@ -10131,11 +10131,18 @@ The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' name
 A 'Match<rules>' record is built from the rule set the call writes as a literal rule name or an array of rule names. A rule set held in a variable or computed is not known while the program is compiled, so the metric type can only be null. Pass a literal rule set, leave the metric out, or write 'null'.
 ```
 
-**Example** (`test/cases/compile/match/generic_variable_metric_target.cml`, run as `camel test/cases/compile/match/generic_variable_metric_target.cml generic_variable_metric::bad_generic std::fvm`)
+**Example** (`test/cases/compile/match/generic_variable_metric_target.cml`, run as `camel test/cases/compile/match/generic_variable_metric_target.cml std::fvm`)
 
 ```camel
+import { bad_generic } from generic_variable_metric
+
+func subject(x: int) => int sync {
+    return x
+}
+
 func main() sync {
-    println(5)
+    let g = bad_generic(subject) !!
+    println(g(1))
 }
 ```
 
