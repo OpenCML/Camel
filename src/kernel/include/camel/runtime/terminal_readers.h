@@ -78,6 +78,12 @@ inline bool usesOfSequenceAreTerminal(
     if (depth > 64 || value == kInvalidNodeRef) {
         return false;
     }
+    // Returning the sequence whole is a use of it, even though no node names the function's exit
+    // as an input. A sequence that is also read by a terminal reader and handed back is not
+    // terminal-read.
+    if (valueBehindGates(graph, graph.exitNodeRef()) == value) {
+        return false;
+    }
     bool anyUse = false;
     for (gc_node_ref_t ref = 0; ref < graph.nodeCount(); ++ref) {
         const GCNode *node = graph.node(ref);
