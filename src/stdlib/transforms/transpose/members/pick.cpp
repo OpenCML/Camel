@@ -196,6 +196,15 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             }
         }
     }
+    // An arm answers the cotangent of the stop it ends at, not the cotangent of the value
+    // the branch joins. When the branch answers one stop, the join and the one-slot answer
+    // tuple therefore carry that stop's cotangent type; the middle branch below already
+    // types its one-stop answer this way. A branch that answers one cotangent per tangent
+    // port keeps its tuple path.
+    const bool singleAnswer = answeredStops.size() == 1;
+    if (singleAnswer) {
+        joinType = answeredTypes.front();
+    }
     if (answeredStops.size() > 1) {
         // Each arm answers one cotangent per tangent port that has a space, as a tuple;
         // the join is theirs to merge, and each port takes its member of it.
@@ -218,7 +227,14 @@ bool MemberWalk::nodePick(gc_node_ref_t ref, const camel::runtime::GCNode *node)
         }
         return true;
     }
+    Type *const previousAnswerType = branchAnswerType;
+    if (singleAnswer) {
+        branchAnswerType = answeredTypes.front();
+    }
     const gc_node_ref_t join = transposeBranchInRegion(ref, ctJoin, stops);
+    if (singleAnswer) {
+        branchAnswerType = previousAnswerType;
+    }
     if (join == rt::kInvalidNodeRef) {
         return false;
     }
