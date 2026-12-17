@@ -444,6 +444,49 @@ gc_node_ref_t memberJoinOf(
 
 bool joinMemberReadOf(WalkContext &ctx, gc_node_ref_t ref, const std::vector<gc_node_ref_t> &slots);
 
+/// Why the whole-cotangent projection of a `Fill` could not place every member. `NoWholeCotangent`
+/// covers the facts the projection compares before it reads a member: a type with no tangent
+/// space, a type that states neither a member count nor an array extent, a construction whose
+/// operands do not fit it, or a whole cotangent that is not a node. `UnreadableMember` is a member
+/// read or member type the projection could not build.
+enum class FillProjectionFailure {
+    None,
+    NoPayload,
+    NoWholeCotangent,
+    UnreadableMember,
+};
+
+/// What a failed projection names: the aggregate type it read, whether its member count came from
+/// `tree::arity` or from an array's extent or open length, and the two counts a diagnosis compares.
+struct FillProjection {
+    FillProjectionFailure failure = FillProjectionFailure::None;
+    Type *wholeType               = nullptr;
+    bool memberCountByLayout      = false;
+    bool membersByIndex           = false;
+    size_t memberCount            = 0;
+    size_t parts                  = 0;
+};
+
+/// The member-wise projection of a `Fill`'s whole cotangent: the transpose of a construction is
+/// each component's cotangent, in the order and at the places the construction wrote them (design
+/// principles 9.9). This is the one implementation both walks call -- the member walk at
+/// `NodeCase::Fill` and a seeded arm walk at its `Fill`.
+///
+/// A tuple or struct takes its member count from `tree::arity` and a member by place (`Accs`); an
+/// array takes the extents its type states or, for an open `T[]`, the operands the construction
+/// lists, and a member by `:op/idx_arr`. A constant operand takes no cotangent and is skipped. The
+/// aggregate cotangent is `cotangentTypeOfValue`, or the gradient type of a type that has a partial
+/// tangent: a tuple or struct that holds a number beside a differentiable value has no cotangent
+/// space as a whole and a gradient type of its own all the same.
+///
+/// `place` receives each non-constant operand and the node that reads its member from `whole`; the
+/// member walk files that cotangent on the operand, and an arm delivers it through its own channel.
+/// The caller writes the diagnosis its own walk uses; `FillProjection` answers which fact stopped
+/// the projection and the counts the sentence names.
+FillProjection projectFillCotangent(
+    WalkContext &ctx, gc_node_ref_t ref, gc_node_ref_t whole,
+    const std::function<void(gc_node_ref_t, gc_node_ref_t)> &place);
+
 gc_node_ref_t armCotangentOf(
     WalkContext &ctx,
     const std::function<std::vector<gc_node_ref_t>(
