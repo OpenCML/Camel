@@ -830,6 +830,19 @@ bool OperatorTable::handlesFaults(OperId id) const {
     return entries_[id].handlesFaults;
 }
 
+void OperatorTable::declareSequenceUse(std::string_view uri, SequenceUse use) {
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].sequenceUse = use;
+}
+
+SequenceUse OperatorTable::sequenceUseOf(OperId id) const {
+    if (id == camel::core::kNoOper || id >= entries_.size()) {
+        return SequenceUse::None;
+    }
+    std::shared_lock lock(mutex_);
+    return entries_[id].sequenceUse;
+}
+
 bool OperatorTable::readsTags(std::string_view uri) const {
     const auto id = lookup(uri);
     if (!id) {

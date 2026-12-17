@@ -59,6 +59,7 @@
 #include "camel/core/oper_shape.h"
 #include "camel/core/operator_semantics.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/core/sequence_use.h"
 #include "camel/core/subscript_form.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/resolver.h"
@@ -737,6 +738,15 @@ class OperatorTable {
     /// Whether the operator was declared to see a failed input (declareHandlesFaults).
     bool handlesFaults(OperId id) const;
 
+    /// Declares which question a native operator asks of a sequence it reads (`SequenceUse`):
+    /// it is named here, where the operator is registered, and a reader of a graph asks the
+    /// record instead of comparing the operator's URI.
+    void declareSequenceUse(std::string_view uri, SequenceUse use);
+
+    /// The sequence question the operator was declared to ask; `SequenceUse::None` when it
+    /// reads its operand whole or the operator is unknown.
+    SequenceUse sequenceUseOf(OperId id) const;
+
     // ---- The implementation of a pass ------------------------------------------------------
     //
     // A pass is a function of the standard library (design principles 9.3) and it is an operator
@@ -1150,6 +1160,10 @@ class OperatorTable {
         /// The operator is written to see a failed `T!` in an input and decide what it means
         /// (declareHandlesFaults): the run does not skip it when an input carries a failure.
         bool handlesFaults = false;
+        /// What the operator asks of a sequence it reads (declareSequenceUse): `Last`, `LastOr`,
+        /// `Count`, or `First`, and `None` when it reads the sequence whole. Written at module
+        /// load time only.
+        SequenceUse sequenceUse = SequenceUse::None;
         /// The operator answers a value an operand already holds (declareHandsOnOperandValue):
         /// the element read hands on the slot the array holds. `handsOnOnlyOutsideArrays` says
         /// that holds only when the result is not an array -- a row of a higher-rank value is a

@@ -802,8 +802,10 @@ void registerBuiltinOperatorTraits() {
     // Reading the terminal a delivering loop's stream ends with (`std:op/ending`): the builder
     // emits it when a state name is read after the loop, so the read is a consumer of the stream
     // and runs it to its end once. The call's own type carries the stream's resources, as a
-    // consumer's does; the operator itself only reads the terminal that run produces.
+    // consumer's does; the operator itself only reads the terminal that run produces, which is
+    // the sequence question `Last` it declares here.
     registry.set("std:op/ending", {.pure = true, .elementwise = false, .mayFault = false});
+    registry.declareSequenceUse("std:op/ending", camel::core::SequenceUse::Last);
     // The record's `panic` for `:op/copy` is one entry of the same list
     // (`src/kernel/builtin/executors/builtin_semantics.cpp#declareBuiltinOperatorFaults`),
     // where the fault table and the record are stated from one list. The three shapes plan 2.3,
