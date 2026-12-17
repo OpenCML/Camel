@@ -258,13 +258,13 @@ timeout_ms = 20000
 
 [[tests]]
 name = "split_branch_arm_loop"
-desc = "`split` through a branch whose selected arm runs a loop: the forward arm builds the forward loop and carries its tape in the arm's enum variant, and the backward arm matches the same arm, takes that field, and runs the backward loop there. The loop is not the exit, not a loop before the branch, and its tape is not a straight residual of the branch. At x = 1.0 the selected arm multiplies the state by 1 and 2, so value and direction are both 2.0; at x = -1.0 the other arm answers -3.0 with direction 3.0."
+desc = "`split` through a branch whose selected arm runs a loop: the forward arm builds the forward loop and carries its tape in the arm's enum variant, and the backward arm matches the same arm, takes that field, and runs the backward loop there. The loop is not the exit, not a loop before the branch, and its tape is not a straight residual of the branch: `residuals=2` is the value parameter and the branch enum, and the tape rides inside the enum's arm variant. At x = 1.0 the selected arm multiplies the state by 1 and 2, so value and direction are both 2.0; at x = -1.0 the other arm answers -3.0 with direction 3.0."
 kind = "behavior"
 case = "../../../cases/trans/split/split_branch_arm_loop.cml"
 args = ["--trace", "transforms", "${case}", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["arm selected y=2.0 d=2.0", "arm other y=-3.0 d=3.0", "residuals=", "arms=2"]
+expect_output_contains = ["arm selected y=2.0 d=2.0", "arm other y=-3.0 d=3.0", "residuals=2", "arms=2"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 

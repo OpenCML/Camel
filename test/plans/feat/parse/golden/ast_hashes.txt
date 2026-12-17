@@ -5645,6 +5645,7 @@ c7319b9f24be6f8f ok test/cases/trans/remat/remat_split.cml
 ef9087c186317b16 ok test/cases/trans/spelling/greedy.cml
 78b01c3a8425ee8d ok test/cases/trans/spelling/undeclared.cml
 90ad7f5062c0ceaa ok test/cases/trans/split/split_backward_tangent.cml
+dcb72dd556ce4dd8 ok test/cases/trans/split/split_branch_arm_loop.cml
 a94c4bde08147cd7 ok test/cases/trans/split/split_branch_arms.cml
 b88925d13c7437f9 ok test/cases/trans/split/split_branch_author.cml
 8078a9e27154948a ok test/cases/trans/split/split_branch_author_vjp.cml
