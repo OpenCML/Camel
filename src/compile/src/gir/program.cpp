@@ -238,6 +238,9 @@ Builder &Builder::builderFor(ModuleUnit &unit) {
 Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit &unit)
     : context_(camel::core::context::Context::handleOf(context)), program_(&program) {
     enterUnitTopLevel(unit);
+    // The unit's scopes and tree stay with it, but outside a build scope it holds no report sink:
+    // a rule instantiated after the build reports to the run's channel, as it did with one builder.
+    diags_ = nullptr;
 }
 
 Builder::UnitState &Builder::unitStateOf(ModuleUnit &unit) {
@@ -925,6 +928,19 @@ void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
 }
 
 void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
+    switch (declaration.state) {
+    case BuildState::Built:
+        return;
+    case BuildState::Failed:
+        // Its error was reported; what uses it follows from that error.
+        throw BuildAbortException();
+    case BuildState::Building:
+        // The reference that asks for it is in this builder's module, so the cycle is named from
+        // here; the declaration's own builder is not the one that needs an answer.
+        reportValueCycle(declaration);
+    case BuildState::Declared:
+        break;
+    }
     // A declaration is built by its own unit's builder, wherever it is asked for: the unit's
     // scopes and per-build state stay in force, and the tables it writes are the program's.
     if (declaration.unit != nullptr) {
@@ -937,17 +953,6 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
     GuardScope guardScope(*this);
     TagScope tagScope(*this);
     ResourceConflictScope conflictScope(*this);
-    switch (declaration.state) {
-    case BuildState::Built:
-        return;
-    case BuildState::Failed:
-        // Its error was reported; what uses it follows from that error.
-        throw BuildAbortException();
-    case BuildState::Building:
-        reportValueCycle(declaration);
-    case BuildState::Declared:
-        break;
-    }
     declaration.state = BuildState::Building;
     program_->buildStack_.push_back(&declaration);
     UnitContext context(*this, *declaration.unit);
@@ -1020,16 +1025,6 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
         return; // not a function of a module's top level: built where it is written
     }
     TopLevelDeclaration &declaration = *known->second;
-    if (declaration.unit != nullptr) {
-        Builder &target = builderFor(*declaration.unit);
-        if (&target != this) {
-            target.ensureFunctionBuilt(graph);
-            return;
-        }
-    }
-    GuardScope guardScope(*this);
-    TagScope tagScope(*this);
-    ResourceConflictScope conflictScope(*this);
     switch (declaration.state) {
     case BuildState::Built:
     case BuildState::Failed:
@@ -1037,6 +1032,7 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
     case BuildState::Building: {
         // A recursive use, fine in itself; but a value that started to be built since the
         // function did is needed by the function's body and needs the function: a cycle.
+        // The reference that asks is in this builder's module, so name the cycle from here.
         const auto at =
             std::find(program_->buildStack_.begin(), program_->buildStack_.end(), &declaration);
         for (auto it = at; it != program_->buildStack_.end(); ++it) {
@@ -1049,6 +1045,16 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
     case BuildState::Declared:
         break;
     }
+    if (declaration.unit != nullptr) {
+        Builder &target = builderFor(*declaration.unit);
+        if (&target != this) {
+            target.ensureFunctionBuilt(graph);
+            return;
+        }
+    }
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
     declaration.state = BuildState::Building;
     program_->buildStack_.push_back(&declaration);
     {
@@ -1080,6 +1086,13 @@ bool Builder::buildTopLevelValueNamed(const std::string &name) {
     const auto value = unit->second->values.find(name);
     if (value == unit->second->values.end() || value->second->state == BuildState::Built) {
         return false;
+    }
+    if (value->second->state == BuildState::Building) {
+        // The reference that asked by name is here, not in the declaration's own builder.
+        reportValueCycle(*value->second);
+    }
+    if (value->second->state == BuildState::Failed) {
+        throw BuildAbortException();
     }
     Builder &target = builderFor(*unit->second);
     if (&target != this) {
