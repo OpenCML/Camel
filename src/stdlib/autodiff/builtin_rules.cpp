@@ -37,6 +37,28 @@ using camel::core::type::TypeCode;
 
 namespace {
 
+/// The operator of the array conversion into `target`, or empty for a type an array is not
+/// converted to. The conversion rules invert through it: a value's gradient is converted back to
+/// the element type of the input.
+std::string_view arrayConversionUri(TypeCode target) {
+    switch (target) {
+    case TypeCode::Int32:
+        return ArrayToInt32;
+    case TypeCode::Int64:
+        return ArrayToInt64;
+    case TypeCode::Float32:
+        return ArrayToFloat;
+    case TypeCode::Float64:
+        return ArrayToDouble;
+    case TypeCode::BFloat16:
+        return ArrayToBFloat16;
+    case TypeCode::Float16:
+        return ArrayToFloat16;
+    default:
+        return {};
+    }
+}
+
 struct F64 {
     static Type *type() { return Type::Float64(); }
     static slot_t value(double v) { return toSlot<Float64>(v); }
@@ -751,7 +773,7 @@ void registerBuiltinVjpRules() {
     registry.setRule(FloatToFloat, identityVjp);
     registry.setRule(DoubleToFloat, dtofVjp);
     registry.setRule(FloatToDouble, ftodVjp);
-    for (const char *uri :
+    for (const std::string_view &uri :
          {ArrayToInt32,
           ArrayToInt64,
           ArrayToFloat,

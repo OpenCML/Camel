@@ -16,6 +16,7 @@
 #include <string>
 
 using namespace camel::core;
+using namespace camel::core::rtdata;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
 

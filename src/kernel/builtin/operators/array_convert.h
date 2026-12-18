@@ -18,6 +18,3 @@ slot_t __atof__(ArgsView &with, ArgsView &norm, camel::core::context::Context &c
 slot_t __atod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atobf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atof6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
-
-/// The operator of the array conversion into `target` ("std:op/atof"), or an empty string.
-const char *arrayConversionUri(camel::core::type::TypeCode target);
