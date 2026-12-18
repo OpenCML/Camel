@@ -91,6 +91,34 @@ std::string &runPassTargetOverride() {
     return target;
 }
 
+/// The lifetime of one pass execution, and the owner of the loop activities that execution leaves
+/// unfinished. A pass can end by returning a program, by an error value, or by throwing one of the
+/// exceptions a scheduling run raises; a scheduling run inside it can end in any of those ways too,
+/// and its unfinished loops have already opened activities on frames that are about to be freed.
+/// The scope puts that cleanup at the pass entry so no exit path can forget it.
+///
+/// A pass can run another pass (`applyRegisteredPass`), and a pass call in a running program runs
+/// another pass as well. The table is one for the process and the outer activation still owns its
+/// frames, so only the outermost pass execution drops the activities: a nested scope leaves them
+/// for the scope that took them in.
+class PassExecutionScope {
+  public:
+    PassExecutionScope() { depth().fetch_add(1, std::memory_order_acq_rel); }
+    ~PassExecutionScope() {
+        if (depth().fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            camel::core::context::FrameActivities::clear();
+        }
+    }
+    PassExecutionScope(const PassExecutionScope &)            = delete;
+    PassExecutionScope &operator=(const PassExecutionScope &) = delete;
+
+  private:
+    static std::atomic<int> &depth() {
+        static std::atomic<int> value{0};
+        return value;
+    }
+};
+
 } // namespace
 
 // -----------------------------------------------------------------------------
@@ -2399,11 +2427,8 @@ namespace {
 /// runtime diagnostics the pass uses when it runs -- so the two places have the same job, and a
 /// second copy of this would be a second answer to what a pass's failure is called.
 void reportPassFailure(const context_ptr_t &ctx, const std::string &name, const std::exception &e) {
-    // The run this pass was part of is over, and the loops it left behind never reached their
-    // ends: the activities they opened own the frames their walks stopped in, and those frames are
-    // gone with the frames the run had. Dropping them here, while this table is alive, is what
-    // keeps the exit from destroying an activity that erases into the table being destroyed.
-    camel::core::context::FrameActivities::clear();
+    // The pass execution scope drops the unfinished loops' activities when this failure leaves the
+    // pass; this function only turns the exception into the diagnostic that reports it.
     // A pass that gives up with a plain exception (graph validation at commit, the execution-order
     // builder meeting a cycle, an arena limit) hit a defect of the compiler, not of the program. It
     // is still reported as a diagnostic, so that --output-format json stays a valid diagnostics
@@ -2534,6 +2559,9 @@ PassRunResult applyRegisteredPass(
         // Construction reported: the diagnostic is recorded, and the caller prints it.
         return {nullptr, true};
     }
+    // This pass execution owns the activities its run leaves when it ends, on any exit path. It is
+    // declared after the pass so it runs before the pass it belongs to is destroyed.
+    PassExecutionScope passExecution;
     // The program this pass is given, read before it runs: the boundary check below compares the
     // effects of the two, and the program a pass returns is not read once it has returned. With no
     // context there is no store to ask and no diagnostic to report a violation with (the check
@@ -2847,6 +2875,10 @@ PassApplyResult applyPassesDetailed(
             if (!pass) {
                 return {nullptr, PassApplyStatus::Failed, NullSlot, nullptr};
             }
+            // This pass execution owns the activities its run leaves when it ends, on any exit
+            // path. It is declared after the pass so it runs before the pass it belongs to is
+            // destroyed.
+            PassExecutionScope passExecution;
             // The debugger's observer is told which pass runs: a scheduling pass that executes the
             // program it debugs does, and a rewrite or translation pass may evaluate graphs of its
             // own. `std::nop` is a scheduling pass that does not execute, and the observer is told
@@ -2931,13 +2963,13 @@ PassApplyResult applyPassesDetailed(
                 program = pass->apply(program, os);
             } catch (const camel::core::error::Diagnostic &) {
                 // A runtime fault is reported as a Diagnostic, which does not pass through the
-                // std::exception handler below. The run that failed left its unfinished loops'
-                // activities in the table; drop them while the table is alive, then let the
-                // diagnostic reach the caller unchanged.
-                camel::core::context::FrameActivities::clear();
+                // std::exception handler below. The pass execution scope drops the activities the
+                // failed run left; let the diagnostic reach the caller unchanged.
                 throw;
             } catch (const DiagnosticsLimitExceededBaseException &) {
-                throw; // diagnostics already recorded; the caller dumps them
+                // Diagnostics are already recorded; the pass execution scope drops the unfinished
+                // loops' activities and the caller dumps the diagnostics.
+                throw;
             } catch (const camel::core::ProcessExit &exit) {
                 // The program called exit(code): the run is over, with that exit code and no
                 // diagnostic. The pipeline ends as after a scheduling pass that completed.

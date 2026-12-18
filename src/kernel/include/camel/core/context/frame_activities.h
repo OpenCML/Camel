@@ -45,12 +45,13 @@ class FrameActivities {
     /// frame back; activities are destroyed outside the table's lock, so an activity freeing a
     /// suspended frame may drop that frame's activities through here again.
     static void releaseAll(const Frame *frame);
-    /// Drops every activity: a run that gave up never reached the ends of its loops, so the frames
-    /// it abandoned are gone while their activities are still here, and each of them owns the frame
-    /// a suspended walk stopped in. It is asked on the failure path, while this table is alive --
-    /// left to the exit it is destroyed from inside the destruction of that table, and an activity
-    /// freeing its frame erases that frame's entry, which is an erase into the table being
-    /// destroyed.
+    /// Drops every activity a pass execution leaves unfinished. A run that gave up never reached
+    /// the ends of its loops, so the frames it abandoned are gone while their activities are still
+    /// here, and each of them owns the frame a suspended walk stopped in. The pass execution scope
+    /// asks this when the outermost pass execution leaves, while the table and the context that
+    /// owns the frames are alive. The exit check does not call it: an activity's frame can already
+    /// have been finalized with the graph that held its layout, so release abandons those entries
+    /// instead.
     static void clear();
 };
 
