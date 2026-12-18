@@ -1914,7 +1914,7 @@ sem::ResourceSignature signatureOfFootprint(const GraphFootprint &footprint, siz
     return signature;
 }
 
-std::string accessUseText(const sem::ResourceAccess &access) {
+template <typename Access> std::string accessUseText(const Access &access) {
     const std::string name = !access.resource.name.empty()
                                  ? sem::resourceDisplayName(access.resource.name)
                                  : std::string(sem::resourceClassName(access.resource.cls));
@@ -2355,16 +2355,6 @@ std::string namedNode(const Program &program, const GCGraph &graph, gc_node_ref_
     return std::format("node {} of graph '{}' ({})", ref, graph.name(), what);
 }
 
-/// One access of one node in the spelling `beyondCoverage` answers in, so that an access the
-/// declaration does not cover can be traced back to the node that makes it: a footprint is a sum
-/// over the whole body and a diagnostic has to name a node.
-std::string nodeAccessText(const NodeAccess &access) {
-    const std::string name = !access.resource.name.empty()
-                                 ? sem::resourceDisplayName(access.resource.name)
-                                 : std::string(sem::resourceClassName(access.resource.cls));
-    return std::format("{} {}", sem::writes(access.mode) ? "write" : "read", name);
-}
-
 /// The accesses of every node of one graph, resolved at most once each. The commit checks ask for a
 /// node's accesses once per pair it takes part in and once per access those contain; resolving them
 /// again per question would put the resolver's work inside a loop over pairs, where nothing it
@@ -2480,7 +2470,7 @@ std::optional<CommitViolation> effectBeyondDeclaration(
                                     "that reaches past its own declared effect",
                                     namedNode(program, graph, ref),
                                     declaredText,
-                                    nodeAccessText(*unknown),
+                                    accessUseText(*unknown),
                                     unnamedReasonOf(program, graph, ref)),
             };
         }
@@ -2489,7 +2479,7 @@ std::optional<CommitViolation> effectBeyondDeclaration(
                 access.resource.cls == ResourceClass::Unknown) {
                 continue; // a type cannot spell either, and each is answered above or passed over
             }
-            if (std::find(beyond.begin(), beyond.end(), nodeAccessText(access)) == beyond.end()) {
+            if (std::find(beyond.begin(), beyond.end(), accessUseText(access)) == beyond.end()) {
                 continue;
             }
             return CommitViolation{
@@ -2504,7 +2494,7 @@ std::optional<CommitViolation> effectBeyondDeclaration(
                                     "type does not cover ({}): {}",
                                     namedNode(program, graph, ref),
                                     declaredText,
-                                    nodeAccessText(access),
+                                    accessUseText(access),
                                     closing),
             };
         }
@@ -2876,8 +2866,8 @@ std::optional<CommitViolation> orderIncomplete(
                     namedNode(program, graph, x),
                     graph.name(),
                     namedNode(program, graph, y),
-                    nodeAccessText(table.of(first).accesses[conflict.accessA]) + " / " +
-                        nodeAccessText(table.of(second).accesses[conflict.accessB])),
+                    accessUseText(table.of(first).accesses[conflict.accessA]) + " / " +
+                        accessUseText(table.of(second).accesses[conflict.accessB])),
             };
             return false;
         });
@@ -2935,7 +2925,7 @@ std::optional<CommitViolation> exclusiveUse(
                     namedNode(program, graph, ref),
                     graph.name(),
                     core::sem::resourceDisplayName(access.resource.name),
-                    nodeAccessText(access)),
+                    accessUseText(access)),
             };
         }
     }

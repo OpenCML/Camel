@@ -38,6 +38,8 @@
 #include "camel/runtime/draft_writes.h"
 #include "camel/utils/log.h"
 
+#include "draft_node_map.h"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -171,18 +173,6 @@ camel::core::type::Type *instanceParameterType(
         return element;
     }
     return ArrayType::create(element, extents);
-}
-
-gc_node_ref_t remapNodeRef(gc_node_ref_t sourceRef, const std::vector<gc_node_ref_t> &mapping) {
-    if (sourceRef == kInvalidNodeRef) {
-        return kInvalidNodeRef;
-    }
-    ASSERT(
-        sourceRef < mapping.size(),
-        "Runtime inline remap encountered an out-of-range node ref.");
-    const gc_node_ref_t mapped = mapping[sourceRef];
-    ASSERT(mapped != kInvalidNodeRef, "Runtime inline remap encountered an unmapped node ref.");
-    return mapped;
 }
 
 std::vector<gc_node_ref_t>

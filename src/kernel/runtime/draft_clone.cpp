@@ -17,6 +17,8 @@
 #include "camel/runtime/graph_txn.h"
 #include "camel/utils/log.h"
 
+#include "draft_node_map.h"
+
 #include <algorithm>
 #include <cstring>
 #include <unordered_map>
@@ -24,16 +26,6 @@
 namespace camel::runtime {
 
 namespace {
-
-gc_node_ref_t remapNodeRef(gc_node_ref_t sourceRef, const std::vector<gc_node_ref_t> &mapping) {
-    if (sourceRef == kInvalidNodeRef) {
-        return kInvalidNodeRef;
-    }
-    ASSERT(sourceRef < mapping.size(), "Runtime draft clone encountered an out-of-range node ref.");
-    const gc_node_ref_t mapped = mapping[sourceRef];
-    ASSERT(mapped != kInvalidNodeRef, "Runtime draft clone encountered an unmapped live node ref.");
-    return mapped;
-}
 
 std::vector<gc_node_ref_t>
 remapNodeSpan(std::span<const gc_node_ref_t> refs, const std::vector<gc_node_ref_t> &mapping) {
