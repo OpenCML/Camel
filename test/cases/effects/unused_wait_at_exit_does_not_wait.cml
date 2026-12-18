@@ -1,0 +1,12 @@
+/**
+ * A wait that is the body's own end, in a `main` whose value is not the program's result, is used
+ * by nothing: the moment it gives is read by no value and no `sync` block orders it. It is not
+ * executed, so `until(now() + 10.0)` at the end of this program does not hold the run for ten
+ * seconds; the compiler still reports `UnusedWait`.
+ */
+
+import { now, until } from time
+
+func main() {
+    until(now() + 10.0)
+}

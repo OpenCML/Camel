@@ -221,7 +221,12 @@ with <
     config: bool = false,
     /// Print, at exit, how often the run reached an execution plan; the same reading `std::fvm`
     /// gives, for the run whose code the JIT took over.
-    counts: bool = false
+    counts: bool = false,
+    /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
+    /// run's own clock, which starts at 0 and moves only to a held wait's deadline when the run
+    /// has no runnable work left. A virtual clock makes waits and `now()` deterministic and spends
+    /// no real time; real-time readings of the run are not meaningful under it.
+    clock: string = "real"
 >
 export func jit::<F>(f: F) => F! when is_function::<F>()
 
@@ -296,6 +301,13 @@ namespace gc {
 // -----------------------------------------------------------------------------
 
 /// Executes the program on the node-virtual-machine interpreter.
+with <
+    /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
+    /// run's own clock, which starts at 0 and moves only to a held wait's deadline when the run
+    /// has no runnable work left. A virtual clock makes waits and `now()` deterministic and spends
+    /// no real time; real-time readings of the run are not meaningful under it.
+    clock: string = "real"
+>
 export func nvm::<F>(f: F) => F! when is_function::<F>()
 
 /// Executes the program on the bytecode interpreter.
@@ -311,7 +323,12 @@ with <
     /// once per graph and then borrows the plan it holds, so the asks must not follow the operator
     /// calls. A run that does not ask prints nothing, and the switch is a pass parameter rather than
     /// an environment variable (design principles 9.3).
-    counts: bool = false
+    counts: bool = false,
+    /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
+    /// run's own clock, which starts at 0 and moves only to a held wait's deadline when the run
+    /// has no runnable work left. A virtual clock makes waits and `now()` deterministic and spends
+    /// no real time; real-time readings of the run are not meaningful under it.
+    clock: string = "real"
 >
 export func fvm::<F>(f: F) => F! when is_function::<F>()
 
@@ -372,7 +389,12 @@ with <
     /// a device synchronise does not stop the world while it waits. Off: the wait holds the
     /// region, a collection that finds it gives up after 500 ms, and the gate reports the
     /// refusals once they repeat -- the path a wait that does not announce itself still takes.
-    blocking_leaves: bool = true
+    blocking_leaves: bool = true,
+    /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
+    /// run's own clock, which starts at 0. The parallel scheduler's wait is still its blocking
+    /// wait, so a virtual clock moves to a wait's deadline at the wait itself; a run whose waits
+    /// would overlap under a scheduler that stops a node at a wait is not simulated here yet.
+    clock: string = "real"
 >
 export func prl::<F>(f: F) => F! when is_function::<F>()
 

@@ -8,6 +8,7 @@
 
 #include "region_opener.h"
 
+#include "camel/core/arrival_table.h"
 #include "camel/core/global_config.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator.h"
@@ -1482,6 +1483,7 @@ const camel::runtime::Program *NodeVMSchedPass::applyFrom(
     if (camel::profile::enabled()) {
         camel::profile::setBackend("std::nvm");
     }
+    camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
     slot_t result    = call(graph, rootFrame);
@@ -1501,6 +1503,7 @@ NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     if (camel::profile::enabled()) {
         camel::profile::setBackend("std::nvm");
     }
+    camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
     slot_t result    = call(graph, rootFrame);
@@ -2076,7 +2079,13 @@ using camel::execute::makePass;
 
 /// `std::nvm`: the reference executor a pipeline runs a program on, and the fallback pass of a
 /// pipeline that produced no empty graph (AGENTS.md, "Pass Execution Model").
-CAMEL_PASS_KERNEL(nodeVmKernel, "std:nvm", makePass<NodeVMSchedPass>());
+CAMEL_PASS_KERNEL(
+    nodeVmKernel, "std:nvm",
+    [](const camel::core::context::context_ptr_t &ctx, const PassArgs &args) {
+        auto pass = std::make_unique<NodeVMSchedPass>(ctx);
+        pass->setVirtualClock(args.getString("clock") == "virtual");
+        return pass;
+    });
 
 namespace {
 
