@@ -797,7 +797,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "links_runtime_warning"
-desc = "An operator std::cpp deliberately has no standalone translation for is called through the Camel runtime: the pass warns once, at the first such call, and says the generated program is built with libcamel. The operator the case calls is `this:zen`, whose answer is a string -- a value the bridge carries -- and it is one of the two the writer leaves to the runtime on purpose (`test_support:rendezvous` is the other), because translating them would leave the warning with nothing to be pinned on. So the reading is the warning and the link line, not the output: the translation succeeds (exit 0), the diagnostic is at the call, and the message names the operator. Changing which operator the case calls is how this pin moves; it is not a case that should go green by the operator gaining a rule."
+desc = "An operator std::cpp deliberately has no standalone translation for is called through the Camel runtime: the pass warns once, at the first such call, and says the generated program links the Camel kernel, std and module archives statically. The operator the case calls is `this:zen`, whose answer is a string -- a value the bridge carries -- and it is one of the two the writer leaves to the runtime on purpose (`test_support:rendezvous` is the other), because translating them would leave the warning with nothing to be pinned on. So the reading is the warning and the link manifest, not the output: the translation succeeds (exit 0), the diagnostic is at the call, and the message names the operator. Changing which operator the case calls is how this pin moves; it is not a case that should go green by the operator gaining a rule."
 kind = "behavior"
 case = "../../../cases/trans/cpp/runtime_bridge.cml"
 args = ["${case}", "std::cpp", "std::nop"]
@@ -806,7 +806,7 @@ expect_diagnostic_name = "RuntimeDiag::TranslationLinksRuntime"
 expect_diagnostic_code = "0x04100016"
 expect_diagnostic_line = 12
 expect_diagnostic_column = 17
-expect_stderr_contains = ["std::cpp has no standalone translation of the operator 'this:zen': the program it writes calls the Camel runtime there and is built with libcamel."]
+expect_stderr_contains = ["std::cpp has no standalone translation of the operator 'this:zen': the program it writes calls the Camel runtime there and links the Camel kernel, std and module archives statically."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 

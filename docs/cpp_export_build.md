@@ -1,8 +1,8 @@
 # 从 std::cpp 生成代码的编译与运行
 
-`std::cpp` 把一个 Camel 程序转译成一个 C++20 源文件。生成的程序**不依赖 Camel 运行时**：它只包含随 Camel 安装的一组头文件（`$CAMEL_HOME/include/camel/standalone/`，只用 C++ 标准库），用任何 C++20 编译器一条命令就能编成可执行文件，运行时不需要 `libcamel`、不加载 `.cmo`。设计见 [docs/design/cpp-standalone/README.cn.md](design/cpp-standalone/README.cn.md)。
+`std::cpp` 把一个 Camel 程序转译成一个 C++20 源文件。只用标量的程序**不依赖 Camel 运行时**：它只包含随 Camel 安装的一组头文件（`$CAMEL_HOME/include/camel/standalone/`，只用 C++ 标准库），用任何 C++20 编译器一条命令就能编成可执行文件，运行时不需要 Camel 的库、不加载 `.cmo`。设计见 [docs/design/cpp-standalone/README.cn.md](design/cpp-standalone/README.cn.md)。
 
-程序用到某个还没有独立译法的模块算子时（例如 `fs`、`re` 的算子），生成的文件另外包含 `camel/standalone/bridge.h`，要链接 `libcamel`；这种情形文件开头的注释会写明是哪些算子、怎样编译。
+程序用到某个还没有独立译法的模块算子时（例如 `fs`、`re` 的算子），生成的文件另外包含 `camel/standalone/bridge.h`，文件头的 `CAMEL_LINK` 行列出要静态链接的内核、模块与 `std` 归档及 `fmt`；这样编出的可执行文件不链 `libcamel`、不读 `.cmo`，运行时也不需要 `CAMEL_HOME`。文件开头的注释写明是哪些算子。
 
 ---
 
@@ -14,7 +14,7 @@ camel-cpp prog.cml -o build/prog                   # 指定可执行文件
 camel-cpp prog.cml -o prog std::cxx::inline             # std::cpp 之前先跑别的遍
 ```
 
-`camel-cpp` 调用同目录下的 `camel <文件> [遍…] std::cpp` 得到 C++，写到可执行文件旁边的 `<名字>.cpp`，再用 `$CXX`（没有时用 `c++`，Windows 上用 `clang++`）编译。头文件取自安装目录（`$CAMEL_HOME`，没有设时取 `camel-cpp` 所在的安装）。需要运行时的程序会自动加上链接参数。
+`camel-cpp` 调用同目录下的 `camel <文件> [遍…] std::cpp` 得到 C++，写到可执行文件旁边的 `<名字>.cpp`，再用 `$CXX`（没有时用 `c++`，Windows 上用 `clang++`）编译。头文件与静态归档取自安装目录（`$CAMEL_HOME`，没有设时取 `camel-cpp` 所在的安装）。用到模块算子的程序按文件头的 `CAMEL_LINK` 清单自动静态链接，不需要 `libcamel` 与模块查找路径。
 
 ---
 
@@ -26,24 +26,24 @@ c++ -std=c++20 -O2 -ffp-contract=off -I"$CAMEL_HOME/include" prog.cpp -o prog
 ./prog
 ```
 
-要链接运行时的程序（文件开头的注释会说明）：
+用到模块算子的程序（文件开头的 `CAMEL_LINK` 行与注释会说明）按清单静态链接内核、闭包里的模块归档、`std` 与 `fmt`，不链接 `libcamel`，运行时也不读 `.cmo`、不需要 `CAMEL_HOME`：
 
 ```bash
 c++ -std=c++20 -O2 -ffp-contract=off -I"$CAMEL_HOME/include" prog.cpp -o prog \
-    -L"$CAMEL_HOME/libs" -lcamel -Wl,-rpath,"$CAMEL_HOME/libs"
+    "$CAMEL_HOME/libs/libcamel-module-re.a" "$CAMEL_HOME/libs/libcamel-std.a" \
+    "$CAMEL_HOME/libs/libcamel-kernel.a" "$CAMEL_HOME/libs/libfmt.a" -ldl -lpthread
 ```
 
-它运行时通过 `CAMEL_HOME` 找到模块（`.cmo`），与 `camel` 相同。
-
-Windows 上链接构建产物中附带的导入库，并在运行前将 DLL 目录加入 `PATH`：
+上面是 `re` 的例子；实际要链接哪些归档以文件头的 `CAMEL_LINK` 行为准（`camel-cpp` 照它链接）。Windows 上对应的归档名是 `camel-module-re-static.lib`、`camel-std-static.lib`、`camel-kernel-static.lib` 与 `fmt.lib`：
 
 ```powershell
-clang++ -std=c++20 -O2 -ffp-contract=off -I"$env:CAMEL_HOME/include" prog.cpp "$env:CAMEL_HOME/libs/libcamel.lib" -o prog.exe
-$env:PATH = "$env:CAMEL_HOME/libs;$env:PATH"
+clang++ -std=c++20 -O2 -ffp-contract=off -I"$env:CAMEL_HOME/include" prog.cpp -o prog.exe `
+    "$env:CAMEL_HOME/libs/camel-module-re-static.lib" "$env:CAMEL_HOME/libs/camel-std-static.lib" `
+    "$env:CAMEL_HOME/libs/camel-kernel-static.lib" "$env:CAMEL_HOME/libs/fmt.lib"
 ./prog.exe
 ```
 
-`camel-cpp` 会自动链接导入库；运行它生成的桥接程序时同样需要上述 DLL 搜索路径。完全独立的程序不需要这一步。
+完全独立的程序不需要这一步。
 
 **PowerShell 的重定向**默认写 UTF-16，C++ 编译器读不了；改用：
 

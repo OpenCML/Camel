@@ -5,12 +5,13 @@
  * The runtime's side of camel/standalone/bridge.h: a program std::cpp wrote calls an operator
  * that has no standalone translation through bridge::call, which is this file.
  *
- * The first call creates a Context the way the command-line tool does (module search paths
- * from CAMEL_HOME and the directory of the executable). Each call turns the arguments into
- * slots (a string into a String of the runtime's heap), runs the operator, and turns the result
- * back -- an array, and a tensor is one, as its elements copied out with the shape the value
- * states. The runtime's objects live only during the call; no safepoint is reached in it (an
- * operator does not run Camel code), so nothing has to be rooted.
+ * The first call creates a Context whose modules are the static factories the generated `main`
+ * handed over before the call. The program has no module search paths: a `.cmo` or a `.cml` is
+ * refused by such a context. Each call turns the arguments into slots (a string into a String of
+ * the runtime's heap), runs the operator, and turns the result back -- an array, and a tensor is
+ * one, as its elements copied out with the shape the value states. The runtime's objects live only
+ * during the call; no safepoint is reached in it (an operator does not run Camel code), so nothing
+ * has to be rooted.
  */
 
 #include "camel/standalone/bridge.h"
@@ -19,6 +20,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/module/dynamic.h"
 #include "camel/core/operator.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/string.h"
@@ -26,7 +28,6 @@
 #include "camel/execute/executor.h"
 #include "camel/runtime/install.h"
 #include "camel/utils/dll_path.h"
-#include "camel/utils/install_layout.h"
 
 #include <array>
 #include <filesystem>
@@ -140,22 +141,31 @@ case Value::Kind::IntArray: {
 
 struct Runtime {
     camel::core::context::context_ptr_t context;
-    std::unordered_set<std::string> imported;
     std::unordered_map<std::string, ::operator_t> operators;
 };
 
+std::mutex &pendingMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+std::vector<ModuleFactory> &pendingFactories() {
+    static std::vector<ModuleFactory> factories;
+    return factories;
+}
+
 Runtime &runtime() {
     static Runtime rt = [] {
-        camel::utils::setupLibrarySearchPathForApp();
-        // The program this bridge is linked into is the host here: it calls the runtime's install
-        // entry before the context is built, so the builtin module factories and the kernels are
-        // there without a constructor of the library having run. The component shape has no
-        // full-host library for a generated program to link; `camel::boot` is the host's start-up
-        // object there, not a symbol of `std`, so this call belongs to the full-host shape until
-        // the bridge's generated programs name the component libraries.
-#if !defined(CAMEL_COMPONENT_SHARED) || !CAMEL_COMPONENT_SHARED
-        camel::boot();
-#endif
+        std::vector<ModuleFactory> factories;
+        {
+            std::lock_guard<std::mutex> lock(pendingMutex());
+            factories.swap(pendingFactories());
+        }
+        // A static generated program carries the kernel itself. Installing the kernel and the
+        // builtin operators is all the context needs; `std` is not installed, and no compiler
+        // provider is handed over, so nothing of the compiler or of a dynamic module is linked.
+        camel_install_kernel();
+        camel_install_builtin();
         auto dir = camel::utils::getExecutableDirectory();
         if (dir.empty()) {
             dir = std::filesystem::current_path();
@@ -163,11 +173,21 @@ Runtime &runtime() {
         Runtime r;
         r.context = camel::core::context::Context::create(
             camel::core::context::EntryConfig{
-                .entryDir    = camel::utils::pathToUtf8(dir),
-                .entryFile   = "",
-                .searchPaths = camel::utils::buildModuleSearchPaths(camel::utils::pathToUtf8(dir)),
+                .entryDir          = camel::utils::pathToUtf8(dir),
+                .entryFile         = "",
+                .staticModulesOnly = true,
             },
             camel::core::error::DiagsConfig{});
+        for (ModuleFactory factory : factories) {
+            std::string error;
+            if (!camel::core::module::registerStaticModule(r.context, factory, &error)) {
+                throw camel::core::error::RuntimeFault::make(
+                    camel::core::error::RuntimeDiag::PassInternalError,
+                    "std::cpp",
+                    "a module linked into the generated program could not be registered" +
+                        (error.empty() ? std::string() : ": " + error));
+            }
+        }
         return r;
     }();
     return rt;
@@ -196,13 +216,8 @@ OperatorFault describe(const camel::core::error::RuntimeFault &fault) {
     if (auto it = r.operators.find(key); it != r.operators.end()) {
         return it->second;
     }
-    // "fs:read_text" is an operator of the module fs: load it once.
-    if (const size_t colon = key.find(':'); colon != std::string::npos && colon > 0) {
-        const std::string module = key.substr(0, colon);
-        if (r.imported.insert(module).second) {
-            r.context->importModule(module);
-        }
-    }
+    // The generated program's link closure registered every module whose operators it names; a
+    // context that admits only statically registered modules never imports a `.cmo` here.
     auto op = r.context->execMgr().find(key);
     if (!op) {
         // The generated program names an operator its modules do not provide: the translation
@@ -308,15 +323,19 @@ Value valueOf(slot_t slot, Value::Kind kind) {
 
 } // namespace
 
+void registerStaticModule(ModuleFactory factory) {
+    std::lock_guard<std::mutex> lock(pendingMutex());
+    pendingFactories().push_back(factory);
+}
+
 Value call(
     std::string_view uri, const std::vector<Value> &norm, const std::vector<Value> &with,
     Value::Kind result, int64_t resultElemCode) {
     try {
-        // The runtime is started and the operator's module loaded inside this guard: the first
-        // call is where a program built against an installation learns that the module is not
-        // there or that it is not the version it was built against, and that is a fault reported
-        // at the call's site (design 9, principles 7.1) with a non-zero exit -- not an exception
-        // out of `main`, which would end the process without a report.
+        // The runtime is started inside this guard: the first call is where a program learns that
+        // a module linked into it could not be registered, and that is a fault reported at the
+        // call's site (design 9, principles 7.1) with a non-zero exit -- not an exception out of
+        // `main`, which would end the process without a report.
         ::operator_t op = operatorFor(uri);
         ArgsOfCall normArgs(norm);
         ArgsOfCall withArgs(with);

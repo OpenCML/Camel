@@ -406,7 +406,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `PassesNeverRun` | Pass '{0}' answered with an empty graph, so {1} written after it will not run. |
 | `ConstantExpressionFaults` | This constant expression faults whenever it is evaluated ({0}); it is not folded. |
-| `TranslationLinksRuntime` | std::cpp has no standalone translation of {0}: the program it writes calls the Camel runtime there and is built with libcamel. |
+| `TranslationLinksRuntime` | std::cpp has no standalone translation of {0}: the program it writes calls the Camel runtime there and links the Camel kernel, std and module archives statically. |
 | `DefunctionalizationIncomplete` | Defunctionalization left {0} as written. |
 | `JitWithoutCodeGenerator` | `std::jit` has no native code generator in this build; the program runs on the bytecode interpreter, as under `std::fvm`, and the result is the same. |
 | `OptimizationStoppedShort` | `std::opt` stopped short of a fixed point: {0}. |

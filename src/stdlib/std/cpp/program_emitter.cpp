@@ -14,13 +14,19 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
+#include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <functional>
+#include <map>
 #include <memory>
+#include <set>
+#include <sstream>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -40,6 +46,156 @@ using camel::graph::PortGroup;
 /// `lambda` where a source name would be used, and left out of the program's roots.
 bool isAnonymous(const camel::runtime::GCGraph *graph) {
     return graph != nullptr && !graph->nameComesFromSource();
+}
+
+/// A generated program's static link plan: the modules whose factories its `main` registers, in
+/// dependency order, and the archives it links, dependents first.
+struct ModuleLinkPlan {
+    std::vector<std::string> modules;
+    std::vector<std::string> libraries;
+};
+
+bool isModuleName(const std::string &name) {
+    if (name.empty() || !(std::isalpha(static_cast<unsigned char>(name[0])) || name[0] == '_')) {
+        return false;
+    }
+    for (char c : name) {
+        if (!(std::isalnum(static_cast<unsigned char>(c)) || c == '_')) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/// Reads the module link table this build wrote to the installation: one `<module> <needed>`
+/// line per LINK_MODULES declaration. The table is the configure's graph, not a second list.
+bool readModuleLinks(std::map<std::string, std::vector<std::string>> &links, std::string &error) {
+    const std::filesystem::path path =
+        camel::utils::resolveInstallRoot() / "libs" / "camel-module-links.txt";
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        error = "the module link table '" + camel::utils::pathToUtf8(path) +
+                "' cannot be read; the installation is incomplete";
+        return false;
+    }
+    std::string line;
+    while (std::getline(in, line)) {
+        if (!line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        const size_t first = line.find_first_not_of(" \t");
+        if (first == std::string::npos || line[first] == '#') {
+            continue;
+        }
+        std::istringstream words(line);
+        std::string dependent;
+        std::string needed;
+        if (!(words >> dependent >> needed)) {
+            error = "a module link table line has no two names: '" + line + "'";
+            return false;
+        }
+        links[dependent].push_back(needed);
+    }
+    for (auto &[dependent, needed] : links) {
+        (void)dependent;
+        std::sort(needed.begin(), needed.end());
+        needed.erase(std::unique(needed.begin(), needed.end()), needed.end());
+    }
+    return true;
+}
+
+/// Resolves every bridged operator's protocol to the module its executor registered, then takes
+/// the LINK_MODULES closure of those modules. The protocol-to-module answer comes from the loaded
+/// modules' own `operatorProtocols()`, so a protocol whose name differs from its module (`rand`
+/// belongs to `random`) is not guessed from the URI.
+ModuleLinkPlan planModuleLinks(
+    const camel::core::context::context_ptr_t &context,
+    const std::unordered_map<std::string, std::string> &bridgedOperators,
+    const camel::runtime::GCGraph *firstGraph, camel::runtime::gc_node_ref_t firstNode) {
+    ModuleLinkPlan plan;
+    if (bridgedOperators.empty()) {
+        return plan;
+    }
+    std::map<std::string, std::string> protocolToModule;
+    auto addModules = [&](const std::vector<camel::core::module::module_ptr_t> &modules) {
+        for (const auto &module : modules) {
+            if (!module) {
+                continue;
+            }
+            for (const std::string &protocol : module->operatorProtocols()) {
+                protocolToModule.try_emplace(protocol, module->name());
+            }
+        }
+    };
+    // `allUserModules()` names the graph's own `.cml` modules; `importedModules()` adds the
+    // loaded builtin modules (`re`, `this`, `math`, `random`, ...), which are what a bridged
+    // program mostly calls.
+    addModules(context->allUserModules());
+    addModules(context->importedModules());
+    std::set<std::string> direct;
+    for (const auto &[uri, name] : bridgedOperators) {
+        (void)name;
+        const size_t colon = uri.find(':');
+        if (colon == std::string::npos || colon == 0) {
+            throw Refusal{
+                firstGraph,
+                firstNode,
+                "the runtime operator '" + uri + "' names no property, so no module owns it"};
+        }
+        const std::string protocol = uri.substr(0, colon);
+        const auto owner           = protocolToModule.find(protocol);
+        if (owner == protocolToModule.end()) {
+            throw Refusal{
+                firstGraph,
+                firstNode,
+                "no loaded module registers the executor for property '" + protocol + "' of '" +
+                    uri + "'"};
+        }
+        if (!isModuleName(owner->second)) {
+            throw Refusal{
+                firstGraph,
+                firstNode,
+                "the module that owns '" + uri + "' has no usable entry name ('" + owner->second +
+                    "')"};
+        }
+        direct.insert(owner->second);
+    }
+    std::map<std::string, std::vector<std::string>> links;
+    std::string error;
+    if (!readModuleLinks(links, error)) {
+        throw Refusal{firstGraph, firstNode, error};
+    }
+    std::set<std::string> visiting;
+    std::set<std::string> done;
+    std::function<void(const std::string &)> visit = [&](const std::string &module) {
+        if (done.contains(module)) {
+            return;
+        }
+        if (!visiting.insert(module).second) {
+            throw Refusal{
+                firstGraph,
+                firstNode,
+                "the module link table has a cycle through '" + module + "'"};
+        }
+        if (const auto it = links.find(module); it != links.end()) {
+            for (const std::string &needed : it->second) {
+                visit(needed);
+            }
+        }
+        visiting.erase(module);
+        done.insert(module);
+        plan.modules.push_back(module);
+    };
+    for (const std::string &module : direct) {
+        visit(module);
+    }
+    for (auto it = plan.modules.rbegin(); it != plan.modules.rend(); ++it) {
+        plan.libraries.push_back("camel-module-" + *it);
+    }
+    plan.libraries.push_back("camel-std");
+    plan.libraries.push_back("camel-kernel");
+    plan.libraries.push_back("fmt");
+    return plan;
 }
 
 /// The EntryNumberText of a parameter of `main` (camel/standalone/entry.h) as a C++
@@ -718,9 +874,28 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     const size_t limit = parts_.recursionLimit;
 
     const bool bridged = !parts_.bridgedOperators.empty();
+    ModuleLinkPlan linkPlan;
+    if (bridged) {
+        linkPlan = planModuleLinks(
+            context_,
+            parts_.bridgedOperators,
+            parts_.firstBridgedGraph,
+            parts_.firstBridgedNode);
+    }
     std::string out;
     out +=
         std::format("// Generated by `camel {} std::cpp`.\n", source.empty() ? "<file>" : source);
+    if (bridged) {
+        std::string modules;
+        for (const std::string &module : linkPlan.modules) {
+            modules += (modules.empty() ? "" : ",") + module;
+        }
+        std::string libraries;
+        for (const std::string &library : linkPlan.libraries) {
+            libraries += (libraries.empty() ? "" : ",") + library;
+        }
+        out += std::format("// CAMEL_LINK: modules={}; libraries={}; open=0\n", modules, libraries);
+    }
     if (!bridged) {
         out += "// A standalone program: it needs a C++20 compiler and the headers of Camel, not\n";
         out += "// the runtime. Build it with (-ffp-contract=off: the arithmetic rounds as the\n";
@@ -752,16 +927,10 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
             (uris.size() == 1 ? "the operator " : "the operators ") + named);
         out += "// The program uses operators of runtime modules that std::cpp has no standalone\n";
         out += std::format(
-            "// translation for ({}), so it links the Camel runtime (one command):\n",
+            "// translation for ({}). It links the kernel, std and the module archives of its\n"
+            "// link closure statically; no module file is read when it runs. `camel-cpp` builds\n"
+            "// it from the manifest on the previous line.\n\n",
             list);
-        // No `\` at the end of a line: it would join the next comment line to this one.
-        out += std::format(
-            "//   c++ -std=c++20 -O2 -ffp-contract=off -I\"$CAMEL_HOME/include\" {}.cpp -o {}\n"
-            "//       -L\"$CAMEL_HOME/libs\" -lcamel -Wl,-rpath,\"$CAMEL_HOME/libs\"\n"
-            "// Windows: link $CAMEL_HOME/libs/libcamel.lib and add $CAMEL_HOME/libs to PATH.\n"
-            "// and it finds the modules through CAMEL_HOME when it runs.\n\n",
-            stem,
-            stem);
     }
     out += "#include \"camel/standalone/runtime.h\"\n";
     out += bridged ? "#include \"camel/standalone/bridge.h\"\n\n" : "\n";
@@ -803,9 +972,23 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
     }
     out += std::format("\n}} // namespace {}\n", ns);
     if (program) {
+        if (bridged) {
+            out += "\n";
+            for (const std::string &module : linkPlan.modules) {
+                out += std::format(
+                    "extern \"C\" camel::core::module::Module *camel_module_create_{}("
+                    "camel::core::context::Context *);\n",
+                    module);
+            }
+        }
         // The command line goes to the entry, which reads the parameters of `main` from it.
+        out += "\nint main(int argc, char **argv) {\n";
+        for (const std::string &module : linkPlan.modules) {
+            out += std::format(
+                "    camel::standalone::bridge::registerStaticModule(&camel_module_create_{});\n",
+                module);
+        }
         out += std::format(
-            "\nint main(int argc, char **argv) {{\n"
             "    return camel::standalone::run({}, [&] {{ return {}::entry(argc, argv); }});\n"
             "}}\n",
             limit,
