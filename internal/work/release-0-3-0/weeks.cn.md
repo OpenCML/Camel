@@ -27,8 +27,8 @@
 | 14 SSA 尾巴 six `knownOutside` | 部分（行陈旧） | 6 行在 `scripts/home-ownership.json` 仍在，但代码 5 行早已迁、第 6 行批 1 `63b397b93a`；余 7 文件/117 臂见 (f) 行 |
 | 16 其他仍属未落 | 未落 | ① `time::ticks`/`with_timeout` 0 命中 ⇒ 卡 `C-1216-191/192`；② 范围/字符串/开区间摊开 0 命中（`builder_rest.cpp:283`、`registry.tsv:744` later trip；`pick-join/` 设计 README 仍标草稿）；③ 语言清单 11 项未见：#3 `first_of`、#4 `cancellable`、#5 流 `merge`、#10 故障沿依赖传播、#22 泛型函数值、#26 小整数、#31 浮点 IEEE、#47 函数值不绑 `Program`/`GraphId`、#48 宿主调泛型、#50/#51 规则带访问/动作规则（#12/#13/#60 已落；#45 属 (e)）；④ libcamel S4–S8 未落（S4 只读审计派 `lane-on-place`，卡 `C-1216-195`） |
 
-**可派余项（12-18 下午）**：`C-1206-518`（`lane-prl-race`）、libcamel S4 审计（`lane-on-place`）、重构瘦身第 2/3 周（`lane-fmt` 只读审计）、规则引擎甲第 3 步（`lane-moved-witness`，先零构建清单；§9 未决条停报）；`C-1216-191/192` 等 until 前半落点；语言清单 11 项待裁范围；摊开形状尾项等 `pick-join/` 设计定稿。
-**这一重核同时是车道的开工面**（`D-1218-32`）：(a)、(c)、(d)、(e)、(f) 各一格、各一枝、从尖 `5ddc602a11ac` 起。**12-18 下午（`D-1218-36` 后）在跑**：P1 `lane-prl-each`、V4a `lane-oper-guard`、until 前半 `lane-exec-unify`、`.cmc` A `lane-rule-engine-b`、S6 `lane-streams`、S3b `lane-stream-s3-fuse`、S4 尾 `lane-stream-type`、S8 JIT 收口 `lane-loop-delivery`（另开一格）、图视图读者 `lane-kernel-tidy`；旧表其余项 `lane-misc` 只读核。规格不够细的先零构建交施工清单；车道交回时以实测为准，本表的「没有的一半」随交回更新。
+**可派余项（12-18 下午）**：`C-1206-518`（`lane-prl-race`）、libcamel S4 施工（`lane-on-place`，S4–S8 只读审计已回）、重构瘦身第 2/3 周（`lane-fmt` 只读审计）、规则引擎甲第 3 步（`lane-moved-witness`，先零构建清单；§9 未决条停报）；`C-1216-191/192` 等 until 前半落点；语言清单 11 项待裁范围；摊开形状尾项等 `pick-join/` 设计定稿。
+**这一重核同时是车道的开工面**（`D-1218-32`）：(a)、(c)、(d)、(e)、(f) 各一格、各一枝、从尖 `5ddc602a11ac` 起。**12-18 下午（`D-1218-36` 后）在跑**：P1 `lane-prl-each`、V4a `lane-oper-guard`、until 前半 `lane-exec-unify`、`.cmc` A `lane-rule-engine-b`、S6 `lane-streams`、S3b `lane-stream-s3-fuse`、S4 尾 `lane-stream-type`、S8 JIT 收口 `lane-loop-delivery`（另开一格）、图视图读者 `lane-kernel-tidy`；libcamel S4 施工 `lane-on-place`（S4–S8 只读审计 13:20 交回）；旧表其余项 `lane-misc` 只读核。规格不够细的先零构建交施工清单；车道交回时以实测为准，本表的「没有的一半」随交回更新。
 
 ## 周末判据（12-13）
 
