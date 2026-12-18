@@ -35,10 +35,10 @@
 // `refused` beside a millisecond count is what let a missing binary read as a back end refusing.
 //
 // The cpp row is three commands -- generate, compile, run -- and `--whatif` prints all three. The
-// compile line carries the installation's include path, its library directory and the runtime
-// library (`-llibcamel` on Windows, `-lcamel` plus an rpath on POSIX); the run is given a `PATH`
-// (or `LD_LIBRARY_PATH`) that contains the library directory, without which the executable exits
-// at once with `0xC0000135` because it cannot find `libcamel`.
+// compile line carries the installation's include path and the archives the generated source's
+// `CAMEL_LINK` manifest names: every program links the kernel archive, and a program of runtime
+// modules also links std, fmt and its module closure. They are static, so the run needs no loader
+// path for Camel.
 
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -197,25 +197,48 @@ const clang = args.clang || process.env.CLANGXX || 'clang++'
 const camelHome = path.dirname(path.dirname(camel))
 const includeDir = path.join(camelHome, 'include')
 const libsDir = path.join(camelHome, 'libs')
-// The generated C++ carries `#include "camel/standalone/runtime.h"` and calls into
-// `camel::standalone::bridge`, so the compile needs the install's include and library directories:
-// without them the cell reads `compile-failed`, which is not the back end refusing. Measured on the
-// mirror: no `-I` gives `fatal error: 'camel/standalone/runtime.h' file not found`; `-I` without
-// `-L`/`-llibcamel` gives `lld-link: error: undefined symbol: ... bridge::call(...)`; with both the
-// exit code is 0. They are passed unconditionally, because a translation that does not need the
-// runtime is unharmed by an unused library and a translation that does need it is not something a
-// marker in the text has to be trusted about.
-// The library's spelling is the platform's: `libcamel.lib` on Windows, `libcamel.so` on POSIX, where
-// the matrix's own POSIX runner (`run_cell.sh`) passes `-lcamel` and an rpath.
-const cppLinkArgs =
-    process.platform === 'win32' ? ['-L', libsDir, '-llibcamel'] : ['-L', libsDir, '-lcamel', `-Wl,-rpath,${libsDir}`]
-// The executable needs to find `libcamel` at run time: without the library directory on its loader
-// path it exits at once with `0xC0000135` (-1073741515) and no output. The generated source says so
-// itself, and `run_cell.ps1` sets the same thing.
-const cppExeEnv =
-    process.platform === 'win32'
-        ? { PATH: `${libsDir}${path.delimiter}${process.env.PATH || ''}` }
-        : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }
+const windows = process.platform === 'win32'
+// The generated C++ carries `#include "camel/rt.h"`, `#include "camel/standalone/heap.h"` and, for
+// a program of runtime modules, `bridge.h`; it needs the install's include directory. Without it
+// the cell reads `compile-failed`, which is not the back end refusing.
+// The archives are the ones its `CAMEL_LINK` manifest names, in the order it names them. The
+// library's spelling is the platform's: `<stem>-static.lib` / `fmt.lib` on Windows,
+// `lib<stem>.a` on POSIX.
+function archiveLibrary(name) {
+    const stem =
+        name === 'camel-kernel'
+            ? windows
+                ? 'camel-kernel-static'
+                : 'camel-kernel'
+            : name === 'camel-std'
+              ? windows
+                  ? 'camel-std-static'
+                  : 'camel-std'
+              : name === 'fmt'
+                ? 'fmt'
+                : name.startsWith('camel-module-')
+                  ? windows
+                      ? `${name}-static`
+                      : name
+                  : null
+    if (!stem) throw new Error(`the CAMEL_LINK manifest names an unknown library '${name}'`)
+    return path.join(libsDir, windows ? `${stem}.lib` : `lib${stem}.a`)
+}
+function camelLinkArgs(source) {
+    const line = String(source)
+        .split(/\r?\n/)
+        .find((text) => text.startsWith('// CAMEL_LINK: '))
+    if (!line) throw new Error('the generated C++ has no CAMEL_LINK manifest')
+    const found = line.match(/libraries=([^;]*)/)
+    const names = found ? found[1].split(',').filter(Boolean) : []
+    if (names.length === 0) throw new Error('the CAMEL_LINK manifest names no libraries')
+    return names.map(archiveLibrary)
+}
+// The archives are static, so the executable needs no loader path for Camel; these variables keep
+// the install's directory on the path for a program that loads a shared dependency at run time.
+const cppExeEnv = windows
+    ? { PATH: `${libsDir}${path.delimiter}${process.env.PATH || ''}` }
+    : { LD_LIBRARY_PATH: `${libsDir}${path.delimiter}${process.env.LD_LIBRARY_PATH || ''}` }
 const program = programOf(args.id)
 const work = fs.mkdtempSync(path.join(os.tmpdir(), `size-sweep-${args.id}-`))
 const header = ['size', 'backend', 'rep', 'status', 'wall_ms', 'gen_ms', 'compile_ms', 'first_line', 'digest', 'load_pct', 'note']
@@ -248,14 +271,20 @@ for (const backend of args.backendList) {
             // commands a real run gets is not a dry run.
             const cpp = path.join(work, `prog-${tag}.cpp`)
             const bin = path.join(work, `prog-${tag}${process.platform === 'win32' ? '.exe' : ''}`)
-            const compileArgv = ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp, ...cppLinkArgs, '-o', bin]
+            const compilePrefix = ['-O2', '-std=c++20', '-ffp-contract=off', '-I', includeDir, cpp]
+            const compileTail = ['-o', bin]
             const exeArgv = ['--arg', `size=${size}`]
             if (args.whatif) {
                 // One line per row, the whole chain on it: the generator, and for `cpp` the compile
-                // and the run. A dry run whose line count differs from the row count is a dry run
-                // nobody can diff against a CSV.
+                // and the run. The archives are named only after generation, so the dry run shows
+                // where the manifest's list goes. A dry run whose line count differs from the row
+                // count is a dry run nobody can diff against a CSV.
                 const parts = [`${camel} ${argv.join(' ')}`]
-                if (backend === 'cpp') parts.push(`${clang} ${compileArgv.join(' ')}`, `${bin} ${exeArgv.join(' ')}`)
+                if (backend === 'cpp')
+                    parts.push(
+                        `${clang} ${[...compilePrefix, '<archives from CAMEL_LINK>', ...compileTail].join(' ')}`,
+                        `${bin} ${exeArgv.join(' ')}`,
+                    )
                 console.log(`  [whatif] ${parts.join(' ; ')}`)
                 continue
             }
@@ -270,27 +299,38 @@ for (const backend of args.backendList) {
             let note = status === 'ok' ? '' : status === 'timeout' ? `timeout after ${args.timeout} s` : failureReason(gen.stdout, gen.stderr, gen.error)
             if (status === 'ok' && backend === 'cpp') {
                 fs.writeFileSync(cpp, gen.stdout, 'utf8')
-                const compileStarted = Date.now()
-                const cc = spawnSync(clang, compileArgv, { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
-                compileMs = String(Date.now() - compileStarted)
-                if (cc.status !== 0) {
+                let linkArgs = []
+                try {
+                    linkArgs = camelLinkArgs(gen.stdout)
+                } catch (error) {
                     status = 'compile-failed'
-                    compileError =
-                        String(cc.stderr || '')
-                            .split('\n')
-                            .find((l) => /error/.test(l)) || 'the translation did not build'
-                    note = failureReason('', cc.stderr, cc.error ? String(cc.error.message || '') : '')
-                } else {
-                    // The size is a run-time argument: the generated programme reads `--arg size=`,
-                    // exactly as the matrix runs it. Passing it only at translation time would leave
-                    // the whole cpp curve at the programme's default size.
-                    const ran = run(bin, exeArgv, work, args.timeout, cppExeEnv)
-                    wallMs = ran.wallMs
-                    if (ran.exit !== 0) {
-                        status = 'run-failed'
-                        note = failureReason(ran.stdout, ran.stderr, ran.error)
+                    compileError = String(error.message || error)
+                    note = compileError
+                }
+                if (status === 'ok') {
+                    const compileArgv = [...compilePrefix, ...linkArgs, ...compileTail]
+                    const compileStarted = Date.now()
+                    const cc = spawnSync(clang, compileArgv, { encoding: 'utf8', cwd: work, timeout: args.timeout * 1000 })
+                    compileMs = String(Date.now() - compileStarted)
+                    if (cc.status !== 0) {
+                        status = 'compile-failed'
+                        compileError =
+                            String(cc.stderr || '')
+                                .split('\n')
+                                .find((l) => /error/.test(l)) || 'the translation did not build'
+                        note = failureReason('', cc.stderr, cc.error ? String(cc.error.message || '') : '')
+                    } else {
+                        // The size is a run-time argument: the generated programme reads `--arg size=`,
+                        // exactly as the matrix runs it. Passing it only at translation time would
+                        // leave the whole cpp curve at the programme's default size.
+                        const ran = run(bin, exeArgv, work, args.timeout, cppExeEnv)
+                        wallMs = ran.wallMs
+                        if (ran.exit !== 0) {
+                            status = 'run-failed'
+                            note = failureReason(ran.stdout, ran.stderr, ran.error)
+                        }
+                        gen.stdout = ran.stdout
                     }
-                    gen.stdout = ran.stdout
                 }
             }
             const firstLine = status === 'compile-failed' ? compileError : String(gen.stdout).split('\n').find((l) => l.trim()) || ''

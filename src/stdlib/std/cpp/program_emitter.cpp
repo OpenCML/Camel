@@ -930,9 +930,9 @@ std::string ProgramEmitter::emit(const camel::runtime::Program &runtimeProgram, 
             (uris.size() == 1 ? "the operator " : "the operators ") + named);
         out += "// The program uses operators of runtime modules that std::cpp has no standalone\n";
         out += std::format(
-            "// translation for ({}). It links the kernel, std and the module archives of its\n"
-            "// link closure statically; no module file is read when it runs. `camel-cpp` builds\n"
-            "// it from the manifest on the previous line.\n\n",
+            "// translation for ({}). It links the kernel, std, fmt and the module archives of\n"
+            "// its link closure statically; no module file is read when it runs. `camel-cpp`\n"
+            "// builds it from the manifest on the previous line.\n\n",
             list);
     }
     out += "#include \"camel/rt.h\"\n";

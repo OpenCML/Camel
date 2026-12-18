@@ -149,7 +149,7 @@ the two kinds differently beyond their order.
 - The result of `main` is neither printed nor written under `--timeit`.
 - `std::cpp` translates a `main` with parameters of type int, i32, float, f32, c64, c128, bool or
   string: the generated program reads them from its command line as `--arg name=value`, with the
-  same reports as `camel` (design principles 10.6; `lib/std/cpp/include/camel/standalone/entry.h`). Each
+  same reports as `camel` (design principles 10.6; `src/kernel/include/camel/rt/entry.h`). Each
   integer and float is read at the width it is declared with (`rt::EntryKind::Int32` for an
   `i32`, `Float32` for an `f32`), and a float and each part of a complex number are one whole
   number token by `camel::utils::parseWholeFloat` at that width; a complex parameter reads the
