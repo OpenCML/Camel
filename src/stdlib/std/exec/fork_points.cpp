@@ -3,18 +3,24 @@
 
 /*
  * The fork points of a plan: the chains of each repetition's body, and whether its rounds may be
- * arranged freely (camel/execute/fork_points.h says what the three answers are).
+ * arranged freely (camel/execute/fork_points.h says what the answers are).
  *
  * The body is read off the plan's own order, the range `[condEnd, position)` of a repetition in
  * `ExecPlan::topo`, and the chains are cut the way a region's are (`plan_regions.cpp`): the
  * executable items of that range, the edges between them that the graph states
  * (`executionPredecessorsOf`, every kind of edge included), and a chain that goes on while an item
  * has one predecessor and that predecessor has one successor.
+ *
+ * Whether a LOOP's rounds are freely arrangeable is the `core.arrangeable` predicate at the LOOP
+ * node (`camel/facts/arrangeable.h`): the node stands for its form and every region it owns, the
+ * condition and the body, so this one answer includes the known-termination term of the form as
+ * well as the terms of the body.
  */
 
 #include "camel/execute/fork_points.h"
 
 #include "camel/execute/graph_runtime_support.h"
+#include "camel/facts/arrangeable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/stored_kinds.h"
 
@@ -157,14 +163,24 @@ void planForkPoints(const GCGraph &graph, ExecPlan &plan) {
             point.widestChain = std::max(point.widestChain, static_cast<uint32_t>(chain.size()));
         }
 
-        // The design's three answers: an EACH splits unless its space is pulled, a LOOP only when
-        // it carries no state from a round to the next, and neither splits where the body is one
-        // chain.
+        // The design's answers: an EACH splits unless its space is pulled or its sequence is
+        // delivered as a stream, a LOOP only when it carries no state from a round to the next and
+        // its rounds are freely arrangeable, and neither splits where the body is one chain. The
+        // arrangeable predicate is asked of the LOOP node: the node is the conjunction of its form
+        // (its termination) and every region it owns (the condition and the body), so a round is
+        // freely arrangeable only when the whole repetition is.
+        const auto freelyArrangeable = [&]() {
+            return camel::facts::nodeIsFreelyArrangeable(graph, topo[loop.position]);
+        };
         if (point.pulls) {
             point.why =
                 "the space is pulled (a stream): a round starts where the one before it read";
+        } else if (point.each && loop.delivers) {
+            point.why = "the sequence is delivered as a stream";
         } else if (!point.each && loop.stateCount != 0) {
             point.why = "the rounds carry state";
+        } else if (!point.each && !freelyArrangeable()) {
+            point.why = "the rounds are not freely arrangeable";
         } else if (point.bodyChains < 2) {
             point.why = "the body is one chain";
         } else {
