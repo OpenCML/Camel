@@ -60,7 +60,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 
 | `ComparisonAcrossLines` | This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one. |
 
-**Semantic — errors** (`SemanticDiag`) — 261
+**Semantic — errors** (`SemanticDiag`) — 263
 
 | `Redeclaration` | Redeclaration of reference: '{0}'. |
 | `ModuleNotFound` | Module '{0}' not found. {1} |
@@ -210,6 +210,8 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `WhenTypeQueryNotConcrete` | The type query '{0}' cannot be answered for '{1}' in the 'when' condition of '{2}': the type still has a type variable. |
 | `WhenConditionUnmet` | No candidate of '{0}' applies to ({1}): every candidate's 'when' condition is false. Candidates: {2} |
 | `EffectInRuleCondition` | {0} has an effect, and it is inside the condition of the rule '{1}'. |
+| `RuleActionUnsupported` | The action rule '{0}' cannot {1}. |
+| `EffectInRuleAction` | The action block of the rule '{0}' has an effect outside the draft: {1}. |
 | `WithArgumentUnknown` | '{0}' is not a 'with' parameter of '{1}'. |
 | `WithArgumentDuplicate` | The 'with' parameter '{0}' of '{1}' is given twice. |
 | `WithArgumentMissing` | The call gives no value for the 'with' parameter '{0}' of '{1}', and it has no default. |
@@ -402,7 +404,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassAtomicOutsideEachBody` | '{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1} |
 | `RangeWithoutEnd` | {0} |
 
-**Run time and passes — warnings** (`RuntimeDiag`) — 6
+**Run time and passes — warnings** (`RuntimeDiag`) — 7
 
 | `PassesNeverRun` | Pass '{0}' answered with an empty graph, so {1} written after it will not run. |
 | `ConstantExpressionFaults` | This constant expression faults whenever it is evaluated ({0}); it is not folded. |
@@ -410,4 +412,5 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `DefunctionalizationIncomplete` | Defunctionalization left {0} as written. |
 | `JitWithoutCodeGenerator` | `std::jit` has no native code generator in this build; the program runs on the bytecode interpreter, as under `std::fvm`, and the result is the same. |
 | `OptimizationStoppedShort` | `std::opt` stopped short of a fixed point: {0}. |
+| `RuleActionVoided` | {0} |
 <!-- camel-for-ai end: diagnostics -->

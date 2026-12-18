@@ -5958,7 +5958,33 @@ The action rule '{0}' cannot {1}.
 The right side of a rule may be a block (`edit { … }`) the engine runs over the draft when the rule matches. That block is one way and is not a template, so an action rule cannot be written both ways (`<=>`) and cannot declare type or `with` parameters. Write the action rule one way, with neither kind of parameter.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/actions/unsupported_two_way.cml`, run as `camel test/cases/modules/rules/actions/unsupported_two_way.cml`)
+
+```camel
+import { rewrite } from rewrite
+
+rule both_ways(x: int) {
+    x + 0 <=> edit { x }
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func main() sync {
+    let p = target
+    match p->rewrite<[both_ways]> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case q => sync {
+            println(q(2))
+            0
+        }
+    }
+}
+```
 
 ### EffectInRuleAction
 
@@ -5980,7 +6006,36 @@ The action block of the rule '{0}' has an effect outside the draft: {1}.
 An action rule's block edits the draft the engine opens for the application, and an application is all or nothing: a write outside the draft (a resource the program does not own, a cell the block captured, a value it was handed that the program owns) cannot be taken back when the block is dropped, and the engine may run a block it is only trying as a candidate. Writing an `observed` resource is the one exception. Keep the block's writes to the draft's nodes, and put the effect in the program around the rule.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/actions/effect_denied.cml`, run as `camel test/cases/modules/rules/actions/effect_denied.cml`)
+
+```camel
+import { rewrite } from rewrite
+
+rule noisy(x: int) {
+    x + 1 => edit {
+        println('rewriting')
+        x
+    }
+}
+
+func target(a: int) => int {
+    return a + 1
+}
+
+func main() sync {
+    let p = target
+    match p->rewrite<[noisy]> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case q => sync {
+            println(q(2))
+            0
+        }
+    }
+}
+```
 
 ### TypeOfNotAValue
 
@@ -13189,5 +13244,44 @@ None: runtime: what a rule's block does is the writer's decision, and the report
 An action rule's application is dropped when its block faults, when its value is not a node of the draft, or when it does an operation its state does not allow (a saturation allows only adding a writing of the matched value: `erase`, rewiring, `order`, `fuse`, `add_param`, `inline`, `outline` and `replace` are dropped on the spot, graph-editing README 16.2). The rewrite or saturation goes on; the message names the rule, how many of its applications applied and how many were dropped, and why. A saturation also reports an action rule that did not succeed once in that saturation. Silence it with `-Wno-rule-action-voided`, or make it an error with `-Werror`.
 ```
 
-*No example: no test small enough to show raises it.*
+**Example** (`test/cases/modules/rules/actions/saturate_add_void.cml`, run as `camel test/cases/modules/rules/actions/saturate_add_void.cml std::nvm`)
+
+```camel
+import { is_constant } from graph
+import { saturate } from rewrite
+
+rule fold_add(x: int, y: int) when is_constant(x) && is_constant(y) {
+    { let m = x + y; m } => edit { eval(m) }
+}
+
+rule void_erase(x: int) {
+    x + 1 => edit { erase(x); x }
+}
+
+rule never_mul(x: int) {
+    x * 7 => edit { eval(x) }
+}
+
+func target(a: int) => int {
+    // `2 + 3` would be folded by the front end; the let-bound constants keep the sum an operation
+    // over two constants, so `fold_add` has a writing to add.
+    let x = 2
+    let y = 3
+    return (x + y) + (a + 1)
+}
+
+func main() sync {
+    let p = target
+    match p->saturate<[fold_add, void_erase, never_mul], rounds: 2> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case s => sync {
+            println('saturated')
+            0
+        }
+    }
+}
+```
 
