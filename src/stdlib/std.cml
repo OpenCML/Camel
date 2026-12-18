@@ -384,7 +384,9 @@ with <
     /// One line of the hosted wait path, on stderr, when the run ends: how many activations
     /// stopped at an `arrivesLater` operator and resumed, how many were already due, and how many
     /// kept the blocking kernel because the call was nested, produced a stream, or was not the
-    /// single-threaded root. Off: nothing is written, so every other run's output stays as it was.
+    /// single-threaded root. The counts are kept only by a profile build; a Release build writes
+    /// the line saying they are not recorded. Off: nothing is written, so every other run's
+    /// output stays as it was.
     wait_stats: bool = false,
     /// One line per repetition of the graph's plan, when the plan is built: the chains the rounds'
     /// body cuts into and whether the rounds may be arranged freely. Off: nothing is written, so
