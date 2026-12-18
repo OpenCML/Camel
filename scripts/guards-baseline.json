@@ -3,6 +3,15 @@
         "check-internal-files",
         "check-internal-lines"
     ],
+    "_raised": [
+        {
+            "guard": "check-layer-includes",
+            "from": 22,
+            "to": 31,
+            "ruling": "D-1218-64",
+            "why": "按三类计数，多出的 9 条是旧守卫看不见的既有边"
+        }
+    ],
     "check-edge-kind-layer": 49,
     "check-effect-facts": 0,
     "check-builtin-module-registrations": 0,
@@ -13,7 +22,7 @@
     "check-fact-kind-registrations": 0,
     "check-prl-item-disposition": 0,
     "check-ruleset-module-surface": 1,
-    "check-layer-includes": 22,
+    "check-layer-includes": 31,
     "check-internal-files": 300,
     "check-internal-lines": 85000,
     "check-child-process-imports": 0
