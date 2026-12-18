@@ -125,7 +125,10 @@ required_graph = {
     "normalPorts", "contextPorts", "capturePorts", "exit",
 }
 required_node = {"id", "kind", "type", "inputs"}
-allowed_node = required_node | {"region", "attrs", "perms", "param", "callee", "loop", "value", "payload"}
+# EACH is not LOOP: its payload says how the rounds join, where the elements come from, and the
+# regions it owns (gir_canonical.cpp#eachJson). Two EACH nodes that differ there are different
+# documents, so the payload is part of the canonical form and its shape is checked below.
+allowed_node = required_node | {"region", "attrs", "perms", "param", "callee", "loop", "value", "payload", "each"}
 allowed_graph = required_graph | optional
 assert set(base) == {
     "format", "version", "canonical", "root", "entry", "decls", "tags", "types", "graphs"
@@ -149,6 +152,12 @@ for graph in base["graphs"]:
         assert "outputType" not in node, "types are table entries, not display strings"
         assert isinstance(node["type"], int) and 0 <= node["type"] < type_count
         assert isinstance(node["kind"], str) and node["kind"] not in ("ARGS", "EXIT")
+        if "each" in node:
+            assert node["kind"] == "EACH", node["kind"]
+            payload = node["each"]
+            assert set(payload) <= {"join", "space", "conditionRegion", "bodyRegion"}, payload
+            assert payload.get("join") in {"collect", "keep", "arrived"}, payload
+            assert payload.get("space") in {"array", "range"}, payload
         slots = {}
         for item in node["inputs"]:
             assert set(item) == {"kind", "slot", "source"}, item
@@ -163,7 +172,9 @@ for graph in base["graphs"]:
     assert region_ids == list(range(1, len(region_ids) + 1)), "region numbers are this export's own"
     for region in graph["regions"]:
         assert set(region) <= {"id", "kind", "index", "parent", "owner", "result", "ports", "params", "attrs"}
-        assert region["kind"] in ("arm", "loop_cond", "loop_body"), region["kind"]
+        # EACH owns its condition and body regions the way LOOP does; the canonical region kind names
+        # them `each_cond` and `each_body`.
+        assert region["kind"] in ("arm", "loop_cond", "loop_body", "each_cond", "each_body"), region["kind"]
 
 # The default dump is version 3: the display fields are still there and the canonical document is
 # still the other shape. The `std::nop` says what the reading is: the default document is parsed

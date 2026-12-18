@@ -108,7 +108,9 @@ MARKERS = {
     # spell `var ` again was the cell era's expectation (a variable was a cell, and the cell had to
     # be written back); there is no cell now, and asking for the old spelling would fail a correct
     # print.
-    "unused_loop": ["loop ", "while "],
+    # A discarded repetition is written in its eager form (`loop for`), not as a `while` whose value
+    # nothing reads; the marker pins the statement form the case is written in now.
+    "unused_loop": ["loop ", "for "],
     # The other region kind, on the same rule: a `JOIN` whose value nothing reads is a statement
     # the source wrote. The marker is the statement form, not any `if`: an `else` never appears,
     # and `then` is what separates the statement from an `if` expression whose value is read.
