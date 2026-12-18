@@ -31,6 +31,7 @@ import {
     logFail,
     logWarn,
     moduleCmoFiles,
+    moduleStaticFiles,
     outArtifactRoot,
     outArtifactBin,
     outArtifactLibs,
@@ -576,6 +577,16 @@ function collect(config, tag) {
     }
     if (copiedStatic !== componentStaticLibNames.length) {
         logWarn(`Copied ${copiedStatic} of ${componentStaticLibNames.length} static component libraries`)
+    }
+
+    // Module static libraries are collected from the manifest the configure wrote, in the same way
+    // the `.cmo` files are: a retired module's archive left in the build tree must not be installed.
+    const moduleStaticLibs = moduleStaticFiles(config)
+    for (const staticLib of moduleStaticLibs) {
+        fs.copyFileSync(staticLib, path.join(libsDir, path.basename(staticLib)))
+    }
+    if (moduleStaticLibs.length === 0) {
+        logWarn(`No static module libraries found under build/ for ${config}`)
     }
 
     collectCxxRuntimeLibrary(libsDir)

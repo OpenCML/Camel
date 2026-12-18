@@ -754,6 +754,26 @@ Context::importModule(const std::string &rawModuleName, const module::Module *im
         return getBuiltinModule("").value_or(nullptr); // builtin module already loaded
     }
 
+    if (entryConfig_.staticModulesOnly) {
+        // A static deployment runs the modules linked into the image and registered at start-up.
+        // A module already registered answers by its name; a built-in module is still reachable;
+        // any other name would resolve to a file and is refused.
+        for (const auto &module : loadedModules_) {
+            if (module && module->name() == rawModuleName) {
+                return module;
+            }
+        }
+        if (auto builtin = getBuiltinModule(rawModuleName); builtin.has_value()) {
+            return builtin.value();
+        }
+        throw DiagnosticBuilder::of(SemanticDiag::ModuleNotFound)
+            .commit(
+                rawModuleName,
+                "static deployment refuses to load modules from files: link the module into the "
+                "executable and register it at start-up, or use a dynamic host to load modules at "
+                "runtime");
+    }
+
     const std::string importerName = importer != nullptr ? importer->name() : std::string();
     CAMEL_LOG_INFO_S(
         "Context",
@@ -1105,6 +1125,16 @@ module_ptr_t
 Context::loadModuleFrom(const std::string &moduleName, const std::string &path, bool isCmo) {
     if (path.empty())
         return nullptr;
+    if (entryConfig_.staticModulesOnly) {
+        const std::string message =
+            "static deployment refuses module file '" + path + "' (module '" + moduleName +
+            "'): link the module into the executable and register it at start-up, or use a dynamic "
+            "host to load modules at runtime";
+        if (isCmo) {
+            lastCmoLoadError_ = message;
+        }
+        return nullptr;
+    }
     if (isCmo) {
         camel::utils::phase::Scope phaseScope("cmo_load", moduleName);
         std::string err;

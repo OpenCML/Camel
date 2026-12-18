@@ -314,7 +314,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
   2. 这些模块按各自的 `LINK_MODULES` 取闭包；
   3. 开放的程序（第 4.2 节）再加 `compiler`，并安装 `std`。
 - **装与只链接**：
-  - **内核**：`main` 调 `camel_install_kernel`，只装部署要的，不调 `camel_install_builtin`。生成的代码直接调内建算子的执行函数（cpp 第 7 节），静态链接只取被调用的对象文件与它们引用的，链进来的是被调到的那几个算子。
+  - **内核**：`main` 调 `camel_install_kernel`，只装部署要的，不调 `camel_install_builtin`（生成程序不建 Context）。生成的代码直接调内建算子的执行函数（cpp 第 7 节），静态链接只取被调用的对象文件与它们引用的，链进来的是被调到的那几个算子。
   - **`std`**：封闭的程序不调 `camel_install_std`，生成的代码不引用 `std`；只有它导入的模块引用了 `std` 的对象（如 `tensor` 用 `exec` 的共用件）时，链接器才取那几个。不导入模块的程序一个 `std` 对象也不带，所以 `std` 粗不让封闭部署变大；S5 用链接映射核对。
   - **模块**：`main` 把闭包里每个模块的 `camel_module_create_<模块名>` 交给内核的"登记一个静态链进来的模块"入口；模块的算子经内核的模块表按 URI 调（cpp 第 7 节），值不转换。模块整块链进来（第 3.9 节）。
   - **开放的程序**另调 `camel_install_std`（全部执行器与遍进来：运行时产生的函数经执行器按 URI 找算子），并把静态链进来的 `camel_install_compiler` 作为提供者交给内核。
@@ -334,7 +334,7 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 
 - **(b) 全量宿主**：一个 `libcamel` 共享库打包三块，对象与今天同一批，Release 的 LTO 与 `-Bsymbolic-functions` 照旧。标准库的模块照旧是各自的 `.cmo`（一个模块 = `.cml` + `.cmo`，原则 10.4），`import` 时装载。`camel` 命令行、各工具、Python 绑定照旧链接它，启动调 `camel::boot()`：装内核与 `std`；`compiler` 第一次用到时调它在同一映像里的入口（第 3.7 节）。
 - **(c) 开发形态**：构建开关 `CAMEL_COMPONENT_SHARED`。三个共享库：`camel-kernel`；`camel-std` 与 `camel-compiler` 各自只链接 `camel-kernel`。宿主链接 `camel-kernel`、`camel-std` 与 `camel-boot`；`camel-compiler` 在第一次用到时 `dlopen`/`LoadLibrary`。`.cmo` 链接 `camel-kernel` 与 `camel-std`，按基线依赖 `compiler` 的几个模块另链接 `camel-compiler`。改 `std` 只重链 `camel-std`，改编译器只重链 `camel-compiler`。它当不当开发构建的默认由读数定（第 6 节、第 7.2 节第 1 条）。
-- **进程里只有一个内核**：(a) 全静态；(b)(c) 里 `std`、`compiler` 与全部 `.cmo` 共用一个内核共享库（`libcamel` 或 `camel-kernel`）。静态链接的程序不装 `.cmo`：`.cmo` 链接的是共享的内核，装进来就有两个内核（两个堆、两张类型表）。内核在静态形态下拒绝装载 `.cmo`，诊断说明改用动态链接。
+- **进程里只有一个内核**：(a) 全静态；(b)(c) 里 `std`、`compiler` 与全部 `.cmo` 共用一个内核共享库（`libcamel` 或 `camel-kernel`）。静态链接的程序不装 `.cmo`：`.cmo` 链接的是共享的内核，装进来就有两个内核（两个堆、两张类型表）。静态部署的 Context（创建时声明模块只来自静态登记）拒绝装载 `.cmo`，诊断说明改用动态链接。
 - **动态链接的部署**（参数，非默认，建议 `link=dynamic`）：程序链接安装好的 `libcamel`；用到的模块作为 `.cmo` 在启动时装载，依次在 `CAMEL_HOME`、可执行文件所在的目录里找。Windows 上，生成的代码可能调用的内核与内建算子的符号必须在 `libcamel` 的导出表里，而构建时没有生成的程序可扫。办法是一个"导出探针"：从转译器的算子译法表生成一个翻译单元，引用译法表能写出的每个函数，作为 `libcamel` 的导入扫描目标。译法表是唯一的事实，探针跟着它走，不另手写清单。
 - **导出**：(b) 的 `libcamel` 照今天的办法生成导出表（它定义的 ∩ 依赖它的目标未定义的）。(c) 三份：`camel-kernel` 导出 `std`、`compiler`、模块与宿主用到的内核符号；`camel-std` 导出模块与宿主用到的；`camel-compiler` 导出宿主与按基线依赖它的模块用到的；其余隐藏（Windows 是 `.def`，Linux 是版本脚本）。这同时是依赖的链接级检查——不在表里的依赖方用它的符号，链接不过。`cmake/generate_libcamel_exports.mjs` 推广成按块生成；手写清单在桥删掉之前只剩桥的那一条。
 
@@ -448,12 +448,12 @@ Camel 主打静态类型，类型主要参与编译期构图，运行时不靠�
 ### S4 模块的静态产物（第 2 周中，S3 之后）
 
 - **内容**：
-  1. `add_camel_module` 让每个模块另出静态库 `camel-module-<模块名>`，与 `.cmo` 同一批对象。
-  2. 内核给"登记一个静态链进来的模块"的入口：做 `loadCmoModule`（`src/kernel/core/module/dynamic.cpp:391`）在打开动态库之后做的事——核对 ABI、建模块、`load()`——不找旁边的 `.cml`：声明在转译时已经核过。
-  3. 静态形态的内核拒绝装载 `.cmo`（第 4.3 节）。
+  1. `add_camel_module` 让每个模块另出静态库 `camel-module-<模块名>`，与 `.cmo` 同一批对象，减去 `.cmo` 专用的 ABI 胶水对象；静态模块按同一次构建即 ABI 匹配。
+  2. 内核给"登记一个静态链进来的模块"的入口：做 `loadCmoModule`（`src/kernel/core/module/dynamic.cpp:391`）在打开动态库之后做的事——建模块、`load()`（静态模块与内核同一次构建，ABI 已由构建匹配，不读逐模块的版本符号）——不找旁边的 `.cml`：声明在转译时已经核过。
+  3. 静态部署的 Context（创建时声明模块只来自静态登记）拒绝装载 `.cmo`（第 4.3 节）。
 - **判据与读数**：
-  - 测试目录里一个小宿主静态链接 `camel-kernel`、`camel-std` 与 `math`、`str`、`random`、`time`、`env` 的静态库，只调 `camel_install_kernel` 与这几个模块的入口、不调 `camel_install_std`，不设 `CAMEL_HOME`、没有标准库目录，经模块表各调一个算子，结果与解释器相同；链接映射里没有 `compiler` 的对象，也没有 `std` 的执行器（`nvm`、`fvm`、`prl`、`macro`）与遍的对象（`nm`/`dumpbin` 与链接映射读数）。
-  - 每个模块的静态库连同它 `LINK_MODULES` 的闭包，只给内核与 `std` 时缺哪些符号，逐个列出。能不带 `compiler` 链接的模块逐个列出；`onnx` 必须在其中（`onnx:run` 要能进封闭程序；链不成时把它引的 `foldLoopOf` 挪进不引编译器的对象）；不在其中的只应是算子本身就是运行时改图的模块（`transforms`、`rewrite`、`autodiff`）与测试模块。
+  - 测试目录里一个小宿主静态链接 `camel-kernel`、`camel-std` 与 `math`、`str`、`random`、`time`、`env` 的静态库，只调 `camel_install_kernel`、`camel_install_builtin`（内核内建块入口：`""` 工厂是 `Context::create` 的前提；仍是内核三个入口之一，不是 `std`）与这几个模块的入口、不调 `camel_install_std`，创建 Context 时声明 `staticModulesOnly`，不设 `CAMEL_HOME`、没有标准库目录，经模块表各调一个算子，结果与解释器相同；链接映射里没有 `compiler` 的对象，也没有 `std` 的执行器（`nvm`、`fvm`、`prl`、`macro`）与遍的对象（`nm`/`dumpbin` 与链接映射读数）。
+  - 每个模块的静态库连同它 `LINK_MODULES` 的闭包，只给内核与 `std` 时缺哪些符号，逐个列出。能不带 `compiler` 链接的模块逐个列出；`onnx` 必须在其中（`onnx:run` 要能进封闭程序）。`onnx` 经 `foldLoopOf` 链到 `split.cpp` 的 `copyHalf` 与几个只读类型的 Lift 读取，这些读取原先在 `jvp.cpp`（引编译器规则模板）：把 `liftSignature`、`jvpSignature`、`liftedShapeOf`、`liftedMemberOf`、`liftedOperatorType` 拆到不引编译器的 `lift_shape.cpp`，`jvp.cpp` 与 `split`、`foldLoopOf` 共用同一份定义，`onnx` 的静态闭合不再拉 `jvp.cpp`；不在 `onnx` 里重写。不在能链接名单里的只应是算子本身就是运行时改图的模块（`transforms`、`rewrite`、`autodiff`）与测试模块。
   - 每个模块链进来的 `std` 对象（目录与大小）作读数，`tiles` 连同它的编译期遍带进来的一并列出（第 3.9 节）。
 - **依赖**：S2、S3。
 - **区** ⑧。

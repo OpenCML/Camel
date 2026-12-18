@@ -457,6 +457,17 @@ foreach(_entry IN LISTS _camel_module_links)
             "and this build has no ${_needed} module. Add ${_needed}, or drop ${_dependent} as well.")
     endif()
 endforeach()
+# The same relations as a reading a static-link check can take: one line `<module> <module it links>`
+# per declared pair. The link graph is CMake's, so the reading follows this configure rather than
+# parsing module sources again.
+set(_camel_module_link_lines "")
+foreach(_entry IN LISTS _camel_module_links)
+    string(REPLACE "|" " " _linked_pair "${_entry}")
+    string(APPEND _camel_module_link_lines "${_linked_pair}\n")
+endforeach()
+file(GENERATE
+    OUTPUT "${CMAKE_BINARY_DIR}/camel-module-links-$<CONFIG>.txt"
+    CONTENT "${_camel_module_link_lines}")
 
 # The Python binding: the CPython extension `camel._camel`, a host of libcamel that a
 # Python project calls a Camel module through. Independent of src/stdlib/python (which embeds Python
@@ -529,12 +540,28 @@ file(GENERATE
     OUTPUT "${CMAKE_BINARY_DIR}/camel-module-outputs-$<CONFIG>.txt"
     CONTENT "${_camel_cmo_manifest}")
 
+# The static module libraries, the same set of modules the `.cmo` manifest names. TEST_ONLY
+# modules are absent from both: they exist for test link readings only and no install carries
+# them. The collector copies exactly these files into `libs/`.
+get_property(_camel_module_static_targets GLOBAL PROPERTY CAMEL_MODULE_STATIC_TARGETS)
+set(_camel_module_static_manifest "")
+foreach(_camel_module_static_target IN LISTS _camel_module_static_targets)
+    string(APPEND _camel_module_static_manifest "$<TARGET_FILE:${_camel_module_static_target}>\n")
+endforeach()
+file(GENERATE
+    OUTPUT "${CMAKE_BINARY_DIR}/camel-module-static-outputs-$<CONFIG>.txt"
+    CONTENT "${_camel_module_static_manifest}")
+if(_camel_module_static_targets)
+    install(TARGETS ${_camel_module_static_targets} ARCHIVE DESTINATION libs)
+endif()
+
 # CLI and tools: link the libcamel shell (camel-cli lives under tools).
 add_subdirectory(src/tools)
 add_subdirectory(test/tools/parsecheck)
 add_subdirectory(test/tools/oprecord)
 add_subdirectory(test/tools/facts)
 add_subdirectory(test/tools/installcheck)
+add_subdirectory(test/tools/staticcheck)
 add_subdirectory(test/tools/unitcache)
 add_subdirectory(test/tools/child-cpu)
 camel_layout_append_catchall()
