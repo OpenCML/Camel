@@ -50,6 +50,13 @@ class TaskflowFramePool {
     TaskflowFramePool(const TaskflowFramePool &)            = delete;
     TaskflowFramePool &operator=(const TaskflowFramePool &) = delete;
 
+    /// The loop-activity table every frame acquired here belongs to: the table of the context whose
+    /// pass owns this pool. The pass sets it before the scheduler acquires a frame; acquiring a
+    /// frame writes it into the graph's record so the frame's loop activities reach that context.
+    void setActivities(camel::core::context::FrameActivities *activities) {
+        activities_ = activities;
+    }
+
     /// `layout` is the graph's record (camel/core/frame_layout.h), the same value every other
     /// frame pool is entered with; the graph it describes is `layout->graph`.
     Frame *acquire(const camel::runtime::FrameLayout *layout);
@@ -115,6 +122,7 @@ class TaskflowFramePool {
 
     size_t chunkBytes_;
     size_t minChunkFrames_;
+    camel::core::context::FrameActivities *activities_ = nullptr;
     // Distinguishes this pool in the per-thread frame lists (localArena); never 0.
     uint64_t poolId_;
     std::mutex arenasMutex_;

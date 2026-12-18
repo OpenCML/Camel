@@ -402,6 +402,11 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
 
 Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
     GUARD(layout != nullptr && layout->graph != nullptr, "Taskflow runtime graph is null.");
+    // The frame's graph record names the table its loop activities belong to. The pool's context
+    // wrote that table here; a graph belongs to one context, so every pool of that context writes
+    // the same pointer. The store is atomic because the scheduler's workers acquire frames of one
+    // graph at once.
+    layout->activityTable.store(activities_, std::memory_order_release);
     if constexpr (camel::profile::kProfile) {
         ++camel::profile::counters::thread().frameTake;
     }

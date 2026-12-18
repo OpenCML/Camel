@@ -468,6 +468,13 @@ class FramePool {
         std::free(base_);
     }
 
+    /// The loop-activity table every frame acquired here belongs to: the table of the context whose
+    /// pass owns this pool. The pass sets it before the pool acquires a frame; acquiring a frame
+    /// writes it into the graph's record so the frame's loop activities reach that context's table.
+    void setActivities(camel::core::context::FrameActivities *activities) {
+        activities_ = activities;
+    }
+
     void registerGcTracer() {
         if (gcTracerRegistered_) {
             return;
@@ -520,6 +527,13 @@ class FramePool {
     /// graph, and the frame keeps that pointer for the call.
     template <bool MatchStaticArea>
     inline Frame *acquireImpl(const camel::runtime::FrameLayout *layout, ::Tuple *staticArea) {
+        // The frame's graph record names the table its loop activities belong to. The pool's
+        // context wrote that table here; a graph belongs to one context, so every pool of that
+        // context writes the same pointer. The store is atomic because a parallel pass may acquire
+        // frames of one graph on several workers.
+        if (layout != nullptr) {
+            layout->activityTable.store(activities_, std::memory_order_release);
+        }
         EXEC_WHEN_DEBUG({
             CAMEL_LOG_INFO_S(
                 "FramePool",
@@ -783,6 +797,7 @@ class FramePool {
     std::byte *base_;
     std::byte *top_;
     std::byte *end_;
+    camel::core::context::FrameActivities *activities_ = nullptr;
     bool holdsCounts_        = false;
     bool gcTracerRegistered_ = false;
 #ifndef NDEBUG
@@ -813,7 +828,12 @@ class FramePool {
 /// count gives back at each value's last use, the same choice a `FramePool` makes for its frames.
 class ActiveFrameStore {
   public:
-    explicit ActiveFrameStore(bool holdsCounts = false) : holdsCounts_(holdsCounts) {}
+    /// `activities` is the table of the context whose pass owns this store; every frame acquired
+    /// here reaches that context's table through its graph record. Null keeps the frames of no
+    /// context, which no loop may open an activity on.
+    explicit ActiveFrameStore(
+        bool holdsCounts = false, camel::core::context::FrameActivities *activities = nullptr)
+        : activities_(activities), holdsCounts_(holdsCounts) {}
     ActiveFrameStore(const ActiveFrameStore &)            = delete;
     ActiveFrameStore &operator=(const ActiveFrameStore &) = delete;
     ~ActiveFrameStore() {
@@ -869,6 +889,7 @@ class ActiveFrameStore {
                 "A suspended activation asked for a frame of a runtime graph whose layout is not "
                 "finalized: '{}'",
                 layout != nullptr ? layout->name : "(null)"));
+        layout->activityTable.store(activities_, std::memory_order_release);
         auto *storage = static_cast<std::byte *>(std::malloc(layout->frameSize));
         if (storage == nullptr) {
             throw std::bad_alloc();
@@ -959,6 +980,7 @@ class ActiveFrameStore {
     }
 
     std::vector<Frame *> frames_;
+    camel::core::context::FrameActivities *activities_ = nullptr;
     bool holdsCounts_        = false;
     bool normalEnd_          = false;
     bool gcTracerRegistered_ = false;
