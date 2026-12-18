@@ -5,7 +5,7 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：16 页（`<日期>-<主题>.cn.md`）
+## 索引：12 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
@@ -16,12 +16,8 @@
 | 2026-12-18 | [`2026-12-18-midday-coordinator.cn`](2026-12-18-midday-coordinator.cn.md) — 2026-12-18 午后协调者报点（北京时间 14:00 落笔；覆盖 10:00 之后的这一段） |
 | 2026-12-18 | [`2026-12-18-morning-coordinator.cn`](2026-12-18-morning-coordinator.cn.md) — 2026-12-18 清晨协调者报点（北京时间 06:00 落笔；覆盖 02:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-afternoon-coordinator.cn`](2026-12-17-afternoon-coordinator.cn.md) — 2026-12-17 傍晚协调者报点（北京时间 18:00 落笔；覆盖 14:00 之后的这一段） |
-| 2026-12-17 | [`2026-12-17-early-coordinator.cn`](2026-12-17-early-coordinator.cn.md) — 2026-12-17 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-16 22:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-evening-coordinator.cn`](2026-12-17-evening-coordinator.cn.md) — 2026-12-17 晚间协调者报点（北京时间 22:00 落笔；覆盖 18:00 之后的这一段） |
-| 2026-12-17 | [`2026-12-17-forenoon-coordinator.cn`](2026-12-17-forenoon-coordinator.cn.md) — 2026-12-17 上午协调者报点（北京时间 10:00 落笔；覆盖 06:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-midday-coordinator.cn`](2026-12-17-midday-coordinator.cn.md) — 2026-12-17 午后协调者报点（北京时间 14:00 落笔；覆盖 10:00 之后的这一段） |
-| 2026-12-17 | [`2026-12-17-morning-coordinator.cn`](2026-12-17-morning-coordinator.cn.md) — 2026-12-17 清晨协调者报点（北京时间 06:00 落笔；覆盖 02:00 之后的这一段） |
-| 2026-12-16 | [`2026-12-16-daily-all-new-reds-triage.cn`](2026-12-16-daily-all-new-reds-triage.cn.md) — 2026-12-16 daily-all 101 条新红按族归类：查已有卡/来源、给开卡清单 |
 | 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
 | 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
