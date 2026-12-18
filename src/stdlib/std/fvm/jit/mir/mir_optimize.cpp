@@ -63,6 +63,7 @@ static bool isBarrierOp(MirOp op) {
     case MirOp::CallHelper:
     case MirOp::ExitToDriver:
     case MirOp::SafepointPoll:
+    case MirOp::JitCountAction:
     case MirOp::PushRdi:
     case MirOp::PopRdi:
     case MirOp::PushFrameSlot:
@@ -253,7 +254,8 @@ void eliminateDeadFrameStores(MirBuffer &buf) {
         // (the driver, the argument copy of the callee and the collector read it). Every slot
         // is live at these: the sentinel keeps any preceding store from being declared dead.
         if (m.op == MirOp::CallRax || m.op == MirOp::CallRel32 || m.op == MirOp::CallHelper ||
-            m.op == MirOp::ExitToDriver || m.op == MirOp::SafepointPoll) {
+            m.op == MirOp::ExitToDriver || m.op == MirOp::SafepointPoll ||
+            m.op == MirOp::JitCountAction) {
             liveSlots.insert(kAllSlotsLive);
             return;
         }

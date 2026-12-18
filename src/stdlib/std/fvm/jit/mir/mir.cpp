@@ -3,6 +3,8 @@
 
 #include "mir.h"
 
+#include "camel/profile/build_mode.h"
+
 #include <iomanip>
 #include <sstream>
 #include <utility>
@@ -376,6 +378,11 @@ std::string mirToString(const Mir &m) {
     case MirOp::CallHelper:
         os << "call_helper 0x" << std::hex << m.imm64 << std::dec << " pc=" << m.imm32;
         break;
+    case MirOp::JitCountAction:
+        os << "jit_count_action " << (m.r0 == kJitCountRetain ? "retain" : "giveback")
+           << " slot=" << m.disp << " tail=" << m.imm32 << " flags=" << m.r1 << " slow=0x"
+           << std::hex << m.imm64 << std::dec;
+        break;
     case MirOp::ExitToDriver:
         os << "exit_to_driver kind=" << m.imm64 << " pc=" << m.imm32;
         break;
@@ -396,6 +403,7 @@ static bool mirOpUsesImm64AsAddr(MirOp op) {
     case MirOp::VLoadFromMemAt:
     case MirOp::VXmmLoadFromMemAt:
     case MirOp::VXmm32LoadFromMemAt:
+    case MirOp::JitCountAction:
         return true;
     default:
         return false;
@@ -681,6 +689,34 @@ size_t mirSizeBytes(const Mir &m) {
         return 3;
     case MirOp::CallHelper:
         return 40;
+    case MirOp::JitCountAction: {
+        const bool giveBack      = m.r0 == kJitCountGiveBack;
+        const bool releaseSlot   = (m.r1 & kJitCountReleaseSlot) != 0;
+        const bool addCopies     = (m.r1 & kJitCountAddCopies) != 0;
+        const bool consumeCopies = (m.r1 & kJitCountConsumeCopies) != 0;
+        size_t bytes             = (fitsDisp8(m.disp) ? 3 : 6) + 3 + 6; // value, test, null exit
+        if (addCopies) {
+            bytes += 7;
+        } else if (consumeCopies) {
+            bytes += 7 + 6 + 7; // compare the copies, skip the decrement at zero, decrease
+        }
+        bytes += 4 + 6;                      // foreign clip and its slow exit
+        bytes += 3 + (giveBack ? 3 : 2) + 6; // count, last/shared test, slow exit
+        bytes += 3 + 3;                      // change the count and store it
+        if constexpr (camel::profile::kProfile) {
+            bytes += 4 + 3 + 6 + 3; // load the counter, test it, skip, increment
+        }
+        bytes += 5; // jump past the slow half
+#if defined(_WIN32) || defined(_WIN64)
+        bytes += 3 + 5 + 10 + 10; // rcx, edx, helper address, callRax's shadow and call
+#else
+        bytes += 1 + 3 + 5 + 10 + 2 + 1; // push, rdi, esi, helper address, call, pop
+#endif
+        if (releaseSlot) {
+            bytes += 2 + (fitsDisp8(m.disp) ? 4 : 7); // zero rax and store it in the slot
+        }
+        return bytes;
+    }
     case MirOp::ExitToDriver:
         return 32;
     case MirOp::SafepointPoll:

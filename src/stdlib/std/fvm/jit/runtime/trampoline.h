@@ -39,9 +39,13 @@ struct JitContext {
     // or the address behind the exit the activation stopped at. The code writes that address
     // here when it leaves.
     uint64_t resumeAddr = 0;
+    // The JIT's inline count rows add to this counter. A profile build points it at the running
+    // thread's `jitInlineRc`; a Release build leaves it null and emits no access to it.
+    uint64_t *inlineRcCounter = nullptr;
     // The exception a helper caught (faultKind == PendingException), for the driver to throw.
     std::exception_ptr pending;
 };
+static_assert(offsetof(JitContext, inlineRcCounter) == x64::kJitCtxInlineRcCounterOffset);
 static_assert(offsetof(JitContext, resumeAddr) == x64::kJitCtxResumeAddrOffset);
 static_assert(offsetof(JitContext, exitPc) == x64::kJitCtxExitPcOffset);
 static_assert(offsetof(JitContext, exitKind) == x64::kJitCtxExitKindOffset);
@@ -67,6 +71,11 @@ static_assert(offsetof(JitContext, faultPc) == x64::kJitCtxFaultPcOffset);
 // event at a round boundary (jitHelperLoopEnd) polls the same safepoint with the same argument.
 // OPER: calls the operator, stores and returns its result.
 extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
+// The same call with the position's count rows left to the compiled code. The result is stored
+// either way: the code that calls this helper runs the rows after the store, and a row whose
+// value is the produced one reads it from its slot. The plain helper above runs the rows itself;
+// the two are the fallback and the inline path of the same position.
+extern "C" slot_t jitHelperOperInline(slot_t *slots, void *ctx, size_t pc);
 // The two element operators a round of a loop runs most -- the read of an array's position
 // (`:op/idx_arr`) and the write that updates it in place (`:op/set_index`, in the form the plan gave
 // the node) -- without the operator call: a position of a rank-one array of scalars or references
@@ -75,6 +84,10 @@ extern "C" slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc);
 // also reports a fault. Neither allocates on its fast path.
 extern "C" slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc);
 extern "C" slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc);
+// The same two element helpers with the position's count rows left to the compiled code; their
+// result is already in the frame slot when they return.
+extern "C" slot_t jitHelperIndexReadInline(slot_t *slots, void *ctx, size_t pc);
+extern "C" slot_t jitHelperIndexWriteInline(slot_t *slots, void *ctx, size_t pc);
 // Scalar operators whose whole work is one machine operation on one operand: the helper reads the
 // operand from the frame, writes the result there and returns it, with no operator call and nothing
 // that can fault, allocate or poll. `ltod` widens an int to a float; `sqrt_d` is the square root.

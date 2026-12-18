@@ -13,6 +13,7 @@
 #include "camel/core/context/frame.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/rtdata.h"
+#include "camel/core/rtdata/foreign.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/fault_inputs.h"
@@ -815,9 +816,17 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     auto loadStaticConst = [&](data_idx_t idx, x64::VRegId v) {
         emitLoadStaticConst(staticBase, idx, v, build);
     };
-    const uint64_t helperOper      = reinterpret_cast<uint64_t>(&jitHelperOper);
-    const uint64_t helperIndexRead  = reinterpret_cast<uint64_t>(&jitHelperIndexRead);
-    const uint64_t helperIndexWrite = reinterpret_cast<uint64_t>(&jitHelperIndexWrite);
+    const uint64_t helperOper             = reinterpret_cast<uint64_t>(&jitHelperOper);
+    const uint64_t helperOperInline       = reinterpret_cast<uint64_t>(&jitHelperOperInline);
+    const uint64_t helperIndexRead        = reinterpret_cast<uint64_t>(&jitHelperIndexRead);
+    const uint64_t helperIndexWrite       = reinterpret_cast<uint64_t>(&jitHelperIndexWrite);
+    const uint64_t helperIndexReadInline  = reinterpret_cast<uint64_t>(&jitHelperIndexReadInline);
+    const uint64_t helperIndexWriteInline = reinterpret_cast<uint64_t>(&jitHelperIndexWriteInline);
+    // The slow half of an inline count row: the same pair `applyRefActions` calls.
+    const uint64_t countRetainSlow =
+        reinterpret_cast<uint64_t>(&camel::core::rtdata::retainTracedCount);
+    const uint64_t countGiveBackSlow =
+        reinterpret_cast<uint64_t>(&camel::core::rtdata::giveBackTracedCount);
     // The operators the node names whose element read or write has a leaf helper. The node's
     // operator is the graph's own (the plan may run another form of it: the helper asks).
     const auto &operatorTable             = camel::core::OperatorTable::instance();
@@ -829,6 +838,96 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
     // Whether every argument of the call is a scalar: no object travels into a frame the collector
     // does not see.
     const auto *runtimeLayout = unit.runtimeGraph->runtimeDataType();
+    // A count row the compiled code can apply itself: one reference to a counted slot, taken or
+    // given back, with the result already stored (the rows a position runs always read a produced
+    // value from its slot here). A row that names the result slot as an input, meets a handoff or
+    // a static value, or empties a slot a later row still names, keeps the position on the helper
+    // that runs the rows. The rows a position runs are all of one kind when it is expanded: either
+    // every one is expanded or the position goes through the helper, so a row never runs twice.
+    struct InlineCountRow {
+        int32_t slotDisp;
+        int32_t tailDisp;
+        uint32_t kind;
+        uint32_t flags;
+        uint64_t slowHelper;
+    };
+    std::vector<InlineCountRow> inlineCountRows;
+    const auto collectInlineCountRows = [&](const Bytecode &oper) {
+        inlineCountRows.clear();
+        if (!unit.runtimeGraph || oper.result == 0 || runtimeLayout == nullptr) {
+            return false;
+        }
+        const auto heldPlan = unit.runtimeGraph->execPlan();
+        if (!heldPlan) {
+            return false;
+        }
+        const camel::runtime::ExecPlan &plan     = *heldPlan;
+        const camel::runtime::gc_node_ref_t node = plan.refNodeOfSlot(oper.result);
+        if (node == camel::runtime::kInvalidNodeRef || node >= plan.topoIndexByRef.size()) {
+            return false;
+        }
+        const size_t position = plan.topoIndexByRef[node];
+        if (position == camel::runtime::ExecPlan::kNotInPlan) {
+            return false;
+        }
+        std::vector<uint32_t> closedSlots;
+        bool any = false;
+        for (const camel::runtime::ExecPlan::RefAction &action : plan.refActionsAt(position)) {
+            if (action.preCall) {
+                continue;
+            }
+            if (action.fromStatic || action.slot <= 0 || action.count != 1) {
+                return false;
+            }
+            const size_t slot = static_cast<size_t>(action.slot);
+            if (slot >= runtimeLayout->size()) {
+                return false;
+            }
+            if (!camel::runtime::isCountedType(runtimeLayout->typeAt(slot))) {
+                continue;
+            }
+            if (action.kind != camel::runtime::ExecPlan::RefEntryKind::Retain &&
+                action.kind != camel::runtime::ExecPlan::RefEntryKind::GiveBack) {
+                return false;
+            }
+            if (action.usesProduced ? action.slot != oper.result : action.slot == oper.result) {
+                return false;
+            }
+            for (const uint32_t closed : closedSlots) {
+                if (closed == action.slot) {
+                    return false;
+                }
+            }
+            InlineCountRow row;
+            row.slotDisp = slotDisp(action.slot);
+            row.tailDisp = static_cast<int32_t>(
+                runtimeLayout->size() * sizeof(slot_t) +
+                static_cast<size_t>(action.slot) * sizeof(uint32_t));
+            row.kind  = action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain
+                            ? x64::kJitCountRetain
+                            : x64::kJitCountGiveBack;
+            row.flags = 0;
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
+                action.releasesSlot) {
+                row.flags |= x64::kJitCountReleaseSlot;
+            }
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain) {
+                row.flags |= x64::kJitCountAddCopies;
+            } else if (!action.returnsBase) {
+                row.flags |= x64::kJitCountConsumeCopies;
+            }
+            row.slowHelper = action.kind == camel::runtime::ExecPlan::RefEntryKind::Retain
+                                 ? countRetainSlow
+                                 : countGiveBackSlow;
+            inlineCountRows.push_back(row);
+            if (action.kind == camel::runtime::ExecPlan::RefEntryKind::GiveBack &&
+                action.releasesSlot) {
+                closedSlots.push_back(action.slot);
+            }
+            any = true;
+        }
+        return any;
+    };
     auto callArgumentsAreScalar = [&](const Bytecode &call) {
         for (const data_idx_t source : call.directCallSrcArgs()) {
             const camel::core::type::TypeCode code =
@@ -1891,7 +1990,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             break;
         }
         // The bytecodes below occur in framed code only (collectRuntimeConstructs).
-        case OpCode::OPER:
+        case OpCode::OPER: {
             if (const InlineScalar scalar = inlineScalarOf(bc); scalar != InlineScalar::None) {
                 const int d0   = slotDisp(bc.nargs()[0]);
                 x64::VRegId vs = nextVReg++, vr = nextVReg++;
@@ -1905,18 +2004,41 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             }
             // The helper calls the operator on the frame and stores its result there. The element
             // read and write have a helper of their own that does the common case on the frame.
-            if (idxArrId && *bc.extra2() == static_cast<uint64_t>(*idxArrId))
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexRead);
-            else if (setIndexId && *bc.extra2() == static_cast<uint64_t>(*setIndexId))
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperIndexWrite);
-            else if (intToFloatId && *bc.extra2() == static_cast<uint64_t>(*intToFloatId))
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperIntToFloat);
-            else if (sqrtId && *bc.extra2() == static_cast<uint64_t>(*sqrtId))
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperSqrt);
+            const bool isIndexRead = idxArrId && *bc.extra2() == static_cast<uint64_t>(*idxArrId);
+            const bool isIndexWrite =
+                setIndexId && *bc.extra2() == static_cast<uint64_t>(*setIndexId);
+            const bool isIntToFloat =
+                intToFloatId && *bc.extra2() == static_cast<uint64_t>(*intToFloatId);
+            const bool isSqrt = sqrtId && *bc.extra2() == static_cast<uint64_t>(*sqrtId);
+            // The scalar helpers run no rows; every other operator helper has the rows left to
+            // the compiled code when it can expand them all, and runs them itself otherwise.
+            const bool inlineCount = (isIndexRead || isIndexWrite || (!isIntToFloat && !isSqrt)) &&
+                                     collectInlineCountRows(bc);
+            uint64_t helper;
+            if (isIndexRead)
+                helper = inlineCount ? helperIndexReadInline : helperIndexRead;
+            else if (isIndexWrite)
+                helper = inlineCount ? helperIndexWriteInline : helperIndexWrite;
+            else if (isIntToFloat)
+                helper = helperIntToFloat;
+            else if (isSqrt)
+                helper = helperSqrt;
             else
-                build.emitCallHelper(static_cast<uint32_t>(pc), helperOper);
+                helper = inlineCount ? helperOperInline : helperOper;
+            build.emitCallHelper(static_cast<uint32_t>(pc), helper);
+            if (inlineCount) {
+                for (const InlineCountRow &row : inlineCountRows) {
+                    build.emitJitCountAction(
+                        row.kind,
+                        row.flags,
+                        row.slotDisp,
+                        row.tailDisp,
+                        row.slowHelper);
+                }
+            }
             slotCache.clear();
             break;
+        }
         case OpCode::CAST:
         case OpCode::COPY:
         case OpCode::CONSTRUCT:

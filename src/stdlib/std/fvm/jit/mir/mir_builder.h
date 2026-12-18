@@ -688,6 +688,18 @@ class MirBuilder {
         m.imm64 = helperAddr;
         push(m);
     }
+    void emitJitCountAction(
+        uint32_t kind, uint32_t flags, int32_t slotDisp, int32_t tailDisp,
+        uint64_t slowHelperAddr) {
+        Mir m;
+        m.op    = MirOp::JitCountAction;
+        m.r0    = kind;
+        m.r1    = flags;
+        m.disp  = slotDisp;
+        m.imm32 = static_cast<uint32_t>(tailDisp);
+        m.imm64 = slowHelperAddr;
+        push(m);
+    }
     void emitExitToDriver(uint32_t pc, JitExitKind kind) {
         Mir m;
         m.op    = MirOp::ExitToDriver;
