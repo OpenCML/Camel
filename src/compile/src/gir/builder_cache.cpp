@@ -1,0 +1,569 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The module cache at the graph builder: the one place a unit is compiled asks whether the unit
+ * beside its source can be taken instead, and the encoder's caller writes the units that were
+ * compiled from source once the runtime graphs exist.
+ *
+ * A unit is taken only when this slice can carry all of it: no top-level values (the body has no
+ * top-level segment yet), no graph beyond the function graphs its declarations made (a generic
+ * instance, an operator graph made while building, a function value or an object constant is not
+ * in the body), and no graph reference outside the unit (graph block version 1.0 has no external
+ * reference). The units that pass are exactly the function-only units the cache slice owns; the
+ * others are compiled from source and the cache row says which of those facts stopped a body.
+ */
+
+#include "builder.h"
+
+#include "camel/compile/cache/unit_body.h"
+#include "camel/compile/cache/unit_body_load.h"
+#include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/cache/unit_interface.h"
+#include "camel/compile/cache/unit_link.h"
+#include "camel/core/rule_index.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/graph_block.h"
+#include "camel/runtime/program.h"
+#include "camel/utils/log.h"
+#include "camel/utils/sha256.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace camel::compile::gir {
+
+namespace {
+
+std::uint32_t graphNumber(const camel::runtime::GraphId id) {
+    return static_cast<std::uint32_t>(camel::runtime::toValue(id));
+}
+
+std::string interfaceFingerprintOf(const std::string &bytes) {
+    return "sha256:" + camel::utils::sha256Hex(bytes);
+}
+
+} // namespace
+
+bool Builder::cacheAppliesToThisBuilder() const {
+    return cacheProgram_ && context_ != nullptr && program_ != nullptr &&
+           program_->exports_ != nullptr && program_->exports_ == &context_->programExports();
+}
+
+std::vector<camel::runtime::GraphId> Builder::declaredFunctionGraphs(const ModuleUnit &unit) const {
+    std::vector<camel::runtime::GraphId> ids;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr) {
+            continue;
+        }
+        const camel::runtime::GraphId id = declaration->graph->graphId();
+        if (camel::runtime::isValid(id)) {
+            ids.push_back(id);
+        }
+    }
+    std::sort(ids.begin(), ids.end(), [](camel::runtime::GraphId a, camel::runtime::GraphId b) {
+        return graphNumber(a) < graphNumber(b);
+    });
+    ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+    return ids;
+}
+
+std::vector<const DraftGraphBuilder *> Builder::ownedGraphs(const ModuleUnit &unit) const {
+    std::vector<const DraftGraphBuilder *> graphs;
+    if (program_ == nullptr) {
+        return graphs;
+    }
+    for (const auto &ownership : program_->rootSubGraphOwners_) {
+        if (ownership.first != nullptr && ownership.second == &unit) {
+            graphs.push_back(ownership.first);
+        }
+    }
+    std::sort(
+        graphs.begin(),
+        graphs.end(),
+        [](const DraftGraphBuilder *a, const DraftGraphBuilder *b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    return graphs;
+}
+
+bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const {
+    struct Entry {
+        std::string name;
+        std::string interfaceKey;
+    };
+    std::vector<Entry> entries;
+    if (unit.module != nullptr) {
+        for (const auto &site : unit.module->importSites()) {
+            if (site.mod == nullptr) {
+                continue;
+            }
+            const auto imported = program_->units_.find(site.mod.get());
+            if (imported != program_->units_.end()) {
+                const auto found = program_->cacheUnits_.find(imported->second.get());
+                if (found == program_->cacheUnits_.end() || !found->second.interfaceReady) {
+                    return false;
+                }
+                entries.push_back({site.mod->name(), found->second.interfaceFingerprint});
+            } else {
+                // A module the compiler is built with, not one of this program's units: its
+                // identity is the module's, and the compiler's build fingerprint already covers
+                // the binary that carries it.
+                entries.push_back(
+                    {site.mod->name(), "module:" + site.mod->name() + ":" + site.mod->path()});
+            }
+        }
+    }
+    std::sort(entries.begin(), entries.end(), [](const Entry &a, const Entry &b) {
+        if (a.name != b.name) {
+            return a.name < b.name;
+        }
+        return a.interfaceKey < b.interfaceKey;
+    });
+    std::string text;
+    for (const Entry &entry : entries) {
+        text += std::to_string(entry.name.size());
+        text += ':';
+        text += entry.name;
+        text += std::to_string(entry.interfaceKey.size());
+        text += ':';
+        text += entry.interfaceKey;
+        text += ';';
+    }
+    fingerprint = "imports:sha256:" + camel::utils::sha256Hex(text);
+    return true;
+}
+
+bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
+    if (program_ == nullptr || unit.module == nullptr || !cacheReadEnabled_) {
+        return false;
+    }
+    camel::compile::cache::UnitCacheReading reading;
+    const auto record = [&]() {
+        camel::compile::cache::recordCacheReading(unit.module->name(), reading);
+    };
+    if (!camel::compile::cache::enabled()) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::Disabled;
+        reading.detail  = "the switch is off";
+        record();
+        return false;
+    }
+    if (!cacheAppliesToThisBuilder()) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "a program of its own is not read from or written to the cache";
+        record();
+        return false;
+    }
+    const bool isEntry = context_->mainModule() == unit.module;
+    if (isEntry) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the entry module is not cached";
+        record();
+        return false;
+    }
+    if (!unit.values.empty()) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the unit's top level holds values, which this slice does not carry in a "
+                          "body";
+        record();
+        return false;
+    }
+    if (unit.failed) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the unit is in error";
+        record();
+        return false;
+    }
+    if (!camel::core::ruleHeads(unit.module->name()).empty()) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the unit declares rules, whose indexing this slice does not replay";
+        record();
+        return false;
+    }
+    if (unit.module->path().empty()) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "the unit has no source path to cache beside";
+        record();
+        return false;
+    }
+    std::string imports;
+    if (!importsFingerprintOf(unit, imports)) {
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::NoFile;
+        reading.detail  = "an imported unit's interface is not known yet";
+        record();
+        return false;
+    }
+    camel::compile::cache::UnitCacheKeys keys =
+        camel::compile::cache::keysForUnit(unit.module->path());
+    keys.importsFingerprint = imports;
+    keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
+    reading                 = camel::compile::cache::readUnitCache(keys);
+    auto &info              = program_->cacheUnits_[&unit];
+    info.keys               = keys;
+    bool accepted           = reading.outcome == camel::compile::cache::UnitCacheOutcome::Hit;
+    std::string why;
+    std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    if (accepted) {
+        if (!reading.recordPresent || !reading.bodyPresent) {
+            why = "the container carries no record and body";
+        } else if (reading.body.unit != unit.module->name()) {
+            why = "the body names unit '" + reading.body.unit + "'";
+        } else if (reading.body.segmentCount != 1) {
+            why = "the body holds " + std::to_string(reading.body.segmentCount) +
+                  " top-level segment(s), and this slice carries only function graphs";
+        } else if (reading.body.graphs.size() != declared.size()) {
+            why = "the body holds " + std::to_string(reading.body.graphs.size()) +
+                  " graph(s) and the unit declares " + std::to_string(declared.size());
+        } else if (declared.empty()) {
+            why = "the unit declares no function graph";
+        } else if (!reading.record.warnings.empty()) {
+            why = "the cached unit recorded warnings this slice does not replay";
+        } else if (
+            reading.record.interfaceFingerprint !=
+            interfaceFingerprintOf(reading.body.interfaceBytes)) {
+            why = "the record's interface fingerprint is not its interface's";
+        } else {
+            const std::vector<const DraftGraphBuilder *> owned = ownedGraphs(unit);
+            bool same                                          = owned.size() == declared.size();
+            for (std::size_t i = 0; same && i < declared.size(); ++i) {
+                same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
+            }
+            const std::uint32_t first = graphNumber(declared.front());
+            bool contiguous           = true;
+            for (std::size_t i = 0; i < declared.size(); ++i) {
+                contiguous = contiguous && graphNumber(declared[i]) == first + i;
+            }
+            if (!same || !contiguous) {
+                why = "the unit's graphs are not its declared function graphs in one stretch";
+            } else {
+                camel::compile::cache::UnitInterface iface;
+                std::string detail;
+                if (!camel::compile::cache::unitInterfaceFromExports(
+                        *unit.module,
+                        exports(),
+                        declared,
+                        iface,
+                        detail)) {
+                    why = "the source's interface cannot be built: " + detail;
+                } else {
+                    const camel::compile::cache::UnitInterfaceEncoding encoded =
+                        camel::compile::cache::encodeUnitInterface(iface);
+                    if (!encoded.encoded) {
+                        why = "the source's interface cannot be encoded: " + encoded.detail;
+                    } else if (encoded.bytes != reading.body.interfaceBytes) {
+                        why = "the cached interface is not the interface this source exports";
+                    } else {
+                        for (std::size_t i = 0; i < reading.body.graphs.size(); ++i) {
+                            const auto &graph = reading.body.graphs[i];
+                            if (graph.localId != i || graph.segment != 0) {
+                                why = "a body graph is not numbered " + std::to_string(i) +
+                                      " of segment 0";
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (why.empty()) {
+            info.interfaceBytes       = reading.body.interfaceBytes;
+            info.interfaceFingerprint = reading.record.interfaceFingerprint;
+            info.interfaceReady       = true;
+            info.graphShape           = true;
+            info.hit                  = true;
+            info.body                 = std::move(reading.body);
+            // The unit's function graphs are in the body, not in the draft: a caller that names one
+            // must not build its body from the source tree when it reaches for a function node.
+            for (auto &declaration : unit.declarations) {
+                if (declaration != nullptr && declaration->graph != nullptr) {
+                    declaration->state = BuildState::Built;
+                }
+            }
+            reading.outcome = camel::compile::cache::UnitCacheOutcome::Hit;
+            reading.detail  = "the unit's function graphs are taken from its body";
+            record();
+            return true;
+        }
+        reading.outcome = camel::compile::cache::UnitCacheOutcome::KeyMismatch;
+        reading.detail  = "the cached body cannot be loaded: " + why;
+    }
+    record();
+    return false;
+}
+
+void Builder::finishUnitCache(ModuleUnit &unit) {
+    if (program_ == nullptr || unit.module == nullptr) {
+        return;
+    }
+    auto &info = program_->cacheUnits_[&unit];
+    if (info.hit) {
+        return;
+    }
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    camel::compile::cache::UnitInterface iface;
+    std::string detail;
+    if (camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            exports(),
+            declared,
+            iface,
+            detail)) {
+        const camel::compile::cache::UnitInterfaceEncoding encoded =
+            camel::compile::cache::encodeUnitInterface(iface);
+        if (encoded.encoded) {
+            info.interfaceBytes       = encoded.bytes;
+            info.interfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.interfaceReady       = true;
+        }
+    }
+    const std::vector<const DraftGraphBuilder *> owned = ownedGraphs(unit);
+    bool same                                          = owned.size() == declared.size();
+    for (std::size_t i = 0; same && i < declared.size(); ++i) {
+        same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
+    }
+    const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
+    bool contiguous           = !declared.empty();
+    for (std::size_t i = 0; i < declared.size(); ++i) {
+        contiguous = contiguous && graphNumber(declared[i]) == first + i;
+    }
+    info.graphShape = same && contiguous;
+}
+
+void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
+    if (!cacheAppliesToThisBuilder() || program.root() == nullptr) {
+        return;
+    }
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        auto found = program_->cacheUnits_.find(unit);
+        if (found == program_->cacheUnits_.end() || !found->second.hit || found->second.loaded) {
+            continue;
+        }
+        auto &info                                          = found->second;
+        const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
+        if (declared.empty()) {
+            throw std::runtime_error(
+                "a cached unit has no declared function graph: " + unit->module->name());
+        }
+        const std::uint32_t first = graphNumber(declared.front());
+        for (std::size_t i = 0; i < declared.size(); ++i) {
+            if (graphNumber(declared[i]) != first + i) {
+                throw std::runtime_error(
+                    "a cached unit's graphs are not one stretch: " + unit->module->name());
+            }
+        }
+        if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
+            info.loaded = true;
+            continue;
+        }
+        for (std::size_t i = 0; i < declared.size(); ++i) {
+            program.bind(declared[i], nullptr);
+        }
+        std::vector<camel::compile::cache::UnitNumbering> otherUnits;
+        const auto linked = camel::compile::cache::linkUnitBodyIntoProgram(
+            info.body,
+            declared.front(),
+            program.root()->id(),
+            program,
+            program_->loadedUnits_,
+            otherUnits);
+        if (!linked.linked) {
+            throw std::runtime_error(
+                "the cached body of unit '" + unit->module->name() +
+                "' cannot be loaded: " + linked.detail);
+        }
+        info.loaded = true;
+    }
+}
+
+void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
+    if (!cacheAppliesToThisBuilder() || !camel::compile::cache::enabled()) {
+        return;
+    }
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr || unit->module == nullptr) {
+            continue;
+        }
+        auto found = program_->cacheUnits_.find(unit);
+        if (found == program_->cacheUnits_.end()) {
+            continue;
+        }
+        auto &info = found->second;
+        if (info.hit || info.written) {
+            continue;
+        }
+        const bool isEntry = context_->mainModule() == unit->module;
+        if (isEntry) {
+            continue;
+        }
+        if (!unit->values.empty()) {
+            continue;
+        }
+        if (!camel::core::ruleHeads(unit->module->name()).empty()) {
+            continue;
+        }
+        if (unit->diags != nullptr && !unit->diags->warnings().empty()) {
+            continue;
+        }
+        if (unit->failed) {
+            continue;
+        }
+        if (!info.interfaceReady) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: its interface cannot be built from its exports.",
+                unit->module->name());
+            continue;
+        }
+        std::string imports;
+        if (!importsFingerprintOf(*unit, imports)) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: an imported unit's interface is not known yet.",
+                unit->module->name());
+            continue;
+        }
+        const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
+        const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(*unit);
+        bool same = owned.size() == declared.size() && !declared.empty();
+        for (std::size_t i = 0; same && i < declared.size(); ++i) {
+            same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
+        }
+        const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
+        bool contiguous           = !declared.empty();
+        for (std::size_t i = 0; i < declared.size(); ++i) {
+            contiguous = contiguous && graphNumber(declared[i]) == first + i;
+        }
+        if (!same || !contiguous) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: its graphs are not exactly its declared function "
+                "graphs in one stretch.",
+                unit->module->name());
+            continue;
+        }
+        camel::compile::cache::UnitCacheKeys keys = info.keys;
+        if (keys.source.empty()) {
+            keys = camel::compile::cache::keysForUnit(unit->module->path());
+        }
+        keys.importsFingerprint = imports;
+        keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
+        std::string why;
+        if (!camel::compile::cache::containerWouldBeReadBack(keys, why)) {
+            CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
+            continue;
+        }
+        std::vector<const camel::runtime::GCGraph *> graphs;
+        graphs.reserve(declared.size());
+        bool present = true;
+        for (const auto id : declared) {
+            const camel::runtime::GCGraph *graph = program.graph(id);
+            if (graph == nullptr) {
+                present = false;
+                break;
+            }
+            graphs.push_back(graph);
+        }
+        if (!present) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: an encoded graph of the unit is not in the program.",
+                unit->module->name());
+            continue;
+        }
+        camel::runtime::GraphBlockEncodeContext context;
+        context.unitGraphs =
+            std::span<const camel::runtime::GCGraph *const>(graphs.data(), graphs.size());
+        context.unitRoot = program.root();
+        camel::compile::cache::UnitBody body;
+        body.unit           = unit->module->name();
+        body.interfaceBytes = info.interfaceBytes;
+        body.segmentCount   = 1;
+        bool encodedAll     = true;
+        for (std::size_t i = 0; i < graphs.size(); ++i) {
+            if (graphs[i]->isMacro() || graphs[i]->isImplBody()) {
+                why = "graph " + std::to_string(i) +
+                      " is a macro or an implementation body, neither of which a hit replays";
+                encodedAll = false;
+                break;
+            }
+            const camel::runtime::GraphBlockEncoding encoded =
+                camel::runtime::encodeGraphBlock(*graphs[i], context);
+            if (!encoded.encoded) {
+                why        = "graph " + std::to_string(i) + ": " + encoded.detail;
+                encodedAll = false;
+                break;
+            }
+            camel::compile::cache::UnitBodyGraph graph;
+            graph.localId = static_cast<std::uint32_t>(i);
+            graph.segment = 0;
+            graph.block   = encoded.bytes;
+            for (const camel::runtime::GraphId callee : graphs[i]->refs()) {
+                std::size_t local = graphs.size();
+                for (std::size_t j = 0; j < graphs.size(); ++j) {
+                    if (graphs[j]->id() == callee) {
+                        local = j;
+                        break;
+                    }
+                }
+                if (local == graphs.size()) {
+                    why        = "graph " + std::to_string(i) + " refers to graph " +
+                                 std::to_string(graphNumber(callee)) +
+                                 ", which is not one of the unit's declared function graphs";
+                    encodedAll = false;
+                    break;
+                }
+                graph.callees.push_back({false, static_cast<std::uint32_t>(local), std::string()});
+            }
+            if (!encodedAll) {
+                break;
+            }
+            body.graphs.push_back(std::move(graph));
+        }
+        if (!encodedAll) {
+            CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
+            continue;
+        }
+        const camel::compile::cache::UnitBodyEncoding bodyEncoded =
+            camel::compile::cache::encodeUnitBody(body);
+        if (!bodyEncoded.encoded) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: its body cannot be encoded: {}.",
+                unit->module->name(),
+                bodyEncoded.detail);
+            continue;
+        }
+        camel::compile::cache::UnitRecord record;
+        record.unit                 = unit->module->name();
+        record.interfaceFingerprint = info.interfaceFingerprint;
+        record.topLevelSegments     = 0;
+        record.functionGraphs       = static_cast<std::uint32_t>(graphs.size());
+        if (unit->diags != nullptr) {
+            for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
+                if (warning != nullptr) {
+                    record.warnings.push_back(warning->message);
+                }
+            }
+        }
+        const camel::compile::cache::UnitCacheWrite written =
+            camel::compile::cache::writeUnitCache(keys, record, bodyEncoded.bytes);
+        if (!written.written) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' was not cached: {}.",
+                unit->module->name(),
+                written.detail);
+            continue;
+        }
+        info.written = true;
+    }
+}
+
+} // namespace camel::compile::gir

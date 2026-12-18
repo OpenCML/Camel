@@ -2,20 +2,19 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The module cache's read side, as a run shows it: the container beside a unit's source is read,
- * and the `--time-phases` report says what it answered.
+ * The module cache's read and write sides, as a run shows them: the container beside a unit's
+ * source is read after the unit is declared, and the `--time-phases` report says what it answered.
  *
- * The writer exists and is wired to the step that builds a unit, and it writes nothing: a container
- * is written only when a read of the same build would take it, and this build computes the
- * compiler's fingerprint and the front-end options and neither the imports' fingerprints nor the
- * graph format's version. So every answer below is a miss. The checks are the ones a reader can be
- * held to -- that a missing file is a miss, that a file which is not a container, is of another
- * version, or describes another source is a miss too and never an error, and that a run prints what
- * it printed before -- and one for the write side: that a compile of a unit leaves no container
- * beside it and says which key stopped the write. The container is written by hand for the key
- * checks, so they run in the order the reader compares them
- * (`camel/compile/cache/unit_cache.h`), and the source key in both of its stages: the size and the
- * time first, the content only once one of them moved.
+ * A function-only unit is written as a body and taken on the next run: the warm run has a
+ * `cache.hit` for the imported unit and no `gir` row for it, while the entry module still compiles
+ * from source and misses. A unit with a top-level value is compiled from source and misses with the
+ * reason named; this slice does not carry a top-level segment. The run's own output does not move
+ * between cold, warm and `--no-cache`.
+ *
+ * The key checks are done against the container a real run wrote, one field at a time, so they see
+ * the reader's order (the source key in both stages, then imports, compiler, graph format and
+ * options) without this script having to know the build's fingerprints. A test that writes a
+ * container of its own still uses the same shape `unit_cache.cpp` reads.
  *
  * Run with `node test/tools/unit-cache-readback.test.mjs`. It needs an install (this tree's
  * `out/latest`, or `CAMEL_BIN`); without one it says so and exits 3, because a machine that never
@@ -50,7 +49,21 @@ function skipped(name, reason) {
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-cache-'))
 
-const LIB = `let factor: int = 3
+const LIB = `func twice(x: int) => int {
+    return x + x
+}
+
+export func scale(x: int) => int {
+    return twice(x) * 3
+}
+`
+const MAIN = `import { scale } from lib
+
+func main() sync {
+    println(scale(7))
+}
+`
+const VALUE_LIB = `let factor: int = 3
 
 func twice(x: int) => int {
     return x + x
@@ -60,7 +73,7 @@ export func scale(x: int) => int {
     return twice(x) * factor
 }
 `
-const MAIN = `import { scale } from lib
+const VALUE_MAIN = `import { scale } from value_lib
 
 func main() sync {
     println(scale(7))
@@ -71,6 +84,8 @@ const EXPECTED_STDOUT = '42\n'
 function writeCase() {
     fs.writeFileSync(path.join(work, 'lib.cml'), LIB)
     fs.writeFileSync(path.join(work, 'main.cml'), MAIN)
+    fs.writeFileSync(path.join(work, 'value_lib.cml'), VALUE_LIB)
+    fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
 }
 writeCase()
 
@@ -99,13 +114,19 @@ function putCache(text) {
     fs.writeFileSync(path.join(directory, 'lib.cmc'), text)
 }
 
+function putNamedCache(stem, text) {
+    const directory = path.join(work, '__cmc__')
+    fs.mkdirSync(directory, { recursive: true })
+    fs.writeFileSync(path.join(directory, `${stem}.cmc`), text)
+}
+
 function clearCache() {
     fs.rmSync(path.join(work, '__cmc__'), { recursive: true, force: true })
 }
 
-/** One run of the two-unit program, with the phase report on standard error. */
-function run(extraArgs) {
-    const result = spawnSync(camel, [...extraArgs, path.join(work, 'main.cml'), 'std::nvm'], {
+/** One run, with the phase report on standard error when asked. */
+function run(extraArgs, entry = 'main.cml') {
+    const result = spawnSync(camel, [...extraArgs, path.join(work, entry), 'std::nvm'], {
         cwd: work,
         encoding: 'utf-8',
         env: { ...process.env, CAMEL_HOME: home },
@@ -114,10 +135,14 @@ function run(extraArgs) {
     return result
 }
 
-/** The `cache.*` rows of the report: one per unit the loader asked about. */
+/** The `cache.*` rows of the report: one per unit the builder asked about. */
 function cacheRows(stderr) {
+    return phaseRows(stderr).filter((row) => row.name.startsWith('cache.'))
+}
+
+function phaseRows(stderr) {
     const rows = []
-    const pattern = /"name":"(cache\.[a-z]+)","detail":"([^"]*)"/g
+    const pattern = /"name":"([^"]+)","detail":"([^"]*)"/g
     let found
     while ((found = pattern.exec(stderr)) !== null) {
         rows.push({ name: found[1], detail: found[2] })
@@ -135,73 +160,162 @@ function describe(rows) {
         : rows.map((row) => `${row.name}(${row.detail})`).join(', ')
 }
 
-// --- the ordinary run: nothing beside the sources -------------------------------------------------
+function cacheFile(stem = 'lib') {
+    return path.join(work, '__cmc__', `${stem}.cmc`)
+}
+
+function readCache(stem = 'lib') {
+    return fs.readFileSync(cacheFile(stem), 'utf-8')
+}
+
+/** The header fields of a container the test read, as the reader parses them. */
+function fieldsOf(text) {
+    const fields = {}
+    const header = text.split('\n\n')[0]
+    for (const line of header.split('\n')) {
+        if (!line || line.startsWith('CAMELCMC ')) continue
+        const space = line.indexOf(' ')
+        if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
+    }
+    return fields
+}
+
+/** The container a real run wrote, with one or more header fields replaced and its record and body kept. */
+function withHeader(changes) {
+    const split = real.indexOf('\n\n')
+    const lines = real.slice(0, split).split('\n')
+    for (const [name, value] of Object.entries(changes)) {
+        const at = lines.findIndex((line) => line.startsWith(`${name} `))
+        if (at < 0) throw new Error(`the container has no ${name} field`)
+        lines[at] = `${name} ${value}`
+    }
+    return lines.join('\n') + real.slice(split)
+}
+
+// --- the ordinary run: cold writes a container, warm reads it, the switch turns both off --------
 
 clearCache()
-const plain = run(['--time-phases'])
-const plainRows = cacheRows(plain.stderr)
+const cold = run([])
 check(
-    'a run with no cache file compiles every unit and says so',
-    plain.status === 0 &&
-        plain.stdout === EXPECTED_STDOUT &&
-        plainRows.length >= 2 &&
-        allNamed(plainRows, 'cache.miss'),
-    `exit ${plain.status}, stdout ${JSON.stringify(plain.stdout)}, rows ${describe(plainRows)}`
+    'a cold run compiles the program and prints its answer',
+    cold.status === 0 && cold.stdout === EXPECTED_STDOUT,
+    `exit ${cold.status}, stdout ${JSON.stringify(cold.stdout)}, stderr ${JSON.stringify(cold.stderr)}`
 )
 check(
-    'no row claims a unit was read back',
-    !plainRows.some((row) => row.name === 'cache.hit'),
-    describe(plainRows)
+    'the cold run leaves a container beside the function-only unit',
+    fs.existsSync(cacheFile('lib')),
+    `${cacheFile('lib')} ${fs.existsSync(cacheFile('lib')) ? 'exists' : 'was not created'}`
 )
 check(
-    'every row names the unit it is about',
-    plainRows.length > 0 && plainRows.every((row) => row.detail.length > 0),
-    describe(plainRows)
+    'a container is written only for a unit this slice can take',
+    !fs.existsSync(cacheFile('main')),
+    `${cacheFile('main')} ${fs.existsSync(cacheFile('main')) ? 'exists' : 'was not created'}`
 )
 
-// --- the write side: wired, and refused while a key this build cannot compute ----------------------
-
-// A compile asks the cache, misses, builds the unit, and then asks the writer whether a container it
-// could write would ever be read back. This build computes the compiler's fingerprint and the
-// front-end options and neither the imports' fingerprints nor the graph format's version, so the
-// answer is no and nothing is left beside the unit: a container that can never be taken is a file
-// that looks like a cache and is not one, and a read of it would spend a read to learn that.
-const cacheDir = path.join(work, '__cmc__')
+const warm = run([])
 check(
-    'a compile leaves no container beside a unit while a key it cannot compute is missing',
-    !fs.existsSync(cacheDir),
-    `${cacheDir} ${fs.existsSync(cacheDir) ? 'exists' : 'was not created'}`
+    'a warm run prints what the cold run printed, byte for byte',
+    warm.status === 0 && warm.stdout === cold.stdout && warm.stderr === cold.stderr,
+    `exit ${warm.status}, stdout ${JSON.stringify(warm.stdout)}, stderr ${JSON.stringify(warm.stderr)}`
 )
 
-// That check holds both for a writer the gate keeps from writing and for a tree with no writer at
-// all, so the sentence is what tells the two apart: it is the gate's own answer, printed by the step
-// that would have written the container. A run that never asked the writer cannot print it.
-const refused = run(['--log-level', 'info'])
-const refusalLine = refused.stderr
-    .split('\n')
-    .find((line) => line.includes('is not cached'))
-const namedTheKey = Boolean(refusalLine) && refusalLine.includes("the imports' interface fingerprints")
+const switchedOff = run(['--no-cache'])
 check(
-    "the step that would write the container says why it left none: the gate's sentence reaches the log",
-    refused.status === 0 && refused.stdout === EXPECTED_STDOUT && namedTheKey,
-    `exit ${refused.status}, stdout ${JSON.stringify(refused.stdout)}, the log's line about the write: ${JSON.stringify(refusalLine ?? null)}`
+    'a run with --no-cache prints what the cold run printed, byte for byte',
+    switchedOff.status === 0 &&
+        switchedOff.stdout === cold.stdout &&
+        switchedOff.stderr === cold.stderr,
+    `exit ${switchedOff.status}, stdout ${JSON.stringify(switchedOff.stdout)}, stderr ${JSON.stringify(switchedOff.stderr)}`
 )
 
-// --- the switch -----------------------------------------------------------------------------------
+// --- the phase report: the cold run misses every unit, the warm run hits the imported one -------
 
-const switchedOff = run(['--time-phases', '--no-cache'])
-const offRows = cacheRows(switchedOff.stderr)
+clearCache()
+const coldPhases = run(['--time-phases'])
+const coldRows = cacheRows(coldPhases.stderr)
+check(
+    'a cold run compiles every unit and says so',
+    coldPhases.status === 0 &&
+        coldPhases.stdout === EXPECTED_STDOUT &&
+        coldRows.length >= 2 &&
+        allNamed(coldRows, 'cache.miss'),
+    `exit ${coldPhases.status}, stdout ${JSON.stringify(coldPhases.stdout)}, rows ${describe(coldRows)}`
+)
+check(
+    'no cold row claims a unit was read back',
+    !coldRows.some((row) => row.name === 'cache.hit'),
+    describe(coldRows)
+)
+check(
+    'every cache row names the unit it is about',
+    coldRows.length > 0 && coldRows.every((row) => row.detail.length > 0),
+    describe(coldRows)
+)
+
+const real = readCache('lib')
+const realFields = fieldsOf(real)
+const warmPhases = run(['--time-phases'])
+const warmRows = cacheRows(warmPhases.stderr)
+check(
+    'a warm run takes the function-only unit from its body',
+    warmPhases.status === 0 &&
+        warmPhases.stdout === EXPECTED_STDOUT &&
+        warmRows.some((row) => row.name === 'cache.hit' && row.detail.startsWith('lib')),
+    `exit ${warmPhases.status}, rows ${describe(warmRows)}`
+)
+check(
+    'the warm run does not build the imported unit: no gir row names it',
+    !phaseRows(warmPhases.stderr).some((row) => row.name === 'gir' && row.detail === 'lib'),
+    phaseRows(warmPhases.stderr)
+        .filter((row) => row.name === 'gir')
+        .map((row) => row.detail)
+        .join(', ')
+)
+check(
+    'the entry module is still compiled from source on a warm run',
+    warmRows.some((row) => row.name === 'cache.miss' && row.detail.startsWith('main')),
+    describe(warmRows)
+)
+
+// --- a top-level value is not in this slice's body: a miss whose reason is named -----------------
+
+const value = run(['--time-phases'], 'value_main.cml')
+const valueRows = cacheRows(value.stderr)
+check(
+    'a unit with a top-level value still runs and is not cached',
+    value.status === 0 &&
+        value.stdout === EXPECTED_STDOUT &&
+        !fs.existsSync(cacheFile('value_lib')) &&
+        valueRows.some(
+            (row) =>
+                row.name === 'cache.miss' &&
+                row.detail.includes('value_lib') &&
+                row.detail.includes('top level holds values')
+        ),
+    `exit ${value.status}, stdout ${JSON.stringify(value.stdout)}, rows ${describe(valueRows)}`
+)
+check(
+    'no row claims the top-level-value unit was read back',
+    !valueRows.some((row) => row.name === 'cache.hit' && row.detail.startsWith('value_lib')),
+    describe(valueRows)
+)
+
+// --- the switch, in the phase report -----------------------------------------------------------
+
+const offPhases = run(['--time-phases', '--no-cache'])
+const offRows = cacheRows(offPhases.stderr)
 check(
     '--no-cache turns the read off and the run still prints what it printed',
-    switchedOff.status === 0 &&
-        switchedOff.stdout === EXPECTED_STDOUT &&
+    offPhases.status === 0 &&
+        offPhases.stdout === EXPECTED_STDOUT &&
         offRows.length > 0 &&
         allNamed(offRows, 'cache.disabled'),
-    `exit ${switchedOff.status}, stdout ${JSON.stringify(switchedOff.stdout)}, rows ${describe(offRows)}`
+    `exit ${offPhases.status}, stdout ${JSON.stringify(offPhases.stdout)}, rows ${describe(offRows)}`
 )
 
-// --- a file that is not a container, and a container of another version -----------------------------
+// --- a file that is not a container, and a container of another version -------------------------
 
+clearCache()
 putCache('this is not a cache file\n')
 const notContainers = run(['--time-phases'])
 check(
@@ -212,7 +326,7 @@ check(
     `exit ${notContainers.status}, stdout ${JSON.stringify(notContainers.stdout)}, rows ${describe(cacheRows(notContainers.stderr))}`
 )
 
-putCache(container({ version: 2 }))
+putCache(real.replace('CAMELCMC 1', 'CAMELCMC 2'))
 const otherVersion = run(['--time-phases'])
 check(
     'a container of another version is a miss',
@@ -220,38 +334,33 @@ check(
     `exit ${otherVersion.status}, rows ${describe(cacheRows(otherVersion.stderr))}`
 )
 
-// --- the keys, in the order the reader compares them -----------------------------------------------
+// --- the keys, in the order the reader compares them ---------------------------------------------
 
+putCache(real)
 const source = path.join(work, 'lib.cml')
-const stat = fs.statSync(source, { bigint: true })
 
-putCache(container({ size: stat.size + 1n }))
-const sizeMoved = run(['--time-phases'])
+putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '-' }))
+const sizeOnly = run(['--time-phases'])
 check(
-    'the source key comes first: a container written for another size is a miss',
-    sizeMoved.status === 0 &&
-        cacheRows(sizeMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
-    `exit ${sizeMoved.status}, rows ${describe(cacheRows(sizeMoved.stderr))}`
+    'the source key comes first: a container written for another size and no digest is a miss',
+    sizeOnly.status === 0 &&
+        cacheRows(sizeOnly.stderr).some((row) => row.name === 'cache.keymismatch') &&
+        !cacheRows(sizeOnly.stderr).some((row) => row.name === 'cache.hit'),
+    `exit ${sizeOnly.status}, rows ${describe(cacheRows(sizeOnly.stderr))}`
 )
 
-// The source key's second stage: a file whose size or time moved is compared by its content, and a
-// container that carries the digest of what is there now is not refused for having been written
-// before the file was touched. The digest is `sha256Hex` of the file's bytes, the spelling the
-// writer stores, so this harness can compute the same number for itself.
 const sourceDigest = crypto.createHash('sha256').update(fs.readFileSync(source)).digest('hex')
-
-putCache(container({ size: stat.size + 1n, digest: sourceDigest }))
+putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: sourceDigest }))
 const contentStayed = run(['--time-phases'])
-const contentStayedRows = cacheRows(contentStayed.stderr)
 check(
-    'a source whose size moved but whose content did not is read past the source key',
+    'a source whose size moved but whose content did not is read past the source key and hits',
     contentStayed.status === 0 &&
-        contentStayedRows.some((row) => row.name === 'cache.keyunavailable') &&
-        !contentStayedRows.some((row) => row.name === 'cache.keymismatch'),
-    `exit ${contentStayed.status}, rows ${describe(contentStayedRows)}`
+        cacheRows(contentStayed.stderr).some((row) => row.name === 'cache.hit') &&
+        !cacheRows(contentStayed.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${contentStayed.status}, rows ${describe(cacheRows(contentStayed.stderr))}`
 )
 
-putCache(container({ size: stat.size + 1n, digest: '0'.repeat(64) }))
+putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '0'.repeat(64) }))
 const contentMoved = run(['--time-phases'])
 check(
     'a source whose content moved is refused by the content, not only by the size',
@@ -260,33 +369,50 @@ check(
     `exit ${contentMoved.status}, rows ${describe(cacheRows(contentMoved.stderr))}`
 )
 
-if (process.platform === 'linux') {
-    // The reader compares `std::filesystem::last_write_time`'s ticks, which on this platform are
-    // nanoseconds since the epoch -- the same number `mtimeNs` reads. On another clock the value
-    // would not be comparable from here, and a check that guessed one would be measuring nothing.
-    putCache(container({ size: stat.size, mtime: stat.mtimeNs }))
-    const agreeThenStop = run(['--time-phases'])
-    check(
-        'a container whose source keys agree stops at the key this tree does not compute',
-        agreeThenStop.status === 0 &&
-            cacheRows(agreeThenStop.stderr).some((row) => row.name === 'cache.keyunavailable'),
-        `exit ${agreeThenStop.status}, rows ${describe(cacheRows(agreeThenStop.stderr))}`
-    )
-} else {
-    skipped(
-        'a container whose source keys agree stops at the key this tree does not compute',
-        `no comparable file time on ${process.platform}`
-    )
-}
+putCache(withHeader({ imports: 'imports:another-unit' }))
+const importsMoved = run(['--time-phases'])
+check(
+    'an imported interface fingerprint that moved is a key mismatch',
+    importsMoved.status === 0 &&
+        cacheRows(importsMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${importsMoved.status}, rows ${describe(cacheRows(importsMoved.stderr))}`
+)
 
-// --- a stale container changes nothing a run prints ------------------------------------------------
+putCache(withHeader({ compiler: 'compiler:another-build' }))
+const compilerMoved = run(['--time-phases'])
+check(
+    'a compiler that is not the one that wrote the unit is a key mismatch',
+    compilerMoved.status === 0 &&
+        cacheRows(compilerMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${compilerMoved.status}, rows ${describe(cacheRows(compilerMoved.stderr))}`
+)
 
-putCache(container({ size: stat.size + 1n, mtime: stat.mtimeNs }))
+putCache(withHeader({ graph: BigInt(realFields.graph) + 1n }))
+const graphMoved = run(['--time-phases'])
+check(
+    'a graph format that moved is a key mismatch',
+    graphMoved.status === 0 &&
+        cacheRows(graphMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${graphMoved.status}, rows ${describe(cacheRows(graphMoved.stderr))}`
+)
+
+putCache(withHeader({ options: 'ffffffff' }))
+const optionsMoved = run(['--time-phases'])
+check(
+    'front-end options that moved are a key mismatch',
+    optionsMoved.status === 0 &&
+        cacheRows(optionsMoved.stderr).some((row) => row.name === 'cache.keymismatch'),
+    `exit ${optionsMoved.status}, rows ${describe(cacheRows(optionsMoved.stderr))}`
+)
+
+// --- a stale container changes nothing a run prints ---------------------------------------------
+
+putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '-' }))
 const stale = run([])
 check(
     'a stale container does not change what the run prints',
-    stale.status === 0 && stale.stdout === plain.stdout,
-    `exit ${stale.status}, stdout ${JSON.stringify(stale.stdout)} vs ${JSON.stringify(plain.stdout)}`
+    stale.status === 0 && stale.stdout === cold.stdout && stale.stderr === cold.stderr,
+    `exit ${stale.status}, stdout ${JSON.stringify(stale.stdout)} vs ${JSON.stringify(cold.stdout)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })

@@ -992,11 +992,11 @@ int checkBody() {
         carried.bodyBytes == once.bytes,
         "the body read out of the container is the body written, byte for byte");
     check(
-        carried.outcome == UnitCacheOutcome::RecordOnly,
-        "a container with a body is still a record and not a hit: the loading half is not wired");
+        carried.outcome == UnitCacheOutcome::Hit,
+        "a container with a body is a hit: the loading half is wired");
     check(
-        !camel::compile::cache::unitBodyLoadable(),
-        "the cache still does not take a body");
+        camel::compile::cache::unitBodyLoadable(),
+        "the cache takes a body");
     check(
         carried.recordPresent &&
             camel::compile::cache::renderUnitRecord(carried.record) ==
@@ -1243,6 +1243,9 @@ int main(int argc, char **argv) {
             !aCompileKnows.compilerFingerprint.empty(),
             "the compiler's build fingerprint is read from the install's build-info.json");
         check(aCompileKnows.optionsHash != 0, "the front-end options hash is computed");
+        check(
+            aCompileKnows.graphFormatVersion != 0,
+            "the graph format's version is stated");
 
         std::string why;
         check(

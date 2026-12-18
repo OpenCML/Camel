@@ -1161,6 +1161,8 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
 // ---- Steps two and three for the program ----
 
 bool Builder::buildProgram() {
+    cacheReadEnabled_ = true;
+    cacheProgram_     = true;
     ensureRootGraph();
     const auto entryIt = program_->units_.find(context_ ? context_->mainModule().get() : nullptr);
     if (entryIt == program_->units_.end()) {
@@ -1358,6 +1360,7 @@ void Builder::reportUnitNumbers() {
     CAMEL_LOG_INFO_S("Module", "UnitNumbers {}", line);
 }
 bool Builder::buildLibrary(const module_ptr_t &module) {
+    cacheReadEnabled_ = false;
     ensureRootGraph();
     const auto it = program_->units_.find(module.get());
     if (it == program_->units_.end()) {
@@ -1377,6 +1380,7 @@ bool Builder::buildLibraryEntry(
     }
     // The entry call is made by the entry unit's builder, which holds the per-build state of that
     // unit; the program's caller still reads the problem from this builder.
+    cacheReadEnabled_ = false;
     Builder &target = builderFor(*it->second);
     if (&target != this) {
         const bool ok        = target.buildLibraryEntry(module, entryFunction, expected);
@@ -1647,15 +1651,6 @@ bool Builder::pruneToTheProgram() {
 }
 
 bool Builder::buildFrom(ModuleUnit &unit) {
-    // The time report names each unit's build and keeps the outer `gir` line as the program's
-    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
-    // records phases without counting and keeps the table it had.
-    std::unique_ptr<camel::utils::phase::Scope> girPhase;
-    if (camel::utils::phase::counting()) {
-        girPhase = std::make_unique<camel::utils::phase::Scope>(
-            "gir",
-            unit.module != nullptr ? unit.module->name() : std::string());
-    }
     // What the type layer asks while this unit is being built is answered by this unit's builder,
     // and the values it needs (the guard bindings, the pending case problem) are this build's.
     GuardScope guardScope(*this);
@@ -1690,6 +1685,21 @@ bool Builder::buildFrom(ModuleUnit &unit) {
     if (blocked) {
         unit.failed = true;
         return false;
+    }
+    // The cache's question is asked here, after the module is declared and its imports are known
+    // (the imports were built before it, so their interfaces are fingerprints the key can use). A
+    // hit does not open the per-unit `gir` row: no function body of the unit is built.
+    if (readUnitFromTheCache(unit)) {
+        return true;
+    }
+    // The time report names each unit's build and keeps the outer `gir` line as the program's
+    // total, so the per-unit lines are wanted only where a report is asked for; `std::profile`
+    // records phases without counting and keeps the table it had.
+    std::unique_ptr<camel::utils::phase::Scope> girPhase;
+    if (camel::utils::phase::counting()) {
+        girPhase = std::make_unique<camel::utils::phase::Scope>(
+            "gir",
+            unit.module != nullptr ? unit.module->name() : std::string());
     }
     try {
         buildModuleBody(unit);
@@ -1904,6 +1914,9 @@ bool Builder::buildFrom(ModuleUnit &unit) {
             }
         }
         unit.failed = inError(&unit);
+    }
+    if (!inError(&unit)) {
+        finishUnitCache(unit);
     }
     return !inError(&unit);
 }

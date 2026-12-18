@@ -23,11 +23,13 @@
  *
  * What a cache read does not do is load the body. The loading core is in `unit_body_load.h` and
  * `unit_link.h`: it decodes a body's blocks, numbers them in a program, and links a unit's graphs
- * to an existing root and to the units already loaded. A cache read does not call it: a unit's
- * top-level segment has no bytes yet, so a container that carries a body is read as its record and
- * the unit is compiled from its source -- see `unitBodyLoadable` -- which is why no read answers
- * `Hit`. A loader handed a unit it cannot load would be worse than one that compiles the source, so
- * the reading is decided here and the load is not attempted: see `recordReadBack`.
+* to an existing root and to the units already loaded, and fills the unit's exports from its
+ * interface. The graph builder (`Builder`) is the reader that takes a `Hit`: it asks for the key
+ * after the module's declarations and imports are known, skips the unit's function bodies, and
+ * loads the body at the same graph numbers before the program runs. A unit whose top level holds
+ * values is not written as a body by this slice and is compiled from its source; a container that
+ * carries a body is a `Hit` only when this build can load it (`unitBodyLoadable`).
+ * `readBackUnit` answers what the container on its own says.
  */
 #pragma once
 
@@ -158,15 +160,12 @@ bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why);
 /// would leave one cache file beside each (`docs/design/module-cache/README.cn.md`).
 bool unitIsCacheable(bool isEntry);
 enum class UnitCacheOutcome {
-    /// The file is there, every key agrees, and it carries a unit body a load can take. Nothing in
-    /// this tree answers it: the loading half is not here (`unitBodyLoadable`), so a container that
-    /// carries a body is answered `RecordOnly` below.
+    /// The file is there, every key agrees, and it carries a unit body this build can load
+    /// (`unitBodyLoadable`). The graph builder loads its function graph blocks at the unit's graph
+    /// numbers instead of compiling its bodies from source.
     Hit,
-    /// The file is there and every key agrees; it carries the unit's record, and the unit's body
-    /// when the compiler wrote one. The loader compiles the source either way -- a body no load can
-    /// take is not worth loading -- and the record, its interface fingerprint above all, is what
-    /// the
-    /// unit's importers will key on.
+    /// The file is there and every key agrees; it carries the unit's record and no body this build
+    /// can load. The source is compiled and the record is what a later writer can use.
     RecordOnly,
     /// The switch is off: neither read nor written.
     Disabled,
@@ -180,8 +179,8 @@ enum class UnitCacheOutcome {
     BadVersion,
     /// Every key parsed, and one of them disagrees: the first that did is named in `detail`.
     KeyMismatch,
-    /// A key this read needs was never computed. Today this is where a container that parses stops,
-    /// because no writer has ever filled it.
+    /// A key this read needs was never computed for this read: a caller that has not filled the
+    /// imports' fingerprints, or a key this build cannot state.
     KeyUnavailable,
 };
 
@@ -228,35 +227,38 @@ std::string unitCachePath(const std::string &source);
 /// produces the right answer anyway, and a run may not fail over an optimization's bookkeeping.
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys);
 
+/// The graph format's version both the key and the body are under: `graph_block.h`'s major and
+/// minor versions, major in the high half. No second version is invented for the cache.
+std::uint32_t graphFormatVersion();
+
 /// The keys of the unit at `source`, filled with what is known without compiling it: the path, the
 /// size and the time; the compiler's own build fingerprint, read from the `build-info.json` of the
-/// install this binary belongs to; and the hash of the options that decide what the front end
-/// builds. The digest is left empty here and computed by `readUnitCache` when the size or the time
-/// moved -- the stage that costs a read is the one a load that hits never reaches.
+/// install this binary belongs to; the hash of the options that decide what the front end builds;
+/// and the graph format's version. The digest is left empty here and computed by `readUnitCache`
+/// when the size or the time moved -- the stage that costs a read is the one a load that hits never
+/// reaches.
 ///
-/// Two keys are deliberately not computed, and a reader that needs either answers
-/// `KeyUnavailable` rather than guessing they agree:
-///
-/// * the `imports` key -- the interface fingerprints of the units this one imports. Which units
-///   those are is what parsing the unit says, and the read happens before the parse; computing it
-///   before the source is read would mean reading the source, which is the work the cache exists to
-///   avoid.
-/// * the `graph` key -- the frozen graph format's version. There is no frozen graph format in this
-///   tree yet (`docs/design/graph-model/README.cn.md`: a frozen graph is index and payload memory,
-///   and its payload holds pointers), so no container can be valid on this key, and writing a
-///   number for it would be inventing one.
+/// The `imports` key is deliberately not computed here. Which units this one imports is what the
+/// builder knows after the module's declarations and imports are read; the builder fills the
+/// fingerprint of their interfaces before it asks for the unit. A reader that has no import key
+/// answers `KeyUnavailable` rather than guessing they agree.
 UnitCacheKeys keysForUnit(const std::string &source);
+
+/// Records one answer as its `cache.<word>` phase under `moduleName`, with the line that decided a
+/// miss beside the unit's name. The builder asks `readUnitCache` itself so that it can refuse a
+/// body it cannot load before the phase says `hit`; this is the single place a cache row is opened.
+void recordCacheReading(std::string_view moduleName, const UnitCacheReading &reading);
 
 /// Asks the cache whether the unit of `modulePath` can be read back, records the answer as one
 /// `cache.<word>` phase under `moduleName`, and hands the whole answer back -- the record, the
 /// unit's bytes when the container carries them, and the line saying which key decided it. This is
-/// what a loader asks: a hit carries everything a load would need, and nothing here loads it,
-/// because the loading half is not in this tree.
+/// what a loader asks: a hit carries everything a load would need; the graph builder is the caller
+/// that loads it.
 UnitCacheReading readBackUnit(std::string_view moduleName, const std::string &modulePath);
 
-/// Asks the cache the same question and answers only the outcome, which is what a caller with no
-/// loading half has to do with it. Every module is compiled from its source exactly as it was
-/// before the read side existed; the phase `readBackUnit` opens is what `--time-phases` gains.
+/// Asks the cache the same question and answers only the outcome, for a caller that only wants to
+/// know what the container beside a unit says. The unit still compiles from its source; the graph
+/// builder is the caller that takes a `Hit`.
 UnitCacheOutcome recordReadBack(std::string_view moduleName, const std::string &modulePath);
 
 } // namespace camel::compile::cache

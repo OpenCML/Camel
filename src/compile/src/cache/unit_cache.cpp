@@ -37,6 +37,7 @@
 
 #include "camel/compile/cache/unit_cache.h"
 
+#include "camel/runtime/graph_block.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
@@ -475,7 +476,7 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     if (isUnset(keys.importsFingerprint)) {
         return miss(
             UnitCacheOutcome::KeyUnavailable,
-            "no import fingerprint is computed in this tree");
+            "the imports' interface fingerprints were not computed for this read");
     }
     if (fieldOf(fields, "imports") != keys.importsFingerprint) {
         return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
@@ -499,7 +500,7 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
             "the graph format or the options are not numbers");
     }
     if (keys.graphFormatVersion == 0 || keys.optionsHash == 0) {
-        return miss(UnitCacheOutcome::KeyUnavailable, "the front-end options are not keyed yet");
+        return miss(UnitCacheOutcome::KeyUnavailable, "a key this read needs was not computed");
     }
     if (static_cast<std::uint32_t>(graphFormat) != keys.graphFormatVersion) {
         return miss(UnitCacheOutcome::KeyMismatch, "the graph format moved");
@@ -571,18 +572,19 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
             // half, when it exists, will be checked against.
             reading.outcome = UnitCacheOutcome::RecordOnly;
             reading.detail  = "the keys agree, the record and the unit's body are there, and this "
-                              "build has no loading half: the unit is compiled from its source";
+                              "build cannot load the body: the unit is compiled from its source";
             return reading;
         }
         reading.outcome = UnitCacheOutcome::Hit;
-        reading.detail  = "the cached unit is valid under every key";
+        reading.detail = "the keys agree, the record and a unit body this build can load are there";
         return reading;
     }
     if (recordPresent) {
         // What this tree writes when it has no body to write: every key agrees and the unit's
         // record is there.
         reading.outcome = UnitCacheOutcome::RecordOnly;
-        reading.detail  = "the keys agree and the record is there; this build writes no unit body";
+        reading.detail  = "the keys agree and the record is there; no unit body is written under "
+                          "these keys";
         return reading;
     }
     return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
@@ -773,6 +775,11 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
 
 bool unitIsCacheable(bool isEntry) { return !isEntry; }
 
+std::uint32_t graphFormatVersion() {
+    return (static_cast<std::uint32_t>(camel::runtime::kGraphBlockMajorVersion) << 16) |
+           static_cast<std::uint32_t>(camel::runtime::kGraphBlockMinorVersion);
+}
+
 bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
     // The reader compares every key below against the file. A build that cannot compute one of them
     // cannot write a container that a read of the same build will take, so the write is refused and
@@ -788,13 +795,13 @@ bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
         return false;
     }
     if (isUnset(keys.importsFingerprint)) {
-        why =
-            "the imports' interface fingerprints are not computed: they are what parsing the unit "
-            "says, and this build does not write a container it cannot read back";
+        why = "the imports' interface fingerprints are not computed for this unit: without them no "
+              "container can be read back";
         return false;
     }
     if (keys.graphFormatVersion == 0) {
-        why = "the graph format's version is not stated: this tree has no frozen graph format yet";
+        why = "the graph format's version is not stated: this build writes no container it cannot "
+              "read back";
         return false;
     }
     if (keys.optionsHash == 0) {
@@ -829,16 +836,26 @@ UnitCacheKeys keysForUnit(const std::string &source) {
     // the graph format's version are not computed here -- see the note on the declaration.
     keys.compilerFingerprint = compilerFingerprintOfTheInstall();
     keys.optionsHash         = hashOfText(frontEndOptionsText());
+    keys.graphFormatVersion  = graphFormatVersion();
     return keys;
+}
+
+void recordCacheReading(std::string_view moduleName, const UnitCacheReading &reading) {
+    // The row says what the answer was, not how long deciding it took: `--time-phases` reads the
+    // name of a `cache.*` row as the unit's fate. A miss carries the sentence that decided it
+    // beside the unit's name, so a unit the builder does not even ask about says why.
+    const std::string row = std::string("cache.") + std::string(outcomeName(reading.outcome));
+    std::string detail(moduleName);
+    if (reading.outcome != UnitCacheOutcome::Hit &&
+        reading.outcome != UnitCacheOutcome::RecordOnly && !reading.detail.empty()) {
+        detail += " (" + reading.detail + ")";
+    }
+    const camel::utils::phase::Scope scope(row, detail);
 }
 
 UnitCacheReading readBackUnit(std::string_view moduleName, const std::string &modulePath) {
     UnitCacheReading reading = readUnitCache(keysForUnit(modulePath));
-    // The row says what the answer was, not how long deciding it took: `--time-phases` reads the
-    // name of a `cache.*` row as the unit's fate. The compile that follows is the `parse` and `gct`
-    // rows the loader already opens.
-    const std::string row = std::string("cache.") + std::string(outcomeName(reading.outcome));
-    const camel::utils::phase::Scope scope(row, moduleName);
+    recordCacheReading(moduleName, reading);
     return reading;
 }
 

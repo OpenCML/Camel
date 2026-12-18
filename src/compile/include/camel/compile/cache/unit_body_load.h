@@ -4,10 +4,9 @@
 /*
  * The loading half of a unit body: turn the graph blocks a body carries into graphs of a program.
  *
- * This is the core the cache's read path can call once the rest of a load exists. It is not wired
- * into the module cache yet: `unitBodyLoadable()` still answers false, a container that carries a
- * body is still read as its record and the unit is still compiled from source. What this file
- * decides is only how the blocks of one body become graphs:
+ * This is the core the graph builder calls when it takes a unit from the cache:
+ * `unitBodyLoadable()` answers true, and a container that carries a body is a `Hit` when the
+ * builder can load it. What this file decides is only how the blocks of one body become graphs:
  *
  *  - every graph block is decoded by the runtime graph block format and bound under the program
  *    number its unit-local id has in this load (`firstGraphId + localId`);

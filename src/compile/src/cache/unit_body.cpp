@@ -305,6 +305,6 @@ bool resolveUnitBody(
     return true;
 }
 
-bool unitBodyLoadable() { return false; }
+bool unitBodyLoadable() { return true; }
 
 } // namespace camel::compile::cache
