@@ -5402,6 +5402,7 @@ a5bbe683e314bd6d ok test/cases/para/core/each_shared_array.cml
 ee055a4a5962d39a ok test/cases/para/core/each_smoke.cml
 98a31724ec9d0e22 ok test/cases/para/core/each_timing.cml
 f4935c80bcf6baa0 ok test/cases/para/core/file_chunk_hash.cml
+dec70c924c9233d9 ok test/cases/para/core/fork_points_loop_bodies.cml
 ed2d2e683c0f822e ok test/cases/para/core/frame_leaf_arenas.cml
 c481ba6ed942d399 ok test/cases/para/core/independent_pair_fork.cml
 bfa9997ea08e6452 ok test/cases/para/core/keep_keeps_every_round.cml

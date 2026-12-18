@@ -158,7 +158,7 @@ expect_stdout_contains = ["PLANCHAINS counterexample ok=no why=the node 1 (origi
 name = "prl.fork_points_two_chains"
 kind = "behavior"
 tier = "fast"
-desc = "`test::plan_chains` on `fib(20) + fib(21)`: a region holds two independent chains that both feed one joining chain (`PLANCHAINS chainedge` has two different sources for one target), the chain cut is accepted (`chaincut ok=yes`), and the region's chains are runs of the plan's order."
+desc = "`test::plan_chains` on `fib(20) + fib(21)`: a region holds two independent chains that both feed one joining chain (`PLANCHAINS chainedge` has two different sources for one target), the chain order already has every chain in one run (`chaincut ok=no why=the chains already run in the order the plan has`) and moves no node, and the region's chains are runs of the plan's order."
 case = "../../../cases/para/core/independent_pair_fork.cml"
 args = ["${case}", "test::plan_chains", "std::nop"]
 expect_exit = 0
@@ -179,7 +179,15 @@ for (const line of lines.filter((line) => line.startsWith('PLANCHAINS chainedge=
 }
 assert([...targets.values()].some((sources) => sources.size >= 2), `no region has two independent chains joining: ${input.normalized.stdout.slice(0, 3000)}`)
 const cuts = lines.filter((line) => line.startsWith('PLANCHAINS chaincut '))
-assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=yes')), `the chain cut is refused: ${cuts.join(' | ')}`)
+assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=no') && line.includes('why=the chains already run in the order the plan has')), `the plan's chain order was changed or refused: ${cuts.join(' | ')}`)
+const moved = lines.filter((line) => line.startsWith('PLANCHAINS moved='))
+let movedTotal = 0
+for (const line of moved) {
+  const count = /count=(\d+)$/.exec(line)
+  assert(count !== null, `a moved line names no count: ${line}`)
+  movedTotal += Number(count[1])
+}
+assert(movedTotal === 0, `the plan's chain order moved ${movedTotal} nodes that name no step`)
 for (const region of regions) {
   assert(region.includes(' sorted=yes'), `the region's items are not in the plan's order: ${region}`)
   assert(region.includes(' cycle=no'), `the region's chains form a cycle: ${region}`)
@@ -194,7 +202,7 @@ for (const region of regions) {
 name = "prl.fork_points_three_chains"
 kind = "behavior"
 tier = "fast"
-desc = "`test::plan_chains` on `work`'s body (two independent calls and a tail call of their sum): the plan names a region with `chains=3`, its chains are runs of the plan's order, and the chain cut is accepted."
+desc = "`test::plan_chains` on `work`'s body (two independent calls and a tail call of their sum): the plan names a region with `chains=3`, its chains are runs of the plan's order, and the chain order already has every chain in one run (`chaincut ok=no why=the chains already run in the order the plan has`) and moves no node."
 case = "../../../cases/para/core/tail_chain_last.cml"
 args = ["${case}", "test::plan_chains", "std::nop"]
 expect_exit = 0
@@ -210,7 +218,15 @@ for (const region of three) {
   assert(region.includes(' cycle=no'), `the region's chains form a cycle: ${region}`)
 }
 const cuts = lines.filter((line) => line.startsWith('PLANCHAINS chaincut '))
-assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=yes')), `the chain cut is refused: ${cuts.join(' | ')}`)
+assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=no') && line.includes('why=the chains already run in the order the plan has')), `the plan's chain order was changed or refused: ${cuts.join(' | ')}`)
+const moved = lines.filter((line) => line.startsWith('PLANCHAINS moved='))
+let movedTotal = 0
+for (const line of moved) {
+  const count = /count=(\d+)$/.exec(line)
+  assert(count !== null, `a moved line names no count: ${line}`)
+  movedTotal += Number(count[1])
+}
+assert(movedTotal === 0, `the plan's chain order moved ${movedTotal} nodes that name no step`)
 }
 """
 
@@ -221,7 +237,7 @@ assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=yes')), `the c
 name = "prl.fork_points_crossed_order"
 kind = "behavior"
 tier = "fast"
-desc = "`test::plan_chains` on a program whose regions hold more than one chain: the plan records precedence between chains (`PLANCHAINS chainedge` is non-empty), finds no crossing or cycle in any region (`crosses=0 cycle=no`), lays every region out in runs (`interleaved=0 ok=yes`), and accepts the chain cut (`chaincut ok=yes`)."
+desc = "`test::plan_chains` on a program whose regions hold more than one chain: the plan records precedence between chains (`PLANCHAINS chainedge` is non-empty), finds no crossing or cycle in any region (`crosses=0 cycle=no`), lays every region out in runs (`interleaved=0 ok=yes`), and the chain order already has every chain in one run (`chaincut ok=no why=the chains already run in the order the plan has`) with no node moved."
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::plan_chains", "std::nop"]
 expect_exit = 0
@@ -242,6 +258,14 @@ for (const region of regions) {
 const summary = lines.find((line) => line.startsWith('PLANCHAINS summary '))
 assert(summary !== undefined && summary.includes(' ok=yes') && summary.includes(' interleaved=0'), `the chain order is not made of runs: ${summary}`)
 const cuts = lines.filter((line) => line.startsWith('PLANCHAINS chaincut '))
-assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=yes')), `the chain cut is refused: ${cuts.join(' | ')}`)
+assert(cuts.length >= 1 && cuts.every((line) => line.includes('ok=no') && line.includes('why=the chains already run in the order the plan has')), `the plan's chain order was changed or refused: ${cuts.join(' | ')}`)
+const moved = lines.filter((line) => line.startsWith('PLANCHAINS moved='))
+let movedTotal = 0
+for (const line of moved) {
+  const count = /count=(\d+)$/.exec(line)
+  assert(count !== null, `a moved line names no count: ${line}`)
+  movedTotal += Number(count[1])
+}
+assert(movedTotal === 0, `the plan's chain order moved ${movedTotal} nodes that name no step`)
 }
 """

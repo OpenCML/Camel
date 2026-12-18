@@ -1,0 +1,20 @@
+/**
+ * Two LOOPs whose rounds get different answers. The first has no state and its body is two
+ * independent pure chains joined by their sum; the rounds are freely arrangeable and the fork point
+ * may split. The second has no state either, but each of its two chains divides; a division may
+ * fault where it is written, so the rounds may not split even though the body has two independent
+ * chains and their sum.
+ */
+
+func main() sync {
+    loop for i in 0 .. 4 do {
+        let a = i + 1
+        let b = i + 2
+        a + b
+    }
+    loop for i in 0 .. 4 do {
+        let a = 10 / (i + 1)
+        let b = 20 / (i + 2)
+        a + b
+    }
+}
