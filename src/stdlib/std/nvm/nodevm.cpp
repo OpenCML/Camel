@@ -299,6 +299,7 @@ NodeVMSchedPass::NodeVMSchedPass(const ctx::context_ptr_t &ctx)
     : RuntimeGraphSchedulePass(ctx),
       maxRecursionDepth_(camel::execute::recursionLimit(*ctx).frames),
       framePool_(camel::execute::framePoolBytes(maxRecursionDepth_), true) {
+    framePool_.setActivities(&ctx->frameActivities());
     framePool_.registerGcTracer();
 }
 
@@ -476,7 +477,7 @@ slot_t NodeVMSchedPass::call(
             // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
             // may take over is the pool's still.
             releaseTailFrames(walk.tailLow, walk.tailHigh);
-            auto frames = std::make_unique<ActiveFrameStore>(true);
+            auto frames = std::make_unique<ActiveFrameStore>(true, &context_->frameActivities());
             frames->registerGcTracer();
             Frame *held = frames->adopt(walk.rootFrame);
             framePool_.release(walk.rootFrame);
@@ -1606,7 +1607,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     // The consumption's frames are its own: a producer that suspends between two pulls outlives the
     // frames opened after it, and the pool hands frames back last in, first out (frame.h,
     // `ActiveFrameStore`). The store is the collector's way to them, and the activity holds it.
-    auto frames = std::make_unique<ActiveFrameStore>(true);
+    auto frames = std::make_unique<ActiveFrameStore>(true, &context_->frameActivities());
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     // What the run starts with, put back where the graph's constructs read it: the graph's
@@ -1771,7 +1772,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
             plan.joins.size()));
     const camel::runtime::ExecJoin *join = &plan.joins[recipe.construct()];
 
-    auto frames = std::make_unique<ActiveFrameStore>(true);
+    auto frames = std::make_unique<ActiveFrameStore>(true, &context_->frameActivities());
     frames->registerGcTracer();
     Frame *pooled = framePool_.acquire(graph->frameLayout());
     camel::execute::putRecipeCapturesBack(plan, *graph, *join, recipe.captures(), *pooled);

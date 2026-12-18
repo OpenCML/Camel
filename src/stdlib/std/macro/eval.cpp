@@ -453,6 +453,7 @@ MacroEvaluator::MacroEvaluator(const context_ptr_t &context, const camel::runtim
           true),
       staticAreas_(std::make_unique<MacroStaticAreaStore>()),
       maxDepth_(camel::execute::macroDepthLimit(*context)) {
+    framePool_.setActivities(&context->frameActivities());
     framePool_.registerGcTracer();
     mm::autoSpace().registerExternalRootTracer(
         this,
