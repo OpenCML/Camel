@@ -6,7 +6,7 @@
 
 ```
 develop        7f37739de40ada528fba734d737018eb2be46347（**277 发布 10:04:01**；tag promotion/277；含 276（`9c3177d2a5`）+ 崩溃自报栈 `84e015be12` + 所有权修 `7f37739de4`）
-integration    c182b7bebf6f…（**10:04:53 277 记录落点**；此前 7f37739de4 09:52 所有权修、84e015be12 09:37 崩溃自报栈、7fb61d33a8 08:59 文档批、990dfe6962 08:41、7e91dff06b 08:25 277 首趟起尖、472be90143 08:23 184 落）
+integration    a01107771a00…（**10:12 本页文档批落点**：p1 `c182b7bebf` + p2 `721afc3404`；此前 c182b7bebf 10:04:53 277 记录落点、7f37739de4 09:52 所有权修、84e015be12 09:37 崩溃自报栈、7fb61d33a8 08:59 文档批、990dfe6962 08:41、7e91dff06b 08:25 277 首趟起尖、472be90143 08:23 184 落）
 queue          无批、无晋级在跑；**277 已发布**（重起：0 新红 0 新崩）；待派：C-1216-186、C-1216-190
 publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 7f37739de4、merge-seat-2 @ c182b7bebf（均空闲）
 ```
@@ -58,7 +58,7 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 7
 - 07:48 `42e6d8360c` → merge `d373c5956a`（180 落点记录 + 报告；**报告页曾每行重复两次**，08:01 重建修掉）；08:01 修 `a21b556b16` → merge `2ff815290a`；08:03 `070d2cbb07` → merge `13ea09baa1`（180 落点）；08:11 `1fd03bd135` → merge `4b3e233f4b`（175 落点）；08:25 `9c6f9a2d5a`（带 `2200ab8ad7`）→ merge `7e91dff06b`（C-1216-186 + 184 落点 + 队列）；08:41 `2bcc09443b` → merge `990dfe6962`（277 拒 + C-1216-187）；08:59 `fc17d6af0e` → merge `7fb61d33a8`（定点读 + C-1216-188 + 事项 stage/history）。全部纯 `internal/`、合并形状、trace 0。
 - 文档枝临时名 `tmpdocspushNN`（`tmp` 因既有 `refs/heads/tmp/*` D/F 冲突不能用；本次用到 42–48，均已删）；docs 工作树 `tmp-docs-push` 单写者。
 - 记录：卡 **C-1216-186**（D-1218-22，不挡，待派）、**C-1216-187**（277 新崩，已完成：277 发布）、**C-1216-188**（崩溃自报栈，已完成：`84e015be12`）、**C-1216-189**（每日整树加 `MALLOC_PERTURB`，只归因开卡，工具侧）、**C-1216-190**（D-1218-30，表归 Context，不挡，待派）；事项 rule-engine/release-0-3-0 stage 与 history、misc branches/history 均已更新。
-- 10:05：**277 记录落 integration `c182b7bebf`**（`305040f956`；retention 留 275/276/277）；本页文档批 `tmpdocspushNN` → merge `<docsmerge>`（推后补）。
+- 10:05：**277 记录落 integration `c182b7bebf`**（`305040f956`；retention 留 275/276/277）；**10:12：本页文档批落 integration `a01107771a`**（merge p1 `c182b7bebf` + p2 `721afc3404`；12 笔文档提交；retention 退役 `2026-12-15-morning-coordinator.cn.md`，internal 300/300；guards 0 over；`check-process-traces-commits` 0）。**推前被钩子拒一次**：未公开草稿提交 `79f479470d` 的说明里有 `coordinator` 字样被 trace 检查拒，按提示重写那一笔**本地未公开**提交的说明（重放后 12 笔、0 trace；不是强推、未推任何内容），再推通过；行文里不再用该词。
 - 批账：崩溃自报栈 1 条批 09:22 起、09:23 被 `-Cancel` 终止（未推、无落点、白编 22.4 s，记协调者）；落前补 `backtrace()` 预热 + SIGSEGV perturb 实测后重起（09:31:5x）；**09:37:03 落点 `84e015be12`**（total 300.5 s、builds 1 = 61.9 s）；所有权修 1 条批 09:43:40 起、**09:52:14 落点 `7f37739de4`**（total 513.7 s、builds 1 = 323.1 s、无 seal）；落点后 seat-2 起晋级。
 - 留存清理：新增本页使 `internal/` 文件数 301/300；按「能更早就更早、无引用」退役 `2026-12-15-morning-coordinator.cn.md`（正文在提交历史），`reports-index.mjs` 重生成（含本页）；现 **300/300 文件、84863/85000 行**、`guards` 0 over。
 
