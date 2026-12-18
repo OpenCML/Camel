@@ -1275,6 +1275,20 @@ The elements of two streams in pairs, until the shorter ends.
 
 - Example: `zip(stream([1, 2]), stream(['a', 'b', 'c']))->collect` gives `[(1, 'a'), (2, 'b')]`
 
+#### `merge`
+
+```camel
+merge: (a: T.., b: T..) => T..
+```
+
+The elements of two streams, interleaved by arrival. Each round forwards one source, and the
+runs of the two rounds are read round-robin, so each element is followed by the next live run's
+and not by the next element of the same source; a source that ends leaves the other's elements
+to follow. The two sources are independent producers, so which one hands out an element first
+is the scheduler's answer.
+
+- Example: `merge(stream([1, 2]), empty::<int>())->collect` gives `[1, 2]`
+
 #### `slice`
 
 ```camel
