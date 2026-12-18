@@ -58,7 +58,7 @@
 5. `NodeVMSchedPass::callGraph` 在 NodeVM 上以被处理程序的入口函数为实参、以遍参数为 with 实参运行它；返回的函数与输入不是同一个快照就 `installRuntimeProgram`（返回函数的 `program()` 是新的程序）；
 6. 返回错误值就是遍的失败（设计原则 9.1：遍是 `(f: F) => F!`）：遍驱动在这一条遍上停下流水线，按"没有被处理的错误值到达出口"报出（3.9：标准错误、退出码非零），不再为它另发诊断；模块编译不过、函数不是遍，是 `InvalidPassParameter`，消息只说哪条遍规格、哪个库编译不过；模块自己的第一条诊断作为**从属位置**附上（文件、行、列与原行），文本格式里就是该位置下的源码片段。诊断没有位置时（例如导入的库编译不过），原因才留在消息里。模块不存在或没有这个函数，遍保持未知。模块自己解析不过（还在编辑的文件）也走这里：`compileAsProgram` 把 `compile()` 抛出的诊断留在模块的诊断表里并返回失败，调用方把它作为遍规格的问题报告，异常不会穿出流水线。诊断表停在错误上限（`--timeit` 的上下文上限是第一条错误）时得到的是上限异常而不是 `Diagnostic`：`DefinitionStore::libraryFunction` 把它同样当作"这个库没编过"，否则它会在遍解析之前穿出去，用户看到的是裸的解析诊断而不是 `InvalidPassParameter`。
 
-一个遍声明和一个函数值上的算子长得不同：遍的形状是 `(f: F): F!` 且条件是 `when is_function::<F>()`，而且模块里没有同名的 C++ 算子；块根 `graph:graph_of`（`F` 的图）的结果不是 `F!`，是读函数值的算子，`rewrite` 一类的引擎有同名的 C++ 算子，`f->rewrite<rules>` 调用它，都不是流水线里的遍（`Builder::isPassDeclaration`、`kernel/execute/pass_declarations.cpp`）。同名既有算子又有遍的模块（`onnx` 的 `export_model`）以多于一条声明区分：带 `#op` 的是算子，遍形状的那条是遍。
+一个遍声明和一个函数值上的算子长得不同：遍的形状是 `(f: F): F!` 且条件是 `when is_function::<F>()`，而且模块里没有同名的 C++ 算子；块根 `graph:graph_of`（`F` 的图）的结果不是 `F!`，是读函数值的算子，`rewrite` 一类的引擎有同名的 C++ 算子，`f->rewrite<rules>` 调用它，都不是流水线里的遍（`Builder::isPassDeclaration`、`kernel/execute/pass_declarations.cpp`）。`onnx` 的 `export_model` 只有遍那条声明，不再有同名算子；一个名字要同时是算子和遍时，模块以多于一条声明区分：带 `#op` 的是算子，遍形状的那条是遍。
 
 ## 标准库里的 Camel 遍
 
