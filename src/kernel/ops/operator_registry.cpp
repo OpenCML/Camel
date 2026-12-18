@@ -360,8 +360,8 @@ void mergeRecord(Record &into, const Record &from) {
     //
     // It is the one item whose absence is silent. An unstated cost reads as 1.0, which is a true
     // statement about an operator nobody priced and a false one about a division; and because
-    // `rules::default` is `relative_cost(n) + the costs of the values it reads`, a record that
-    // dropped the statement makes the default cost agree with `rules::nodes` on every program.
+    // `rules::default` is `relative_cost(n)`, a record that dropped the statement makes the
+    // default cost agree with `rules::nodes` on every program.
     // That is what an extraction did while this item was not merged: the numbers in
     // `builtin_semantics.cpp` were written into a registration, merged away, and read back as 1.0,
     // so `cost=rules::default` and `cost=rules::nodes` chose the same writing and nothing anywhere

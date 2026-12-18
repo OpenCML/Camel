@@ -40,7 +40,7 @@ struct CamelParam {
     PassParamType passType = PassParamType::Bool;
     TypeCode code          = TypeCode::Bool;
     /// The declared type itself, for the one parameter whose value is not built from the code: a
-    /// function (`cost: (n: Node, inputs: float[]) => float`) needs its own type as the `with`
+    /// function (`cost: (n: Node) => float`) needs its own type as the `with`
     /// argument's type.
     camel::core::type::Type *type = nullptr;
 };

@@ -123,32 +123,17 @@ struct CostContext {
     camel::core::context::Context *context = nullptr;
 };
 
-/// What it costs to compute a value one way (graph store design 3.6). The cost of a writing is
-/// its own cost plus the costs of the values it reads, so the writing chosen for a value never
-/// reads that value itself. The kernel only defines this interface: the cost itself is the
-/// target library's, supplied as a function value (`rewrite::extract cost=...`), and no model of
-/// the kernel's own is registered or consulted by name.
+/// What one node of a writing costs (graph store design 3.6, design principles 9.11). `nodeCost`
+/// is the price of that node alone, with no cost of the values it reads: a target library states
+/// what one run of an operator costs, and the engine accounts for a choice by summing the price
+/// of every selected, reachable node once. The kernel only defines this interface: the price
+/// itself is the target library's, supplied as a function value (`rewrite::extract cost=...`),
+/// and no model of the kernel's own is registered or consulted by name.
 class CostModel {
   public:
     virtual ~CostModel() = default;
-    /// The cost of computing `node` from the values it reads; positive.
+    /// The price of one run of `node`, positive, excluding what its inputs cost.
     virtual double nodeCost(const CostContext &context, gc_node_ref_t node) const = 0;
-    /// The cost of the cheapest writing of the value `node` computes, given `own` (its
-    /// `nodeCost`) and the costs of the cheapest writings of the values it reads, in the order it
-    /// reads them. The default is the sum, which makes a writing cost its own plus its inputs';
-    /// a model written as a function of the operator and the costs of its inputs (egg's
-    /// `CostFunction`) overrides it.
-    virtual double totalCost(
-        const CostContext &context, gc_node_ref_t node, double own,
-        std::span<const double> inputs) const {
-        (void)context;
-        (void)node;
-        double total = own;
-        for (double cost : inputs) {
-            total += cost;
-        }
-        return total;
-    }
 };
 
 // There is no cost model in the kernel: no table of them by name, no built-in that judges a
@@ -244,10 +229,11 @@ GraphWritings graphWritings(
     camel::core::context::Context *context = nullptr);
 
 /// What a cost model makes of the writings of a draft: which value every living node is a writing
-/// of, and which writing the extraction would take for it (graph store design 3.6). This is the
-/// fixed point `extract` applies — the cost of a writing is its own plus the cost of the values it
-/// reads, repeated until nothing gets cheaper, the smallest node winning a tie — so what
-/// extraction would choose is read from one place, never guessed a second time.
+/// of, and which writing the extraction would take for it (graph store design 3.6). The initial
+/// choice is the bottom-up tree cost `extract` has always used; the shared-cost improvement then
+/// visits the values with several writings in canonical order and keeps a change only when the
+/// graph total decreases, so the chosen writings and the graph total are one answer read from one
+/// place, never guessed a second time.
 struct WritingChoice {
     /// Per node slot, the root of the class the node is a writing of (kInvalidNodeRef: no such
     /// node alive).
@@ -257,9 +243,11 @@ struct WritingChoice {
     /// Per node slot, the writing chosen for the class of the node (kInvalidNodeRef: no writing
     /// of that value is known to finish, e.g. every one of them reads the value itself).
     std::vector<gc_node_ref_t> chosen;
-    /// Per node slot, the cost of computing the value that way (infinity when none is known).
+    /// Per node slot, the tree cost of the chosen writing, from the initial bottom-up pass
+    /// (infinity when none is known). The extraction's own measure is the graph total; the
+    /// selected writings are `chosen`.
     std::vector<double> cost;
-    /// Per node slot, the model's cost of the writing itself, apart from what it reads.
+    /// Per node slot, the price of the writing itself, apart from what it reads.
     std::vector<double> own;
 };
 
@@ -480,6 +468,11 @@ struct ExtractStats {
     size_t classes = 0; // values with more than one writing
     size_t rewired = 0; // nodes whose inputs were changed to other writings
     size_t erased  = 0; // writings not chosen
+    // The total price of the selected writings: every selected node reachable from the graph's
+    // roots (ports, entry, exit, result, region results, writes and ordering nodes), each counted
+    // once, not once per path. Computed from the choice before rewiring and erasure; infinity if a
+    // value that is read has no writing to take.
+    double totalCost = 0.0;
     // Values whose writings could not be folded: a node's rewrite closed a cycle the graph did not
     // have, the step undid it, and the writings it reads stayed. Named, not swallowed: this is the
     // answer a graph whose folds all close a cycle gets, and it is the only case where a class is
@@ -680,6 +673,14 @@ class DraftWritings : private WritingObserver {
 
   private:
     struct Index;
+    /// The nodes one writing choice keeps: the chosen writings reachable from the graph's roots,
+    /// with the selected root values extraction reads. `totalCost` counts the price of every
+    /// selected node once.
+    struct ChoiceSelection;
+    /// Builds the selection of `choice` without changing the draft; `requireWritings` throws the
+    /// same errors extraction reports when a selected node reads a value with no writing, while
+    /// the cost search reads a missing writing as an infinite total instead.
+    ChoiceSelection selectChoice(const WritingChoice &choice, bool requireWritings);
     /// Fills `index_->roots` from every slot of the draft. It is the one candidate table both
     /// drivers read -- `rewrite` walks its `order`, `saturate` looks its rules up in its buckets --
     /// so the cross-round invariant (a draft only appends, at larger ids, and a slot's kind and

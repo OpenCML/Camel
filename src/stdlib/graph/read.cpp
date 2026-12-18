@@ -728,10 +728,12 @@ camel::core::OperId operOf(const NodeView &node, const Handle *handle, const cha
 }
 
 /// How dear one run of the node is: the relative cost its operator states in its record, and 1.0
-/// for a node whose operator states nothing or that runs no operator (a datum, a port). It is the
-/// reading a cost function makes instead of comparing the operator's name (design principles
-/// 9.11, "the cost of an extraction"): the operator's owner says the number once, in the record,
-/// and every cost function that reads it agrees on which of two writings is dearer.
+/// for a node whose operator states nothing or that runs no operator (a datum, a port). This is
+/// the node's price, not a total of what it reads; the engine sums the prices of the selected
+/// nodes once each. It is the reading a cost function makes instead of comparing the operator's
+/// name (design principles 9.11, "the cost of an extraction"): the operator's owner says the
+/// number once, in the record, and every cost function that reads it agrees on which of two
+/// writings is dearer.
 slot_t relativeCostKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle             = norm.get<Handle *>(0);
     const NodeView node            = viewOf(handle, "graph.relative_cost");

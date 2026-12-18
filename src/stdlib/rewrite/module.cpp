@@ -2876,41 +2876,32 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
 }
 
-/// A cost written in Camel, `(n: Node, inputs: float[]) => float`: what a writing costs, from its
-/// node and the costs of the cheapest writings of the values it reads (egg's `CostFunction`). A
-/// node that is no operator (a constant, a port, a branch) costs one more than its inputs do. The
-/// node is handed over as a `Node` of the transaction's graph rather than as its operator, so the
-/// function reads the operator, the shapes of the operands and the operator's own record -- the
-/// facts a target judges dear by -- and not a name. The function is Camel code, so it runs at a
-/// safepoint: it is rooted, and read again from the root at every call.
+/// A price written in Camel, `(n: Node) => float`: what one run of the node costs, without the
+/// costs of the values it reads (the engine accounts for those, counting every selected node
+/// once). A node that is no operator (a constant, a port, a branch) costs 1.0, as it did when the
+/// model summed; the price function is asked only about operator nodes. The node is handed over
+/// as a `Node` of the transaction's graph rather than as its operator, so the function reads the
+/// operator, the shapes of the operands and the operator's own record -- the facts a target
+/// judges dear by -- and not a name. The function is Camel code, so it runs at a safepoint: it is
+/// rooted, and read again from the root at every call.
 class CamelCostModel final : public camel::runtime::CostModel {
   public:
     CamelCostModel(Context &ctx, ::Function *cost, Type *costType)
         : vm_(std::make_shared<NodeVMSchedPass>(ctx.shared_from_this())),
           cost_(mm::autoSpace(), cost, costType, "rewrite.cost") {}
 
-    double
-    nodeCost(const camel::runtime::CostContext &, camel::runtime::gc_node_ref_t) const override {
-        return 1.0;
-    }
-
-    double totalCost(
-        const camel::runtime::CostContext &context, camel::runtime::gc_node_ref_t node, double own,
-        std::span<const double> inputs) const override {
+    double nodeCost(const camel::runtime::CostContext &context, camel::runtime::gc_node_ref_t node)
+        const override {
         const auto *header = context.transaction.graph().header(node);
-        double inputsTotal = 0.0;
-        for (double cost : inputs) {
-            inputsTotal += cost;
-        }
         if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper) {
-            return own + inputsTotal;
+            return 1.0;
         }
         const auto bytes = context.transaction.graph().payloadOf(node);
         if (bytes.size() < sizeof(camel::runtime::GCOperBody)) {
-            return own + inputsTotal;
+            return 1.0;
         }
-        // The node handle is rooted while the array of the input costs is made: that allocation
-        // can collect.
+        // The node handle is rooted while the call runs: the cost function may allocate and
+        // collect.
         auto *subject = camel::graphmod::Handle::createInTransaction(
             context.transaction,
             node,
@@ -2921,19 +2912,13 @@ class CamelCostModel final : public camel::runtime::CostModel {
             subject,
             camel::graphmod::HandleType::get(camel::graphmod::HandleKind::Node),
             "rewrite.cost.node");
-        Array *costs = Array::create(mm::autoSpace(), inputs.size());
-        for (size_t i = 0; i < inputs.size(); ++i) {
-            costs->set<Float64>(i, inputs[i]);
+        const slot_t args[1] = {toSlot(subjectRoot.getAs<camel::graphmod::Handle>())};
+        const slot_t answer  = vm_->callFunction(cost_.getAs<::Function>(), args);
+        const double price   = fromSlot<Float64>(answer);
+        if (!(price > 0.0)) {
+            throw std::logic_error("A cost function gives every node a positive price.");
         }
-        const slot_t args[2] = {
-            toSlot(subjectRoot.getAs<camel::graphmod::Handle>()),
-            toSlot(costs)};
-        const slot_t answer = vm_->callFunction(cost_.getAs<::Function>(), args);
-        const double total  = fromSlot<Float64>(answer);
-        if (!(total > 0.0)) {
-            throw std::logic_error("A cost function gives every writing a positive cost.");
-        }
-        return total;
+        return price;
     }
 
   private:
@@ -2941,11 +2926,12 @@ class CamelCostModel final : public camel::runtime::CostModel {
     mutable mm::RootHandle cost_;
 };
 
-/// The local `by:` cost of one candidate (2.12): the standard `extract` measure applied to the
-/// writing the candidate built and the values it reads, with the candidate's root treated as the
-/// value being written (so a right side that reads it does not charge itself). Existing values
-/// outside the candidate keep their own writings' cost; the shared ones are counted by both
-/// candidates, as extraction's cost counts them.
+/// The local `by:` cost of one candidate (2.12): the shared-cost measure applied to the writing
+/// the candidate built and the values it reads, with the candidate's root treated as the value
+/// being written (so a right side that reads it does not charge itself). Every node reachable
+/// from the candidate's result counts once; existing values outside the candidate keep their own
+/// writings' cost, and the shared ones are counted once by each candidate, as extraction's total
+/// counts them.
 static std::function<double(const camel::runtime::RewriteCandidate &)>
 makeByCost(Context &ctx, ::Function *cost, Type *costType) {
     auto model = std::make_shared<CamelCostModel>(ctx, cost, costType);
@@ -2955,40 +2941,32 @@ makeByCost(Context &ctx, ::Function *cost, Type *costType) {
         const auto &graph = transaction.graph();
         const camel::runtime::CostContext costContext{transaction, &ctx};
         const gc_node_ref_t root = candidate.match.root;
-        std::unordered_map<gc_node_ref_t, double> memo;
-        std::unordered_set<gc_node_ref_t> active;
-        std::function<double(gc_node_ref_t)> costOf = [&](gc_node_ref_t node) -> double {
-            if (node == camel::runtime::kInvalidNodeRef || node == root) {
-                return 0.0;
+        std::unordered_set<gc_node_ref_t> visited;
+        std::vector<gc_node_ref_t> stack;
+        const auto visit = [&](gc_node_ref_t node) {
+            if (node != camel::runtime::kInvalidNodeRef && node != root && graph.alive(node) &&
+                visited.insert(node).second) {
+                stack.push_back(node);
             }
-            if (const auto found = memo.find(node); found != memo.end()) {
-                return found->second;
-            }
-            // A candidate's right side must not read its own value (2.12); the guard also keeps a
-            // malformed pre-existing cycle from recursing forever.
-            if (!active.insert(node).second) {
-                return 0.0;
-            }
-            if (!graph.alive(node)) {
-                active.erase(node);
-                return 0.0;
-            }
-            std::vector<double> inputs;
-            const auto addInputs = [&](std::span<const gc_node_ref_t> nodes) {
-                for (const gc_node_ref_t input : nodes) {
-                    inputs.push_back(costOf(input));
-                }
-            };
-            addInputs(graph.normInputsOf(node));
-            addInputs(graph.withInputsOf(node));
-            addInputs(graph.view().predecessors(node, camel::graph::EdgeKind::Sync));
-            const double own   = model->nodeCost(costContext, node);
-            const double total = model->totalCost(costContext, node, own, inputs);
-            active.erase(node);
-            memo.emplace(node, total);
-            return total;
         };
-        return costOf(candidate.result);
+        visit(candidate.result);
+        double total = 0.0;
+        while (!stack.empty()) {
+            const gc_node_ref_t node = stack.back();
+            stack.pop_back();
+            total += model->nodeCost(costContext, node);
+            for (gc_node_ref_t input : graph.normInputsOf(node)) {
+                visit(input);
+            }
+            for (gc_node_ref_t input : graph.withInputsOf(node)) {
+                visit(input);
+            }
+            for (gc_node_ref_t wait :
+                 graph.view().predecessors(node, camel::graph::EdgeKind::Sync)) {
+                visit(wait);
+            }
+        }
+        return total;
     };
 }
 
@@ -3008,10 +2986,10 @@ slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 /// `rewrite::extract cost=<module>::<function>`: the same choice as a **pass** of the pipeline, the
 /// only extraction there is (extraction names its cost, and nothing extracts on its
-/// own). The cost is a function value the pipeline names -- `rules::nodes` counts the nodes of a
-/// writing -- so the pass hands the function to `CamelCostModel` and the kernel's `extractWritings`
-/// does the rest. The pass lives in this module and not in the kernel because a cost function is
-/// called with a node of the `graph` module's `Node` type, which the kernel does not link.
+/// own). The cost is a function value the pipeline names -- `rules::nodes` prices every node one --
+/// so the pass hands the function to `CamelCostModel` and the kernel's `extractWritings` does the
+/// rest. The pass lives in this module and not in the kernel because a cost function is called
+/// with a node of the `graph` module's `Node` type, which the kernel does not link.
 ///
 /// It accepts the state with several writings, which is the state it is for: a driver that refused
 /// it would leave the pipeline no way to extract at all.

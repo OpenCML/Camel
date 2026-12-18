@@ -19,7 +19,7 @@
  * value are diagnostics) and hands the factory a PassArgs with every parameter set: the written
  * value or the default the declaration evaluates once, where it is.
  *
- * One type is not a constant: a function parameter (`cost: (n: Node, inputs: float[]) => float`)
+ * One type is not a constant: a function parameter (`cost: (n: Node) => float`)
  * takes the *function value* its word names, written `<module>::<function>` -- the same value
  * `rewrite::extract<cost>` takes. The pipeline resolves the name while it reads the call, so a
  * name that is no function is a diagnostic of the call at the position of the word, and the pass
@@ -82,7 +82,7 @@ struct PassParam {
     /// the same as a parameter that has no value at all.
     bool nullable = false;
     /// The type as the declaration wrote it, when that says more than `type` does: a function
-    /// parameter's `(n: Node, inputs: float[]) => float`. Empty for the scalar types, whose name
+    /// parameter's `(n: Node) => float`. Empty for the scalar types, whose name
     /// `passParamTypeName` gives.
     std::string written = {};
 };
@@ -92,7 +92,7 @@ struct PassParam {
 struct PassFunction {
     std::string name; // `<module>::<function>`, as written
     slot_t value = 0; // the function value (`::Function *`)
-    /// The function's type, as the library declares it (`(n: Node, inputs: float[]) => float` for
+    /// The function's type, as the library declares it (`(n: Node) => float` for
     /// `rules::nodes`): what a pass hands on when it gives the value to something that calls it,
     /// rather than calling it itself (`rewrite::extract` builds a cost model over the value).
     camel::core::type::Type *type = nullptr;
