@@ -32,11 +32,10 @@ func isMatmul(n: Node) => bool {
     return opText(n) == 'tensor:matmul'
 }
 
-/// The product nodes of `chain` after whatever the pipeline named before this pass did: their
-/// result shapes (which association they belong to) and their own prices (the formula's answer for
-/// that call).
-export func report::<F>(p: F) => F! spelling sync {
-    let rows = view d = p {
+/// The product rows of `chain` in what `p` reads: their result shapes (which association they
+/// belong to) and their own prices (the formula's answer for that call).
+func matmulRows::<F>(p: F) => string[] spelling {
+    return view d = p {
         let found = graphs(d)->filter<func (g: Graph) => bool {
             name(g) == 'chain'
         }>
@@ -46,9 +45,25 @@ export func report::<F>(p: F) => F! spelling sync {
             '{} {}'->format<shape_text(n) ?? '-', relative_cost(n)>
         }>()
     }
+}
+
+/// The product rows of `chain` after whatever the pipeline named before this pass did.
+export func report::<F>(p: F) => F! spelling sync {
+    let rows = matmulRows(p)
     println('chain matmuls', len(rows))
     println('chain rows', rows->join<' | '>)
     return p
+}
+
+/// The saturation with the report of both associations before extraction. A pass is refused a
+/// program that already has values with several writings unless it extracts them; the pass that
+/// saturates may read the state it just made, and `std::nop` then takes it without extracting.
+export func saturated_report::<F>(p: F) => F! spelling sync {
+    let saturated = p->saturate<[right_associate]> !! p
+    let rows = matmulRows(saturated)
+    println('chain matmuls', len(rows))
+    println('chain rows', rows->join<' | '>)
+    return saturated
 }
 
 func chain(a: f32[1000, 2], b: f32[2, 1000], c: f32[1000, 2]) => f32[1000, 2] {
@@ -60,5 +75,6 @@ func main() sync {
     let b = reshape<[2, 1000]>(full([2, 1000], f32(1.0)))
     let c = reshape<[1000, 2]>(full([1000, 2], f32(1.0)))
     let d = chain(a, b, c)
-    println(d[0][0])
+    let result = if d[0][0] == f32(2000.0) then 'ok' else 'wrong'
+    println('chain result', result)
 }

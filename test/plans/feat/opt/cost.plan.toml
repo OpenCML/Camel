@@ -2,7 +2,9 @@
 #
 # `relative_cost(n)` is the operator's own statement of how dear one run of it is (design principles
 # 9.11): `builtin_semantics.cpp` states 8 for a division and a remainder and 3 for a multiplication,
-# through `CppRegistration::relativeCost`, and every other operator is left silent and reads as 1.0.
+# while tensor operators state a formula over the operand and result types through the same record
+# item. An operator that states nothing still reads as 1.0 at `graph.relative_cost`; that is the
+# reading's policy for silence, not a statement in the record.
 # The statement is one item of the operator's record, and a record is assembled from several
 # entrances: the core declares the arithmetic, and `operator_registry.cpp#mergeRecord` merges each
 # entrance's statement into the one record. An item `mergeRecord` does not merge is an item that is
@@ -23,7 +25,16 @@
 # `cost.nodes_ignores_the_record` prints the division and its own 8.0,
 # `cost.default_reads_the_record` prints the two products and their own 3.0.
 #
-# The three entries are one reading each and they need all three:
+# The shape reading is `matrix_chain.cml`: for A[1000, 2], B[2, 1000], C[1000, 2], `(A @ B) @ C`
+# computes two products of 2,000,000 multiply-adds and `A @ (B @ C)` two products of 4,000. A rule
+# writes the right association from the left one, so saturation leaves both writings of one value.
+# `matrix_chain::saturated_report` prints the saturating pass's state before extraction, each
+# matmul's result shape and its own price from the record; the saturated entry is the control that
+# both writings are there, and the extraction entry reads the same report after
+# `rewrite::extract cost=rules::default` keeps the right association and executes it. The node
+# count alone cannot separate the associations: both are two products.
+#
+# The `cost_choice` entries are one reading each and they need all three:
 #
 #   saturated_both_writings  the saturation leaves one class with the two writings, so the choice
 #                            below is a choice and not a program that had one writing all along. A
@@ -91,5 +102,75 @@ case = "../../../cases/opt/cost/cost_choice.cml"
 args = ["${case}", "cost_choice::tabled", "rewrite::extract", "cost=rules::nodes", "cost_choice::report", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["halve div 1 mul 0", "std:op/div_d=8.0", "4.0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+[[tests]]
+name = "cost.matrix_chain_both_writings"
+desc = "The saturation of `matrix_chain.cml` under the program's own rule leaves one three-matrix product with both associations: four matmul nodes. `saturated_report` reads the state the saturating pass just made and prints each node's result shape and its own price from the operator record: the left writing `(A @ B) @ C` has two products of 2,000,000 multiply-adds, and the right writing `A @ (B @ C)` two products of 4,000. This entry is the positive control for the extraction below: with no rule application there would be two nodes and no choice of association."
+kind = "behavior"
+case = "../../../cases/opt/cost/matrix_chain.cml"
+args = ["${case}", "matrix_chain::saturated_report", "std::nop"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
+  const countLine = lines.find((line) => line.startsWith('chain matmuls '))
+  assert(countLine === 'chain matmuls 4', `expected four matmuls, got: ${countLine}`)
+  const rowLine = lines.find((line) => line.startsWith('chain rows '))
+  assert(rowLine, 'the report printed no row line')
+  const rows = rowLine.slice('chain rows '.length).split(' | ').filter((row) => row.length > 0).map((row) => {
+    const m = /^f32 \[([^\]]+)\] (\S+)$/.exec(row.trim())
+    assert(m, `unreadable row: ${row}`)
+    return { shape: m[1].replace(/\s+/g, ''), cost: Number(m[2]) }
+  })
+  const expected = [
+    ['1000,1000', 2000000],
+    ['1000,2', 2000000],
+    ['2,2', 4000],
+    ['1000,2', 4000],
+  ]
+  assert(rows.length === expected.length, `expected ${expected.length} rows, got ${rows.length}: ${JSON.stringify(rows)}`)
+  for (const [shape, cost] of expected) {
+    const i = rows.findIndex((row) => row.shape === shape && row.cost === cost)
+    assert(i >= 0, `missing row ${shape} at ${cost}: ${JSON.stringify(rows)}`)
+    rows.splice(i, 1)
+  }
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "cost.matrix_chain_default_reads_shapes"
+desc = "`rewrite::extract cost=rules::default` on the saturated three-matrix chain chooses the right association `A @ (B @ C)`: the report after extraction prints two matmuls, the inner result `f32 [2, 2]` at 4,000 and the outer `f32 [1000, 2]` at 4,000, and the program still computes 2000. The left association would print a `f32 [1000, 1000]` node at 2,000,000 and an outer `f32 [1000, 2]` at 2,000,000, so the rows and the count are the reading that the shape formulas, not the node count, decided the choice."
+kind = "behavior"
+case = "../../../cases/opt/cost/matrix_chain.cml"
+args = ["${case}", "matrix_chain::tabled", "rewrite::extract", "cost=rules::default", "matrix_chain::report", "std::nvm"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
+  const countLine = lines.find((line) => line.startsWith('chain matmuls '))
+  assert(countLine === 'chain matmuls 2', `expected two matmuls, got: ${countLine}`)
+  const rowLine = lines.find((line) => line.startsWith('chain rows '))
+  assert(rowLine, 'the report printed no row line')
+  const rows = rowLine.slice('chain rows '.length).split(' | ').filter((row) => row.length > 0).map((row) => {
+    const m = /^f32 \[([^\]]+)\] (\S+)$/.exec(row.trim())
+    assert(m, `unreadable row: ${row}`)
+    return { shape: m[1].replace(/\s+/g, ''), cost: Number(m[2]) }
+  })
+  const expected = [
+    ['2,2', 4000],
+    ['1000,2', 4000],
+  ]
+  assert(rows.length === expected.length, `expected ${expected.length} rows, got ${rows.length}: ${JSON.stringify(rows)}`)
+  for (const [shape, cost] of expected) {
+    const i = rows.findIndex((row) => row.shape === shape && row.cost === cost)
+    assert(i >= 0, `missing row ${shape} at ${cost}: ${JSON.stringify(rows)}`)
+    rows.splice(i, 1)
+  }
+  assert(lines.includes('chain result ok'), `the chain did not compute the expected value: ${JSON.stringify(lines.slice(-4))}`)
+}
+"""
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000

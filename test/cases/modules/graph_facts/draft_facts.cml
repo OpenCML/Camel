@@ -49,9 +49,9 @@ func main() spelling sync {
             println('draft shape')
             println(d->map<func (n: Node) => string { shape_text(n) ?? '-' }>)
             println('published dims')
-            println(p->map<func (n: Node) => int?[]? { shape_dims(n) }>)
+            println(p->map<func (n: Node) => (int?)[]? { shape_dims(n) }>)
             println('draft dims')
-            println(d->map<func (n: Node) => int?[]? { shape_dims(n) }>)
+            println(d->map<func (n: Node) => (int?)[]? { shape_dims(n) }>)
         }
     }
 }

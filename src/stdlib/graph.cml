@@ -516,7 +516,7 @@ export func shape_text(n: Node) => string?
 /// operator's price formula read (`relative_cost`); `shape_text` is for display only.
 /// @example-fragment n is a node of the surrounding pass
 /// @example shape_dims(n)    // [2, 3]
-export func shape_dims(n: Node) => int?[]?
+export func shape_dims(n: Node) => (int?)[]?
 
 /// The numeric permissions the program granted the node, as a bit set (0 for none).
 /// @example-fragment n is a node of the surrounding pass
