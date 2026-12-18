@@ -12,8 +12,9 @@
  *  - every graph block is decoded by the runtime graph block format and bound under the program
  *    number its unit-local id has in this load (`firstGraphId + localId`);
  *  - a callee of the unit is resolved through the unit's own number table, never through a number
- *    frozen into the body; a callee of another unit, an object constant, a graph outside the unit,
- *    the unit root and a graph that is not executable are refused;
+ *    frozen into the body. A callee of another unit is resolved only when the caller passes the
+ *    targets that unit's table gave; without them an external callee is refused, as are an object
+ *    constant, a graph outside the unit and a graph that is not executable;
  *  - the target program is the one the caller names, and it is expected to be a context's reserved
  *    program: binding a graph into a manager-owned program gives that graph the context's fact
  *    store, and validation derives the graph's control regions through it. A `Program` made outside
@@ -21,11 +22,11 @@
  *    the check. The graphs are validated after every one is bound, because the call, edge and port
  *    checks read the callees.
  *
- * A load does not link the unit root: the function graphs a unit body carries have the unit root
- * as their owner, and the slice that loads them leaves that owner invalid. The canonical form does
- * not read the owner; a later slice that builds a unit's top-level segment binds the root and
- * passes its number here so the owner can be linked. A block whose type-specialization root or
- * inline source is the unit root is refused until that slice exists.
+ * The unit root is linked when the caller passes one: the function graphs a unit body carries have
+ * the unit root as their owner, and a load that names the already-existing root binds them to it.
+ * A load without one leaves that owner invalid, which is what a body loaded before its top-level
+ * segment exists needs. The canonical form does not read the owner. A block whose
+ * type-specialization root or inline source is the unit root is refused until a root is passed.
  *
  * Failure leaves the target program as it was before this call started, apart from graphs this
  * call already bound: `Program` has no unbind operation. A caller that treats a failed load as a
@@ -37,6 +38,7 @@
 #include "camel/compile/cache/unit_body.h"
 #include "camel/core/graph_id.h"
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -59,10 +61,20 @@ struct UnitBodyLoadResult {
 /// Loads every graph of `body` into `program`, numbering the unit's graphs from `firstGraphId`:
 /// graph `localId` takes `firstGraphId + localId`. `firstGraphId` must be a valid graph number and
 /// the body's local ids must be 0..count-1 in order (the canonical form `decodeUnitBody` produces).
+/// `unitRoot`, when valid, must already be a graph of `program`; the graphs the body owns through
+/// the unit root are linked to it. `kInvalidGraphId` leaves that owner invalid.
+///
+/// `resolvedCallees`, when non-empty, holds one target list per graph, in the body's order, as
+/// `resolveUnitBody` produces it. It is what lets a callee of another unit be loaded: the target's
+/// `programGraphNumber` is the graph number the block's reference table entry takes. Empty keeps
+/// the unit-local-only load: a callee of another unit is refused. A provided list must have one
+/// entry per graph, and every target must agree with the callee it resolves.
 ///
 /// The body's interface bytes and its segment count are not read here. A graph must name a segment
 /// the body has, and every graph block must be a function graph of this slice's format.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
-    const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program);
+    const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
+    camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
+    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {});
 
 } // namespace camel::compile::cache
