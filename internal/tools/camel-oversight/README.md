@@ -149,3 +149,7 @@ takes those still unread out of the queue (`agent.inbox.remove`) before it is de
 it withdrew and which were already read. `/oversee/state` lists `queuedDispatches`. The plugin's own
 messages replace their unread predecessor of the same kind. A reader back after more than five missed
 events gets one `missed` summary instead of a replay.
+
+## Self-checks
+
+The plugin's own checks live beside it and are run by hand when the plugin changes, not by the language's test plans: `node internal/tools/camel-oversight/stuck.test.mjs` (a dispatch queued behind the watched session's turn is news once it has waited the limit or the turn has run that long). The older ones under `test/tools/oversight-*.test.mjs` are to move here with them.

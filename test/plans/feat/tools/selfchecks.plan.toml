@@ -1007,18 +1007,6 @@ expect_stdout_contains = ["oversight-redeliver: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
-[[tests]]
-name = "selfchecks.oversight_stuck"
-desc = "`test/tools/oversight-stuck.test.mjs`: a dispatch queued behind the watched session's turn is news once it has waited the limit or the turn holding it has run that long, so a reorganize that renews the queue does not reset the clock; nothing queued, or an idle session, is not news."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-stuck.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-stuck: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
-
 # Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
 # test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
 # selection for a .cml added under benchmarks/ and one under internal/.
