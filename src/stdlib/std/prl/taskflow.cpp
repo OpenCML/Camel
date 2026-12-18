@@ -1492,7 +1492,15 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
                     }
                     walk_.yielded = false;
                     std::atomic<uint32_t> tailNode{0};
-                    owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
+                    std::atomic<uint32_t> tailPosition{camel::runtime::ExecPlan::kNotInPlan};
+                    owner_->runLinearBody(
+                        *plan_,
+                        frame_,
+                        tailNode,
+                        tailPosition,
+                        region,
+                        walk_.position,
+                        &walk_);
                     if (!walk_.yielded) {
                         exhausted_ = true;
                         break;
