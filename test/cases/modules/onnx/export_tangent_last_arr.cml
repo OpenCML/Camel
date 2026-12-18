@@ -11,8 +11,6 @@
  * followed by the `Squeeze` that takes the axis away. A start of -1 with an end of -1 would be an
  * empty slice, which is why the end is the extent and not the position.
  */
-import { get_env } from env
-import { export_model } from onnx
 import { last_of } from std::kernels
 
 
@@ -22,17 +20,6 @@ func picked(w: float[3]) => float[?] {
     return if last_of(w) > 0.0 then w->slice<0, 0, 2> else w->slice<0, 0, 3>
 }
 
-func main() => string! sync {
-    let w = [1.0, 2.0, 3.0] as float[3]
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
-        func (w: float[3]) => float[?] {
-            picked(w)
-        },
-        (w)
-    ) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+func main(w: float[3]) => float[?] {
+    return picked(w)
 }

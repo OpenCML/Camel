@@ -4,13 +4,10 @@
  * counter against a bound computed from the data, with an argument that never changes).
  * Checked on ONNX Runtime against NumPy for depths 0 to 6 (artifacts: b2/probes/check_loop.py).
  *
- * The same program with the request as the program's own result, for the `onnx::export_model` pass:
- * that pass reads requests from the top level of the entry graph, so a `main` that takes the
- * request apart with `match` (the run-time case, where the refusal is reported) hides it from
- * the pass. Running this one still reports the refusal: the request is what `main` answers.
+ * The pass door of the same two recursions: `main` is the function the pass translates, so the
+ * plan's `onnx::export_model` stage writes the model without running the program. The run-time
+ * door is `export_loop.cml`, which saves the same function through `model` and `save`.
  */
-import { get_env } from env
-import { export_model } from onnx
 import { reshape, sum, tanh } from tensor
 
 // Depth depends on the data only: halve until the sum is below 1.
@@ -23,15 +20,11 @@ func iterate(i: int, n: int, v: float[...], w: float[...]) => float[...] {
     return if i >= n then v else iterate(i + 1, n, tanh(v @ w) + v, w)
 }
 
-func model(x: float[...], w: float[...]) => (float[...], float[...]) {
+func forward(x: float[2, 2], w: float[2, 2]) => (float[...], float[...]) {
     let steps = int(float(sum(x * x)) * 0.2)
     return (halve(x), iterate(0, steps, x, w))
 }
 
-func main() => void! sync {
-    let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0])
-    let w = reshape<[2, 2]>([0.5, -0.25, 0.1, 0.3])
-    export_model<out: get_env('ONNX_OUT') ?? ''>(func (x: float[...], w: float[...]) => (float[...], float[...]) {
-        model(x, w)
-    }, (x, w))
+func main(x: float[2, 2], w: float[2, 2]) => (float[...], float[...]) {
+    return forward(x, w)
 }

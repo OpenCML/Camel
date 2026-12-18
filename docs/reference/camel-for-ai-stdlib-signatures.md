@@ -1004,11 +1004,10 @@ pi_hits: (samples: int, seed: int) => int panic
 asian_call_price: (paths: int, steps: int, seed: int) => float panic
 ```
 
-**`onnx`** — import { ... } from onnx — 6 name(s)
+**`onnx`** — import { ... } from onnx — 5 name(s)
 
 ```text
 supported_operators: () => string[]
-export_model: <out: string, dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => void! when is_function::<F>()
 export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
 save: <out: string> (m: Model<F>) => void!
 model: <dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => Model<F>! when is_function::<F>()

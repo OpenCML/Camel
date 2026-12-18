@@ -13,7 +13,7 @@
  */
 
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { load_npy, save_npy, set_num_threads } from tensor
 import { now } from time
 
@@ -56,7 +56,7 @@ func timed(
 func export_onnx(forward: (x: f32[...]) => f32[...], path: string) => int sync {
     let x = load_npy::<f32>(get_env('CAMEL_BENCH_INPUT') ?? '')
     let start = now()
-    let r = export_model<out: path>(forward, x)
+    let r = model(forward, x)->save<out: path>
     return match r {
         case error e => sync {
             println(e)

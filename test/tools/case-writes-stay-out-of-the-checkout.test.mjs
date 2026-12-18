@@ -4,11 +4,9 @@
 /**
  * A case program that writes a file names the file, not the directory it lands in.
  *
- * `onnx::export_model` is a translation pass, and it refuses an output path that is a value rather
- * than a constant of the graph (`the output path of onnx.export_model is a value computed by
- * 'std:str/format', not a constant of the graph; name the model file`), so
- * `test/cases/modules/onnx/ort_const_under_as.cml` writes `affine.onnx` beside the process's current
- * directory and cannot choose one of its own. What keeps such a model out of the checkout is the
+ * `test/cases/modules/onnx/ort_const_under_as.cml` saves three models with literal paths
+ * (`save<out: 'affine.onnx'>`, ...): they name files beside the process's current directory, and
+ * the program chooses no directory of its own. What keeps such a model out of the checkout is the
  * host: every harness starts a case program in a directory of its own -- the sweep's worker makes
  * one per case under its run root (`check-plan-refs.mjs#worker`), the ONNX drivers run the compiler
  * in a `TemporaryDirectory()` (`ort_const_under_as.py#main`).
@@ -36,8 +34,8 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const CASE = path.join(ROOT, 'test', 'cases', 'modules', 'onnx', 'ort_const_under_as.cml')
-// The three names `ort_const_under_as.cml` exports. They are literals in the case and have to be:
-// a translation pass refuses a path that is a value (the header quotes it).
+// The three names `ort_const_under_as.cml` saves. They are literals in the case, so the files land
+// beside the directory the case process starts in.
 const MODELS = ['affine.onnx', 'checked.onnx', 'step.onnx']
 
 const home = process.env.CAMEL_HOME || path.join(ROOT, 'out', 'latest')

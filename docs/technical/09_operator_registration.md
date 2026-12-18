@@ -163,7 +163,7 @@ C++ 模块也可以导出值（设计原则 10.1）：在构造函数里 `export
 遍与调度器按编号认算子，不比较 URI 文本：
 
 - 核心认得的算子有编译期常量形式的编号（`camel::core::oper::VarNew`、`VarGet`、`MapArr` 等 `:mark/` 算子、`Isolate`），算子表构造时按固定顺序先驻留它们的 URI；
-- 模块自己的遍要认本模块的算子时，把 URI 驻留一次（函数内的静态量）再比较编号，例如 `autodiff:grad`、`tensor:matmul`、`onnx:export_model`；
+- 模块自己的遍要认本模块的算子时，把 URI 驻留一次（函数内的静态量）再比较编号，例如 `autodiff:grad`、`tensor:matmul`、`onnx:model`；
 - 三个族是表项上的标志，在 URI 第一次驻留时由前缀定下：`isBuiltin`（`:` 开头，没有模块协议）、`isMarked`（`:mark/`，调度器自己执行、会调用收到的函数值）、`isAssignment`（`:op/assn` 开头的赋值与复合赋值）。
 
 URI 仍是调度器向执行器管理器查实现时的键，也是诊断里显示的名字。

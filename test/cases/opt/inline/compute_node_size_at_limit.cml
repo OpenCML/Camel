@@ -1,19 +1,20 @@
 /**
  * A `main` that reaches a recursion (through `spin`) and whose own computation is exactly the
- * limit of "small": eight compute nodes. The inliner copies it into the entry graph, so the
- * call of `main` does not survive; `compute_node_size_over_limit.cml` is the same program with
- * one statement more. How small a function is counts its own compute nodes only: its OPERs, the
- * calls it makes and its structural nodes; a constant, a parameter, a GATE and what an inline
- * splice adds are not counted.
+ * limit of "small": eight compute nodes. The inliner copies it into the entry graph, so the call
+ * of `main` does not survive; `compute_node_size_over_limit.cml` is the program one node over the
+ * limit. How small a function is counts its own compute nodes only: its OPERs, the calls it makes
+ * and its structural nodes; a constant, a parameter, a GATE and what an inline splice adds are
+ * not counted.
+ *
+ * This case carries no export statement. A model is written by `model` then `save` since the
+ * request road was deleted, and a `main` that holds those two calls is not copied into the entry
+ * graph at any size -- eight, seven and six compute nodes all read no inline region, while the
+ * same `main` without the statement is inlined at eight: what the inliner declines there is the
+ * function value the model call carries, not the count. So the export statement lives in the
+ * companion case, which is not inlined and is the program the onnx plan's refusal row reads.
  */
 
-import { export_model } from onnx
 import { cpu_count } from process
-import { reshape } from tensor
-
-func double(t: f32[...]) => f32[...] {
-    return t * 2.0
-}
 
 func spin(n: int) => int sync {
     println(n)
@@ -23,8 +24,9 @@ func spin(n: int) => int sync {
 func main() sync {
     // Unbound on purpose: this `main` is measured by the number of compute nodes it holds, and
     // reading the refusal would add nodes to the number the case is about.
-    export_model<out: 'tmp/test/onnx/compute_node_size_at_limit.onnx'>(double, reshape<[2]>([1.0, 2.0]))
     let x = cpu_count()
+    println(x)
+    println(x)
     println(x)
     println(x)
     println(x)

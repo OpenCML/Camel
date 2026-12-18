@@ -20,7 +20,7 @@
 import { with_grad } from autodiff
 import { get_env } from env
 import { sgd, save_params } from nn
-import { export_model } from onnx
+import { model, save } from onnx
 import { mean, abs, reshape, ones, save_npy } from tensor
 
 type Sc = { w: f32[...] }
@@ -79,7 +79,7 @@ func do_run(m: Sc) => int sync {
 func do_export(m: Sc) => int sync {
     let out = get_env('ONNX_OUT') ?? ''
     return if (get_env('WHAT') ?? '') == 'fwd' then sync {
-        let r = export_model<out: out>(fwd, (m, input_a()))
+        let r = model(fwd, (m, input_a()))->save<out: out>
         return match r {
             case error e => sync {
                 println(e)
@@ -91,7 +91,7 @@ func do_export(m: Sc) => int sync {
             }
         }
     } else sync {
-        let r = export_model<out: out>(step, (m, input_a()))
+        let r = model(step, (m, input_a()))->save<out: out>
         return match r {
             case error e => sync {
                 println(e)

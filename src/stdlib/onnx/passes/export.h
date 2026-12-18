@@ -2,36 +2,35 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * onnx::export_model: the ONNX exporter as the last pass of a pipeline.
+ * onnx::export_model: the ONNX exporter as a pass of a pipeline.
  *
- *   camel m.cml std::macro std::opt onnx::export_model
+ *   camel m.cml std::macro std::opt onnx::export_model out="model.onnx"
  *
- * The export request is the program's own `onnx.export_model(fn, example,
- * path[, dynamic_axes[, target]])` call: the pass looks for it in the entry
- * graph the preceding passes left, where its arguments must be constants (the
- * function, with constant captures; the example values; the options). The
- * output path may instead be given as the pass's parameter `out`,
- * `onnx::export_model out="model.onnx"`, which overrides the call's path argument.
+ * The pass translates the program's entry function (`main`) as the preceding
+ * passes left its graph. It finds nothing else to export; a function other than
+ * `main` is exported from the program with `model(fn, example)->save<out: ...>`.
+ * The output file is the pass's parameter `out`.
  *
- * The pass translates the function's graph as the preceding passes left it
- * (exporter.h, translateFunction). It does not expand macros, devirtualize,
- * specialize calls, inline or unroll: a function graph that still contains a
- * call or an unexpanded macro operator is refused with the diagnostic
- * RuntimeDiag::TranslationRefused at the node, naming the pass that should
- * have run. The one preparation it performs itself is the one that needs the
- * example inputs, which no earlier pass has: the parameters take the examples'
- * types (dtype and shape), and what those types make constant is folded
- * (std::cxx::fold and std::cxx::dce on the bound copy of the function; the
- * program's own graphs are not modified).
+ * The pass translates the entry graph (exporter.h, translateEntryGraph). It
+ * does not expand macros: a graph that still contains an unexpanded macro
+ * operator is refused with the diagnostic RuntimeDiag::TranslationRefused at the
+ * node, naming std::macro. It finishes the export simplification of the entry
+ * program itself: it binds the entry function's declared parameter types
+ * (element type and shape) to the model inputs, re-infers node types, inlines
+ * the calls the export simplification can inline (including the call of `main`)
+ * and folds what those types make constant (the export rewrite config on the
+ * prepared program; the program's own graphs are not modified). A call that
+ * remains after that is refused, located at the node.
  *
  * What it prints, it prints because a parameter asked for it: `trace=true` every
- * lowered call with the facts of its arguments, `dump=true` the simplified graph
- * that is translated, `prep_stats=true` the size of the function when the export
- * receives it and after its own simplification. A run that asks for nothing
- * prints nothing but the file it wrote.
+ * lowered call with the facts of its arguments, `dump=true` the graph that is
+ * translated, `prep_stats=true` the size of the graph when the export receives
+ * it and after its preparation. A run that asks for nothing prints nothing but
+ * the file it wrote.
  *
- * Nothing is written when any request is refused, and the program is not
- * executed (the pass consumes the graph).
+ * Nothing is written when the translation is refused. The pass hands the graph
+ * on, like any translation pass: write `std::nop` after it when the program is
+ * not to run.
  */
 
 #pragma once

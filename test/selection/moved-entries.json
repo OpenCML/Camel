@@ -4006,6 +4006,20 @@
           "plan": "test/plans/feat/consistency/comprehension.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "modules.onnx/pass_export_var_arm",
+          "new": "modules.onnx/export_var_arm",
+          "plan": "test/plans/feat/modules/onnx.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.onnx/pass_export_var_outer",
+          "new": "modules.onnx/export_var_outer",
+          "plan": "test/plans/feat/modules/onnx.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

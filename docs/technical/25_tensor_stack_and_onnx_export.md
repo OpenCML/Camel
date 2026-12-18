@@ -51,7 +51,7 @@ one definition.
 
 ```text
             +-----------------------------------------------+
-  modules/  |  onnx module: export_model<out: path>(fn, x)  |
+  modules/  |  onnx module: model(fn, x) -> save<out: path>  |
             |  partial evaluator + lowering table (by URI)  |
             |  + protobuf writer                            |
             +-----------------------+-----------------------+
@@ -312,16 +312,17 @@ module contributes `tensor::fuse`:
 
 ### 3.6 ONNX export (`lib/onnx/`)
 
-Export is a runtime operator, not a tracer:
+Export starts by making a model and writing it, not by tracing:
 
 ```camel
-import { export_model } from onnx
-export_model<out: 'model.onnx'>((x: Tensor): Tensor => forward<model>(x), example_x)
+import { model, save } from onnx
+model<dynamic_axes: axes>((x: Tensor): Tensor => forward<model>(x), example_x)->save<out: 'model.onnx'>
 ```
 
-(`export` is a Camel keyword, hence `export_model`.) The file the model is written to is a
-`with` argument — a runtime value, so the call gives it by name. The first argument is a
-function value: a runtime graph (`GCGraph`) plus its closure. The exporter
+(`export` is a Camel keyword, hence the pass name `export_model`; a model is made and saved with
+`model` and `save`.) The file the model is written to is `save`'s `with` argument — a runtime value,
+so the call gives it by name. The first argument of `model` is a function value: a runtime graph
+(`GCGraph`) plus its closure. The exporter
 partially evaluates that graph, demand-driven from its return value, with the
 parameter bound to a symbolic tensor carrying `example_x`'s dtype and shape.
 Every node evaluates to either a constant or a symbolic tensor:
@@ -384,7 +385,7 @@ Every node evaluates to either a constant or a symbolic tensor:
   becomes an ONNX `If`; each arm is emitted into its own subgraph (values first
   computed inside an arm stay in that arm). Matches on input-dependent values
   are rejected.
-- `export_model<out: path, dynamic_axes: axes>(fn, x)` leaves input axes dynamic (axis 0
+- `model<dynamic_axes: axes>(fn, x)->save<out: path>` leaves input axes dynamic (axis 0
   is named `batch`). `shape(x)` then becomes `Shape`, but its statically known
   entries are tracked, so `shape(x)[3]` still folds and only the dynamic
   extent flows through `Gather`/`Concat`; `zeros::<f32>(shape)` becomes
@@ -604,7 +605,7 @@ rejection reason. That resolver extension is part of step 2.
 - `lib/onnx/`: `value.h` (constant / symbolic values), `emitter.*` (graph
   construction, initializer deduplication, dtype casts), `lowering.*` (49
   tensor and nn lowerings, opset-aware), `exporter.*` (partial evaluator),
-  `module.*` (`onnx.export_model`).
+  `module.*` (`model`, `save`, `run`).
 - All four benchmark models export; the models pass `onnx.checker` (full check)
   and match the NumPy float64 reference under ONNX Runtime (max abs error
   7e-7 MLP, 5e-7 LeNet, 4e-7 GRU, 1.7e-6 Transformer). The GRU's 16 steps

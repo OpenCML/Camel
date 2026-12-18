@@ -5,12 +5,14 @@
  * The onnx module: translates Camel functions into ONNX models.
  *
  *   onnx.model(fn, example[, dynamic_axes][, target])   the model, as a value
+ *   onnx.save<out: path>(model)                         the model, written to a file
+ *   onnx.run<model>(args)                               the model, run
  *   onnx.supported_operators()
  *
  * `model` translates `fn` applied to a tensor with `example`'s dtype and shape, leaving the
  * listed input axes dynamic. The translation is a value, and its bytes are the ONNX file (see
- * model.h): writing them is `save`'s business, so the file form of `export_model` is the pair
- * `model` then `save`.
+ * model.h): writing them is `save`'s business. The `onnx::export_model` pass writes the same bytes
+ * for a program's entry function.
  */
 
 #pragma once

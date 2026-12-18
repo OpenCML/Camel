@@ -111,7 +111,7 @@ C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就�
 |---|---|---|
 | `PythonError` | Python 一侧失败：异常、缺失的模块或属性；消息含异常类型、文本与回溯 | `python::exec`、`eval`、`run_file`、`import_module`、`attr`、`call`、`to_string`、`to_py` |
 | `PythonTypeError` | Python 对象不是所要的 Camel 类型（消息给出路径与所见） | `python::from_py` |
-| `ExportUnsupported` | 图不能翻译成目标格式，或目标运行时拒绝某节点 | `onnx::export_model` |
+| `ExportUnsupported` | 图不能翻译成目标格式，或目标运行时拒绝某节点 | `onnx::model`、`onnx::export_model` |
 | `DeviceUnavailable` | 本构建或本机没有所要的设备 | `tiles::device` |
 | `GpuScopeUnsupported` | `#on(tiles::gpu(0))` 范围里有设备不能运行的算子 | `tiles::compile` |
 | `CheckpointError` | 目录不是所要类型的检查点，或文件缺失、校验和不符 | `ckpt::load_tree` 及其读写 |
@@ -179,6 +179,6 @@ C++ 模块不再重复写签名与纯度、资源：没有函数体的声明就�
 
 **已有定论，不加语法。** 可选参数写默认值（`with` 参数同理），不按元数写重载；各种宽度写一个泛型（`::<T>` 加 `when`），只有执行器按宽度分名时才分臂（`int` 与 `i32` 之间没有隐式转换）；伞形参数写 `T[...]`、`A[]`（函数头声明 `T`、`A`）或逐类型重载（`tensor` 的 `show` 就是这样写的）。声明替换整个算子组而不是追加，所以一个名字不能一半写声明、一半留 C++：一半写不出，整个名字留 C++（`range`、`sum`、`mean` 即此）。
 
-**只有语言作者能答的缺口。** 任意参数表的函数类型（`rewrite` 的 `__rule`、`onnx::export_model`、`tiles` 的 `source`/`inspect`/`benchmark` 等；今天只能留 C++）；声明看不见调用点的类型实参（`from_bytes::<T>`、`load_tree`、`decode_as`）；类型变量谓词（`save_tree` 等）；模块类型的类型变量实参（`tiles` 的内部驻留类型接受、`PyObject<T>` 不接受，是 `typeArguments()` 覆写与否的问题）；变参（`..ts` 已落地第一阶段，剩余形参带类型与展开调用仍未做）。这些不是新语法提案，就是待裁定的问题。
+**只有语言作者能答的缺口。** 任意参数表的函数类型（`rewrite` 的 `__rule`、`tiles` 的 `source`/`inspect`/`benchmark` 等；今天只能留 C++）；声明看不见调用点的类型实参（`from_bytes::<T>`、`load_tree`、`decode_as`）；类型变量谓词（`save_tree` 等）；模块类型的类型变量实参（`tiles` 的内部驻留类型接受、`PyObject<T>` 不接受，是 `typeArguments()` 覆写与否的问题）；变参（`..ts` 已落地第一阶段，剩余形参带类型与展开调用仍未做）。这些不是新语法提案，就是待裁定的问题。
 
 **不是签名缺口，不要动。** 类型限定别名（模块类型自己名字下的别名）已有声明替换机制；`range`/`sum`/`mean` 受"一个名字一个来源"约束；结果取自实参的算子按设计就是计算签名；逐叶结构映射（`tiles:upload`/`download`）等泛型按结构展开；`ckpt` 的 `tree_*` 缺的是执行器而不是语法。

@@ -69,7 +69,7 @@ import { relu, mean, reshape, dim } from tensor
 import { grad, with_grad } from autodiff
 import { conv2d, batch_norm_train, sgd, save_params } from nn
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { now } from time
 import { weight, bench_input, run_benchmark, run_training, warm_count, step_count, log_step, log_final } from camel_bench
 """)
@@ -160,7 +160,7 @@ func step(m: Resnet, x: f32[...], s: BnStats) => (float, Resnet, BnStats) {
 /// Exports `step` to ONNX: the parameters, the input and the running statistics become
 /// graph inputs; the loss, the updated parameters and the updated statistics the outputs.
 func export_step(m: Resnet, s: BnStats, path: string) => int sync {
-    let r = export_model<out: path>(step, (m, bench_input(), s))
+    let r = model(step, (m, bench_input(), s))->save<out: path>
     return match r {
         case error e => sync {
             println(e)

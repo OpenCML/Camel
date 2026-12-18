@@ -96,15 +96,12 @@ through the context, exactly as an `import` statement would; a module registers 
 when it loads. Failure to find the module is not reported by itself: the name stays unknown and
 gets the usual `UnrecognizedGraphPass`.
 
-## 4. `onnx::export_model` on a program without a request (`lib/onnx/passes/export.cpp`)
+## 4. `onnx::export_model` translates the entry function (`src/stdlib/onnx/passes/export.cpp`)
 
-The pass first looks for `onnx.export_model` requests in the entry graph, as before. When
-there is none:
-
-- if a request exists in a graph reachable from the entry graph, the program is a driver
-  program whose `main` was not inlined: the old refusal naming `std::opt` is kept;
-- otherwise the program makes no request, and the entry graph itself is translated
-  (`translateEntryGraph`, `lib/onnx/exporter.cpp`).
+The pass translates the entry graph itself, that is the computation of `main`
+(`translateEntryGraph`, `src/stdlib/onnx/exporter.cpp`). It has no other source for the
+function to translate: `main` is the model, and a function other than `main` is exported from
+the program with `model(fn, example)->save<out: ...>`.
 
 `translateEntryGraph`:
 
@@ -112,18 +109,20 @@ there is none:
    first (`DeclaredInputBinder`): a tensor type must carry its element type and shape, a
    negative extent becomes a symbolic dimension `<name>_dim<axis>`, a scalar is a rank-0
    input, a struct or tuple is flattened to one input per leaf (`p_fc1_w`). Nothing is read
-   from an example value, unlike `export_model`: the declared types are the examples;
+   from an example value: the declared types are the examples;
 2. names the constants that came from `--arg` after their parameter and fields
    (`boundEntryArguments`), so they appear as named initializers;
-3. hands the graph to the part of the exporter shared with the two function entries
-   (`translatePrepared`): the `std::opt` fixpoint with export settings (everything
-   non-recursive inlined, which removes the call of `main` when no earlier pass did), the
-   effect check, the node-by-node translation, and one output per leaf of the result.
+3. hands the graph to the part of the exporter shared with the function entries
+   (`translatePrepared`) with `Preparation::ShapesOnly`: the export simplification runs with
+   the declared types bound (`exportRewriteConfig` inlines calls that are not recursive,
+   including the call of `main`, unrolls recursion the types make static, and folds), then
+   the effect check, the node-by-node translation, and one output per leaf of the result.
+   Macros are not expanded; a call that remains after this simplification is refused.
 
 The pass performs no purity analysis of its own. What makes a program untranslatable is found
 where the translation meets it and reported there; the message of such a refusal adds that
-the pass was translating `main` as a whole and names the other way to export
-(`onnx.export_model`).
+the pass was translating `main` as a whole and that a program that does more than compute is
+not a function of its inputs.
 
 ### What decides between initializer and input
 

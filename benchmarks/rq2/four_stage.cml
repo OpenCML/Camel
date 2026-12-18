@@ -31,7 +31,7 @@
 
 import { with_grad } from autodiff
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { save_params, sgd, softmax_cross_entropy } from nn
 import { load_npy, mean, numel, relu, save_npy, sqrt, sum } from tensor
 import { now } from time
@@ -165,7 +165,7 @@ func section_eval(dir: string, out: string, export_path: string) => int sync {
 }
 
 func export_infer(f: (x: f32[...]) => f32[...], x: f32[...], path: string) => int sync {
-    let r = export_model<out: path>(f, x)
+    let r = model(f, x)->save<out: path>
     return match r {
         case error e => sync {
             println(e)

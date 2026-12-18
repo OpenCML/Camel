@@ -175,7 +175,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 - **`.opencmlrc`。** 项目里与流水线有关的选择只有两件，写在入口文件所在目录（或它上层）的 `.opencmlrc` 里：命令行一个遍都没写时跑什么（`passes.default`，遍的列表），`std::run` 交给谁（`passes.run`，一个遍）。文件从**入口文件所在的目录往上**找，最近的第一个就是全部，不合并；在哪个目录下敲命令不影响结果（设计原则 9.3）。没有入口文件时（程序从标准输入读），向上找的起点是当前目录。命令行写了遍，`passes.default` 就不起作用 —— 没有前缀、后缀、后备列表之分，也不与命令行拼接。写错不静默忽略、也不退回默认，而是在任何遍运行之前报错、什么都不运行：不是合法的 JSON、有不认识的键、值的类型不对，都在标准错误上给出文件、行、列与原因，退出码为 1，例如
   `path/to/.opencmlrc:2:5: unknown key 'passes.prefix'; this file reads only 'passes.default' and 'passes.run'`。
 - **所有遍的名字都在运行之前检查。** 程序编译之后（模块贡献的遍此时才存在）、第一个遍运行之前、第一份 `--dump-after-each-pass` 快照写出之前，流水线和后备遍的所有名字都被解析（先解析别名）。第一个未知的名字报告为 `RuntimeDiag::UnrecognizedGraphPass`，阶段为 `pass:<name>`，可用的遍和别名列在 stderr 上（`Pass <std::no_such_pass> not found, available passes are:`，然后是 `Available aliases are:`），退出码为 1。此时什么都没有执行：`camel f.cml std::nvm std::no_such_pass` 不会运行程序。`module::pass` 这样的名字按它所指的模块区分：模块在、但没有这个遍，报告为 `RuntimeDiag::PassNotProvidedByModule`（模块声明了该函数却没有 `export` 时是 `RuntimeDiag::PassNotExportedByModule`），只写出模块和它确实提供的遍，不再列出全部遍；模块在、但加载或编译失败，报告为 `RuntimeDiag::InvalidPassParameter`，带上加载器或编译器的原因（编译错误还带它的文件与位置）。
-- **写在消耗图的遍之后的遍永远不会运行。** 调度遍（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`）执行程序，翻译遍（`std::gir`、`std::rgir`、`std::cpp`、`onnx::export_model`、字节码和即时编译的转储）翻译程序；二者都不把图传下去，流水线到此结束。`camel f.cml std::nvm std::cxx::inline` 在节点虚拟机上运行程序，永远不会运行 `std::cxx::inline`。这种写法被接受，但在任何东西运行之前会在 stderr 上给出警告 `RuntimeDiag::PassesNeverRun`（`0x0410000F`，阶段 `pass:<消耗图的遍>`），列出不会运行的遍（见“警告”）。
+- **写在交出空图的调度遍之后的遍永远不会运行。** 调度遍（`std::nvm`、`std::fvm`、`std::jit`、`std::prl`）执行程序并回答剩余图或空图；翻译遍（`std::gir`、`std::rgir`、`std::cpp`、`onnx::export_model`、字节码和即时编译的转储）打印或导出并把图传下去，所以后面的遍仍会运行。`std::nop` 也是调度遍：它交回空图，不产生任何效果。`camel f.cml std::nvm std::cxx::inline` 在节点虚拟机上运行程序，永远不会运行 `std::cxx::inline`。这种写法被接受，但在任何东西运行之前会在 stderr 上给出警告 `RuntimeDiag::PassesNeverRun`（`0x0410000F`，阶段 `pass:<消耗图的遍>`），列出不会运行的遍（见“警告”）。
 - **语言不限制遍的顺序，而顺序可能有影响。** 一个遍并不承诺得到与另一种顺序相同的图：它修改图，并且可能有副作用。“任意遍序列给出相同行为”不是 Camel 的性质。
 - **标准优化遍**（`std::cxx::devirtualize`、`std::cxx::specialize`、`std::cxx::inline`、`std::cxx::fold`、`std::cxx::cse`、`std::cxx::dce`、`std::opt`、`tensor::fuse`）力求保持程序的结果。这是对这些遍的质量要求，由测试检查，不是语言保证。
 - **`std::macro` 是可选的。** 没有它，`#macro` 函数就是一个随程序运行的普通函数。
@@ -183,7 +183,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 ### 遍的参数
 
-遍是标准库里的函数（设计原则 9.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 9.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 4.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子（`onnx::export_model(f, example)`），不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
+遍是标准库里的函数（设计原则 9.3）：它的名字、说明和参数是模块 `.cml` 文件里的一条声明——核心的遍在 `src/stdlib/std.cml`，模块的遍在 `src/stdlib/<module>.cml`——流水线从那里读取。参数写作遍名之后的 `key=value` **词，不带括号**：`camel m.cml std::opt safe_fp=true growth_budget=8192 std::fvm`。值是一个词，按声明给这个参数的类型读（设计原则 9.3）：`bool`、`int`、`float` 参数取该类型的 Camel 常量表达式——布尔、整数、浮点字面量，以及作用在它们上的运算符（`n=2*8`、`growth_budget=2*8+1`）——值必须是一个词，带空格的表达式省掉空格写；`int[]` 参数取数组常量，元素全是整数（`axes=[0,1]`，空数组写 `[]`）；`string` 参数取那个词的原文，不需要引号（`onnx::export_model out=model.onnx` 写出的文件就叫 `model.onnx`），值里有空格时用 shell 的引号，与任何命令行工具一样；引号必须作为那个词的一部分到达命令行，所以整条遍写法要一起引起来（`'onnx::export_model out="a b.onnx"'`）；声明写成 `T?` 的参数另外接受 `null`，默认值是 `null` 时可以整个省略，省略即 `null`（不是"没有值"）。声明就是函数自己的 `with` 列表，所以遵守函数的规则（设计原则 4.4）：名字、`:`、类型（`bool`、`int`、`float`、`string`、`int[]`，以及可空的 `T?`）、默认值写 `= 值`；没有默认值的参数是必需参数，必需参数不能跟在有默认值的参数后面。**默认值是在声明处求值一次的常量表达式**，不在每次调用时重算：帮助列表显示值本身（`top: int = 24`，不是 `top=8*3`）。`when` 子句是遍的适用条件：流水线认的是 `is_function::<F>()`，别的条件会被拒绝而不是假定成立。遍只收它所作用的那个函数，一个普通形参；带同样条件、普通形参更多的无函数体声明是要一个函数的算子，不是遍。括号形式（`std::opt(safe_fp=true)`）、命令行上的冒号写法（`safe_fp: true`）和位置参数都已删除，均报告 `RuntimeDiag::InvalidPassParameter`（`0x04000060`），消息说明应该怎么写。声明在流水线解析时按模块搜索路径读取；找不到模块的 `.cml` 文件，或文件里没有声明这个遍，流水线拒绝这个遍，而不是拿声明从未给过的默认值去跑内核：消息写明模块和读到的文件（或找过的那些路径），所以缺少标准库的安装会直接说出来，而不是把遍报成不存在。
 
 遍的设置是参数：
 
@@ -199,7 +199,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 | `std::jit` | `hot_threshold: int = 1`（同一调用点调用多少次后编译一张图；0 表示第一次调用就编译）。**含循环区域的图在 0 与 1（默认）这两个"尽早编译"的阈值下第一次调用就编译**：使图变贵的是轮次，调用次数看不见轮次；显式把阈值设到 1 以上仍按调用次数走（`hot_threshold=1000000000` 因此仍表示"什么都不编译"） |
 | `std::prl` | `linear: bool = false`（逐节点求值），`fanout_all: bool = false`（把每个无序的高阶调用都展开成并行任务），`diag: bool = false`（打印对每张图的决定），`segments: bool = false`（打印当前计划的分段（不是理论上可以切成的分段）：每段的条目与链、每条链等谁，以及每个算子落在哪一段），`bytecode: bool = true`（把串行的图交给字节码解释器），`gc_stats: int = 0`（1：运行结束时打印统计；2：另外每次回收一行），`gc_stress: bool = false`（本次运行的工作就是回收压力：它要求的每次回收都一对一地服务，而不是按闸门的节奏），`blocking_leaves: bool = true`（阻塞算子为等待而离开它的 GC 区域，于是在 sleep 或设备同步里的工作者等待时不会停下整个世界；关掉则等待期间一直持着该区域，回收若撞见它就在 500 ms 后放弃，闸门在拒绝反复出现之后报出来） |
 | `std::profile` | `top: int = 24`（算子表的行数；0 表示写出运行过的每个算子），`hints: bool = true`（报告在主机上运行的逐元素循环，以及它们为什么没有交给设备），`json: string? = null`（另外把报告作为一个 JSON 对象写入该文件；null（默认值）不写），`report: bool = true`（写出文本报告；false 只打开下面的诊断），`gc_stats: int = 0`（退出时分配器的统计：1 一行，2 另外每次回收一行；`[camel] spaces:` 行在 `graph_used_kb`、`graph_peak_kb` 旁还报图空间每次清扫后存活的程序数与图版本数的最大值与最终值（`graph_programs_max`、`graph_programs_final`、`graph_versions_max`、`graph_versions_final`）、清扫次数 `graph_collections` 与累计时间 `graph_sweep_ms`；报告里另有“phases”一节（有才印；JSON 为 `phases`，含 `spans`、`ns`、`first_ns`），记 `exec:plan`（执行计划事实的计算）与 `fvm:bytecode`（`std::fvm` 把图版本编成字节码）两项，不是算子，不计入任何算子计数，只报次数与时间），`type_stats: bool = false`（退出时类型存储的统计），`effect_trace: string? = null`（为每个执行过的有效应算子追加一行 JSON 到该文件；null（默认值）不写；见“效应追踪”），`opstats: bool = false`（退出时打印内核计时表：每个算子一行，带它的调用次数、总时间与每次调用的时间，由提供这些内核的模块测量），`variant_trace: bool = false`（为每个在重定位时被运行时读取类型的值打印一行：值、读它时用的类型，以及它带的 tag 与字段数） |
-| `onnx::export_model` | `out: string = ""`（模型文件；见下），`trace: bool = false`（把每个被下降的调用连同它实参的事实打到标准错误上），`dump: bool = false`（打印被翻译的那张简化后的图，与 `std::rgir` 相同），`prep_stats: bool = false`（打印导出收到这个函数时的大小，以及导出自己做完简化之后的大小） |
+| `onnx::export_model` | `out: string = ""`（模型文件；遍要求给出；见下），`target: string = ""`（用哪个运行时的能力数据判断这个后端能下降的节点在该运行时里是否存在；`none` 关掉检查），`trace: bool = false`（把每个被下降的调用连同它实参的事实打到标准错误上），`dump: bool = false`（打印被翻译的那张准备好的图，与 `std::rgir` 相同），`prep_stats: bool = false`（打印导出收到这张图时的大小，以及导出自己准备好之后的大小） |
 | `std::cxx::saturate` | `rounds: int = 6`（标准规则库的饱和轮数），`strict: bool = false`（只保留逐位成立的规则，与 `std::opt` 的 `safe_fp=true` 相同） |
 | `std::jgir` | `canonical: bool = false`（键按规范顺序排列，两次运行可以逐字节比较），`egraph: bool = false`（写出 `egraph-serialize` 读取的文档，它的 e-class 就是“一个值有多种写法”的那些类；社区工具 `egraph-visualizer` 能打开它） |
 
@@ -244,36 +244,35 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 - 深度超过求值器上限（默认 64 帧）的宏递归是一次失败的求值，所以不带 `std::macro` 能运行的程序，带上它可能失败（对 `#macro func count(n) => int { return if n == 0 then 0 else 1 + count(n - 1) }` 调用 `count(40)`）。消息给出上限以及提高它的办法：`'count' could not be evaluated by std::macro: the evaluation needs more than 64 nested calls (at 'count'). The limit is set with --max-macro-depth <n>.`
 - 失败的求值在失败之前已经产生的效应，发生在遍运行的时候（遍的每一轮一次）。它们不会重复，因为程序不运行。
 - 流水线里没有 `std::macro` 时一切照旧：这次调用是普通调用，只有在被执行到时才可能失败。
-- `onnx::export_model` 在程序运行期间用同一个求值器展开它所导出函数中的宏；那里求值失败是同一条诊断，阶段为 `run`。
+
 
 ### 以遍的形式导出 ONNX（`onnx::export_model`）
 
     camel m.cml std::macro std::opt onnx::export_model out=model.onnx
 
-`onnx::export_model` 是 `onnx` 模块贡献的翻译遍。作为流水线的最后一个遍，它写出一个 ONNX 模型并消耗图：程序不执行。
+`onnx::export_model` 是 `onnx` 模块贡献的翻译遍。它把程序入口函数（`main`）在前面的遍留下的图写成 ONNX 模型，并像任何翻译遍一样把图交下去；不想执行程序时在它后面写 `std::nop`。
 
-- **导出什么** 在程序里声明，用的就是运行期导出的那次调用：`onnx::export_model`，实参依次是导出的函数、`example`、目标路径，随后可选 `dynamic_axes` 与 `target`。这个遍在前面各遍留下的入口图里查找这次调用，并在那里读取它的实参，所以到那时它们必须是图中的常量：函数（闭包可以捕获常量）、示例输入（它们的 dtype 和形状成为模型输入）、`dynamic_axes` 和 `target`。`dynamic_axes` 作用于每一个张量实参，不能单独指定其中某一个：只有一个张量实参时，它的第 0 轴是符号尺寸 `batch`；有多个时（权重与数据一起传入），每个实参得到自己的符号尺寸（`<input>_dim0`），因此不对它们是否相等作任何断言。以结构体传入的参数永远不是动态的。只在运行期存在的值（随机初始权重、加载的文件）对遍不可用；这样的程序用 `camel m.cml` 导出，由它运行 `export_model`。
-- **写到哪里**：如果给了参数 `out` 就写到那里（此时要求恰好有一次 `export_model` 调用），否则写到这次调用的 `path` 实参，它必须是字符串字面量（遍不对 `get_env(...)` 求值）。
-- **这个遍自己做什么**：它把示例的类型（dtype 和形状）绑定到函数的参数上，重新推断节点类型，然后用只有导出才知道的两件事完成对函数私有副本的化简：示例的形状（形状运算被折叠，以形状为界的递归被展开），以及把依赖数据的分支的梯度拆成每个分支臂一次调用，这只对从不执行该图的使用者成立。这与 `export_model` 所做的化简相同，所以两个入口接受相同的函数并写出等价的模型。这个遍不展开宏（那是它之前的 `std::macro` 的事），并且仍然需要在它之前运行 `std::opt`：只有 `main` 被内联进入口图之后，导出请求才可见。
-- **拒绝**：如果图还需要上述某一步（入口图仍然调用 `main`、`grad` 之类的宏算子没有展开、函数里还留有不是尾递归的调用：深度取决于模型输入的尾递归导出为 ONNX `Loop`），或者含有 ONNX 无法表达的东西（非纯算子、没有下降规则的算子），这个遍不写任何文件，以非零状态退出，诊断为 `RuntimeDiag::TranslationRefused`（`0x0400000B`，阶段 `pass:onnx::export_model`）；消息指出应当运行的遍。每次拒绝都有源码位置：有肇事节点时是该节点；`export_model` 调用写在条件在编译期未知的分支的某个分支臂里时是该分支（`if (get_env('MODE') ?? '') == ... then export_model<out: ...>(fn, example)`：这个遍不运行程序，无法判断请求是否发出；消息给出这次调用的位置）；针对整个请求的拒绝定位在 `export_model` 调用（动态轴越界、未知的 target、示例的个数、结果不是张量、模型文件无法写出；给了参数 `out` 而有多次调用时是第二次调用）；看不到调用时（入口图仍然调用 `main`，请求在它里面），或者拒绝针对的是作为模型的 `main` 时（参数没有形状、没有给参数 `out`），定位在入口函数 `main`。内联器已经运行却仍然看不到调用时，消息说明内联器为什么留下了请求所在的那次调用：它的增长预算用尽（消息给出预算、它是默认值还是由 `growth_budget` 参数设置、已经花掉多少、这次调用需要多少，并指出要调高哪个遍的哪个参数），或者发出请求的函数会到达一个递归并且不小，或者它是递归的，或者它太大而无法复制到各调用点。只有在没有任何做内联的遍运行过时，消息才要求运行 `std::opt`。非纯算子只要能从函数的结果到达就会被拒绝，不论经由数据边还是控制边，也不论是否在它调用的函数内部：`sync` 函数里的一条 `println` 语句在该 `println` 处被拒绝，而不是从模型里漏掉。`onnx::export_model` 做同样的检查。
+- **导出什么**：`main` 的计算。这个遍不在程序里找别的东西：`main` 就是模型。导出别的函数，用程序里的 `model(fn, example)->save<out: p>`，不用这个遍。使用 `grad`、`with_grad` 或其他宏的程序先由 `std::macro` 展开宏；`std::opt` 可以在它之前把图准备好；这个遍自己也会内联它的导出化简能内联的调用，包括对 `main` 的调用。
+- **写到哪里**：参数 `out`，必须给出；没有 `out` 的运行会被拒绝，不写文件。
+- **这个遍自己做什么**：它把每个参数的声明类型和形状绑定成模型输入，重新推断节点类型，内联非递归的调用（包括对 `main` 的调用），展开声明形状允许展开的递归，并在函数的私有副本上折叠这些类型使之为常量的部分；程序自己的图不被修改。这个遍不展开宏。
+- **拒绝**：如果图还需要上述某一步（`grad` 之类的宏算子没有展开；还有任何化简都去不掉的调用；参数没有元素类型或形状），或者含有 ONNX 无法表达的东西（非纯算子、没有下降规则的算子），这个遍不写任何文件，以非零状态退出，诊断为 `RuntimeDiag::TranslationRefused`（`0x0400000B`，阶段 `pass:onnx::export_model`）；消息指出应当运行的遍。每次拒绝都有源码位置：有肇事节点时是该节点，否则是入口函数（`main`）。`main` 里任何地方的效应都在该效应处被拒绝（`println`、读文件），不会从模型里漏掉。这个遍自己内联对 `main` 的调用，所以前面不带 `std::opt` 也能工作；使用 `grad` 或 `with_grad` 的程序仍然需要 `std::macro`。
 
-**没有 `export_model` 调用的程序：`main` 就是模型。** 只做计算的程序用同样的遍组合导出，程序里不必为导出写任何东西（连 `import onnx` 也不必：写出遍的名字就会加载模块）：
+**`main` 就是模型。** 只做计算的程序用这个遍导出，程序里不必为导出写任何东西（连 `import onnx` 也不必：写出遍的名字就会加载模块）：
 
     camel model.cml std::macro std::opt onnx::export_model out=model.onnx
     camel model.cml --arg p=weights std::macro std::opt onnx::export_model out=model.onnx
 
-当程序里任何地方都没有 `export_model` 调用时，这个遍翻译入口图本身，也就是 `main` 的计算：
+这个遍翻译入口图本身，也就是 `main` 的计算：
 
 - **输入**：入口图仍带有的每个参数一个，`with` 参数在前，名字与参数相同。数组参数必须在类型里写出元素类型与每一维（`f32[?, 3]`）；`?` 是动态轴（符号尺寸 `<name>_dim<axis>`）。元素类型与形状写不出来的参数会被拒绝，并指出该参数。数是 0 阶输入。结构体或元组每个叶子一个输入，以其路径命名（`p_fc1_w`、`t_0`）。没有参数的 `main` 得到没有输入的模型（常量模型）。
 - **权重**：导出时用 `--arg` 给了值的参数是图中的常量，成为初始化器，以参数命名；对结构体，则以它的字段命名（`w`、`b`）。所以通常的划分是：数据作为普通参数（输入），权重作为 `with` 参数；导出时提供了权重的值，它们就是初始化器，没有提供就是输入。写成 `main` 的一个训练步（权重作为 `with` 参数传入，更新后的权重在结果里）不带值导出：权重既是输入也是输出。
 - **输出**：`main` 的返回值；元组或结构体展开为每个叶子一个输出（`output`，或 `output_0`、`output_1_w`……）。
 - **写到哪里**：参数 `out`，此处它是必需的。
-- **拒绝**：这个遍翻译它能翻译的部分，在不能翻译的地方拒绝，以 `TranslationRefused` 定位在相应的构造上：效应（`println`、读文件）、未展开的宏（请运行 `std::macro`）、任何化简都去不掉的调用、没有下降规则的算子。这里没有单独检查程序是否“纯”；不只是做计算的程序改用 `onnx::export_model` 导出它的某个函数，拒绝消息也是这么说的。这个遍自己内联对 `main` 的调用，所以前面不带 `std::opt` 也能工作；使用 `grad` 或 `with_grad` 的程序仍然需要 `std::macro`。
-- 含有 `export_model` 调用的程序，不论调用在哪里，都不会按这种方式翻译：如果调用在入口图里不可见（什么都没有内联），拒绝消息同上文一样指出 `std::opt`。
+- **拒绝**：同上，定位在相应的构造上：效应（`println`、读文件）、未展开的宏（请运行 `std::macro`）、任何化简都去不掉的调用、没有下降规则的算子；元素类型或形状写不出来的参数会被拒绝并指出该参数。这里没有单独检查程序是否“纯”；不只是做计算的程序改用 `model` 和 `save` 导出它的某个函数，拒绝消息也是这么说的。
 
 要把导出的模型与程序本身对照，用相同的值运行程序再比较：`camel model.cml --arg x=x.npy --arg p=weights -o out` 把 `main` 的返回值写成 NumPy 脚本能读的文件。
 
-不带遍运行程序（`camel m.cml`）仍然可用：此时 `export_model` 自己展开宏并化简函数。它接受而遍拒绝的，是导出请求或捕获的值只在运行期存在的程序（随机初始权重、来自 `get_env` 的路径）。
+不带遍运行程序（`camel m.cml`）时 `main` 照常运行：`model` 和 `save` 在那里是普通调用，所以程序可以把函数作用在只在运行期存在的值（随机初始权重、来自 `get_env` 的路径）上做成模型并保存，这是不运行程序的遍做不到的。
 
 ### 警告
 
@@ -379,7 +378,7 @@ camel --devices 0 test/cases/modules/tiles/devices_ordinal.cml tiles::compile st
 
 其他标为“否”的上限是编译期常量（`generic.h`、内联器的配置）；它们没有命令行选项，也没有 `.opencmlrc` 键（`.opencmlrc` 只配置遍列表）。
 
-`std::opt` 对实参是常量的递归每轮展开一层（`fib(15)` 会变成它的整棵调用树）；让它停下的是增长预算。`onnx::export_model` 化简它所导出的函数时不受增长预算和内联大小上限约束，因为导出必须得到直线代码；通过 `std::opt onnx::export_model` 导出的流水线则受它们约束，对大模型可能需要在做内联的那个遍上调高 `growth_budget`，例如 `std::opt growth_budget=8192`（此时导出遍以 `TranslationRefused` 拒绝，而不是写出不完整的模型，拒绝消息给出预算、它的值、设置它的遍和参数）。
+`std::opt` 对实参是常量的递归每轮展开一层（`fib(15)` 会变成它的整棵调用树）；让它停下的是增长预算。`onnx::export_model` 在入口程序上运行导出化简（内联非递归的调用，包括对 `main` 的调用），不展开宏。在它之前运行 `std::opt` 的流水线仍然受内联器增长预算的约束，例如 `std::opt growth_budget=8192`；两者之后仍留下的调用会被以 `TranslationRefused` 拒绝，不会导出不完整的模型。
 
 ---
 

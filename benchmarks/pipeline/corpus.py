@@ -82,7 +82,8 @@ ONNX_NATIVE = {
         "kind": "printed",
         "must_contain": ["reshape([1.0, -2.0, 3.0, 0.5], [4])",
                          "'camel gate={} {} {} {}'->format<y[0], y[1], y[2], y[3]>->println",
-                         "export_model<out: get_env('ONNX_OUT')>((t: f32[...]): f32[...] => gate(t), x)"],
+                         "model(func (t: f32[...]) => f32[...] {",
+                         "->save<out: get_env('ONNX_OUT')"],
         "feeds": [{"shape": [4], "values": [1.0, -2.0, 3.0, 0.5]}],
         "pattern": r"^camel gate=(\S+) (\S+) (\S+) (\S+)$",
     },
@@ -90,7 +91,8 @@ ONNX_NATIVE = {
         "kind": "printed",
         "must_contain": ["reshape([1.0, -2.0, 3.0, 0.5], [4])",
                          "'camel gate={} {} {} {}'->format<y[0], y[1], y[2], y[3]>->println",
-                         "export_model<out: get_env('ONNX_OUT')>((t: f32[...]): f32[...] => gate(t as f32[4]), x)"],
+                         "model(func (t: f32[...]) => f32[...] {",
+                         "->save<out: get_env('ONNX_OUT')"],
         "feeds": [{"shape": [4], "values": [1.0, -2.0, 3.0, 0.5]}],
         "pattern": r"^camel gate=(\S+) (\S+) (\S+) (\S+)$",
     },
@@ -240,9 +242,9 @@ def load_exclusions(here: Path) -> dict:
 
 
 def has_export_entry(source: str) -> bool:
-    # `export_model<out: path>(fn, example)`: the model file is a `with` argument, so the call
-    # carries a bracketed list before its parentheses.
-    return bool(re.search(r"\bexport_model\s*(?:<[^<>]*>)?\s*\(", source)) and bool(
+    # `model(fn, example)->save<out: path>`: the model is a value and the file is the `out`
+    # parameter of `save`, so the program writes a model iff it pipes something into that save.
+    return bool(re.search(r"->\s*save\s*<\s*out\s*:", source)) and bool(
         re.search(r"\bonnx\b", source)
     )
 

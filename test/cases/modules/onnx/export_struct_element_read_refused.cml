@@ -5,7 +5,7 @@
  */
 
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 
 type P = { w: f32[...] }
 
@@ -15,10 +15,10 @@ func pick(ps: P[], pos: f32[1]) => f32 {
 
 func main() => string! sync {
     let pos = [0.0] as f32[1]
-    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: []>(func (pos: f32[1]) => f32 {
+    return match model<dynamic_axes: []>(func (pos: f32[1]) => f32 {
         let ps = [{ w: [1.0] as f32[] }] as P[]
         pick(ps, pos)
-    }, pos) {
+    }, pos)->save<out: get_env('ONNX_OUT') ?? ''> {
         case error e => {
             return e
         }

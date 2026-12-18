@@ -1,8 +1,7 @@
 /**
  * A constant under `as` is still a constant, and `as` on a value that depends on the model
- * input is a checked assertion. Three models, each exported by both routes (the operator in a
- * default run, the pass onnx::export_model after std::macro std::opt), from an example that
- * is itself a tensor of literals converted with `as`:
+ * input is a checked assertion. Three models saved with `model` and `save` from an example
+ * that is itself a tensor of literals converted with `as`:
  *
  *   affine   weights built from literals and converted to a shaped type (one of them to a type
  *            that leaves the extent open): they are constants of the model;
@@ -11,11 +10,11 @@
  *   step     with_grad of a loss that converts a constant and a computed value: a
  *            conversion of a tensor is the identity for the derivative.
  *
- * The models are written next to the working directory (literal paths: the pass reads them).
+ * The models are written next to the working directory (literal paths).
  */
 
 import { with_grad } from autodiff
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape, sum, tanh } from tensor
 
 func affine(x: f32[2, 3]) => f32[...] {
@@ -41,9 +40,9 @@ func step(x: f32[...]) => (float, f32[...]) {
     return with_grad(loss)<x>()
 }
 
-// The refusal of the first request that was refused, or 'exported' when all three were written.
-// The requests stay the program's own statements (see main): the `onnx::export_model` pass reads them
-// from the top level of the entry graph, while the error they answer is handled here.
+// The error of the first of the three saves that failed, or 'exported' when all three were written.
+// The saves stay the program's own statements (see main) and each gives an error value the program
+// handles here.
 func report(r1: void!, r2: void!, r3: void!) => string! {
     return match r1 {
         case error e1 => {
@@ -65,8 +64,8 @@ func report(r1: void!, r2: void!, r3: void!) => string! {
 
 func main() => string! sync {
     let ex = reshape<[2, 3]>([1.0, -1.0, 0.5, 2.0, 3.0, -2.0] as f32[]) as f32[2, 3]
-    let r1 = export_model<out: 'affine.onnx'>(affine, ex)
-    let r2 = export_model<out: 'checked.onnx'>(checked, ex)
-    let r3 = export_model<out: 'step.onnx'>(step, ex)
+    let r1 = model(affine, ex)->save<out: 'affine.onnx'>
+    let r2 = model(checked, ex)->save<out: 'checked.onnx'>
+    let r3 = model(step, ex)->save<out: 'step.onnx'>
     return report(r1, r2, r3)
 }

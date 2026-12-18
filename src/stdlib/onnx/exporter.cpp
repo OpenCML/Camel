@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The partial evaluator behind onnx.export_model (see exporter.h).
+ * The partial evaluator behind onnx::model and onnx::export_model (see exporter.h).
  */
 
 #include "exporter.h"
@@ -496,8 +496,8 @@ class Evaluator {
 
 Value Evaluator::translate(GCGraph *graph, std::span<const Value> inputs) {
     Activation act{.graph = graph, .ports = {}, .memo = {{}}};
-    // `with` parameters first, then the ordinary ones (a function exported through
-    // export_model has none of the former: checkArity).
+    // `with` parameters first, then the ordinary ones (a function exported from an example has
+    // none of the former: checkArity).
     size_t next = 0;
     for (gc_node_ref_t port : graph->withPorts()) {
         if (next < inputs.size()) {
@@ -5593,8 +5593,8 @@ void collectNames(
 }
 
 /// The names of the constants a program holds, for the initializers. A program re-encodes the
-/// values it was built from: the object `fn->tuple()`, the export request's capture or a value
-/// given with `--arg` points at is not the object the program's graphs read, so naming those
+/// values it was built from: the object `fn->tuple()`, a closure capture or a value given with
+/// `--arg` points at is not the object the program's graphs read, so naming those
 /// alone leaves the initializers anonymous. The constants of every graph of `program` are named
 /// here: a struct by its fields (the same walk), and a value the entry-arg binder read again by
 /// its type and its value, because an array has no field path to be found by.
@@ -5651,11 +5651,11 @@ struct DetachedGraphsGuard {
 
 /// Applies the `dynamic_axes` parameter to a tensor input's declared shape: an axis is counted
 /// from the end when negative, an axis outside the rank is refused, and every axis that applies is
-/// left without a fixed extent. Both binders call this one definition: the request form reads the
-/// rank off an example and the entry form off the declared type, and the axis means the same thing
-/// in both. The dynamism itself is remembered in one place, the `ValueInfo.shape` symbolic dim the
-/// binders write (`<parameter>_dim<axis>`), which is the same place a negative extent lands -- not
-/// a second list kept beside it.
+/// left without a fixed extent. Both binders call this one definition: the function export reads
+/// the rank off an example and the entry export off the declared type, and the axis means the same
+/// thing in both. The dynamism itself is remembered in one place, the `ValueInfo.shape` symbolic
+/// dim the binders write (`<parameter>_dim<axis>`), which is the same place a negative extent lands
+/// -- not a second list kept beside it.
 void applyDynamicAxes(tensor::StaticShape &shape, const std::vector<int64_t> &axes) {
     const auto rank = static_cast<int64_t>(shape.size());
     for (int64_t axis : axes) {
@@ -6012,8 +6012,8 @@ OptimizeRewriteConfig exportRewriteConfig() {
 // Recursion unrolls about one level per round; one of dynamic depth stops changing instead.
 constexpr size_t kMaxExportRounds = 4096;
 
-/// The simplification onnx.export_model performs on the bound function: macro expansion and
-/// the export simplification, to a fixpoint of the two.
+/// The simplification onnx::model performs on the bound function: macro expansion and the
+/// export simplification, to a fixpoint of the two.
 const camel::runtime::Program *simplifyFully(
     const core::context::context_ptr_t &context, const camel::runtime::Program *program,
     std::ostream &log) {
@@ -6113,10 +6113,11 @@ void bindCaptures(camel::runtime::GraphTransaction &transaction, std::span<const
 
 /// How much of the function's simplification an export performs itself.
 enum class Preparation {
-    /// onnx.export_model: macro expansion and the whole std::opt fixpoint.
+    /// The function export with example types (`onnx::model`): macro expansion and the whole
+    /// export simplification.
     Full,
-    /// onnx::export_model: the same simplification without macro expansion, which is the business
-    /// of std::macro before the pass.
+    /// `translateFunction` and the pass: the same simplification without macro expansion, which
+    /// is the business of std::macro before them.
     ShapesOnly,
 };
 
@@ -6301,9 +6302,9 @@ Model translatePrepared(
     // re-inferred the node types, so the shape of a tensor and the arithmetic on it are
     // constants now, and a recursion bounded by a shape can unroll) and the split of branched
     // calls, which is valid only for a consumer that never executes the graph. The same
-    // simplification as onnx.export_model finishes the job with them, so that the two entries
-    // accept the same functions. Macros are not expanded here: that stays the business of
-    // std::macro before this pass.
+    // simplification as onnx::model finishes the job with them, so that the two entries accept
+    // the same functions. Macros are not expanded here: that stays the business of std::macro
+    // before this pass.
     const auto *beforeSimplify                        = root;
     const camel::runtime::Program *programBeforeSimplify = program;
     // Measurement aid: what the bound function looks like when the export receives it and
