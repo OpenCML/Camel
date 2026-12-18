@@ -19,6 +19,12 @@ class Frame;
 /// it has looked at in a thread-local cache, so that read takes no shared lock; opening, closing,
 /// replacing and releasing take only the bucket the frame belongs to.
 ///
+/// A table belongs to one context, which owns it and destroys it with itself. Frames reach the
+/// table through the graph's record (`FrameLayout::activityTable`), written by the frame pool or
+/// active-frame store that acquires a frame for the context whose pass is running. Two contexts in
+/// one process therefore have two tables, and an execution in one context cannot drop the
+/// activities of a frame of the other.
+///
 /// Two frames running the same loop -- the same node in two activations -- have a table each, so a
 /// consumption never reads another's position, and a recursive call of the same function reads its
 /// own. The table dies with the frame: every pool releases it when the frame goes back, before the
@@ -26,11 +32,21 @@ class Frame;
 /// none. A frame can go back on a worker other than the one that ran it.
 class FrameActivities {
   public:
-    /// Opens `activity` at `place` in this frame's table, growing the table to that place.
+    FrameActivities();
+    ~FrameActivities();
+    FrameActivities(const FrameActivities &)            = delete;
+    FrameActivities &operator=(const FrameActivities &) = delete;
+    FrameActivities(FrameActivities &&)                 = delete;
+    FrameActivities &operator=(FrameActivities &&)      = delete;
+
+    /// Opens `activity` at `place` in this frame's table, growing the table to that place. A frame
+    /// that belongs to no context has no table to open in; that is an invariant violation, and the
+    /// call reports it instead of dropping the activity.
     static void open(
         const Frame *frame, std::size_t place,
         std::unique_ptr<camel::core::exec::StreamActivity> activity);
-    /// The activity at `place`, or null when this frame has none there.
+    /// The activity at `place`, or null when this frame has none there. A frame of no context has
+    /// no table and therefore none.
     static camel::core::exec::StreamActivity *at(const Frame *frame, std::size_t place);
     /// Drops the activity at `place`: the loop that opened it has ended.
     static void close(const Frame *frame, std::size_t place);
@@ -45,14 +61,20 @@ class FrameActivities {
     /// frame back; activities are destroyed outside the table's lock, so an activity freeing a
     /// suspended frame may drop that frame's activities through here again.
     static void releaseAll(const Frame *frame);
-    /// Drops every activity a pass execution leaves unfinished. A run that gave up never reached
-    /// the ends of its loops, so the frames it abandoned are gone while their activities are still
-    /// here, and each of them owns the frame a suspended walk stopped in. The pass execution scope
-    /// asks this when the outermost pass execution leaves, while the table and the context that
-    /// owns the frames are alive. The exit check does not call it: an activity's frame can already
-    /// have been finalized with the graph that held its layout, so release abandons those entries
-    /// instead.
-    static void clear();
+
+    /// Enters one pass execution on this table. The table counts the executions that are open on
+    /// it, including nested ones and ones a running program asks for; an execution that leaves
+    /// while another is still open leaves the activities to the outer execution.
+    void enterPass();
+    /// Leaves one pass execution on this table. When it was the outermost execution of this table,
+    /// every activity the run left unfinished is dropped while the context and its frames are
+    /// alive. An execution in another context leaves this table alone.
+    void leavePass();
+
+  private:
+    struct State;
+    static State *stateFor(const Frame *frame);
+    std::unique_ptr<State> state_;
 };
 
 } // namespace camel::core::context

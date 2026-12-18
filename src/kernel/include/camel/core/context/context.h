@@ -62,6 +62,7 @@ class ExecutorManager;
 namespace camel::core::context {
 
 class Frame;
+class FrameActivities;
 class Context;
 
 using context_ptr_t = std::shared_ptr<Context>;
@@ -104,6 +105,11 @@ struct EntryConfig {
 };
 
 class Context : public std::enable_shared_from_this<Context> {
+    /// The loop activities of the frames this context runs. The table belongs to the context and
+    /// is destroyed with it; declared first so it is the last member destroyed, after the graph
+    /// manager and every frame the context made have gone. A pass execution scope enters and
+    /// leaves this table, and every frame of the context reaches it through its graph record.
+    std::unique_ptr<FrameActivities> frameActivities_;
     EntryConfig entryConfig_;
     error::DiagsConfig diagConfig_;
 
@@ -295,6 +301,12 @@ class Context : public std::enable_shared_from_this<Context> {
     static context_ptr_t handleOf(const context_ptr_t &context) {
         return context ? context->handle() : context_ptr_t{};
     }
+
+    /// The table of loop activities of the frames this context runs. It is the context's own:
+    /// another context in the same process has another table, so one context's pass execution
+    /// scope never drops the other's activities. A frame reaches this table through the graph
+    /// record its pool or active-frame store fills when acquiring the frame.
+    FrameActivities &frameActivities() { return *frameActivities_; }
 
     bool requireEntry() const { return entryConfig_.requireEntry; }
     /// The command that does not execute the program (an inspection or a translation pass)

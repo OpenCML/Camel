@@ -13,6 +13,10 @@ namespace camel::core::type {
 class TupleType;
 } // namespace camel::core::type
 
+namespace camel::core::context {
+class FrameActivities;
+} // namespace camel::core::context
+
 namespace camel::runtime {
 class GCGraph;
 } // namespace camel::runtime
@@ -29,7 +33,8 @@ namespace camel::runtime {
 /// exist. A frame keeps a pointer to it for its whole life, a life that spans collections, while
 /// the graph object itself can be evacuated from one generation to the next; a pointer into the
 /// graph would be stale after the first of those moves, a pointer to this record is not. The graph
-/// writes the `graph` field, nothing else in it changes.
+/// writes the `graph` field, and the pool or active-frame store that acquires a frame writes the
+/// borrowed activity table; nothing else in it changes.
 ///
 /// `camel/core/context/frame.h` is written against this record instead of against the graph, which
 /// is what lets a frame's header not include `camel/runtime/graph.h`. The record is a core value
@@ -47,6 +52,13 @@ struct FrameLayout {
     FrameLayout &operator=(FrameLayout &&)      = delete;
     /// The graph this record describes, as the graph names itself when it is made.
     GCGraph *graph = nullptr;
+    /// The loop-activity table of the context whose frame pool acquired a frame of this graph: a
+    /// borrowed pointer to the context-owned table, null until a frame is acquired for a context.
+    /// The pool or active-frame store that owns the frame fills it from the context of the pass it
+    /// runs; a graph belongs to one context, so every pool of that context writes the same table.
+    /// It is atomic because workers of a parallel pass acquire frames of one graph at once. The
+    /// table outlives every frame that reads it; a context tears its frames down before its table.
+    mutable std::atomic<camel::core::context::FrameActivities *> activityTable{nullptr};
     /// The tuple of the dynamic area (the frame's data layout), null until it is final.
     const camel::core::type::TupleType *runtimeDataType = nullptr;
     /// The tuple of the static area (the closure the frame was entered with), when it has one.

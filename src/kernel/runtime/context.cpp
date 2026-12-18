@@ -17,6 +17,7 @@
 #endif
 
 #include "camel/core/context/context.h"
+#include "camel/core/context/frame_activities.h"
 #include "camel/core/type/resolver.h"
 
 #include "camel/core/global_config.h"
@@ -303,8 +304,8 @@ size_t hardwareThreadCount() {
 }
 
 Context::Context(const EntryConfig &entryConf, const DiagsConfig &diagConf)
-    : entryConfig_(entryConf), diagConfig_(diagConf),
-      resolver_(entryConf.entryDir, entryConf.searchPaths) {
+    : frameActivities_(std::make_unique<FrameActivities>()), entryConfig_(entryConf),
+      diagConfig_(diagConf), resolver_(entryConf.entryDir, entryConf.searchPaths) {
     gLiveContexts.fetch_add(1, std::memory_order_acq_rel);
 }
 

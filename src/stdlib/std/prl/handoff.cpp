@@ -93,6 +93,7 @@ TaskflowExecSchedPass::TaskflowExecSchedPass(
         // The same count as on the other schedulers, with the same default (design
         // principles 3.9).
         maxRecursionDepth_ = camel::execute::recursionLimit(*ctx).frames;
+        framePool_.setActivities(&ctx->frameActivities());
     }
 }
 

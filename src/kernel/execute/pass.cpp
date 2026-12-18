@@ -98,25 +98,28 @@ std::string &runPassTargetOverride() {
 /// The scope puts that cleanup at the pass entry so no exit path can forget it.
 ///
 /// A pass can run another pass (`applyRegisteredPass`), and a pass call in a running program runs
-/// another pass as well. The table is one for the process and the outer activation still owns its
-/// frames, so only the outermost pass execution drops the activities: a nested scope leaves them
-/// for the scope that took them in.
+/// another pass as well. Those executions run on the table of the context whose pass they are; the
+/// table counts them, so only the outermost execution of that context drops its activities, and an
+/// execution in another context has its own table and count. A scope with no context owns no table
+/// and leaves the cleanup to a scope that has one.
 class PassExecutionScope {
   public:
-    PassExecutionScope() { depth().fetch_add(1, std::memory_order_acq_rel); }
+    explicit PassExecutionScope(const context_ptr_t &ctx)
+        : activities_(ctx ? &ctx->frameActivities() : nullptr) {
+        if (activities_ != nullptr) {
+            activities_->enterPass();
+        }
+    }
     ~PassExecutionScope() {
-        if (depth().fetch_sub(1, std::memory_order_acq_rel) == 1) {
-            camel::core::context::FrameActivities::clear();
+        if (activities_ != nullptr) {
+            activities_->leavePass();
         }
     }
     PassExecutionScope(const PassExecutionScope &)            = delete;
     PassExecutionScope &operator=(const PassExecutionScope &) = delete;
 
   private:
-    static std::atomic<int> &depth() {
-        static std::atomic<int> value{0};
-        return value;
-    }
+    camel::core::context::FrameActivities *activities_ = nullptr;
 };
 
 } // namespace
@@ -2561,7 +2564,7 @@ PassRunResult applyRegisteredPass(
     }
     // This pass execution owns the activities its run leaves when it ends, on any exit path. It is
     // declared after the pass so it runs before the pass it belongs to is destroyed.
-    PassExecutionScope passExecution;
+    PassExecutionScope passExecution(ctx);
     // The program this pass is given, read before it runs: the boundary check below compares the
     // effects of the two, and the program a pass returns is not read once it has returned. With no
     // context there is no store to ask and no diagnostic to report a violation with (the check
@@ -2878,7 +2881,7 @@ PassApplyResult applyPassesDetailed(
             // This pass execution owns the activities its run leaves when it ends, on any exit
             // path. It is declared after the pass so it runs before the pass it belongs to is
             // destroyed.
-            PassExecutionScope passExecution;
+            PassExecutionScope passExecution(ctx);
             // The debugger's observer is told which pass runs: a scheduling pass that executes the
             // program it debugs does, and a rewrite or translation pass may evaluate graphs of its
             // own. `std::nop` is a scheduling pass that does not execute, and the observer is told

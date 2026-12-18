@@ -518,6 +518,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     {
         statsPath_ = config.statsPath;
         config_    = config;
+        framePool_.setActivities(&ctx->frameActivities());
         framePool_.registerGcTracer();
     }
     virtual ~FastVMSchedPass();
