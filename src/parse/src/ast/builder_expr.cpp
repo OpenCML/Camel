@@ -1791,6 +1791,42 @@ Value Builder::visitViewExpr(cst::ViewExpr context) {
 }
 
 /*
+editActionExpr : 'edit' stmtBlock ;
+The right side of an action rule (graph-editing README 16): a block over the draft the rule engine
+opened, with no head naming a root -- the engine's draft is the root -- so the node holds the block
+alone. The block is a `sync` block: its statements are the engine's operations in the order they
+are written, and its value is the block's value. The head asks for the `graph` module the way an
+`edit` block's head does: `eval`, `inline`, `erase`, `order` and `Node` are the names the block
+writes, and which module declares them is not a second thing the writer answers.
+*/
+Value Builder::visitEditAction(cst::EditActionExpr context) {
+    ENTER("EditActionExpr");
+    node_ptr_t node = createNodeAs<DataLoad>(DataType::EditActionExpr);
+    setNodeTokenRangeByContext(node, context);
+    bool graphRead = false;
+    for (const auto &imported : imports_) {
+        if (imported->hasPath() && imported->getPath() == "graph" && !imported->hasRefs()) {
+            graphRead = true;
+            break;
+        }
+    }
+    if (!graphRead) {
+        auto imported = std::make_shared<ImportLoad>();
+        imported->setPath("graph");
+        imported->setTokenRange(extractTokenRangeFromContext(context));
+        imports_.push_back(imported);
+    }
+    // [0] the block: a StmtBlock whether the source wrote statements or a single expression.
+    if (const syn::Child body = context.lastChild(); body.isNode()) {
+        node_ptr_t bodyNode = any2node(visitBlockExpr(body.node()));
+        unwrapNodeAs<StmtBlockLoad>(bodyNode)->sync();
+        *node << bodyNode;
+    }
+    LEAVE("EditActionExpr");
+    return node;
+}
+
+/*
 tryExpr : 'try' stmtBlock ;
 The children of the node are described at TryExprLoad: one block, whether the source wrote
 statements or a single expression, as the arm of an `if` is. Nothing but the block stands in the

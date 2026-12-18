@@ -92,10 +92,14 @@ void ParserImpl::parseRuleDeclRest(size_t m) {
     close(m, NK::RuleDecl);
 }
 
-/// ruleBody : blockExpr ('=>' | '<=>') blockExpr
+/// ruleBody : blockExpr ('=>' | '<=>') (blockExpr | editActionExpr)
 /// `=>` replaces the pattern by the right side; `<=>` says both sides are the same value. A side
 /// may be a statement block (`{ set(r, v); get(r) }`), which the engine matches as a segment
 /// (design principles 9.11); a block of one expression is an expression rule, as before.
+///
+/// The right side may be an action rule's block (`=> edit { … }`, graph-editing README 16), which
+/// is read as `editActionExpr` and nowhere else: a bare `edit { … }` is no expression a program
+/// can write, so the word keeps its ordinary reading (a name) outside a rule's right side.
 void ParserImpl::parseRuleBody() {
     const size_t m = mark();
     parseBlockExpr();
@@ -107,9 +111,26 @@ void ParserImpl::parseRuleBody() {
         }
     }
     if (!panic_) {
-        parseBlockExpr();
+        if (atWord(0, "edit") && peek(1) == TK::LBrace) {
+            parseEditActionExpr();
+        } else {
+            parseBlockExpr();
+        }
     }
     close(m, NK::RuleBody);
+}
+
+/// editActionExpr : 'edit' stmtBlock ;
+/// The right side of an action rule: a block over the draft the rule engine opened, with no
+/// `name = function` head (graph-editing README 16.1). The braces are the block and always a
+/// block, as they are after `edit`'s root; `edit { name: … }` is not a struct literal.
+void ParserImpl::parseEditActionExpr() {
+    const size_t m = mark();
+    bump(); // 'edit'
+    if (!panic_) {
+        parseStmtBlock();
+    }
+    close(m, NK::EditActionExpr);
 }
 
 /// The index of the token at the offset `n` from the current position: the token `peek(n)` reads,

@@ -38,6 +38,8 @@ std::string to_string(DataType type) {
         return "EditExpr";
     case DataType::ViewExpr:
         return "ViewExpr";
+    case DataType::EditActionExpr:
+        return "EditActionExpr";
     case DataType::TryExpr:
         return "TryExpr";
     case DataType::Literal:

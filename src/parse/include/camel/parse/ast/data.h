@@ -44,6 +44,9 @@ enum class DataType {
     // `edit d = f { … }` and `view d = f { … }`: the same shape, two blocks; see BlockHeadLoad.
     EditExpr,
     ViewExpr,
+    // `=> edit { … }`: the right side of an action rule (graph-editing README 16), a block over the
+    // draft the rule engine opened; see the `editActionExpr` production.
+    EditActionExpr,
     // `try { … }`: the block's value with its own faults turned into error values; see TryExprLoad.
     TryExpr
 };

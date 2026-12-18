@@ -758,6 +758,59 @@ node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     case AST::DataType::ViewExpr:
         dataNode = visitBlockHeaded(ast);
         break;
+    case AST::DataType::EditActionExpr: {
+        // The right side of an action rule (graph-editing README 16): a block over the engine's
+        // draft, with the `graph` module as its head module -- `eval`, `erase`, `order`, `inline`
+        // and `Node` are the names the block writes by bare name, as an `edit` block's body does,
+        // and their source is the head and not a second import the writer answers. Lowered to a
+        // closure of no parameters whose body is the block, called where the expression stands:
+        // the module is a name layer of that body alone, and the closure's value is the block's.
+        camel::core::module::module_ptr_t headModule;
+        for (const auto &[importAst, mod] : importedModules_) {
+            (void)importAst;
+            if (mod && mod->name() == "graph") {
+                headModule = mod;
+                break;
+            }
+        }
+        if (headModule) {
+            blockHeadModules_.push_back(headModule);
+        }
+        node_ptr_t bodyNode = visitStmtBlock(ast->at(0), false);
+        if (headModule) {
+            blockHeadModules_.pop_back();
+        }
+        FunctionTypeFactory factory;
+        FunctionType *type  = factory.buildOpen();
+        node_ptr_t typeNode = tree_->makeType(type);
+        node_ptr_t funcNode = tree_->makeFunc("");
+        *funcNode << typeNode << bodyNode;
+        if (headModule) {
+            tree_->setBlockHeadModule(funcNode, headModule);
+        }
+        setOriginFromAst(
+            context_,
+            typeNode,
+            ast,
+            camel::source::OriginKind::GctNode,
+            "gct.action.type");
+        setOriginFromAst(
+            context_,
+            funcNode,
+            ast,
+            camel::source::OriginKind::GctNode,
+            "gct.action.func");
+        node_ptr_t valueNode = tree_->makeLink(1);
+        *valueNode << funcNode;
+        setOriginFromAst(
+            context_,
+            valueNode,
+            ast,
+            camel::source::OriginKind::GctNode,
+            "gct.action.call");
+        dataNode = valueNode;
+        break;
+    }
     case AST::DataType::TryExpr:
         dataNode = visitTryExpr(ast);
         break;

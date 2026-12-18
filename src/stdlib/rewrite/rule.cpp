@@ -48,15 +48,25 @@ bool RuleType::assignableFrom(Type *source) const { return is(source); }
 OtherType *RuleType::cloneWithParams(std::span<Type *const>) const { return get(); }
 
 RuleObject *RuleObject::create(
-    camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs, uint64_t constParams, ::Function *lhs,
-    ::Function *rhs, ::Function *when, mm::IAllocator &allocator, uint64_t ruleId,
-    std::vector<data::data_ptr_t> withValues) {
+    camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs,
+    uint64_t constParams, ::Function *lhs, ::Function *rhs, ::Function *when,
+    mm::IAllocator &allocator, uint64_t ruleId, std::vector<data::data_ptr_t> withValues,
+    bool action) {
     void *mem = allocator.alloc(sizeof(RuleObject), alignof(RuleObject));
     if (mem == nullptr) {
         throw std::bad_alloc();
     }
-    return new (mem)
-        RuleObject(name, twoWay, needs, constParams, lhs, rhs, when, ruleId, std::move(withValues));
+    return new (mem) RuleObject(
+        name,
+        twoWay,
+        needs,
+        constParams,
+        lhs,
+        rhs,
+        when,
+        ruleId,
+        std::move(withValues),
+        action);
 }
 
 bool RuleObject::equals(const rtdata::Object *other, const Type *, bool) const {
@@ -69,7 +79,7 @@ bool RuleObject::equals(const rtdata::Object *other, const Type *, bool) const {
     const auto *that = static_cast<const RuleObject *>(other);
     if (name_ != that->name_ || twoWay_ != that->twoWay_ || needs_ != that->needs_ ||
         constParams_ != that->constParams_ || lhs_ != that->lhs_ || rhs_ != that->rhs_ ||
-        when_ != that->when_ || ruleId_ != that->ruleId_ ||
+        when_ != that->when_ || action_ != that->action_ || ruleId_ != that->ruleId_ ||
         withValues_.size() != that->withValues_.size()) {
         return false;
     }
@@ -98,8 +108,18 @@ uint32_t RuleObject::nextSerial() {
 }
 
 rtdata::Object *RuleObject::clone(mm::IAllocator &allocator, const Type *, bool) const {
-    auto *copy      = create(
-        name_, twoWay_, needs_, constParams_, lhs_, rhs_, when_, allocator, ruleId_, withValues_);
+    auto *copy = create(
+        name_,
+        twoWay_,
+        needs_,
+        constParams_,
+        lhs_,
+        rhs_,
+        when_,
+        allocator,
+        ruleId_,
+        withValues_,
+        action_);
     // The copy stands for the same declaration, so what was compiled for the value it copies is
     // what holds for it too.
     copy->serial_ = serial_;

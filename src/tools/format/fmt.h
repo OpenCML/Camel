@@ -783,6 +783,8 @@ class Formatter {
     /// front end keeps.
     std::any visitEditExpr(cst::EditExpr context);
     std::any visitViewExpr(cst::ViewExpr context);
+    /// `edit { … }`: the right side of an action rule -- the word and the block, no head.
+    std::any visitEditActionExpr(cst::EditActionExpr context);
     std::string formatBlockHeaded(syn::Node context, const char *word);
     /// `try { … }`: the word and the block, and nothing else -- the keyword takes no second word.
     std::any visitTryExpr(cst::TryExpr context);

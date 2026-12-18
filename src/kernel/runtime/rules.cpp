@@ -520,8 +520,26 @@ Rule compileDirection(
     rule.id    = source.id;
     rule.needs = source.needs;
     rule.lhs   = left.read();
-    rule.rhs   = right.read();
-    rule.when  = source.when;
+    if (source.action && rule.lhs.kind == Pattern::Kind::Segment) {
+        // A statement block pattern is read by the matcher as the statements before the value; an
+        // action rule matches one operator applied to its operands (README 16.1: the left `let`
+        // names the matched value, it is not a statement the match keeps). Refused rather than
+        // matched half-way.
+        throw RuleCompileError(
+            std::format(
+                "Rule '{}': an action rule matches one operator applied to its operands; a left "
+                "side that writes statements before its value is not matched by one.",
+                source.name));
+    }
+    // An action rule (graph-editing README 16): the right side is a block over the draft, not a
+    // pattern the engine builds. Its graph is the block the engine runs, and the rule's right side
+    // is left as the left side's own pattern -- nothing reads `rhs` for an action rule, and its
+    // statements are the operations the block writes, not a writing the engine orders against the
+    // pattern. The block's effects outside the draft were refused where the rule was written
+    // (`EffectInRuleAction`), so the two sides' accesses are not compared.
+    rule.rhs         = source.action ? rule.lhs : right.read();
+    rule.when        = source.when;
+    rule.action      = source.actionCallback;
     rule.twoWay = source.bidirectional;
     rule.generic     = source.generic;
     rule.constParams = source.constParams;
@@ -530,7 +548,7 @@ Rule compileDirection(
             rule.paramTypes.push_back(type);
         }
     }
-    if (left.isBlock() || right.isBlock()) {
+    if (!source.action && (left.isBlock() || right.isBlock())) {
         checkEffects(source, left, right);
     }
     if (rule.rhs.kind == Pattern::Kind::Segment) {
@@ -598,9 +616,26 @@ std::vector<Rule> compileRule(camel::core::context::Context &context, const Rule
     if (left == nullptr || right == nullptr) {
         throw RuleCompileError(std::format("Rule '{}': its two sides are not in the program.", source.name));
     }
-    if (left->normPorts().size() != right->normPorts().size()) {
+    // An action rule's block takes the rule's own parameters and, after them, the names the left
+    // `let`s give the matched value (README 16.1): its ports are more than the left side's, and the
+    // engine hands it those aliases from the match, not from the pattern's parameter list.
+    if (!source.action && left->normPorts().size() != right->normPorts().size()) {
         throw RuleCompileError(
             std::format("Rule '{}': the two sides do not have the same parameters.", source.name));
+    }
+    if (source.action) {
+        // An action rule's right side is a block the engine runs, not a pattern it builds: it
+        // holds one way only, and the block it runs is what the source carries.
+        if (source.bidirectional) {
+            throw RuleCompileError(
+                std::format(
+                    "Rule '{}': an action rule cannot hold both ways (`<=>`).",
+                    source.name));
+        }
+        if (!source.actionCallback) {
+            throw RuleCompileError(
+                std::format("Rule '{}': an action rule has no block to run.", source.name));
+        }
     }
     if (source.when) {
         const size_t own = left->normPorts().size();

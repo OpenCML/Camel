@@ -1645,6 +1645,19 @@ any Formatter::visitEditExpr(cst::EditExpr context) { return formatBlockHeaded(c
 any Formatter::visitViewExpr(cst::ViewExpr context) { return formatBlockHeaded(context, "view"); }
 
 /*
+editActionExpr : 'edit' stmtBlock ;
+The word and the block: no head names a root, so there is nothing to write between them. A comment
+before the block is written by the visit that starts it.
+*/
+any Formatter::visitEditActionExpr(cst::EditActionExpr context) {
+    string result = "edit ";
+    if (const syn::Child body = context.lastChild(); body.isNode()) {
+        result += any_cast<string>(visit(body.node()));
+    }
+    return result;
+}
+
+/*
 tryExpr    : 'try' stmtBlock ;
 A block whose value is fallible: the word, then the block. Nothing else is written (no `catch`, no
 `finally`), so printing the block is the whole of it, and a comment before the block is written by
@@ -2430,6 +2443,7 @@ any Formatter::dispatch(syn::Node context) {
         CAMEL_FORMAT(StaticCallExpr)
         CAMEL_FORMAT(EditExpr)
         CAMEL_FORMAT(ViewExpr)
+        CAMEL_FORMAT(EditActionExpr)
         CAMEL_FORMAT(TryExpr)
         CAMEL_FORMAT(TypeCase)
         CAMEL_FORMAT(TypeCasePattern)

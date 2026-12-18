@@ -303,6 +303,16 @@ struct Match {
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constant(uint32_t var) const;
 };
 
+/// What an action rule's block answered (graph-editing README 16.1): whether the block ran to its
+/// value, and the node that value is a new writing of the matched root; or that it did not, and
+/// one short reason. A dropped application is undone to the savepoint the engine took before the
+/// block ran, and the rule is treated as one that did not match there.
+struct RuleActionOutcome {
+    bool ok             = false;
+    gc_node_ref_t value = kInvalidNodeRef;
+    std::string reason;
+};
+
 /// `lhs => rhs`: whenever the left side matches, the right side is another writing of the value
 /// of the node it matched. `needs` is the numeric permissions the value must have (the
 /// policy's and the node's). A rule that holds both ways is two rules.
@@ -313,6 +323,10 @@ struct Rule {
     Pattern lhs;
     Pattern rhs;
     std::function<bool(const Match &)> when;
+    /// The block of an action rule (`x => edit { … }`, graph-editing README 16): the engine runs
+    /// it over the draft, in place of building `rhs`. It answers the node the matched value became,
+    /// or that the application is dropped and why. Absent on every rule that is not an action rule.
+    std::function<RuleActionOutcome(const Match &)> action;
     /// The rule comes from a `<=>`: it holds both ways, which only a saturation can use.
     bool twoWay = false;
     /// The rule's own parameters, for the value a metric reads: the type of each and whether it is
@@ -387,6 +401,16 @@ struct DeletionProtection {
     bool faults = true;
 };
 
+/// What one action rule's applications came to in a run (graph-editing README 16.2): the ones that
+/// landed, the ones that were dropped and why. `reasons` holds one entry per dropped application,
+/// in the order they were dropped: the operation or fault that made the block void its application
+/// (`erase`, `order`, a fault, a value the root cannot take, ...).
+struct ActionRuleReport {
+    std::string rule;
+    size_t applied = 0;
+    std::vector<std::string> reasons;
+};
+
 struct RewriteStats {
     size_t rounds = 0;
     /// The nodes the matcher looked at, over all rounds: the alive nodes that take part in a
@@ -395,6 +419,9 @@ struct RewriteStats {
     size_t applied = 0;
     size_t erased  = 0;
     bool fixpoint  = false; // a round applied nothing
+    /// One entry per action rule that matched in this rewrite, in the order the rules were given:
+    /// how many of its applications landed and why the dropped ones did not.
+    std::vector<ActionRuleReport> actionRules;
 };
 
 /// One rewrite the engine made, attributed to the rule that made it (rewrite design 8.7:
@@ -435,6 +462,9 @@ struct SaturateStats {
     size_t newWritings = 0;
     size_t unions      = 0;
     bool saturated     = false; // a round found nothing new
+    /// One entry per action rule that matched in this saturation, in the order the rules were
+    /// given: how many of its applications landed and why the dropped ones did not.
+    std::vector<ActionRuleReport> actionRules;
     /// The applications the last round made, and whether the run stopped inside a round instead of
     /// at the end of one. A round the writing budget cuts is taken back whole -- nothing of it
     /// lands -- so `appliedThisRound` is what it applied before it was undone, which is what says
@@ -593,6 +623,10 @@ class DraftWritings : private WritingObserver {
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constantOf(gc_node_ref_t node);
     /// Closes the classes over congruence: nodes whose inputs changed class are looked up again.
     void rebuild();
+    /// Forgets the rows of the congruence index that name nodes the draft no longer has. The
+    /// engine's own erasures drop their rows as they go; an action rule's block erases nodes
+    /// through graph operations, so the index is cleaned after the block returns.
+    void forgetErasedRows();
 
     /// Where one rule application started (docs/design/graph-editing/README.cn.md 16.1, 16.4).
     ///

@@ -177,7 +177,10 @@ data::data_ptr_t dataOfRuleValue(ArgsView &norm, size_t index) {
 
 slot_t ruleKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto name = camel::core::internSymbol(norm.get<String *>(0)->view());
-    auto *object    = RuleObject::create(
+    // The seventh argument, when the declaration writes one, says the right side is an action
+    // block (`=> edit { … }`, graph-editing README 16).
+    const bool action = norm.size() > 6 && norm.get<rtdata::Bool>(6);
+    auto *object      = RuleObject::create(
         name,
         norm.get<rtdata::Bool>(1),
         static_cast<camel::core::sem::PermissionMask>(norm.get<rtdata::Int64>(2)),
@@ -185,13 +188,18 @@ slot_t ruleKernel(ArgsView &, ArgsView &norm, Context &) {
         norm.get<::Function *>(4),
         norm.get<::Function *>(5),
         nullptr,
-        mm::autoSpace());
+        mm::autoSpace(),
+        0,
+        {},
+        action);
     return toSlot(object);
 }
 
 slot_t ruleWhenKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto name = camel::core::internSymbol(norm.get<String *>(0)->view());
-    auto *object    = RuleObject::create(
+    // The eighth argument, when the declaration writes one, says the right side is an action block.
+    const bool action = norm.size() > 7 && norm.get<rtdata::Bool>(7);
+    auto *object      = RuleObject::create(
         name,
         norm.get<rtdata::Bool>(1),
         static_cast<camel::core::sem::PermissionMask>(norm.get<rtdata::Int64>(2)),
@@ -199,7 +207,10 @@ slot_t ruleWhenKernel(ArgsView &, ArgsView &norm, Context &) {
         norm.get<::Function *>(4),
         norm.get<::Function *>(5),
         norm.get<::Function *>(6),
-        mm::autoSpace());
+        mm::autoSpace(),
+        0,
+        {},
+        action);
     return toSlot(object);
 }
 
@@ -440,6 +451,143 @@ bool callWhen(const WhenCall &call, const camel::runtime::Match &match) {
     return fromSlot<rtdata::Bool>(result);
 }
 
+/// Runs the block of an action rule over the draft (graph-editing README 16.1, 16.2).
+///
+/// The block's parameters are the rule's own -- a value parameter a Node handle of what the left
+/// side matched, a `const` one its constant value -- followed by the aliases of the matched root,
+/// which the declaration's value `let` names (`{ let m = x * y; m } => edit { … }`: `m` is the
+/// root); every alias is a Node handle of the root. The block's value is the node the matched
+/// value becomes.
+///
+/// A fault of the block, a fact query that finds no value, and a graph operation the engine's mode
+/// refuses are all the block failing: the application is dropped, and what the block did is taken
+/// back by the engine to the savepoint it made before this call. A fault that is not one of the
+/// program's own (a defect or a limit of the run) is not the block's to answer for and is thrown
+/// on.
+camel::runtime::RuleActionOutcome
+callAction(const WhenCall &call, const camel::runtime::Match &match) {
+    camel::runtime::RuleActionOutcome outcome;
+    const RuleObject *rule = call.rule != nullptr ? call.rule->getAs<RuleObject>() : nullptr;
+    if (rule == nullptr || rule->lhs() == nullptr || rule->rhs() == nullptr) {
+        outcome.reason = "the rule has no block to run";
+        return outcome;
+    }
+    const size_t own   = static_cast<size_t>(rule->lhs()->graph()->normPorts().size());
+    const size_t arity = static_cast<size_t>(rule->rhs()->graph()->funcType()->normTypesCount());
+    if (arity < own) {
+        outcome.reason = "its block takes fewer parameters than the rule";
+        return outcome;
+    }
+    const uint64_t constParams = rule->constParams();
+    auto &writings             = match.writings;
+    // One slot per parameter: a rooted Node handle for a node parameter, a rooted object for a
+    // constant the collector can move, and nothing for a constant whose bits are copied below.
+    std::vector<std::unique_ptr<mm::RootHandle>> roots;
+    roots.reserve(arity);
+    for (size_t i = 0; i < arity; ++i) {
+        const bool isConst = i < own && i < 64 && ((constParams >> i) & 1) != 0;
+        if (isConst) {
+            const auto found = match.constant(static_cast<uint32_t>(i));
+            if (!found) {
+                outcome.reason = std::format(
+                    "parameter {} of its block is `const`, and the left side bound no constant "
+                    "there",
+                    i + 1);
+                return outcome;
+            }
+            roots.push_back(
+                found->second != nullptr && found->second->isGCTraced()
+                    ? std::make_unique<mm::RootHandle>(
+                          mm::autoSpace(),
+                          rtdata::fromSlot<rtdata::Object *>(found->first),
+                          found->second,
+                          "rewrite.actionConst")
+                    : nullptr);
+            continue;
+        }
+        // A value parameter is what the left side bound to it; an alias of the root is the root
+        // itself, whichever alias it is.
+        camel::runtime::gc_node_ref_t ref = match.root;
+        if (i < own) {
+            ref = i < match.vars.size() ? match.vars[i] : camel::runtime::kInvalidNodeRef;
+        }
+        Handle *handle = nodeHandleOf(writings, ref);
+        roots.push_back(
+            std::make_unique<mm::RootHandle>(
+                mm::autoSpace(),
+                handle,
+                HandleType::get(HandleKind::Node),
+                "rewrite.actionArg"));
+    }
+    // Making a handle can collect: the arguments are read from the roots after the last one, so
+    // each slot names where the collector put it, or the constant's bits.
+    std::vector<slot_t> args;
+    args.reserve(arity);
+    for (size_t i = 0; i < arity; ++i) {
+        if (i < own && i < 64 && ((constParams >> i) & 1) != 0) {
+            const auto found = match.constant(static_cast<uint32_t>(i));
+            args.push_back(roots[i] != nullptr ? toSlot(roots[i]->get()) : found->first);
+            continue;
+        }
+        args.push_back(toSlot(roots[i]->getAs<Handle>()));
+    }
+    // The block is read from the rooted rule after the last allocation and immediately before the
+    // call: the rule object may move under the collector.
+    const RuleObject *current = call.rule->getAs<RuleObject>();
+    ::Function *block         = current != nullptr ? current->rhs() : nullptr;
+    if (block == nullptr) {
+        outcome.reason = "the rule has no block to run";
+        return outcome;
+    }
+    slot_t result = 0;
+    try {
+        // A fault of the block does not end the run: the scope describes it instead of recording
+        // it, and the application is dropped with the diagnostic's text as its reason.
+        camel::core::error::DescribedFaultScope described;
+        result = call.vm->callFunction(block, args);
+    } catch (const camel::core::error::Diagnostic &d) {
+        if (camel::core::error::isIsolatedFault(d)) {
+            outcome.reason = d.message.empty() ? std::string("its block faulted") : d.message;
+            return outcome;
+        }
+        throw;
+    } catch (const camel::core::error::FactQueryNoValue &) {
+        outcome.reason = "a fact query in its block found no value";
+        return outcome;
+    }
+    // The block's value is the new writing, in the type the block answers it with: `eval` and
+    // `fuse` answer `Node?`, so the node comes out of the tagged value, and a block whose value
+    // is `Node!` answers the tagged form an error or a node. A block that answered no node has no
+    // new writing to give, and the application is dropped.
+    Type *exit = block->graph()->funcType()->exitType();
+    if (asNullable(exit) != nullptr) {
+        if (result == NullSlot) {
+            outcome.reason = "its block answered no node";
+            return outcome;
+        }
+        result = nullablePayload(result);
+    } else if (asFallible(exit) != nullptr) {
+        if (isErrorValue(result)) {
+            outcome.reason = "its block answered an error";
+            return outcome;
+        }
+        result = falliblePayload(result);
+    }
+    Handle *value = fromSlot<Handle *>(result);
+    if (value == nullptr || value->kind() != HandleKind::Node) {
+        outcome.reason = "its block answered no node";
+        return outcome;
+    }
+    if (value->transaction() != &writings.transaction() ||
+        value->graph() != writings.transaction().graph().id()) {
+        outcome.reason = "its block answered a node of another graph than the one it edits";
+        return outcome;
+    }
+    outcome.ok    = true;
+    outcome.value = value->index();
+    return outcome;
+}
+
 /// What a rule object says, as the compiler of rules takes it. `call` is set when the rule has a
 /// condition; the closure shares it, and with it the rooted rule object.
 camel::runtime::RuleSource
@@ -466,6 +614,15 @@ sourceOf(const RuleObject &rule, uint16_t id, const std::shared_ptr<WhenCall> &c
         // The closure keeps the rooted rule (`call`), never its address: the engine holds it across
         // the safepoints of every condition the application evaluates, and the rule moves under it.
         source.when = [call](const camel::runtime::Match &match) { return callWhen(*call, match); };
+    }
+    if (rule.action()) {
+        // An action rule's right side is a block the engine runs over the draft, not a pattern it
+        // builds (graph-editing README 16): the closure keeps the rooted rule and the node VM, and
+        // runs the block where the engine applies the rule.
+        source.action         = true;
+        source.actionCallback = [call](const camel::runtime::Match &match) {
+            return callAction(*call, match);
+        };
     }
     return source;
 }
@@ -502,6 +659,7 @@ camel::runtime::RuleSource instanceOf(
     source.program       = instance.program;
     source.lhs           = instance.lhs->id();
     source.rhs           = instance.rhs->id();
+    source.action        = rule.action();
     for (int bit = 0; bit < 64; ++bit) {
         source.constParams.push_back((rule.constParams() >> bit) & 1);
     }
@@ -885,7 +1043,7 @@ std::vector<camel::runtime::Rule> buildEngineRules(
             continue;
         }
         std::shared_ptr<WhenCall> call;
-        if (rule->when() != nullptr) {
+        if (rule->when() != nullptr || rule->action()) {
             call       = std::make_shared<WhenCall>();
             call->rule = std::make_shared<mm::RootHandle>(
                 mm::autoSpace(),
@@ -1764,6 +1922,105 @@ gc_node_ref_t foldStaticOperator(
         .constantNode(result, header->dataType, header->permissions, draft.nodeRegion(node));
 }
 
+/// The names of the action rules in a compiled set, in the set's order: a rewrite or saturation
+/// reports on these by name even when one of them matched nothing at all.
+std::vector<std::string> actionRuleNames(std::span<const camel::runtime::Rule> compiled) {
+    std::vector<std::string> names;
+    for (const camel::runtime::Rule &rule : compiled) {
+        if (rule.action) {
+            names.push_back(rule.name);
+        }
+    }
+    return names;
+}
+
+/// Adds up the action-rule reports of the graphs one call edited: an application's count is the
+/// call's count, and the reasons of each dropped application are kept as they came.
+void addActionReports(
+    std::vector<camel::runtime::ActionRuleReport> &into,
+    const std::vector<camel::runtime::ActionRuleReport> &from) {
+    for (const camel::runtime::ActionRuleReport &report : from) {
+        const auto found = std::find_if(into.begin(), into.end(), [&](const auto &other) {
+            return other.rule == report.rule;
+        });
+        if (found == into.end()) {
+            into.push_back(report);
+            continue;
+        }
+        found->applied += report.applied;
+        found->reasons.insert(found->reasons.end(), report.reasons.begin(), report.reasons.end());
+    }
+}
+
+/// The reasons a rule lost applications as one phrase: each distinct reason once, with how many
+/// applications it lost, cut short when a block's own fault message is long.
+std::string actionDropReasons(const std::vector<std::string> &reasons) {
+    std::vector<std::pair<std::string, size_t>> counted;
+    for (const std::string &reason : reasons) {
+        std::string text = reason;
+        if (text.size() > 160) {
+            text.resize(157);
+            text += "...";
+        }
+        const auto found = std::find_if(counted.begin(), counted.end(), [&](const auto &other) {
+            return other.first == text;
+        });
+        if (found == counted.end()) {
+            counted.emplace_back(std::move(text), 1);
+        } else {
+            ++found->second;
+        }
+    }
+    std::string joined;
+    for (const auto &[reason, count] : counted) {
+        if (!joined.empty()) {
+            joined += "; ";
+        }
+        joined += reason;
+        if (count > 1) {
+            joined += std::format(" (x{})", count);
+        }
+    }
+    return joined;
+}
+
+/// Tells the user what the action rules of one `rewrite`/`saturate` call did: one warning per rule
+/// that lost an application, with how many applied, how many were dropped and why, and -- for a
+/// saturation, whose contract is that its rules add writings (graph-editing README 16.2) -- one
+/// for a rule that did not succeed once. A dropped application is not a fault of the program, so
+/// the call goes on.
+void warnActionRules(
+    Context &ctx, const std::vector<camel::runtime::ActionRuleReport> &reports,
+    const std::vector<std::string> &actionRules, const char *mode, bool reportNeverSucceeded) {
+    for (const std::string &rule : actionRules) {
+        const auto found = std::find_if(reports.begin(), reports.end(), [&](const auto &report) {
+            return report.rule == rule;
+        });
+        const size_t applied = found != reports.end() ? found->applied : 0;
+        const size_t dropped = found != reports.end() ? found->reasons.size() : 0;
+        if (dropped == 0 && !(reportNeverSucceeded && applied == 0)) {
+            continue;
+        }
+        std::string detail = std::format(
+            "Action rule '{}' during {}: {} applied, {} dropped",
+            rule,
+            mode,
+            applied,
+            dropped);
+        if (dropped != 0) {
+            detail += std::format(" ({})", actionDropReasons(found->reasons));
+        } else {
+            detail += std::format("; no application succeeded in this {}", mode);
+        }
+        detail += '.';
+        raisePassWarning(
+            ctx,
+            camel::core::error::RuntimeDiag::RuleActionVoided,
+            camel::source::kInvalidOriginId,
+            detail);
+    }
+}
+
 /// Applies `compiled` one way, in place, to a fixpoint over at most `maxRounds` rounds, to every
 /// graph of `base` that is not a side of a rule. A condition is Camel code, and so is a safepoint:
 /// every draft the session has opened must keep its static values relocatable until the commit
@@ -1787,6 +2044,9 @@ Application applyRewrite(
     camel::runtime::RewriteStats total;
     total.fixpoint                  = true;
     camel::runtime::RewriteLog *log = record != nullptr ? &record->steps : nullptr;
+    // What the action rules did, gathered over the graphs this call edits: the warning is the
+    // call's, not one graph's (see `warnActionRules`).
+    std::vector<camel::runtime::ActionRuleReport> actionReports;
     // The values the subject captured are constants of the graph the rules read, before the first
     // round: `matmul(x, w)` with `w` bound (`f<w>`, `--arg`) or captured is a product over a
     // constant, not over a port (see `bindCapturedValues`).
@@ -1892,7 +2152,11 @@ Application applyRewrite(
         total.applied += stats.applied;
         total.erased += stats.erased;
         total.fixpoint = total.fixpoint && stats.fixpoint;
+        addActionReports(actionReports, stats.actionRules);
     }
+    // A dropped action-rule application leaves the program as it was: the caller gets the program
+    // and a warning naming the rule, not an error value.
+    warnActionRules(ctx, actionReports, actionRuleNames(compiled), "rewrite", false);
     // A detached commit: the result is a value the caller holds, and the context's program stays
     // as it is (design principles 9.1); the pass driver installs what a pass hands on.
     return {session.commit(true), total, captured};
@@ -2565,6 +2829,7 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         camel::runtime::RuntimeGraphDraftSession::RootScope draftRoots(session);
         camel::runtime::Budget budget;
         budget.rounds = rounds < 0 ? 0 : static_cast<size_t>(rounds);
+        std::vector<camel::runtime::ActionRuleReport> actionReports;
         for (auto *graph :
              camel::runtime::collectReachableGraphs(*base, subjectOf(norm)->graph())) {
             if (isRuleSide(*graph)) {
@@ -2595,8 +2860,12 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                         stats.appliedThisRound),
                     "<rewrite::saturate>");
             }
+            addActionReports(actionReports, stats.actionRules);
             writings.save();
         }
+        // A saturation's action rule is expected to add a writing: one that never succeeded in this
+        // saturation is usually a mistake, and is reported along with the dropped applications.
+        warnActionRules(ctx, actionReports, actionRuleNames(compiled), "saturate", true);
         // Detached, as `rewrite`: the result is a value, the context's program is left alone.
         const camel::runtime::Program *committed = session.commit(true);
         return makeOk(toSlot(functionOver(norm, 0, committed)), resultType);
@@ -5746,16 +6015,22 @@ class RewriteModule final : public BuiltinModule {
                 "__rule",
                 {{"rewrite:rule",
                   DynamicFuncTypeResolver::create(
-                      {{0, {}}, {6, {false, false, false, false, false, false}}},
-                      "(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: F) => "
-                      "Rule",
+                      {{0, {}}, {-1, {}}},
+                      "(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: F, "
+                      "...) => Rule",
                       [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
+                          // Six arguments, or seven with the trailing `true` that says the right
+                          // side is a block the engine runs over the draft.
+                          if (norm.size() != 6 && norm.size() != 7)
+                              return std::nullopt;
                           if (norm[0]->code() != TypeCode::String ||
                               norm[1]->code() != TypeCode::Bool ||
                               norm[2]->code() != TypeCode::Int64 ||
                               norm[3]->code() != TypeCode::Int64 ||
                               norm[4]->code() != TypeCode::Function ||
                               norm[5]->code() != TypeCode::Function)
+                              return std::nullopt;
+                          if (norm.size() > 6 && norm[6]->code() != TypeCode::Bool)
                               return std::nullopt;
                           return RuleType::get();
                       })}}));
@@ -5765,10 +6040,14 @@ class RewriteModule final : public BuiltinModule {
                 "__rule_when",
                 {{"rewrite:rule_when",
                   DynamicFuncTypeResolver::create(
-                      {{0, {}}, {7, {false, false, false, false, false, false, false}}},
+                      {{0, {}}, {-1, {}}},
                       "(name: string, two_way: bool, needs: int, consts: int, lhs: F, rhs: F, "
-                      "when: F) => Rule",
+                      "when: F, ...) => Rule",
                       [](const type_vec_t &, const type_vec_t &norm) -> std::optional<Type *> {
+                          // Seven arguments, or eight with the trailing `true` that says the right
+                          // side is a block the engine runs over the draft.
+                          if (norm.size() != 7 && norm.size() != 8)
+                              return std::nullopt;
                           if (norm[0]->code() != TypeCode::String ||
                               norm[1]->code() != TypeCode::Bool ||
                               norm[2]->code() != TypeCode::Int64 ||
@@ -5780,6 +6059,8 @@ class RewriteModule final : public BuiltinModule {
                           const auto *when = static_cast<const FunctionType *>(norm[6]);
                           if (when->exitType() == nullptr ||
                               when->exitType()->code() != TypeCode::Bool)
+                              return std::nullopt;
+                          if (norm.size() > 7 && norm[7]->code() != TypeCode::Bool)
                               return std::nullopt;
                           return RuleType::get();
                       })}}));

@@ -400,6 +400,8 @@ class ParserImpl {
     void parseEachExpr();
     void parseEditExpr();
     void parseViewExpr();
+    /// The right side of an action rule: `edit { … }` with no `name = function` head.
+    void parseEditActionExpr();
     void parseTryExpr();
     /// The two productions above, which differ only in the word that opens them and the node kind
     /// the block is closed as.

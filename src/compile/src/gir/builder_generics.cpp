@@ -659,6 +659,13 @@ void Builder::settleRuleMaker(
     if (normInputs.size() < kFixed + 2 || normInputs.size() > kFixed + 3) {
         return;
     }
+    // An action rule's maker hands one more argument after its sides: a Bool saying the right side
+    // is a block over the draft (`graph-editing README 16`). The block is not a pattern a
+    // transform reads, and the rule is no template: its maker registers nothing here.
+    if (normInputs.size() == kFixed + 3 && normTypes.size() == normInputs.size() &&
+        normTypes.back() != nullptr && normTypes.back()->code() == TypeCode::Bool) {
+        return;
+    }
     std::vector<compile_graph_ptr_t> sides;
     for (size_t i = kFixed; i < normInputs.size(); ++i) {
         compile_graph_ptr_t graph = functionValueGraphOf(normInputs[i].node);

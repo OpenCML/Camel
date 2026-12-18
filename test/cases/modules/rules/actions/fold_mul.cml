@@ -1,0 +1,34 @@
+/**
+ * An action rule (graph-editing README 16.1): the right side is a block over the draft, and its
+ * value is the new writing of the matched value. The left `let` names the matched root `m`, the
+ * condition asks for two constants, and the block replaces their product with the constant `eval`
+ * computes. `run` reports the one rewrite it made, and the rewritten function answers 12.
+ */
+import { is_constant } from graph
+import { run } from rewrite
+
+rule fold_mul(x: int, y: int) when is_constant(x) && is_constant(y) {
+    { let m = x * y; m } => edit { eval(m) }
+}
+
+func redex() => int {
+    // The two literals of one expression are folded by the front end, so the product reaches the
+    // rewrite as an operation over two let-bound constants and the rule has something to fold.
+    let a = 3
+    let b = 4
+    return a * b
+}
+
+func main() sync {
+    let p = redex
+    match p->run<[fold_mul]> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case r => sync {
+            println(`rewrites ${r.rewrites} value ${r.result()}`)
+            0
+        }
+    }
+}

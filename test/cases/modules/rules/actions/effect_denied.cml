@@ -1,0 +1,31 @@
+/**
+ * An action rule's block may write only the draft it edits (README 16, design principles): a print
+ * is an effect outside the draft, and an engine may run the block only to take the application
+ * back, so such a rule is refused where it is written, before the module loads.
+ */
+import { rewrite } from rewrite
+
+rule noisy(x: int) {
+    x + 1 => edit {
+        println('rewriting')
+        x
+    }
+}
+
+func target(a: int) => int {
+    return a + 1
+}
+
+func main() sync {
+    let p = target
+    match p->rewrite<[noisy]> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case q => sync {
+            println(q(2))
+            0
+        }
+    }
+}

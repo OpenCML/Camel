@@ -64,9 +64,10 @@ class RuleObject final : public rtdata::Object {
     /// its `with` parameters were bound to, in the order the declaration writes them; empty for a
     /// rule that declares none.
     static RuleObject *create(
-        camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs, uint64_t constParams,
-        ::Function *lhs, ::Function *rhs, ::Function *when, mm::IAllocator &allocator,
-        uint64_t ruleId = 0, std::vector<data::data_ptr_t> withValues = {});
+        camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs,
+        uint64_t constParams, ::Function *lhs, ::Function *rhs, ::Function *when,
+        mm::IAllocator &allocator, uint64_t ruleId = 0,
+        std::vector<data::data_ptr_t> withValues = {}, bool action = false);
 
     std::string_view name() const { return camel::core::symbolText(name_); }
     /// The templates of a rule that is instantiated, or 0: see the class comment. A rule value that
@@ -89,6 +90,9 @@ class RuleObject final : public rtdata::Object {
     ::Function *lhs() const { return lhs_; }
     ::Function *rhs() const { return rhs_; }
     ::Function *when() const { return when_; }
+    /// The right side is an action block (`=> edit { … }`): `rhs` is the block the engine runs
+    /// over the draft, which answers the matched value's new writing, not a pattern it builds.
+    bool action() const { return action_; }
 
     bool
     equals(const rtdata::Object *other, const type::Type *type, bool deep = false) const override;
@@ -102,11 +106,11 @@ class RuleObject final : public rtdata::Object {
     RuleObject(
         camel::core::SymId name, bool twoWay, camel::core::sem::PermissionMask needs,
         uint64_t constParams, ::Function *lhs, ::Function *rhs, ::Function *when,
-        uint64_t ruleId = 0, std::vector<data::data_ptr_t> withValues = {})
+        uint64_t ruleId = 0, std::vector<data::data_ptr_t> withValues = {}, bool action = false)
         : Object(camel::core::rtdata::ValueKind::Rule, static_cast<uint32_t>(sizeof(RuleObject))),
           name_(name), twoWay_(twoWay), needs_(needs), constParams_(constParams), lhs_(lhs),
           rhs_(rhs), when_(when), ruleId_(ruleId), withValues_(std::move(withValues)),
-          serial_(nextSerial()) {}
+          action_(action), serial_(nextSerial()) {}
 
     static uint32_t nextSerial();
 
@@ -121,6 +125,8 @@ class RuleObject final : public rtdata::Object {
     uint64_t ruleId_ = 0;
     /// See withValues(): the values the rule was bound to, which are the instance key's value half.
     std::vector<data::data_ptr_t> withValues_;
+    /// See action(): the right side is an action block the engine runs over the draft.
+    bool action_ = false;
     /// See serial().
     uint32_t serial_ = 0;
 };

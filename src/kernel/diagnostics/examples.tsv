@@ -52,7 +52,10 @@ RuntimeDiag::PassNeedsExtraction	test/cases/mm/writings/congruence.cml
 RuntimeDiag::PassNotExportedByModule	test/cases/modules/pass_not_found/main.cml
 RuntimeDiag::PassNotProvidedByModule	test/cases/modules/pass_not_found/shadowed_rules/main.cml
 RuntimeDiag::PassesNeverRun	test/cases/linear/byref/order_direct_user.cml
+RuntimeDiag::PlaceUnavailable	test/cases/modules/tiles/place_unavailable.cml
 RuntimeDiag::ProgramFault	test/cases/consistency/fail_never/fail_located.cml
+RuntimeDiag::RangeWithoutEnd	test/cases/compile/stream/open_range_has_no_rounds.cml
+RuntimeDiag::RuleActionVoided	test/cases/modules/rules/actions/saturate_add_void.cml
 RuntimeDiag::RuntimeError	test/cases/compile/collections/refuse_grad.cml
 RuntimeDiag::SliceOutOfRange	test/cases/consistency/faults/slice_out_of_range.cml
 RuntimeDiag::TranslationLinksRuntime	test/cases/trans/cpp/runtime_bridge.cml
@@ -111,6 +114,7 @@ SemanticDiag::DynamicCastForbidden	test/cases/compile/collections/err_value_type
 SemanticDiag::EachRoundWritesOutside	test/cases/consistency/comprehension/err_each_writes_outside.cml
 SemanticDiag::EditBlockTypeNotAFunction	test/cases/compile/edit_view/block_type_not_a_function.cml
 SemanticDiag::EditNeedsEditBlock	test/cases/modules/graph_scope/edit_in_view.cml
+SemanticDiag::EffectInRuleAction	test/cases/modules/rules/actions/effect_denied.cml
 SemanticDiag::EffectInRuleCondition	test/cases/modules/rules/condition_writes.cml
 SemanticDiag::ElementTypeMismatch	test/cases/compile/literals/context_struct_field_variable.cml
 SemanticDiag::EmptyArrayWithoutType	test/cases/consistency/entering/err_empty_array_untyped.cml
@@ -238,6 +242,7 @@ SemanticDiag::RestParameterNotLast	test/cases/compile/rest_params/rest_param_not
 SemanticDiag::RestParameterTypeNotSupported	test/cases/compile/rest_params/rest_param_typed.cml
 SemanticDiag::ReturnNeedsConversion	test/cases/compile/array_shape/err_return_shape.cml
 SemanticDiag::ReturnTypeMismatch	test/cases/compile/return_type/string_as_int.cml
+SemanticDiag::RuleActionUnsupported	test/cases/modules/rules/actions/unsupported_two_way.cml
 SemanticDiag::RuleConstParamNotMatched	test/cases/modules/rules/const_param_unbound.cml
 SemanticDiag::RuleLeftIsNotAnOperator	test/cases/compile/rulesets/rulesets.err_left_not_operator.cml
 SemanticDiag::RuleRightUsesOuterVariable	test/cases/compile/transforms/vmap_rule_outer_variable.cml
@@ -265,8 +270,10 @@ SemanticDiag::StaticMatchUnreachableCase	test/cases/compile/static_expansion/mat
 SemanticDiag::StaticTupleEscapes	test/cases/compile/static_expansion/static_tuple_escape.cml
 SemanticDiag::StaticTypeNotConcrete	test/cases/compile/static_expansion/type_not_concrete.cml
 SemanticDiag::StreamCaptured	test/cases/compile/stream/capture_stream.cml
+SemanticDiag::StreamConsumedTwice	test/cases/compile/stream/state_read_write_consumers.cml
 SemanticDiag::StreamInContainer	test/cases/compile/stream/type_in_container.cml
 SemanticDiag::StreamInValuePosition	test/cases/compile/stream/value_position.cml
+SemanticDiag::StreamWritesUnread	test/cases/compile/stream/write_stream_unread.cml
 SemanticDiag::StructComprehensionWithoutFields	test/cases/compile/static_expansion/indices_struct_comprehension.cml
 SemanticDiag::TagArgumentCount	test/cases/compile/native/impl_syntax_args.cml
 SemanticDiag::TagArgumentNamed	test/cases/compile/tags/tag_argument_named.cml
