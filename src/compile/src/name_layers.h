@@ -5,13 +5,12 @@
  * The order in which a written name is looked for (design principles 10.2, "模块与命名空间").
  *
  * One rule, in one list: the first row that has the name wins. A value name and a type name read
- * the same rows -- `names.cpp`'s `valueNameByRow` (values, entities, generics) and
- * `builder_type.cpp`'s `lookupType` (types) both ask this table -- each row being asked with the
- * table of its kind, and a row a chain has nothing to ask answering "not this row's", so a layer
- * added or moved here is added or moved for every name, and no chain can be changed halfway. It
- * used to be written twice, `names.cpp`'s chain putting `preludeEntity` last while
- * `builder_type.cpp` carried its own copy, and a rule written twice is a defect that never fails:
- * half a change still compiles, so whoever adds the next layer edits the copy that still runs.
+ * the same rows -- `name_resolver.cpp`'s `resolveValueName` (values, entities, generics) and
+ * `lookupTypeByRows` (types) both ask this table through `NameResolver::resolve` -- each row
+ * being asked with the table of its kind, and a row a chain has nothing to ask answering "not
+ * this row's", so a layer added or moved here is added or moved for every name, and no chain can
+ * be changed halfway. A rule written twice is a defect that never fails: half a change still
+ * compiles, so whoever adds the next layer edits the copy that still runs.
  *
  * A name a row holds several times, in a way that row's own rule cannot tell apart, is
  * AmbiguousName: one report, whose words and whose position are made in `reportAmbiguousName`

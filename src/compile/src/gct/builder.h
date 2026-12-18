@@ -21,6 +21,7 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/typecall.h"
 #include "camel/parse/ast.h"
+#include "name_resolver.h"
 
 namespace camel::compile::gct {
 
@@ -58,7 +59,15 @@ class Builder {
         return std::move(tree_);
     }
 
+    /// The type-name resolutions this builder recorded, one per type occurrence it looked up.
+    const std::vector<camel::compile::ResolvedName> &nameResolutions() const {
+        return nameResolver_.records();
+    }
+
   private:
+    // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
+    // lookups the builder already makes, never a second place a name is decided.
+    NameResolver nameResolver_;
     // The tree being built: every node of the module is made by it.
     std::unique_ptr<Tree> tree_;
     size_t idIndex_ = 0;
@@ -85,6 +94,9 @@ class Builder {
     // them), then imported by name, then through a `using namespace`, then built in. Reports
     // and throws when there is none, or when two `using` give different types (AmbiguousName).
     Type *lookupType(const Reference &ref, const AST::node_ptr_t &ast);
+    /// The rows `lookupType` reads, in `name_resolver.cpp`: the one place a type name is resolved
+    /// and recorded. `lookupType` is the entry the rest of the type builder calls.
+    Type *lookupTypeByRows(const Reference &ref, const AST::node_ptr_t &ast);
     /// `ref`, written at `ast`, names the type `remote` of the module `source`, which is
     /// not declared yet. When that declaration is in progress further up, the types form a
     /// cycle across modules: reported with the cycle (ModuleTypeCycle; design principles 10.1).

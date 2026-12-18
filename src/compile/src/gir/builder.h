@@ -10,6 +10,7 @@
 
 #include "builder_types.h"
 #include "name_layers.h"
+#include "name_resolver.h"
 
 #include "camel/compile/cache/unit_link.h"
 
@@ -49,6 +50,11 @@ class Builder {
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
+
+    /// The value-name resolutions this builder recorded, one per value occurrence it looked up.
+    const std::vector<camel::compile::ResolvedName> &nameResolutions() const {
+        return nameResolver_.records();
+    }
 
     /// The entities the modules of this program export. One table per program: declaring a
     /// module again for another program (a pass compiled as a program of its own) writes that
@@ -283,6 +289,9 @@ class Builder {
         const std::function<void(Builder &)> &body);
 
   private:
+    // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
+    // lookups the builder already makes, never a second place a name is decided.
+    NameResolver nameResolver_;
     // ---- The modules of the program ----
     // What the builder keeps of one module: its tree, its diagnostics and the scopes of its
     // top level (the names it declares; its functions are graphs whose scopes are entered
@@ -4206,21 +4215,49 @@ class Builder {
     /// tag (a tag does not enter the value namespace, 6.2), and inside the prelude itself,
     /// whose own names are layer 2.
     std::optional<camel::core::module::entity> preludeEntity(const std::string &name);
-    /// What a row of the name order says a written value name stands for: the entity an import
-    /// brings, or a name of this module that a `using namespace` opened (which is a name of the
-    /// module again, resolved from its head).
-    struct ValueName {
+    /// What a value name stands for, before `resolveDRefNode` turns it into a DREF: the
+    /// declaration the name names, and the form the DREF is built from. The rows of
+    /// `name_layers.h` are read in `name_resolver.cpp`; this is the answer they return.
+    struct ValueLookup {
+        enum class Form : unsigned char {
+            None,
+            Node,
+            Overloads,
+            Generic,
+            Decorated,
+            Graphs,
+            Native,
+            Entity,
+            Opened,
+        };
+        Form form = Form::None;
+        /// `Node`: the node the local or top-level value binds (null when unassigned).
+        node_handle_t node = nullptr;
+        /// `Overloads`: the functions and rules one name stands for.
+        std::optional<OperatorOverloads> overloads;
+        /// `Generic`: the template, or the group of them.
+        generic_ref_t generic;
+        /// `Decorated`: the graph the decorators made.
+        compile_graph_ptr_t decorated;
+        /// `Graphs`: the function graphs the name stands for.
+        graph_set_ptr_t graphs;
+        /// `Native`: the C++ module's own entity (an operator group or a constant).
+        camel::core::module::entity native;
+        /// `Entity`: the import's entity (empty when the row holds the name but the module does
+        /// not export it).
         std::optional<camel::core::module::entity> entity;
+        /// `Opened`: a name of this module a `using namespace` opened.
         std::string openedName;
+        /// Whether a row of the name order (an import) answered. `builtinLayer` says whether the
+        /// row that answered is the built-in layer.
+        bool importedName = false;
+        bool builtinLayer = false;
+        /// The observation recorded for this lookup, for the later steps.
+        NameResolution resolution;
     };
-    /// The rows of the one order in `name_layers.h` that a module-level lookup reads, asked in
-    /// that order: an import by name or through a prefix and the overloads an operator takes from
-    /// every binding (`NameRow::ImportedByName`, `EveryImport`), a `using namespace`, what the
-    /// imports bring unasked, then the prelude. The two rows above them -- the scopes and the
-    /// module's own names -- are answered before a name reaches this point, from the graph,
-    /// template and decorated scopes of `visitDRefNode`. The type names of `lookupType` read the
-    /// same rows, of that table, once its own copy of them is joined to it.
-    camel::compile::RowAnswer<ValueName> valueNameByRow(
+    /// The rows of `name_layers.h` in `name_resolver.cpp`: the scopes' own names, then the rows
+    /// the table lists, answered in its order from this module's imports and `using` frames.
+    ValueLookup resolveValueName(
         const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at);
     /// The type an imported name stands for. A type declaration is the module's own and the
     /// same in every program, so this does not consult the program's table.
