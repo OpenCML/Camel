@@ -140,7 +140,16 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // direct call is in the caller's program); looked up otherwise.
     slot_t call(
         camel::runtime::GCGraph *runtimeGraph, ctx::Frame *rootFrame,
-        const camel::runtime::Program *program = nullptr);
+        const camel::runtime::Program *program = nullptr, bool rootActivation = false);
+    // The activation's exit when its walk ended with faults: selects the canonical fault and
+    // answers true with `value` when a root boundary turns it into an error value, or throws
+    // otherwise. Kept out of `call` and not inlined: `call` nests once per open call, and a fault
+    // exit's local `ActivatedFault` is large enough that carrying it in every recursive activation
+    // overflowed the native stack at depth 4000 with the guard off. It runs only after the walk,
+    // and only for an activation that has faults.
+    __attribute__((noinline)) bool finishFaultedExit(
+        const WalkOutcome &outcome, NodeWalk &walk, const camel::runtime::Program *rootProgram,
+        bool rootActivation, slot_t &value);
     // Runs `walk`'s graph from the position the walk is at and answers how it stopped. It reads and
     // writes only the walk: the frame comes from `call`, which also takes it back, so a walk that
     // stops short leaves the frame to whoever holds the walk.

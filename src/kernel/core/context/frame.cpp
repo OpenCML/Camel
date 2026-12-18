@@ -3,6 +3,7 @@
 
 #include "camel/core/context/frame.h"
 
+#include "camel/core/error/fault_state.h"
 #include "camel/core/error/runtime.h"
 
 #include <format>
@@ -11,6 +12,48 @@
 using namespace camel::core::context;
 using namespace camel::core::type;
 using namespace camel::core::rtdata;
+
+namespace camel::core::context {
+
+Frame::~Frame() { clearFaultState(); }
+
+void Frame::clearFaultState() noexcept {
+    if (layout_ == nullptr) {
+        return;
+    }
+    auto *&slot = *faultStateSlot();
+    if (slot != nullptr) {
+        delete static_cast<camel::core::error::FaultState *>(slot);
+        slot = nullptr;
+    }
+}
+
+camel::core::error::FaultState *Frame::ensureFaultState() {
+    if (layout_ == nullptr) {
+        GUARD(false, "A frame without a runtime graph cannot hold a fault.");
+    }
+    if (auto *state = faultState(); state != nullptr) {
+        return state;
+    }
+    auto *state       = new camel::core::error::FaultState();
+    *faultStateSlot() = state;
+    return state;
+}
+
+void Frame::copyFaultStateFrom(const Frame &source) {
+    if (this == &source) {
+        return;
+    }
+    clearFaultState();
+    if (layout_ == nullptr || source.layout_ == nullptr) {
+        return;
+    }
+    if (const auto *state = source.faultState(); state != nullptr) {
+        *faultStateSlot() = new camel::core::error::FaultState(*state);
+    }
+}
+
+} // namespace camel::core::context
 
 namespace camel::core::context {
 
