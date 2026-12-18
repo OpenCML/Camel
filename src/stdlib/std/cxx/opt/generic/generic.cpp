@@ -258,41 +258,6 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
     return valueAnchor && !isWrittenInPlace(draft, id) && readsNoWrittenSlot(transaction, id);
 }
 
-/// The value inputs a fold leaves unread go the way the Camel rewrite's `eraseUnused` takes the
-/// operands a rule no longer writes out: a value that is dead when unread, has no normal, `with`
-/// or chain reader, and is not one the graph names is erased, and its own inputs are asked again.
-/// An effect, a wait, a named value or the replacement itself stays.
-void eraseUnusedFoldInputs(
-    camel::runtime::GraphTransaction &transaction, std::span<const gc_node_ref_t> first,
-    gc_node_ref_t replacement) {
-    auto &draft = transaction.edit();
-    std::vector<gc_node_ref_t> work(first.rbegin(), first.rend());
-    while (!work.empty()) {
-        const gc_node_ref_t node = work.back();
-        work.pop_back();
-        if (node == kInvalidNodeRef || node == replacement || !draft.alive(node) ||
-            draft.namesNode(node) || isWrittenInPlace(draft, node) ||
-            !isDeadWhenUnread(transaction, node) || !draft.normUsersOf(node).empty() ||
-            !draft.withUsersOf(node).empty() || !draft.syncUsersOf(node).empty()) {
-            continue;
-        }
-        std::vector<gc_node_ref_t> inputs;
-        inputs.insert(
-            inputs.end(),
-            draft.normInputsOf(node).begin(),
-            draft.normInputsOf(node).end());
-        inputs.insert(
-            inputs.end(),
-            draft.withInputsOf(node).begin(),
-            draft.withInputsOf(node).end());
-        for (gc_node_ref_t wait : draft.waitInputsOf(node)) {
-            inputs.push_back(wait);
-        }
-        draft.eraseNode(node);
-        work.insert(work.end(), inputs.begin(), inputs.end());
-    }
-}
-
 /// The place a folded node held, given to the statement that takes its place.
 ///
 /// A statement of a chain holds its place from both sides (see `holdsChainPlace`, rewrite.h): the
@@ -355,7 +320,12 @@ void replaceFoldResult(
     if (wasReturn && draft.returnNode() == kInvalidNodeRef) {
         draft.setReturnNode(replacement, kind);
     }
-    eraseUnusedFoldInputs(transaction, inputs, replacement);
+    // The value inputs the fold leaves unread go through the draft's erase-unused operation; a
+    // value that is dead when unread is what this pass may drop beyond the questions the operation
+    // already owns.
+    draft.eraseUnusedInputs(inputs, replacement, [&](gc_node_ref_t node, bool) {
+        return isDeadWhenUnread(transaction, node);
+    });
 }
 
 std::optional<StaticArgsView> staticArgs(
