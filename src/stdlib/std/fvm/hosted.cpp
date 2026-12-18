@@ -193,6 +193,7 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         }
 #endif
         if (result.rootFrame) {
+            result.rootFrame->releaseHeldCounts(true);
             framePool_.release(result.rootFrame);
         }
         return result.result;
@@ -208,6 +209,7 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
         if (framePool_.isActive(frame)) {
+            frame->releaseHeldCounts();
             framePool_.release(frame);
         }
         throw;

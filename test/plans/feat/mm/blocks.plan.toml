@@ -177,3 +177,52 @@ expect_stdout_contains = ["5\n5\n"]
 expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
+
+# The same Count entry and check-mode reading for the two bytecode back ends whose frames hold
+# counts after this step: the count releases the box while the tuple's field keeps it, and the
+# check summary still balances against the marker.
+[[tests]]
+name = "blocks.count_releases_on_zero.fvm"
+desc = "The same tuple-held box under `--gc kind=count` on fvm: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.count_releases_on_zero.jit"
+desc = "The same tuple-held box under `--gc kind=count` on jit: the frame's count releases the box while the tuple's field keeps it, and the run reads the same values as the tracing mode."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc", "kind=count", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.check_counts_reports.fvm"
+desc = "`--gc-check counts` on fvm: the fvm frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000
+
+[[tests]]
+name = "blocks.check_counts_reports.jit"
+desc = "`--gc-check counts` on jit: the jit frames hold counts, so the reference and the tuple it keeps balance against the marker and the summary reads `premature=0 leak=0`."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_tuple_member_read_twice.cml"
+args = ["--gc-check", "counts", "--gc-stress", "alloc=3,safepoint=1", "${case}", "std::jit"]
+expect_exit = 0
+expect_stdout_contains = ["5\n5\n"]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 60000

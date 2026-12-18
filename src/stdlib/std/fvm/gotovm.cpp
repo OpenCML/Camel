@@ -391,6 +391,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         // result slot, runs the caller's call node and its rows, and leaves `pc` at the instruction
         // behind that call.
         const auto leaveActivationWith = [&](slot_t result) {
+            currFrame->releaseHeldCounts(true);
             framePool_.release(currFrame);
             auto [lastPC, lastFrame] = pop();
             pc                       = lastPC;
@@ -454,6 +455,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         opperf::ScopeTimer _timer(bc->opcode);
 
         currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
+
+        // A copy is a value a reader may write separately: its rows take the hold the plan puts
+        // on the new name, and the give-back at the last use returns it. The slot is set first
+        // because the node form reads the bound value from it (nodevm.cpp, `node_done`).
+        (void)camel::execute::runNode(
+            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
+            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
 
         NEXT();
     }
@@ -819,6 +827,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     if (bc->result != 0) {
                         currFrame->set(bc->result, NullSlot);
                     }
+                    currFrame->releaseHeldCounts();
                     framePool_.release(currFrame);
                     funcFrame = acquireFrameForTail(runtimeTarget);
                     fillIndirectCallFrameFromValues(site, funcFrame, function, values);
@@ -850,6 +859,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 bc                       = &bytecodes_[pc];
                 currFrame                = lastFrame;
                 fastFrameSetSlot(currFrame, bc->result, result);
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] { return result; });
                 NEXT();
             }
 
@@ -903,6 +918,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 if (bc->result != 0) {
                     currFrame->set(bc->result, NullSlot);
                 }
+                currFrame->releaseHeldCounts();
                 framePool_.release(currFrame);
                 funcFrame = acquireFrameForTail(site.target);
                 fillIndirectCallFrameFromValues(site, funcFrame, function, values);
@@ -1067,6 +1083,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (bc->result != 0) {
                 fastFrameSetSlot(currFrame, bc->result, result);
             }
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return result; });
             NEXT();
         }
         push(pc, currFrame);
@@ -1206,6 +1228,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (bc->result != 0) {
                 currFrame->set(bc->result, NullSlot);
             }
+            currFrame->releaseHeldCounts();
             framePool_.release(currFrame);
             currFrame = acquireFrameForTail(runtimeTailTarget);
             if (fastSingle) {
@@ -1246,6 +1269,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (bc->result != 0) {
                 currFrame->set(bc->result, NullSlot);
             }
+            currFrame->releaseHeldCounts();
             framePool_.release(currFrame);
             Frame *newFrame = [&]() {
                 Frame *frame = framePool_._acquire(runtimeTailTarget->frameLayout());
@@ -1290,6 +1314,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             bc                       = &bytecodes_[pc];
             currFrame                = lastFrame;
             fastFrameSetSlot(currFrame, bc->result, result);
+            (void)camel::execute::runNode(
+                camel::execute::siteOfSlot(
+                    *currFrame,
+                    bc->result,
+                    camel::execute::planOf(*currFrame)),
+                [&] { return result; });
             NEXT();
 #endif
         }
@@ -1306,6 +1336,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (bc->result != 0) {
             currFrame->set(bc->result, NullSlot);
         }
+        currFrame->releaseHeldCounts();
         framePool_.release(currFrame);
         currFrame = [&]() {
             Frame *frame = framePool_._acquire(runtimeTailTarget->frameLayout());
@@ -1393,7 +1424,11 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                               pc)
                         : camel::source::kInvalidOriginId);
             }
-            currFrame->set(bc->result, result);
+            const auto &plan = camel::execute::planOf(*currFrame);
+            const auto site  = camel::execute::siteOfSlot(*currFrame, bc->result, plan);
+            if (!camel::execute::nodeReleasesProducedValue(plan, site.node, currFrame)) {
+                currFrame->set(bc->result, result);
+            }
         }
 
         NEXT();
@@ -1502,6 +1537,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (!framePool_.isActive(frame)) {
                 return;
             }
+            frame->releaseHeldCounts();
             framePool_.release(frame);
             released.insert(frame);
         };
@@ -1543,6 +1579,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             if (!framePool_.isActive(frame)) {
                 return;
             }
+            frame->releaseHeldCounts();
             framePool_.release(frame);
             released.insert(frame);
         };

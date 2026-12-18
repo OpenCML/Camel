@@ -65,6 +65,40 @@ verify_script = '''
 '''
 
 [[tests]]
+name = "refwrite.shapes.count"
+tier = "slow"
+desc = "The same program under `--gc kind=count` on nvm, fvm and jit: the six boxes the program makes are counted and every one is released by the plan's give-backs, including the box that escapes a direct call through `return` and the box a closure carries, so the exit has nothing left to dispose (`created=6 counted=6 released=6 live=0 disposed=0`, `found=6 missing=0`)."
+kind = "behavior"
+case = "../../../cases/compile/ref/refwrite_shapes.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  const want = 'r1b=8 r5=4 r6=3 r7=2 r8=6 p=1'
+  assert(lines.includes(want),
+    'every shape ran and printed its answer: ' + JSON.stringify(out) + ' exit=' + input.exit_code +
+    ' output=' + said)
+  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 6 && counts.counted === 6,
+    'the six boxes the program made were counted: ' + line)
+  assert(counts.released === 6 && counts.live === 0,
+    'the give-backs release every box, including the escaped one: ' + line)
+  assert(counts.disposed === 0,
+    'so the exit had nothing left to dispose: ' + line)
+  assert(counts.found === 6 && counts.missing === 0,
+    'the count anchor found every box and missed none: ' + line)
+}
+'''
+
+[[tests]]
 name = "refwrite.shapes.default"
 desc = "The same program through the default pipeline (the interpreter): every shape answers what `refwrite.shapes` pins, so the reading is not one back end's."
 kind = "behavior"

@@ -26,6 +26,7 @@ void releaseWithOpenLoops(
     camel::core::context::FramePool &pool, camel::core::context::Frame *frame) {
     camel::runtime::applyRefEntriesOfOpenLoops(frame);
     if (pool.isActive(frame)) {
+        frame->releaseHeldCounts();
         pool.release(frame);
     }
 }

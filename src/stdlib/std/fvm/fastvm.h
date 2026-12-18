@@ -502,7 +502,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         bytecode_vec_t *hostImage = nullptr)
         : RuntimeGraphSchedulePass(ctx),
           maxRecursionDepth_(camel::execute::recursionLimit(*ctx).frames),
-          framePool_(camel::execute::framePoolBytes(maxRecursionDepth_)),
+          framePool_(camel::execute::framePoolBytes(maxRecursionDepth_), true),
           bytecodes_(hostImage ? *hostImage : ownBytecodes_)
 #if ENABLE_FASTVM_JIT
           ,

@@ -269,7 +269,11 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
                           pc)
                     : camel::source::kInvalidOriginId);
         }
-        frame->set(bc.result, result);
+        const auto &plan = camel::execute::planOf(*frame);
+        const auto site  = camel::execute::siteOfSlot(*frame, bc.result, plan);
+        if (!camel::execute::nodeReleasesProducedValue(plan, site.node, frame)) {
+            frame->set(bc.result, result);
+        }
         return result;
     });
 }
@@ -285,7 +289,12 @@ slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
         if (array != nullptr && array->rank() == 1 && raw >= 0 && raw < array->dim(0) &&
             !array->isAggregateElement()) {
             const slot_t value = array->getSlot(static_cast<uint64_t>(raw));
+            const auto &plan   = camel::execute::planOf(*frame);
+            const auto site    = camel::execute::siteOfSlot(*frame, bc.result, plan);
             frame->set(bc.result, value);
+            // An element read of a counted value is a further holder: the plan's rows at this
+            // position take its reference, and the give-back belongs where the value is last read.
+            (void)camel::execute::runNode(site, [&] { return value; });
             return value;
         }
     }
@@ -312,7 +321,12 @@ slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
             const auto *arrayType = frame->typeAt<ArrayType>(n[0]);
             array->setSlot(static_cast<size_t>(raw), frame->get<slot_t>(n[2]), arrayType);
             const slot_t result = rtdata::toSlot(array);
+            const auto &plan    = camel::execute::planOf(*frame);
+            const auto site     = camel::execute::siteOfSlot(*frame, bc.result, plan);
             frame->set(bc.result, result);
+            // The in-place form answers the array it was given; its rows run at the write's
+            // position like the operator's, so the result's and the operand's counts agree.
+            (void)camel::execute::runNode(site, [&] { return result; });
             return result;
         }
     }
@@ -374,7 +388,8 @@ slot_t jitHelperBytecode(slot_t *slots, void *ctx, size_t pc) {
                 break;
             }
             case OpCode::JOIN: {
-                // Reached for a JOIN of more than two arms only; a void JOIN yields null.
+                // Reached for a JOIN of more than two arms, and for one whose position has rows; a
+                // void JOIN yields null.
                 if (bc.extra()->pType != Type::Void()) {
                     const auto arm = static_cast<size_t>(frame->get<int32_t>(bc.nargs()[0]));
                     GUARD(arm < bc.withCnt(), "JOIN arm index out of range in JIT helper.");

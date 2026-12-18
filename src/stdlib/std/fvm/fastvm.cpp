@@ -1307,8 +1307,10 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
     // Compiled code cannot throw: it reports a fault by returning with it recorded.
     if (jc->faultKind != 0) [[unlikely]]
         raiseJitFault(jitCtx, frame);
-    if (framePool_.isActive(frame))
+    if (framePool_.isActive(frame)) {
+        frame->releaseHeldCounts(true);
         framePool_.release(frame);
+    }
     return result;
 }
 
@@ -1412,8 +1414,10 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             }
             CallResult interpreted = callBorrowed(graphEntryPc(target), callee);
             if (interpreted.tailFn == nullptr) {
-                if (interpreted.rootFrame)
+                if (interpreted.rootFrame) {
+                    interpreted.rootFrame->releaseHeldCounts(true);
                     framePool_.release(interpreted.rootFrame);
+                }
                 return interpreted.result;
             }
             // It ended in a tail call of compiled code: that code is the callee now.
@@ -1447,6 +1451,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             const auto exitKind  = static_cast<x64::JitExitKind>(jc->exitKind);
             bool activationEnded = false;
             if (exitKind == x64::JitExitKind::Return) {
+                cur->releaseHeldCounts(true);
                 framePool_.release(cur);
                 activationEnded = true;
             } else {
@@ -1521,6 +1526,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                     if (bc->result != 0) {
                         cur->set(bc->result, NullSlot);
                     }
+                    cur->releaseHeldCounts();
                     framePool_.release(cur);
                     Frame *callee = framePool_.acquire(target->frameLayout());
                     cur           = callee;
@@ -1592,6 +1598,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             runFaultBoundaryCall(bc->result, function, nargs, wargs, *cur);
                             if (tailReplacesActivation) {
                                 result = bc->result == 0 ? NullSlot : cur->get<slot_t>(bc->result);
+                                cur->releaseHeldCounts();
                                 framePool_.release(cur);
                                 activationEnded = true;
                             }
@@ -1608,6 +1615,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
                             if (bc->result != 0) {
                                 cur->set(bc->result, NullSlot);
                             }
+                            cur->releaseHeldCounts();
                             framePool_.release(cur);
                             Frame *callee = framePool_.acquire(target->frameLayout());
                             fillIndirectCallFrameFromValues(site, callee, function, values);
@@ -1670,7 +1678,19 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
             }
             auto [callPc, caller] = pop();
             pc                    = callPc;
-            writeCallSlot(caller, bytecodes_[callPc].result, result);
+            const data_idx_t callResult = bytecodes_[callPc].result;
+            writeCallSlot(caller, callResult, result);
+            if (callResult != 0) {
+                // The pre-call rows ran when the call entered the callee; the rows at the call's
+                // position run here, where the call's value is born, as the interpreter's
+                // `leaveActivationWith` runs them (camel/execute/operator_call.h, `runNode`).
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *caller,
+                        callResult,
+                        camel::execute::planOf(*caller)),
+                    [&] { return result; });
+            }
             cur    = caller;
             curFn  = callerEntryStack_[stackDepth_];
             resume = resumeStack_[stackDepth_];
@@ -1854,6 +1874,11 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     for (size_t i = 0; i < sources.size(); ++i) {
         block[targets[i]] = frame->get<slot_t>(sources[i]);
     }
+    const auto &callPlan = camel::execute::planOf(*frame);
+    const auto callSite  = camel::execute::siteOfSlot(*frame, bc.result, callPlan);
+    // The caller's slots still hold the references the arguments came from; the handoffs move
+    // them into the callee's formals (the block) now that the block has read them.
+    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.node);
     auto *jc          = static_cast<JitContext *>(jitCtx);
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
     jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
@@ -1863,6 +1888,9 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     const slot_t result = fn(block, jitCtx);
     camel::core::mm::detail::nativeCodeDepth.fetch_sub(1, std::memory_order_relaxed);
     frame->set(bc.result, result);
+    // The rows at the call's position run where the call's value is born, as they do when the
+    // driver or the interpreter returns from a callee (camel/execute/operator_call.h, `runNode`).
+    (void)camel::execute::runNode(callSite, [&] { return result; });
     return true;
 }
 
@@ -2185,8 +2213,10 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
     if (camel::execute::executionObserver() != nullptr) [[unlikely]] {
         camel::execute::ActivationScope observedActivation;
         CallResult inspected = callBorrowedInspected(pc, rootFrame);
-        if (inspected.rootFrame)
+        if (inspected.rootFrame) {
+            inspected.rootFrame->releaseHeldCounts(true);
             framePool_.release(inspected.rootFrame);
+        }
         return inspected.result;
     }
     CallResult result = callBorrowed(pc, rootFrame);
@@ -2200,8 +2230,10 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
             currentJitCtx_);
     }
 #endif
-    if (result.rootFrame)
+    if (result.rootFrame) {
+        result.rootFrame->releaseHeldCounts(true);
         framePool_.release(result.rootFrame);
+    }
     return result.result;
 }
 
