@@ -162,18 +162,18 @@ inline bool graphHasLoopRegions(const camel::runtime::GCGraph *graph) {
 /// one an entry graph can take (`tier_policy.h`).
 constexpr uint32_t kEntryGraphCalls = 0;
 
-/// Whether a loop of the graph hands its product on as a stream, or iterates one. Such a graph is
-/// left to the interpreter: the rounds of a construct that delivers a stream are entered in a frame
-/// of the activity that pulls them, and the rounds of a loop over a stream pull that activity -- a
-/// machine-code run of the graph would have to hold both, and the interpreter is where they are
-/// (design/release streams, the back ends).
-inline bool graphHasStreamLoops(const camel::runtime::GCGraph *graph) {
+/// Whether a loop of the graph hands its product on as a stream. Such a graph is left to the
+/// interpreter: writing the recipe of a delivering construct is the interpreter's work, and its
+/// rounds are entered in the frame an activity holds (design/release streams, the back ends). A
+/// graph that only consumes a stream is compiled: its loop pulls the activity through the runtime
+/// call the interpreter's loop events make, and the producer's own graph is the one that delivers.
+inline bool graphDeliversStreams(const camel::runtime::GCGraph *graph) {
     if (graph == nullptr) {
         return false;
     }
     const auto plan = graph->execPlan();
     for (const camel::runtime::ExecLoop &loop : plan->loops) {
-        if (loop.delivers || loop.cursorSlot != UINT32_MAX) {
+        if (loop.delivers) {
             return true;
         }
     }
@@ -876,6 +876,13 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         entryGraph_ != nullptr || program->root() != nullptr,
         "FastVM requires a non-null runtime root graph.");
 
+    streamRegionOpens_   = 0;
+    streamProducerPulls_ = 0;
+    nodeVmFallbacks_     = 0;
+#if ENABLE_FASTVM_JIT
+    jitStreamRefusals_ = 0;
+#endif
+
     // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
     // with a stop at the segment's end. This interpreter has no join activity yet, so a program
     // whose reachable graphs hold one is run on the node VM's interpreter instead: the pass names
@@ -898,6 +905,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
             }
         }
         if (hasJoin) {
+            ++nodeVmFallbacks_;
             const camel::runtime::GCGraph *entry = entryGraph_;
             entryGraph_                          = nullptr;
             NodeVMSchedPass fallback(context_);
@@ -961,11 +969,15 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
             vm->statsWrite();
             if (camel::core::mm::statsReportEnabled()) {
                 std::cerr << "fvm_code_bytecodes=" << vm->bytecodes_.size() << '\n';
+                std::cerr << "fvm_stream_region_opens=" << vm->streamRegionOpens_ << '\n';
+                std::cerr << "fvm_stream_producer_pulls=" << vm->streamProducerPulls_ << '\n';
+                std::cerr << "fvm_nodevm_fallbacks=" << vm->nodeVmFallbacks_ << '\n';
 #if ENABLE_FASTVM_JIT
                 // The entries name the graph versions that were compiled on the way; one whose
                 // version the collector freed must not be here (it would name a dead graph and
                 // the map would grow with every run-time specialization).
                 std::cerr << "fvm_jit_entries=" << vm->jitEntryCount() << '\n';
+                std::cerr << "fvm_jit_stream_refusals=" << vm->jitStreamRefusals_ << '\n';
 #endif
             }
         }
@@ -1025,7 +1037,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         CAMEL_LOG_INFO_S("JIT", "Executing entry graph '{}' via JIT", runtimeRoot->name());
         Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
         opperf::start();
-        slot_t result = invokeOwnedJitFrame(entryJitFn, frame, &jitCtx);
+        slot_t result = invokeJitEntry(entryJitFn, frame, &jitCtx);
         opperf::stop();
         opperf::report(std::cout);
         context_->captureProcessExitCode(runtimeRoot, result);
@@ -1981,13 +1993,15 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
         jitRefusals_[graph] = std::move(refusal);
         return;
     }
-    // A graph whose loops hand streams to one another, or whose loops iterate one, is not compiled:
-    // the rounds of such a loop are entered by a frame an activity holds, which is the
-    // interpreter's to run (design/release streams, the back ends). Interpreted, the graph runs the
-    // same rounds at the same positions.
-    if (graphHasStreamLoops(graph)) {
+    // A graph whose loops deliver streams is not compiled: writing the recipe of a delivering
+    // construct and running its rounds in the frame an activity holds is the interpreter's work
+    // (design/release streams, the back ends). Interpreted, the graph runs the same rounds at the
+    // same positions. A graph that only consumes a stream is compiled; the pull is the runtime call
+    // the interpreter's loop events make.
+    if (graphDeliversStreams(graph)) {
+        ++jitStreamRefusals_;
         JitRefusal refusal{.function = graph->name()};
-        refusal.reason = "its loops hand streams to one another";
+        refusal.reason = "its loops deliver streams";
         if (!jitFailureReportedOf(graph)) {
             CAMEL_LOG_INFO_S("JIT", "JIT declined graph '{}': {}", graph->name(), refusal.reason);
             setJitFailureReportedOf(graph, true);

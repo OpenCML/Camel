@@ -1334,6 +1334,55 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 30000
 
 [[tests]]
+name = "stream.consumer_compiled.jit"
+desc = "A graph whose loop consumes a stream is compiled: the graph that delivers the stream is declined, while the consumer runs machine code and prints the paired loop's value. The compile log names the consumer as compiled with the loop's runtime helper, and the refusal count names the producer."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
+args = ["-vv", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit hot_threshold=0"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "[13, 35]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const declined = [...err.matchAll(/JIT declined graph '([^']+)'/g)].map((m) => m[1])
+  assert(declined.length === 1 && declined[0] === 'count', `declined graphs are ${JSON.stringify(declined)}`)
+  const compiled = [...err.matchAll(/compiled & cached graph '([^']+)' as (?:framed|frameless) code/g)].map((m) => m[1])
+  assert(compiled.length === 1 && compiled[0] === 'main', `compiled graphs are ${JSON.stringify(compiled)}`)
+  assert(err.includes("compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence\n"), `the consumer's loop is not a runtime helper: ${err}`)
+  const refusals = /fvm_jit_stream_refusals=([0-9]+)/.exec(err)
+  assert(refusals !== null, `no stream refusal count in stderr: ${err}`)
+  assert(Number(refusals[1]) === 1, `the JIT stream rule refused ${refusals[1]} attempts`)
+}
+'''
+
+[[tests]]
+name = "stream.consumer_own_path.fvm"
+desc = "The fast VM runs the stream consumer in its own activity: the run opens one region, pulls the producer twice, never hands the program to the node VM, and prints the paired loop's value."
+kind = "behavior"
+case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
+args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "[13, 35]\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+verify_script = '''
+({ input, assert }) => {
+  const err = input.normalized.stderr
+  const one = (name) => {
+    const m = new RegExp(name + '=([0-9]+)').exec(err)
+    assert(m !== null, `no ${name} in stderr: ${err}`)
+    return Number(m[1])
+  }
+  assert(one('fvm_stream_region_opens') === 1, `the fast VM opened ${one('fvm_stream_region_opens')} region consumptions`)
+  assert(one('fvm_stream_producer_pulls') === 2, `the fast VM pulled the producer ${one('fvm_stream_producer_pulls')} times`)
+  assert(one('fvm_nodevm_fallbacks') === 0, `the program fell back to the node VM ${one('fvm_nodevm_fallbacks')} times`)
+}
+'''
+
+[[tests]]
 name = "stream.loop_paired_stream_space.graph_state"
 desc = "The graph and the plan count the same states for the loop whose space is several sequences with a stream: the shortest counted component's upper bound is linked after the space, and it is not a state; the body's stream ports are not state ports either. `test::loop_inputs` prints the graph's count and the plan's record and layout side by side, so the main graph's paired loop has `state=1`, `plan_state=1` and `plan_layout_state=1`, and the same run still prints `[13, 35]`. The reading turns red on the graph side if the bound is counted as a state (it would say `state=2` while the plan says 1), and on the plan side if the layout the plan keeps is not the loop's shape; the run itself aborts on a state the plan does not give the loop."
 kind = "behavior"
