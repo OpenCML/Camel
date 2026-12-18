@@ -105,8 +105,6 @@ The other way round, `func` and `type` among the position names are reserved wor
 | Expression positions | `view` | the head of a view block: `view` followed by a name, `=` and the function the block reads, then the block (`view d = f { … }`, whose value is the body's) |
 | Expression positions | `each` | the head of a repetition whose rounds have no order against each other: `each` directly followed by `for`, or by `arrived for` to number the rounds by the order they finish (`each arrived for x in xs do e`, whose value is the values of the rounds by arrival) |
 | Expression positions | `arrived` | the modifier that numbers a repetition by the order its rounds finish: written between `each` and `for` (`each arrived for x in xs do e`), with its ordinary reading everywhere else |
-| Expression positions | `find` | the head of a repetition that stops at the first hit: `find` directly followed by `for` (`find for x in xs if c do e`, whose value is the first hit by index, of type `T?`) |
-| Expression positions | `race` | the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to finish without a fault, of type `T?`) |
 
 <!-- context-keywords:end -->
 

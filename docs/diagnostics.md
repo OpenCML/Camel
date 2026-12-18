@@ -10014,7 +10014,7 @@ This round assigns to '{1}', which is declared outside the body of the '{0}': th
 **Help**
 
 ```text
-An 'each', 'find' or 'race' hands out the rounds' values by position and promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
+An 'each' (and an 'each arrived', which hands out the rounds' values by the order they finish) promises nothing about the order in which its rounds run (design principles 3.6), so a value one round wrote would be read by what follows the repetition whatever the other rounds did, and by a round on another thread while this one is still running. A 'loop for ... do' carries a value from one round to the next through its state, and a resource carries one across threads ('state::fetch_add', 'state::set').
 ```
 
 **Example** (`test/cases/consistency/comprehension/err_each_writes_outside.cml`, run as `camel --diag-format short test/cases/consistency/comprehension/err_each_writes_outside.cml std::fvm`)
@@ -12623,7 +12623,7 @@ None: choice: which accesses belong together in one atomic block is the writer's
 **Help**
 
 ```text
-The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
+The rounds of an `each` or `each arrived` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).
 ```
 
 **Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic_refusal`)
@@ -12947,7 +12947,7 @@ None: choice: which each-family body the work belongs to, or that it needs no bl
 **Help**
 
 ```text
-`do atomic` is written after the `do` of an `each`, `find` or `race` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).
+`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).
 ```
 
 **Example** (`test/cases/effects/atomic_blocks_empty.cml`, run as `camel test/cases/effects/atomic_blocks_empty.cml test::atomic`)
