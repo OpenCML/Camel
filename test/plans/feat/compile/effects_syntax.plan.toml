@@ -912,6 +912,19 @@ expect_stdout_exact = "UNUSED before=0.000 after=0.000\n"
 timeout_ms = 30000
 
 [[tests]]
+name = "clock.unused_wait_at_exit_does_not_wait"
+desc = "A wait that is the body's own end and whose moment nothing reads is not executed: `until(now() + 10.0)` as the last statement of a `main` without a return type would otherwise hold the run for ten seconds. The warning is still reported and the run ends at once."
+kind = "behavior"
+case = "../../../cases/effects/unused_wait_at_exit_does_not_wait.cml"
+args = ["${case}", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_diagnostic_name = "SemanticDiag::UnusedWait"
+expect_diagnostic_code = "0x031001C5"
+expect_output_contains = ["This wait is used by nothing"]
+timeout_ms = 3000
+
+[[tests]]
 name = "clock.virtual_clock_past_and_negative_sleep_nvm"
 desc = "A deadline behind the run's clock answers the current moment at once, and `sleep(-2.0)` is just such a wait: on `std::nvm clock=virtual` the run starts at zero, so both the past wait and the negative sleep leave the clock at zero."
 kind = "behavior"
@@ -954,7 +967,7 @@ case = "../../../cases/effects/used_wait_is_silent.cml"
 args = ["${case}", "test::arrival_table", "std::nvm"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_exact = "ARRIVAL held0=0 held1=1 advanced=1 arrived_c=200 held2=0 advanced2=0 waited_c=325 now2_c=325 waits=4 arrivals=2 hook=1 other_held=0 other_now_c=0 held_before_end=1 held3=0 reset=1 calls=1 forgotten=0 pending=0\nafter the wait\ntrue\n"
+expect_stdout_exact = "ARRIVAL held0=0 held1=1 advanced=1 arrived_c=200 held2=0 advanced2=0 waited_c=325 now2_c=325 waits=3 arrivals=2 hook=1 other_held=0 other_now_c=0 held_before_end=1 held3=0 reset=1 calls=1 forgotten=0 pending=0\nafter the wait\ntrue\n"
 timeout_ms = 30000
 
 # ---- What `pure` promises: no write ----

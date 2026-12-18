@@ -55,7 +55,7 @@ ArrivalTable::~ArrivalTable() {
         driver_.join();
     }
     // A blocking `waitFor` is still using an entry of this table until it leaves; let it leave
-    // before the table's storage goes. The run end has already set `stopping_`, so it does.
+    // before the table's storage goes. The destructor has already set `stopping_`, so it does.
     std::unique_lock<std::mutex> lock(mutex_);
     waitersGone_.wait(lock, [this] { return blockingWaiters_ == 0; });
 }
