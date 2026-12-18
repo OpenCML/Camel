@@ -13,7 +13,7 @@
  * The value Camel's own forward pass prints is checked against ONNX Runtime by ort_array_fold.py.
  */
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape } from tensor
 
 func add(acc: f32, x: f32) => f32 {
@@ -27,8 +27,8 @@ func total(xs: f32[4]) => f32 {
 func main() => string! sync {
     let xs = reshape<[4]>([1.0, 2.0, 3.0, 4.0] as f32[])
     println(total(xs))
-    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(
-        func (xs: f32[4]) => f32 { total(xs) }, xs) {
+    return match model<dynamic_axes: [0]>(
+        func (xs: f32[4]) => f32 { total(xs) }, xs)->save<out: get_env('ONNX_OUT') ?? ''> {
         case error e => {
             return e
         }

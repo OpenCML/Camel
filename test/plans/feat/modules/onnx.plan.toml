@@ -394,7 +394,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "export_branch_pass_model"
-desc = "The other door of the same branch: a program that is nothing but the function, exported by onnx::export_model with no run of it, must write the same If the operator door writes -- one branch node on top, the arms as subgraphs. pass_export.py compares its model with export_branch_pass_save.cml's; this row is what answers in the fast layer, where the pass is the only door."
+desc = "The branch exported by the pass: a program that is nothing but the function, exported by onnx::export_model with no run of it, must write the same If the model/save companion writes -- one branch node on top, the arms as subgraphs. pass_export.py compares its model with export_branch_pass_save.cml's; this row answers in the fast layer, where only the pass is run."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_branch_pass.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_branch_pass.onnx"', "std::nop"]
@@ -1073,7 +1073,7 @@ args = ["${case}", 'onnx::export_model out="${test_tmp}/pass_export_refused_a.on
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 24
+expect_diagnostic_line = 23
 expect_diagnostic_column = 14
 expect_output_contains = ["macro operator 'autodiff:with_grad' is not expanded; run std::macro (then std::opt) before onnx::export_model"]
 expect_output_not_contains = ["exported", "onnx::export_model: wrote", ":?:?:"]
@@ -1113,7 +1113,7 @@ timeout_ms = 10000
 [[tests]]
 name = "pass_export_bytes_same"
 tier = "slow"
-desc = "Two doors into one translation, seven times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array` (each with the companion case that saves its function through the operator) and `export_train_step` (whose operator door is the program's own `export_model` request): the same function exported by the pipeline `std::macro std::opt onnx::export_model` and through that door. Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which door a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
+desc = "Two entries into one translation, six times -- `export_minimal`, `export_fold`, `export_dynamic_recursion`, `export_var_compound`, `export_var_local` and `export_float_array`: the same function exported by the pipeline `std::macro std::opt onnx::export_model` and saved by the program through `model` and `save` (each pair is the pass-main program and the companion that saves the same function next door). Both write a model file and the two files must be byte for byte the same -- the entries share one mapping table and one set of refusals, so which entry a caller comes through cannot decide what the model is. A second table, or a rule applied on one path only, turns this red first."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
@@ -1129,30 +1129,16 @@ timeout_ms = 60000
 name = "pass_export_equals_export_model"
 # Slow layer: measured 15.9 s in the full serial run.
 tier = "slow"
-desc = "For twenty-six programs (forward, training steps with sgd/Adam/batch-norm/conv/frozen parameters, an If, dynamic axes, and since the pass finishes simplification with the example shapes: the four branched training steps, the gated GRU forward and its training step, the dynamic-batch mean step, a local variable, a float array literal, gradients through mean and vector matmul, a loop that returns its state with a counter and the gradient of a loss over it) the model written by `std::macro std::opt onnx::export_model` and the one written by export_model both pass onnx.checker(full_check) and give bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal)."
+desc = "For the six programs whose `main` is the model (a forward export, an If, an unrolled recursion, a compound and a local variable, a float array literal) the model written by `std::macro std::opt onnx::export_model` and the one written through the `model`/`save` pair both pass onnx.checker(full_check) and give bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal)."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/pass_export.py"
 args = ["${case}", "--camel", "${camel}", "equiv"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_train_step.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
+expect_stdout_contains = ["export_fold.cml: pass: onnx.checker full_check ok", "export_branch_pass.cml: pass: onnx.checker full_check ok", "onnx::export_model equiv: PASS"]
 expect_output_not_contains = ["array_equal False"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
-# A red of the host, named rather than waved: this entry compares twenty-six models by opening each
-# one on the ONNX Runtime of this machine, and two of them carry an operator that runtime's CPU
-# execution provider has no kernel for. The tree is not what fails -- `export_train_step_bn` and
-# `export_train_step_conv` assert the models those two programs write, and both are green.
-#
-# The mark is pinned to the first kernel, so it cannot outlive its reason: when ConvTranspose arrives
-# the failure becomes MaxUnpool, the pin stops matching and the run goes red asking for the second
-# kernel to be named in its turn (runner: `known failure changed its mind`).
-known_fail = true
-known_fail_owner = "the host's onnxruntime (its CPU execution provider's kernel table: no tree change adds a kernel)"
-known_fail_reason = "`NOT_IMPLEMENTED: Could not find an implementation for ConvTranspose(11)` from the ONNX Runtime this entry opens the exported models on"
-known_fail_msg = "Could not find an implementation for ConvTranspose"
-known_fail_note = "Both doors stop where the provider stops: `export_train_step_bn.cml` at `ConvTranspose` on a float64 model (the provider implements it for float only), `export_train_step_conv.cml` at `MaxUnpool`, which the CPU provider does not implement at all. The red stood as the host's when the entry still aborted earlier, at `export_fold.cml`'s operator door (that leg and the pass's lost `target` are fixed)."
-known_fail_ends_when = { prints = "onnx::export_model equiv: PASS" }
 # A hang guard, four times the CPU bound the performance copy of this entry states, so the
 # runner's timeout margin (CPU time under a quarter of the timeout) does not read the host's load.
 timeout_ms = 300000
@@ -1405,25 +1391,27 @@ assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `un
 timeout_ms = 8000
 
 [[tests]]
-name = "pass_export_var_arm"
-desc = "A `var` assigned in the arms of a branch is a name for the value the branch brings out, so it exports like the branch itself: `onnx::export_model` writes the model (a select between the two arms' values). The cell lowering refused it, because a cell is state outside the model; there is no cell now."
+name = "export_var_arm"
+desc = "A `var` assigned in the arms of a branch is a name for the value the branch brings out, so it exports like the branch itself: the program's `model`/`save` pair writes the model (a select between the two arms' values). The cell lowering refused it, because a cell is state outside the model; there is no cell now."
 kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_arm.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_arm.onnx"', "std::nop"]
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_var_arm.onnx"]
 expect_exit = 0
-expect_output_contains = ["onnx::export_model: wrote"]
+expect_stdout_contains = ["exported"]
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
-name = "pass_export_var_outer"
-desc = "A `var` declared in the enclosing function and read by the exported lambda is a value the lambda holds from where it was made (design principles 3.5, 197), so the model has it as a constant: `onnx::export_model` writes the model. The cell lowering refused it, because a cell is state outside the model; there is no cell now."
+name = "export_var_outer"
+desc = "A `var` declared in the enclosing function and read by the exported lambda is a value the lambda holds from where it was made (design principles 3.5, 197), so the model has it as a constant: the program's `model`/`save` pair writes the model. The cell lowering refused it, because a cell is state outside the model; there is no cell now."
 kind = "positive"
 case = "../../../cases/modules/onnx/refusals/var_outer.cml"
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/pass_export_var_outer.onnx"', "std::nop"]
+args = ["${case}"]
+envs = ["ONNX_OUT=${test_tmp}/export_var_outer.onnx"]
 expect_exit = 0
-expect_output_contains = ["onnx::export_model: wrote"]
+expect_stdout_contains = ["exported"]
 expect_output_not_contains = [":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
@@ -1769,7 +1757,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "export_loop_pass_model"
-desc = "The operator door and the pass door of the same two data-dependent tail recursions: this is the form the pass can read the request out of -- the export_model call sits at the top level of main's body -- so onnx::export_model must find it, translate the function it names and write the two Loops, without running the program."
+desc = "The pass entry of the same two data-dependent tail recursions: `main` is the function the pass translates, so onnx::export_model writes the two Loops without running the program. The program-side entry is the same function saved through `model`/`save` in `export_loop.cml`."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_loop_pass.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_loop_pass.onnx"', "std::nop"]
@@ -1786,7 +1774,7 @@ const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
 const file = path.join(input.test_tmp, 'export_loop_pass.onnx')
 const model = readOnnxModel(file)
 // Loops may sit inside an If (the first call is peeled): count every NodeProto op_type
-// (field 4 -> key 0x22, length 4) equal to "Loop" in the file, as the operator-door row does.
+// (field 4 -> key 0x22, length 4) equal to "Loop" in the file, as the model/save row does.
 const buf = fs.readFileSync(file)
 const mark = Buffer.from([0x22, 0x04, 0x4c, 0x6f, 0x6f, 0x70])
 let loops = 0, at = 0
@@ -2026,10 +2014,10 @@ name = "export_tangent_init_arr"
 desc = "The array's half of an `append`'s reverse, `:tangent/init_arr` -- the cotangent of the array an `append` grew, every element but the last -- exported to ONNX. ONNX states no \"all but the last element\": an end of -1 is the axis' last position and keeps the whole array, so the node's end is the number of elements kept, `n - 1` = 2 for the three-element cotangent this program exports. The plan pins that number with the slice's start, axis and step. The operator is declared in the program because the ruleset declares it privately, and because a program that reaches it through `append` cannot be exported yet: the forward `append` has no lowering either, and the export refuses it by name."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_init_arr.cml"
-args = ["${case}"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_init_arr.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr.onnx"]
 expect_exit = 0
-expect_stdout_contains = ["exported"]
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
@@ -2056,10 +2044,10 @@ name = "export_tangent_init_arr_dynamic"
 desc = "The same half of the reverse over a cotangent whose length only the run knows: the end of the slice is `n - 1` and there is no number to write, so the model carries the computation -- `Shape` of the cotangent, a `Gather` of its only extent, a `Sub` of one, and a `Slice` whose end that value is. The plan pins that chain, the slice's constant start, axis and step, and that the end is the computed value rather than a constant."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_init_arr_dynamic.cml"
-args = ["${case}"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_init_arr_dynamic.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
 expect_exit = 0
-expect_stdout_contains = ["exported"]
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_init_arr_dynamic.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
@@ -2096,10 +2084,10 @@ name = "export_tangent_last_arr"
 desc = "The other half of the same split, `:tangent/last_arr` -- the cotangent of the value an `append` appended, the last element of the result's cotangent -- exported to ONNX. The operator answers a Camel scalar, which no model may return, so the program lets it decide which array the model gives back and the plan pins the nodes instead: a `Slice` from -1 (the axis' last position) to the axis' own length (one past that position), followed by the `Squeeze` that takes the axis away. The end is the extent and not the position: a start of -1 with an end of -1 is an empty slice."
 kind = "behavior"
 case = "../../../cases/modules/onnx/export_tangent_last_arr.cml"
-args = ["${case}"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_tangent_last_arr.onnx"', "std::nop"]
 envs = ["ONNX_OUT=${test_tmp}/export_tangent_last_arr.onnx"]
 expect_exit = 0
-expect_stdout_contains = ["exported"]
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_tangent_last_arr.onnx"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 async ({ input, assert }) => {
@@ -2780,7 +2768,7 @@ case = "../../../cases/modules/onnx/ort_var_parameter.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["operator: max abs error", "pass: max abs error", "var parameter export: PASS"]
+expect_stdout_contains = ["operator: max abs error", "var parameter export: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 120000
@@ -2790,26 +2778,33 @@ tier = "slow"
 
 [[tests]]
 name = "pass_export_refusal_located.growth_budget"
-desc = "The request is in `main`, and the growth budget of the inliner (here std::opt growth_budget=0) leaves the call of `main` in the entry graph: the refusal, at `main`, says that the budget was exhausted, names the budget with its value, says that the growth_budget parameter of std::opt set it, and names the pass and the parameter that raise it (it used to be an environment variable that had to be raised). It also used to say 'run std::opt before onnx::export_model', although the pass had run."
+desc = "The pass translates `main`, and `main` writes a model with `onnx:save`: the export refuses at that impure operator, with the sentence that the program is translated as a whole. The growth budget (here 0) does not change what is translated."
 kind = "negative"
 case = "../../../cases/modules/onnx/refusals/growth_budget.cml"
-args = ["${case}", "std::macro", "std::opt growth_budget=0", "onnx::export_model", "std::nop"]
+args = ["${case}", "std::macro", "std::opt growth_budget=0", 'onnx::export_model out="${test_tmp}/refusal_growth_budget.onnx"', "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 15
-expect_diagnostic_column = 1
-expect_output_contains = ["the entry graph still contains a call to 'main' that was not inlined", "the inliner ran before onnx::export_model and left this call because its growth budget was exhausted: the budget is 0 nodes (set by the growth_budget parameter of std::opt), 0 were spent, and inlining 'main' copies 2 more", "raise the budget by writing a larger growth_budget on std::opt (for example std::opt growth_budget=8192)"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "run std::opt before onnx::export_model", "CAMEL_OPT_GROWTH_BUDGET"]
+expect_diagnostic_line = 18
+expect_diagnostic_column = 50
+expect_output_contains = ["impure operator 'onnx:save' cannot be exported", "the program is translated as a whole: its parameters are the model's inputs, its result the outputs", "a program that does more than compute is not a function of its inputs"]
+expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "growth budget was exhausted"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('fs')
+const path = await import('path')
+assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
+}
+"""
 timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.growth_budget_json"
-desc = "The same refusal in --diag-format json: one diagnostic, TranslationRefused, stage pass:onnx::export_model, the range of `main`, the budget and the pass parameter in the message, no model file."
+desc = "The same refusal in --diag-format json: one diagnostic, TranslationRefused at stage pass:onnx::export_model, the range of the impure save, the impure operator named in the message, and no model file."
 kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/growth_budget.cml"
-args = ["--diag-format", "json", "${case}", "std::macro", "std::opt growth_budget=0", "onnx::export_model", "std::nop"]
+args = ["--diag-format", "json", "${case}", "std::macro", "std::opt growth_budget=0", 'onnx::export_model out="${test_tmp}/refusal_growth_budget.onnx"', "std::nop"]
 expect_exit = 1
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
@@ -2821,9 +2816,9 @@ const refused = diags.filter((x) => x.data && x.data.name === 'RuntimeDiag::Tran
 assert(refused.length === 1, `expected exactly one TranslationRefused, got ${refused.length} of ${diags.length} diagnostic(s)`)
 const d = refused[0]
 assert(d.data.name === 'RuntimeDiag::TranslationRefused' && d.data.stage === 'pass:onnx::export_model', `unexpected diagnostic ${d.data.name} at stage ${d.data.stage}`)
-assert(d.message.includes('growth budget was exhausted: the budget is 0 nodes (set by the growth_budget parameter of std::opt)'), `unexpected message: ${d.message}`)
-assert(d.message.includes('raise the budget by writing a larger growth_budget on std::opt (for example std::opt growth_budget=8192)'), `the way to raise it is missing: ${d.message}`)
-assert(d.range.start.line === 14 && d.range.start.character === 0, `unexpected range ${JSON.stringify(d.range)}`)
+assert(d.message.includes('impure operator \'onnx:save\' cannot be exported'), `unexpected message: ${d.message}`)
+assert(d.message.includes('the program is translated as a whole'), `the whole-program sentence is missing: ${d.message}`)
+assert(d.range.start.line === 17 && d.range.start.character === 49, `unexpected range ${JSON.stringify(d.range)}`)
 assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
 }
 """
@@ -2831,68 +2826,88 @@ timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.growth_budget_default_exports"
-desc = "The same program under the default growth_budget (the parameter is not written): `main` is inlined, the request is visible and the model is written (the refusal above is about the budget, not about the program)."
-# The program's own path is the fixed `tmp/test/onnx/...`; this is the one refusal case that
-# actually writes a model, so the pass's out parameter names it in this test's scratch
-# directory and two runs cannot write (or check the absence of) the same file.
-kind = "behavior"
+desc = "The same program under the default growth_budget: the pass refuses at the impure `onnx:save` in `main`, because `main` is what is translated; no model file is written."
+kind = "negative"
 case = "../../../cases/modules/onnx/refusals/growth_budget.cml"
 args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/refusal_growth_budget.onnx"', "std::nop"]
-expect_exit = 0
-expect_output_contains = ["onnx::export_model: wrote ${test_tmp}/refusal_growth_budget.onnx"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
+expect_diagnostic_code = "0x0400000B"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 50
+expect_output_contains = ["impure operator 'onnx:save' cannot be exported", "the program is translated as a whole"]
+expect_output_not_contains = ["onnx::export_model: wrote"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+verify_script = """
+async ({ input, assert }) => {
+const fs = await import('fs')
+const path = await import('path')
+assert(!fs.existsSync(path.join(input.test_tmp, 'refusal_growth_budget.onnx')), 'a refused export must not write a model')
+}
+"""
 timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.main_reaches_loop"
-desc = "The request is in a `main` that also runs a loop of run-time depth and is not small: the inliner leaves the call of `main` for that reason, not for the budget. The refusal, at `main`, says so (the function reaches a recursion and is inlined only while it is small, with the size of the function being inlined in the compute nodes the measure is fixed to) and what to change; it does not ask for std::opt, which ran, and does not mention the budget, which was not exhausted. std::opt folds one of the four additions of the body away (`first + second` and `second + first` are the same computation), and each of the three `??` of the body is one computation, together with the branch and join its lowering writes at that position, so the function the inliner measures holds 19 compute nodes."
+desc = "A program whose `main` reads the environment and runs a loop: the pass translates `main` and refuses at the impure environment operator, before any recursion question is asked."
 kind = "negative"
 case = "../../../cases/modules/onnx/refusals/main_reaches_loop.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/refusal_reaches_loop.onnx"', "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
 expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 22
-expect_diagnostic_column = 1
-expect_output_contains = ["the entry graph still contains a call to 'main' that was not inlined", "the inliner ran before onnx::export_model and left this call because 'main' calls, directly or through other functions, a recursive function (a loop), and such a function is inlined only while it is small: the inlined function has 19 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)", "keep the function that makes the export_model call small by moving the rest of its work into a function it calls"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "run std::opt before onnx::export_model", "growth budget"]
+expect_diagnostic_line = 34
+expect_diagnostic_column = 19
+expect_output_contains = ["in 'main': impure operator 'env:get_env' cannot be exported", "the program is translated as a whole"]
+expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "inlined function has 19 compute nodes"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.compute_nodes_two_shapes.spliced_after"
-desc = "The size a refusal reports is the function's own compute nodes, so it does not change with the splice. Here std::opt checks the call of `main` before the inliner has spliced its helper `combine` into it. The same program under the pipeline below reports the same number; before this rule they reported 11 and 15, because the copy of `combine` (two OPERs in its own inline region) and the three GATEs the splice adds for its arguments were counted."
+desc = "A program whose `main` writes a model: the pass translates `main` and refuses at the println in it, before any compute-node or budget question is asked."
 kind = "negative"
 case = "../../../cases/modules/onnx/refusals/compute_nodes_two_shapes.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
+args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/compute_nodes_two_shapes.onnx"', "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_output_contains = ["the entry graph still contains a call to 'main' that was not inlined", "the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)"]
+expect_diagnostic_code = "0x0400000B"
+expect_diagnostic_line = 41
+expect_diagnostic_column = 5
+expect_output_contains = ["impure operator 'std:io/println' cannot be exported", "the program is translated as a whole"]
+expect_output_not_contains = ["inlined function has 9 compute nodes", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.compute_nodes_two_shapes.spliced_first"
-desc = "The same function and the same program as the test above, under a pipeline that has spliced `combine` into `main` before the call of `main` is checked (std::cxx::fold, then devirtualize, then inline): the refusal reports the same number of compute nodes. Only the splice differs; the size of the function being inlined may not follow it."
+desc = "The same program with the inline passes named first: the refusal is the same one, at the println in `main`, so the order of the preceding passes does not change what the pass translates."
 kind = "negative"
 case = "../../../cases/modules/onnx/refusals/compute_nodes_two_shapes.cml"
-args = ["${case}", "std::macro", "std::cxx::fold", "std::cxx::devirtualize", "std::cxx::inline", "onnx::export_model", "std::nop"]
+args = ["${case}", "std::macro", "std::cxx::fold", "std::cxx::devirtualize", "std::cxx::inline", 'onnx::export_model out="${test_tmp}/compute_nodes_two_shapes_first.onnx"', "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_output_contains = ["the entry graph still contains a call to 'main' that was not inlined", "the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)"]
+expect_diagnostic_code = "0x0400000B"
+expect_diagnostic_line = 41
+expect_diagnostic_column = 5
+expect_output_contains = ["impure operator 'std:io/println' cannot be exported", "the program is translated as a whole"]
+expect_output_not_contains = ["inlined function has 9 compute nodes", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "pass_export_refusal_located.compute_nodes_over_limit"
-desc = "One `println` more than the function whose call the inliner still copies: nine compute nodes, one over the limit, so the call of `main` is left and the refusal says how many compute nodes the function being inlined has and that a constant, a parameter, a gate and what an inline splice adds are not counted (the pipeline is the one that does not fold the `reshape` of the example away, so the number is the written one)."
+desc = "The same refusal on a program from the inline plan whose `main` also prints: the pass refuses at the println, because what it translates is `main` as a whole."
 kind = "negative"
 case = "../../../cases/opt/inline/compute_node_size_over_limit.cml"
-args = ["${case}", "std::macro", "std::cxx::devirtualize", "std::cxx::inline", "onnx::export_model", "std::nop"]
+args = ["${case}", "std::macro", "std::cxx::devirtualize", "std::cxx::inline", 'onnx::export_model out="${test_tmp}/compute_nodes_over_limit.onnx"', "std::nop"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_output_contains = ["the entry graph still contains a call to 'main' that was not inlined", "the inliner ran before onnx::export_model and left this call because 'main' calls, directly or through other functions, a recursive function (a loop), and such a function is inlined only while it is small: the inlined function has 9 compute nodes (at most 8; a constant, a parameter, a gate and what an inline splice adds are not counted)", "keep the function that makes the export_model call small by moving the rest of its work into a function it calls"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "run std::opt before onnx::export_model", "growth budget"]
+expect_diagnostic_code = "0x0400000B"
+expect_diagnostic_line = 30
+expect_diagnostic_column = 5
+expect_output_contains = ["in 'main': impure operator 'std:io/println' cannot be exported", "the program is translated as a whole"]
+expect_output_not_contains = ["inlined function has 9 compute nodes", ":?:?:"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
@@ -2905,7 +2920,7 @@ case = "../../../cases/modules/onnx/ort_const_under_as.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["operator affine: worst", "operator checked: worst", "operator step: worst", "pass affine: worst", "pass checked: worst", "pass step: worst", "const under as: PASS"]
+expect_stdout_contains = ["operator affine: worst", "operator checked: worst", "operator step: worst", "const under as: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 240000
@@ -2922,7 +2937,7 @@ case = "../../../cases/modules/onnx/ort_duplicate_outputs.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["operator twice: worst", "operator repeated: worst", "pass constants: worst", "pass computed: worst", "duplicate outputs: PASS"]
+expect_stdout_contains = ["operator twice: worst", "operator repeated: worst", "duplicate outputs: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 240000
@@ -2939,7 +2954,7 @@ case = "../../../cases/modules/onnx/ort_struct_casts.py"
 args = ["${case}"]
 skip_unless = ["${python}", "-c", "import numpy, onnx, onnxruntime"]
 expect_exit = 0
-expect_stdout_contains = ["operator identity: worst", "operator walk: worst", "pass identity: worst", "pass walk: worst", "counters [0, 1, 3]", "struct casts: PASS"]
+expect_stdout_contains = ["operator identity: worst", "operator walk: worst", "counters [0, 1, 3]", "struct casts: PASS"]
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 240000
@@ -3021,29 +3036,15 @@ timeout_ms = 20000
 
 [[tests]]
 name = "as_refusal.arity_mismatch.pass"
-desc = "A two-parameter function given one example is refused by the request form, and the refusal is the value the call returns: kind ExportUnsupported, the message naming the two counts, and exit 0 because the program matches the error instead of propagating it."
+desc = "A two-parameter function given one example is refused by `model`, and the refusal is the value the call returns: kind ExportUnsupported, the message naming the two counts, and exit 0 because the program matches the error instead of propagating it."
 kind = "behavior"
 case = "../../../cases/modules/onnx/refusals/bad_arity.cml"
 args = ["${case}"]
 expect_exit = 0
-expect_output_contains = ["ExportUnsupported", "takes 2 arguments but 1 examples were given", "<onnx::export_model>"]
+expect_output_contains = ["ExportUnsupported", "takes 2 arguments but 1 examples were given", "<onnx::model>"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
-[[tests]]
-name = "as_refusal.constant_fails.pass"
-desc = "A conversion of a constant that fails inside the exported function (a [2, 3] tensor from a function declared to return Tensor, converted to [3, 2]): constant folding leaves it, and the export refuses at the conversion with the conversion's own message. By the pass (std::macro std::opt onnx::export_model): TranslationRefused at the construct."
-kind = "negative"
-case = "../../../cases/modules/onnx/refusals/as_constant_fails.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 17
-expect_diagnostic_column = 13
-expect_output_contains = ["this conversion of a constant always fails: conversion to 'f32[3, 2]' failed: the array has shape [2, 3]"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
+
 
 [[tests]]
 name = "as_refusal.constant_fails.operator"
@@ -3060,21 +3061,7 @@ expect_output_contains = ["this conversion of a constant always fails: conversio
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-[[tests]]
-name = "example_refusal.tuple.pass"
-desc = "The example of a one-parameter function is its argument itself; a tuple that holds the tensor is an argument of tuple type that the parameter (declared a tensor) cannot take: refused at the export_model call with the parameter, both types and what to write. It used to bind the tuple to the parameter and fail at the first operator using it, with a message about a tuple that depends on the model input being used where a tensor is expected. By the pass (std::macro std::opt onnx::export_model): TranslationRefused at the construct."
-kind = "negative"
-case = "../../../cases/modules/onnx/refusals/tuple_example.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 14
-expect_diagnostic_column = 17
-expect_output_contains = ["the example given for parameter 'x' is a '(f32[2, 3],)', but the parameter is declared 'f32[2, 3]'", "pass the value, not a tuple that holds it"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:", "is used where a tensor is expected"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
+
 
 [[tests]]
 name = "example_refusal.tuple.operator"
@@ -3090,21 +3077,7 @@ expect_output_not_contains = ["is used where a tensor is expected"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
 
-[[tests]]
-name = "example_refusal.shape.pass"
-desc = "An example whose shape contradicts the declared type of the parameter it is given for ([2, 3] for a parameter declared [4, 3]) is refused at the export_model call. The function is specialized for the example's type whatever the parameter declares, so the model used to be written for [2, 3] without a word. By the pass (std::macro std::opt onnx::export_model): TranslationRefused at the construct."
-kind = "negative"
-case = "../../../cases/modules/onnx/refusals/example_mismatch.cml"
-args = ["${case}", "std::macro", "std::opt", "onnx::export_model", "std::nop"]
-expect_exit = 1
-expect_diagnostic_name = "RuntimeDiag::TranslationRefused"
-expect_diagnostic_code = "0x0400000B"
-expect_diagnostic_line = 13
-expect_diagnostic_column = 17
-expect_output_contains = ["the example given for parameter 'x' is a 'f32[2, 3]', but the parameter is declared 'f32[4, 3]'"]
-expect_output_not_contains = ["onnx::export_model: wrote", ":?:?:"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
-timeout_ms = 20000
+
 
 [[tests]]
 name = "example_refusal.shape.operator"

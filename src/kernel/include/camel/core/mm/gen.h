@@ -502,7 +502,7 @@ GenerationalAllocatorWithGC &autoSpace();
 ///
 /// For native code that holds raw object pointers and, in the same call, runs something that
 /// reaches safepoints which it cannot make hold handles instead: an operator that runs passes
-/// or the macro evaluator over values it was given (onnx.export_model). It bounds nothing:
+/// or the macro evaluator over values it was given (onnx::model). It bounds nothing:
 /// what is allocated inside the scope is not reclaimed before it closes, so it must not be
 /// held around work whose allocation is not bounded by the size of its input, and never
 /// around the execution of a program. It is not a substitute for RootHandle.

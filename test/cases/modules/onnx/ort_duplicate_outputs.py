@@ -101,7 +101,7 @@ def check(path: Path, model: str, label: str) -> bool:
 
 def main() -> int:
     ok = True
-    for label, passes in [("operator", []), ("pass", ["std::macro", "std::opt", "onnx::export_model"])]:
+    for label, passes in [("operator", [])]:
         with tempfile.TemporaryDirectory() as tmp:
             env = dict(os.environ, CAMEL_HOME=str(HOME))
             proc = subprocess.run(

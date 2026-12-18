@@ -18,14 +18,14 @@ timeout_ms = 120000
 
 [[tests]]
 name = "cc_save_matches_export"
-desc = "The same function and the same example, written twice: through `model(fn, example)->save<out: p>` from the program and through `export_model<out: p>(fn, example)` from the export stage. The two files are the same size, have the same SHA-256 and the same bytes, and both pass onnx.checker's full check -- one operator table behind two forms."
+desc = "The same function and the same example, saved twice: once directly and once with the function wrapped in a closure. The two files are the same size, have the same SHA-256 and the same bytes, and both pass onnx.checker's full check -- one exporter behind both saves."
 kind = "behavior"
 tool = "python"
 case = "../../../cases/modules/onnx/cc/save_matches_export.py"
 args = ["${case}", "--camel", "${camel}"]
 skip_unless = ["${python}", "-c", "import onnx"]
 expect_exit = 0
-expect_stdout_contains = ["bytes equal: True", "onnx.checker full_check ok for save:", "onnx.checker full_check ok for export_model:", "save matches export_model: PASS"]
+expect_stdout_contains = ["bytes equal: True", "onnx.checker full_check ok for save:", "onnx.checker full_check ok for repeat:", "save matches repeat: PASS"]
 expect_output_not_contains = ["FAIL"]
 timeout_ms = 180000
 

@@ -1055,7 +1055,7 @@ for (rt::gc_node_ref_t ref = 0; ref < g->nodeCount(); ++ref) {
 ```
 
 - 语义：每一轮先求条件（`While`、`ForWhile`；条件看得到状态，看不到元素），再取下一个元素（`For`、`ForWhile`），再求循环体；条件为假或元素取完即结束；循环的值是最后的状态。`camel/core/loop_kind.h` 写明了这一点。
-- Tiles 在流水线的任何位置拿到的程序里 `LOOP` 都是结构化的：任何遍都不降级它，每个后端都在程序自己的图上执行，所以 `tiles.run_preferred_resident<f>` 等在所有后端上收到的都是程序原来的 `f` 的图。声明了读图的算子（`OperatorTraits::readsGraphs`：Tiles 的 `run_preferred_resident`、`source`、`inspect`、`benchmark`，`onnx:export_model`，`autodiff:grad`、`with_grad`）直接拿到程序里的函数值，不需要把副本换回原图。新的模块算子若读函数值的图，同样在登记时声明 `readsGraphs`。
+- Tiles 在流水线的任何位置拿到的程序里 `LOOP` 都是结构化的：任何遍都不降级它，每个后端都在程序自己的图上执行，所以 `tiles.run_preferred_resident<f>` 等在所有后端上收到的都是程序原来的 `f` 的图。声明了读图的算子（`OperatorTraits::readsGraphs`：Tiles 的 `run_preferred_resident`、`source`、`inspect`、`benchmark`，`onnx:model`，`autodiff:grad`、`with_grad`）直接拿到程序里的函数值，不需要把副本换回原图。新的模块算子若读函数值的图，同样在登记时声明 `readsGraphs`。
 - 没有"在入口降级"这条路径：Tiles 直接读 `LoopView` 的两个区域。
 - 校验已保证：初值能赋给状态类型、循环体返回状态类型、条件返回 `bool`、元素端口类型是数组的元素类型、两张子图的捕获端口个数、次序、类型相同并与 `captures()` 一一对应（I18、I19）。
 

@@ -277,7 +277,7 @@ is, and the commit refuses a graph where they are not (`17_graph_rewrite_api_con
 
 **Operators that read graphs see the program's own.** An operator that reads the graph of a
 function value it receives instead of calling it (Tiles' `run_preferred_resident`, `source`,
-`inspect`, `benchmark`; `onnx:export_model`; `autodiff:grad`, `with_grad`) declares
+`inspect`, `benchmark`; `onnx:model`; `autodiff:grad`, `with_grad`) declares
 `OperatorTraits::readsGraphs`. It sees a function's LOOP and its regions (`modules.tiles`
 `loop_structure_*`); Tiles' region extraction refuses a loop with an `if` filter
 (`src/stdlib/tiles/src/region_extract.cpp#extractRegion`), and the ONNX export reads the LOOP as an ONNX

@@ -116,7 +116,7 @@ golden = "golden/examples/functions_generic_helpers.txt"
 
 [[tests]]
 name = "examples.ml.export_onnx"
-desc = "A two-layer model run and exported with onnx.export_model."
+desc = "A two-layer model run and exported with onnx.model and onnx.save."
 case = "../../../examples/ml/export_onnx.cml"
 golden = "golden/examples/ml_export_onnx.txt"
 
@@ -225,15 +225,7 @@ expect_output_not_contains = ["Segmentation fault", "dumped core"]
 expect_diagnostic_name = "RuntimeDiag::EntryArgumentMissing"
 expect_output_contains = ["'value', 'unit' and 'steps'", "--arg name=value"]
 
-[[tests]]
-name = "examples.ml.export_onnx_translate"
-desc = "The second command of the header: the program is translated without being run, and onnx::export_model writes the model. The pass's out parameter names the model in this test's scratch directory (the program's own path is computed at run time and the translator does not run it)."
-kind = "behavior"
-case = "../../../examples/ml/export_onnx.cml"
-backends = false
-args = ["${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/tiny_model.onnx"', "std::nop"]
-expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/tiny_model.onnx"]
-expect_output_not_contains = ["model file written"]
+
 
 [[tests]]
 name = "examples.python.rules_basket"

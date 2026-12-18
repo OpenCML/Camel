@@ -10,7 +10,7 @@ import { weight, bench_input, run_benchmark, run_training, warm_count, step_coun
 import { get_env } from env
 import { sqrt } from math
 import { sgd, save_params } from nn
-import { export_model } from onnx
+import { model, save } from onnx
 import { layer_norm, softmax, gelu, reshape, permute, transpose, shape, mean } from tensor
 import { now } from time
 
@@ -91,7 +91,7 @@ func step(m: Tf4, x: f32[...]) => (float, Tf4) {
 
 /// Exports `step` to ONNX: the parameters and the input become graph inputs.
 func export_step(m: Tf4, path: string) => int sync {
-    let r = export_model<out: path>(step, (m, bench_input()))
+    let r = model(step, (m, bench_input()))->save<out: path>
     return match r {
         case error e => sync {
             println(e)

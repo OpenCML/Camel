@@ -8,7 +8,7 @@ import { grad, with_grad } from autodiff
 import { weight, bench_input, run_benchmark, run_training, warm_count, step_count, log_step, log_final } from camel_bench
 import { get_env } from env
 import { conv2d, max_pool2d, sgd, save_params } from nn
-import { export_model } from onnx
+import { model, save } from onnx
 import { relu, reshape, dim, mean } from tensor
 import { now } from time
 
@@ -55,7 +55,7 @@ func step(m: LeNet, x: f32[...]) => (float, LeNet) {
 
 /// Exports `step` to ONNX: the parameters and the input become graph inputs.
 func export_step(m: LeNet, path: string) => int sync {
-    let r = export_model<out: path>(step, (m, bench_input()))
+    let r = model(step, (m, bench_input()))->save<out: path>
     return match r {
         case error e => sync {
             println(e)

@@ -10223,10 +10223,11 @@ path count or a non-positive step count is a fault.
 
 ## `onnx`: export a program as an ONNX model
 
-Exporting Camel programs as ONNX models: `export_model` writes the model of a function applied
-to an example argument, and `supported_operators` lists the operator URIs the backend can
-lower. The module is the ONNX exporter, not a runtime: loading it and asking what it can lower
-needs neither the ONNX runtime nor a GPU; only a run of `export_model` writes a file.
+Exporting Camel programs as ONNX models: `model` translates a function applied to an example
+argument into a model value, `save` writes one to a file, `run` runs one, and
+`supported_operators` lists the operator URIs the backend can lower. The module is the ONNX
+exporter, not a runtime: loading it and asking what it can lower needs neither the ONNX runtime
+nor a GPU; only a run of `save` writes a file.
 
 #### `supported_operators`
 
@@ -10244,37 +10245,18 @@ module and never touches the file system or the ONNX runtime.
 #### `export_model`
 
 ```camel
-export_model: <out: string, dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'> (fn: F, example: E) => void! when is_function::<F>()
-```
-
-Writes the ONNX model of `fn` applied to arguments like `example` to the file `out`, at the
-backend's default opset. `example` is one argument of a one-parameter `fn`, or a tuple with
-one example per parameter; the function's graph is translated after the generic passes, and a
-node the backend cannot lower is refused. `out`, `dynamic_axes` and `target` are `with`
-parameters because they are runtime values: `dynamic_axes` names the axes of the tensor inputs
-that are left unknown in the model (which is what lets one model run at several shapes), and
-`target` names the runtime whose capability data decides whether a node this backend lowers is
-one that runtime has (`'none'` switches the check off).
-
-- With effects: writes a file and reads the function's graph.
-- Failure: error value `ExportUnsupported` when `fn` is not a function, when the graph cannot be translated (a call that remains, an operator without an ONNX lowering, a dtype or shape the exporter cannot name), or when the target runtime rejects a node; error value `IOError` when the model cannot be written.
-- Example: `export_model<out: "/tmp/model.onnx">(func (x: float) { x * 2.0 }, 2.0)`
-- Example: `export_model<out: "/tmp/model.onnx", dynamic_axes: [0]>(func (xs: f32[2, 3]) { xs[0][0] }, [[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]] as f32[2, 3])`
-- Example: `export_model<out: "/tmp/model.onnx", target: "onnxruntime-cpu">(func (x: float) { x * 2.0 }, 2.0)`
-
-#### `export_model`
-
-```camel
 export_model: <out: string = '', target: string = '', trace: bool = false, dump: bool = false, prep_stats: bool = false> (f: F) => F! when is_function::<F>()
 ```
 
-Writes the model of the program's `main` (or of the one `export_model` call it makes) as an
-ONNX file, translating the function `main` refers to itself. `out` overrides the file the
-`out` argument of `export_model` names (then exactly one call is allowed) and names the file
-when the program makes no request. The three readings below print to standard error and
-change nothing the exporter does: `trace` every lowered call with the facts of its arguments,
-`dump` the simplified graph that is translated (as `std::rgir` does), `prep_stats` the size of
-the function when the export receives it and after the export's own simplification.
+Writes the model of the program's entry function (`main`) as an ONNX file. The pass translates
+the program's entry graph and finds nothing else to export: a function other than `main` is
+exported by a program that makes it a model and saves it (`model(fn, example)->save<out: p>`).
+`out` names the file. The pass finishes the export simplification of the entry graph itself;
+it does not expand macros, so run `std::macro` before it when the program uses them. The three
+readings below print to standard error and change nothing the exporter does: `trace` every
+lowered call with the facts of its arguments, `dump` the prepared graph that is translated (as
+`std::rgir` does), `prep_stats` the size of the graph when the export receives it and after
+its preparation.
 
 #### `save`
 
@@ -10283,9 +10265,9 @@ save: <out: string> (m: Model<F>) => void!
 ```
 
 Writes `m`, a model, to the file `out`. The bytes are the model itself, so this is the whole
-of what the file form of `export_model` did once the translation is done: `save(model(fn,
-example), out)` and that form write the same file. `out` is a `with` parameter because it
-decides which file, not what is written.
+of what writing a model is once the translation is done: `save` of what `model` answered, and
+the export pass for the same translation, write the same file. `out` is a `with` parameter
+because it decides which file, not what is written.
 
 - With effects: writes a file.
 - Failure: error value `IOError` when the file cannot be written.

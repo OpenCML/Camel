@@ -7,7 +7,7 @@
  */
 import { grad } from vjp
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { mean } from tensor
 
 with <w: f32[2]>
@@ -22,7 +22,7 @@ func main() => string! sync {
     let d = grad(loss)
     let gfn = func (xx: f32[2]) => f32[2] { d<w>(xx) }
     'lang_gradient {}'->format<float(mean(gfn(x)))>->println
-    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(gfn, x) {
+    return match model<dynamic_axes: [0]>(gfn, x)->save<out: get_env('ONNX_OUT') ?? ''> {
         case error e => {
             println('export_refused:', e)
             'refused'

@@ -639,7 +639,7 @@ void Emitter::finishZeroChainStats() {
 
 void Emitter::retain(rtdata::Object *object, const type::Type *type) {
     if (object) {
-        roots_.emplace_back(core::mm::autoSpace(), object, type, "onnx.export_model");
+        roots_.emplace_back(core::mm::autoSpace(), object, type, "onnx::export");
     }
 }
 
