@@ -1,0 +1,27 @@
+/// `merge` opens a run for each source and reads them round-robin; a consumer that stops stops
+/// that reading. The sources count every element they hand out, and the program prints those
+/// counts beside the collected answer. With two sources, `take<2>` reads the first element of
+/// each (100, then 200), not the first two of one source; `take<1>` reads only the first source's
+/// first element, and the second source is opened but not pulled. The source has four elements,
+/// so a pull after the stop would show in the counts.
+import state
+
+func counted(first: int, n: int, pulls: state::Ref<int>) => int.. sync {
+    let states: (int, int).. = loop st = (first, 0) while st.1 < n do sync {
+        state::fetch_add(pulls, 1)
+        (st.0 + 1, st.1 + 1)
+    }
+    return each for st in states do st.0 - 1
+}
+
+func main() sync {
+    let a = state::ref::<int>(0)
+    let b = state::ref::<int>(0)
+    println(merge(counted(100, 4, a), counted(200, 4, b))->take<2>->collect)
+    println(state::get(a), state::get(b))
+
+    let c = state::ref::<int>(0)
+    let d = state::ref::<int>(0)
+    println(merge(counted(300, 4, c), counted(400, 4, d))->take<1>->collect)
+    println(state::get(c), state::get(d))
+}

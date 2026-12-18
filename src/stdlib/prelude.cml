@@ -1389,6 +1389,16 @@ export func zip::<T, U>(a: T.., b: U..) => (T, U).. {
     return each for (x, y) in (a, b) do (x, y)
 }
 
+/// The elements of two streams, interleaved by arrival. Each round forwards one source, and the
+/// runs of the two rounds are read round-robin, so each element is followed by the next live run's
+/// and not by the next element of the same source; a source that ends leaves the other's elements
+/// to follow. The two sources are independent producers, so which one hands out an element first
+/// is the scheduler's answer.
+/// @example merge(stream([1, 2]), empty::<int>())->collect    // [1, 2]
+export func merge::<T>(a: T.., b: T..) => T.. {
+    return each arrived for i in 0..2 do ...(if i == 0 then a else b)
+}
+
 /// The part of x from start up to, not including, end along one axis, taking every step-th
 /// position (a step of 1 by default, any non-zero value allowed). x is an array of any rank, a
 /// string (by code point) or a `Bytes`; this is the same node the subscript `x[range(a, b, s)]` builds, so

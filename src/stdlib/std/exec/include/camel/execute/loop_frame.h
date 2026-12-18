@@ -30,6 +30,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -607,21 +608,25 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
 
 /// The run one delivering round hands out, and how far the delivery has read it. A run is an array
 /// read at the round's index, or a stream whose consumption lives in the producer frame's
-/// activation table (`ExecLoop::runCursorSlot`); both are read out of the frame on every pull, so a
+/// activation table (its `activation`); both are read out of the frame on every pull, so a
 /// collection that moves what a slot holds does not leave the activity naming an old value.
 struct DeliveringRun {
     enum class Kind : uint8_t { None, Array, Stream };
     Kind kind                                  = Kind::None;
     std::size_t index                          = 0;
     const camel::core::type::Type *elementType = nullptr;
+    /// The activation table place holding this run's stream consumption; `UINT32_MAX` for an array
+    /// run and for a run that holds none.
+    uint32_t activation = UINT32_MAX;
 };
 
-/// Starts the run of the round that just ended, when the construct delivers one. An array run is
-/// read at its places directly; a stream run opens its consumption at the run's activation. None
+/// Starts the run of the round that just ended, when the construct delivers one, and opens a
+/// stream run's consumption at `activation`. An array run is read at its places directly. None
 /// when the round hands no run, or when it hands a value the delivery does not read (a stream run
 /// this plan has no activation for is the caller's defect and is refused).
-CAMEL_ALWAYS_INLINE DeliveringRun
-beginDeliveringRun(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+CAMEL_ALWAYS_INLINE DeliveringRun beginDeliveringRunAt(
+    camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    uint32_t activation) {
     DeliveringRun run;
     if (!(loop.delivers && loop.handsOutARun)) {
         return run;
@@ -654,12 +659,19 @@ beginDeliveringRun(camel::core::context::Frame &frame, const camel::runtime::Exe
     if (runType->code() == camel::core::type::TypeCode::Stream) {
         run.kind        = DeliveringRun::Kind::Stream;
         run.elementType = static_cast<const camel::core::type::StreamType *>(runType)->elemType();
+        run.activation  = activation;
         GUARD(
-            loop.runCursorSlot != UINT32_MAX,
+            activation != UINT32_MAX,
             "A stream run's consumption has a place in the frame's activity table.");
-        openOneStreamConsumption(frame, loop, loop.runCursorSlot, value);
+        openOneStreamConsumption(frame, loop, activation, value);
     }
     return run;
+}
+
+/// Starts the one run a round hands out, at the place the plan gave the loop's run.
+CAMEL_ALWAYS_INLINE DeliveringRun
+beginDeliveringRun(camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop) {
+    return beginDeliveringRunAt(frame, loop, loop.runCursorSlot);
 }
 
 /// The next element of the round's run. False when the run has no element left; the run is then
@@ -673,7 +685,8 @@ CAMEL_ALWAYS_INLINE bool nextDeliveringRunElement(
         return false;
     }
     if (run.kind == DeliveringRun::Kind::Stream) {
-        if (!pullOneStreamElement(frame, loop, loop.runCursorSlot, run.elementType, element)) {
+        if (run.activation == UINT32_MAX ||
+            !pullOneStreamElement(frame, loop, run.activation, run.elementType, element)) {
             run.kind = DeliveringRun::Kind::None;
             return false;
         }
@@ -698,6 +711,52 @@ CAMEL_ALWAYS_INLINE bool nextDeliveringRunElement(
     ++run.index;
     return true;
 }
+
+/// The live stream runs of a windowed EACH: at most `kEachRunWindow` runs, one per round that has
+/// begun and not ended, read round-robin. A slot is the run's place in the window, and the first
+/// activation of the loop's run is `runCursorSlot + slot`; the slot lives as long as that round's
+/// run does and is filled again by the next round once the run ends.
+struct EachRunWindow {
+    std::array<DeliveringRun, camel::runtime::kEachRunWindow> runs{};
+    uint32_t activeMask = 0;
+    /// The slot the next element is read from: each element returned rotates that run to the back.
+    uint32_t cursor     = 0;
+    uint32_t active     = 0;
+
+    uint32_t freeSlot() const {
+        for (uint32_t slot = 0; slot < camel::runtime::kEachRunWindow; ++slot) {
+            if ((activeMask & (uint32_t{1} << slot)) == 0) {
+                return slot;
+            }
+        }
+        return UINT32_MAX;
+    }
+    void open(uint32_t slot, const DeliveringRun &run) {
+        runs[slot] = run;
+        activeMask |= uint32_t{1} << slot;
+        ++active;
+    }
+    /// The slot of the next run to read, or `UINT32_MAX` when none is live. The cursor moves past
+    /// the slot chosen, so a run that returned an element is the last one considered next time.
+    uint32_t nextActive() {
+        for (uint32_t step = 0; step < camel::runtime::kEachRunWindow; ++step) {
+            const uint32_t slot =
+                (cursor + step) % static_cast<uint32_t>(camel::runtime::kEachRunWindow);
+            if ((activeMask & (uint32_t{1} << slot)) != 0) {
+                cursor = (slot + 1) % static_cast<uint32_t>(camel::runtime::kEachRunWindow);
+                return slot;
+            }
+        }
+        return UINT32_MAX;
+    }
+    void drop(uint32_t slot) {
+        if ((activeMask & (uint32_t{1} << slot)) != 0) {
+            activeMask &= ~(uint32_t{1} << slot);
+            runs[slot] = {};
+            --active;
+        }
+    }
+};
 
 /// One pull of a space that is one stream: the element this round stands for, written into the port
 /// the round's body reads it from (`ExecLoop::bodyPortsOffset`), so a round pulls once and the

@@ -1387,6 +1387,9 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             region.enter();
             started_ = true;
             try {
+                if (loop_->runWindow > 1) {
+                    return resumeWindowed(region);
+                }
                 // A round that handed out a run yields that run's elements before the walk runs
                 // another round; the run lives in the round value the frame keeps until the next
                 // round overwrites it.
@@ -1464,6 +1467,56 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         }
 
       private:
+        /// One pull of an Arrived EACH over a counted space: each round's stream run is opened as
+        /// the round ends, up to the window, and the live runs are read round-robin. A run that
+        /// ends leaves the window and the next round's run takes its place.
+        camel::core::exec::StreamAnswer resumeWindowed(TaskflowGcRegion &region) {
+            for (;;) {
+                while (!exhausted_ && window_.active < camel::runtime::kEachRunWindow) {
+                    const uint32_t slot = window_.freeSlot();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    walk_.yielded = false;
+                    std::atomic<uint32_t> tailNode{0};
+                    owner_->runLinearBody(
+                        *plan_, frame_, tailNode, region, walk_.position, &walk_);
+                    if (!walk_.yielded) {
+                        exhausted_ = true;
+                        break;
+                    }
+                    const uint32_t activation = loop_->runCursorSlot + slot;
+                    const camel::execute::detail::DeliveringRun run =
+                        camel::execute::detail::beginDeliveringRunAt(
+                            *frame_, *loop_, activation);
+                    if (run.kind == camel::execute::detail::DeliveringRun::Kind::Stream) {
+                        window_.open(slot, run);
+                    }
+                }
+                walk_.yielded = false;
+                while (window_.active > 0) {
+                    const uint32_t slot = window_.nextActive();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    slot_t element = NullSlot;
+                    if (camel::execute::detail::nextDeliveringRunElement(
+                            *frame_, *loop_, window_.runs[slot], element)) {
+                        walk_.answer  = element;
+                        walk_.yielded = true;
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    window_.drop(slot);
+                }
+                if (exhausted_) {
+                    frames_->markNormalEnd();
+                    walk_.yielded = false;
+                    return camel::core::exec::StreamAnswer::End;
+                }
+            }
+        }
+
         bool yieldPendingRun() {
             slot_t element = NullSlot;
             if (!camel::execute::detail::nextDeliveringRunElement(
@@ -1491,7 +1544,9 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         const camel::runtime::ExecLoop *loop_ = nullptr;
         bool started_ = false;
         camel::execute::detail::DeliveringRun pending_{};
-        bool faulted_ = false;
+        camel::execute::detail::EachRunWindow window_;
+        bool exhausted_ = false;
+        bool faulted_   = false;
         Diagnostic fault_;
     };
 
