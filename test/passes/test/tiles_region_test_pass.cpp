@@ -532,6 +532,9 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
 };
 } // namespace
 void registerTilesRegionTestPasses() {
+    // The test callbacks are operators of the tiles module; registering their metadata with the
+    // passes that outline their calls keeps a test run from depending on that module being loaded.
+    registerRegionTestOperators();
     const RegionTestKernels kernels = regionTestKernels();
     // `reasons` and `declarations` are pass parameters, not environment variables: a reading a
     // test cannot pass and assert is a reading no test pins, and a case that turns one on has to
