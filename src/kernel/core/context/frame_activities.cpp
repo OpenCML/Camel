@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -13,6 +14,7 @@
 #include <vector>
 
 #include "camel/core/context/frame.h"
+#include "camel/utils/assert.h"
 
 namespace camel::core::context {
 
@@ -22,13 +24,41 @@ namespace {
 /// loop that reads nothing leaves a hole rather than shifting its neighbours.
 using Table = std::vector<std::unique_ptr<camel::core::exec::StreamActivity>>;
 
-/// Clears the table while it is still alive, on an ordinary exit as on the failure path.
+struct ResidualActivities {
+    std::size_t entries    = 0;
+    std::size_t activities = 0;
+};
+
+ResidualActivities residualActivities();
+#ifdef NDEBUG
+void abandonResidualActivities();
+#endif
+
+/// Checks the table on ordinary (static) exit, after the context and its graph are gone.
 ///
-/// The table owns the activities of loops that never closed; taking one out destroys the activity,
-/// and its `ActiveFrameStore` gives its frame back through `releaseAll`, which erases from this
-/// table. At the table's own destruction that erase reaches a table already being destroyed.
-struct ClearActivitiesAtExit {
-    ~ClearActivitiesAtExit() { FrameActivities::clear(); }
+/// A pass execution scope drops the activities its run left while the table and the context that
+/// owns the frames are alive. An entry still here is a holder that outlived that scope; its
+/// `ActiveFrameStore` would read the graph layout the context has already finalized, so a debug
+/// build asserts on what was left and a release build abandons those entries without running any
+/// activity or active-frame-store destructor.
+struct FrameActivitiesAtExit {
+    ~FrameActivitiesAtExit() {
+        const ResidualActivities residual = residualActivities();
+        if (residual.entries == 0) {
+            return;
+        }
+#ifndef NDEBUG
+        ASSERT(
+            false,
+            std::format(
+                "FrameActivities still holds {} frame entry(ies) and {} unfinished loop "
+                "activity(ies) at exit: a holder outlived the pass execution that opened them",
+                residual.entries,
+                residual.activities));
+#else
+        abandonResidualActivities();
+#endif
+    }
 };
 
 constexpr std::size_t kActivityBuckets = 256;
@@ -54,12 +84,49 @@ struct Tables {
 
 Tables &tables() {
     static Tables tables_;
-    // Constructed after the tables and destroyed before them, so `clear()` runs while they are
-    // still alive on every ordinary exit, not only when a pass reports a failure.
-    static ClearActivitiesAtExit clearAtExit_;
-    (void)clearAtExit_;
+    // Constructed after the tables and destroyed before them, so the exit check reads them while
+    // they are still alive. Cleaning them is the pass execution scope's job, not the exit's.
+    static FrameActivitiesAtExit checkAtExit_;
+    (void)checkAtExit_;
     return tables_;
 }
+
+ResidualActivities residualActivities() {
+    ResidualActivities residual;
+    for (auto &bucket : tables().buckets) {
+        std::scoped_lock lock(bucket.mutex);
+        for (const auto &entry : bucket.tables) {
+            ++residual.entries;
+            if (!entry.second) {
+                continue;
+            }
+            for (const auto &activity : *entry.second) {
+                if (activity) {
+                    ++residual.activities;
+                }
+            }
+        }
+    }
+    return residual;
+}
+
+#ifdef NDEBUG
+void abandonResidualActivities() {
+    for (auto &bucket : tables().buckets) {
+        std::scoped_lock lock(bucket.mutex);
+        if (bucket.tables.empty()) {
+            continue;
+        }
+        // Take the map out of the table and never let it go: a table's activities own the frames
+        // their walks stopped in, and their active-frame stores would read the graph layouts the
+        // context has already finalized. Leaking the map leaves every activity and frame untouched.
+        auto *abandoned =
+            new std::unordered_map<const Frame *, std::shared_ptr<Table>>(std::move(bucket.tables));
+        (void)abandoned;
+        bucket.frames.store(0, std::memory_order_release);
+    }
+}
+#endif
 
 /// The table of each frame this worker has looked at. It is held weakly so a table released or
 /// cleared expires here instead of being kept alive, or dangling, by the cache.
@@ -163,9 +230,9 @@ void FrameActivities::releaseAll(const Frame *frame) {
             bucket.frames.fetch_sub(1, std::memory_order_release);
         }
     }
-    // The thread's cache holds weak references, so the entry for this frame expires with the
-    // table. It is not erased here: this runs from an activity's destructor at exit, after the
-    // thread's own storage can already be gone.
+    // A worker's cache holds weak references, so its entry for this frame expires with the table.
+    // It is not erased here: this can run from an activity's destructor while the frame is being
+    // taken back, on a worker that need not be the one that opened the activity.
     //
     // The table, and with it the activities, is destroyed outside the bucket's lock: an activity
     // can free a frame whose ActiveFrameStore drops that frame's activities through here again.
@@ -176,8 +243,9 @@ void FrameActivities::clear() {
     // Each bucket is taken out of the way before any of it is destroyed: an activity holds the
     // frame its walk stopped in, and freeing that frame drops the frame's entry
     // (`ActiveFrameStore`'s destructor and `release`). Erasing into a table that is being
-    // destroyed is what the failure path did at exit, so the entries are moved out first and the
-    // erases that follow reach buckets that are still here.
+    // destroyed would reach a bucket on its way out, so entries are moved out first and the
+    // erases that follow reach buckets that are still here. The pass execution scope asks this
+    // while the table and the context that owns the frames are alive.
     for (auto &bucket : tables().buckets) {
         std::unordered_map<const Frame *, std::shared_ptr<Table>> taken;
         {
@@ -189,8 +257,9 @@ void FrameActivities::clear() {
             entry.second.reset();
         }
     }
-    // The caches hold weak references and their entries expire with the tables here. They are not
-    // cleared from this path: at exit this runs after the thread's own storage can already be gone.
+    // A worker's cache holds weak references, so its entries expire with the tables here. They are
+    // not cleared from this path: the cache is another thread's storage and its weak references
+    // are safe to leave.
 }
 
 } // namespace camel::core::context
