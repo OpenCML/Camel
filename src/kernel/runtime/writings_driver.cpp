@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <memory>
@@ -787,7 +788,11 @@ RewriteStats DraftWritings::rewrite(
                 // is the one that matched when every rule was tried.
                 const auto *head = draft_.header(node);
                 // A call root has no operator to look up: every call rule is a candidate there.
-                // An operator root looks its rules up in the bucket its operator names.
+                // An operator root is a call too: a call pattern whose callee is a function
+                // parameter binds that parameter to the operator application, so the call rules
+                // are candidates beside the rules that name the operator; the two sets keep the
+                // set's order between them.
+                std::vector<uint32_t> operatorCandidates;
                 const std::vector<uint32_t> *bucket = nullptr;
                 if (head->kind == GCNodeKind::Call || head->kind == GCNodeKind::Func) {
                     if (ix.callRules.empty()) {
@@ -796,10 +801,24 @@ RewriteStats DraftWritings::rewrite(
                     bucket = &ix.callRules;
                 } else {
                     const auto found = ix.byRoot.find(rootOperatorOf(draft_, node));
-                    if (found == ix.byRoot.end()) {
+                    const bool hasCall = !ix.callRules.empty();
+                    if (found == ix.byRoot.end() && !hasCall) {
                         continue;
                     }
-                    bucket = &found->second;
+                    if (!hasCall) {
+                        bucket = &found->second;
+                    } else if (found == ix.byRoot.end()) {
+                        bucket = &ix.callRules;
+                    } else {
+                        operatorCandidates.reserve(found->second.size() + ix.callRules.size());
+                        std::merge(
+                            found->second.begin(),
+                            found->second.end(),
+                            ix.callRules.begin(),
+                            ix.callRules.end(),
+                            std::back_inserter(operatorCandidates));
+                        bucket = &operatorCandidates;
+                    }
                 }
                 // A statement-block rule names an access at its root (its value is a read, say);
                 // such a rule is rooted at the operator that has the effect, so the node takes

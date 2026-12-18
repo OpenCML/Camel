@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-367 diagnostics: 343 errors, 24 warnings. 15 carry a machine-applicable edit, 352 say why they carry none.
+368 diagnostics: 344 errors, 24 warnings. 15 carry a machine-applicable edit, 353 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -382,6 +382,7 @@ prints one entry.
 | `0x04000227` | [RuntimeDiag::HostArrayAccess](#hostarrayaccess) | Error | no |
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
+| `0x0400022A` | [RuntimeDiag::RangeWithoutEnd](#rangewithoutend) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -12852,6 +12853,44 @@ None: choice: which each-family body the work belongs to, or that it needs no bl
 ```camel
 func main() {
     println(1)
+}
+```
+
+### RangeWithoutEnd
+
+`0x0400022A` · Error · `RuntimeDiag::RangeWithoutEnd`
+
+**Fix**
+
+None: runtime: the range is a value the program built, so the repair is in the program's logic: give it both ends where it is written, or do not send an open range to a reader that counts its ends
+
+**Message**
+
+```text
+{0}
+```
+
+**Help**
+
+```text
+The fault is raised when a range whose start or stop has no value reaches a reader that counts its integers or turns it into an array through a name: the compiler cannot see the missing end where the range is written, so the reader stops at run time, and the program's own message names the end that is left out (start or stop). The same open range written directly at the reader is refused at compile time by SyntaxDiag::OpenIntervalHasNoFinishedEnd.
+```
+
+**Example** (`test/cases/compile/stream/open_range_has_no_rounds.cml`, run as `camel test/cases/compile/stream/open_range_has_no_rounds.cml std::nvm`)
+
+```camel
+// A range with no end names no rounds (design principles 4.2): the counted form asks the value how
+// many integers it holds, and an open range has no answer to that -- `range_count` faults
+// `RangeWithoutEnd` where it reads the missing end. A loop over such a value therefore refuses
+// where it would have begun, rather than counting on for ever.
+
+func open(i: int, stride: int) => Range {
+    return { start: i as int?, stop: null as int?, step: stride }
+}
+
+func main() => int sync {
+    let n = (loop s = 0 for i in open(0, 1) do s + 1)->last
+    return n
 }
 ```
 

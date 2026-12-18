@@ -370,3 +370,9 @@ camel_passes	fold.same_text	C-1216-184
 camel_passes	fold.by_camel_jgir	C-1216-184
 camel_passes	fold_fault.same_text	C-1216-184
 camel_passes	fold_fault.by_camel_jgir	C-1216-184
+trans.cpp	narrow_one_program_twenty_times	C-1210-1075
+trans.cpp	narrow_reductions_four_backends	C-1210-1075
+trans.cpp	narrow_reductions_needs_no_runtime	C-1210-1075
+algebra_rules	divergence.source_runs	C-1216-185
+algebra_rules	divergence.cxx_runs	C-1216-185
+algebra_rules	divergence.library_runs	C-1216-185

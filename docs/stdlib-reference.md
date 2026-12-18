@@ -7502,19 +7502,6 @@ Whether the node is a constant of the graph.
 - Example (a fragment, not compiled): `is_constant(n)`
 - Why it is not compiled: n is a node of the surrounding pass
 
-#### `is_gc_traced`
-
-```camel
-is_gc_traced: (n: Node) => bool
-```
-
-Whether the node's value is held through the GC heap (a string, an array, a tensor, a `Json`, a
-function, or a composite with such a field) rather than by its bytes. A plain constant is read
-through the graph's static slot; a GC-traced one is a value the evaluator computes and copies.
-
-- Example (a fragment, not compiled): `is_gc_traced(n)`
-- Why it is not compiled: n is a node of the surrounding pass
-
 #### `constant_bytes`
 
 ```camel
