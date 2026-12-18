@@ -88,6 +88,57 @@ syntax::Node valueOfBlock(syntax::Node block) {
     }
 }
 
+/// The initializer a `let` in the block binds `name` to: `{ let m = x * y; m }` binds `m` to
+/// `x * y`. A name the block does not bind with a `let` (a `var`, a rule parameter, a name from
+/// outside the block) gives nothing.
+syntax::Node letInitializerOf(syntax::Node block, const std::string &name) {
+    if (!block || std::string_view(syntax::nodeKindName(block->kind())) != "StmtBlock") {
+        return {};
+    }
+    syntax::Node list;
+    for (size_t index = 0; index < block->childCount() && !list; ++index) {
+        const syntax::Child child = block->child(index);
+        if (child->isNode() &&
+            std::string_view(syntax::nodeKindName(child->node()->kind())) == "StmtList") {
+            list = child->node();
+        }
+    }
+    if (!list) {
+        return {};
+    }
+    for (size_t index = 0; index < list->childCount(); ++index) {
+        const syntax::Child child = list->child(index);
+        if (!child->isNode()) {
+            continue;
+        }
+        syntax::Node statement = child->node();
+        if (std::string_view(syntax::nodeKindName(statement->kind())) != "DataDecl" ||
+            !statement->has(syntax::TokenKind::KwLet)) {
+            continue;
+        }
+        const auto idents = statement->get<syntax::cst::IdentList>();
+        if (!idents) {
+            continue;
+        }
+        bool binds = false;
+        for (const auto ident : idents->all<syntax::cst::IdentDef>()) {
+            if (ident->text() == name) {
+                binds = true;
+                break;
+            }
+        }
+        if (!binds) {
+            continue;
+        }
+        const auto values = statement->get<syntax::cst::DataList>();
+        if (!values || values->exprs().empty()) {
+            return {};
+        }
+        return values->expr(0);
+    }
+    return {};
+}
+
 } // namespace
 
 std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity) {
@@ -100,10 +151,37 @@ std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity) {
     // A block side is filed under the head of the expression it hands on (`{ set(r, v); get(r) }`
     // is a `get` rule): the value is what the match replaces and the pattern's root.
     if (std::string_view(syntax::nodeKindName(left->kind())) == "StmtBlock") {
-        left = valueOfBlock(left);
+        syntax::Node block = left;
+        left               = valueOfBlock(block);
         if (!left) {
             shape = "statementblock";
             return {};
+        }
+        // A block that names its value with a `let` (`{ let m = x * y; m }`): the value is the
+        // name, and the head is the head of what the name was bound to. The name is the matched
+        // value's own (graph-editing README 16.1), so the rule is filed under how the value is
+        // written -- the pattern's root -- and not under the name.
+        for (int depth = 0; depth < 8; ++depth) {
+            syntax::Node expr = left;
+            while (expr && expr->childCount() == 1) {
+                const syntax::Child only = expr->child(0);
+                if (!only->isNode()) {
+                    break;
+                }
+                expr = only->node();
+            }
+            if (!expr) {
+                break;
+            }
+            const std::string name = expr->text();
+            if (name.empty() || expr->childCount() != 0) {
+                break;
+            }
+            syntax::Node bound = letInitializerOf(block, name);
+            if (!bound) {
+                break;
+            }
+            left = bound;
         }
     }
     // Down through the layers that hold one expression: the expression grammar has a level per

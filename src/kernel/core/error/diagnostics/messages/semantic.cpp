@@ -1198,6 +1198,22 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::RuleActionUnsupported,
+            {
+                "RuleActionUnsupported",
+                "The action rule '{0}' cannot {1}.",
+                "The right side of a rule may be a block (`edit {{ … }}`) the engine runs over the draft when the rule matches. That block is one way and is not a template, so an action rule cannot be written both ways (`<=>`) and cannot declare type or `with` parameters. Write the action rule one way, with neither kind of parameter.",
+            },
+        },
+        {
+            SemanticDiag::EffectInRuleAction,
+            {
+                "EffectInRuleAction",
+                "The action block of the rule '{0}' has an effect outside the draft: {1}.",
+                "An action rule's block edits the draft the engine opens for the application, and an application is all or nothing: a write outside the draft (a resource the program does not own, a cell the block captured, a value it was handed that the program owns) cannot be taken back when the block is dropped, and the engine may run a block it is only trying as a candidate. Writing an `observed` resource is the one exception. Keep the block's writes to the draft's nodes, and put the effect in the program around the rule.",
+            },
+        },
+        {
             SemanticDiag::WithArgumentUnknown,
             {
                 "WithArgumentUnknown",

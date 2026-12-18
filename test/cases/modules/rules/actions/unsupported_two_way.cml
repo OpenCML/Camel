@@ -1,0 +1,28 @@
+/**
+ * An action rule is one way only (graph-editing README 16): the block runs over the draft when the
+ * rule is applied left to right, so there is no right-to-left application of it. The `<=>` form is
+ * refused where the rule is written, before the module loads.
+ */
+import { rewrite } from rewrite
+
+rule both_ways(x: int) {
+    x + 0 <=> edit { x }
+}
+
+func target(a: int) => int {
+    return a + 0
+}
+
+func main() sync {
+    let p = target
+    match p->rewrite<[both_ways]> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case q => sync {
+            println(q(2))
+            0
+        }
+    }
+}

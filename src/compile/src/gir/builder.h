@@ -3365,6 +3365,10 @@ class Builder {
         camel::source::origin_id_t where = camel::source::kInvalidOriginId;
         // The templates of a generic rule, null for an ordinary one.
         const GenericRuleEntry *entry = nullptr;
+        // The block of an action rule (`=> edit { … }`), null for every other rule. Its effect type
+        // is checked at the definition: the block may write its own draft and observed resources,
+        // and nothing outside the draft (graph-editing README 16.4).
+        compile_graph_ptr_t action;
     };
     std::vector<RuleCondition> ruleConditionsIn(
         const compile_graph_ptr_t &graph, std::unordered_set<const void *> &visited,

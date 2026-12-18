@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-368 diagnostics: 344 errors, 24 warnings. 15 carry a machine-applicable edit, 353 say why they carry none.
+371 diagnostics: 346 errors, 25 warnings. 15 carry a machine-applicable edit, 356 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -189,6 +189,8 @@ prints one entry.
 | `0x030001AB` | [SemanticDiag::WhenTypeQueryNotConcrete](#whentypequerynotconcrete) | Error | no |
 | `0x030001AC` | [SemanticDiag::WhenConditionUnmet](#whenconditionunmet) | Error | no |
 | `0x030001AD` | [SemanticDiag::EffectInRuleCondition](#effectinrulecondition) | Error | no |
+| `0x030001AE` | [SemanticDiag::RuleActionUnsupported](#ruleactionunsupported) | Error | no |
+| `0x030001AF` | [SemanticDiag::EffectInRuleAction](#effectinruleaction) | Error | no |
 | `0x030001B3` | [SemanticDiag::TypeOfNotAValue](#typeofnotavalue) | Error | no |
 | `0x030001B4` | [SemanticDiag::TypeOfNotWholeType](#typeofnotwholetype) | Error | no |
 | `0x030001B5` | [SemanticDiag::SameShapeComprehensionNotComposite](#sameshapecomprehensionnotcomposite) | Error | no |
@@ -389,6 +391,7 @@ prints one entry.
 | `0x04100017` | [RuntimeDiag::DefunctionalizationIncomplete](#defunctionalizationincomplete) | Warn | no |
 | `0x04100018` | [RuntimeDiag::JitWithoutCodeGenerator](#jitwithoutcodegenerator) | Warn | no |
 | `0x04100019` | [RuntimeDiag::OptimizationStoppedShort](#optimizationstoppedshort) | Warn | no |
+| `0x0410001A` | [RuntimeDiag::RuleActionVoided](#ruleactionvoided) | Warn | no |
 
 ## Internal (`InternalDiag`)
 
@@ -5934,6 +5937,50 @@ func main() sync {
     }
 }
 ```
+
+### RuleActionUnsupported
+
+`0x030001AE` · Error · `SemanticDiag::RuleActionUnsupported`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The action rule '{0}' cannot {1}.
+```
+
+**Help**
+
+```text
+The right side of a rule may be a block (`edit { … }`) the engine runs over the draft when the rule matches. That block is one way and is not a template, so an action rule cannot be written both ways (`<=>`) and cannot declare type or `with` parameters. Write the action rule one way, with neither kind of parameter.
+```
+
+*No example: no test small enough to show raises it.*
+
+### EffectInRuleAction
+
+`0x030001AF` · Error · `SemanticDiag::EffectInRuleAction`
+
+**Fix**
+
+None: choice: the repair is a decision only the writer can make
+
+**Message**
+
+```text
+The action block of the rule '{0}' has an effect outside the draft: {1}.
+```
+
+**Help**
+
+```text
+An action rule's block edits the draft the engine opens for the application, and an application is all or nothing: a write outside the draft (a resource the program does not own, a cell the block captured, a value it was handed that the program owns) cannot be taken back when the block is dropped, and the engine may run a block it is only trying as a candidate. Writing an `observed` resource is the one exception. Keep the block's writes to the draft's nodes, and put the effect in the program around the rule.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### TypeOfNotAValue
 
@@ -13121,4 +13168,26 @@ func main() sync {
     println(total(40))
 }
 ```
+
+### RuleActionVoided
+
+`0x0410001A` · Warn · `RuntimeDiag::RuleActionVoided`
+
+**Fix**
+
+None: runtime: what a rule's block does is the writer's decision, and the report says what the engine dropped and why
+
+**Message**
+
+```text
+{0}
+```
+
+**Help**
+
+```text
+An action rule's application is dropped when its block faults, when its value is not a node of the draft, or when it does an operation its state does not allow (a saturation allows only adding a writing of the matched value: `erase`, rewiring, `order`, `fuse`, `add_param`, `inline`, `outline` and `replace` are dropped on the spot, graph-editing README 16.2). The rewrite or saturation goes on; the message names the rule, how many of its applications applied and how many were dropped, and why. A saturation also reports an action rule that did not succeed once in that saturation. Silence it with `-Wno-rule-action-voided`, or make it an error with `-Werror`.
+```
+
+*No example: no test small enough to show raises it.*
 

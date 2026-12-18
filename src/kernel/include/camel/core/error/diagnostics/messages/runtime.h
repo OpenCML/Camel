@@ -163,6 +163,11 @@ enum class RuntimeDiag : uint32_t {
     // here, one diagnostic for "the pass stopped at a bound, not at the end of its work" the two bounds
     // share.
     OptimizationStoppedShort = 0x100019,
+    // An action rule's application is all or nothing, and the engine drops one it cannot carry out (a block
+    // that faults, and -- in a saturation -- an operation the state does not allow). The drop is the rule's
+    // own business and the program still runs, so it is a warning: the user asked for the rule. A saturation
+    // reports a rule that never succeeded at all, because a rule that changes nothing is usually a mistake.
+    RuleActionVoided = 0x10001A,
 };
 
 constexpr DiagType diagTypeOf(RuntimeDiag) { return DiagType::RuntimeDiag; }

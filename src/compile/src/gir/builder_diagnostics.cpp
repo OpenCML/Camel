@@ -1598,12 +1598,16 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
             continue;
         }
         const bool conditional = (*op)->uri() == "rewrite:rule_when";
+        // A rule with no condition: its maker is `rewrite:rule`. A rule whose right side is an
+        // action block (`=> edit { … }`) has a block whose effect type is checked here, the same
+        // way a condition's is; the plain maker is therefore read too.
+        const bool plain = (*op)->uri() == "rewrite:rule";
         // `__rule_generic(name, two_way, needs, consts, <the id of its templates>)`: a rule whose
         // head declares type parameters has no condition function to look at here, because what
         // its sides are is decided per type tuple. Its template's body is scanned instead, and the
         // instance it was asked for is checked where it is made.
         const bool generic = (*op)->uri() == "rewrite:rule_generic";
-        if (!conditional && !generic) {
+        if (!conditional && !plain && !generic) {
             continue;
         }
         // Where the rule is written: the maker call is the declaration (`rule ...`), so its
@@ -1624,6 +1628,16 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
                 conditions.push_back(RuleCondition{nullptr, where, entry});
             }
             continue;
+        }
+        // The maker's arguments: name, two_way, needs, consts, lhs, rhs[, when][, action]. An
+        // action rule carries one more argument, a `true` bool that says the right side is a block
+        // the engine runs over the draft rather than a pattern it builds.
+        const auto arguments = draft.normInputsOf(id);
+        bool action          = false;
+        if ((conditional && arguments.size() == 8) || (plain && arguments.size() == 7)) {
+            const std::optional<slot_t> flag = staticValueOf(draft.ref(arguments.back()));
+            action = flag.has_value() &&
+                     camel::core::rtdata::fromSlot<camel::core::rtdata::Bool>(*flag) != 0;
         }
         // The condition is the argument that is one of the rule's functions: the front end names
         // it `<rule>__when`, and the other two are `<rule>__lhs` and `<rule>__rhs`. A rule value
@@ -1653,10 +1667,17 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         };
         for (draft_node_ref_t ref : draft.normInputsOf(id)) {
             const compile_graph_ptr_t condition = conditionOf(draft.ref(ref));
-            if (condition == nullptr || !std::string_view(condition->name()).ends_with("__when")) {
+            if (condition == nullptr) {
                 continue;
             }
-            conditions.push_back(RuleCondition{condition, where, nullptr});
+            const std::string_view name = condition->name();
+            if (name.ends_with("__when")) {
+                conditions.push_back(RuleCondition{condition, where, nullptr, nullptr});
+            } else if (action && name.ends_with("__rhs")) {
+                // An action rule's right side is the block: its effect type is checked the way the
+                // condition's is, with the draft it edits let through.
+                conditions.push_back(RuleCondition{nullptr, where, nullptr, condition});
+            }
         }
     }
     return conditions;
@@ -1847,6 +1868,64 @@ node_handle_t Builder::effectOfGraph(
     return nullptr;
 }
 
+namespace {
+/// Whether a function type's resources say that it writes something outside the draft an action
+/// rule's block edits (graph-editing README 16.4). The block may write its own draft -- a
+/// Handle-class use of `graph::draft`, the draft its node handles name -- and an `observed`
+/// resource, the debug channel; everything else that writes (a resource the program does not own,
+/// a cell the block captured, a value it was handed that the program owns, an unnamed or
+/// conservative signature) is an effect an application could not take back.
+bool actionWritesOutsideDraft(const sem::ResourceSignature &signature) {
+    using sem::ResourceClass;
+    if (signature.external && signature.params.empty() && signature.ambient.empty() &&
+        signature.anyOf.empty()) {
+        return true;
+    }
+    for (const sem::ResourceSignature::ParamUse &use : signature.params) {
+        if (!sem::writes(use.mode)) {
+            continue;
+        }
+        if (use.cls == ResourceClass::Handle && use.name == "graph::draft") {
+            continue;
+        }
+        if (use.cls == ResourceClass::Handle || use.cls == ResourceClass::Variable ||
+            use.cls == ResourceClass::Object || use.cls == ResourceClass::Foreign ||
+            sem::reachesOutside(use.cls)) {
+            return true;
+        }
+    }
+    for (const sem::ResourceSignature::AmbientUse &use : signature.ambient) {
+        if (sem::writes(use.mode) && !use.modifiers.observed) {
+            return true;
+        }
+    }
+    for (ResourceClass cls : signature.anyOf) {
+        if (cls == ResourceClass::Handle || sem::reachesOutside(cls)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// The write an action block has outside its draft, named as the report's subject.
+std::string describeActionEffect(const sem::ResourceSignature &signature) {
+    using sem::ResourceClass;
+    for (const sem::ResourceSignature::AmbientUse &use : signature.ambient) {
+        if (sem::writes(use.mode) && !use.modifiers.observed) {
+            return std::format("it writes '{}'", use.name);
+        }
+    }
+    for (const sem::ResourceSignature::ParamUse &use : signature.params) {
+        if (!sem::writes(use.mode) ||
+            (use.cls == ResourceClass::Handle && use.name == "graph::draft")) {
+            continue;
+        }
+        return "it writes a value it was handed that the draft does not own";
+    }
+    return "it calls something whose effects reach outside the draft";
+}
+} // namespace
+
 void Builder::reportEffectfulConditions() {
     // A rule of a module's top level is a value of the root graph, and one written inside a
     // function is in that function's graph; the bodies of the module are still here (the dropped
@@ -1856,15 +1935,18 @@ void Builder::reportEffectfulConditions() {
     roots.push_back(program_->rootGraph_);
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;
     std::unordered_set<const void *> searched;
-    // The name the rule is written with: a condition is `<rule>__when`, possibly qualified by the
-    // module it is written in.
-    const auto ruleNameOf = [](const std::string &conditionName) {
-        std::string rule = conditionName;
+    // The name the rule is written with: a condition is `<rule>__when` and an action block is
+    // `<rule>__rhs`, possibly qualified by the module it is written in.
+    const auto ruleNameOf = [](const std::string &sideName) {
+        std::string rule = sideName;
         if (const size_t scope = rule.rfind("::"); scope != std::string::npos) {
             rule = rule.substr(scope + 2);
         }
-        if (const size_t side = rule.rfind("__when"); side != std::string::npos) {
-            rule.resize(side);
+        for (const char *side : {"__when", "__rhs"}) {
+            if (const size_t at = rule.rfind(side); at != std::string::npos) {
+                rule.resize(at);
+                break;
+            }
         }
         return rule;
     };
@@ -1880,6 +1962,12 @@ void Builder::reportEffectfulConditions() {
         }
         diagnostic.commit(subject, rule);
     };
+    // An action block's write outside the draft: the rule is where the report goes, because the
+    // block has no one node of this program to point at -- its signature is what says it.
+    const auto reportAction =
+        [&](const std::string &subject, const std::string &rule, camel::source::origin_id_t where) {
+            diags_->of(SemanticDiag::EffectInRuleAction).atOrigin(where).commit(rule, subject);
+        };
     for (const compile_graph_ptr_t &graph : roots) {
         std::vector<RuleCondition> conditions =
             ruleConditionsIn(graph, searched, graph == program_->rootGraph_);
@@ -1899,6 +1987,27 @@ void Builder::reportEffectfulConditions() {
                 }
                 templateConditionsReported_.insert(entry.when.get());
                 report(effect.subject, entry.name, effect.origin, condition.where);
+                continue;
+            }
+            if (const compile_graph_ptr_t &actionGraph = condition.action) {
+                // The block of an action rule: its own effect type is the check, because the block
+                // is not called by the rule engine through any one call site the report could show.
+                if (!conditionsReported_.insert(actionGraph.get()).second) {
+                    continue;
+                }
+                const FunctionType *type = actionGraph->funcType();
+                const sem::ResourceSignature *resources =
+                    type != nullptr ? &type->resources() : nullptr;
+                if (resources == nullptr ||
+                    resources->mode != sem::ResourceSignature::Mode::Concrete ||
+                    actionWritesOutsideDraft(*resources)) {
+                    reportAction(
+                        resources != nullptr
+                            ? describeActionEffect(*resources)
+                            : "it calls something whose effects reach outside the draft",
+                        ruleNameOf(actionGraph->name()),
+                        condition.where);
+                }
                 continue;
             }
             const compile_graph_ptr_t &conditionGraph = condition.graph;

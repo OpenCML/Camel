@@ -1,0 +1,43 @@
+/**
+ * Saturation with action rules (graph-editing README 16.2): a saturation's block adds writings of
+ * the matched value and merges classes; an operation that changes the graph's shape is not defined
+ * there, so that application is dropped on the spot with the operation as its reason. The fold adds
+ * a writing, the erase rule is dropped, and the rule whose pattern never matches is reported for
+ * having no application succeed. The saturation still finishes.
+ */
+import { is_constant } from graph
+import { saturate } from rewrite
+
+rule fold_add(x: int, y: int) when is_constant(x) && is_constant(y) {
+    { let m = x + y; m } => edit { eval(m) }
+}
+
+rule void_erase(x: int) {
+    x + 1 => edit { erase(x); x }
+}
+
+rule never_mul(x: int) {
+    x * 7 => edit { eval(x) }
+}
+
+func target(a: int) => int {
+    // `2 + 3` would be folded by the front end; the let-bound constants keep the sum an operation
+    // over two constants, so `fold_add` has a writing to add.
+    let x = 2
+    let y = 3
+    return (x + y) + (a + 1)
+}
+
+func main() sync {
+    let p = target
+    match p->saturate<[fold_add, void_erase, never_mul], rounds: 2> {
+        case error e => sync {
+            println('error ', e.kind)
+            1
+        }
+        case s => sync {
+            println('saturated')
+            0
+        }
+    }
+}

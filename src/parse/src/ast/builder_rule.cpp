@@ -60,12 +60,93 @@ inline bool isStatementBlock(syn::Node side) {
     return statements > 1 || (statements == 1 && !onlyExpression);
 }
 
+// The names a left `let` gives the value the left side matches (graph-editing README 16.1: "匹配到
+// 的值要起名就用左侧的 let"): `{ let m = x * y; m }` names the root `m`. The value a block hands on
+// is its last expression (the graph builder and `rule_head.cpp` agree on that), and a name stands
+// for the root when that expression is the bare name and a `let` of the same block declared it. A
+// `let` of any other value is not read here: the block reads the rule's parameters and these names,
+// and a value under the root is reached through the node a parameter was matched to.
+inline std::vector<std::string> leftRootAliases(syn::Node side) {
+    std::vector<std::string> names;
+    if (!side || !side.is(NK::StmtBlock)) {
+        return names;
+    }
+    syn::Node list;
+    for (const syn::Node &child : side.nodes()) {
+        if (child.is(NK::StmtList)) {
+            list = child;
+            break;
+        }
+    }
+    if (!list) {
+        return names;
+    }
+    syn::Node value;
+    for (const syn::Node &statement : list.nodes()) {
+        if (statement.isExpr()) {
+            value = statement;
+        }
+    }
+    if (!value) {
+        return names;
+    }
+    // Down the single-child layers to the name: a leaf node with no node children is the name.
+    syn::Node expr = value;
+    for (;;) {
+        syn::Node only;
+        size_t nodeChildren = 0;
+        for (const syn::Node &child : expr.nodes()) {
+            only = child;
+            ++nodeChildren;
+        }
+        if (nodeChildren == 1) {
+            expr = only;
+            continue;
+        }
+        if (nodeChildren != 0) {
+            return names;
+        }
+        break;
+    }
+    const std::string name = expr.text();
+    if (name.empty()) {
+        return names;
+    }
+    for (const syn::Node &statement : list.nodes()) {
+        if (!statement.is(NK::DataDecl) || !statement.tok(TK::KwLet)) {
+            continue;
+        }
+        const auto idents = statement.get<cst::IdentList>();
+        if (!idents) {
+            continue;
+        }
+        for (const auto ident : idents->all<cst::IdentDef>()) {
+            if (ident->text() == name) {
+                names.push_back(name);
+                return names;
+            }
+        }
+    }
+    return names;
+}
+
 } // namespace
 
 /*
 ruleDecl : frontMatter? ('with' angledParams)? 'export'? IDENTIFIER identDef typeParams?
            parentParams whenClause? '{' ruleBody '}' ;
 ruleBody : dataExpr ('=>' | '<=>') dataExpr ;
+
+An action rule (`=> edit { … }`, graph-editing README 16) is one way only, and its right side is a
+block the engine runs over the draft rather than a pattern it builds:
+
+    func name__lhs(params) => left
+    func name__rhs(params, <the names the left `let`s give the matched value>) => edit { ... }
+    let name = __rule('name', twoWay, needs, consts, name__lhs, name__rhs, true)
+
+The block takes the rule's own parameters followed by those aliases, and its value is the node the
+matched value becomes. An action rule cannot be written with `<=>` and declares no type or `with`
+parameters (`RuleActionUnsupported`).
 
 A rule is the shorthand of a pair of functions with the same parameters, the left one the pattern
 and the right one what it becomes (rewrite design 2.1, graph store 5.2), and of the value that
@@ -104,6 +185,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // The sides are the two child nodes: an expression side is an expression, and a statement
     // block side is a `StmtBlock`, which `exprs()` would skip (a block is not an expression kind).
     const auto sides = body->nodes();
+    // The right side as an action block (`=> edit { … }`, graph-editing README 16): a block over
+    // the draft the engine opens, whose value is the matched value's new writing.
+    const bool actionRhs = sides[1] && sides[1].is(NK::EditActionExpr);
     // The head of the rule's left side, read here, where the left side is still syntax: at the
     // stage a module's declarations are read a rule's `__lhs` has no body, so nothing later can
     // read the head from the graphs. A module is a rule set by what it declares: the module that
@@ -114,15 +198,18 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         uint32_t arity        = 0;
         std::string head      = leftHeadOf(sides[0], shape, arity);
         const auto range      = extractTokenRangeFromContext(context);
-        std::string rhsCallee = sides[1] ? rightCalleeOf(sides[1]) : std::string();
+        std::string rhsCallee = sides[1] && !actionRhs ? rightCalleeOf(sides[1]) : std::string();
         // The names the left side binds, read here for the same reason as the head: the tuple both
         // sides of the rule take is written in this expression and nowhere else.
         std::string variables = variableNamesOf(sides[0]);
         // Which of the pattern's names the right side writes: a family whose transform calls only
         // the name the right side names has nothing to bind them with, so the index refuses such a
         // rule where it is written (the rule is wrong here, not at the call that would use it).
+        // An action block names the pattern's values because the engine hands them to it as nodes;
+        // it calls no transform the family would hand its batch to, so neither question is about
+        // it: the action block is not a rule a family transforms.
         std::string outerUses =
-            sides[1] ? outerNamesUsedInRight(sides[0], sides[1]) : std::string();
+            sides[1] && !actionRhs ? outerNamesUsedInRight(sides[0], sides[1]) : std::string();
         // The rule's condition, and the type of each of its parameters, are *not* read here. They
         // are what the declaration compiled to, and they are filed from the sides the compiler
         // built (`program.cpp`, `camel/compile/gir/rule_templates.h#compiledRuleTypes`) for the
@@ -163,6 +250,20 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     if (const auto declared = context->get<cst::TypeParams>()) {
         for (const auto ident : declared->all<cst::IdentDef>()) {
             typeParams.emplace_back(ident->text());
+        }
+    }
+    // An action rule is not a pattern the engine builds both ways and not a template it
+    // instantiates from its two sides: its block runs over the draft. (`<=>` is the same value
+    // written twice, and `type` and `with` parameters make the sides templates; none of them is a
+    // block the engine can run.) Refused where the rule is written.
+    if (actionRhs && (body->has(TK::Equiv) || !typeParams.empty() || withParams)) {
+        const std::string what = body->has(TK::Equiv)  ? "be written both ways (`<=>`)"
+                                 : !typeParams.empty() ? "declare type parameters"
+                                                       : "declare `with` parameters";
+        if (diags_ != nullptr) {
+            diags_->of(SemanticDiag::RuleActionUnsupported)
+                .at(extractTokenRangeFromContext(context))
+                .commit(name, what);
         }
     }
     {
@@ -417,9 +518,75 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // is read as a pattern the engine matches and rebuilds with, so its ports are the rule's own
     // parameters; a `with` parameter is a `constas` parameter of it, which the instance reads from
     // a static slot, and either side may write it (design principles 5.5).
+    //
+    // An action block is not read as a pattern and not called with the values a match bound: the
+    // engine hands it the nodes of the draft being rewritten. Its parameters are the rule's value
+    // parameters as `graph::Node<T>`, a `const` parameter as its value, and the names the left
+    // `let`s give the matched value as `graph::Node` -- the nodes the condition's parameters are.
     const bool leftStatements  = isStatementBlock(sides[0]);
     const bool rightStatements = isStatementBlock(sides[1]);
-    const auto side = [&](const std::string &suffix, syn::Node expr, bool statementBlock) {
+    const std::vector<std::string> actionAliases =
+        actionRhs ? leftRootAliases(sides[0]) : std::vector<std::string>{};
+    const auto paired          = params ? params->get<cst::PairedParams>() : cst::PairedParams();
+    const auto constValueParam = [](cst::KeyParamPair pair) {
+        return static_cast<bool>(pair->has(TK::KwConst)) && static_cast<bool>(pair->type());
+    };
+    // A rule's parameter as the condition and the action block read it: the declaration's type is
+    // the type of the value the node stands for, so the parameter is a node whose value type is
+    // that type (`x: T` is `Node<T>`, `x: int` is `Node<int>`), and a parameter written without a
+    // type is a node whose value type the declaration does not state (design principles 5.9).
+    const auto nodeParamType = [&](cst::KeyParamPair at) -> node_ptr_t {
+        if (!at->type()) {
+            node_ptr_t bare = createNodeAs<RefTypeLoad>(Reference("Node"));
+            setNodeTokenRangeByContext(bare, at);
+            return bare;
+        }
+        node_ptr_t applied = createNodeAs<SpecTypeLoad>();
+        setNodeTokenRangeByContext(applied, at);
+        node_ptr_t arguments = createNodeAs<RepeatedLoad>("TypeOrData");
+        setNodeTokenRangeByContext(arguments, at);
+        *arguments << any2node(visitType(at->type()));
+        node_ptr_t head = createNodeAs<RefTypeLoad>(Reference("Node"));
+        setNodeTokenRangeByContext(head, at);
+        *applied << head << arguments;
+        return applied;
+    };
+    const auto actionParams = [&]() -> node_ptr_t {
+        node_ptr_t list = createNodeAs<RepeatedLoad>("NamedPair");
+        setNodeTokenRangeByContext(list, context);
+        if (params) {
+            for (const auto pair : paired->all<cst::KeyParamPair>()) {
+                const auto ident = pair->get<cst::IdentDef>();
+                if (!ident) {
+                    continue;
+                }
+                node_ptr_t named = createNodeAs<NamedPairLoad>(
+                    Reference(std::string(ident->text())),
+                    false,
+                    false);
+                setNodeTokenRangeByContext(named, pair);
+                // A parameter written without a type is a node whose value type the declaration
+                // does not state, as it is in the condition: `nodeParamType` answers bare `Node`.
+                node_ptr_t paramType =
+                    constValueParam(pair) ? any2node(visitType(pair->type())) : nodeParamType(pair);
+                *named << paramType << createNodeAs<OptionalLoad>("DataExpr");
+                *list << named;
+            }
+        }
+        for (const std::string &alias : actionAliases) {
+            node_ptr_t named = createNodeAs<NamedPairLoad>(Reference(alias), false, false);
+            setNodeTokenRangeByContext(named, context);
+            node_ptr_t paramType = createNodeAs<RefTypeLoad>(Reference("Node"));
+            setNodeTokenRangeByContext(paramType, context);
+            *named << paramType << createNodeAs<OptionalLoad>("DataExpr");
+            *list << named;
+        }
+        return list;
+    };
+    const auto side = [&](const std::string &suffix,
+                          syn::Node expr,
+                          bool statementBlock,
+                          bool action) {
         const Reference sideRef = qualifyRef(Reference(name + suffix));
         node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(funcTypeNode, context);
@@ -427,8 +594,11 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         unwrapNodeAs<FuncTypeLoad>(funcTypeNode)
             ->setTypeParamsWrittenElsewhere(writtenAcrossTheRule);
         *funcTypeNode << createNodeAs<RepeatedLoad>("NamedPair");
-        *funcTypeNode << constasParams(
-            params ? any2node(visitParentParams(params)) : createNodeAs<RepeatedLoad>("NamedPair"));
+        *funcTypeNode
+            << (action ? actionParams()
+                       : constasParams(
+                             params ? any2node(visitParentParams(params))
+                                    : createNodeAs<RepeatedLoad>("NamedPair")));
         node_ptr_t typeOptNode = createNodeAs<OptionalLoad>("Type");
         setNodeTokenRangeByContext(typeOptNode, context);
         *funcTypeNode << typeOptNode;
@@ -437,12 +607,13 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         setNodeTokenRangeByContext(funcNode, context);
         *funcNode << funcTypeNode;
         node_ptr_t sideBody = any2node(visitBlockExpr(expr));
-        if (expr.is(NK::StmtBlock)) {
+        if (expr.is(NK::StmtBlock) || expr.is(NK::EditActionExpr)) {
             // A side written as a block is a `sync` block, so the statements the pattern reader
             // takes are the chain the engine reads its writing order from. The rule's semantics
             // still orders accesses only where they conflict (principle 9.11); the chain is the
             // reader's. A block of one expression has no earlier statement and still reads as the
-            // expression rule it was.
+            // expression rule it was. An action block is a `sync` block for the same reason: its
+            // statements are the engine's operations, in the order they are written.
             unwrapNodeAs<StmtBlockLoad>(sideBody)->sync();
         }
         *funcNode << sideBody;
@@ -452,8 +623,37 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         setNodeTokenRangeByContext(funcDeclNode, context);
         return funcDeclNode;
     };
-    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements);
-    node_ptr_t rhsFunc = side("__rhs", sides[1], rightStatements);
+    if (actionRhs) {
+        // The action block's own parameters are the draft's nodes (`Node<T>` for a value parameter,
+        // `Node` for an alias of the matched root): the type is the one `graph` exports by name, as
+        // the condition's node parameters are. The names the block reads by bare name (`eval`,
+        // `erase`, `order`, `Node`) are the graph module's through the block's head, so the module
+        // is imported for the type alone here.
+        bool nodeImported = false;
+        for (const auto &imported : imports_) {
+            if (!imported->hasPath() || imported->getPath() != "graph") {
+                continue;
+            }
+            for (const Reference &ref : imported->refs()) {
+                if (ref.toString() == "Node") {
+                    nodeImported = true;
+                    break;
+                }
+            }
+            if (nodeImported) {
+                break;
+            }
+        }
+        if (!nodeImported) {
+            auto graphImport = std::make_shared<ImportLoad>();
+            graphImport->setTokenRange(extractTokenRangeFromContext(context));
+            graphImport->setPath("graph");
+            graphImport->setRefs({Reference("Node")});
+            imports_.push_back(graphImport);
+        }
+    }
+    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements, false);
+    node_ptr_t rhsFunc = side("__rhs", sides[1], rightStatements, actionRhs);
 
     // A condition is a fourth function of the same parameters: `func name__when(params) => expr`.
     // A parameter that is not `const` is a node of the draft being rewritten (`graph::Node`); a
@@ -466,10 +666,6 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // and the name of the rule is what
         // a refusal names.
         ruleWhenName_     = name;
-        const auto paired = params ? params->get<cst::PairedParams>() : cst::PairedParams();
-        const auto constValueParam = [](cst::KeyParamPair pair) {
-            return static_cast<bool>(pair->has(TK::KwConst)) && static_cast<bool>(pair->type());
-        };
         bool nodesUsed = false;
         if (params) {
             for (const auto pair : paired->all<cst::KeyParamPair>()) {
@@ -515,28 +711,6 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         for (const std::string &nodeName : whenNodeNames) {
             ruleWhenNodeParams_.emplace(nodeName.substr(0, nodeName.size() - 6), nodeName);
         }
-        // A rule's parameter as the condition reads it: the declaration's type is the type of the
-        // value the node stands for, so the parameter is a node whose value type is that type
-        // (`x: T` is `Node<T>`, `x: int` is `Node<int>`), and a parameter written without a type is
-        // a node whose value type the declaration does not state (design principles 5.9). The node
-        // of a value the condition is handed carries the same type, so a query in the condition
-        // reads the fact of a value of the type the rule declared.
-        const auto nodeParamType = [&](cst::KeyParamPair at) -> node_ptr_t {
-            if (!at->type()) {
-                node_ptr_t bare = createNodeAs<RefTypeLoad>(Reference("Node"));
-                setNodeTokenRangeByContext(bare, at);
-                return bare;
-            }
-            node_ptr_t applied = createNodeAs<SpecTypeLoad>();
-            setNodeTokenRangeByContext(applied, at);
-            node_ptr_t arguments = createNodeAs<RepeatedLoad>("TypeOrData");
-            setNodeTokenRangeByContext(arguments, at);
-            *arguments << any2node(visitType(at->type()));
-            node_ptr_t head = createNodeAs<RefTypeLoad>(Reference("Node"));
-            setNodeTokenRangeByContext(head, at);
-            *applied << head << arguments;
-            return applied;
-        };
         node_ptr_t whenParams = createNodeAs<RepeatedLoad>("NamedPair");
         setNodeTokenRangeByContext(whenParams, context);
         if (params) {
@@ -628,6 +802,12 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     if (whenFunc) {
         *args << reference(name + "__when");
         makerName = "__rule_when";
+    }
+    // An action rule is marked after its sides (and condition): the engine runs its right side as a
+    // block over the draft and does not read it as a pattern. A rule with type or `with` parameters
+    // is instantiated from the templates of both sides and never takes the mark (refused above).
+    if (actionRhs && typeParams.empty() && !withParams) {
+        *args << literal(LiteralType::Boolean, "true");
     }
     // A rule that is instantiated -- one whose head declares type parameters, or whose `with`
     // parameters the instance is specialised by -- has no function values to give: its functions

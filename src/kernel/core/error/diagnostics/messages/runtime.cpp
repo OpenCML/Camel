@@ -501,6 +501,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
                 "Every round of `std::opt` keeps the program's meaning, so the program that reaches this bound still does what it says; what it keeps is work the next round would have done (a call that is still a call, a computation left unfolded), which costs run time and nothing else. The pass has two bounds, and either one reports here. The round count is the pass's own, because a recursion whose depth is not static unrolls about one level per round and no bound ends it. The growth budget (`growth_budget`, the nodes specializing and inlining may copy) is the caller's: past it the remaining calls stay calls. A round that changed nothing while the inliner had left a call for that budget reports here and is not a fixed point: reported as one it would make a spent budget look like a settled optimizer. Silence it with `-Wno-optimization-stopped-short`, or make it an error with `-Werror`.",
             },
         },
+        {
+            RuntimeDiag::RuleActionVoided,
+            {
+                "RuleActionVoided",
+                "{0}",
+                "An action rule's application is dropped when its block faults, when its value is not a node of the draft, or when it does an operation its state does not allow (a saturation allows only adding a writing of the matched value: `erase`, rewiring, `order`, `fuse`, `add_param`, `inline`, `outline` and `replace` are dropped on the spot, graph-editing README 16.2). The rewrite or saturation goes on; the message names the rule, how many of its applications applied and how many were dropped, and why. A saturation also reports an action rule that did not succeed once in that saturation. Silence it with `-Wno-rule-action-voided`, or make it an error with `-Werror`.",
+            },
+        },
     };
     return infoMap;
 }

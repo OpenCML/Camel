@@ -1,0 +1,68 @@
+id = "modules.rules_actions"
+order = 406
+tier = "fast"
+tags = ["feat", "modules", "rules", "rewrite"]
+desc = "Action rules (graph-editing README 16): `rule … => edit { … }` is a block the engine runs over the draft, its value the new writing of the matched value. An application is all or nothing: a block that faults or answers no node is dropped with the savepoint taken back, and a saturation's block may only add a writing of the matched value, so a shape-changing operation is dropped on the spot and reported; a block that writes outside the draft is refused where the rule is written, and an action rule is one way with no type or `with` parameters."
+
+[[tests]]
+name = "rules.action_fold_mul_rewrites"
+desc = "The left `let` names the matched root `m`, and the block replaces the product of two constants with the constant `eval(m)` computes: `run` reports one rewrite, no rule is dropped so nothing is warned, and the rewritten function answers 12."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/fold_mul.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "rewrites 1 value 12\n"
+verify_script = """
+({ input, assert }) => {
+const stderr = input.stderr
+assert(stderr === '', `no warning for a rule that applied: ${stderr}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+[[tests]]
+name = "rules.action_saturate_adds_and_voids"
+desc = "A saturation's block adds a writing (`fold_add`, allowed), a shape-changing `erase` is dropped on the spot and reported with its operation as the reason (`void_erase`), and a rule whose pattern never matches is reported for never succeeding (`never_mul`); the saturation finishes."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/saturate_add_void.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["saturated\n"]
+verify_script = """
+({ input, assert }) => {
+const stderr = input.stderr
+assert(stderr.includes('name=RuntimeDiag::RuleActionVoided, code=0x0410001A'), `no action-rule warning: ${stderr}`)
+assert(/Action rule 'void_erase' during saturate: \\d+ applied, [1-9]\\d* dropped \\('erase' is not defined on a saturation's action block/.test(stderr), `void_erase is not reported with its reason: ${stderr}`)
+assert(/Action rule 'never_mul' during saturate: 0 applied, 0 dropped; no application succeeded in this saturate\\./.test(stderr), `never_mul is not reported as never succeeding: ${stderr}`)
+assert(!stderr.includes("Action rule 'fold_add'"), `fold_add applied and must not be reported: ${stderr}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 15000
+
+[[tests]]
+name = "rules.action_that_prints_is_refused"
+desc = "An action rule's block may write only the draft it edits: the `println` call makes the block's effect outside the draft, so the rule is refused before the module loads and the message names the rule and the resource it writes."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/effect_denied.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::EffectInRuleAction"
+expect_diagnostic_code = "0x030001AF"
+expect_output_contains = ["The action block of the rule 'noisy' has an effect outside the draft: it writes 'console'."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.action_two_way_is_refused"
+desc = "An action rule is one way only: `<=> edit { … }` has no right-to-left application, so the declaration is refused before the module loads and the rule and the form are named."
+kind = "negative"
+case = "../../../cases/modules/rules/actions/unsupported_two_way.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::RuleActionUnsupported"
+expect_diagnostic_code = "0x030001AE"
+expect_output_contains = ["The action rule 'both_ways' cannot be written both ways (`<=>`)."]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

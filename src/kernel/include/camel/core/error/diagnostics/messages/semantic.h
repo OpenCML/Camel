@@ -280,6 +280,14 @@ enum class SemanticDiag : uint32_t {
     /// No candidate of a call applies: every condition that could take it is false.
     WhenConditionUnmet    = 0x0001AC,
     EffectInRuleCondition = 0x0001AD,
+    /// The action rule is a block the engine runs over the draft: it is one way, and it declares no template
+    /// parameters. A type or `with` parameter makes the sides templates, and `<=>` is the same value written
+    /// twice; neither is a block the engine can run.
+    RuleActionUnsupported = 0x0001AE,
+    /// The block of an action rule may write only the draft it edits and an `observed` resource: a write
+    /// outside the draft cannot be taken back when the application is dropped, and running the block is the
+    /// engine's decision. The check is the block's effect type at the definition (graph-editing README 16.4).
+    EffectInRuleAction = 0x0001AF,
 
     // Defaults of `with` parameters and `with` arguments given by name (design principles 4.4).
     // 0x1B7 to 0x1BE; 0x1BF and up belong to `when` predicate lookup.
