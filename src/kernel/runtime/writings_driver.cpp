@@ -95,6 +95,37 @@ using namespace detail;
 
 namespace {
 
+/// One application of an action rule landed (rewrite design, graph-editing README 16.2): count it
+/// under the rule's name, in the order the rules first matched.
+void noteActionApplied(std::vector<ActionRuleReport> &reports, const std::string &rule) {
+    for (ActionRuleReport &entry : reports) {
+        if (entry.rule == rule) {
+            ++entry.applied;
+            return;
+        }
+    }
+    ActionRuleReport entry;
+    entry.rule    = rule;
+    entry.applied = 1;
+    reports.push_back(std::move(entry));
+}
+
+/// One application of an action rule was dropped: count it under the rule's name with the reason
+/// the block gave (or the operation or fault that voided it).
+void noteActionDrop(
+    std::vector<ActionRuleReport> &reports, const std::string &rule, std::string reason) {
+    for (ActionRuleReport &entry : reports) {
+        if (entry.rule == rule) {
+            entry.reasons.push_back(std::move(reason));
+            return;
+        }
+    }
+    ActionRuleReport entry;
+    entry.rule = rule;
+    entry.reasons.push_back(std::move(reason));
+    reports.push_back(std::move(entry));
+}
+
 /// The operator a node's body names: only asked of a node `rootedOperator` said is an operator
 /// term.
 camel::core::OperId rootOperatorOf(const GraphDraft &draft, gc_node_ref_t node) {
@@ -174,6 +205,15 @@ RewriteStats DraftWritings::rewrite(
             throw std::invalid_argument(
                 "Rule '" + rule.name +
                 "' holds both ways (<=>): rewriting applies a rule one way, saturation uses both.");
+        }
+        if (rule.action && (selection.measure || selection.byCost)) {
+            // A selected rewrite measures each candidate by building its right side; an action
+            // rule's right side is a block the engine runs, not a value it can build and compare.
+            throw RuleCompileError(
+                std::format(
+                    "Rule '{}': an action rule is not supported in a selected rewrite (a metric or "
+                    "a `by:` cost measures a right side the rule builds).",
+                    rule.name));
         }
     }
     if (!draft_.writings().empty()) {
@@ -1157,6 +1197,108 @@ RewriteStats DraftWritings::rewrite(
                     if (dropsProtected(rule, again->bind, again->remainder)) {
                         continue;
                     }
+                    if (rule.action) {
+                        // An action rule (graph-editing README 16): the right side is a block over
+                        // the draft, not a pattern the engine builds. The block runs after a
+                        // savepoint, in the mode that says what its graph operations may do, and
+                        // answers the node the matched value became -- or that the application is
+                        // dropped and why. A dropped application is taken back to the savepoint,
+                        // and the rule is treated as one that did not match at this node.
+                        erasedHere.clear();
+                        const ApplicationMark mark = markApplication();
+                        RuleActionOutcome outcome;
+                        draft_.beginAction(GraphDraft::ActionMode::Rewrite, node);
+                        try {
+                            outcome = rule.action(
+                                Match{*this, node, again->bind, again->remainder, again->segment});
+                        } catch (...) {
+                            draft_.endAction();
+                            throw;
+                        }
+                        draft_.endAction();
+                        if (!outcome.ok) {
+                            abandonApplication(mark);
+                            noteActionDrop(stats.actionRules, rule.name, outcome.reason);
+                            continue;
+                        }
+                        gc_node_ref_t made = outcome.value;
+                        if (made == kInvalidNodeRef || !draft_.alive(made)) {
+                            abandonApplication(mark);
+                            noteActionDrop(
+                                stats.actionRules,
+                                rule.name,
+                                "its block answered no node the draft has");
+                            continue;
+                        }
+                        // The block edits the draft through graph operations: a node it erased
+                        // may still have a congruence row, which is forgotten before anything
+                        // reads the index again.
+                        forgetErasedRows();
+                        std::optional<RewriteStep> step;
+                        RewriteStep *recorded = nullptr;
+                        if (log != nullptr) {
+                            step.emplace();
+                            step->rule   = rule.name;
+                            step->ruleId = rule.id;
+                            step->round  = stats.rounds;
+                            step->matched.push_back(node);
+                            step->matchedText.push_back(nodeText(transaction(), node));
+                            for (gc_node_ref_t bound : again->bind) {
+                                if (bound == kInvalidNodeRef ||
+                                    std::find(step->matched.begin(), step->matched.end(), bound) !=
+                                        step->matched.end()) {
+                                    continue;
+                                }
+                                step->matched.push_back(bound);
+                                step->matchedText.push_back(nodeText(transaction(), bound));
+                            }
+                            step->produced     = made;
+                            step->producedText = nodeText(transaction(), made);
+                            recorded           = &*step;
+                        }
+                        if (made != node && draft_.alive(node)) {
+                            // The block's value stands where the matched root stood: its readers,
+                            // its completion references and its place on the chain move to the new
+                            // writing, and what the root read that nothing reads any more goes
+                            // the way a built replacement's unused inputs go.
+                            draft_.takeStatementPlace(node, made);
+                            if (draft_.alive(node) && draft_.hasWaits(node)) {
+                                draft_.setSyncInputs(node, {});
+                            }
+                            draft_.replaceAllValueUses(node, made);
+                            draft_.replaceCompletionRefs(node, made);
+                            if (draft_.entryNode() == node) {
+                                draft_.setEntryNode(made);
+                            }
+                            if (draft_.exitNode() == node) {
+                                draft_.setExitNode(made);
+                            }
+                            if (draft_.outputNode() == node) {
+                                draft_.setOutputNode(made);
+                            }
+                            if (draft_.returnNode() == node) {
+                                draft_.setReturnNode(made, draft_.returnKind());
+                            }
+                            for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+                                if (draft_.region(r).result == node) {
+                                    draft_.setRegionResult(r, made);
+                                }
+                            }
+                            erasedHere.clear();
+                            discardUnusedInputs(node, made, recorded);
+                        }
+                        ++appliedInRound;
+                        ++stats.applied;
+                        noteActionApplied(stats.actionRules, rule.name);
+                        markDirty(made);
+                        for (gc_node_ref_t erased : erasedHere) {
+                            markDirty(erased);
+                        }
+                        if (log != nullptr) {
+                            log->push_back(std::move(*step));
+                        }
+                        break;
+                    }
                     const bool statementRule = rule.lhs.kind == Pattern::Kind::Segment ||
                                                rule.rhs.kind == Pattern::Kind::Segment;
                     const Pattern &lhsSide   = rule.lhs;
@@ -2000,14 +2142,48 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
             const size_t before        = draft_.nodeSlotCount();
             const ApplicationMark mark = markApplication();
             gc_node_ref_t made         = kInvalidNodeRef;
-            try {
-                made = build(rule.rhs, Match{*this, match.root, match.vars, match.remainder}, base);
-            } catch (const RuleSkipped &) {
-                // One application is all or nothing: the writings it made before the fault go back,
-                // so the round counts what this saturation added and not what it started and
-                // abandoned (16.1, 16.4: `作废就把临时区的指针退回去`).
-                abandonApplication(mark);
-                continue;
+            if (rule.action) {
+                // An action rule's application in a saturation (graph-editing README 16.2): the
+                // block runs in the temporary area in saturate mode; its value is merged into the
+                // class of the matched root as a new writing. An operation or fault the mode
+                // refuses fails the block on the spot, the application is taken back whole, and
+                // the drop is counted with its reason.
+                RuleActionOutcome outcome;
+                draft_.beginAction(GraphDraft::ActionMode::Saturate, match.root);
+                try {
+                    outcome = rule.action(Match{*this, match.root, match.vars, match.remainder});
+                } catch (...) {
+                    draft_.endAction();
+                    throw;
+                }
+                draft_.endAction();
+                if (!outcome.ok) {
+                    abandonApplication(mark);
+                    noteActionDrop(stats.actionRules, rule.name, outcome.reason);
+                    continue;
+                }
+                made = outcome.value;
+                if (made == kInvalidNodeRef || !draft_.alive(made)) {
+                    abandonApplication(mark);
+                    noteActionDrop(
+                        stats.actionRules,
+                        rule.name,
+                        "its block answered no node the draft has");
+                    continue;
+                }
+            } else {
+                try {
+                    made = build(
+                        rule.rhs,
+                        Match{*this, match.root, match.vars, match.remainder},
+                        base);
+                } catch (const RuleSkipped &) {
+                    // One application is all or nothing: the writings it made before the fault go
+                    // back, so the round counts what this saturation added and not what it started
+                    // and abandoned (16.1, 16.4: `作废就把临时区的指针退回去`).
+                    abandonApplication(mark);
+                    continue;
+                }
             }
             // The writings of one value share a control region: extraction may put any writing of a
             // class in the place of any other, and a node of an arm cannot stand for a value read
@@ -2021,6 +2197,12 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
             if (made != match.root &&
                 controlRegionOf(draft_, made) != controlRegionOf(draft_, match.root)) {
                 abandonApplication(mark);
+                if (rule.action) {
+                    noteActionDrop(
+                        stats.actionRules,
+                        rule.name,
+                        "its block's value is in another control region than the matched root");
+                }
                 continue;
             }
             roundWritings += draft_.nodeSlotCount() - before;
@@ -2034,6 +2216,9 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 }
             }
             ++appliedThisRound;
+            if (rule.action) {
+                noteActionApplied(stats.actionRules, rule.name);
+            }
         }
         if (stopped) {
             // The round did not finish, so none of it lands. What it applied before the cut is

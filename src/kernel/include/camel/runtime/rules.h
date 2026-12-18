@@ -33,6 +33,10 @@ struct RuleSource {
     camel::core::sem::PermissionMask needs = camel::core::sem::kNoPermissions;
     /// `<=>`: the rule holds both ways.
     bool bidirectional = false;
+    /// The right side is an action block (`=> edit { … }`, graph-editing README 16): the engine
+    /// runs it over the draft instead of reading the right side as a pattern. The callback is
+    /// `action`; the right side graph is not read as a pattern and the rule holds one way only.
+    bool action = false;
     // program-holder-exempt: long-lived-cache -- the rule table outlives the compile, and the
     // library's programs are the context's, pinned there (rule_templates.cpp).
     const Program *program = nullptr;
@@ -45,6 +49,9 @@ struct RuleSource {
     bool generic = false;
     /// The condition, if the declaration has one.
     std::function<bool(const Match &)> when;
+    /// The block of an action rule (`action`): it runs over the draft and answers the matched
+    /// root's new writing, or that the application is dropped and why.
+    std::function<RuleActionOutcome(const Match &)> actionCallback;
     /// The condition's parameter count, when it has one: the sides' parameters, each `const` one
     /// followed by the hidden node parameter `node_of` reaches it through. The rule's own parameters
     /// come first, in the order it writes them; the hidden node parameters follow, one per `const` parameter, in the same

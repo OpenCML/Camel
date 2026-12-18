@@ -222,6 +222,25 @@ draftOf(const Handle *node, const char *site) {
     return {*transaction, node->index()};
 }
 
+/// An operation a saturation's action block may not write (graph-editing README 16.2): a
+/// saturation's block adds writings and merges classes, and an operation that would erase, rewire,
+/// reorder or splice is not one of its operations. It fails on the spot, and the engine takes the
+/// whole application back and reports why. A rewrite's block does any of them, as an `edit` block
+/// does.
+void refuseInSaturateAction(const Handle *node, const char *site, const char *operation) {
+    auto *transaction = node != nullptr ? node->mutableTransaction() : nullptr;
+    if (transaction == nullptr ||
+        transaction->edit().actionMode() != camel::runtime::GraphDraft::ActionMode::Saturate) {
+        return;
+    }
+    err::throwRuntimeFault(
+        err::RuntimeDiag::InvalidArgument,
+        site,
+        std::string("'") + operation +
+            "' is not defined on a saturation's action block: a saturation adds writings of the "
+            "matched value and merges classes");
+}
+
 /// The function a commit makes: the one the transaction was opened on, over the committed graphs.
 /// Its closure is the opened function's, so the values it captured are captured still and a
 /// function that captures values commits like one that does not.
@@ -280,6 +299,10 @@ slot_t replaceKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *to              = norm.get<Handle *>(1);
     auto [transaction, fromRef] = draftOf(from, "graph.replace");
     auto &draft                 = transaction.edit();
+    // A saturation's block gives the root's new writing as the block's value; replacing a node
+    // rewires its readers and erases it, which is no operation a saturated block writes (README
+    // 16.2: the non-root readers a replace rewires are the row this refuses).
+    refuseInSaturateAction(from, "graph.replace", "replace");
     // The replacement names this graph either way it can be named: through the program it came
     // from, or through the transaction that owns the draft a fold wrote it into.
     // The replacement is a node of the same draft, read through it: a handle an edit answered, or
@@ -357,6 +380,7 @@ slot_t mergeAttributesKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *kept            = norm.get<Handle *>(0);
     const auto *other           = norm.get<Handle *>(1);
     auto [transaction, keptRef] = draftOf(kept, "graph.merge_attributes");
+    refuseInSaturateAction(kept, "graph.merge_attributes", "merge_attributes");
     if (other->transaction() != kept->transaction() || other->graph() != kept->graph()) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
@@ -384,6 +408,7 @@ slot_t mergeAttributesKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t eraseKernel(ArgsView &, ArgsView &norm, Context &) {
     auto [transaction, ref] = draftOf(norm.get<Handle *>(0), "graph.erase");
     auto &draft             = transaction.edit();
+    refuseInSaturateAction(norm.get<Handle *>(0), "graph.erase", "erase");
     if (!camel::passes::generic::isReplaceable(transaction, ref)) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
@@ -420,6 +445,7 @@ slot_t addParamKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *likeHandle      = norm.get<Handle *>(0);
     auto [transaction, likeRef] = draftOf(likeHandle, site);
     auto &draft                 = transaction.edit();
+    refuseInSaturateAction(likeHandle, site, "add_param");
     // The type the new parameter takes is the type of a value of the graph: a parameter is a value
     // the body computes with, and the value the caller hands in is what a call site checks against
     // the port's type (`EdgeChecker::checkCall`).
@@ -556,10 +582,18 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     }
     // The draft is a copy of a graph of the program it was opened on; a handle that named a graph
     // of another program would be no node of this draft (the node walk refused it already, and this
-    // is the same statement about the graph).
-    const TxnState &state = openState(nodeHandle, site);
-    if (state.base == nullptr || state.base->graph(nodeHandle->graph()) == nullptr) {
-        err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the graph does not exist");
+    // is the same statement about the graph). A node handle the rewrite engine hands a rule's block
+    // names the transaction alone -- the engine holds the draft, and no Camel value holds the
+    // session -- so there is no program to check the graph against: `draftOf` has already said the
+    // graph is the transaction's draft.
+    if (nodeHandle->draft() != nullptr) {
+        const TxnState &state = openState(nodeHandle, site);
+        if (state.base == nullptr || state.base->graph(nodeHandle->graph()) == nullptr) {
+            err::throwRuntimeFault(
+                err::RuntimeDiag::InvalidArgument,
+                site,
+                "the graph does not exist");
+        }
     }
     // The kind this edit is (`eval`, the table's row 3) and where it was written: the record names
     // it instead of the last row, so a draft whose only edit evaluated a constant is not asked the
@@ -723,6 +757,7 @@ slot_t orderKernel(ArgsView &, ArgsView &norm, Context &) {
     // nodes of one draft; anything else is two graphs, whichever way the handles name them.
     auto [beforeTransaction, beforeRef] = draftOf(before, site);
     auto [afterTransaction, afterRef]   = draftOf(after, site);
+    refuseInSaturateAction(before, site, "order");
     if (&beforeTransaction != &afterTransaction) {
         err::throwRuntimeFault(
             err::RuntimeDiag::InvalidArgument,
@@ -975,6 +1010,10 @@ gc_node_ref_t spliceCallInDraft(
 slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site = "graph.inline";
     const auto *at          = norm.get<Handle *>(0);
+    // `inline` splices a function's body into the graph: a shape change, which a saturation's block
+    // does not write (README 16.2's row for adding a writing by splicing is not implemented yet;
+    // the operation is refused rather than half-done).
+    refuseInSaturateAction(at, site, "inline");
     TxnState &state         = openState(at, site);
     auto *function          = norm.get<::Function *>(1);
     GCGraph *calleeGraph    = function != nullptr ? function->graph() : nullptr;
@@ -1221,6 +1260,7 @@ slot_t inlineKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t inlineCallKernel(ArgsView &, ArgsView &norm, Context &) {
     static const char *site       = "graph.inline_call";
     const auto *at                = norm.get<Handle *>(0);
+    refuseInSaturateAction(at, site, "inline");
     TxnState &state               = openState(at, site);
     auto [transaction, atRef]     = draftOf(at, site);
     const gc_node_ref_t valueExit = spliceCallInDraft(state, transaction, atRef, site);
@@ -1240,6 +1280,7 @@ slot_t fuseKernel(ArgsView &, ArgsView &norm, Context &) {
     TxnState &state                                     = openState(consumer, site);
     auto [transaction, consumerRef]                     = draftOf(consumer, site);
     auto &draft                                         = transaction.edit();
+    refuseInSaturateAction(consumer, site, "fuse");
     const camel::runtime::DraftNodeHeader *const header = draft.header(consumerRef);
     if (header == nullptr || !draft.alive(consumerRef)) {
         err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the node was removed");
@@ -1354,6 +1395,7 @@ slot_t outlineKernel(ArgsView &, ArgsView &norm, Context &) {
         group.push_back(handle->index());
     }
     // The session, from a node of the group: every handle a draft answered carries it.
+    refuseInSaturateAction(array->get<Handle *>(0), site, "outline");
     TxnState &state = openState(array->get<Handle *>(0), site);
     auto *graph     = state.base->graph(graphId);
     if (graph == nullptr) {

@@ -568,6 +568,28 @@ void DraftWritings::rebuild() {
     }
 }
 
+void DraftWritings::forgetErasedRows() {
+    auto &ix = *index_;
+    for (size_t at = 0; at < ix.keyOf.size(); ++at) {
+        if (draft_.alive(static_cast<gc_node_ref_t>(at))) {
+            continue;
+        }
+        if (ix.keyOf[at].has_value()) {
+            const auto found = ix.byKey.find(*ix.keyOf[at]);
+            if (found != ix.byKey.end() && found->second == at) {
+                ix.byKey.erase(found);
+            }
+            ix.keyOf[at].reset();
+        }
+        if (at < ix.takes.size()) {
+            ix.takes[at] = 0;
+        }
+        if (at < ix.written.size()) {
+            ix.written[at] = 0;
+        }
+    }
+}
+
 bool DraftWritings::assertEqual(
     gc_node_ref_t a, gc_node_ref_t b, camel::core::sem::PermissionMask perms, uint16_t rule) {
     const bool changed = assertEqualDeferred(a, b, perms, rule);

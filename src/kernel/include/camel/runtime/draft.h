@@ -1391,6 +1391,23 @@ class GraphDraft : public camel::graph::Graph {
     /// takes the draft out of. A graph encoded in it is not the graph a commit reads, so the
     /// member that writes a node's record asks this before it asks for a payload.
     bool carriesSeveralWritings() const { return !writings_.empty() && writingScope_ == 0; }
+    /// What an action rule's block is doing while the engine runs it (graph-editing README 16.2):
+    /// the mode its graph operations judge themselves by, and the node the application rewrites.
+    /// The engine sets it before the call and clears it after; outside a block it is `None`.
+    /// A rewrite's block edits the draft as an `edit` block does. A saturation's block adds
+    /// writings and merges classes; an operation that would rewire or erase fails on the spot, and
+    /// the application is dropped.
+    enum class ActionMode : uint8_t { None, Rewrite, Saturate };
+    ActionMode actionMode() const { return actionMode_; }
+    gc_node_ref_t actionRoot() const { return actionRoot_; }
+    void beginAction(ActionMode mode, gc_node_ref_t root) {
+        actionMode_ = mode;
+        actionRoot_ = root;
+    }
+    void endAction() {
+        actionMode_ = ActionMode::None;
+        actionRoot_ = kInvalidNodeRef;
+    }
     class WritingScope {
       public:
         explicit WritingScope(GraphDraft &draft) : draft_(draft) { ++draft_.writingScope_; }
@@ -1648,6 +1665,8 @@ class GraphDraft : public camel::graph::Graph {
     std::vector<gc_node_ref_t> regionPorts_;
     std::vector<WritingUnion> writings_;
     uint32_t writingScope_ = 0;
+    ActionMode actionMode_    = ActionMode::None;
+    gc_node_ref_t actionRoot_ = kInvalidNodeRef;
     void requireOneWriting(const char *what) const {
         if (!writings_.empty() && writingScope_ == 0) [[unlikely]] {
             refuseWithWritings(what);
