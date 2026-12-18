@@ -21,66 +21,20 @@
 | 过时卡清账（常驻） | lane-misc | 在做 | — | AST 重录 `0 stale`（`dc9eee2ba4` 已落尖）；小残留三项待开 |
 | `Data::equals` 四类恒真（数组/元组/函数/null） | 待派（区①） | 在做 | `f4b86bbeb8` | 按“编译期值是否同一个值”改对：类型相同才可能相等、标量按位、数组/元组逐个、函数同一图同版本且实参与捕获逐个、null 只等于 null；哈希必须一致；改前改后差异逐条列出。12-07 复核：枝 `lane/release-0-3-0-value-equality`（领先 2、落后 139）未合 |
 
-## 12-08 回填：按尖逐条核过（`8c17e4878d`）
+## 12-18 重核：0.3.0 的未落项（按尖 `5ddc602a11ac`）
 
-**口径**：这四节原先把"车道状态"当读数；本节把**树的状态**当读数——**树里有就是已落尖，只有一半就是部分，树里没有就是未落**，每条给 `文件:行` 或探针读数。**两者不一致时以本节为准**；已知三处旧表写错（`each` 遍历字符串与映射、环境变量台账、`#nondeterministic` 登表都写着未开/在做，树里已有）。
+**口径**（同 12-08 回填）：把树的状态当读数——树里有就是已落尖，只有一半就是部分，树里没有就是未落；每条给 `文件:行`。本表重核 `D-1218-32` 的六项（(a)–(f)，优先次序同该派工）；重核后 **(b) 已落尖**（12-18 12:26 `lane-streams` 只读核），其余五项未落或半落。(a)–(f) 以外的项不重列。旧表（12-08 回填：已落尖 14 项 / 部分 7 项 / 未落 8 项 / 三条大线）由本表替换，旧读数留在 git 历史，history 留一句。表读于 12-18 12:30，尖 = `origin/integration` `5ddc602a11ac`。
 
-### 已落尖（14 项）
+| 项 | 树里有的一半（文件:行） | 没有的一半 | 规格页在哪 |
+|---|---|---|---|
+| (a) prl 单路径 P0–P8 | P0 量具 `benchmarks/parallel/prl_timing.py`；P1 计划的分叉点与链：`src/kernel/include/camel/runtime/exec_plan.h:511-551`、`src/stdlib/std/exec/fork_points.cpp`、`prl/taskflow.cpp:5,841-844`；P2 池：`src/stdlib/std/exec/include/camel/execute/work_pool.h`、`work_pool.cpp`；P3 分叉指令与链段计划事实：`src/stdlib/std/fvm/compile.cpp:202`（`emitForkPoints`）、`plan_regions.cpp` | P4 起：`prl` 未用 `work_pool`（`src/stdlib/std/prl` 0 命中），分叉未被多线程拿走；P5 `runEachInBlocks` 仍在（`taskflow.cpp:935`）；P6 逐节点路仍在（`taskflow.cpp:1739` `evalGraphTF`；`CMakeLists.txt:166` 仍 `find_package(Taskflow)`）；P7、P8 未落（P8 的 `stream_runtime` 在、驻留未接） | `internal/work/release-0-3-0/prl-single-path-spec.cn.md` §5 P0–P8、§3.8、§4；本页 §并行底座：一条执行路径的排法（`D-1207-46`） |
+| (b) 流的核心 S1（**已落尖**，12-18 核） | 可暂停走法：`src/stdlib/std/nvm/nodevm.h:38`（`WalkAnswer{Done,Yielded,Blocked}`）、`:52`（`NodeWalk`）、`nodevm.cpp:1091`（`run(NodeWalk&)`）、`call()` 经它走（`nodevm.cpp:402-444`）；活动帧：`src/kernel/include/camel/core/context/frame.h:829-987` `ActiveFrameStore`（`malloc` 单帧、`adopt` 从池帧逐槽抄、`release`）、GC 根登记 `:862-871`（`registerExternalRootTracer`）；三处创建点 `nodevm.cpp:480-493, 1610-1620, 1775-1780`；`StreamRuntime`/配方 `stream_runtime.h`、`stream_recipe.h`；spec §0:13 自记 S0/S1 已合入 | S2–S6 按树上落点已在（`prelude.cml:1205-1565` 流版本、`each arrived` `:1557`、`graph.cml:688` `fuse`、`stream_fuse.plan.toml`、`stream.h:55` 资源）；**未落**：S7（`each … by`/`segments`，`EachKey` 0 命中，依赖 Q6 未定）、S8（fvm 自己的暂停、jit 收口；`src/stdlib/std/fvm` 里 `StreamRuntime` 0 命中） | `streams-core-spec.cn.md` §2.3、§7 S1–S8、§2.10（S1 已落；下一处未落 S8；S7 等 Q6） |
+| (c) 值表示 | V0 量具 `benchmarks/value-repr/readings.mjs`；V1 主体（`--gc kind` 只 `mark-sweep`/`count`：`src/kernel/core/mm/mm.cpp:229-231`；`mm/gen.h:50` 注「keeps the name it had when it also ran a copying young generation」）；V2/V3 部件：`src/kernel/include/camel/rt/make.h:28`、`CollectorMode::Count`（`mm/gen.cpp:220`）、`--gc-check counts`（`gen.cpp:674`）、`valueIsCounted`（`src/stdlib/std/exec/exec_plan.cpp:2037`）、`releaseHeldCounts`（`frame.h:82`）、`refEntriesBalance`（`exec_plan.h:1046`）；V5 的 `markSharedAcrossTasks`（`mm/block.h:151`） | V0 基线页 `internal/work/release-0-3-0/value-repr-readings.cn.md` 未落；`mm.cpp:37` 默认仍 `MarkSweep` → V7 未落；V4（`fvm`/JIT）、V5、V6a–d、V8、V9 的落点与剩余由车道按 §5 逐条核；V1 残留名 `GenerationalAllocatorWithGC`（`foreign_handle.cpp:18`） | `internal/work/release-0-3-0/value-repr.cn.md` §5 V0–V9、§5.1、§0.9 |
+| (d) until 原语与运行时定时表 | `time:until` 声明 `src/stdlib/time.cml:31`、实现 `src/stdlib/time/operators.cpp` `__time_until__`（`ArrivalTable::waitFor` + `BlockingWaitScope`）；定时表 `src/stdlib/std/exec/include/camel/execute/arrival_table.h`、`arrival_table.cpp`（一个 driver 线程按最早 deadline 取到期项、不早于、同刻共享到达、`held()`/`stats()`）；`arrivesLater` 算子语义（`operator_table.cpp:433`）；未用等待的警告（`builder_diagnostics.cpp` `reportUnusedWaits`）；`sleep`（`time.cml:43`） | 虚拟时钟测试入口（§4.3.5 第 245 行；`arrival_table` 只有真实时钟 `clockNow()`，grep 0）；`ticks(d)`、`with_timeout`（`time.cml` 无）；跨轮等待重叠/不占执行单元在各后端的实测与用例（现 `__time_until__` 是调用线程睡着等） | `docs/language/04_execution_model.md` §4.3.5 第 222–245 行（已定稿） |
+| (e) `.cmc` 读回补齐链接层 | 读回：`unit_cache.h:251-261`（`readBackUnit`/`recordReadBack`）、`:155`（`containerWouldBeReadBack`）；图块装载核 `unit_body_load.h`（`firstGraphId + localId` 绑定、内部被调者经编号表、邻单位/对象常量/单元根/不可执行图拒绝、装载后校验）；槽位 `graph_caller.cpp`、`camel_pass_applier.cpp` | 接进模块缓存：`unitBodyLoadable()` 仍 false、带 body 的容器仍只读记录、单位仍从源码重编（`unit_body_load.h:7-9`、`unit_cache.h:27-28`）；链接层：unit root 未链接（`unit_body_load.h:24-27`）、顶层段 slice 未建、读回后与装配/链接的接线 | `docs/design/module-cache/README.cn.md`（「装载」「在单位被编译出来的那一处读与写」两节）、`docs/design/release/modules/cache.cn.md`、`docs/design/release/internals/modules-and-units.cn.md`、`internal/work/release-0-3-0/libcamel-split-design.cn.md` §5 S0–S2 |
+| (f) 图视图读者迁移 | 视图谓词：`src/kernel` 里 `kindOf(` 112 处；`view-readers-3` 已迁 `src/kernel/runtime` 7 文件 38 臂（`2f818c6104`）；节点种类表（`ab4460a2b8`） | 仍直读种类的读者（例）：`src/kernel/execute/pass.cpp:1259,2039,2152-2156`（`node->kind`/`GCNodeKind`）；`src/compile/src/gir/*`、`src/stdlib/{transforms,tiles,std,…}` 等 `GCNodeKind::` 直读（全树 125 文件；读者/定义者逐个核）；谓词只写一份的收口 | `docs/design/release/graph-model/storage.cn.md`（「一个读接口」）、`model.cn.md`、`docs/design/release/internals/facts.cn.md`；`streams-core-spec.cn.md` §0.9、§S2 |
 
-| 项 | 读数 |
-|---|---|
-| `Data::equals` 四类恒真 | `src/kernel/include/camel/core/data/base.h:40` `virtual bool equals(const data_ptr_t &other) const = 0;`，覆盖 `data/array.cpp:222`、`data/struct.cpp:113` |
-| `try` 语法 | `src/parse/include/camel/parse/syntax/token_kinds.def:58` `CAMEL_KEYWORD(KwTry, "try", Control)`；`node_kinds.def:104` `CAMEL_NODE(TryExpr, Expr)` |
-| 故障是值（四后端） | `test/plans/feat/consistency/attempt.plan.toml:18` `backends = ["nvm", "fvm", "jit", "prl"]`；:7 "a fault … becomes, at the `attempt`, an error value" |
-| `atomic` 位置检查 | `src/kernel/runtime/resources.cpp:2981` `optional<CommitViolation> atomicPlacementViolation(`；`test/tools/atomic-cml-roundtrip.mjs` 检查打印出的位置（**不在 `scripts/`**，旧卡的搜索提示写错了地方） |
-| 循环状态的类型与标注 / 整数细则 / 轴不收负数 | 三条都是"小项 b 批"（`229a2c6946`）；**没有单独的 `check-loop*` 脚本**（`ls-tree` 0 命中），判据只能靠用例 |
-| `each` 遍历字符串与映射 | `src/compile/src/gir/builder_control.cpp:2567` `Type *Builder::iterableElements(`，:2570 "A string and a map give theirs through the `__iter__`"；`test/cases/.../each_over_string.cml:1` |
-| `#impl` 重叠 | `src/compile/src/gir/builder_modules.cpp:805` `if (separation == ConditionSeparation::Overlapping)` → `WhenDeclarationOverlap` + `BuildAbort` |
-| 删 `#reads`（残注释已清） | `tags.h:167/211/332`、`params.h:170`、`registration.h:100`、`parser.cpp:833`、`fmt.cpp:467/472`、`config.cpp:926` **都只剩说明性注释**；`readBy` 标识符 0 命中；`builder_tags.cpp` 0 命中 |
-| `Rule[]` 形参 | `src/stdlib/opt.cml:747` `with <growth_budget: int = 4096, …, rules: Rule[] = []>`（**在 `opt.cml`，不在 `prelude.cml`**） |
-| 环境变量台账 | `test/tools/check-env-switches.mjs:22` "A `CAMEL_*` site is allowed only by a line of `LEDGER`" ⇒ **台账已在**（旧表"未开"是错的） |
-| 秩零规则收进一处 | `type/composite/array.h:270` `inline bool isRankZeroEdge(Type *target, Type *source)`；`rtdata/array.cpp:121` `Array::createRankZero` |
-| 资源纳入类型（区③） | `type/composite/struct.h:148` "The declaration is written `#resource` … a value of the type is a handle"；`func.h:64` `setResources(const sem::ResourceSignature &)` |
-| SSA 尾巴（结构在，目标集已定） | `src/compile/src/gir/builder_ssa.cpp` 与 `ssa_env.h` 都在；**目标集不是"四块"（旧说法），是 `scripts/home-ownership.json` 的 `knownOutside` 里 `migration` 为 "moves into the home with the SSA tail" 的 6 行（卡 `C-1210-988` 原文）：六行逐行退休、每批 `guard-count-changed` 只减不增；"home 外 0 处"降为历史口径、不进批** |
-| 只留 `#kernel`（决策者 `D-1207-320` 撤回原条目） | **源码侧已完成、无需改动**：`@kernel` 全仓 7 处、**`src/` 与 `scripts/` 各 0**；两处测试是**负例**（`test/cases/compile/tags/err_old_annotation.cml:2` 配 `old_annotation_form`，`expect_exit=1` + `SemanticDiag::InvalidAnnotation` 定到 2:1）；机制也已不在（`attr_decorator.*` 文件已删、`attr_decorator` 在 `src` 0 处、`NodeTagSpec` 只剩 `kind/combine/merge`、`declareGrant` 只剩 `node_attrs.h:39` 的说明），`#kernel` 仍由 `tags.cpp:131` 的 `impl.params = {{"kernel","string"}}` 登记生效。**`#op` 与它无关、照旧**（`prelude.cml` 236 处 `#op` 一行不动） |
-
-### 部分（7 项）
-
-| 项 | 已落的一半 | 未落的一半 |
-|---|---|---|
-| `constas` 与 `has_aux` | 普通参数的 `constas`：`prelude.cml:1042` `with <constas at: int>`、`token_kinds.def:36` `KwConstas`、错误文本 `gct/builder.cpp:1721` | **类型函数收编译期值参数**：`typevalue.h:15` 只在注释里提到 `GradShape<F, const has_aux>`，实现未落 |
-| `#nondeterministic` | 登表：`src/kernel/core/tags.cpp:82` `add("nondeterministic", sem::kNonDeterministic, on);` | **无确定版即诊断**：调用点缺确定版时今天不报（`task-167` 在做） |
-| 时钟到达 | `now()`：`src/stdlib/time.cml:18` `export func now() => float uses var clock`（资源表 `resources.plan.toml:324` `'time:now': 'write ambient clock; external'`） | **`until` 原语与运行时定时表**未做：`until` 今天只是 `src/stdlib/rules.cml:572` 的重写定点**函数** `export func until::<F>(f: F) => Run<F>!`，不是等待原语；`src` 里 `timer` 只有 `profile/allocation.h:8` 一句注释，`src/kernel` 只有性能剖析的 `phase_timer.h`。**目标语言已写全在 `docs/language/04_execution_model.md:238-245`**（`until(t)` 不早于 t、等待由运行时持有不占执行单元、`sleep`/`ticks`/`with_timeout`、未用等待给警告、虚拟时钟），代码一件没有 —— 这件事是**实现一份已定稿的规格**，不是发明语义 |
-| 流的核心 S1 | `nvm/nodevm.cpp:492` `run(NodeWalk &walk)`、`:890` `WalkAnswer::Yielded` | **FramePool 与 GC 骨架未验**：`stream_runtime.h:44` 自己写着 "no front end builds a producer … no scheduler reads it"；**没有 GC 痕迹钩子** ⇒ 结构在、行为未跑到 |
-| `.cmc` 读回 | `src/compile/src/cache/unit_cache.cpp:203` `UnitCacheReading readUnitCache(`、`:200` `__cmc__/<stem>.cmc` | **只到骨架**；两处链接层上行依赖（`execPlanOf`、`graphCaller`）未做 |
-| 库拆分 S1 | 只到 profile 头 | `CMakeLists.txt:109` **仍是单个 `add_library(libcamel SHARED …)`**；`builtin` 仍在 `std/builtin/*`；`fault_isolation.h` 仍在 `std/exec/include`；`src/tools/profiler` 只剩 2 个文件 |
-| 图视图读者迁移 | 只有"边种类"那一批（守护脚本 `scripts/check-edge-kind-layer.mjs`，基线 147，**本次未重数**） | `git grep 'view_reader\|ViewReaders' -- src` **0 命中** ⇒ 内核区的读者迁移**没有开始**（旧表"在做"无树证据） |
-
-### 未落（8 项）
-
-| 项 | 今天的原文 |
-|---|---|
-| `reduce` → `pairwise_fold` 等改名 | `prelude.cml:1417` `export func reduce::<T>(xs: T[], op: (a: T, b: T) => T, unit: T) => T when is_array::<T[]>()` |
-| `#leaf` 通用标签模式 | `src/parse/src/syntax/parser_expr.cpp:1400` 只是语法注释里的一个词：`/// typeCasePattern : 'struct' \| 'tuple' \| 'func' \| '#' 'leaf' \| '_' \| typeExpr` |
-
-| 核心算子 URI 改 `std:op/` | `prelude.cml:84` `#op(':op/add_f')` ——**仍是 `:op/`**；全核心面 **2027 行 / 322 文件**（`:op/` 之外还有 `:io/`123、`:struct/`67、`:tangent/`33…） |
-| 编译期值的封闭集合 | 只有 `typevalue.h:31` `enum class Kind : uint8_t { Int, Bool, Param };`，**没有"哪些算编译期值"的封闭集合**（`task-165` 在做） |
-| `fastvm_stats` 写失败 | `fastvm_stats.cpp:228` `std::ofstream file(…, std::ios::app);` :229 `file << out;`，**无 `is_open()`/`fail()`** |
-| 计时改库函数 | `time.cml:56` `#op('time:timed')`（仍是算子）；`perf.cml:14` "reads no clock" |
-| 被动的调试观察 | `grep passive` 只有 `tiles/src/compiler.cpp:1894`（无关）；无任何计划件 |
-| 值表示 V0 / V1 | `src` 下 `ValueRepr\|value_repr\|TaggedValue` 只命中 `TaggedValueNotOpened` 诊断 ⇒ **V0/V1 只在本页 96–97 行与 `libcamel-split-design.cn.md:283` 的计划文字里，代码里没有任何 V0/V1 产物** |
-
-### 三条大线（12-07 表里其余各行，按树复核）
-
-| 项 | 树的状态 |
-|---|---|
-| 规则引擎地基 | **未开**：`rewrite/rule_index.h:24` 只按"规则左式 head + 操作数个数"建键；`worklist` 只是图遍历；**没有 `matches` 匹配器**（`task-168` 今晚已派 `lane-rules-engine`） |
-| 流的核心 S0（删线性检查与 tee） | **已落尖**：`0cf0730995`（12-07，57 files `+914/−2520`，`is-ancestor` exit 0）；`builder_linearity.cpp`、`StreamViolation`/`settleStreamLinearity`/`reportStreamLinearity`、三条诊断、`tee` 全为 0；`streamReadOnce` 在 `captures.cpp:35`。**仅剩一处文字**与新说法矛盾：`src/stdlib/stream.cml:13-16` 第一条 bullet 仍写 "second use is a compile-time error"（在改）；`type/composite/stream.h:20` 的类注释重写归 S2（规格 `:292`） |
-| 重构瘦身 | 12-07 记"删无用定义那一笔已落尖"，**本次未重核**（探针未覆盖） |
-| `C-1206-518` / `C-1206-520` | **本次未核**（探针未覆盖；`520` 的秩零半见"秩零规则收进一处"） |
-
-**与发单清单不一致的三处**（以树为准，已在上表各归其位）：① **流 S0 已落尖**（`0cf0730995`，12-07）——本页原先按旧尖把它记成"不算已落尖"，那是过期读数；现只剩 `src/stdlib/stream.cml:13-16` 一条 bullet 与新说法自相矛盾（在改），`stream.h` 类注释归 S2；② **值表示 V0 在代码里没有产物**，只有计划文字，不能记"已落尖"；③ **SSA 尾巴只核到"文件在"**，四块尾巴的行为读数仍缺。
-
+**这一重核同时是车道的开工面**（`D-1218-32`）：(a)、(c)、(d)、(e)、(f) 各一格、各一枝、从尖 `5ddc602a11ac` 起，已派；**(b) 已落**，`lane-streams` 转向流的核心下一处未落（先核 S2–S8 落点，S8 起；S7 等 Q6）。规格不够细的先零构建交施工清单；车道交回时以实测为准，本表的「没有的一半」随交回更新。
 
 ## 周末判据（12-13）
 
@@ -335,4 +289,3 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 **卡点（下一笔的唯一未知）**：执行侧每轮把什么喂给体 port——读 `loopIterableFormOf` 在 `gc_graph_view.cpp` / `graph_view.h` / `graph.h` / `loop.cpp` 的用法即可定；拿到这一读就能一次写对，**不写第 5 种猜测**。
 
 - 现状：第一笔（两 golden + `each.labels` 真值 `LOOP for`）成立，枝 `19cada017d`（基 `55ea72cbfa`），`porcelain` 空、未推；第二笔三试三退、改动全部回退。
-
