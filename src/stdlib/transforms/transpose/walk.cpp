@@ -2345,98 +2345,21 @@ bool buildTransposeMember(
                         unboundSlot);
                     if (answer == rt::kInvalidNodeRef) {
                         armsOk = false;
-                        if (refusedAtTheLaw) {
-                            // The walk recorded and printed the refusal where the law met the step
-                            // (`ruleCotangent`): the value handed to its cotangent port would not
-                            // enter it, or the shape it answered is not its operand's. A cause
-                            // written here would overwrite one about a value it did reach.
-                            return {};
-                        }
-                        // Two facts, and the expansion names which one it met: `noInstance` means
-                        // the law was named and would not instantiate at these operand types -- for
-                        // a body written once per rank, the ranks outside the set it serves -- and
-                        // a reader acts on that by writing the missing shape's law. Every other
-                        // failure is the walk failing to reach a value, which is a different edit.
-                        // Naming the first as the second is how the builder's "no matching
-                        // function" sentence reached a reader as though the transform had nothing
-                        // to say.
-                        std::optional<size_t> unstated;
-                        if (!noInstance && unboundSlot.has_value() &&
-                            *unboundSlot < inputs.size()) {
-                            // The operand the law read, walked back to a parameter of this
-                            // function. When one is behind it, the value was a **shape** the
-                            // declaration does not write down, so the refusal is the shape's and
-                            // not a lost value's: the same cause, the same sentence and the same
-                            // repair as the law-choice path, which is the whole point of one class
-                            // having one word. The reader takes the function's face, not the
-                            // function: the walk-back asks a node's type, kind, ports and inputs.
-                            const camel::graph::FrozenGraphAdapter face(*function);
-                            unstated = unstatedParameterBehind(
-                                &face,
-                                inputs[*unboundSlot],
-                                portParameter,
-                                paramCount,
-                                nodeCount);
-                        }
-                        // A law that takes the extents of the operands' type as its last port has
-                        // no instance for an array whose type states none: the declaration is the
-                        // repair, not the law (`unstatedParameterForExtentsLaw`).
-                        if (!unstated.has_value() && noInstance) {
-                            unstated = unstatedParameterForExtentsLaw(
-                                walkCtx,
-                                body->uri(),
-                                inputs,
-                                portParameter);
-                        }
-                        if (unstated.has_value()) {
-                            refuse(TransposeRefusalCause::ParameterShape, *unstated);
-                            noteUnstatedParameter(*unstated);
-                            os << " uri=" << body->uri() << " node=" << ref << " position=" << i
-                               << " param=" << *unstated
-                               << " param-type=" << state.refusal.paramType << '\n';
-                            return {};
-                        }
-                        if (!noInstance) {
-                            // The value the law read is a parameter's own: the member carries it as
-                            // a port (`#askForParameterValue`), so this attempt stops and the probe
-                            // asks for the member again with the port in hand.
-                            if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
-                                askForParameterValue(inputs[*unboundSlot])) {
-                                return {};
-                            }
-                            refuse(TransposeRefusalCause::LawReadsAValue);
-                            // The operands, because the two answers to this refusal are told apart
-                            // by them and a reader has nothing else: an operand whose declaration
-                            // writes its extents is a shape to write down (and this cause's
-                            // neighbour, `ParameterShape`, says so when one is behind it), while a
-                            // pair whose types state no extents is a value to carry. The list is
-                            // the node's normal inputs in order, the ct not among them.
-                            os << " uri=" << body->uri() << " position=" << i << " unbound-operand="
-                               << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
-                               << " operand-types=";
-                            for (size_t operand = 0; operand < inputs.size(); ++operand) {
-                                const camel::runtime::GCNode *const inputNode =
-                                    function->node(inputs[operand]);
-                                os << (operand == 0 ? "" : ",")
-                                   << (inputNode != nullptr
-                                           ? camel::core::type::typeToString(inputNode->dataType())
-                                           : std::string("?"));
-                            }
-                            os << " reason=" << why << '\n';
-                            return {};
-                        }
-                        refuse(TransposeRefusalCause::RuleRanks);
-                        state.refusal.node = ref;
-                        state.refusal.uri  = std::string(body->uri());
-                        state.refusal.rule = chosenRule;
-                        {
-                            const camel::graph::FrozenGraphAdapter face(*function);
-                            state.refusal.ranks = operandRanksText(&face, inputs);
-                        }
-                        state.refusal.expansion = why;
-                        os << " uri=" << body->uri() << " rule=" << chosenRule << " position=" << i
-                           << " ranks=" << state.refusal.ranks << " operands=" << inputs.size()
-                           << " reason=" << why << '\n';
+                        refuseOperandCotangent(
+                            walkCtx,
+                            ref,
+                            body->uri(),
+                            inputs,
+                            i,
+                            chosenRule,
+                            why,
+                            noInstance,
+                            unboundSlot,
+                            refusedAtTheLaw,
+                            true,
+                            false,
+                            askForParameterValue,
+                            portParameter);
                         return {};
                     }
                     deliver(inputs[i], answer, ref);

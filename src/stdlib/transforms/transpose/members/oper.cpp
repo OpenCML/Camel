@@ -420,80 +420,21 @@ bool MemberWalk::nodeOper(gc_node_ref_t ref, const camel::runtime::GCNode *node)
             refusedAtTheLaw,
             unboundSlot);
         if (answer == rt::kInvalidNodeRef) {
-            if (refusedAtTheLaw) {
-                // Recorded and printed where the law met the step (`ruleCotangent`):
-                // the value was in hand and the law's cotangent port would not read it,
-                // or the answer it gave is not its operand's shape. Neither is the two
-                // facts below, and a cause written here would replace the recorded one.
-                return false;
-            }
-            // The same two facts as the arm walk above, told apart the same way: the
-            // law would not instantiate at these operand types, or the walk could not
-            // reach a value the answer reads. The rank is printed for the first because
-            // it is the fact a reader edits, and the law's name because it is the
-            // function to edit.
-            std::optional<size_t> unstated;
-            if (!noInstance && unboundSlot.has_value() && *unboundSlot < inputs.size()) {
-                // Same question as the arm walk, same answer: the operand the law read
-                // is a shape the declaration does not write down, so the refusal is the
-                // declaration's and says so with the one word that class has.
-                const camel::graph::FrozenGraphAdapter face(*function);
-                unstated = unstatedParameterBehind(
-                    &face,
-                    inputs[*unboundSlot],
-                    portParameter,
-                    paramCount,
-                    nodeCount);
-            }
-            if (unstated.has_value()) {
-                refuse(TransposeRefusalCause::ParameterShape, *unstated);
-                noteUnstatedParameter(*unstated);
-                os << " uri=" << uri << " node=" << ref << " position=" << i
-                   << " param=" << *unstated << " param-type=" << state.refusal.paramType << '\n';
-                return false;
-            }
-            if (!noInstance) {
-                // The same ask as the straight-line walk above, for the same reason and
-                // with the same answer: a parameter's own value becomes a port of the
-                // member, and this attempt stops so the probe can be made again with
-                // it.
-                if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
-                    askForParameterValue(inputs[*unboundSlot])) {
-                    return false;
-                }
-                refuse(TransposeRefusalCause::LawReadsAValue);
-                // The operands' own types, because the two answers to this refusal are
-                // told apart by them and a reader has nothing else: an operand whose
-                // declaration writes its extents is a shape to write down (the
-                // neighbour cause `ParameterShape` says so when one is behind it),
-                // while a pair whose types state no extents is a value to carry. This
-                // is the same field the arm walk prints; `operands=` at the rank
-                // refusal above is a count and not a list.
-                os << " uri=" << uri << " position=" << i << " unbound-operand="
-                   << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
-                   << " operand-types=";
-                for (size_t operand = 0; operand < inputs.size(); ++operand) {
-                    const camel::runtime::GCNode *const inputNode = function->node(inputs[operand]);
-                    os << (operand == 0 ? "" : ",")
-                       << (inputNode != nullptr
-                               ? camel::core::type::typeToString(inputNode->dataType())
-                               : std::string("?"));
-                }
-                os << " reason=" << why << '\n';
-                return false;
-            }
-            refuse(TransposeRefusalCause::RuleRanks);
-            state.refusal.node = ref;
-            state.refusal.uri  = uri;
-            state.refusal.rule = chosenRule;
-            {
-                const camel::graph::FrozenGraphAdapter face(*function);
-                state.refusal.ranks = operandRanksText(&face, inputs);
-            }
-            state.refusal.expansion = why;
-            os << " uri=" << uri << " rule=" << chosenRule << " node=" << ref << " position=" << i
-               << " ranks=" << state.refusal.ranks << " operands=" << inputs.size()
-               << " reason=" << why << '\n';
+            refuseOperandCotangent(
+                walkCtx,
+                ref,
+                uri,
+                inputs,
+                i,
+                chosenRule,
+                why,
+                noInstance,
+                unboundSlot,
+                refusedAtTheLaw,
+                false,
+                true,
+                askForParameterValue,
+                portParameter);
             return false;
         }
         // A law answers in its own element type and rank (`T[...]`, `sum_to`'s
