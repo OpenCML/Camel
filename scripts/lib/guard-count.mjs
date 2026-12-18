@@ -35,3 +35,17 @@ export function parseGuardCount(name, output, key = 'guard-count') {
     const match = new RegExp(`^${key}: ${name} (\\d+)\\s*$`, 'm').exec(output)
     return match ? Number(match[1]) : null
 }
+/**
+ * Whether a rise of guard `name` from `from` to `to` is one a ruling decided: the baseline file's
+ * `_raised` list names it with the same two numbers and the decision that allowed it. A baseline only
+ * falls by a batch; a rise is a decision with a reason and a page, and this list is that page -- a
+ * guard whose rules changed counts edges the old rules could not see, and the batch that brings the
+ * new rules brings the entry. The numbers must match exactly, so an entry never lets a later rise
+ * through.
+ */
+export function raisedByRuling(baseline, name, from, to) {
+    const raised = Array.isArray(baseline?._raised) ? baseline._raised : []
+    return raised.some(
+        (one) => one && one.guard === name && one.from === from && one.to === to && typeof one.ruling === 'string' && one.ruling.length > 0,
+    )
+}

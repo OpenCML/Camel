@@ -252,12 +252,19 @@ export const RULES = [
         level: 'urgent',
         hold: 0,
         cooldown: 20,
-        check: ({ stuck, limits }) => {
-            const late = (stuck || []).filter((entry) => entry.minutes >= limits.stuckMinutes)
-            if (late.length === 0) return null
+        // A message's own age is not the whole wait: a reorganize replaces the unread messages with
+        // a new one, so the queue can be young while the turn holding it has run for an hour. The
+        // turn's age counts as well, whenever anything is queued behind it.
+        check: ({ stuck, limits, target, now }) => {
+            const queued = stuck || []
+            if (queued.length === 0) return null
+            const turnMinutes =
+                target && target.status === 'running' && typeof target.since === 'number' ? Math.floor((now - target.since) / 60_000) : 0
+            const oldest = Math.max(...queued.map((entry) => entry.minutes))
+            if (oldest < limits.stuckMinutes && turnMinutes < limits.stuckMinutes) return null
             return {
                 key: 'stuck',
-                text: `${late.length} 条派工排在你这一轮之后没送到（${late.map((e) => `${e.id} ${e.minutes} 分钟`).join('、')}）。后台任务留着跑，结束这一轮；读数好了推送会叫醒你（铁律：你只做判断，不在会话里久等）。`,
+                text: `${queued.length} 条派工排在你这一轮之后没送到（${queued.map((e) => `${e.id} ${e.minutes} 分钟`).join('、')}${turnMinutes >= limits.stuckMinutes ? `；这一轮已跑 ${turnMinutes} 分钟` : ''}）。后台任务留着跑，结束这一轮；读数好了推送会叫醒你（铁律：你只做判断，不在会话里久等）。`,
             }
         },
     },

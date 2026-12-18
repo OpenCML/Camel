@@ -53,3 +53,15 @@ test('the per-guard reading in batch mode makes the same judgement', () => {
     assert.equal(compareToTip(0, undefined, undefined), 'not-at-the-tip')
     assert.equal(compareToTip(4, 3, 9), 'rose')
 })
+
+test('a ruled rise passes, only with the same two numbers', () => {
+    const raised = [{ guard: 'layer', from: 22, to: 31, ruling: 'D-1218-64', why: 'the new rules count edges the old ones could not see' }]
+    assert.equal(judge({ layer: 22 }, { layer: 31 }, { layer: 31, _raised: raised }).red.length, 0)
+    const later = judge({ layer: 31 }, { layer: 32 }, { layer: 31, _raised: raised })
+    assert.equal(later.red.length, 1)
+    assert.equal(later.red[0].phase, 'rose')
+    const other = judge({ layer: 22 }, { layer: 33 }, { layer: 31, _raised: raised })
+    assert.equal(other.red.length, 1)
+    const unnamed = judge({ layer: 22 }, { layer: 31 }, { layer: 31, _raised: [{ guard: 'layer', from: 22, to: 31 }] })
+    assert.equal(unnamed.red.length, 1, 'an entry without a ruling is no decision')
+})
