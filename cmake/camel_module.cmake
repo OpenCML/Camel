@@ -24,15 +24,19 @@ function(add_camel_module)
 
   set(_name ${ARG_NAME})
   set(_target ${_name}_cmo)
+  set(_static_target "camel-module-${_name}-static")
+  set(_camel_module_abi_source "${CMAKE_SOURCE_DIR}/src/kernel/abi/camel_module_abi.cpp")
 
   # A module that links a sibling module names it here, beside its own sources: this pair is the
   # relation the top-level CMakeLists.txt checks against the selected set, so a subset that drops a
   # dependency fails at configure with both names instead of at the link of a target several
   # minutes later.
   set(_linked_targets "")
+  set(_linked_static_targets "")
   foreach(_linked IN LISTS ARG_LINK_MODULES)
     set_property(GLOBAL APPEND PROPERTY CAMEL_MODULE_LINKS "${_name}|${_linked}")
     list(APPEND _linked_targets ${_linked}_cmo)
+    list(APPEND _linked_static_targets "camel-module-${_linked}-static")
   endforeach()
 
   # The .cmo files this configure builds, for the manifest written at the end of the top-level
@@ -48,6 +52,7 @@ function(add_camel_module)
     set(_test_module_dir "${CMAKE_BINARY_DIR}/test-modules")
   else()
     set_property(GLOBAL APPEND PROPERTY CAMEL_CMO_TARGETS ${_target})
+    set_property(GLOBAL APPEND PROPERTY CAMEL_MODULE_STATIC_TARGETS ${_static_target})
   endif()
 
   if(ARG_SOURCES)
@@ -55,8 +60,6 @@ function(add_camel_module)
   else()
     set(_sources executor.cpp module.cpp operators.cpp)
   endif()
-  list(APPEND _sources ${CMAKE_SOURCE_DIR}/src/kernel/abi/camel_module_abi.cpp)
-
   # The sources are compiled as an OBJECT library and the .cmo is linked from those objects.
   # Compiling a module needs only the headers, so this target's objects exist before libcamel
   # links; their undefined symbols are what decides libcamel's export list. Linking the
@@ -88,38 +91,52 @@ function(add_camel_module)
   endif()
 
   set(_objects ${_target}_objects)
+  set(_abi_objects ${_target}_abi_objects)
   add_library(${_objects} OBJECT ${_sources})
-  add_library(${_target} SHARED $<TARGET_OBJECTS:${_objects}>)
+  # The ABI version symbol is what the dynamic loader reads out of a .cmo. A module linked
+  # statically into a host that already carries the kernel must not define it a second time, so
+  # this one object belongs to the .cmo only and stays out of the module's static library.
+  add_library(${_abi_objects} OBJECT ${_camel_module_abi_source})
+  add_library(${_target} SHARED $<TARGET_OBJECTS:${_objects}> $<TARGET_OBJECTS:${_abi_objects}>)
+  add_library(${_static_target} STATIC $<TARGET_OBJECTS:${_objects}>)
   if(ARG_COMPILER)
     camel_register_compiler_module_export_target(${_objects})
   else()
     camel_register_module_export_target(${_objects})
   endif()
   set_target_properties(${_target} PROPERTIES LINKER_LANGUAGE CXX)
+  set_target_properties(${_static_target} PROPERTIES LINKER_LANGUAGE CXX)
 
-  target_compile_features(${_objects} PRIVATE cxx_std_23)
-  set_target_properties(${_objects} PROPERTIES POSITION_INDEPENDENT_CODE ON)
   set(_camel_module_roots
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/include
     ${CMAKE_SOURCE_DIR}/third_party
     ${CMAKE_SOURCE_DIR}
     ${ARG_EXTRA_INCLUDES})
-  target_include_directories(${_objects} PRIVATE ${_camel_module_roots})
-  set_property(GLOBAL APPEND PROPERTY CAMEL_LAYOUT_LATE_CATCHALL_TARGETS ${_objects})
   # The objects need the include paths and definitions of the extra libraries, but not the
   # libraries themselves (and linking another module here would recreate the cycle: that module
   # links libcamel, which waits for these objects). Header-only packages and the system libraries
   # are safe; a sibling module's .cmo is named by LINK_MODULES and only reaches the link line of
   # the shared target below.
   set(_object_libs camel_options fmt::fmt ${ARG_EXTRA_LIBS})
-  target_link_libraries(${_objects} PRIVATE ${_object_libs})
+  foreach(_object_target IN ITEMS ${_objects} ${_abi_objects})
+    target_compile_features(${_object_target} PRIVATE cxx_std_23)
+    set_target_properties(${_object_target} PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(${_object_target} PRIVATE ${_camel_module_roots})
+    set_property(GLOBAL APPEND PROPERTY CAMEL_LAYOUT_LATE_CATCHALL_TARGETS ${_object_target})
+    target_link_libraries(${_object_target} PRIVATE ${_object_libs})
+  endforeach()
 
   set_target_properties(${_target} PROPERTIES
     OUTPUT_NAME ${_name}
     SUFFIX ".cmo"
     PREFIX ""
   )
+  if(WIN32)
+    set_target_properties(${_static_target} PROPERTIES OUTPUT_NAME "camel-module-${_name}-static")
+  else()
+    set_target_properties(${_static_target} PROPERTIES OUTPUT_NAME "camel-module-${_name}")
+  endif()
 
   # A module's declarations are read from the `.cml` beside its `.cmo` (context.cpp, "a .cml beside
   # the .cmo is the declaration module of that module"), and a library keeps the pair apart in the
@@ -372,16 +389,30 @@ function(add_camel_module)
   endif()
   target_link_libraries(${_target} PRIVATE ${_libs})
 
-  target_compile_options(${_objects} PRIVATE
-    $<$<CONFIG:Release>:-O3>
-  )
-  # The warning set is not written here: cmake/Warnings.cmake holds it, and a module has exactly the
-  # list `camel_warnings_module` carries -- the set every target in this tree gets. It does not carry
-  # the pedantic group the core library and the tools add, and the switches that group needs travel
-  # with it, so a module needs none of them.
-  target_link_libraries(${_objects} PRIVATE camel_warnings_module)
+  # A statically linked module's consumers need the libraries its objects call, but not the core
+  # library or the compiler: the host names the core libraries itself, and a compiler-dependent
+  # module is expected to fail the closed link check rather than carry the compiler.
+  set(_static_public_libs ${_linked_static_targets} ${ARG_EXTRA_LIBS})
+  if(ARG_USE_PYTHON)
+    list(APPEND _static_public_libs pybind11::embed Python3::Python)
+  endif()
+  if(_static_public_libs)
+    target_link_libraries(${_static_target} PUBLIC ${_static_public_libs})
+  endif()
+
+  foreach(_object_target IN ITEMS ${_objects} ${_abi_objects})
+    target_compile_options(${_object_target} PRIVATE
+      $<$<CONFIG:Release>:-O3>
+    )
+    # The warning set is not written here: cmake/Warnings.cmake holds it, and a module has exactly the
+    # list `camel_warnings_module` carries -- the set every target in this tree gets. It does not carry
+    # the pedantic group the core library and the tools add, and the switches that group needs travel
+    # with it, so a module needs none of them.
+    target_link_libraries(${_object_target} PRIVATE camel_warnings_module)
+  endforeach()
 
   if(WIN32)
     target_compile_definitions(${_objects} PRIVATE NOMINMAX ${ARG_EXTRA_DEFINITIONS})
+    target_compile_definitions(${_abi_objects} PRIVATE NOMINMAX ${ARG_EXTRA_DEFINITIONS})
   endif()
 endfunction()

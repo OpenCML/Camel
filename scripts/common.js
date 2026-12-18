@@ -337,6 +337,40 @@ export function moduleCmoFiles(config) {
 }
 
 /**
+ * CMake 在 configure 时写出的模块静态库清单：每个配置一份，每行一个本次会构建的模块静态库
+ * 绝对路径。只列非 TEST_ONLY 模块，与 `.cmo` 清单同一组模块。
+ * @param {'Release'|'Debug'|'RelWithDebInfo'} config
+ */
+export function moduleStaticManifestPath(config) {
+    return path.join(BASEDIR, 'build', `camel-module-static-outputs-${config}.txt`)
+}
+
+/**
+ * 本次 configure 会构建的模块静态库（绝对路径），按清单顺序返回其中已存在的那些。
+ * 清单是唯一权威：模块改名或删除后留在 build 里的旧静态库不能被收进安装。
+ *
+ * @param {'Release'|'Debug'|'RelWithDebInfo'} config
+ * @returns {string[]}
+ */
+export function moduleStaticFiles(config) {
+    const manifest = moduleStaticManifestPath(config)
+    if (!fs.existsSync(manifest)) {
+        throw new Error(
+            `module static manifest not found: ${path.relative(BASEDIR, manifest)}; ` +
+                'configure and build this tree first (the manifest is written at configure time)'
+        )
+    }
+    const files = []
+    for (const line of fs.readFileSync(manifest, 'utf-8').split(/\r?\n/)) {
+        const file = line.trim()
+        if (file && fs.existsSync(file)) {
+            files.push(file)
+        }
+    }
+    return files
+}
+
+/**
  * collect-out 主写入 `out/latest/`；若有 tag 则另镜像 `out/<tag>/`。与 pypi-rollup 读取路径须一致。
  * @param {string} tag - 通常为 "latest"（collect-out 主输出）或 CAMEL_PYPI_TAG 指定的镜像目录名
  */

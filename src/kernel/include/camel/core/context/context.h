@@ -104,6 +104,10 @@ struct EntryConfig {
     bool commitChecksAll = false;
     // Editor analysis can omit the executable entry and supply unsaved module texts.
     bool requireEntry = true;
+    // This run's modules are the ones linked into the image and registered through
+    // registerStaticModule; a module file (.cmo or .cml) is refused. It is a property of this
+    // context, so a dynamic context in the same process still loads modules.
+    bool staticModulesOnly = false;
     std::function<std::optional<std::string>(const std::string &)> sourceOverride;
 
     std::string toString() const;
@@ -231,6 +235,12 @@ class Context : public std::enable_shared_from_this<Context> {
     module_ptr_t loadModuleFrom(const std::string &moduleName, const std::string &path, bool isCmo);
 
   public:
+    /// Register a module whose code is linked into this image: the same accept-and-publish path a
+    /// dynamically loaded module takes, without reading a declaration file beside it. The module
+    /// entry is `camel/core/module/dynamic.h`'s `registerStaticModule`.
+    module_ptr_t acceptStaticModule(module_ptr_t module, const std::string &importName) {
+        return acceptModule(std::move(module), "", importName);
+    }
     /// The prelude's declaration file (`prelude.cml` of a module root) is the one source
     /// of the built-in signatures, so it is read with every program: a file that does not parse
     /// fails the compile with its own diagnostics, located in that file. Read once. A tree without
@@ -328,6 +338,9 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The command that does not execute the program (an inspection or a translation pass)
     /// lifts the entry requirement after the context is created, before the program is built.
     void setRequireEntry(bool value) { entryConfig_.requireEntry = value; }
+    /// The modules this run may use are registered through registerStaticModule; module files are
+    /// refused. The default dynamic context keeps loading `.cmo` and `.cml` as before.
+    bool staticModulesOnly() const { return entryConfig_.staticModulesOnly; }
     std::optional<std::string> sourceOverride(const std::string &path) const {
         return entryConfig_.sourceOverride ? entryConfig_.sourceOverride(path) : std::nullopt;
     }

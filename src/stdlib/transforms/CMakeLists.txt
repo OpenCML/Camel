@@ -9,6 +9,7 @@ add_camel_module(
     jvp.cpp
     jvp_operator.cpp
     lift.cpp
+    lift_shape.cpp
     node_order.cpp
     reinterp_operator.cpp
     reinterp_walk.cpp

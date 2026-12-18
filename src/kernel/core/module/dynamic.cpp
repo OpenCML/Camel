@@ -8,6 +8,7 @@
 #include "camel/utils/path.h"
 
 #include <algorithm>
+#include <exception>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -395,6 +396,15 @@ module_ptr_t loadCmoModule(
         if (outError)
             *outError = s;
     };
+    if (ctx && ctx->staticModulesOnly()) {
+        const std::string message =
+            "static deployment refuses .cmo module '" + moduleName + "' at " + path +
+            ": link the module into the executable and register it at start-up, or use a dynamic "
+            "host to load modules at runtime";
+        CAMEL_LOG_WARN_S("Context", "{}", message);
+        setErr(message);
+        return nullptr;
+    }
     registerRuntimeSearchDirs(moduleName, path);
     if (moduleName == "python" || moduleName == "pyplot") {
         std::string bridgeErr;
@@ -471,6 +481,45 @@ module_ptr_t loadCmoModule(
 
     ctx->addLoadedDll(path, handle);
     return std::shared_ptr<Module>(raw);
+}
+
+module_ptr_t registerStaticModule(
+    const camel::core::context::context_ptr_t &ctx, CamelModuleFactory factory,
+    std::string *outError) {
+    auto setErr = [&](const std::string &s) {
+        if (outError)
+            *outError = s;
+    };
+    if (!ctx) {
+        setErr("registerStaticModule requires a context");
+        return nullptr;
+    }
+    if (!factory) {
+        setErr("registerStaticModule requires a module entry");
+        return nullptr;
+    }
+    // The module and the kernel are compiled by one build into one image, so they share
+    // CAMEL_MODULE_ABI_VERSION by construction. A static module carries no version symbol to read;
+    // a .cmo loaded at run time keeps the ABI check in loadCmoModule.
+    // `EntryConfig::staticModulesOnly` is an import policy of the Context, not a condition of this
+    // entry: a host registers its modules here, and a module file is refused when one is imported.
+    std::shared_ptr<Module> module;
+    try {
+        Module *raw = factory(ctx.get());
+        if (!raw) {
+            setErr("the static module entry returned null");
+            return nullptr;
+        }
+        module                 = std::shared_ptr<Module>(raw);
+        const std::string name = module->name();
+        return ctx->acceptStaticModule(std::move(module), name);
+    } catch (const std::exception &e) {
+        setErr("the static module failed to load: " + std::string(e.what()));
+        return nullptr;
+    } catch (...) {
+        setErr("the static module failed to load");
+        return nullptr;
+    }
 }
 
 } // namespace camel::core::module

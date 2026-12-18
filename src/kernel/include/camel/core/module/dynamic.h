@@ -44,9 +44,22 @@ Module *camel_module_create(camel::core::context::Context *ctx);
  *
  * DLL handle is owned by ctx. Returns nullptr on failure; if outError is non-null, write the
  *
- * failure reason (e.g. DLL load failure or ABI mismatch). */
+ * failure reason (e.g. DLL load failure or ABI mismatch). A context created with
+ * `EntryConfig::staticModulesOnly` refuses this: its modules come from registerStaticModule. */
 module_ptr_t loadCmoModule(
     const std::string &moduleName, const std::string &path,
     const camel::core::context::context_ptr_t &ctx, std::string *outError = nullptr);
+
+/** Register a module whose code is linked into this image. The factory is the module's named entry
+ * (`camel_module_create_<name>`); the kernel creates the module, runs its `load()` through the same
+ * path a `.cmo` module takes, and publishes its shapes. No `.cml` is looked for: declarations were
+ * checked when the program was translated. `outError` names the failure when the entry returns null
+ * or the load throws.
+ *
+ * A module linked into the same image as the kernel is compiled against that kernel, so the module
+ * ABI version is fixed for the image; there is no per-module version symbol to check at runtime. */
+module_ptr_t registerStaticModule(
+    const camel::core::context::context_ptr_t &ctx, CamelModuleFactory factory,
+    std::string *outError = nullptr);
 
 } // namespace camel::core::module

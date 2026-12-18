@@ -13,17 +13,18 @@
  * with a function member (a function has none, and an aggregate with one member without a space has
  * none either), so a forward transform had nothing to say about `split`'s forward half handing out
  * `(float, (float) => float)`, and every reader of that shape refused. **No tangent is invented for
- * the function**: a function is not a vector space and has no tangent vector (design principles 9.9),
- * and a transform whose implementation *did* hand a function a tangent vector would have implemented
- * the wrong thing. What lifts is the *value*: a value
- * component becomes its own pair, and a function component becomes that function's lift, which is
- * its lifted signature -- this same law one level down.
+ * the function**: a function is not a vector space and has no tangent vector (design
+ * principles 9.9), and a transform whose implementation *did* hand a function a tangent vector
+ * would have implemented the wrong thing. What lifts is the *value*: a value component becomes its
+ * own pair, and a function component becomes that function's lift, which is its lifted signature --
+ * this same law one level down.
  *
  * The law has two readers: `split`'s forward half hands out a lifted shape such as
  * `(float, (float) => float)`, and `transpose` recognizes the lifted function components the same
  * way. The two readers are the transform that writes the lifted graph (`jvp.cpp`, which also
- * *defines* this function), and the cut that reads a lifted signature (`split.cpp`). Both ask this
- * one question, so the type a lifted node is written with and the shape a cut is willing to cut
+ * *defines* this function through `lift_shape.cpp`), and the cut that reads a lifted signature
+ * (`split.cpp`). Both ask this one question, so the type a lifted node is written with and the
+ * shape a cut is willing to cut
  * cannot drift apart. Nothing about `Lift<T>` is restated at a call site: a site that needs to know
  * whether a member is a function asks this law, not its own kind test.
  *
@@ -42,6 +43,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <vector>
 
 namespace camel::transforms {
@@ -55,9 +57,17 @@ struct LiftedShape {
     bool pair = false;
 };
 
-/// `Lift<T>`; the definition lives in `jvp.cpp`, beside the signature law that its function case
-/// answers with (`liftSignature`), so the two are one reader of the type system and not two.
+/// `Lift<T>`; the definition lives in `lift_shape.cpp`, beside the signature law that its function
+/// case answers with (`liftSignature`), so the two are one reader of the type system and not two,
+/// and a static closure that only reaches `foldLoopOf` does not pull `jvp.cpp` (which includes the
+/// compiler's rule templates).
 LiftedShape liftedShapeOf(camel::core::type::Type *type);
+
+/// The lifted signature of `function`: parameters followed by their tangents, and `F`'s own `with`
+/// list. `movingWith` names the with-list positions that move (bit `i` for the `i`-th). Defined in
+/// `lift_shape.cpp`; `jvpSignature` (`jvp.h`) is this with no moving with-value.
+camel::core::type::FunctionType *
+liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
 
 /// One member of a lifted answer, **read back** into the source member it came from. This is `Lift`'s
 /// inverse on the answer side, and it is what a cut needs: `split` holds `jvp(F)`'s type, whose exit
