@@ -135,6 +135,13 @@ bool Builder::inModule(
     if (unit == program_->units_.end()) {
         return false;
     }
+    Builder &target = builderFor(*unit->second);
+    if (&target != this) {
+        return target.inModule(module, body);
+    }
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
     UnitContext context(*this, *unit->second);
     // The sides of a rule are functions of the module's top level: no decorator is around them
     // (language reference 7.6), as for the declarations built above.
@@ -234,7 +241,7 @@ Builder::Builder(ProgramState &program, const context_ptr_t &context, ModuleUnit
 }
 
 Builder::UnitState &Builder::unitStateOf(ModuleUnit &unit) {
-    auto &slot = unitStates_[&unit];
+    auto &slot = program_->unitStates_[&unit];
     if (!slot) {
         slot       = std::make_unique<UnitState>();
         slot->unit = &unit;
@@ -247,6 +254,8 @@ void Builder::enterUnitTopLevel(ModuleUnit &unit) {
     module_               = unit.module;
     diags_                = unit.diags;
     tree_                 = unit.tree;
+    recorder_             = static_cast<camel::compile::SemanticRecorder *>(
+        context_ ? context_->semanticRecorder() : nullptr);
     currGraph_            = program_->rootGraph_;
     nodeScope_            = unit.nodeScope;
     graphScope_           = unit.graphScope;
@@ -728,6 +737,29 @@ void Builder::reportProgramReferences() const {
 // ---- Step one: declare ----
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
+    ensureRootGraph();
+    auto &slot = program_->units_[module.get()];
+    if (!slot) {
+        slot = std::make_unique<ModuleUnit>();
+        program_->unitOrder_.push_back(slot.get());
+        ModuleUnit &fresh    = *slot;
+        fresh.module         = module;
+        fresh.tree           = &tree;
+        fresh.diags          = diags;
+        fresh.entry          = context_ && context_->mainModule() == module;
+        fresh.nodeScope      = node_scope_t::create();
+        fresh.graphScope     = graph_scope_t::create();
+        fresh.decoratedScope = decorated_scope_t::create();
+        fresh.templateScope  = template_scope_t::create();
+    }
+    ModuleUnit &unit = *slot;
+    // A unit's declarations and their graphs are built by the unit's own builder: its scopes and
+    // its current tree, diagnostics and graph stay there, while the program's tables are shared.
+    Builder &target = builderFor(unit);
+    if (&target != this) {
+        target.declareModule(module, tree, diags);
+        return;
+    }
     // A signature is read here, before any body is built, and a type in it may be a `match type`
     // whose guard decides it (`func f(x: ShapeOf<string>)`) or whose case names a tag: both have to
     // be answerable here too, or the type would look like one no case selects.
@@ -737,23 +769,8 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
     // once every body is measured: a type in a top-level declaration is read here too
     // (resource_conflict.h).
     ResourceConflictScope conflictScope(*this);
-    ensureRootGraph();
     recorder_ = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
-    auto &slot = program_->units_[module.get()];
-    if (!slot) {
-        slot = std::make_unique<ModuleUnit>();
-        program_->unitOrder_.push_back(slot.get());
-    }
-    ModuleUnit &unit    = *slot;
-    unit.module         = module;
-    unit.tree           = &tree;
-    unit.diags          = diags;
-    unit.entry          = context_ && context_->mainModule() == module;
-    unit.nodeScope      = node_scope_t::create();
-    unit.graphScope     = graph_scope_t::create();
-    unit.decoratedScope = decorated_scope_t::create();
-    unit.templateScope  = template_scope_t::create();
 
     UnitContext context(*this, unit);
     const GCT::node_ptr_t &root = tree.root();
@@ -908,6 +925,18 @@ void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
 }
 
 void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
+    // A declaration is built by its own unit's builder, wherever it is asked for: the unit's
+    // scopes and per-build state stay in force, and the tables it writes are the program's.
+    if (declaration.unit != nullptr) {
+        Builder &target = builderFor(*declaration.unit);
+        if (&target != this) {
+            target.buildTopLevelValue(declaration);
+            return;
+        }
+    }
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
     switch (declaration.state) {
     case BuildState::Built:
         return;
@@ -991,6 +1020,16 @@ void Builder::ensureFunctionBuilt(const compile_graph_ptr_t &graph) {
         return; // not a function of a module's top level: built where it is written
     }
     TopLevelDeclaration &declaration = *known->second;
+    if (declaration.unit != nullptr) {
+        Builder &target = builderFor(*declaration.unit);
+        if (&target != this) {
+            target.ensureFunctionBuilt(graph);
+            return;
+        }
+    }
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
     switch (declaration.state) {
     case BuildState::Built:
     case BuildState::Failed:
@@ -1041,6 +1080,10 @@ bool Builder::buildTopLevelValueNamed(const std::string &name) {
     const auto value = unit->second->values.find(name);
     if (value == unit->second->values.end() || value->second->state == BuildState::Built) {
         return false;
+    }
+    Builder &target = builderFor(*unit->second);
+    if (&target != this) {
+        return target.buildTopLevelValueNamed(name);
     }
     buildTopLevelValue(*value->second);
     return true;
@@ -1110,7 +1153,9 @@ bool Builder::buildProgram() {
     if (entryIt == program_->units_.end()) {
         return false;
     }
-    const bool built = buildUnits(*entryIt->second, true);
+    // The entry unit's own builder builds its program, its link and its entry call; the tables
+    // the program shares are the same tables this builder reaches.
+    const bool built = builderFor(*entryIt->second).buildUnits(*entryIt->second, true);
     // The reading of what the guards of a `match type` cost: how many predicates ran, how many
     // were answered from the cache by (function, type arguments), and how many pairs that is.
     logPredicateCounts();
@@ -1305,7 +1350,7 @@ bool Builder::buildLibrary(const module_ptr_t &module) {
     if (it == program_->units_.end()) {
         return false;
     }
-    const bool built = buildUnits(*it->second, false);
+    const bool built = builderFor(*it->second).buildUnits(*it->second, false);
     logPredicateCounts();
     return built;
 }
@@ -1316,6 +1361,14 @@ bool Builder::buildLibraryEntry(
     const auto it = program_->units_.find(module.get());
     if (it == program_->units_.end()) {
         return false;
+    }
+    // The entry call is made by the entry unit's builder, which holds the per-build state of that
+    // unit; the program's caller still reads the problem from this builder.
+    Builder &target = builderFor(*it->second);
+    if (&target != this) {
+        const bool ok        = target.buildLibraryEntry(module, entryFunction, expected);
+        libraryEntryProblem_ = target.libraryEntryProblem_;
+        return ok;
     }
     libraryEntryFunction_ = entryFunction;
     libraryEntryExpected_ = expected;
@@ -1368,7 +1421,6 @@ void Builder::linkUnits() {
     }
     // The rows: a maximal stretch of consecutive ids that one unit (or no unit) holds.
     std::vector<ProgramState::UnitBuild> rows;
-    std::map<const ModuleUnit *, std::size_t> stretchesOf;
     std::uint32_t unowned    = 0;
     const std::uint32_t span = highest + 1;
     for (std::uint32_t id = 0; id < span; ++id) {
@@ -1383,24 +1435,109 @@ void Builder::linkUnits() {
             row.failed       = owner != nullptr && owner->failed;
             row.firstGraphId = id;
             rows.push_back(row);
-            if (owner != nullptr) {
-                ++stretchesOf[owner];
-            }
         }
         ++rows.back().graphCount;
         if (owner == nullptr) {
             ++unowned;
         }
     }
-    // A unit that appears in two stretches has its ids split by another unit's -- the numbering is
-    // not one stretch per unit, which is the premise the renumbering rests on.
-    std::uint32_t split = 0;
-    for (const auto &stretch : stretchesOf) {
-        if (stretch.second > 1) {
-            ++split;
+    program_->unitBuilds_ = std::move(rows);
+
+    // The assembly identity the numbering rests on: walking the units in the order `linkOrder_`
+    // first handed a graph id to each, a unit's graphs are the next `count` ids from the base the
+    // units before it left -- `id == base + local` -- and no id is missing in between. The rows
+    // above keep their top-level owned counts; this walk reads the owner of every graph the
+    // segment walk reaches (a body nested in a unit's function is that unit's, too), so a hole or
+    // a stretch of another unit's inside a unit's ids is visible rather than rounded away.
+    std::unordered_map<const ModuleUnit *, std::vector<std::uint32_t>> ownedIds;
+    std::set<std::uint32_t> actualIds;
+    const std::uint32_t rootId =
+        static_cast<std::uint32_t>(camel::runtime::toValue(program_->rootGraph_->graphId()));
+    actualIds.insert(rootId);
+    const SegmentOutline outline = segmentOutline();
+    for (const auto &entry : outline.ownerOf) {
+        actualIds.insert(entry.first);
+        if (entry.first != rootId && entry.second != nullptr) {
+            ownedIds[entry.second].push_back(entry.first);
         }
     }
-    program_->unitBuilds_ = std::move(rows);
+    for (auto &[unit, ids] : ownedIds) {
+        std::sort(ids.begin(), ids.end());
+    }
+    std::uint32_t holes = 0;
+    if (!actualIds.empty()) {
+        const std::uint32_t last = *actualIds.rbegin();
+        for (std::uint32_t id = 0; id <= last; ++id) {
+            if (!actualIds.contains(id)) {
+                ++holes;
+            }
+        }
+    }
+    std::uint32_t base       = 0;
+    std::uint32_t firstOwned = UINT32_MAX;
+    for (const auto &[unit, ids] : ownedIds) {
+        if (!ids.empty()) {
+            firstOwned = std::min(firstOwned, ids.front());
+        }
+    }
+    for (const std::uint32_t id : actualIds) {
+        if (id < firstOwned) {
+            ++base; // the root graph and whatever the build made before a unit was in force
+        }
+    }
+    std::uint32_t offBase        = 0;
+    std::uint32_t split = 0;
+    std::uint32_t examinedUnits  = 0;
+    std::uint32_t examinedGraphs = 0;
+    std::unordered_set<const ModuleUnit *> ordered;
+    for (const ModuleUnit *unit : program_->linkOrder_) {
+        ordered.insert(unit);
+        const auto found = ownedIds.find(unit);
+        if (found == ownedIds.end() || found->second.empty()) {
+            continue;
+        }
+        const std::vector<std::uint32_t> &ids = found->second;
+        ++examinedUnits;
+        examinedGraphs += static_cast<std::uint32_t>(ids.size());
+        std::size_t stretches = 0;
+        for (std::size_t at = 0; at < ids.size(); ++at) {
+            if (at == 0 || ids[at] != ids[at - 1] + 1) {
+                ++stretches;
+            }
+            if (ids[at] != base + static_cast<std::uint32_t>(at)) {
+                ++offBase;
+            }
+        }
+        if (stretches > 1) {
+            ++split;
+        }
+        base += static_cast<std::uint32_t>(ids.size());
+    }
+    // A unit that owns graphs but is not in `linkOrder_` has been assembled outside the order the
+    // numbering names; its graphs are reported with the units that are not at their base.
+    for (const auto &[unit, ids] : ownedIds) {
+        if (ordered.contains(unit) || ids.empty()) {
+            continue;
+        }
+        ++examinedUnits;
+        examinedGraphs += static_cast<std::uint32_t>(ids.size());
+        offBase += static_cast<std::uint32_t>(ids.size());
+    }
+    program_->linkOffBase_        = offBase;
+    program_->linkSplit_          = split;
+    program_->linkHoles_          = holes;
+    program_->linkExaminedUnits_  = examinedUnits;
+    program_->linkExaminedGraphs_ = examinedGraphs;
+    if (offBase != 0 || split != 0 || holes != 0) {
+        CAMEL_LOG_WARN_S(
+            "UnitLink",
+            "the unit numbering is not the assembly {} names: offBase {} split {} holes {}; no "
+            "reference is rewritten",
+            "linkOrder_",
+            offBase,
+            split,
+            holes);
+    }
 }
 
 void Builder::reportUnitLink() const {
@@ -1417,34 +1554,10 @@ void Builder::reportUnitLink() const {
             ++stretchesOf[row.owner];
         }
     }
-    std::uint32_t split = 0;
-    for (const auto &stretch : stretchesOf) {
-        if (stretch.second > 1) {
-            ++split;
-        }
-    }
-    // The ids the program's graphs carry, and whether each is a row's base plus a place in that
-    // row.
-    std::set<std::uint32_t> ids;
-    ids.insert(camel::runtime::toValue(program_->rootGraph_->graphId()));
-    for (const auto &ownership : program_->rootSubGraphOwners_) {
-        if (ownership.first != nullptr) {
-            ids.insert(camel::runtime::toValue(ownership.first->graphId()));
-        }
-    }
-    std::uint32_t offBase = 0;
-    for (const std::uint32_t id : ids) {
-        bool inARow = false;
-        for (const ProgramState::UnitBuild &row : program_->unitBuilds_) {
-            if (id >= row.firstGraphId && id < row.firstGraphId + row.graphCount) {
-                inARow = true;
-                break;
-            }
-        }
-        if (!inARow) {
-            ++offBase;
-        }
-    }
+    // The identity `linkUnits` checked against `linkOrder_`, kept with the program: a unit's graphs
+    // at `base + local`, no unit split, no id missing; `linkUnits` says why when it is not.
+    const std::uint32_t offBase = program_->linkOffBase_;
+    const std::uint32_t split   = program_->linkSplit_;
     // What the rows account for, against what the outline says the segments hold. The unit rows and
     // the unowned row are read apart: the segment outline counts the graphs a segment holds, and a
     // graph no unit owns -- the root graph and what the build made before a unit was in force -- is
@@ -1484,8 +1597,8 @@ void Builder::reportUnitLink() const {
         span == 0 ? 0 : span - 1,
         exactlyOnce ? std::string("true") : std::string("false"),
         offBase,
-        stretchesOf.size(),
-        ids.size(),
+        program_->linkExaminedUnits_,
+        program_->linkExaminedGraphs_,
         split,
         context_->graphIds().count(),
         span == 0 ? 0 : span - 1);
@@ -1533,6 +1646,11 @@ bool Builder::buildFrom(ModuleUnit &unit) {
             "gir",
             unit.module != nullptr ? unit.module->name() : std::string());
     }
+    // What the type layer asks while this unit is being built is answered by this unit's builder,
+    // and the values it needs (the guard bindings, the pending case problem) are this build's.
+    GuardScope guardScope(*this);
+    TagScope tagScope(*this);
+    ResourceConflictScope conflictScope(*this);
     // The unit's own state is in force for its whole build: its tree, diagnostics and scopes, the
     // graphs whose building it dropped or whose exit type it inferred, and the speculative scope
     // of its diagnostics.
@@ -1781,6 +1899,11 @@ bool Builder::buildFrom(ModuleUnit &unit) {
 }
 
 bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
+    // A program's units, its link and its entry call are built by the entry unit's builder.
+    Builder &entryBuilder = builderFor(entry);
+    if (&entryBuilder != this) {
+        return entryBuilder.buildUnits(entry, callEntry);
+    }
     // From here on this builder answers the `match type` cases whose guards decide them, and those
     // whose case names a tag: the type layer asks for the answer while it selects a case, and only
     // a build can read a predicate or a declaration's facts (typevar.h `typeCaseGuardEvaluator`,
@@ -1813,7 +1936,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
     for (ModuleUnit *unit : order) {
-        buildFrom(*unit);
+        builderFor(*unit).buildFrom(*unit);
     }
     bool ok = std::none_of(order.begin(), order.end(), inError);
 
@@ -1871,34 +1994,40 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // changes what a body reaches.
         orderEffectsOnOneResource();
         for (ModuleUnit *unit : order) {
-            UnitContext context(*this, *unit);
+            // A unit's diagnostics, bodies and per-build readings are its builder's: run the
+            // reports where the unit was built, with the program's shared tables behind them.
+            Builder &unitBuilder = builderFor(*unit);
+            GuardScope guardScope(unitBuilder);
+            TagScope tagScope(unitBuilder);
+            ResourceConflictScope conflictScope(unitBuilder);
+            UnitContext context(unitBuilder, *unit);
             try {
                 // Before the bodies are let go by reportDroppedEffectsOfBodies.
-                reportUnusedFallibleValues();
-                reportUnusedWaits();
-                reportEffectfulConditions();
+                unitBuilder.reportUnusedFallibleValues();
+                unitBuilder.reportUnusedWaits();
+                unitBuilder.reportEffectfulConditions();
                 // Before the bodies are let go, like reportDroppedEffectsOfBodies below.
-                checkInferredResources();
+                unitBuilder.checkInferredResources();
                 // The `atomic` blocks lock what their bodies touch, which is read from the settled
                 // measurements and written into their regions before the graphs are encoded.
-                checkAtomicBlocks();
+                unitBuilder.checkAtomicBlocks();
                 // The content rule of `Ref<T>`: a reference
                 // may hold any type but one that holds a reference, because the boxes are
                 // reclaimed by counting the handles that point at them. Also before the bodies are
                 // let go.
-                checkRefContents();
+                unitBuilder.checkRefContents();
                 // A block's handles do not leave it, are not held outside one, and an edit
                 // operator is written in an edit block.
-                checkHandleScopes();
-                reportDroppedEffectsOfBodies();
+                unitBuilder.checkHandleScopes();
+                unitBuilder.reportDroppedEffectsOfBodies();
                 if (unit->entry) {
                     // The top-level declarations run only as far as the call of `main`
                     // depends on them.
-                    reportDroppedEffects(program_->rootGraph_);
+                    unitBuilder.reportDroppedEffects(program_->rootGraph_);
                 }
             } catch (const BuildAbortException &) {
             } catch (Diagnostic &d) {
-                diags_->add(std::move(d));
+                unitBuilder.diags_->add(std::move(d));
             }
         }
         ok = std::none_of(order.begin(), order.end(), inError);
