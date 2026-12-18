@@ -4,6 +4,7 @@
 #include "camel/compile/cache/unit_link.h"
 
 #include "camel/compile/cache/unit_body_load.h"
+#include "camel/compile/cache/unit_interface.h"
 #include "camel/core/graph_id.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -12,6 +13,7 @@
 #include <cstdint>
 #include <format>
 #include <limits>
+#include <map>
 #include <span>
 #include <utility>
 #include <vector>
@@ -51,6 +53,7 @@ bool LoadedUnits::add(LoadedUnit unit, std::string &detail) {
                  " graph(s) and its table holds " + std::to_string(unit.graphs.size());
         return false;
     }
+    std::uint64_t first = 0;
     if (unit.graphCount == 0) {
         if (camel::runtime::isValid(unit.firstGraphId)) {
             detail = "unit '" + unit.moduleKey + "' names a first graph but holds no graph";
@@ -61,7 +64,7 @@ bool LoadedUnits::add(LoadedUnit unit, std::string &detail) {
             detail = "unit '" + unit.moduleKey + "' holds graphs but names no first graph";
             return false;
         }
-        const std::uint64_t first = camel::runtime::toValue(unit.firstGraphId);
+        first = camel::runtime::toValue(unit.firstGraphId);
         if (first + unit.graphCount - 1 > std::numeric_limits<std::uint32_t>::max()) {
             detail = "unit '" + unit.moduleKey + "' runs past the program's graph numbers";
             return false;
@@ -81,6 +84,19 @@ bool LoadedUnits::add(LoadedUnit unit, std::string &detail) {
         }
         if (!camel::runtime::isValid(graph)) {
             detail = "unit '" + unit.moduleKey + "' names export '" + name + "' as no graph";
+            return false;
+        }
+        if (unit.graphCount == 0) {
+            detail = "unit '" + unit.moduleKey + "' names export '" + name + "' as graph " +
+                     std::to_string(camel::runtime::toValue(graph)) +
+                     ", and the unit holds no graph";
+            return false;
+        }
+        const std::uint64_t number = camel::runtime::toValue(graph);
+        if (number < first || number >= first + unit.graphCount) {
+            detail = "unit '" + unit.moduleKey + "' names export '" + name + "' as graph " +
+                     std::to_string(number) + ", outside its row of graphs " +
+                     std::to_string(first) + ".." + std::to_string(first + unit.graphCount - 1);
             return false;
         }
     }
@@ -127,6 +143,34 @@ UnitLinkResult linkUnitBodyIntoProgram(
     const std::uint64_t first = camel::runtime::toValue(firstGraphId);
     if (first + count - 1 > std::numeric_limits<std::uint32_t>::max()) {
         return refuse("the unit's graph range runs past the program's graph numbers");
+    }
+    if (body.interfaceBytes.empty()) {
+        return refuse("the body carries no interface");
+    }
+    UnitInterface iface;
+    std::string interfaceWhy;
+    if (!decodeUnitInterface(body.interfaceBytes, iface, interfaceWhy)) {
+        return refuse("the body's interface is not one this format writes: " + interfaceWhy);
+    }
+    std::map<std::string, GraphId> exports;
+    for (const UnitInterfaceEntry &entry : iface.entries) {
+        if (entry.module != body.unit) {
+            return refuse(
+                "the interface names module '" + entry.module + "' and the body is '" + body.unit +
+                "'");
+        }
+        if (entry.localId >= count) {
+            return refuse(
+                "the interface names graph " + std::to_string(entry.localId) + " of '" +
+                entry.module + "', and the body holds " + std::to_string(count) + " graph(s)");
+        }
+        const std::string key = unitExportKey(entry.module, entry.name, entry.signature);
+        const GraphId graph   = static_cast<GraphId>(first + entry.localId);
+        if (!exports.emplace(key, graph).second) {
+            return refuse(
+                "the interface names '" + entry.module + "::" + entry.name +
+                "' with the signature '" + entry.signature + "' twice");
+        }
     }
     for (std::size_t i = 0; i < count; ++i) {
         const GraphId id = static_cast<GraphId>(first + i);
@@ -201,6 +245,7 @@ UnitLinkResult linkUnitBodyIntoProgram(
     row.moduleKey    = body.unit;
     row.graphCount   = static_cast<std::uint32_t>(count);
     row.firstGraphId = firstGraphId;
+    row.exports      = std::move(exports);
     row.graphs.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
         if (load.graphs[i] == nullptr || load.graphs[i]->id() != static_cast<GraphId>(first + i)) {

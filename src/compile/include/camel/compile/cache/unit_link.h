@@ -19,14 +19,12 @@
  * particular, while the numbers in a row belong to one program, and a second program loading the
  * same body gives it other numbers in a table of its own.
  *
- * The unit's exports are part of the table's row, but this slice has no interface bytes to fill
- * them from. A row linked here leaves them empty; the interface slice fills them where it decodes
- * an interface. Only callees are resolved here.
- *
- * A link does not read the unit's top-level segment: the root it is given already exists in the
- * program. The slice that builds that segment will call this with the root it built. Until then a
- * unit whose top-level holds values needs that other slice, and this one links a unit's function
- * graphs to an existing root.
+ * The unit's exports are part of the table's row: they are filled from the interface bytes the
+ * body carries, with each entry's local graph id resolved to the program number that graph took in
+ * this row. A body with no interface is refused. A link does not read the unit's top-level
+ * segment: the root it is given already exists in the program. The slice that builds that segment
+ * will call this with the root it built. Until then a unit whose top-level holds values needs that
+ * other slice, and this one links a unit's function graphs to an existing root.
  */
 
 #pragma once
@@ -57,8 +55,8 @@ struct LoadedUnit {
     std::uint32_t graphCount             = 0;
     camel::runtime::GraphId firstGraphId = camel::runtime::kInvalidGraphId;
     std::vector<camel::runtime::GraphId> graphs;
-    /// An export's name and signature, as the interface writes them, to the graph it names. Empty
-    /// until an interface is decoded for the unit.
+    /// The interface's key for an export -- its module, qualified name and signature -- to the
+    /// program graph it names. Filled from the interface the body carries.
     std::map<std::string, camel::runtime::GraphId> exports;
 };
 
@@ -70,8 +68,8 @@ class LoadedUnits {
     const LoadedUnit *find(std::string_view moduleKey) const;
 
     /// Adds a row. Refuses an empty key, a row already present, a count that disagrees with the
-    /// ids, a non-contiguous id range, and an export naming no valid graph. On refusal the table is
-    /// unchanged.
+    /// ids, a non-contiguous id range, and an export naming no valid graph or a graph outside this
+    /// row. On refusal the table is unchanged.
     bool add(LoadedUnit unit, std::string &detail);
 
     /// The rows as the numberings `resolveUnitBody` reads, one per unit in key order.

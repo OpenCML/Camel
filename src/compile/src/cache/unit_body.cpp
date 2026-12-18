@@ -13,6 +13,8 @@
 
 #include "camel/compile/cache/unit_body.h"
 
+#include "camel/compile/cache/unit_interface.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <map>
@@ -87,6 +89,29 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
     if (!body.graphs.empty() && body.segmentCount == 0) {
         detail = "the body holds graphs and no segment to put them in";
         return false;
+    }
+    if (body.interfaceBytes.empty()) {
+        detail = "the body carries no interface";
+        return false;
+    }
+    UnitInterface iface;
+    std::string interfaceWhy;
+    if (!decodeUnitInterface(body.interfaceBytes, iface, interfaceWhy)) {
+        detail = "the body's interface is not one this format writes: " + interfaceWhy;
+        return false;
+    }
+    for (const UnitInterfaceEntry &entry : iface.entries) {
+        if (entry.module != body.unit) {
+            detail = "the interface names module '" + entry.module + "' and the body is '" +
+                     body.unit + "'";
+            return false;
+        }
+        if (entry.localId >= body.graphs.size()) {
+            detail = "the interface names graph " + std::to_string(entry.localId) + " of '" +
+                     entry.module + "', and the body holds " + std::to_string(body.graphs.size()) +
+                     " graph(s)";
+            return false;
+        }
     }
     for (std::size_t index = 0; index < body.graphs.size(); ++index) {
         const UnitBodyGraph &graph = body.graphs[index];

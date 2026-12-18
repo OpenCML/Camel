@@ -24,26 +24,34 @@
  * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
  * keys.
  *
- * `--body` is the unit's own bytes (`unit_body.h`): one body encoded, decoded and encoded again;
- * its callee table resolved under two numberings of the same program, where the units are named in
+ * `--body` is the unit's own bytes (`unit_body.h`), version 2, with its interface
+ * (`unit_interface.h`): one body encoded, decoded and encoded again; its interface with two
+ * overloads of one qualified name decoded and encoded again; a body of version 1 and a body whose
+ * interface names another module, a graph outside its own graphs or one signature twice refused; its
+ * callee table resolved under two numberings of the same program, where the units are named in
  * another order and so get other program numbers; and a container written with the body and read
- * back. The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
+ * back, which answers `RecordOnly` while a container carrying a version 1 body answers `Unreadable`.
+ * The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * container's answer stays `RecordOnly` -- the record and the unit's bytes are there, and the
  * loading half that would take them is not wired into the cache yet. The same check then compiles a
- * small unit in process, freezes two of its function graphs into a body, loads them without a root
- * and links them into a target program's root, links a second unit that calls the first through the
- * unit table, and compares the loaded graphs with the source graphs in `std::jgir canonical=true`
- * form. The owner and the callee links are read directly, because the canonical form does not show
- * either.
+ * small unit in process, builds its interface from the program's export surface, freezes two of its
+ * function graphs into a body, loads them without a root and links them into a target program's
+ * root, checks the exports the linked row gained, links a second unit that calls the first through
+ * the unit table, and compares the loaded graphs with the source graphs in `std::jgir canonical=true`
+ * form. The owner, the callee links and the exports are read directly, because the canonical form
+ * does not show any of them. A second fixture exports one namespaced function with two signatures
+ * and checks that the export surface yields one entry per signature.
  *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
 
 #include "camel/compile/cache/unit_body_load.h"
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
+#include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
@@ -277,6 +285,48 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     check(
         allCalleesLocal,
         "every graph reference of the two graphs names a graph of this unit");
+    if (!allCalleesLocal) {
+        return;
+    }
+
+    std::shared_ptr<camel::core::module::UserDefinedModule> libModule;
+    for (const camel::core::module::Module::ImportSite &site : mainModule->importSites()) {
+        if (site.mod != nullptr && site.mod->name() == "unitload_lib") {
+            libModule = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(site.mod);
+            break;
+        }
+    }
+    check(libModule != nullptr, "the importing program holds the unit's module");
+    if (libModule == nullptr) {
+        return;
+    }
+
+    const std::vector<camel::runtime::GraphId> bodyGraphIds = {twice->id(), quad->id()};
+    camel::compile::cache::UnitInterface iface;
+    std::string interfaceWhy;
+    const bool interfaceBuilt = camel::compile::cache::unitInterfaceFromExports(
+        *libModule, context->programExports(), bodyGraphIds, iface, interfaceWhy);
+    if (!interfaceBuilt) {
+        std::cout << "     interface said: " << interfaceWhy << '\n';
+    }
+    check(
+        interfaceBuilt,
+        "the unit's exported function graphs come from the program's export surface");
+    if (!interfaceBuilt) {
+        return;
+    }
+    check(
+        iface.entries.size() == 1 && iface.entries[0].module == "unitload_lib" &&
+            iface.entries[0].name == "u_quad" && iface.entries[0].localId == 1,
+        "the interface names the module, the qualified function and its body graph");
+    const camel::compile::cache::UnitInterfaceEncoding interfaceEncoded =
+        camel::compile::cache::encodeUnitInterface(iface);
+    check(interfaceEncoded.encoded, "the interface encodes");
+    if (!interfaceEncoded.encoded) {
+        std::cout << "     interface encode said: " << interfaceEncoded.detail << '\n';
+        return;
+    }
+    body.interfaceBytes = interfaceEncoded.bytes;
 
     const camel::compile::cache::UnitBodyEncoding bodyWritten =
         camel::compile::cache::encodeUnitBody(body);
@@ -406,6 +456,17 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         localRow != nullptr && localRow->graphCount == selected.size() &&
             localRow->firstGraphId == firstLocal && localRow->graphs.size() == selected.size(),
         "the linked unit is in the table at the numbers its graphs took");
+    const std::string quadKey = camel::compile::cache::unitExportKey(
+        iface.entries[0].module, iface.entries[0].name, iface.entries[0].signature);
+    bool exportNamesGraph = false;
+    if (localRow != nullptr) {
+        const auto found     = localRow->exports.find(quadKey);
+        exportNamesGraph     = localRow->exports.size() == 1 && found != localRow->exports.end() &&
+                           found->second == local.graphs[1]->id();
+    }
+    check(
+        exportNamesGraph,
+        "the linked unit's export names its qualified function and the graph it took");
     bool localCallLandsOnItsUnit = false;
     for (const camel::runtime::GraphId callee : local.graphs[1]->refs()) {
         if (callee == local.unit.graphs[0]) {
@@ -421,6 +482,15 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     // number: the target program's own copy of the library is not what this unit calls.
     camel::compile::cache::UnitBody extraBody = bodyRead;
     extraBody.unit = "unitload_extra";
+    const camel::compile::cache::UnitInterfaceEncoding extraInterfaceEncoded =
+        camel::compile::cache::encodeUnitInterface(camel::compile::cache::UnitInterface{});
+    check(
+        extraInterfaceEncoded.encoded,
+        "the second unit's empty interface encodes");
+    if (!extraInterfaceEncoded.encoded) {
+        return;
+    }
+    extraBody.interfaceBytes = extraInterfaceEncoded.bytes;
     bool switchedToExternal = false;
     for (camel::compile::cache::UnitBodyGraph &graph : extraBody.graphs) {
         for (camel::compile::cache::UnitBodyCallee &callee : graph.callees) {
@@ -488,6 +558,187 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         !missing.linked && targetProgram.graph(firstMissing) == nullptr &&
             loadedUnits.size() == 2,
         "a call to a unit the table does not hold is refused before binding");
+
+    // The interface the body carries is the unit's own: another module's name, or a graph the row
+    // does not hold, is refused before any graph is bound or any row is added.
+    {
+        camel::compile::cache::UnitInterface wrongModule;
+        wrongModule.entries.push_back(
+            {"unitload_other", "u_quad", iface.entries[0].signature, 0});
+        const auto wrongModuleEncoded = camel::compile::cache::encodeUnitInterface(wrongModule);
+        check(wrongModuleEncoded.encoded, "an interface naming another module encodes");
+        if (wrongModuleEncoded.encoded) {
+            camel::compile::cache::UnitBody wrongBody = bodyRead;
+            wrongBody.interfaceBytes                  = wrongModuleEncoded.bytes;
+            const camel::runtime::GraphId firstWrong = reserveRange(selected.size());
+            const camel::compile::cache::UnitLinkResult result =
+                camel::compile::cache::linkUnitBodyIntoProgram(
+                    wrongBody, firstWrong, rootId, targetProgram, loadedUnits);
+            check(
+                !result.linked && targetProgram.graph(firstWrong) == nullptr &&
+                    loadedUnits.size() == 2,
+                "a body whose interface names another module is refused before binding");
+        }
+    }
+    {
+        camel::compile::cache::UnitInterface outside;
+        outside.entries.push_back(
+            {"unitload_lib", "u_quad", iface.entries[0].signature, 2});
+        const auto outsideEncoded = camel::compile::cache::encodeUnitInterface(outside);
+        check(outsideEncoded.encoded, "an interface naming a graph outside the body encodes");
+        if (outsideEncoded.encoded) {
+            camel::compile::cache::UnitBody outsideBody = bodyRead;
+            outsideBody.interfaceBytes                  = outsideEncoded.bytes;
+            const camel::runtime::GraphId firstOutside  = reserveRange(selected.size());
+            const camel::compile::cache::UnitLinkResult result =
+                camel::compile::cache::linkUnitBodyIntoProgram(
+                    outsideBody, firstOutside, rootId, targetProgram, loadedUnits);
+            check(
+                !result.linked && targetProgram.graph(firstOutside) == nullptr &&
+                    loadedUnits.size() == 2,
+                "a body whose interface names a graph outside the unit is refused before binding");
+        }
+    }
+    {
+        camel::compile::cache::LoadedUnit outsideRow;
+        outsideRow.moduleKey    = "unitload_outside";
+        outsideRow.graphCount   = 1;
+        outsideRow.firstGraphId = camel::runtime::GraphId{100};
+        outsideRow.graphs       = {camel::runtime::GraphId{100}};
+        outsideRow.exports.emplace(
+            camel::compile::cache::unitExportKey("unitload_outside", "f", "() => int"),
+            camel::runtime::GraphId{101});
+        std::string outsideWhy;
+        check(
+            !loadedUnits.add(std::move(outsideRow), outsideWhy),
+            "an export naming a graph outside its unit's row is refused");
+    }
+}
+
+/// Exports come from the program's export surface: an overloaded function in a namespace yields
+/// one interface entry per signature, both naming their module and qualified name, and each points
+/// at its own graph in the body.
+void checkExportSurface(const std::filesystem::path &root) {
+    std::cout << "== the export surface\n";
+    camel::ScopedRuntime runtime;
+    camel::boot();
+    camel_install_compiler_provider();
+
+    const std::filesystem::path libPath  = root / "unitiface_lib.cml";
+    const std::filesystem::path mainPath = root / "unitiface_main.cml";
+    {
+        std::ofstream lib(libPath, std::ios::binary | std::ios::trunc);
+        lib << "namespace Tools {\n"
+               "    export func pick(x: int) => int { return x }\n"
+               "    export func pick(x: int, y: int) => int { return x + y }\n"
+               "}\n";
+    }
+    {
+        std::ofstream mainFile(mainPath, std::ios::binary | std::ios::trunc);
+        mainFile << "import unitiface_lib\n"
+                    "func main() sync {\n"
+                    "    println(unitiface_lib::Tools::pick(1))\n"
+                    "    println(unitiface_lib::Tools::pick(1, 2))\n"
+                    "}\n";
+    }
+
+    const std::string mainText = camel::utils::pathToUtf8(mainPath);
+    const std::string entryDir = camel::utils::pathToUtf8(root);
+    auto diagnostics = std::make_shared<camel::core::error::Diagnostics>(
+        "camel-unitcache", mainText);
+    auto parser      = std::make_shared<camel::parse::CamelParser>(diagnostics);
+    auto context     = camel::core::context::Context::create(
+        camel::core::context::EntryConfig{
+            .entryDir    = entryDir,
+            .entryFile   = mainText,
+            .searchPaths = camel::utils::buildModuleSearchPaths(entryDir),
+        },
+        camel::core::error::DiagsConfig{});
+    auto mainModule = std::make_shared<camel::core::module::UserDefinedModule>(
+        camel::utils::moduleNameOfFile(mainText), mainText, context, parser);
+    context->setMainModule(mainModule);
+    std::ifstream sourceFile(mainPath);
+    if (!sourceFile) {
+        check(false, "the overload fixture's source file can be opened");
+        return;
+    }
+    parser->parse(sourceFile);
+    sourceFile.close();
+    camel::core::module::compileForLoad(mainModule, camel::core::module::CompileStage::Done);
+    if (!mainModule->loaded()) {
+        diagnostics->dump(std::cerr, false);
+        check(false, "the overload fixture compiles");
+        return;
+    }
+    check(true, "the overload fixture compiles");
+
+    std::shared_ptr<camel::core::module::UserDefinedModule> libModule;
+    for (const camel::core::module::Module::ImportSite &site : mainModule->importSites()) {
+        if (site.mod != nullptr && site.mod->name() == "unitiface_lib") {
+            libModule = std::dynamic_pointer_cast<camel::core::module::UserDefinedModule>(site.mod);
+            break;
+        }
+    }
+    check(libModule != nullptr, "the program holds the overloaded unit's module");
+    if (libModule == nullptr) {
+        return;
+    }
+
+    std::vector<camel::runtime::GCGraph *> pickGraphs;
+    for (camel::runtime::GCGraph *graph : context->runtimeProgram()->graphs()) {
+        if (graph->name().find("pick") != std::string::npos) {
+            pickGraphs.push_back(graph);
+        }
+    }
+    check(pickGraphs.size() == 2, "the program holds both function graphs of the overloaded name");
+    if (pickGraphs.size() != 2) {
+        return;
+    }
+    std::vector<camel::runtime::GraphId> bodyGraphIds = {
+        pickGraphs[0]->id(), pickGraphs[1]->id()};
+
+    camel::compile::cache::UnitInterface iface;
+    std::string why;
+    const bool built = camel::compile::cache::unitInterfaceFromExports(
+        *libModule, context->programExports(), bodyGraphIds, iface, why);
+    if (!built) {
+        std::cout << "     interface said: " << why << '\n';
+    }
+    check(built, "the overloaded exports become an interface from the export surface");
+    if (!built) {
+        return;
+    }
+    check(
+        iface.entries.size() == 2 && iface.entries[0].module == "unitiface_lib" &&
+            iface.entries[1].module == "unitiface_lib" &&
+            iface.entries[0].name == "Tools::pick" && iface.entries[1].name == "Tools::pick",
+        "one qualified function gives one entry per signature, each naming its module");
+    check(
+        iface.entries.size() == 2 && !iface.entries[0].signature.empty() &&
+            !iface.entries[1].signature.empty() &&
+            iface.entries[0].signature != iface.entries[1].signature,
+        "the two overloads keep two different signatures");
+    check(
+        iface.entries.size() == 2 &&
+            ((iface.entries[0].localId == 0 && iface.entries[1].localId == 1) ||
+             (iface.entries[0].localId == 1 && iface.entries[1].localId == 0)),
+        "the two entries point at the two graphs the body carries");
+    if (iface.entries.size() == 2) {
+        const std::string firstKey = camel::compile::cache::unitExportKey(
+            iface.entries[0].module, iface.entries[0].name, iface.entries[0].signature);
+        const std::string secondKey = camel::compile::cache::unitExportKey(
+            iface.entries[1].module, iface.entries[1].name, iface.entries[1].signature);
+        check(firstKey != secondKey, "the two exports have different keys");
+    }
+    const camel::compile::cache::UnitInterfaceEncoding encoded =
+        camel::compile::cache::encodeUnitInterface(iface);
+    camel::compile::cache::UnitInterface decoded;
+    std::string decodeWhy;
+    check(
+        encoded.encoded &&
+            camel::compile::cache::decodeUnitInterface(encoded.bytes, decoded, decodeWhy) &&
+            decoded.entries.size() == iface.entries.size(),
+        "the overloaded interface round-trips through its bytes");
 }
 
 /// One unit body, twice through the format, then twice through a program's numbering, then once
@@ -504,9 +755,21 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
 int checkBody() {
     std::cout << "== the body's bytes\n";
     camel::compile::cache::UnitBody body;
-    body.unit           = "unit_check";
-    body.interfaceBytes = "interface:sha256:0f1e2d3c4b5a69788796a5b4c3d2e1f0";
-    body.segmentCount   = 2;
+    body.unit         = "unit_check";
+    body.segmentCount = 2;
+    camel::compile::cache::UnitInterface bodyInterface;
+    bodyInterface.entries = {
+        {"unit_check", "f", "(x: int) => int", 0},
+        {"unit_check", "f", "(x: int, y: int) => int", 1},
+    };
+    const camel::compile::cache::UnitInterfaceEncoding bodyInterfaceEncoded =
+        camel::compile::cache::encodeUnitInterface(bodyInterface);
+    check(bodyInterfaceEncoded.encoded, "the body's interface encodes");
+    if (!bodyInterfaceEncoded.encoded) {
+        std::cout << "     interface encode said: " << bodyInterfaceEncoded.detail << '\n';
+        return 1;
+    }
+    body.interfaceBytes = bodyInterfaceEncoded.bytes;
 
     camel::compile::cache::UnitBodyGraph first;
     first.localId = 0;
@@ -556,6 +819,110 @@ int checkBody() {
         "the body read back is the body written, byte for byte");
     std::cout << "sha256 of the bytes written:    " << camel::utils::sha256Hex(once.bytes) << '\n';
     std::cout << "sha256 of the bytes re-encoded: " << camel::utils::sha256Hex(twice.bytes) << '\n';
+
+    camel::compile::cache::UnitInterface interfaceRead;
+    std::string interfaceReadWhy;
+    check(
+        camel::compile::cache::decodeUnitInterface(
+            decoded.interfaceBytes, interfaceRead, interfaceReadWhy),
+        "the body's interface decodes on its own");
+    check(
+        interfaceRead.entries.size() == 2 && interfaceRead.entries[0].name == "f" &&
+            interfaceRead.entries[0].signature == "(x: int) => int" &&
+            interfaceRead.entries[0].localId == 0 && interfaceRead.entries[1].name == "f" &&
+            interfaceRead.entries[1].signature == "(x: int, y: int) => int" &&
+            interfaceRead.entries[1].localId == 1,
+        "both overloads of the name come back with their signature and local graph");
+    const camel::compile::cache::UnitInterfaceEncoding interfaceTwice =
+        camel::compile::cache::encodeUnitInterface(interfaceRead);
+    check(
+        interfaceTwice.encoded && interfaceTwice.bytes == body.interfaceBytes,
+        "the interface read back is the interface written, byte for byte");
+
+    camel::compile::cache::UnitInterface notAnInterface;
+    std::string notAnInterfaceWhy;
+    check(
+        !camel::compile::cache::decodeUnitInterface(
+            "not an interface", notAnInterface, notAnInterfaceWhy),
+        "bytes that are not an interface are refused");
+    camel::compile::cache::UnitInterface duplicateInterface;
+    duplicateInterface.entries = {
+        {"unit_check", "f", "(x: int) => int", 0},
+        {"unit_check", "g", "(x: int) => int", 1},
+    };
+    const camel::compile::cache::UnitInterfaceEncoding distinctInterface =
+        camel::compile::cache::encodeUnitInterface(duplicateInterface);
+    check(distinctInterface.encoded, "two signatures for one name encode");
+    if (distinctInterface.encoded) {
+        std::string duplicateBytes = distinctInterface.bytes;
+        const std::size_t gAt      = duplicateBytes.find('g', 16);
+        check(gAt != std::string::npos, "the second entry's name is in the interface");
+        if (gAt != std::string::npos) {
+            duplicateBytes[gAt] = 'f';
+            camel::compile::cache::UnitInterface duplicateRead;
+            std::string duplicateWhy;
+            check(
+                !camel::compile::cache::decodeUnitInterface(
+                    duplicateBytes, duplicateRead, duplicateWhy),
+                "an interface naming one function signature twice is refused");
+        }
+    }
+    camel::compile::cache::UnitInterface duplicateKeys;
+    duplicateKeys.entries = {
+        {"unit_check", "f", "(x: int) => int", 0},
+        {"unit_check", "f", "(x: int) => int", 1},
+    };
+    check(
+        !camel::compile::cache::encodeUnitInterface(duplicateKeys).encoded,
+        "encoding an interface that names one function signature twice is refused");
+
+    camel::compile::cache::UnitBody bodyWithBadInterface = body;
+    bodyWithBadInterface.interfaceBytes                  = "not an interface";
+    check(
+        !camel::compile::cache::encodeUnitBody(bodyWithBadInterface).encoded,
+        "a body whose interface is not one this format writes is refused");
+    camel::compile::cache::UnitBody bodyWithoutInterface = body;
+    bodyWithoutInterface.interfaceBytes.clear();
+    check(
+        !camel::compile::cache::encodeUnitBody(bodyWithoutInterface).encoded,
+        "a body with no interface is refused");
+    camel::compile::cache::UnitInterface otherModule;
+    otherModule.entries = {{"unit_other", "f", "() => int", 0}};
+    const auto otherModuleEncoded = camel::compile::cache::encodeUnitInterface(otherModule);
+    check(otherModuleEncoded.encoded, "an interface naming another module encodes");
+    if (otherModuleEncoded.encoded) {
+        camel::compile::cache::UnitBody bodyWithOtherModule = body;
+        bodyWithOtherModule.interfaceBytes                  = otherModuleEncoded.bytes;
+        check(
+            !camel::compile::cache::encodeUnitBody(bodyWithOtherModule).encoded,
+            "a body whose interface names another module is refused");
+    }
+    camel::compile::cache::UnitInterface outsideGraph;
+    outsideGraph.entries = {{"unit_check", "f", "() => int", 2}};
+    const auto outsideGraphEncoded = camel::compile::cache::encodeUnitInterface(outsideGraph);
+    check(outsideGraphEncoded.encoded, "an interface naming a graph outside the body encodes");
+    if (outsideGraphEncoded.encoded) {
+        camel::compile::cache::UnitBody bodyWithOutsideGraph = body;
+        bodyWithOutsideGraph.interfaceBytes                  = outsideGraphEncoded.bytes;
+        check(
+            !camel::compile::cache::encodeUnitBody(bodyWithOutsideGraph).encoded,
+            "a body whose interface names a graph outside its own graphs is refused");
+    }
+
+    std::string versionOneBody = once.bytes;
+    const std::size_t versionAt =
+        sizeof(std::uint32_t) + camel::compile::cache::kBodyMagic.size();
+    for (std::size_t i = 0; i < 4; ++i) {
+        versionOneBody[versionAt + i] = static_cast<char>((i == 0 ? 1u : 0u) << (8 * i));
+    }
+    camel::compile::cache::UnitBody versionOneRead;
+    std::string versionOneWhy;
+    check(
+        !camel::compile::cache::decodeUnitBody(versionOneBody, versionOneRead, versionOneWhy),
+        "a body of version 1 is not read");
+    check(
+        versionOneWhy.find("version 1") != std::string::npos,
+        "the refusal names the version the body carries");
 
     // The same two units in another order: unit_check first, then math and app; and app first, then
     // math and unit_check. Every unit's graphs get a base of their own, so the numbers move.
@@ -636,6 +1003,35 @@ int checkBody() {
                 camel::compile::cache::renderUnitRecord(recordOfTheUnit()),
         "the record came back beside the body");
 
+    // A container whose body says version 1 is not a body this build reads: the answer is
+    // `Unreadable`, not `RecordOnly`, because the bytes are not one this format wrote.
+    const std::filesystem::path containerPath =
+        camel::utils::pathFromUtf8(camel::compile::cache::unitCachePath(source));
+    bool versionMoved = false;
+    {
+        std::fstream file(containerPath, std::ios::binary | std::ios::in | std::ios::out);
+        const std::uintmax_t fileSize = std::filesystem::file_size(containerPath);
+        if (file.good() && fileSize >= once.bytes.size()) {
+            file.seekp(static_cast<std::streamoff>(fileSize - once.bytes.size() + versionAt));
+            const char version = 1;
+            const char zeros[3] = {0, 0, 0};
+            file.write(&version, 1);
+            file.write(zeros, 3);
+            versionMoved = file.good();
+        }
+    }
+    check(versionMoved, "the container's body was moved to version 1");
+    if (versionMoved) {
+        const camel::compile::cache::UnitCacheReading oldBody =
+            camel::compile::cache::readUnitCache(keys);
+        std::cout << "version 1 read: " << camel::compile::cache::outcomeName(oldBody.outcome)
+                  << " (" << oldBody.detail << ")\n";
+        check(
+            oldBody.outcome == UnitCacheOutcome::Unreadable,
+            "a container carrying a body of version 1 is unreadable");
+        check(!oldBody.bodyPresent, "a body of version 1 is not handed back");
+    }
+
     // And the container written with no body still reads as a record, with no body to hand back.
     const camel::compile::cache::UnitCacheWrite bare =
         camel::compile::cache::writeUnitCache(keys, recordOfTheUnit());
@@ -652,6 +1048,7 @@ int checkBody() {
     std::cout << "     write said: " << refused.detail << '\n';
 
     checkLoadedGraphs(root);
+    checkExportSurface(root);
 
     std::error_code ignored;
     std::filesystem::remove_all(root, ignored);

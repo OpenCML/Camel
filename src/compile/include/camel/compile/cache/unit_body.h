@@ -10,7 +10,8 @@
  * format: `docs/design/graph-model/README.cn.md` says the container is a file header, the module's
  * interface, the graph blocks and the unit's own number table, and
  * `docs/design/module-cache/README.cn.md` says what the body holds -- the unit's top-level segment
- * and function graphs, the generic instances it asked for, and one interface.
+ * and function graphs, the generic instances it asked for, and one interface. This version writes
+ * the function graphs and the interface; the top-level segment is not in it yet.
  *
  * A graph block is carried verbatim: the storage format of a frozen graph is the graph's own
  * business, and this format neither reads nor rewrites the block. What it does decide is how a
@@ -39,8 +40,10 @@ namespace camel::compile::cache {
 inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 
 /// The body format's version. Raised when a field changes meaning, never when one is added; a body
-/// of another version is one this build does not read, which a reader answers as a miss.
-inline constexpr std::uint32_t kBodyVersion = 1;
+/// of another version is one this build does not read, which a reader answers as a miss. Version 2
+/// carries the unit's interface bytes, one `unit_interface.h` interface; it still has no top-level
+/// segment.
+inline constexpr std::uint32_t kBodyVersion = 2;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -76,9 +79,8 @@ struct UnitBodyGraph {
 struct UnitBody {
     /// The unit's name, which is its module key.
     std::string unit;
-    /// The module's interface, as bytes: its exported signatures, its effect summary, the
-    /// module-level values its bodies reach and the bodies of its generic functions. What those
-    /// bytes are is the interface's format; this one carries them.
+    /// The module's interface, as the bytes `unit_interface.h` writes: its exported function graphs
+    /// by module, qualified name and signature, each with its local graph id.
     std::string interfaceBytes;
     /// How many top-level segments the body holds.
     std::uint32_t segmentCount = 0;
@@ -140,9 +142,9 @@ bool resolveUnitBody(
 /// cannot. The body's bytes are written and read here, and the loading core is in
 /// `unit_body_load.h` and `unit_link.h` (it decodes the blocks, numbers a unit's function graphs in
 /// a program, and links them to an existing root and to the units already loaded), but the cache
-/// read path is not wired to it: a unit's interface and top-level segment have no bytes yet, so a
-/// container that carries a body is read as its record and the unit is compiled from its source.
-/// A claim of a load here would be a claim that the graphs are ready, and they are not.
+/// read path is not wired to it, and a unit's top-level segment has no bytes yet: a container that
+/// carries a body is read as its record and the unit is compiled from its source. A claim of a load
+/// here would be a claim that the graphs are ready, and they are not.
 bool unitBodyLoadable();
 
 } // namespace camel::compile::cache
