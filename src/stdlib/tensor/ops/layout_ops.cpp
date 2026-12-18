@@ -16,6 +16,7 @@
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
+#include "cost.h"
 #include "support.h"
 
 #include "camel/core/operator_names.h"
@@ -842,6 +843,7 @@ std::vector<OpDef> layoutOps() {
             .infer          = reshapeInfer,
             .kernel         = &positionally<reshapeKernel>,
             .traits         = {},
+            .cost           = &layoutCost,
             .withAfterNorm  = true,
             .ordinaryParams = 1});
     defs.push_back(
@@ -855,7 +857,8 @@ std::vector<OpDef> layoutOps() {
             .resultDoc = "float[...]",
             .infer     = reshapeInfer,
             .kernel    = &reshapeStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &layoutCost});
     defs.push_back(
         OpDef{
             .name           = "unsqueeze",
@@ -865,6 +868,7 @@ std::vector<OpDef> layoutOps() {
             .infer          = unsqueezeInfer,
             .kernel         = &positionally<unsqueezeKernel>,
             .traits         = {},
+            .cost           = &layoutCost,
             .withAfterNorm  = true,
             .ordinaryParams = 1});
     defs.push_back(
@@ -875,7 +879,8 @@ std::vector<OpDef> layoutOps() {
             .resultDoc = "float[...]",
             .infer     = transposeInfer,
             .kernel    = &transposeKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &layoutCost});
     defs.push_back(
         OpDef{
             .name           = "permute",
@@ -885,6 +890,7 @@ std::vector<OpDef> layoutOps() {
             .infer          = permuteInfer,
             .kernel         = &positionally<permuteKernel>,
             .traits         = {},
+            .cost           = &layoutCost,
             .withAfterNorm  = true,
             .ordinaryParams = 1});
     defs.push_back(
@@ -899,6 +905,7 @@ std::vector<OpDef> layoutOps() {
             .infer          = concatInfer,
             .kernel         = &positionally<concatKernel>,
             .traits         = {},
+            .cost           = &layoutCost,
             .withAfterNorm  = true,
             .ordinaryParams = 2});
     defs.push_back(
@@ -914,7 +921,8 @@ std::vector<OpDef> layoutOps() {
             .resultDoc = "float[...]",
             .infer     = concatInfer,
             .kernel    = &concatStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &layoutCost});
     defs.push_back(
         OpDef{
             .name      = "take",

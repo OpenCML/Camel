@@ -9,6 +9,7 @@
 #include "../attrs.h"
 #include "../kernels/gemm.h"
 #include "catalog.h"
+#include "cost.h"
 #include "support.h"
 
 namespace camel::tensor::ops {
@@ -179,40 +180,47 @@ void matmulStatedVjp(VjpBuilder &b, const VjpCall &call) {
 
 std::vector<OpDef> linalgOps() {
     std::vector<OpDef> defs;
-    defs.push_back(OpDef{
-        .name      = "matmul",
-        .exports   = {"__mat__", "matmul"},
-        .params    = {{"lhs", ParamKind::Tensor}, {"rhs", ParamKind::Tensor}},
-        .resultDoc = "float[...]",
-        .infer     = matmulInfer,
-        .kernel    = &matmulKernel,
-        .traits    = {}});
-    defs.push_back(OpDef{
-        .name    = "linear",
-        .exports = {"linear"},
-        .params =
-            {{"x", ParamKind::Tensor},
-             {"weight", ParamKind::Tensor},
-             {"bias", ParamKind::Tensor, true}},
-        .resultDoc = "float[...]",
-        .infer     = linearInfer,
-        .kernel    = &linearKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name      = "matmul",
+            .exports   = {"__mat__", "matmul"},
+            .params    = {{"lhs", ParamKind::Tensor}, {"rhs", ParamKind::Tensor}},
+            .resultDoc = "float[...]",
+            .infer     = matmulInfer,
+            .kernel    = &matmulKernel,
+            .traits    = {},
+            .cost      = &matmulCost});
+    defs.push_back(
+        OpDef{
+            .name    = "linear",
+            .exports = {"linear"},
+            .params =
+                {{"x", ParamKind::Tensor},
+                 {"weight", ParamKind::Tensor},
+                 {"bias", ParamKind::Tensor, true}},
+            .resultDoc = "float[...]",
+            .infer     = linearInfer,
+            .kernel    = &linearKernel,
+            .traits    = {},
+            .cost      = &linearCost});
     setVjp(defs, "matmul", &matmulVjp);
     setVjp(defs, "linear", &linearVjp);
     // The stated twin of the product above: the same value, with the two operands' extents as two
     // more operands (`matmulStatedKernel`). Declared in `stdlib/tensor.cml`.
-    defs.push_back(OpDef{
-        .name      = "matmul_stated",
-        .exports   = {"matmul_stated"},
-        .params    = {{"a", ParamKind::Tensor},
-                      {"b", ParamKind::Tensor},
-                      {"sa", ParamKind::IntArray},
-                      {"sb", ParamKind::IntArray}},
-        .resultDoc = "float[...]",
-        .infer     = matmulInfer,
-        .kernel    = &matmulStatedKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name    = "matmul_stated",
+            .exports = {"matmul_stated"},
+            .params =
+                {{"a", ParamKind::Tensor},
+                 {"b", ParamKind::Tensor},
+                 {"sa", ParamKind::IntArray},
+                 {"sb", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = matmulInfer,
+            .kernel    = &matmulStatedKernel,
+            .traits    = {},
+            .cost      = &matmulCost});
     setVjp(defs, "matmul_stated", &matmulStatedVjp);
     return defs;
 }

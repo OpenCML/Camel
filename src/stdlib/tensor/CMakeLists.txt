@@ -26,6 +26,7 @@ add_camel_module(
     kernels/update.cpp
     kernels/update_generic.cpp
     ops/catalog.cpp
+    ops/cost.cpp
     ops/binary_ops.cpp
     ops/creation_ops.cpp
     ops/elementwise_ops.cpp
