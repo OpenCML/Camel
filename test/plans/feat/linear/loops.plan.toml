@@ -1050,3 +1050,22 @@ expect_exit = 0
 expect_stdout_exact = "13\n500\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+# A state loop whose body writes a captured `var` array through an inner loop hands that array on:
+# the value the branch after the loop reads is the array the last round left. The node VM used to
+# run a PICK's merge rows at the node's head (the plan names a PICK node at its merge position, and
+# the node VM ran the rows after every node), so the array's reference went back and its slot was
+# cleared before the chosen arm read it; the read then saw an empty slot. The entry is on `std::nvm`
+# because it is the back end that runs a node's rows at its head; the other three were read by hand
+# and print the same values.
+
+[[tests]]
+name = "loops.nested_loop_writes_captured_array"
+desc = "A state loop whose body writes a captured `var` array through an inner loop carries the array across rounds; a branch after the loop reads the array the loop ended with, giving 10 for [1, 2, 3, 4], 5 for [5] and the unit 42 for an empty array on the node VM."
+kind = "behavior"
+case = "../../../cases/linear/loops/nested_loop_writes_captured_array.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout_exact = "10\n5\n42\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
