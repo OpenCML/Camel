@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 289,
-  "tip": "f1535c9852b01b6d3c54bd097837016217998759",
+  "promotion": 292,
+  "tip": "31794d669b14fcb678ef7640edd351388193ed8a",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/hosted.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm) and 1 more changed)",
-    "note": "1234 entries of the fast layer declare more than one back end (4182 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1234,
-    "copies": 4182,
+    "why": "all (because src/stdlib/std/cpp/cpp_types.cpp (cpp), src/stdlib/std/cpp/fault_sites.h (cpp), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/cpp/function_emitter.h (cpp), src/stdlib/std/cpp/include/camel/standalone/array.h (cpp), src/stdlib/std/cpp/include/camel/standalone/bridge.h (cpp) and 62 more changed)",
+    "note": "1242 entries of the fast layer declare more than one back end (4214 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1242,
+    "copies": 4214,
     "names": [
       "fvm",
       "inline_fvm",
@@ -136,6 +136,7 @@
       "test/plans/feat/compile/rules_angle_args.plan.toml",
       "test/plans/feat/compile/rulesets.plan.toml",
       "test/plans/feat/compile/run_pass.plan.toml",
+      "test/plans/feat/compile/single_writing_entry.plan.toml",
       "test/plans/feat/compile/slot_encoding.plan.toml",
       "test/plans/feat/compile/spread_literal/spread_literal.plan.toml",
       "test/plans/feat/compile/ssa_lowering.plan.toml",
@@ -327,6 +328,7 @@
       "test/plans/feat/modules/rules_quant.plan.toml",
       "test/plans/feat/modules/rules_statement_blocks.plan.toml",
       "test/plans/feat/modules/selected_protection.plan.toml",
+      "test/plans/feat/modules/static_link.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
       "test/plans/feat/modules/stdlib_faults.plan.toml",
       "test/plans/feat/modules/stdlib_reduced.plan.toml",
@@ -437,6 +439,7 @@
       "test/plans/feat/runtime/block_body.plan.toml",
       "test/plans/feat/runtime/block_identity.plan.toml",
       "test/plans/feat/runtime/block_scheduler.plan.toml",
+      "test/plans/feat/runtime/clock_stream.plan.toml",
       "test/plans/feat/runtime/cost_probes.plan.toml",
       "test/plans/feat/runtime/cost_probes_profile.plan.toml",
       "test/plans/feat/runtime/draft_erase_unread.plan.toml",
@@ -508,18 +511,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 480,
-    "hash": "6c5f1b3470981448f745479c48d243d0d8fb54ef1e306426e9065bd9dedba3c1"
+    "count": 483,
+    "hash": "e72f7ae0e694f79e64c3f5823650e5bece5470bed9cb406d7f0e186fddd0ca7c"
   },
   "jobs": 8,
-  "measured_at": "2026-12-18T11:43:40.273Z",
+  "measured_at": "2026-12-18T17:07:57.769Z",
   "readings": {
-    "total": 8995,
-    "pass": 8725,
-    "fail": 185,
-    "red": 185,
+    "total": 9057,
+    "pass": 8759,
+    "fail": 203,
+    "red": 203,
     "not_run": 0,
-    "skip": 80,
+    "skip": 90,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -531,57 +534,45 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-18-promotion-288-reds.tsv",
+    "against": "2026-12-18-promotion-291-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 19,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
+    "unattributed_reds": [
+      "modules.graph_facts inspect_facts",
+      "modules.tiles compiled_region_i64_leaf_reads_back",
+      "modules.tiles compiled_region_invalidation_and_ownership",
+      "tools.facts facts.inspect_both_libraries",
+      "tools.facts facts.inspect_kind_by_name",
+      "tools.facts facts.the_kind_list_is_one_set_in_one_order",
+      "tools.program_facts program_facts.constant_value",
+      "tools.program_facts program_facts.escaping_value",
+      "tools.program_facts program_facts.kind_by_name_calls",
+      "tools.program_facts program_facts.kind_by_name_moved",
+      "tools.program_facts program_facts.kind_by_name_targets",
+      "tools.program_facts program_facts.known_targets",
+      "tools.program_facts program_facts.range_integer_ops",
+      "tools.program_facts program_facts.range_kind_by_name",
+      "tools.program_facts program_facts.range_narrowing",
+      "tools.program_facts program_facts.range_value",
+      "tools.program_facts program_facts.range_value_elements",
+      "tools.program_facts program_facts.range_widen",
+      "tools.program_facts program_facts.shape_value"
+    ],
     "vanished_reds": 0,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unread_reds": 1,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda"
+    ],
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
-    "known_by_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.fvm",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.jit",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.fvm",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.jit",
-        "card": "C-1216-63"
-      }
-    ],
-    "turned_red_with_card": [
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.fvm",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.jit",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.fvm",
-        "card": "C-1216-63"
-      },
-      {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.jit",
-        "card": "C-1216-63"
-      }
-    ],
-    "red_names_file": "internal/reports/2026-12-18-promotion-289-reds.tsv"
+    "known_by_card": [],
+    "turned_red_with_card": [],
+    "red_names_file": "internal/reports/2026-12-19-promotion-292-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -592,36 +583,133 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-18-promotion-289-reds.tsv",
-  "red_table_rows": 185,
-  "durations_file": "internal/reports/2026-12-18-promotion-289-durations.tsv",
-  "durations_on": "record/promotion-289-f1535c9852b0",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-289-reds.tsv",
-  "cards_read_at": "f1535c9852b01b6d3c54bd097837016217998759",
+  "missing_cases": [
+    "tools.selfchecks/selfchecks.oversight_test_time"
+  ],
+  "red_table": "internal/reports/2026-12-19-promotion-292-reds.tsv",
+  "red_table_rows": 203,
+  "durations_file": "internal/reports/2026-12-19-promotion-292-durations.tsv",
+  "durations_on": "record/promotion-292-31794d669b14",
+  "next_promotion_compares_against": "internal/reports/2026-12-19-promotion-292-reds.tsv",
+  "new_red_names": [
+    "modules.graph_facts inspect_facts",
+    "modules.tiles compiled_region_i64_leaf_reads_back",
+    "modules.tiles compiled_region_invalidation_and_ownership",
+    "tools.facts facts.inspect_both_libraries",
+    "tools.facts facts.inspect_kind_by_name",
+    "tools.facts facts.the_kind_list_is_one_set_in_one_order",
+    "tools.program_facts program_facts.constant_value",
+    "tools.program_facts program_facts.escaping_value",
+    "tools.program_facts program_facts.kind_by_name_calls",
+    "tools.program_facts program_facts.kind_by_name_moved",
+    "tools.program_facts program_facts.kind_by_name_targets",
+    "tools.program_facts program_facts.known_targets",
+    "tools.program_facts program_facts.range_integer_ops",
+    "tools.program_facts program_facts.range_kind_by_name",
+    "tools.program_facts program_facts.range_narrowing",
+    "tools.program_facts program_facts.range_value",
+    "tools.program_facts program_facts.range_value_elements",
+    "tools.program_facts program_facts.range_widen",
+    "tools.program_facts program_facts.shape_value"
+  ],
+  "merges_in_range": [
+    "31794d669b generated files checked and regenerated on the merged tree",
+    "4fe1571204 Merge lane/release-0-3-0-kernel-slim into integration",
+    "606d1dcdff Merge lane/release-0-3-0-libcamel-s5b into integration",
+    "7483f18284 Merge lane/release-0-3-0-slim-transforms into integration",
+    "d82fd8da69 Merge lane/release-0-3-0-fe-name-resolution into integration",
+    "7d0bcce137 Merge lane/release-0-3-0-fe-name-table into integration",
+    "1ebb1a58bf generated files checked and regenerated on the merged tree",
+    "3ad3e9076a Merge fsh-dev into integration",
+    "f651451de4 Merge lane/release-0-3-0-oversight-tests into integration",
+    "24b4a8b627 internal: record the transform argument carrying and read-back residue cards; refresh the item branch lists",
+    "5c91154a24 Merge record/promotion-291-bc5cb7517388 into integration"
+  ],
+  "cards_read_at": "a414d36ff48210828a9ca6162ec8e2149be091cf",
   "cards_at_publish": {
-    "read_at": "f1535c9852b01b6d3c54bd097837016217998759",
+    "read_at": "a414d36ff48210828a9ca6162ec8e2149be091cf",
     "known_by_card": [
       {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.fvm",
-        "card": "C-1216-63"
+        "case": "modules.graph_facts inspect_facts",
+        "card": "C-1216-229"
       },
       {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual.jit",
-        "card": "C-1216-63"
+        "case": "modules.tiles compiled_region_i64_leaf_reads_back",
+        "card": "C-1216-225"
       },
       {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.fvm",
-        "card": "C-1216-63"
+        "case": "modules.tiles compiled_region_invalidation_and_ownership",
+        "card": "C-1216-225"
       },
       {
-        "case": "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.jit",
-        "card": "C-1216-63"
+        "case": "tools.facts facts.inspect_both_libraries",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.facts facts.inspect_kind_by_name",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.facts facts.the_kind_list_is_one_set_in_one_order",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.constant_value",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.escaping_value",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.kind_by_name_calls",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.kind_by_name_moved",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.kind_by_name_targets",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.known_targets",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_integer_ops",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_kind_by_name",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_narrowing",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_value",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_value_elements",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.range_widen",
+        "card": "C-1216-229"
+      },
+      {
+        "case": "tools.program_facts program_facts.shape_value",
+        "card": "C-1216-229"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "53a776a7531d2a0ab24aaa2c1441f23fa7eafd56",
-  "pushed_develop_sha": "f1535c9852b01b6d3c54bd097837016217998759",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "bc5cb7517388221fe00b429e183c4323a440130e",
+  "pushed_develop_sha": "31794d669b14fcb678ef7640edd351388193ed8a",
+  "published_by": "promote.mjs publish, after the measurement"
 }
