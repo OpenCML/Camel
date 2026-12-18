@@ -2229,6 +2229,48 @@ bool GraphDraft::eraseUnreadNodes(std::span<const gc_node_ref_t> nodes) {
     return true;
 }
 
+void GraphDraft::eraseUnusedInputs(
+    std::span<const gc_node_ref_t> first, gc_node_ref_t replacement,
+    const std::function<bool(gc_node_ref_t, bool)> &mayErase, bool forceFirst,
+    const std::function<void(gc_node_ref_t)> &beforeErase) {
+    requireOneWriting("eraseUnusedInputs");
+    if (first.empty()) {
+        return;
+    }
+    // A node leaves only while it has no reader left; taking one out can leave its inputs unread in
+    // turn. Work is popped from the back, so the caller's first nodes are asked in their order and
+    // then an erased node's inputs from the last to the first.
+    const gc_node_ref_t forcedNode = first.front();
+    std::vector<gc_node_ref_t> work(first.rbegin(), first.rend());
+    while (!work.empty()) {
+        const gc_node_ref_t node = work.back();
+        work.pop_back();
+        const bool forced = forceFirst && node == forcedNode;
+        // The questions the graph owns are asked here, once for every caller. A node the graph
+        // names, one whose value is written in place (unless the caller forces the first node), a
+        // node a normal, `with` or chain port still reads, and the replacement stay; the caller's
+        // deletion guard answers the rest.
+        if (node == kInvalidNodeRef || node == replacement || !alive(node) || namesNode(node) ||
+            (!forced && isWrittenInPlace(*this, node)) || !normUsersOf(node).empty() ||
+            !withUsersOf(node).empty() || !syncUsersOf(node).empty() ||
+            (mayErase && !mayErase(node, forced))) {
+            continue;
+        }
+        std::vector<gc_node_ref_t> inputs;
+        for (const auto part : {normInputsOf(node), withInputsOf(node)}) {
+            inputs.insert(inputs.end(), part.begin(), part.end());
+        }
+        for (gc_node_ref_t wait : waitInputsOf(node)) {
+            inputs.push_back(wait);
+        }
+        if (beforeErase) {
+            beforeErase(node);
+        }
+        eraseNode(node);
+        work.insert(work.end(), inputs.begin(), inputs.end());
+    }
+}
+
 namespace {
 
 /// Whether a whole-list edge edit writes down the list the node already has: such a call is no
