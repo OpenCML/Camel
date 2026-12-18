@@ -244,60 +244,45 @@ RewriteStats DraftWritings::rewrite(
         const auto isAnchored = [&](gc_node_ref_t node) {
             return std::find(anchored.begin(), anchored.end(), node) != anchored.end();
         };
-        const auto kept = [&](gc_node_ref_t node) {
-            return draft_.namesNode(node) || isAnchored(node);
-        };
-        const auto unused = [&](gc_node_ref_t node) {
-            return draft_.normUsersOf(node).empty() && draft_.withUsersOf(node).empty() &&
-                   draft_.syncUsersOf(node).empty();
-        };
-        // Remove unread nodes admitted by the selected guards, then their unread inputs. Named
-        // anchors and remaining users independently keep a node. No keeper restores a guard the
-        // caller disabled; a node that takes no part in a rewrite is asked again whether it may go,
-        // so an external access or a write that outlives the call is not erased on this path
-        // either. `step` records physical erasure, which is distinct from whether a retained node
-        // executes.
+        // Remove unread nodes admitted by the selected guards, then their unread inputs. The graph
+        // questions -- alive, named, written in place, remaining readers and the replacement -- are
+        // the draft's (`eraseUnusedInputs`); this engine adds only the rule's admission: an anchor
+        // keeps its node, the selected guards decide whether a node that takes no part may go, and
+        // a statement-block rule forces the first statement it removes (principle 9.11). No keeper
+        // restores a guard the caller disabled; a node that takes no part in a rewrite is asked
+        // again whether it may go, so an external access or a write that outlives the call is not
+        // erased on this path either. `step` records physical erasure, which is distinct from
+        // whether a retained node executes.
         // What this application erased: the worksheet below counts it among the changes a round has
         // to answer for, and the nodes it took out can no longer be asked about anything.
         std::vector<gc_node_ref_t> erasedHere;
-        const auto eraseUnused = [&](gc_node_ref_t first,
-                                     RewriteStep *step,
-                                     bool forceFirst = false) {
-            std::vector<gc_node_ref_t> work{first};
-            while (!work.empty()) {
-                const gc_node_ref_t node = work.back();
-                work.pop_back();
-                // A statement-block rule states which statements of its left side it removes
-                // (principle 9.11): the left-only statements are erased by the rule itself, not
-                // as a node the graph no longer reads, so the deletion guard on effects does not
-                // hold them. The inputs they leave behind still face the guard as usual.
-                const bool forced = forceFirst && node == first;
-                if (!draft_.alive(node) || kept(node) || !unused(node) ||
-                    (shapeOf(node) == 2 && !deletionAllowed(node) && !forced)) {
-                    continue;
-                }
-                std::vector<gc_node_ref_t> inputs;
-                for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
-                    inputs.insert(inputs.end(), part.begin(), part.end());
-                }
-                const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
-                inputs.insert(inputs.end(), waits.begin(), waits.end());
-                if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
-                    auto found = ix.byKey.find(*ix.keyOf[node]);
-                    if (found != ix.byKey.end() && found->second == node) {
-                        ix.byKey.erase(found);
+        const auto discardUnusedInputs = [&](gc_node_ref_t first,
+                                             gc_node_ref_t replacement,
+                                             RewriteStep *step,
+                                             bool forceFirst = false) {
+            draft_.eraseUnusedInputs(
+                std::span<const gc_node_ref_t>(&first, 1),
+                replacement,
+                [&](gc_node_ref_t node, bool forced) {
+                    return !isAnchored(node) &&
+                           (forced || shapeOf(node) != 2 || deletionAllowed(node));
+                },
+                forceFirst,
+                [&](gc_node_ref_t node) {
+                    if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
+                        auto found = ix.byKey.find(*ix.keyOf[node]);
+                        if (found != ix.byKey.end() && found->second == node) {
+                            ix.byKey.erase(found);
+                        }
+                        ix.keyOf[node].reset();
                     }
-                    ix.keyOf[node].reset();
-                }
-                if (step != nullptr) {
-                    step->erased.push_back(node);
-                    step->erasedText.push_back(nodeText(transaction(), node));
-                }
-                draft_.eraseNode(node);
-                ++stats.erased;
-                erasedHere.push_back(node);
-                work.insert(work.end(), inputs.begin(), inputs.end());
-            }
+                    if (step != nullptr) {
+                        step->erased.push_back(node);
+                        step->erasedText.push_back(nodeText(transaction(), node));
+                    }
+                    ++stats.erased;
+                    erasedHere.push_back(node);
+                });
         };
 
         // The rules by the operator their left side is rooted at, in the set's own order. A rule
@@ -1675,12 +1660,11 @@ RewriteStats DraftWritings::rewrite(
                     // -- so a law that keeps a term as its value keeps the term where it was.
                     //
                     // Closing the chain is all this does. The term is then a value nobody reads on
-                    // a chain nobody waits for, and `eraseUnused` right after is what erases it, as
-                    // it erases the root's other discarded inputs. A matched term takes part in a
-                    // rule
-                    // (`takesPart`; the matcher refuses one that does not), so the deletion is the
-                    // plain unread-node one and no guard is asked about it: what a rewrite erases
-                    // is the pass's to decide (design principles :684).
+                    // a chain nobody waits for, and `eraseUnusedInputs` right after is what erases
+                    // it, as it erases the root's other discarded inputs. A matched term takes part
+                    // in a rule (`takesPart`; the matcher refuses one that does not), so the
+                    // deletion is the plain unread-node one and no guard is asked about it: what a
+                    // rewrite erases is the pass's to decide (design principles :684).
                     {
                         const std::vector<gc_node_ref_t> &leftSide = chosenTerms;
                         const auto sitsInLeftSide = [&](gc_node_ref_t at) {
@@ -1705,7 +1689,7 @@ RewriteStats DraftWritings::rewrite(
                         }
                     }
                     erasedHere.clear();
-                    eraseUnused(node, recorded, statementRule);
+                    discardUnusedInputs(node, made, recorded, statementRule);
                     if (rhsValuePattern.kind == Pattern::Kind::Call) {
                         // A rewrite whose value is a call to the function the matched call names
                         // replaces that access: the new call takes the old call's place and
@@ -1781,7 +1765,7 @@ RewriteStats DraftWritings::rewrite(
                                 } else if (dynamicCalleeOf(term) != replacementDynamic) {
                                     continue;
                                 }
-                                eraseUnused(term, recorded, true);
+                                discardUnusedInputs(term, made, recorded, true);
                             }
                         }
                     }
@@ -1791,12 +1775,12 @@ RewriteStats DraftWritings::rewrite(
                         // order, so what is left for each is the plain unread-node deletion.
                         for (gc_node_ref_t target : lhsOnly) {
                             if (draft_.alive(target)) {
-                                eraseUnused(target, recorded, true);
+                                discardUnusedInputs(target, made, recorded, true);
                             }
                         }
                         if (valueGate != kInvalidNodeRef && rhsValueHasAccess &&
                             draft_.alive(valueGate)) {
-                            eraseUnused(valueGate, recorded);
+                            discardUnusedInputs(valueGate, made, recorded);
                         }
                         for (gc_node_ref_t item : rhsStatements) {
                             markDirty(item);

@@ -37,6 +37,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -1073,6 +1074,24 @@ class GraphDraft : public camel::graph::Graph {
     /// never goes while the node that reads it is still there; `true` says every node of the set is
     /// gone.
     bool eraseUnreadNodes(std::span<const gc_node_ref_t> nodes);
+
+    /// Erases the inputs `first` leaves with no reader, then the inputs those leave unread, as one
+    /// graph edit. `replacement` names the node that took their place and is never erased.
+    ///
+    /// The questions that decide whether a node may go are asked here, once for a rewrite rule
+    /// application and for the C++ fold: a node is left alone when it is not alive, the graph names
+    /// it (`namesNode`), its value is written in place, a normal, `with` or chain port still reads
+    /// it, or it is the replacement. What a pass may drop on top of that is the caller's answer:
+    /// `mayErase(node, forced)` is asked after those questions pass, and `forced` is true exactly
+    /// for `first.front()` when `forceFirst` is set. `forceFirst` also exempts that node from the
+    /// written-in-place question, because a statement-block rule removes the statements of its left
+    /// side by the rule itself (design principles 9.11). `beforeErase(node)` runs while the node
+    /// still has its body, for a caller that records the erasure. An erased node's inputs are
+    /// walked in normal, `with`, then wait order, as its own value was read.
+    void eraseUnusedInputs(
+        std::span<const gc_node_ref_t> first, gc_node_ref_t replacement,
+        const std::function<bool(gc_node_ref_t, bool)> &mayErase, bool forceFirst = false,
+        const std::function<void(gc_node_ref_t)> &beforeErase = {});
 
     /// Where the draft stood: the counts its node table and its two slot tables had, the regions it
     /// had, how many writes it had seen, and where the undo journal stood.
