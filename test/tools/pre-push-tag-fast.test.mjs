@@ -15,7 +15,7 @@
  * made a scan of the whole history the answer: a tag's base then resolved to the empty tree and every
  * JavaScript file in the tree was read. A tag push must not depend on what a remote-tracking ref says.
  *
- * The control is the same hook, the same repository, a branch push: none of the ten lines appears,
+ * The control is the same hook, the same repository, a branch push: none of the eleven lines appears,
  * because a branch push does carry commits to read. A fast path that answered for every push would
  * pass the first half and fail this one.
  */
@@ -31,7 +31,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url))
 const REPO = path.resolve(HERE, '..', '..')
 const ZERO = '0'.repeat(40)
 
-/** The eight checks that answer with `pre-push: <name>: nothing judged`, in the order the hook runs them. */
+/** The nine checks that answer with `pre-push: <name>: nothing judged`, in the order the hook runs them. */
 const FUNCTION_CHECKS = [
     'no-force-push',
     'conflict-markers',
@@ -41,6 +41,7 @@ const FUNCTION_CHECKS = [
     'owner-rule-change',
     'work-panel',
     'integration-built',
+    'internal-cap',
 ]
 
 let checks = 0
@@ -119,16 +120,16 @@ try {
     check('the push is done in well under a second', created.seconds < 5, `${created.seconds}s`)
     console.log(`     tag push through the hook: ${created.seconds.toFixed(2)} s, ${linesOf(created.out).length} lines`)
 
-    // 2. The tag already on the remote: the same ten lines and the same speed.
+    // 2. The tag already on the remote: the same eleven lines and the same speed.
     const updated = runHook(dir, `refs/tags/promotion/154 ${tip} refs/tags/promotion/154 ${tip}`)
     check('a tag the remote already holds is allowed too', updated.code === 0, `${updated.code}: ${updated.out}`)
     check(
-        'and asks the same ten checks',
+        'and asks the same function checks',
         FUNCTION_CHECKS.every((name) => linesOf(updated.out).includes(`pre-push: ${name}: nothing judged (a tag names a commit and writes no lines)`)),
         updated.out,
     )
 
-    // 3. The control: a branch push does carry commits, so none of the ten lines is its answer.
+    // 3. The control: a branch push does carry commits, so none of the eleven lines is its answer.
     const branch = runHook(dir, `refs/heads/lane/x ${tip} refs/heads/lane/x ${ZERO}`)
     check('a branch push is not answered with the tag lines', !branch.out.includes('nothing judged (a tag names a commit'), branch.out)
     check('and the working-branch rule still refuses it', branch.code === 1 && /working branches and archive tags stay/.test(branch.out), `${branch.code}: ${branch.out}`)

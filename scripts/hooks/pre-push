@@ -1,6 +1,8 @@
 #!/bin/sh
-# Two rules, both about a branch that must not be written by accident: `develop` (who may push it)
-# and `integration` (what shape an arrival on it must have).
+# Three rules: who may write `develop`; what shape an arrival on `integration` must have; and the
+# internal tree's caps on arrivals to `integration` and `fsh-dev`, judged on the tree of the pushed
+# tip rather than the checkout. The first two are about a branch that must not be written by accident;
+# the third is about the tree a push hands to readers.
 #
 # `develop` has one writer by rule (agents/dispatch.md section 8.3): one lane merges and pushes,
 # every other lane hands its branch over. A rule kept by memory is kept until the next writer
@@ -12,8 +14,9 @@
 #   <local ref> <local sha> <remote ref> <remote sha>
 # and nothing else. A line whose remote ref is `refs/heads/develop` (a delete included -- `(delete)`
 # in the local-ref column) is the one the tree rule is about. A line whose remote ref is
-# `refs/heads/integration` is the one the shape rule is about. A working branch or an archive tag
-# sent to the project's remote is refused (below). Everything else is allowed, which is the normal
+# `refs/heads/integration` is the one the shape rule is about, and the cap rule reads it too; a line
+# whose remote ref is `refs/heads/fsh-dev` is read by the cap rule. A working branch or an archive tag
+# sent to the project's remote is refused (below). Every other ref is allowed, which is the normal
 # case, the gate's own staging push to the host's bare repository included (its refs are
 # `refs/heads/lane-*`, and it goes to the host, not to the project's remote).
 #
@@ -110,6 +113,7 @@ if [ "${1:-}" = '--relaxed' ]; then
 fi
 target_ref='refs/heads/develop'
 integration_ref='refs/heads/integration'
+fsh_dev_ref='refs/heads/fsh-dev'
 
 refs=$(cat)
 # A caller that only wants to know whether this script ran sets the variable and reads this line;
@@ -119,6 +123,11 @@ develop_push=''
 develop_local=''
 develop_remote=''
 integration_pushes=''
+# The pushes whose tip tree is judged against the internal caps: the integration arrivals and the
+# fsh-dev line both reach people who read this tree. `integration_pushes` keeps its own shape for the
+# checks that ask only about arrival on integration; this list is the cap gate's reading of the same
+# push lines.
+cap_pushes=''
 while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
     if [ "$remote_ref" = "$target_ref" ]; then
         develop_push="$target_ref"
@@ -127,6 +136,10 @@ while IFS=' ' read -r local_ref local_sha remote_ref remote_sha; do
     fi
     if [ "$remote_ref" = "$integration_ref" ]; then
         integration_pushes="$integration_pushes$local_ref $local_sha $remote_sha
+"
+    fi
+    if [ "$remote_ref" = "$integration_ref" ] || [ "$remote_ref" = "$fsh_dev_ref" ]; then
+        cap_pushes="$cap_pushes$local_ref $local_sha $remote_ref $remote_sha
 "
     fi
 done <<EOF
@@ -747,6 +760,110 @@ EOF3
 if [ -n "$integration_pushes" ]; then
     check_integration_built
 fi
+
+# --- the internal tree's caps are a wall at the push ---------------------------
+#
+# `scripts/guards.mjs` is the one place the internal caps are read and judged (`_caps` in
+# `scripts/guards-baseline.json`); this hook keeps no copy of a cap number. It asks that tool for the
+# caps-only judgment on the tree of each pushed tip -- `<local_sha>`, not the checkout -- because a
+# working tree can hold files the push does not carry. The question is asked of pushes to `integration`
+# and `fsh-dev`. A tree that carries no `scripts/guards.mjs` has no cap policy to apply, as with the
+# header check above (the hook's throw-away fixtures are such trees).
+#
+# A tip over a cap is refused with the guard's own row -- how far over, and the retention cleanup it
+# names -- and the refusal walks the commits this push carries to name the first one whose tree passes
+# the cap. The walk starts at the remote tip, or at the shared base of a new ref; a remote base already
+# over the cap is named as that, because a commit in this push did not cross it.
+check_internal_cap() {
+    nothing_to_judge internal-cap && return 0
+    [ -n "$cap_pushes" ] || return 0
+    cap_top=$(git rev-parse --show-toplevel 2>/dev/null) || cap_top=''
+    if [ -z "$cap_top" ]; then
+        echo 'pre-push: refusing to push to the internal caps: the tree doing the push could not be found, so the pushed tip tree could not be judged.' >&2
+        exit 1
+    fi
+    [ -f "$cap_top/scripts/guards.mjs" ] || return 0
+    if ! command -v node >/dev/null 2>&1; then
+        echo 'pre-push: refusing to push to the internal caps: node is not on PATH, so the pushed tip tree could not be judged.' >&2
+        echo 'pre-push: the caps are judged by scripts/guards.mjs through scripts/check-internal-size.mjs.' >&2
+        exit 1
+    fi
+    while IFS=' ' read -r cap_local_ref cap_sha cap_remote_ref cap_remote; do
+        [ -n "${cap_local_ref:-}" ] || continue
+        [ "$cap_local_ref" != '(delete)' ] || continue
+        [ -n "${cap_sha:-}" ] || continue
+        case "$cap_sha" in
+            *[!0]*) : ;;
+            *) continue ;;
+        esac
+        # A commit this repository does not hold cannot be sent by git; a fixture's synthetic sha is
+        # not a tree to read.
+        git cat-file -e "$cap_sha^{commit}" 2>/dev/null || continue
+        cap_report=$(node "$cap_top/scripts/guards.mjs" --caps "$cap_sha" 2>&1)
+        cap_state=$?
+        if [ "$cap_state" -eq 0 ]; then
+            continue
+        fi
+        case "$cap_report" in
+            *'OVER THE CAP'*) : ;;
+            *)
+                echo "pre-push: refusing to push $cap_local_ref at $cap_sha: the internal caps could not be read from the pushed tip tree." >&2
+                printf '%s\n' "$cap_report" | sed -e 's/^/pre-push: /' >&2
+                echo 'pre-push: a cap reading that did not complete is not a pass.' >&2
+                exit 1
+                ;;
+        esac
+        case "$cap_remote" in
+            '' | *[!0]*) cap_base=$(new_ref_base "$cap_sha") ;;
+            *) cap_base="$cap_remote" ;;
+        esac
+        cap_base_commit=''
+        if [ -n "$cap_base" ] && git cat-file -e "$cap_base^{commit}" 2>/dev/null; then
+            cap_base_commit="$cap_base"
+        fi
+        cap_already=0
+        if [ -n "$cap_base_commit" ]; then
+            cap_base_report=$(node "$cap_top/scripts/guards.mjs" --caps "$cap_base_commit" 2>&1) || :
+            case "$cap_base_report" in
+                *'OVER THE CAP'*) cap_already=1 ;;
+            esac
+        fi
+        cap_first=''
+        if [ "$cap_already" -eq 0 ]; then
+            if [ -n "$cap_base_commit" ]; then
+                cap_range="$cap_base_commit..$cap_sha"
+            else
+                cap_range="$cap_sha"
+            fi
+            cap_commits=$(git rev-list --reverse --topo-order "$cap_range" -- internal 2>/dev/null) || cap_commits=''
+            for cap_commit in $cap_commits; do
+                cap_one=$(node "$cap_top/scripts/guards.mjs" --caps "$cap_commit" 2>&1) || :
+                case "$cap_one" in
+                    *'OVER THE CAP'*)
+                        cap_first="$cap_commit"
+                        break
+                        ;;
+                esac
+            done
+        fi
+        echo "pre-push: refusing to push $cap_local_ref at $cap_sha: the internal tree of the pushed tip is over a cap." >&2
+        printf '%s\n' "$cap_report" | sed -e 's/^/pre-push: /' >&2
+        if [ "$cap_already" -eq 1 ]; then
+            echo "pre-push: the remote base $cap_base_commit is already over a cap before this push; no commit this push carries crossed it." >&2
+        elif [ -n "$cap_first" ]; then
+            cap_subject=$(git log -n 1 --format=%s "$cap_first" 2>/dev/null) || cap_subject=''
+            echo "pre-push: the first commit this push carries whose tree crosses a cap is $cap_first $cap_subject" >&2
+        else
+            echo "pre-push: the pushed tip tree is over a cap; the first commit this push carries that crosses one could not be located." >&2
+        fi
+        echo 'pre-push: lower the tree by the retention rules the guard names; raising the cap is not the cleanup.' >&2
+        exit 1
+    done <<EOF9
+$cap_pushes
+EOF9
+}
+
+check_internal_cap
 
 # --- the two checks that used to live in `.husky/pre-push` ---------------------------------------
 #

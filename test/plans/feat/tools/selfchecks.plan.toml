@@ -902,6 +902,24 @@ expect_stdout_contains = ["pre-push-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
+# A few seconds. The real pre-push hook over a throw-away repository: a push to `integration` or
+# `fsh-dev` judges the tree of its tip, not the checkout. A tip under a cap passes even while the
+# checkout is over it; a tip one file or one line over is refused with the overage, the first commit
+# whose tree crosses the cap, and the retention cleanup, while the checkout is under it. The caps and
+# the count come from the fixture's copy of `scripts/guards.mjs` and `scripts/check-internal-size.mjs`.
+[[tests]]
+name = "selfchecks.pre_push_internal_cap"
+tier = "slow"
+desc = "`test/tools/pre-push-internal-cap.test.mjs`: the real pre-push hook refuses a push to `integration` or `fsh-dev` whose tip tree is over an internal cap, naming how far over, the first commit in the push that crosses it and the retention cleanup, while a tip under the cap passes even when the checkout is over it; the internal tree is a throw-away fixture."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/pre-push-internal-cap.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["pre-push-internal-cap: ", " checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
+
 # Fast: under 1 s. The real pre-push hook, run by sh with the refs on stdin: a working branch or an
 # archive tag sent to the project's remote is refused, a delete of one is allowed, and a staging
 # push to the build host is left alone.
