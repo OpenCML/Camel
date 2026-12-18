@@ -727,13 +727,41 @@ camel::core::OperId operOf(const NodeView &node, const Handle *handle, const cha
     return graphOf(handle, site).nodeBodyAs<GCOperBody>(handle->index())->oper;
 }
 
+/// The ordinary operand types of a node, in input order, for a price formula. The formula reads
+/// the shapes from these types through the same core shape fact as `graph.shape_dims`; angle-
+/// bracketed (with) arguments are not ordinary operands and are left to the result type.
+std::vector<const Type *>
+costOperandTypes(const Handle *handle, const NodeView &node, const char *site) {
+    std::vector<const Type *> types;
+    if (node.isDraft()) {
+        const auto &draft = node.draft();
+        for (const gc_node_ref_t input : draft.normInputsOf(node.ref)) {
+            const DraftNodeHeader *header = draft.header(input);
+            if (header != nullptr && header->kind != GCNodeKind::Dead) {
+                types.push_back(header->dataType);
+            }
+        }
+    } else {
+        const GCGraph &graph = graphOf(handle, site);
+        for (const gc_node_ref_t input : graph.normInputsOf(handle->index())) {
+            const GCNode *inputNode = graph.containsNodeRef(input) ? graph.node(input) : nullptr;
+            if (inputNode != nullptr && inputNode->kind != GCNodeKind::Dead) {
+                types.push_back(inputNode->dataType());
+            }
+        }
+    }
+    return types;
+}
+
 /// How dear one run of the node is: the relative cost its operator states in its record, and 1.0
-/// for a node whose operator states nothing or that runs no operator (a datum, a port). This is
-/// the node's price, not a total of what it reads; the engine sums the prices of the selected
-/// nodes once each. It is the reading a cost function makes instead of comparing the operator's
-/// name (design principles 9.11, "the cost of an extraction"): the operator's owner says the
-/// number once, in the record, and every cost function that reads it agrees on which of two
-/// writings is dearer.
+/// for a node whose operator states nothing or that runs no operator (a datum, a port).
+/// The reading is the node's price, not a total of what it reads; the engine sums the prices of
+/// the selected nodes once each. It is the reading a cost function makes instead of comparing the
+/// operator's name (design principles 9.11, "the cost of an extraction"): the operator's owner says
+/// the number once, in the record, and every cost function that reads it agrees on which of two
+/// writings is dearer. A record may state the price as a formula over the call's types; the node
+/// supplies its ordinary operand types and its result type, in the draft and in a published graph
+/// alike.
 slot_t relativeCostKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto *handle             = norm.get<Handle *>(0);
     const NodeView node            = viewOf(handle, "graph.relative_cost");
@@ -744,9 +772,21 @@ slot_t relativeCostKernel(ArgsView &, ArgsView &norm, Context &) {
     const camel::ops::Record *record = OperatorTable::instance().recordOf(oper);
     // `1.0` here is *this* reading's policy for an operator that states no cost -- a cost function
     // needs a number and picks one -- and not the record's answer, which is "not stated". The two
-    // are kept apart in the record (`Record::relativeCost`), so a caller that must know the
+    // are kept apart in the record (`Record::relativeCostAt`), so a caller that must know the
     // difference can ask it.
-    return toSlot<Float64>(record == nullptr ? 1.0 : record->relativeCostStated().value_or(1.0));
+    if (record == nullptr) {
+        return toSlot<Float64>(1.0);
+    }
+    if (!record->relativeCostIsFormula()) {
+        return toSlot<Float64>(record->relativeCostStated().value_or(1.0));
+    }
+    const std::vector<const Type *> operandTypes =
+        costOperandTypes(handle, node, "graph.relative_cost");
+    const camel::ops::CostInputs inputs{
+        .operands = operandTypes,
+        .result   = node.dataType(),
+    };
+    return toSlot<Float64>(record->relativeCostAt(inputs).value_or(1.0));
 }
 
 /// Whether the node's operator is pure: it writes nothing, neither state of the program nor

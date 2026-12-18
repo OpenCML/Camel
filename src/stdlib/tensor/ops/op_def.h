@@ -24,6 +24,7 @@
 #include "../type.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_semantics.h"
+#include "camel/ops/operator_record.h"
 #include "vjp.h"
 
 #include <functional>
@@ -157,6 +158,11 @@ struct OpDef {
     InferFn infer;
     operator_t kernel;
     OpTraits traits;
+    /// How dear one run is, from the types of the ordinary operands and the result. Empty when the
+    /// operator states no price; the definition's owner writes it beside the operator, beside
+    /// `infer` and `kernel`, and the registry states it in the operator's record through the same
+    /// C++ entrance a scalar constant uses.
+    camel::ops::CostFormula cost;
     /// The kernel takes the with-arguments of a call after the ordinary ones, as one list
     /// (`reshape<shape>(x)` is the kernel's `(x, shape)`): the operator is registered with that
     /// fact (OperatorTraits::withAfterNorm), the resolver and the index semantics read the joined

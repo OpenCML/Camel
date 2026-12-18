@@ -54,6 +54,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/type/composite/array.h"
 #include "catalog.h"
+#include "cost.h"
 #include "support.h"
 #include <array>
 #include <format>
@@ -163,6 +164,7 @@ OpDef reduceAxisDef(
         .infer     = reduceAxisInfer(Op),
         .kernel    = &positionally<reduceAxisKernel<Op>>,
         .traits    = {},
+        .cost      = &reductionCost,
         // One call spelling: `t` in the parentheses, the axis and the flag in angle brackets
         // (`mean<0>(xs)`, `argmin<0, true>(rows)`). `ordinaryParams` is one, so
         // `OpDefResolver::resolveForCall` refuses a call that writes the axis in the parentheses --
@@ -881,7 +883,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = wholeReductionInfer(k::ReduceOp::Sum),
             .kernel    = &sumAllKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(reduceAxisDef<k::ReduceOp::Sum>("sum_axis", "sum", "T[...]"));
     defs.push_back(
         OpDef{
@@ -891,7 +894,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = wholeReductionInfer(k::ReduceOp::Mean),
             .kernel    = &meanAllKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(reduceAxisDef<k::ReduceOp::Mean>("mean_axis", "mean", "T[...]"));
     // The two stated twins of the reductions above (`sumStatedKernel`, `meanAxisStatedKernel`):
     // the same value, with the extents the reverse law needs as an operand of its own.
@@ -903,7 +907,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = sumStatedInfer,
             .kernel    = &sumStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name    = "mean_axis_stated",
@@ -916,7 +921,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T[...]",
             .infer     = meanAxisStatedInfer,
             .kernel    = &meanAxisStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     // The two stated twins the lane reductions and the whole-tensor mean were missing
     // (`sumAxisStatedKernel`, `meanStatedKernel`): the same value as the operator above them, with
     // the extents the reverse law reads as a parameter beside them.
@@ -932,7 +938,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T[...]",
             .infer     = sumAxisStatedInfer,
             .kernel    = &sumAxisStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name      = "mean_stated",
@@ -941,7 +948,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = meanStatedInfer,
             .kernel    = &meanStatedKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     // The two stated extrema (`extremumAxisStatedKernel`): the value is the axis form's, and the
     // mask is the selection its adjoint needs -- an extremum sends the whole cotangent to every
     // position that holds it, which is not a spread the extents alone could rebuild.
@@ -958,7 +966,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T[...]",
             .infer     = extremumAxisStatedInfer<k::ReduceOp::Max>(),
             .kernel    = &extremumAxisStatedKernel<k::ReduceOp::Max>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name    = "min_axis_stated",
@@ -972,7 +981,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T[...]",
             .infer     = extremumAxisStatedInfer<k::ReduceOp::Min>(),
             .kernel    = &extremumAxisStatedKernel<k::ReduceOp::Min>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(reduceAxisDef<k::ReduceOp::Max>("max_axis", "max", "T[...]"));
     defs.push_back(reduceAxisDef<k::ReduceOp::Min>("min_axis", "min", "T[...]"));
     defs.push_back(reduceAxisDef<k::ReduceOp::ArgMax>("argmax_axis", "argmax", "int[...]"));
@@ -985,7 +995,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = wholeReductionInfer(k::ReduceOp::Max),
             .kernel    = &extremumAllKernel<k::ReduceOp::Max>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name      = "min",
@@ -994,7 +1005,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "T",
             .infer     = wholeReductionInfer(k::ReduceOp::Min),
             .kernel    = &extremumAllKernel<k::ReduceOp::Min>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name      = "argmax",
@@ -1003,7 +1015,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "int",
             .infer     = wholeReductionInfer(k::ReduceOp::ArgMax),
             .kernel    = &extremumAllKernel<k::ReduceOp::ArgMax>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
     defs.push_back(
         OpDef{
             .name      = "argmin",
@@ -1012,7 +1025,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "int",
             .infer     = wholeReductionInfer(k::ReduceOp::ArgMin),
             .kernel    = &extremumAllKernel<k::ReduceOp::ArgMin>,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &reductionCost});
 
     defs.push_back(
         OpDef{
@@ -1023,6 +1037,7 @@ std::vector<OpDef> reductionOps() {
             .infer          = softmaxInfer,
             .kernel         = &positionally<softmaxKernel>,
             .traits         = {},
+            .cost           = &elementwiseCost,
             .withAfterNorm  = true,
             .ordinaryParams = 1});
     defs.push_back(
@@ -1034,6 +1049,7 @@ std::vector<OpDef> reductionOps() {
             .infer          = softmaxInfer,
             .kernel         = &positionally<logSoftmaxKernel>,
             .traits         = {},
+            .cost           = &elementwiseCost,
             .withAfterNorm  = true,
             .ordinaryParams = 1});
     defs.push_back(
@@ -1047,7 +1063,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "float[...]",
             .infer     = floatLikeFirst,
             .kernel    = &softmaxGradKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &elementwiseCost});
     defs.push_back(
         OpDef{
             .name    = "layer_norm",
@@ -1060,7 +1077,8 @@ std::vector<OpDef> reductionOps() {
             .resultDoc = "float[...]",
             .infer     = layerNormInfer,
             .kernel    = &layerNormKernel,
-            .traits    = {}});
+            .traits    = {},
+            .cost      = &elementwiseCost});
     setVjp(defs, "sum", &sumVjp);
     setVjp(defs, "mean", &meanVjp);
     setVjp(defs, "max", &extremumAllVjp);

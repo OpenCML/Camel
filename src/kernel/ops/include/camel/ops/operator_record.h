@@ -150,6 +150,45 @@ template <typename T> struct Stated {
     }
 };
 
+/**
+ * What a price formula is told about one call: the types of the ordinary (normal) operands and
+ * the type of the result. The shapes come from those types through the same shape fact a cost
+ * function reads (`camel/runtime/core_facts.h`), never from the spelling of a type or from a
+ * node's name. Operands the call writes in angle brackets are not ordinary operands; a formula
+ * that needs the result of a stated call reads it from the result type.
+ */
+struct CostInputs {
+    std::span<const type::Type *const> operands;
+    const type::Type *result = nullptr;
+};
+
+/// How dear one run of an operator is, computed from the call's types rather than stated as one
+/// number. The formula is written by the operator's owner beside its declaration; every cost
+/// function that reads the record gets this one answer.
+using CostFormula = std::function<double(const CostInputs &)>;
+
+/**
+ * One price: either a constant, or a formula over the call's types. They are the same item of the
+ * record, so a second entrance may not state one where the other stated the other; a formula is
+ * shared by pointer, and two entrances that stated the same formula value are still two
+ * statements (the registry has no structural equality for a callable).
+ */
+struct CostPrice {
+    enum class Kind : std::uint8_t { Constant, Formula };
+
+    Kind kind       = Kind::Constant;
+    double constant = 1.0;
+    std::shared_ptr<const CostFormula> formula;
+
+    bool isFormula() const { return kind == Kind::Formula; }
+    bool operator==(const CostPrice &other) const {
+        if (kind != other.kind) {
+            return false;
+        }
+        return kind == Kind::Constant ? constant == other.constant : formula == other.formula;
+    }
+};
+
 /// The type of a call of the operator: what a declaration states, and what the type rule
 /// answers for a call whose argument types are known.
 struct Signature {
@@ -325,11 +364,13 @@ struct Record {
      * extraction"). It is the property a cost function reads instead of the operator's name: the
      * writing of a value costs this number plus the costs of the values it reads, so a target
      * says once, here, that a division is dearer than a multiplication -- and the same number
-     * holds on every target that does not state its own. Not stated: nobody said, and one run
-     * costs as much as the cheapest one (1.0), which is how a node was counted before this
-     * number existed. Read through `relativeCostOf()`.
+     * holds on every target that does not state its own. A price is a constant or a formula over
+     * the call's operand and result types; a formula lets a tensor operator price the work its
+     * shapes describe (matrix multiply, reduction, elementwise) without any cost function
+     * learning its name. Not stated: nobody said, and one run costs as much as the cheapest one
+     * (1.0), which is how a node was counted before this number existed.
      */
-    Stated<double> relativeCost;
+    Stated<CostPrice> relativeCost;
 
     /**
      * The type of a call. The type rule below answers it for a call whose argument types are
@@ -490,14 +531,39 @@ struct Record {
     /// A call of it may fail: `panic` is stated true, or nobody stated it.
     bool mayFault() const { return !panic.stated() || panic.value; }
 
-    /// How dear one run of it is, if the operator says: `std::nullopt` when nobody stated a cost,
-    /// which is a different answer from a stated 1.0 and is kept different here. A target that
-    /// needs a number for an unstating operator picks its own -- and says that it is picking one,
-    /// at the place that picks it (`graph.relative_cost`), rather than reading its policy as the
-    /// record's statement. Writing the default here read a silence as a value: `cost` stated 1.0
-    /// and `cost` never stated were the same double.
+    /// How dear one run of it is, when the operator states a constant: `std::nullopt` when nobody
+    /// stated a cost or when the statement is a formula. The two are kept apart because a target
+    /// that needs a number for an unstating operator picks its own -- and says that it is picking
+    /// one, at the place that picks it (`graph.relative_cost`) -- rather than reading its policy
+    /// as the record's statement. Writing the default here read a silence as a value: `cost`
+    /// stated 1.0 and `cost` never stated were the same double.
     std::optional<double> relativeCostStated() const {
-        return relativeCost.stated() ? std::optional<double>(relativeCost.value) : std::nullopt;
+        return relativeCost.stated() && !relativeCost.value.isFormula()
+                   ? std::optional<double>(relativeCost.value.constant)
+                   : std::nullopt;
+    }
+
+    /// The operator stated a price, as a constant or as a formula.
+    bool relativeCostIsStated() const { return relativeCost.stated(); }
+
+    /// The operator stated its price as a formula over the call's types.
+    bool relativeCostIsFormula() const {
+        return relativeCost.stated() && relativeCost.value.isFormula();
+    }
+
+    /// The price one call costs, asked with the call's types. `std::nullopt` when the operator
+    /// states no price; a constant answers without reading the inputs. A cost function that needs
+    /// a number for an unstated operator still picks its own; this is the record's answer only.
+    std::optional<double> relativeCostAt(const CostInputs &inputs) const {
+        if (!relativeCost.stated()) {
+            return std::nullopt;
+        }
+        if (relativeCost.value.isFormula()) {
+            return relativeCost.value.formula && *relativeCost.value.formula
+                       ? std::optional<double>((*relativeCost.value.formula)(inputs))
+                       : std::nullopt;
+        }
+        return relativeCost.value.constant;
     }
 
     /// Whether running it is visible outside the program, which is what orders two effects of
@@ -711,6 +777,11 @@ class CppRegistration {
     /// zero; 1.0 is the cheapest run and is what an operator whose registration states nothing
     /// is read as (`Record::relativeCostOf`).
     CppRegistration &relativeCost(double cost);
+
+    /// `cost`: the same item, stated as a formula over the call's operand and result types. The
+    /// operator's owner writes it beside the operator's declaration; a target's cost function
+    /// reads the answer through `Record::relativeCostAt`.
+    CppRegistration &relativeCost(CostFormula formula);
 
     CppRegistration &folder(TypeFolder folder);
     CppRegistration &inPlaceForm(std::string_view form);

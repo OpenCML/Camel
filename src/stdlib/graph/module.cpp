@@ -244,6 +244,7 @@ class GraphModule final : public BuiltinModule {
                 {"constant", true},
                 {"effects", true},
                 {"shape_text", true},
+                {"shape_dims", true},
                 {"permissions", true},
                 {"range", true},
                 // equality of two handles
@@ -379,6 +380,7 @@ class GraphModule final : public BuiltinModule {
                     {"constant", readsDraft},
                     {"effects", readsDraft},
                     {"shape_text", readsDraft},
+                    {"shape_dims", readsDraft},
                     {"permissions", readsDraft},
                     {"range", readsDraft},
                 });

@@ -1,0 +1,64 @@
+/**
+ * One three-matrix product with two associations that cost different amounts.
+ *
+ * `(A @ B) @ C` for A[1000, 2], B[2, 1000], C[1000, 2] computes two products of 2,000,000
+ * multiply-adds each; `A @ (B @ C)` computes products of 4,000 and 4,000. The rule below writes the
+ * right association from the left one, so saturation leaves both writings of the same value. The
+ * extraction's default cost reads each operator's formula from the record with the types of that
+ * call, and keeps the right association; the node count cannot tell the two associations apart (a
+ * product is two nodes either way), so the shapes and prices printed by `report` are the reading.
+ */
+import { Node, Graph, nodes, op, op_name, name, graphs, relative_cost, shape_text } from graph
+import { saturate } from rewrite
+import { reshape, full, matmul } from tensor
+
+rule right_associate(a: f32[1000, 2], b: f32[2, 1000], c: f32[1000, 2]) {
+    matmul(matmul(a, b), c) => matmul(a, matmul(b, c))
+}
+
+/// The saturation only: the value `chain` returns is left with both associations, nothing extracted.
+export func tabled::<F>(p: F) => F! {
+    return p->saturate<[right_associate]>
+}
+
+func opText(n: Node) => string {
+    return match op(n) {
+        case null => ''
+        case o => op_name(o)
+    }
+}
+
+func isMatmul(n: Node) => bool {
+    return opText(n) == 'tensor:matmul'
+}
+
+/// The product nodes of `chain` after whatever the pipeline named before this pass did: their
+/// result shapes (which association they belong to) and their own prices (the formula's answer for
+/// that call).
+export func report::<F>(p: F) => F! spelling sync {
+    let rows = view d = p {
+        let found = graphs(d)->filter<func (g: Graph) => bool {
+            name(g) == 'chain'
+        }>
+        nodes(found[0])->filter<func (n: Node) => bool {
+            isMatmul(n)
+        }>->map<func (n: Node) => string {
+            '{} {}'->format<shape_text(n) ?? '-', relative_cost(n)>
+        }>()
+    }
+    println('chain matmuls', len(rows))
+    println('chain rows', rows->join<' | '>)
+    return p
+}
+
+func chain(a: f32[1000, 2], b: f32[2, 1000], c: f32[1000, 2]) => f32[1000, 2] {
+    return matmul(matmul(a, b), c)
+}
+
+func main() sync {
+    let a = reshape<[1000, 2]>(full([1000, 2], f32(1.0)))
+    let b = reshape<[2, 1000]>(full([2, 1000], f32(1.0)))
+    let c = reshape<[1000, 2]>(full([1000, 2], f32(1.0)))
+    let d = chain(a, b, c)
+    println(d[0][0])
+}
