@@ -35,6 +35,7 @@
 #include <cstdio>
 #include <format>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -239,6 +240,9 @@ class CamelPassApplier final : public GraphIRPass {
         const auto *function = camel::core::rtdata::fromSlot<::Function *>(
             camel::core::rtdata::falliblePayload(result));
         const Program *produced = function->program();
+        // Held for as long as this pass lives: the function value that carries the program is a
+        // slot in a C++ local, which is no root, and the caller reads the program after the call.
+        producedHold_.emplace(*context_, produced);
         if (produced->root() == nullptr || produced->root()->id() != function->graphId()) {
             failWithErrorValue(
                 camel::core::rtdata::makeError(
@@ -247,12 +251,6 @@ class CamelPassApplier final : public GraphIRPass {
                     "transformed",
                     "<" + module_ + "::" + function_ + ">"));
             return nullptr;
-        }
-        // Only the installed program is replaced. A pass over a private program (onnx.export's
-        // working copy, a specialization's detached snapshot) leaves the context's program as it
-        // is; the commit already keeps the produced program alive as a detached one.
-        if (produced != program) {
-            context_->installRuntimeProgramIfCurrent(program, produced);
         }
         return produced;
     }
@@ -270,6 +268,7 @@ class CamelPassApplier final : public GraphIRPass {
     bool rewritesThroughTheGraphModuleOnly() const override { return true; }
 
   private:
+    std::optional<camel::runtime::ProgramHold> producedHold_;
     std::string module_;
     std::string function_;
     std::vector<CamelParam> params_;

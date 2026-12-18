@@ -202,11 +202,11 @@ struct SplitGraph {
     /// The programs of the cuts this one's value half calls: **one per direct callee cut**, in the
     /// order the callee table took them and without repeats. A cut whose value half calls a
     /// pair-answering callee answers the call with that callee's forward half, which is a graph the
-    /// nested build's own program holds, so this build has to adopt that program or the call names a
-    /// graph its program does not hold. Nothing deeper is listed here and nothing deeper needs to be:
-    /// `Program::adoptMissing` carries `added ∪ taken` (`Program::bindTaken`), so the nested program
-    /// already hands on the graphs of *its* callees, however far down the chain goes. Empty for a cut
-    /// none of whose callees had to be cut.
+    /// nested build's own program holds, so this build has to adopt that program or the call names
+    /// a graph its program does not hold. Nothing deeper is listed here and nothing deeper needs to
+    /// be: the session's adoption carries `added ∪ taken` (`Program::bindTaken`), so the nested
+    /// program already hands on the graphs of *its* callees, however far down the chain goes. Empty
+    /// for a cut none of whose callees had to be cut.
     ///
     /// Held, not named: the adopt that reads these (`buildSplitGraph`, "Adopted, not rebuilt") runs
     /// after the nested build returned, and the nested build's own root died with it -- a bare

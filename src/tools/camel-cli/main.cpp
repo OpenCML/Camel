@@ -647,15 +647,15 @@ int runCommand(int argc, char *argv[]) {
             }
             if (Inspect::dumpGIR) {
                 GraphVizDumpPass pass(ctx);
-                (void)pass.apply(ctx->runtimeProgram(), os);
+                (void)pass.apply(ctx->entryProgram(), os);
             }
             if (Inspect::dumpTNS) {
                 TopoNodeSeqDumpPass pass(ctx);
-                (void)pass.apply(ctx->runtimeProgram(), os);
+                (void)pass.apply(ctx->entryProgram(), os);
             }
             if (Inspect::dumpInstances) {
-                if (ctx->runtimeProgram()->root()) {
-                    camel::runtime::dumpOperatorInstances(*ctx->runtimeProgram(), os);
+                if (ctx->entryProgram()->root()) {
+                    camel::runtime::dumpOperatorInstances(*ctx->entryProgram(), os);
                 }
             }
             if (Inspect::dumpTags) {
@@ -705,12 +705,15 @@ int runCommand(int argc, char *argv[]) {
                 }
                 if (allKinds || !wantedOlder.empty()) {
                     camel::runtime::fact::FactStore &olderStore = ctx->facts();
-                    camel::runtime::fact::computeFacts(olderStore, *ctx->runtimeProgram());
+                    camel::runtime::fact::computeFacts(olderStore, *ctx->entryProgram());
                     camel::runtime::fact::dumpFacts(
-                        olderStore, *ctx->runtimeProgram(), os, wantedOlder);
+                        olderStore,
+                        *ctx->entryProgram(),
+                        os,
+                        wantedOlder);
                 }
                 if (allKinds || !wantedFacts.empty()) {
-                    auto *root = ctx->runtimeProgram()->root();
+                    auto *root = ctx->entryProgram()->root();
                     camel::facts::Store *store =
                         root != nullptr ? camel::facts::storeHolding(*root) : nullptr;
                     if (store == nullptr) {
@@ -775,7 +778,7 @@ int runCommand(int argc, char *argv[]) {
                             }
                         }
                         const std::vector<camel::runtime::GCGraph *> graphs =
-                            camel::runtime::collectReachableGraphs(*ctx->runtimeProgram());
+                            camel::runtime::collectReachableGraphs(*ctx->entryProgram());
                         for (auto *graph : graphs) {
                             if (graph == nullptr || movedWanted.empty()) {
                                 continue;
@@ -858,10 +861,10 @@ int runCommand(int argc, char *argv[]) {
                 // leave equal is reported: the numbering has no criterion of the graph left for it,
                 // and it places that part in the order the nodes were created in rather than
                 // passing that order off as a compared minimum.
-                if (ctx->runtimeProgram()->root()) {
+                if (ctx->entryProgram()->root()) {
                     const camel::runtime::CanonicalProgram numbering(
-                        *ctx->runtimeProgram(),
-                        *ctx->runtimeProgram()->root());
+                        *ctx->entryProgram(),
+                        *ctx->entryProgram()->root());
                     os << numbering.tiesText();
                 }
             }
@@ -873,7 +876,7 @@ int runCommand(int argc, char *argv[]) {
                 // `camel/runtime/storage_reuse.h`: the tool reports, it does not make an update
                 // in-place.
                 camel::runtime::dumpStorageReuse(
-                    *ctx->runtimeProgram(),
+                    *ctx->entryProgram(),
                     os,
                     ctx->sourceContext().get());
             }
@@ -884,7 +887,7 @@ int runCommand(int argc, char *argv[]) {
                 // the plan the compile produced; the observed half is the counters, which are the
                 // run's and stay 0 under inspect (nothing executes).
                 camel::runtime::dumpOperatorReuse(
-                    *ctx->runtimeProgram(),
+                    *ctx->entryProgram(),
                     os,
                     ctx->sourceContext().get());
             }
@@ -897,7 +900,7 @@ int runCommand(int argc, char *argv[]) {
                 // same reading to name the condition that answered "not in place" on a row; the row
                 // is the row without it.
                 camel::runtime::dumpLoopStateReuse(
-                    *ctx->runtimeProgram(),
+                    *ctx->entryProgram(),
                     os,
                     ctx->sourceContext().get(),
                     Inspect::dumpLoopStateWhy);
@@ -994,8 +997,8 @@ int runCommand(int argc, char *argv[]) {
         CAMEL_LOG_INFO_S(
             "Main",
             "run | compile | runtime_root={} | user_modules={}",
-            ctx->runtimeProgram()->root() ? ctx->runtimeProgram()->root()->name()
-                                          : std::string{"<none>"},
+            ctx->entryProgram()->root() ? ctx->entryProgram()->root()->name()
+                                        : std::string{"<none>"},
             ctx->allUserModules().size());
 
         if (selectedCommand == Command::Run) {
@@ -1044,7 +1047,11 @@ int runCommand(int argc, char *argv[]) {
                         ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
                         return 1;
                     }
-                    const auto *program = ctx->runtimeProgram();
+                    const auto *program = ctx->entryProgram();
+                    // The loaded program is no root of the context: the driver holds it while it
+                    // sets the run up, and the passes hold what they are given.
+                    std::optional<camel::runtime::ProgramHold> programHold;
+                    programHold.emplace(*ctx, program);
                     if (phase::counting()) {
                         // The size of the program as the passes receive it.
                         const GraphStats stats = collectGraphStats(*program, program->root());
@@ -1059,6 +1066,7 @@ int runCommand(int argc, char *argv[]) {
                         ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
                         return 1;
                     }
+                    programHold.emplace(*ctx, program);
                     // What `main` returns goes to the output when its declaration asks for it: the
                     // file given with -o, else standard output for the values that join the
                     // program's output. The value is `main`'s own; the exit code comes only from
@@ -1119,6 +1127,10 @@ int runCommand(int argc, char *argv[]) {
                             passWarningStream() << std::flush;
                         },
                         nullptr);
+                    // From here the passes hold what they are given, and the pipeline's own value
+                    // is the result of each; nothing keeps the loaded program once the first pass
+                    // is past it.
+                    programHold.reset();
                     auto result = applyPassesDetailed(program, Run::resolvedPassList, ctx, os);
                     program     = result.program;
                     if (result.errored()) {

@@ -9,8 +9,8 @@
 // g3' = 8*27 = 216. The backward half is the linear map, so it is dx -> 216*dx at x = 3:
 // 216 at dx = 1, 432 at dx = 2, 0 at dx = 0.
 //
-// What this case is *for* is the value pair: before `Program::adoptMissing` carried what the program
-// it adopted had itself adopted, this program stopped in the node VM before printing anything, on the
+// What this case is *for* is the value pair: with adoption that drops what the program it adopted
+// had itself taken in, this program stops in the node VM before printing anything, on the
 // direct call the outermost forward half writes to the forward half of the cut below it. The three
 // `d` lines are printed as the map's own reading and are not the numbers above yet: they are
 // 128.0 and 648.0, the same at every dx, because the cut takes a parameter's

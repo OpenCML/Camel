@@ -456,37 +456,20 @@ inline bool isIntegerPrimitive(Type *type) {
 
 // A literal that could not be converted to the type its position asks for: out of the range
 // of a narrower numeric type (`let b: i32 = 3000000000`), a decimal literal in an integer type
-// (`let x: int = 1.9`), or a value of another type. One diagnostic says which literal, which
-// type, and why.
+// (`let x: int = 1.9`), or a value of another numeric type. One diagnostic says which literal,
+// which type, and why.
 //
-// A text where a number is expected is not a range problem and not a text that is not a number
-// either: there is no implicit text-to-number conversion (design principles 5.1), so it is a
-// type mismatch, reported with the diagnostic the same position gives a variable of type
-// `string` (DeclaredTypeMismatch in a declared position, DynamicCastForbidden for an explicit
-// `as`).
+// A text where a number is expected, or a number where a text is expected, is not this failure:
+// there is no implicit conversion either way (design principles 5.1), and the GIR layer reports
+// it as the type mismatch the position gives any other value (DeclaredTypeMismatch or
+// DynamicCastForbidden). The GCT leaves those literals to the annotation or cast node.
 //
 // `written` is the element's text as it is in the source, when the caller can read it (design
 // principles 5.1: the message quotes the source's spelling); empty falls back to the value.
-// `explicitCast` says the literal stands under an `as` conversion rather than in a declared
-// position.
 template <typename Diags, typename Range>
 inline void reportLiteralCastFailure(
     Diags &diags, const Range &range, const data_ptr_t &data, Type *type,
-    const std::string &written = {}, bool explicitCast = false) {
-    if (data->type()->code() == TypeCode::String || type->code() == TypeCode::String) {
-        // Either way round (`'1.5'` where a float is expected, `42` where a text is expected):
-        // a value and a text are not converted implicitly (design principles 5.1).
-        if (explicitCast) {
-            diags->of(SemanticDiag::DynamicCastForbidden)
-                .at(range)
-                .commit(data->type()->toString(), type->toString());
-        } else {
-            diags->of(SemanticDiag::DeclaredTypeMismatch)
-                .at(range)
-                .commit(data->type()->toString(), type->toString());
-        }
-        return;
-    }
+    const std::string &written = {}) {
     std::string reason;
     if (const std::string notFit = literalNotFitReason(data, type); !notFit.empty()) {
         reason = notFit;

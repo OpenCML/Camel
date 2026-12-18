@@ -12,9 +12,8 @@
 // split_linear_across_a_call, which reads `lin` itself), so the pullback found no cotangent to send
 // and assembled the answer from nothing. The two-level reading was worse than wrong: it stopped the
 // run with `a direct call names a function whose graph is not in the program's graph table`, because
-// a cut adopts its callee's program and not the cuts *that* program adopted
-// (`include/camel/runtime/program.h#Program::adoptMissing` carried only the graphs a program added
-// itself).
+// a cut adopted its callee's program and not the cuts *that* program adopted (an adoption that
+// carries only the graphs a program added itself).
 import rulesets.jvp
 import rulesets.transpose
 import { grad } from vjp

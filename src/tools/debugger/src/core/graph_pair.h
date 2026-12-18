@@ -47,7 +47,7 @@ graphOf(const camel::core::context::context_ptr_t &ctx, const camel::graph::Grap
     if (ctx == nullptr || view == nullptr) {
         return nullptr;
     }
-    if (const camel::runtime::Program *program = ctx->runtimeProgram()) {
+    if (const camel::runtime::Program *program = ctx->entryProgram()) {
         for (GraphHandle graph : program->graphs()) {
             if (graph != nullptr && &graph->view() == view) {
                 return graph;

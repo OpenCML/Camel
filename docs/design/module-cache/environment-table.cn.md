@@ -15,7 +15,7 @@
 - **函数值 = `{Program*, GraphId, 闭包}`**。`Function` 的成员是 `program_`、`graphId_`、`closure_`（`src/kernel/include/camel/core/rtdata/func.h#Function`），`Function::graph()` 就是 `program_->graph(graphId_)`（`src/kernel/core/rtdata/func.cpp#Function::graph`）。
 - **`Program` 是"`GraphId` → 该图当前版本"的表**：遍历不修改它，换表的入口只有整表赋值与 `adoptMissing`（吸收另一个程序的表）；它是流水线在遍之间传的东西、上下文里装着的那一个、函数值找图的唯一通道（`src/kernel/include/camel/runtime/program.h#Program`）。
 - **名字按程序一份**。`ProgramExports` 的注释写明"一个程序一张导出表；同一个模块可以同时参与几个程序"，量词落在**程序**上（`src/kernel/include/camel/core/module/module.h#ProgramExports`）。
-- **程序换代时函数值被就地改**。提交路径上 `retargetFunctions` 把图静态槽里的函数值重绑到新程序（`src/kernel/runtime/program.cpp#retargetFunctions`，调用点在提交一侧 `src/kernel/runtime/draft_session.cpp`）；`Function::rebind` 的调用点还有 `src/stdlib/graph/txn.cpp`、`src/stdlib/rewrite/module.cpp`、`src/stdlib/std/exec/pass_call_operator.cpp`。
+- **程序换代时函数值仍绑在旧程序上**。提交只交出新程序（`src/kernel/runtime/draft_session.cpp#runCommit`），不改图静态槽里的函数值：旧函数值继续执行旧图；`Function::rebind` 的调用点还有 `src/stdlib/graph/txn.cpp`、`src/stdlib/rewrite/module.cpp`、`src/stdlib/std/exec/pass_call_operator.cpp`。
 
 ### 1.2 为什么换（三笔代价，都是模块缓存先撞上的）
 

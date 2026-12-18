@@ -301,11 +301,11 @@ class Program final : public camel::core::rtdata::Object {
         return index < own_.size() && own_[index] != 0;
     }
     /// Binds `graph` as one the satellite adds. A graph this program adds is one it made, and that
-    /// identity travels with the graph: `adoptMissing` hands it on, and a session that adopts it
-    /// carries it into the commit's record (`RuntimeGraphDraftSession::adoptProgram`), so a pass
-    /// that adopts a graph another program made is not refused for a graph it did not introduce.
-    /// `bind` records nothing -- the encoder of a library or definition program uses it -- which is
-    /// what keeps a real adoption refused and named.
+    /// identity travels with the graph: a session that adopts it hands it on and carries it into
+    /// the commit's record (`RuntimeGraphDraftSession::adoptProgram`), so a pass that adopts a
+    /// graph another program made is not refused for a graph it did not introduce. `bind` records
+    /// nothing -- the encoder of a library or definition program uses it -- which is what keeps a
+    /// real adoption refused and named.
     void bindOwn(GraphId id, GCGraph *graph) {
         satellite_ = true;
         bind(id, graph);
@@ -331,27 +331,6 @@ class Program final : public camel::core::rtdata::Object {
     }
     /// Makes the program a satellite of what it holds.
     void makeSatellite() { satellite_ = true; }
-    /// Binds the graphs `other` owns that this program does not hold. What `other` owns is closed
-    /// under adoption -- every graph it took in was marked when it took it -- so one call hands on
-    /// the whole chain `other` stands on, and no program is ever walked: two programs that adopted
-    /// each other cannot recurse, and a second call adds nothing because a graph already held is
-    /// left as it is. An entry `other` inherited from its base is not handed on; that version is
-    /// the base's, and a later commit may have moved past it. The graphs `other` made are handed
-    /// on as made, closed the same way: a program that took such a graph in records it as made
-    /// (its own `bindTaken`), so the maker's identity travels down a chain as far as the graph
-    /// does.
-    void adoptMissing(const Program &other) {
-        if (&other == this) {
-            return;
-        }
-        for (size_t index = 0; index < other.byId_.size(); ++index) {
-            const GraphId id = static_cast<GraphId>(index);
-            if (other.byId_[index] != nullptr && other.owns(id) && graph(id) == nullptr) {
-                const uint32_t key = static_cast<uint32_t>(index);
-                bindTaken(id, other.byId_[index], other.made_.contains(key));
-            }
-        }
-    }
     /// Construction; see the file comment.
     void bind(GraphId id, GCGraph *graph) {
         ++version_;
@@ -387,8 +366,8 @@ class Program final : public camel::core::rtdata::Object {
     ///
     /// Written by three places only, and each says who made the graph: `setMadeGraphs` (the commit
     /// that produced this program), `bindOwn` (a satellite program adds it) and
-    /// `bindTaken(..., made)` (a program that declared the graph made handed it on through
-    /// `adoptMissing`). `bind` writes none of them: a library or definition program is encoded with
+    /// `bindTaken(..., made)` (a session adopted a graph the program that made it declared made).
+    /// `bind` writes none of them: a library or definition program is encoded with
     /// `bind`, so it declares no made graph and adopting its graphs is still the violation the
     /// boundary names.
     bool hasMadeGraphs() const { return madeRecorded_; }
@@ -464,12 +443,6 @@ class Program final : public camel::core::rtdata::Object {
     std::unordered_set<uint32_t> made_;
     bool madeRecorded_ = false;
 };
-
-/// Makes the function values among the static values of `graph` name `to` where `to` holds the
-/// version of their graph that they find today. A graph a commit left as it was keeps its static
-/// values; they would otherwise name the program before, and through it every version that
-/// program holds.
-void retargetFunctions(GCGraph *graph, const Program &to);
 
 /// A program of its own, owned by `context`, for graphs created while the program runs and
 /// belonging to no commit (the gradient of a function, an outlined region): the graphs of

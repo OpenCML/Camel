@@ -3048,10 +3048,9 @@ timeout_ms = 20000
 # levels (`g = 2x²`, `g2 = 2x³`: 12 at 3, 20 at 5, 54 at 3) and the flat spelling of the same
 # function `g` as the guard (`h(x) = 2.0 * x * x`, 12), which never went through the cut's residual
 # list and must not move. The two-level reading also pins the second half of the fix: a cut adopts
-# its callee's program and not the cuts that program adopted, so `g2` used to stop the run at `a
-# direct call names a function whose graph is not in the program's graph table`
-# (`include/camel/runtime/program.h#Program::adoptMissing` then carried only the graphs a program
-# added itself).
+# its callee's program and not the cuts that program adopted, so `g2` stops the run at `a direct
+# call names a function whose graph is not in the program's graph table` when adoption carries only
+# the graphs a program added itself.
 [[tests]]
 name = "grad_across_a_call"
 desc = "`grad` through a call, at one level and at two: `f(x) = 2.0 * x`, `g(x) = f(x) * x` (2x², so 12 at 3 and 20 at 5), `g2(x) = g(x) * x` (2x³, so 54 at 3), and `h(x) = 2.0 * x * x` -- the flat spelling of g -- as the guard that the path which was already right still reads 12. Each of the three is read through `g_at`/`g2_at`/`h_at`, which hand the number in as the `with` parameter the library's `grad` differentiates. Before the fix the first two answered 0.0 without a word and the third stopped the run at a callee graph that the outermost program did not hold."

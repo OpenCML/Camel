@@ -2157,9 +2157,9 @@ Application applyRewrite(
     // A dropped action-rule application leaves the program as it was: the caller gets the program
     // and a warning naming the rule, not an error value.
     warnActionRules(ctx, actionReports, actionRuleNames(compiled), "rewrite", false);
-    // A detached commit: the result is a value the caller holds, and the context's program stays
-    // as it is (design principles 9.1); the pass driver installs what a pass hands on.
-    return {session.commit(true), total, captured};
+    // The commit returns the program the caller's function value is made over; the context's entry
+    // stays as it is (design principles 9.1).
+    return {session.commit(), total, captured};
 }
 
 /// `rewrite(p, rules)` and `rewrite(p, rules, strict)`: the program with the rules applied one way,
@@ -2866,8 +2866,9 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // A saturation's action rule is expected to add a writing: one that never succeeded in this
         // saturation is usually a mistake, and is reported along with the dropped applications.
         warnActionRules(ctx, actionReports, actionRuleNames(compiled), "saturate", true);
-        // Detached, as `rewrite`: the result is a value, the context's program is left alone.
-        const camel::runtime::Program *committed = session.commit(true);
+        // As `rewrite`: the commit returns the program the result is made over; the context's entry
+        // is left alone.
+        const camel::runtime::Program *committed = session.commit();
         return makeOk(toSlot(functionOver(norm, 0, committed)), resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
         return makeError("RuleInvalid", e.what(), "<rewrite::saturate>");
@@ -2979,7 +2980,6 @@ slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         ctx.shared_from_this(),
         base,
         model,
-        /*detached=*/true,
         subjectOf(norm)->graph());
     return makeOk(toSlot(functionOver(norm, 0, extracted)), resultType);
 }
@@ -5427,7 +5427,7 @@ void checkOneRule(
                 continue;
             }
             ++fired;
-            const camel::runtime::Program *rewritten = session.commitChecked();
+            const camel::runtime::Program *rewritten = session.commit();
             const auto fillArgs                      = [&] {
                 args.resize(values.size());
                 for (size_t i = 0; i < values.size(); ++i) {

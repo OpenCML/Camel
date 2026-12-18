@@ -261,6 +261,6 @@ rt::ProgramHold stageSplitPullback(Context &ctx, const SplitGraph &built) {
     inputs[0] = draft.materializeStaticValue(camel::core::rtdata::toSlot(empty), pairType);
     draft.setNormInputs(pair, inputs);
     draft.setFuncType(forwardType);
-    return rt::ProgramHold(ctx, session.commit(true));
+    return rt::ProgramHold(ctx, session.commit());
 }
 } // namespace camel::transforms

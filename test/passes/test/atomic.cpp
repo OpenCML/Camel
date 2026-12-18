@@ -109,11 +109,11 @@ Refusal commitRound(
         // instead of being answered here: the pass runner records the diagnostic a refused commit
         // is, at the node and the edit the commit named (src/kernel/execute/pass.cpp). Nothing is
         // printed first -- the reading is the diagnostic.
-        (void)session.commitChecked();
+        (void)session.commit();
         return result;
     }
     try {
-        (void)session.commitChecked();
+        (void)session.commit();
         // The graph the commit produced is the one every later pass and back end sees, so the place
         // rule is read on it; a refused commit published nothing, and the catch leaves this empty.
         result.placement = atomicPlacementViolation(*session.program()->root());
@@ -186,7 +186,7 @@ Refusal commitAtomicOutside(
     }
     Refusal result;
     try {
-        (void)session.commitChecked();
+        (void)session.commit();
         // The graph the commit produced is the one every later pass and back end sees, so the place
         // rule is read on it; a refused commit published nothing, and the catch leaves this empty.
         result.placement = atomicPlacementViolation(*session.program()->root());
@@ -351,7 +351,7 @@ DeclaredEffectPass::apply(const camel::runtime::Program *program, std::ostream &
     declared.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
     const camel::core::type::FunctionType *declaration =
         program->root()->funcType()->withResources(declared);
-    (void)session.commit(/*detached=*/true, declaration, /*declarationStated=*/true);
+    (void)session.commit(declaration, /*declarationStated=*/true);
     return program;
 }
 

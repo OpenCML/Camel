@@ -31,17 +31,16 @@ void camelRegisterPass_brokenMakerKernel(); // test/passes/test/broken_boundary.
 void camelRegisterPass_camelCommitChecksKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_chunksKernel(); // test/passes/test/chunks.cpp
 void camelRegisterPass_commitAncestorKernel(); // test/passes/test/commit_checks.cpp
-void camelRegisterPass_commitConflictKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_commitCycleKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitDanglingInputKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitEffectKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitExitRegionKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitInPlaceKernel(); // test/passes/test/commit_checks.cpp
+void camelRegisterPass_commitIndependentKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_commitLegalSpliceKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitLoopBodyReadKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitMadeGraphOrderKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitMadeGraphPortsKernel(); // test/passes/test/commit_checks.cpp
-void camelRegisterPass_commitMergeKernel(); // test/passes/test/edges.cpp
 void camelRegisterPass_commitOrderKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitPortTypeKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_commitSiblingArmKernel(); // test/passes/test/commit_checks.cpp
@@ -163,7 +162,7 @@ namespace test {
 /// The number of kernels this table carries.
 /// A kernel the source writes under `#ifndef NDEBUG` is in a debug build only, so a release
 /// build registers one fewer than this counts.
-constexpr std::size_t kernelCount() { return 139; }
+constexpr std::size_t kernelCount() { return 138; }
 
 /// Registers, in one call, every pass kernel this table carries, and returns how many that was.
 /// Called from the test module's load entry (camel_module_create_test()); the kernels register nothing while the library loads.

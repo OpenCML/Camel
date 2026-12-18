@@ -98,7 +98,7 @@ struct TxnState {
     /// that is not the context's (the running program is left as it is).
     TxnState(
         const context_ptr_t &context, const Program *base, ::Function *function, Type *functionType)
-        : base(base), session(context, base, function->graph()), detached(true), function(function),
+        : base(base), session(context, base, function->graph()), function(function),
           functionType(functionType), roots(session) {}
 
     /// The Program the transaction was opened on. The transaction keeps it alive (the foreign
@@ -107,7 +107,6 @@ struct TxnState {
     // base as the Txn slot "program", so the collector follows it.
     const Program *base;
     RuntimeGraphDraftSession session;
-    bool detached = false;
     bool done     = false;
     /// The function the transaction was opened on, and its type: the function `commit` makes is
     /// this one over the committed graphs, with the values it captured.
@@ -1487,7 +1486,7 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                 wrapper->dispose();
                 return makeOk(toSlot(state->function), resultType);
             }
-            const Program *committed = state->session.commit(true, declaration, declarationStated);
+            const Program *committed = state->session.commit(declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
             if (declaration != nullptr && published != nullptr &&
                 !declaration->assignableFrom(const_cast<FunctionType *>(published))) {
