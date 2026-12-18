@@ -46,6 +46,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -2204,9 +2205,9 @@ std::string effectContainmentText(
 /// held and the graphs its own edits made -- and nothing else: `graphs(produced) ⊆ graphs(given) ∪
 /// made`. So a graph in the produced table that is neither one the given program held nor one the
 /// commit recorded as made (`Program::madeGraphs`) is one the pass *introduced*, and a program can
-/// only gain a graph it did not make by adopting another program's table (`Program::adoptMissing`,
-/// reached from the draft session when a reference names a graph only the program the pass runs in
-/// holds).
+/// only gain a graph it did not make by adopting another program's table (the draft session's
+/// adoption, `RuntimeGraphDraftSession::adoptProgram`, when a reference names a graph only the
+/// program the pass runs in holds).
 ///
 /// `made` comes from the commit's own record (`RuntimeGraphDraftSession::madeGraphs`, written on
 /// the program the commit hands back), never from the difference of the two tables: `produced -
@@ -2221,9 +2222,9 @@ std::string effectContainmentText(
 /// the graphs a pass reached through a function value are not graphs it adopted.
 ///
 /// What the given program held is read out before the pass runs (`GraphIdsHeld`), not read from its
-/// `Program` afterwards: the pass replaces the context's root while it runs, and `settle` then
-/// drops the pipeline's reservations, so nothing roots the program a pass was given once it has
-/// returned (src/kernel/runtime/program.cpp, `GCGraphManager::settle`). The check compares ids, and
+/// `Program` afterwards: the pass hands back a program of its own, and `settle` then drops the
+/// pipeline's reservations, so nothing roots the program a pass was given once it has returned
+/// (src/kernel/runtime/program.cpp, `GCGraphManager::settle`). The check compares ids, and
 /// names the introduced graphs from the produced table, which is the one that is alive here.
 using GraphIdsHeld = std::unordered_set<uint32_t>;
 
@@ -2546,15 +2547,21 @@ void setCamelPassCommitChecksEnabled(bool enabled) {
 PassRunResult applyRegisteredPass(
     const camel::runtime::Program *program, const std::string &spec, const context_ptr_t &ctx,
     std::ostream &os, GraphIRPass *caller, const camel::runtime::GCGraph *entry) {
+    // The program this pass is given stays held while it runs: resolving the pass and settling the
+    // programs it makes can collect, and nothing else reaches a program a caller handed in
+    // privately.
+    std::optional<camel::runtime::ProgramHold> givenHold;
+    if (ctx != nullptr && program != nullptr) {
+        givenHold.emplace(*ctx, program);
+    }
     ResolvedPass resolved = resolvePassWithModule(spec, ctx);
     if (!resolved.factory) {
         // No pipeline source here (a pass run by name from a tool): the first line is the call.
         throwUnresolvedPass(spec, resolved, 0, ctx);
     }
-    const bool publishes = ctx && ctx->currentRuntimeProgram() == program;
     // The old program's content is read here, before the pass runs (graphRevisionsOf), and so are
     // the graph ids it held (`graphIdsHeld`): the program a pass returns is not read once it has
-    // returned, and the pass may have replaced the context's root with the program it hands back.
+    // returned.
     const std::unordered_map<uint32_t, uint64_t> beforeRevisions = graphRevisionsOf(program);
     const GraphIdsHeld givenGraphs = program != nullptr ? graphIdsHeld(*program) : GraphIdsHeld{};
     auto pass                                                    = constructPass(ctx, spec);
@@ -2617,10 +2624,9 @@ PassRunResult applyRegisteredPass(
     const bool changed = programContentChanged(program, beforeRevisions, produced);
     if (ctx) {
         deliverPassWarnings(*ctx, spec);
-        // A pass that ran on the installed program publishes a new one; its old program is no
-        // longer needed. A pass over a private program (onnx.export's working copy) does not
-        // install it, and the caller keeps it alive (the commit tracked it as detached).
-        if (publishes && ctx->currentRuntimeProgram() == produced) {
+        // A pass that made a new program hands it on, and the program it was given is no longer
+        // needed here: whoever still holds it (a function value, a ProgramHold) keeps it.
+        if (produced != nullptr && produced != program) {
             ctx->settleRuntimeGraphs(produced);
         }
         if (ctx->rtmDiags()->hasErrors()) {
@@ -2868,6 +2874,9 @@ PassApplyResult applyPassesDetailed(
         if (program == nullptr) {
             return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
         }
+        // The program the pass is given is the pipeline's value, held here until the pass is done.
+        std::optional<camel::runtime::ProgramHold> programHold;
+        programHold.emplace(*ctx, program);
 
         auto factory = findPassFactory(p, ctx);
         if (factory) {
@@ -2956,14 +2965,19 @@ PassApplyResult applyPassesDetailed(
             // principles 3.3), and the end of this iteration compares. Read here rather than after
             // the pass because the program the pass is given is not read once it has returned.
             const ProgramEffects effectsBefore = collectEffects(ctx->facts(), *program);
-            // The graphs the program holds, kept to the boundary check below, which names the graphs
-            // the pass hands back and the program did not hold (`introducedGraphsViolation`). The
-            // ids are read here because the program a pass is given is not read once it has
-            // returned: the pass replaces the context's root while it runs and `settle` then drops
-            // what the pipeline reserved, so no pointer to it is alive at the check.
+            // The graphs the program holds, kept to the boundary check below, which names the
+            // graphs the pass hands back and the program did not hold
+            // (`introducedGraphsViolation`). The ids are read here because the program a pass is
+            // given is not read once it has returned: the pass hands back a program of its own and
+            // `settle` then drops what the pipeline reserved, so no pointer to it is alive at the
+            // check.
             const GraphIdsHeld given = graphIdsHeld(*program);
             try {
                 program = pass->apply(program, os);
+                // The program the pass made is the pipeline's value from here: held before anything
+                // can collect, since nothing else reaches a program a pass reserved while it ran
+                // and the pass that is done with it has let its own hold go.
+                programHold.emplace(*ctx, program);
             } catch (const camel::core::error::Diagnostic &) {
                 // A runtime fault is reported as a Diagnostic, which does not pass through the
                 // std::exception handler below. The pass execution scope drops the activities the

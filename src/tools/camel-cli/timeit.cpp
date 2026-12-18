@@ -541,7 +541,9 @@ int runTimeitMode(std::ostream &os, bool useJsonFormat) {
                     runtimeDiagnostics);
                 return 1;
             };
-            const camel::runtime::Program *program = invocation->ctx->runtimeProgram();
+            const camel::runtime::Program *program = invocation->ctx->entryProgram();
+            // The loaded program is held for the iteration: the context holds none.
+            camel::runtime::ProgramHold loadedHold(*invocation->ctx, program);
             try {
                 // The list is run in three parts; all names are checked before the first.
                 requireKnownPasses(Run::resolvedPassList, invocation->ctx);

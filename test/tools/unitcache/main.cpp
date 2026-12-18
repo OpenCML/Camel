@@ -197,7 +197,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
     check(true, "the unit's source compiles");
 
-    const camel::runtime::Program *source = context->runtimeProgram();
+    const camel::runtime::Program *source = context->entryProgram();
     const std::vector<camel::runtime::GCGraph *> sourceGraphs = source->graphs();
     for (const camel::runtime::GCGraph *graph : sourceGraphs) {
         std::cout << "source graph " << graph->name() << " (id "
@@ -398,7 +398,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         targetDiagnostics->dump(std::cerr, false);
         return;
     }
-    const camel::runtime::Program *target = targetContext->runtimeProgram();
+    const camel::runtime::Program *target = targetContext->entryProgram();
     check(
         target != nullptr && target->root() != nullptr,
         "the link target has an entry graph to own the unit's graphs");
@@ -685,7 +685,7 @@ void checkExportSurface(const std::filesystem::path &root) {
     }
 
     std::vector<camel::runtime::GCGraph *> pickGraphs;
-    for (camel::runtime::GCGraph *graph : context->runtimeProgram()->graphs()) {
+    for (camel::runtime::GCGraph *graph : context->entryProgram()->graphs()) {
         if (graph->name().find("pick") != std::string::npos) {
             pickGraphs.push_back(graph);
         }

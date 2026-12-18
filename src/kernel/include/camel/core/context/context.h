@@ -99,7 +99,7 @@ struct EntryConfig {
     // Limit on the rounds of one loop under std::macro (`--max-macro-rounds`); 0: not given.
     size_t maxMacroRounds = 0;
 
-    // `--commit-check all`: every commit asks every graph of the program it publishes all the
+    // `--commit-check all`: every commit asks every graph of the program it produces all the
     // questions of a commit, not only the graphs it re-encoded and the tier of the edit kind.
     bool commitChecksAll = false;
     // Editor analysis can omit the executable entry and supply unsaved module texts.
@@ -376,17 +376,13 @@ class Context : public std::enable_shared_from_this<Context> {
         return runtimeErrorReporter_;
     }
     camel::source::source_context_ptr_t sourceContext() const { return sourceContext_; }
-    /// The program of the context (camel/runtime/program.h): the front end encodes the main
-    /// module's graphs into it the first time it is asked for, and each commit of a rewrite
-    /// installs a new one. The pipeline starts from it.
-    const camel::runtime::Program *runtimeProgram();
-    const camel::runtime::Program *materializeRuntimeProgram();
-    const camel::runtime::Program *installRuntimeProgram(const camel::runtime::Program *program);
-    /// installRuntimeProgram, but only while `expected` is still the installed program (see
-    /// GCGraphManager::replaceRootIfCurrent): answers whether it installed it.
-    bool installRuntimeProgramIfCurrent(
-        const camel::runtime::Program *expected, const camel::runtime::Program *program);
-    const camel::runtime::Program *currentRuntimeProgram() const;
+    /// The program the entry module's load made (camel/runtime/program.h): the front end encodes
+    /// the main module's graphs into it the first time it is asked for. It is the starting value
+    /// of a pipeline and is never replaced: a rewrite or a pass that follows returns a program of
+    /// its own and nothing publishes it here.
+    const camel::runtime::Program *entryProgram();
+    /// Encodes the main module's graphs into the program `entryProgram` hands out.
+    const camel::runtime::Program *loadEntryProgram();
     /// A new, empty Program owned by the context, for whoever builds one.
     camel::runtime::Program *reserveProgram();
     /// See GCGraphManager::trackDetached / releaseDetached.

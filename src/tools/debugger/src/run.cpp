@@ -188,7 +188,7 @@ bool compileInto(const std::string &targetFile) {
     } catch (std::exception &e) {
         std::cout << "Error: " << e.what() << std::endl;
     }
-    core.endCompile(ok ? &st.ctx->runtimeProgram()->root()->view() : nullptr);
+    core.endCompile(ok ? &st.ctx->entryProgram()->root()->view() : nullptr);
     st.compiledPending = ok;
     return ok;
 }
@@ -278,7 +278,9 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         st.ctx->clearProcessExitCode();
 
         requireKnownPasses(passes, st.ctx);
-        const auto *program = st.ctx->runtimeProgram();
+        const auto *program = st.ctx->entryProgram();
+        // The loaded program is held until the passes have it (and for the fallback run).
+        camel::runtime::ProgramHold loadedHold(*st.ctx, program);
         // The values given for the parameters of `main` become constants of the entry graph
         // before the first pass sees it. What `main` returns is written to standard output only
         // when its declaration asks for it (design principles 9.8), the same rule the command
@@ -287,6 +289,7 @@ RunOutcome runScriptOnce(const std::string &targetFile) {
         program = camel::execute::bindEntryArgumentSpecs(st.ctx, program, st.runArgs);
         if (program == nullptr)
             return failed();
+        camel::runtime::ProgramHold boundHold(*st.ctx, program);
         auto *graph = program->root();
         st.ctx->setEntryResultDeclared(
             camel::parse::entryDeclaresReturnType(st.parser ? st.parser->ast().get() : nullptr)

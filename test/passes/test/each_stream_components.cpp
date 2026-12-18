@@ -187,7 +187,7 @@ EachStreamComponentsTestPass::apply(const camel::runtime::Program *program, std:
         }
 
         try {
-            published = session.commitChecked();
+            published = session.commit();
             os << "EACH_STREAM_COMMIT accepted\n";
         } catch (const std::exception &error) {
             os << "EACH_STREAM_COMMIT refused: " << error.what() << "\n";

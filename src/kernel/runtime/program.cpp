@@ -313,53 +313,26 @@ void GCGraphManager::noteGrowth() {
 
 void GCGraphManager::noteSwept() { liveBytes_ = mm::graphSpace().usage().usedBytes; }
 
-void GCGraphManager::replaceRoot(const Program *program) {
+void GCGraphManager::adoptEntry(const Program *program) {
     {
         mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        current_ = program;
+        entry_ = program;
         rebuildGcRoots();
     }
     collectIfGrown();
 }
 
-bool GCGraphManager::replaceRootIfCurrent(const Program *expected, const Program *program) {
-    bool replaced = false;
-    {
-        mm::NoCollectionScope noCollection;
-        std::lock_guard lock(mutex_);
-        if (current_ == expected) {
-            current_ = program;
-            rebuildGcRoots();
-            replaced = true;
-        }
-    }
-    if (replaced) {
-        collectIfGrown();
-    }
-    return replaced;
-}
-
-void GCGraphManager::adoptRoot(const Program *program) {
-    {
-        mm::NoCollectionScope noCollection;
-        std::lock_guard lock(mutex_);
-        current_ = program;
-        rebuildGcRoots();
-    }
-    collectIfGrown();
-}
-
-const Program *GCGraphManager::root() const {
+const Program *GCGraphManager::entry() const {
     std::lock_guard lock(mutex_);
-    return current_;
+    return entry_;
 }
 
 void GCGraphManager::clear() {
     {
         mm::NoCollectionScope noCollection;
         std::lock_guard lock(mutex_);
-        current_ = nullptr;
+        entry_ = nullptr;
         unbound_.clear();
         rebuildGcRoots();
     }
@@ -460,7 +433,7 @@ void GCGraphManager::settle(const Program *keep) {
         }
         // `keep`, the program the pass handed on, is the one thing that must stay.
         provisional_.clear();
-        if (keep != nullptr && keep != current_) {
+        if (keep != nullptr && keep != entry_) {
             provisional_.push_back(keep);
         }
         // The graphs a rewrite encoded and its commit did not bind belong to the pass that made
@@ -494,56 +467,10 @@ void GCGraphManager::rebuildGcRoots() {
             gcRoots_.push_back(const_cast<Program *>(program));
         }
     };
-    add(current_);
+    add(entry_);
     for (const auto *list : {&detached_, &pinned_, &provisional_, &runRoots_}) {
         for (const Program *program : *list) {
             add(program);
-        }
-    }
-}
-
-namespace {
-
-/// The function values among the static values of `graph`, with the Programs they name.
-void functionsInStatics(GCGraph *graph, std::vector<::Function *> &found) {
-    std::unordered_set<Object *> visited;
-    std::vector<std::pair<Object *, const camel::core::type::Type *>> stack;
-    const Object::RefRelocator relocate = [&](Object *ref,
-                                              const camel::core::type::Type *refType,
-                                              const RefTraceInfo &info) -> Object * {
-        if (ref == nullptr) {
-            return ref;
-        }
-        if (info.slotName == "program") {
-            found.push_back(const_cast<::Function *>(static_cast<const ::Function *>(info.owner)));
-            return ref;
-        }
-        if (info.slotName == "graph" || mm::graphSpace().contains(ref) ||
-            mm::permSpace().contains(ref)) {
-            return ref;
-        }
-        if (visited.insert(ref).second) {
-            stack.emplace_back(ref, refType);
-        }
-        return ref;
-    };
-    graph->updateRefs(relocate, nullptr);
-    while (!stack.empty()) {
-        const auto [object, type] = stack.back();
-        stack.pop_back();
-        object->updateRefs(relocate, type);
-    }
-}
-
-} // namespace
-
-void retargetFunctions(GCGraph *graph, const Program &to) {
-    std::vector<::Function *> functions;
-    functionsInStatics(graph, functions);
-    for (::Function *function : functions) {
-        if (function->program() != &to && to.graph(function->graphId()) != nullptr &&
-            to.graph(function->graphId()) == function->graph()) {
-            function->rebind(&to, function->graphId());
         }
     }
 }
@@ -574,7 +501,7 @@ void GCGraphManager::reportLiveVersionHolders() const {
         }
         return graphs;
     };
-    const std::vector<const Program *> current = {current_};
+    const std::vector<const Program *> entry = {entry_};
     std::unordered_set<const GCGraph *> rooted;
     const auto line = [&](const char *name, const std::vector<const Program *> &list) {
         const auto graphs = graphsOf(list);
@@ -583,7 +510,7 @@ void GCGraphManager::reportLiveVersionHolders() const {
         rooted.insert(graphs.begin(), graphs.end());
     };
     std::cerr << "[camel] live-version-holders:";
-    line("current", current);
+    line("entry", entry);
     line("detached", detached_);
     line("pinned", pinned_);
     line("provisional", provisional_);
@@ -600,7 +527,7 @@ void GCGraphManager::reportLiveVersionHolders() const {
         }
     }
     std::unordered_set<const Program *> rootedPrograms;
-    for (const auto *list : {&current, &detached_, &pinned_, &provisional_, &runRoots_}) {
+    for (const auto *list : {&entry, &detached_, &pinned_, &provisional_, &runRoots_}) {
         rootedPrograms.insert(list->begin(), list->end());
     }
     for (const Program *program : programs_) {
