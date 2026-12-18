@@ -2428,6 +2428,31 @@ orphan_watch() {
                             echo "[camel-remote] the lock record naming pid $run is cleared" >> "$log" ;;
         esac
     fi
+    # >>> ended_run_cleanup
+    # The run note is the host's other half of "who was running": the note names the run and
+    # its pid, and a note left by a killed run is what the next run would list as company.
+    # The watchdog that ended the run is the side that clears it.
+    if [ -n "${orphan_run_id:-}" ]; then
+        rm -f "/tmp/camel-host-runs/${orphan_run_id:-}" 2>/dev/null
+        echo "[camel-remote] the run note naming ${orphan_run_id:-} is cleared" >> "$log"
+    fi
+    # The active holder record of a slot names the pid that held it; it is not a descriptor
+    # and closing the slot does not clear it. Only the record naming this run's pid is cleared,
+    # and the same line is kept as the slot's last-holder record so the next occupant can say
+    # whose tree leftovers it is discarding and that the run has ended.
+    _slot_dir="${CAMEL_SLOT_DIR:-$HOME/camel-slots}"
+    for _holder in "$_slot_dir"/*.holder; do
+        [ -r "$_holder" ] || continue
+        case "$_holder" in *.last-holder) continue ;; esac
+        _hrec=$(head -n 1 "$_holder" 2>/dev/null)
+        case "$_hrec" in
+            *"pid=$run "*)
+                printf '%s\n' "$_hrec" > "${_holder%.holder}.last-holder" 2>/dev/null
+                rm -f "$_holder" 2>/dev/null
+                echo "[camel-remote] the slot holder record naming pid $run is cleared" >> "$log" ;;
+        esac
+    done
+    # <<< ended_run_cleanup
     exit 0
 }
 orphan_begin() {
@@ -3482,10 +3507,12 @@ $publishedPhase = $null
 $publishedSlotsInUse = $null
 
 # One line per run for the panel's run registry. The fields that say *how* this run was scheduled
-# are reported by the host itself and not guessed here: `overlapping` names the other runs that were
-# on the host when this one started and when it
-# stopped, as `runId:phase` or `none`. `loadAtStart`/`loadAtEnd` are the host's 1-minute load at
-# the same two moments. Without them a duration is a number taken in unknown company: two runs red
+# are reported by the host itself and not guessed here: `overlapping` is the record's field name;
+# it holds the other runs the host listed in the period when this one started and when it stopped,
+# as `runId:phase` or `none`. They are listed, not claimed to have overlapped: a listed run may
+# have ended before this one began, and a run whose process is gone is not listed.
+# `loadAtStart`/`loadAtEnd` are the host's 1-minute load at the same two moments. Without them a
+# duration is a number taken in unknown company: two runs red
 # side by side and two runs red one after the other are different readings, and only these four
 # fields tell them apart. `state` is `read` when the run was measured and 'noslot' when the host
 # refused to start it because the run's own checkout was held.
@@ -5641,6 +5668,7 @@ backfill_records() {
 set -u
 $slotPrioritySh
 $waitNoticeSh
+orphan_run_id='$($run.runId)'
 orphan_dir="`$HOME/$($cfg.hostWorkRoot)/.remote-runs"
 $orphanGuard
 # Where this run's output lives on this host, said before anything else runs. If the workstation side
@@ -5797,6 +5825,7 @@ if ! flock -n 6; then
     done
     wait_notice_end
 fi
+tree_previous_record=`$(head -n 1 "`$tree_lock" 2>/dev/null || true)
 printf 'host=%s pid=%s since=%s run=%s cmd=%s\n' "`$(uname -n)" "`$`$" "`$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$($run.runId)' "`$(tr '\0' ' ' < "/proc/`$`$/cmdline" | cut -c1-240)" > "`$tree_lock"
 tree_wait_ms=`$(( (`$(date +%s%N) - tree_wait_started_ns) / 1000000 ))
 # The local side takes this wait out of the transfer it reports: the clock it reads transfer by runs
@@ -5893,6 +5922,7 @@ cd "`$R" || exit 2
 note_tree_leftovers() {
     note_dir=`$1
     note_sha=`$2
+    note_owner=`${3:-}
     note_pending=`$(git -C "`$note_dir" status --porcelain -unormal 2>/dev/null | grep -vE '^.. "?(build|out)/?"?`$' || true)
     restored_note=''
     if [ -n "`$note_pending" ]; then
@@ -5900,11 +5930,26 @@ note_tree_leftovers() {
         note_shown=`$(printf '%s\n' "`$note_pending" | awk 'NR<=10 { printf "%s%s", (NR>1 ? ", " : ""), substr(`$0, 4) }')
         [ "`$note_count" -gt 10 ] && note_shown="`$note_shown, +`$((note_count - 10)) more"
         restored_note="restoring `$note_dir to `$note_sha: discarding `$note_count change(s): `$note_shown"
+        if [ -n "`$note_owner" ]; then
+            note_owner_run=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=[0-9][0-9]* since=[^ ]* run=\([^ ]*\).*/\1/p')
+            note_owner_pid=`$(printf '%s' "`$note_owner" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
+            if [ -n "`$note_owner_run" ] && [ -n "`$note_owner_pid" ]; then
+                if kill -0 "`$note_owner_pid" 2>/dev/null; then
+                    restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which is still running)"
+                else
+                    restored_note="`$restored_note (left by run `$note_owner_run, pid `$note_owner_pid, which has ended)"
+                fi
+            else
+                restored_note="`$restored_note (no holder record names the run that left them)"
+            fi
+        else
+            restored_note="`$restored_note (no holder record names the run that left them)"
+        fi
         echo "[camel-remote] `$restored_note"
     fi
 }
 restore_checkout_tree() {
-    note_tree_leftovers "`$R" "`$1"
+    note_tree_leftovers "`$R" "`$1" "`${tree_previous_record:-}"
     git reset -q --hard "`$1" || return 1
     git clean -qfd -e build -e out || return 1
 }
@@ -6080,12 +6125,24 @@ cd "`$R" || exit 2
 # it is the "who else was running" half of a duration that would otherwise be unattributable
 # (load 15-42 is normal here, so a duration without its company is not comparable to another one).
 # A note left behind by a run that was killed goes stale on its own: six hours is not a co-tenant.
+# The note also names the run's own pid, so a note whose holder is gone is not listed as company
+# even before the watchdog has cleared it -- this list is what the next run answers as "other runs
+# in the period", and that answer must not name a process that has ended.
 RUN_NOTE_DIR=/tmp/camel-host-runs
 mkdir -p "`$RUN_NOTE_DIR"
-run_note() { printf '%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$1" "`$(date +%s)" > "`$RUN_NOTE_DIR/'$($run.runId)'"; }
+# >>> run_notes
+run_note() { printf '%s\t%s\t%s\t%s\t%s\n' '$($run.runId)' '$name' "`$1" "`$(date +%s)" "`$`$" > "`$RUN_NOTE_DIR/'$($run.runId)'"; }
 others_now() {
-    awk -v me='$($run.runId)' -v now="`$(date +%s)" 'NF >= 4 { if (`$1 == me) next; if (now - `$4 > 21600) next; printf "%s%s:%s", sep, `$1, `$3; sep = "," }' "`$RUN_NOTE_DIR"/* 2>/dev/null
+    awk -v me='$($run.runId)' -v now="`$(date +%s)" '
+        NF >= 4 {
+            if (`$1 == me) next
+            if (now - `$4 > 21600) next
+            if (NF >= 5 && `$5 ~ /^[0-9]+`$/ && system("kill -0 " `$5 " 2>/dev/null") != 0) next
+            printf "%s%s:%s", sep, `$1, `$3
+            sep = ","
+        }' "`$RUN_NOTE_DIR"/* 2>/dev/null
 }
+# <<< run_notes
 finish_probe() {
     # The slot reporter is a background loop; it must not outlive the run that started it.
     [ -n "`${slots_reporter:-}" ] && kill "`$slots_reporter" 2>/dev/null
@@ -6096,6 +6153,12 @@ finish_probe() {
     slot_priority_clear
     echo "HOST_LOAD_END=`$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || echo unknown)"
     echo "HOST_OVERLAP_END=`$(others_now)"
+    # An exit that never reached the release point (a refused slot tree, a failed build) would
+    # otherwise close the lock and leave its active holder record behind naming a run that is
+    # gone. Release reads and clears that record here, before the lock goes with the shell.
+    if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ] && [ -n "`${slot_holder_file:-}" ]; then
+        release_slot 7
+    fi
     rm -f "`$RUN_NOTE_DIR/'$($run.runId)'"
     orphan_end
 }
@@ -6147,6 +6210,12 @@ export CAMEL_PATCH_SHA256='$patchHash'
 # seat, a promotion, a bisect step, a revert) starts at 0; every other run starts at 1 and
 # may never take 0, so a lane cannot sit in front of the work everyone else waits on. When
 # a run finds all the slots it may take held, it waits, first come first served.
+# >>> slot_holder ---------------------------------------------------------------------------
+# A slot lock is the ``flock``; it has no record of its holder. Beside it is a one-line record
+# naming the run id and pid that hold it, and a last-holder record kept after the holder
+# releases: the next occupant reads that one before it discards what the last occupant left
+# in the slot's tree, and can name whose changes they are and whether that run has ended.
+# The records are outside the tree, so they are not themselves a change in it.
 slot_dir="`${CAMEL_SLOT_DIR:-`$HOME/camel-slots}"
 reserved_slot='$reservedFlag'
 mkdir -p "`$slot_dir" 2>/dev/null || true
@@ -6169,6 +6238,39 @@ close_slot_fd() {
         9) exec 9>&- ;;
     esac
 }
+slot_holder_path() {   # slot_holder_path <kind> <index> <suffix>
+    printf '%s/%s-%s.%s' "`$slot_dir" "`$1" "`$2" "`$3"
+}
+slot_holder_write() {   # slot_holder_write <kind> <index>: record this run as the holder, keeping the one before it
+    slot_holder_file=`$(slot_holder_path "`$1" "`$2" holder)
+    slot_last_file=`$(slot_holder_path "`$1" "`$2" last-holder)
+    slot_lock_file="`$slot_dir/`$1-`$2.lock"
+    slot_previous_holder=''
+    if [ -r "`$slot_holder_file" ]; then
+        slot_previous_holder=`$(head -n 1 "`$slot_holder_file" 2>/dev/null)
+    fi
+    if [ -z "`$slot_previous_holder" ] && [ -r "`$slot_last_file" ]; then
+        slot_previous_holder=`$(head -n 1 "`$slot_last_file" 2>/dev/null)
+    fi
+    printf 'host=%s pid=%s since=%s run=%s\n' "`$(uname -n)" "`$`$" "`$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$($run.runId)' > "`$slot_holder_file"
+}
+slot_tree_is_mine() {   # the slot lock is still held and its holder record names this run
+    [ -n "`${slot_holder_file:-}" ] && [ -r "`$slot_holder_file" ] || return 1
+    _slot_rec=`$(head -n 1 "`$slot_holder_file" 2>/dev/null)
+    _slot_pid=`$(printf '%s' "`$_slot_rec" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
+    _slot_run=`$(printf '%s' "`$_slot_rec" | sed -n 's/^host=[^ ]* pid=[0-9][0-9]* since=[^ ]* run=\([^ ]*\).*/\1/p')
+    [ "`$_slot_pid" = "`$`$" ] && [ "`$_slot_run" = '$($run.runId)' ] || return 1
+    [ -n "`${slot_lock_file:-}" ] && [ -r "`$slot_lock_file" ] || return 1
+    # A fresh non-blocking lock succeeds only when nobody holds this slot; this run's own
+    # descriptor is still on it, so success means the lock was lost.
+    exec 8<"`$slot_lock_file" 2>/dev/null || return 1
+    if flock -n 8; then
+        exec 8<&-
+        return 1
+    fi
+    exec 8<&-
+    return 0
+}
 take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for one
     slot_kind=`$1
     slot_fd=`$2
@@ -6185,6 +6287,12 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
                 open_slot_fd "`$slot_fd" "`$slot_dir/`$slot_kind-`$i.lock" || { wait_notice_stop; return 1; }
                 if flock -n "`$slot_fd"; then
                     [ -n "`${wait_notice_pid:-}" ] && wait_notice_end
+                    if ! slot_holder_write "`$slot_kind" "`$i"; then
+                        echo "[camel-remote] the slot holder record could not be written; giving the slot back" >&2
+                        close_slot_fd "`$slot_fd"
+                        wait_notice_stop
+                        return 1
+                    fi
                     echo "[camel-remote] `$slot_kind slot `$i"
                     slot_priority_clear
                     if [ "`$slot_kind" = build ]; then
@@ -6205,9 +6313,23 @@ take_slot() {   # take_slot <kind> <fd>: hold one slot of that kind, waiting for
         sleep 5
     done
 }
-release_slot() {   # release_slot <fd>: closing the descriptor is the whole of the release
+release_slot() {   # release_slot <fd>: read and clear this run's holder record, then close the descriptor
+    if [ -n "`${slot_holder_file:-}" ] && [ -r "`$slot_holder_file" ]; then
+        _rel_rec=`$(head -n 1 "`$slot_holder_file" 2>/dev/null)
+        _rel_pid=`$(printf '%s' "`$_rel_rec" | sed -n 's/^host=[^ ]* pid=\([0-9][0-9]*\) .*/\1/p')
+        _rel_run=`$(printf '%s' "`$_rel_rec" | sed -n 's/^host=[^ ]* pid=[0-9][0-9]* since=[^ ]* run=\([^ ]*\).*/\1/p')
+        if [ "`$_rel_pid" = "`$`$" ] && [ "`$_rel_run" = '$($run.runId)' ]; then
+            printf '%s\n' "`$_rel_rec" > "`${slot_last_file:-/dev/null}" 2>/dev/null
+            rm -f "`$slot_holder_file" 2>/dev/null
+            echo "[camel-remote] holder record for run '$($run.runId)' (pid `$`$) read and cleared"
+        else
+            echo "[camel-remote] the holder record does not name this run; it is left for the run it names" >&2
+        fi
+    fi
     close_slot_fd "`$1"
+    slot_holder_file=''
 }
+# <<< slot_holder ---------------------------------------------------------------------------
 # test run of this checkout that is started without it.
 export CAMEL_SLOT_BUILD_INDEX CAMEL_SLOT_TEST_INDEX
 export CAMEL_SLOT_HELD=1
@@ -6640,7 +6762,7 @@ if [ '$NoBuild' != 'True' ]; then
         build_width="`$requested_build_jobs"
     fi
     echo "HOST_BUILD_JOBS=`$build_width"
-    take_slot build 7
+    take_slot build 7 || exit 2
     echo "HOST_SLOTS_HELD=`${CAMEL_SLOT_BUILD_INDEX:-none}/`${CAMEL_SLOT_TEST_INDEX:-none}"
     # The guard, called from inside the slot it was just given: this is the reading that says a stage
     # started through the pump is allowed, and the same call from a bare shell on the host is refused
@@ -6663,6 +6785,10 @@ if [ '$NoBuild' != 'True' ]; then
     # generator and the build reconfigures. The object files stay -- the times above decide which of
     # them a compile replaces.
     slot_tree_sync() {
+        if ! slot_tree_is_mine; then
+            echo '[camel-remote] refusing to write the slot tree: this run does not hold its slot, or the holder record names another run' >&2
+            return 2
+        fi
         sync_from="`$1"
         sync_to="`$2"
         sync_id="`$3"
@@ -6715,6 +6841,10 @@ if [ '$NoBuild' != 'True' ]; then
         exit 2
     fi
     echo "[camel-remote] build tree: `$slot_tree"
+    if ! slot_tree_is_mine; then
+        echo "[camel-remote] refusing to touch the slot tree `$slot_tree: this run does not hold its slot, or the holder record names another run" >&2
+        exit 2
+    fi
     mkdir -p "`$slot_tree" || exit 2
     # Everything in the slot tree that is not the slot's own build or install goes, dotfiles and the
     # copied repository under .git included: the slot tree ends up as the lane checkout at its commit
@@ -6723,7 +6853,7 @@ if [ '$NoBuild' != 'True' ]; then
     # build/ and out/ stay -- they are what the slot is.
     slot_note=''
     if [ -d "`$slot_tree/.git" ]; then
-        note_tree_leftovers "`$slot_tree" '$headSha'
+        note_tree_leftovers "`$slot_tree" '$headSha' "`${slot_previous_holder:-}"
         slot_note="`$restored_note"
     fi
     if [ -n "`$slot_note" ]; then export CAMEL_TREE_RESTORED="`${CAMEL_TREE_RESTORED:+`$CAMEL_TREE_RESTORED; }`$slot_note"; fi
@@ -6763,6 +6893,10 @@ if [ '$NoBuild' != 'True' ]; then
             # Said before the clear, so a build's log names the reason its first compile is a cold one.
             echo "[camel-remote] this slot's build belongs to another tree (this tree `$tree_fp)"
             echo "[camel-remote] the build/ it holds was made from `$last_fp; clearing it and building from scratch"
+            if ! slot_tree_is_mine; then
+                echo "[camel-remote] refusing to clear this slot's build/: this run does not hold its slot, or the holder record names another run" >&2
+                exit 2
+            fi
             rm -rf "`$slot_tree/build"
         else
             echo "[camel-remote] this slot's build is this tree's (`$tree_fp): keeping build/"
@@ -7231,8 +7365,10 @@ if [ -n "`$run_leftovers" ]; then
 fi
 # The plan, the gpu observation and the checkers have read the tree this build wrote, and the
 # readings are packed: the slot that owns that tree can go to the next run now. This is the release
-# point, not the build's own end, for the reason the build block gives. A `-NoBuild` run never took
-# the slot, so nothing is closed for it.
+# point, not the build's own end, for the reason the build block gives. ``release_slot`` reads the
+# holder record this run wrote at ``take_slot`` and clears it before closing the lock; the record is
+# kept beside the tree as the last holder's so the next run's restore can name whose changes it is
+# discarding. A `-NoBuild` run never took the slot, so nothing is closed for it.
 if [ -n "`${CAMEL_SLOT_BUILD_INDEX:-}" ]; then
     release_slot 7
     echo "[camel-remote] build slot returned"
@@ -9088,7 +9224,7 @@ if ($FromThisRun -and $FetchFile -ne '') {
     } else {
         "start [$($run.overlapping.atStart)] end [$($run.overlapping.atEnd)]"
     }
-    Write-Host ("[camel-remote] run {0}: state={1} buildJobs={2} planJobs={3} load {4} -> {5} (1m) overlapping {6}" -f `
+    Write-Host ("[camel-remote] run {0}: state={1} buildJobs={2} planJobs={3} load {4} -> {5} (1m) other runs in the same period {6}" -f `
         $run.runId, $run.state, $buildJobsText, $jobsText,
         $(if ($run.loadAtStart) { $run.loadAtStart } else { 'unknown' }),
         $(if ($run.loadAtEnd) { $run.loadAtEnd } else { 'unknown' }), $overlapText)
