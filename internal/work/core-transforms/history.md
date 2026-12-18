@@ -101,3 +101,13 @@
 ## 2026-12-10T14:18+08:00 lane-misc：安排
 
 无归属枝登记：branches 加上今天无归属清单里归本事项的 1 条 —— "lane/C-1210-687-lookup-counts-all-ports"。
+
+## 2026-12-18T21:25+08:00 协调者：T1（jvp 走 ReinterpWalk 骨架）不做，memo 留作骨架接口参考
+
+`D-1218-72`：T1 不做、不另开枝。`lane-streams` 的 `D:\Temp\slim-transforms-t1-design.md`（零构建，未入库）说清：`JvpLift` 逐节点方法 1,674 代码行、`JvpLift::run` 1,014 行（setup/预处理/停点/收尾 837 行）是切向/部分切向/闭包/动 with 变体/循环收集/终态/#impl/函数值调用这些 jvp 自己的语义，不是 vmap 通用处理的重复；真正可共用的节点循环 78 行。T1-S（安全接缝、语义等同）净约 −0.05～+0.20k（可能为增），T1-M（再收端口/区域/分支/收尾）约 −0.2～−0.5k 且触语义；为一个骨架形状搬语义不值。**留作本主线“骨架接口”参考**：lift* 返回 `Fallback|Handled|Refused`；`Refused` 必须立即返回（骨架直接 readStop/返回，不跑 closeReadyBranches、不重写 stop，析构按旧 DiscardOnExit 丢支）；`liftFunc/liftCall` 钩子先于通用路径、jvp 的规则查找/#impl/终态/变体顺序留在 jvp；T6 不等价、不合并（`pairTypeOf`/`carriageOf` 与 `liftedShapeOf` 两组答案都留）。T4（T4-A 只抽失败诊断块）与 T5（按名特例照删）照做，走变换瘦身（`C-1216-217`）。
+
+## 2026-12-18T22:04+08:00 协调者：tangentArgs 零构建清单——不是残渣、不删；LastCtrlInput 照删；替代另卡 C-1216-222
+
+`lane-prl-each` 清单（基尖 `37b9a96974`，未改码）：**per-call 切线实参位集不能从类型/规则集推出**（`jvp.cpp:4059-4064` 明写签名算术不够；规则侧只知规则本身、不知哪次展开把哪些实参当切线；规则核是普通函数如 `mul_tangent(float,float,float,float)`，签名区分不了值与切线）。硬点读者 4 处：`src/stdlib/transforms/transpose/walk.cpp:1429,1642-1674`（mask→answerAt/valueAt/tangent-args）、`transpose/members/call_func.cpp:343-375`（`tangentMask==0` 还作“不是规则核调用”的分支条件）、`split.cpp:1249-1256`（非 Lift 签名 rule-kernel 调用要知道哪些实参是切线；`:1213-1247` 的 `valuePortsOf` 是“类型能承载”的参照）、`split_loop_cut.cpp:993,1031`（只判 `!=0`，即有无切线，仍是存下来的事实）。写入者 `rule_expand.cpp:1380-1404`、`jvp.cpp:1068-1078` 与 `4059-4078`、`split_internal.h:1294-1299`。只搬运/哈希/比较/编码：`draft.cpp:896`、`draft_clone.cpp:401-403,594-595`、`draft_fuse.cpp:219,258`、`draft_undo.cpp:50`、`graph.cpp:1391`、`graph.cpp:3540`（node hash 含 mask）、`graph.cpp:3598-3608`、`graph.h:319-323,330-338,1003-1011`、`draft.h:134,1017-1027`、`draft_construct.cpp:360-391`、`graph_block.cpp:210,300,522,1109,1544`；说明注释 `transpose/signature.cpp:322-328,109-117`、`split_internal.h:562-569`。
+
+**协调者裁（已报决策者，默认开工）**：`tangentArgs` **不删**（留字段与线格式，`core-transforms` 枝本件不动）；**`LastCtrlInput` 照删**（无写者/读者、`graph.h:114`、`graph_block.cpp:1426` 只查不读；编码枚举同删）；替代承载（类型里带 Lift/每参数切线标记，或规则集按 `call→规则/展开` 身份可查）另卡 `C-1216-222`。与 `D-1218-75` 的“残渣”前提不符，等决策者回执。
