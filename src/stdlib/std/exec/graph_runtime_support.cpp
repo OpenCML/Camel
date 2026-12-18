@@ -165,16 +165,19 @@ std::string describeNode(const camel::runtime::GCGraph *graph, gc_node_ref_t ref
         return std::format("{}(null)", ref);
     }
     std::string extra;
-    switch (node->kind) {
-    case camel::runtime::GCNodeKind::Oper:
+    switch (graph->view().kindOf(ref)) {
+    case camel::graph::NodeKind::Oper:
         extra = std::format(",op={}", graph->nodeBodyAs<camel::runtime::GCOperBody>(ref)->uri());
         break;
-    case camel::runtime::GCNodeKind::Func: {
+    case camel::graph::NodeKind::Func: {
         extra = std::format(",callee={}", camel::runtime::toText(graph->calleeIdOf(ref)));
     } break;
     default:
         break;
     }
+    // The byte after `k=` is the trace's own column, compared line by line: it is the record's
+    // stored number and not a question about the kind (the view has no number to answer it with),
+    // so it stays a read of the payload's column, as the fvm's topology trace keeps its own.
     return std::format(
         "{}(k={}{} norm={} with={})",
         ref,
@@ -274,13 +277,11 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (!graph->containsNodeRef(ref)) {
             return false;
         }
-        const camel::runtime::GCNode *node = graph->node(ref);
-        if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
+        if (!graph->view().isOperRecord(ref)) {
             return false;
         }
-        const auto *body = graph->nodeBodyAs<camel::runtime::GCOperBody>(ref);
-        return body != nullptr &&
-               camel::core::OperatorTable::instance().isPassiveObservation(body->oper);
+        return camel::core::OperatorTable::instance().isPassiveObservation(
+            graph->view().operatorOf(ref));
     };
     {
         std::vector<gc_node_ref_t> fromExit{startRef};
@@ -459,7 +460,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             return camel::runtime::kInvalidNodeRef;
         }
         gc_node_ref_t pick = camel::runtime::kInvalidNodeRef;
-        if (node->kind == camel::runtime::GCNodeKind::Pick) {
+        if (graph->view().isBranchValue(index)) {
             pick = index;
         } else if (const uint32_t control = regions.controlOf(index); control != 0) {
             const camel::runtime::GCRegion *region = graph->region(control);
@@ -479,10 +480,13 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         if (node == nullptr) {
             return camel::runtime::kInvalidNodeRef;
         }
-        if (node->kind == camel::runtime::GCNodeKind::Loop ||
-            node->kind == camel::runtime::GCNodeKind::Each ||
-            node->kind == camel::runtime::GCNodeKind::Join) {
+        switch (graph->view().kindOf(index)) {
+        case camel::graph::NodeKind::Loop:
+        case camel::graph::NodeKind::Each:
+        case camel::graph::NodeKind::Join:
             return index;
+        default:
+            break;
         }
         const uint32_t control = regions.controlOf(index);
         if (control == 0) {
@@ -512,8 +516,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
             base[ref] != 0) {
             return;
         }
-        const camel::runtime::GCNode *node = graph->node(ref);
-        if (node == nullptr || node->kind == camel::runtime::GCNodeKind::Dead) {
+        if (!graph->view().contains(ref)) {
             return;
         }
         base[ref] = 1;
@@ -521,12 +524,12 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
     };
     addBase(startRef);
     for (gc_node_ref_t n = 0; n < static_cast<gc_node_ref_t>(graph->nodeCount()); ++n) {
-        const camel::runtime::GCNode *node = graph->node(n);
-        if (node == nullptr) {
+        if (graph->node(n) == nullptr) {
             continue;
         }
-        if (live[n] != 0 || node->kind == camel::runtime::GCNodeKind::Data ||
-            node->kind == camel::runtime::GCNodeKind::Port) {
+        const camel::graph::NodeKind kind = graph->view().kindOf(n);
+        if (live[n] != 0 || kind == camel::graph::NodeKind::Data ||
+            kind == camel::graph::NodeKind::Port) {
             addBase(n);
         }
     }
@@ -737,6 +740,8 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
                 stackDump += " -> ";
             }
             stackDump += std::to_string(index);
+            // `kind=` prints the record's stored number, the column a cycle report has always
+            // carried; it is not a question the view answers (it has no number for a kind).
             throw std::runtime_error(
                 std::format(
                     "Cycle detected while building runtime execution topo in graph '{}' at node "
@@ -757,8 +762,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // the PICK and its merge, so each arm is laid out as one piece, one after the other, and
         // what an arm reads from outside the branch comes before the PICK: it runs whether the
         // arm is taken or not.
-        if (const auto *node = graph->node(index);
-            node && node->kind == camel::runtime::GCNodeKind::Pick) {
+        if (graph->view().isBranchValue(index)) {
             const gc_node_ref_t pick = index;
             const auto arms          = regions.armsOf(pick);
             for (uint32_t arm : arms) {
@@ -825,8 +829,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // A loop is laid out as one piece too: what its regions read from outside, the first
         // values of its state, then the nodes of the condition, then those of the body, then the
         // LOOP node, which ends a round.
-        if (const auto *node = graph->node(index);
-            node && node->kind == camel::runtime::GCNodeKind::Loop) {
+        if (graph->view().kindOf(index) == camel::graph::NodeKind::Loop) {
             const auto loopParts = regions.loopPartsOf(index);
             // A loop is laid out as the condition, the filter and the body: the filter sits
             // between the condition and the body, and is part of the loop's range.
@@ -927,8 +930,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // -- is laid out before the range, never between the range and the node. The condition's
         // nodes come first: a round runs the `if` before the body it decides on, and the plan's
         // Test fires where the condition's nodes have run (ExecLoop::condEnd).
-        if (const auto *node = graph->node(index);
-            node && node->kind == camel::runtime::GCNodeKind::Each) {
+        if (graph->view().kindOf(index) == camel::graph::NodeKind::Each) {
             const uint32_t body = regions.eachBodyOf(index);
             const uint32_t cond = regions.eachCondOf(index);
             const auto inPart   = [&](gc_node_ref_t input) {
@@ -1003,8 +1005,7 @@ std::vector<gc_node_ref_t> computeExecutionOrder(const camel::runtime::GCGraph *
         // their indices, and the JOIN node follows them. What a segment reads from outside -- and
         // what orders it after a node that is not a member -- is laid out before the first segment,
         // so nothing of another piece stands between the segments and the node.
-        if (const auto *node = graph->node(index);
-            node && node->kind == camel::runtime::GCNodeKind::Join) {
+        if (graph->view().kindOf(index) == camel::graph::NodeKind::Join) {
             const std::vector<uint32_t> segments = graph->view().regionsOwnedBy(index);
             const auto inJoin                    = [&](gc_node_ref_t input) {
                 const uint32_t control = regions.controlOf(input);
@@ -1290,7 +1291,7 @@ bool runtimeArmEndsWithValue(
         work.pop_back();
         const auto *node = graph->node(current);
         GUARD(node != nullptr, "Runtime arm-tail check resolved to null.");
-        if (node->kind != camel::runtime::GCNodeKind::Gate) {
+        if (graph->view().kindOf(current) != camel::graph::NodeKind::Gate) {
             if (runsAfterValue(current)) {
                 return false; // something other than forwarding happens after the value
             }
@@ -1349,7 +1350,7 @@ bool hasOnlyTrivialRuntimeTailSuffixAfter(
     for (size_t i = anchorIndex + 1; i < topoOrder.size(); ++i) {
         const auto *node = graph->node(topoOrder[i]);
         GUARD(node != nullptr, "Runtime tail-suffix lookup resolved to null.");
-        if (node->kind != camel::runtime::GCNodeKind::Gate) {
+        if (graph->view().kindOf(topoOrder[i]) != camel::graph::NodeKind::Gate) {
             return false;
         }
     }
@@ -1361,7 +1362,7 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
     GUARD(graph != nullptr, "Runtime branch region collection requires a graph.");
     GUARD(graph->node(pickIndex) != nullptr, "Runtime PICK record is missing.");
     GUARD(
-        graph->node(pickIndex)->kind == camel::runtime::GCNodeKind::Pick,
+        graph->view().isBranchValue(pickIndex),
         "Runtime branch region collection requires a PICK node.");
 
     const camel::runtime::ControlRegions regions(*graph);
@@ -1432,7 +1433,7 @@ BranchArmEntries::BranchArmEntries(
     std::vector<gc_node_ref_t> heads;
     for (size_t i = 0; i < topoOrder.size(); ++i) {
         const gc_node_ref_t ref = topoOrder[i];
-        if (graph.node(ref)->kind != camel::runtime::GCNodeKind::Pick) {
+        if (!graph.view().isBranchValue(ref)) {
             continue;
         }
         if (mergeAt.emplace(ref, i).second) {
