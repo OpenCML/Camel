@@ -45,6 +45,22 @@
 using namespace camel::core::context;
 using namespace camel::core::module;
 
+#if defined(CAMEL_TEST_WITH_TENSOR)
+namespace camel::tensor::passes {
+void registerTensorIndexEvalTestPass();
+}
+#endif
+#if defined(CAMEL_TEST_WITH_GRAPH)
+namespace camel::graphmod {
+void registerGraphProbeTestPass();
+}
+#endif
+#if defined(CAMEL_TEST_WITH_TILES)
+namespace camel::tiles {
+void registerTilesRegionTestPasses();
+}
+#endif
+
 namespace {
 
 class TestPassesModule final : public BuiltinModule {
@@ -60,6 +76,17 @@ class TestPassesModule final : public BuiltinModule {
         // The passes moved so far are registered by the table generated from the macros in this
         // directory, walked here: nothing registers while the library loads.
         ::camel::pass_kernels::test::installAll();
+        // The passes moved here from the modules they test: they are registered by name, without a
+        // `.cml` declaration, and only when the module that supplies their callbacks is built.
+#if defined(CAMEL_TEST_WITH_TENSOR)
+        camel::tensor::passes::registerTensorIndexEvalTestPass();
+#endif
+#if defined(CAMEL_TEST_WITH_GRAPH)
+        camel::graphmod::registerGraphProbeTestPass();
+#endif
+#if defined(CAMEL_TEST_WITH_TILES)
+        camel::tiles::registerTilesRegionTestPasses();
+#endif
         // The executor factories this module's passes answer protocols with, from the table the
         // macros in this directory generate: a protocol appears when this module is installed, and
         // the registration names this module as its owner.

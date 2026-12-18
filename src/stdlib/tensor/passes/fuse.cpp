@@ -8,8 +8,6 @@
 
 #include "fuse.h"
 
-#include "index_eval.h"
-
 #include "../attrs.h"
 
 #include "camel/core/node_attrs.h"
@@ -282,11 +280,6 @@ void registerTensorPasses() {
         return std::make_unique<TensorFusePass>(ctx, args.getBool("safe_fp"));
     };
     registerModulePass("tensor:fuse", std::move(descriptor));
-    // The declaration evaluator is a test (index_eval.h): it is reachable by name and in no default
-    // pipeline, which is the whole switch.
-    registerModulePass("tensor:test_index_eval", [](const core::context::context_ptr_t &ctx) {
-        return std::make_unique<IndexEvalTestPass>(ctx);
-    });
     registerParamEchoTestPass();
 }
 

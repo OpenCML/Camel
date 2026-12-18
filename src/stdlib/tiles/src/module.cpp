@@ -995,26 +995,7 @@ class TilesModule final : public BuiltinModule {
         // The operator surface of a program, grouped by what the device can run: the reading the
         // support surface's gap list is measured with.
         registerCensusPass();
-        registerRegionTestPasses(
-            &runCompiledKernel,
-            {&uploadKernel,
-             &runCompiledDeviceKernel,
-             &downloadKernel,
-             "tiles:upload_resident",
-             "tiles:run_compiled_device",
-             "tiles:download_resident"},
-            {&retainHostKernel,
-             &runHostResidentKernel,
-             &downloadKernel,
-             "tiles:retain_host",
-             "tiles:run_host_resident",
-             "tiles:download_resident"},
-            {&retainPreferredKernel,
-             &runPreferredResidentKernel,
-             &downloadKernel,
-             "tiles:retain_preferred",
-             "tiles:run_preferred_resident_internal",
-             "tiles:download_resident"});
+        registerRegionTestOperators();
         // The internal resident form (`DeviceType`) is not a name a program can write: placement is
         // a property of a data block, not a type in a signature (design principles 13.3). The
         // resident form stays internal until the value-representation card removes it.
@@ -1292,6 +1273,31 @@ class TilesModule final : public BuiltinModule {
     }
 };
 } // namespace
+
+RegionTestKernels regionTestKernels() {
+    return {
+        &runCompiledKernel,
+        &testNativeCall,
+        &testCompiledCall,
+        {&uploadKernel,
+         &runCompiledDeviceKernel,
+         &downloadKernel,
+         "tiles:upload_resident",
+         "tiles:run_compiled_device",
+         "tiles:download_resident"},
+        {&retainHostKernel,
+         &runHostResidentKernel,
+         &downloadKernel,
+         "tiles:retain_host",
+         "tiles:run_host_resident",
+         "tiles:download_resident"},
+        {&retainPreferredKernel,
+         &runPreferredResidentKernel,
+         &downloadKernel,
+         "tiles:retain_preferred",
+         "tiles:run_preferred_resident_internal",
+         "tiles:download_resident"}};
+}
 } // namespace camel::tiles
 
 extern "C" camel::core::module::Module *

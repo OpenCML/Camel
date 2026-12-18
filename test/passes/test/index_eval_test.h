@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * TEST-ONLY: `tensor::test_index_eval`, the declaration evaluator of docs/design/op-semantics
+ * TEST-ONLY: `test::test_index_eval`, the declaration evaluator of docs/design/op-semantics
  * section 12 (phase 2). It is what makes the index declarations trustworthy for a back end
  * that generates code from them (Tiles): a declaration is code, nothing checks it when it is
  * registered (design section 16, first risk), so this pass executes every declared operator

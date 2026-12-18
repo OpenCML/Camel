@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * `graph::probe_handle`: the self-test of two checks that answer "a node the program has".
+ * `test::probe_handle`: the self-test of two checks that answer "a node the program has".
  *
  * A handle that names a program names a node that program has. Two kernels of this module once
  * claimed a node that existed only in a draft, and nothing said so until a reader looked the node
@@ -18,9 +18,7 @@
  * back to answering 0 prints the line and exits 0, which the plan rejects.
  */
 
-#include "probe.h"
-
-#include "handle.h"
+#include "src/stdlib/graph/handle.h"
 
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -76,9 +74,9 @@ class HandleProbePass final : public GraphIRPass {
 
 } // namespace
 
-void registerHandleProbePass() {
+void registerGraphProbeTestPass() {
     // A test-only pass: reachable by name and in no pipeline, which is the whole switch.
-    registerModulePass("graph:probe_handle", [](const camel::core::context::context_ptr_t &ctx) {
+    registerModulePass("test:probe_handle", [](const camel::core::context::context_ptr_t &ctx) {
         return std::make_unique<HandleProbePass>(ctx);
     });
 }

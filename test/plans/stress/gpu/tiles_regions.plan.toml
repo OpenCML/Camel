@@ -67,7 +67,7 @@ timeout_ms = 60000
 name = "outlined_execution"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_gpu", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_gpu", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
@@ -77,7 +77,7 @@ timeout_ms = 60000
 name = "outlined_resident_execution"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_resident", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_resident", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"
@@ -100,7 +100,7 @@ kind = "negative"
 case = "../../../cases/modules/tiles/region_execution.cml"
 # The pass needs a device, and the run was told to use the host only: the diagnostic names the
 # configuration and the program location of the first operation that cannot run there.
-args = ["--devices", "cpu", "${case}", "tiles::test_outline_gpu", "std::nvm"]
+args = ["--devices", "cpu", "${case}", "test::test_outline_gpu", "std::nvm"]
 expect_exit = 1
 expect_output_contains = ["the run selected the host only (--devices cpu)", "region_execution.cml:6:14"]
 timeout_ms = 10000
@@ -109,7 +109,7 @@ timeout_ms = 10000
 name = "preferred_resident_execution"
 kind = "behavior"
 case = "../../../cases/modules/tiles/region_execution.cml"
-args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "tiles::test_outline_preferred", "${backend}"]
+args = ["--gc-stress", "safepoint=1", "--gc-check", "verify=both",  "${case}", "test::test_outline_preferred", "${backend}"]
 backends = ["nvm", "fvm", "jit", "prl"]
 expect_exit = 0
 expect_stdout_exact = "TILES_OUTLINED 10\n364.0\n84.0\n42.0 364.0\n21.0\n84.0\n"

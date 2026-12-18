@@ -107,7 +107,7 @@ executor creates ordinary CPU calls. It has no CUDA initialization, test output
 or test-enablement checks. Test passes use the same rewriting implementation.
 
 With explicit device operators this component inserts typed uploads, resident
-calls and host-visible downloads. `tiles::test_outline_resident` exercises this
+calls and host-visible downloads. `test::test_outline_resident` exercises this
 GPU-required path. The public `tiles::compile` pass loads the module and
 uses preferred resident execution without test output or CUDA initialization
 during rewriting. This is the static-shape region implementation; symbolic
@@ -126,14 +126,14 @@ planning and owned-IR validation still run per invocation. Templates have contex
 lifetime (or explicit fact invalidation), with no extra LRU bound; fresh graph
 lineages can retain additional templates in long-lived contexts.
 
-`tiles::test_outline_host_resident` uses the same transfer graph with host-owned
+`test::test_outline_host_resident` uses the same transfer graph with host-owned
 snapshots. It restores arguments into a rooted typed tuple, invokes the original
 region through the active scheduler without suppressing collection across the
 call, and retains its result as native host storage. This validates the portable
 execution boundary on NVM, FVM, JIT and Taskflow; it is interpretation, not a CPU
 kernel compiler.
 
-The internal `tiles::test_outline_preferred` path now selects GPU execution or
+The internal `test::test_outline_preferred` path now selects GPU execution or
 host interpretation at runtime. Missing GPU capability selects host storage;
 unsupported computation falls back before launch. Once selected, transfer,
 compilation and execution faults propagate without replay. `placeOnDevice`
@@ -143,7 +143,7 @@ input through an effectful CPU fallback and back into a supported GPU region,
 checking both the retained host result and the original device input. A separate
 division-fault case checks that CPU effects occur once and the original fault
 location is preserved across all four schedulers. The resident invocation is
-exported as a test-only pass, named in the pipeline (`tiles::test_outline_resident`), for these
+exported as a test-only pass, named in the pipeline (`test::test_outline_resident`), for these
 checks. Complete dispatch
 inspection remains pending; graph exports expose the inserted transfer/call nodes.
 

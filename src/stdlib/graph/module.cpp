@@ -12,7 +12,6 @@
 #include "camel/graph/nodekind.h"
 #include "facts.h"
 #include "handle.h"
-#include "probe.h"
 #include "read.h"
 #include "regionkind.h"
 #include "txn.h"
@@ -402,7 +401,6 @@ class GraphModule final : public BuiltinModule {
                     {"creation_id", readsTheSpelling},
                 });
         }
-        camel::graphmod::registerHandleProbePass();
         loaded_ = true;
         return true;
     }

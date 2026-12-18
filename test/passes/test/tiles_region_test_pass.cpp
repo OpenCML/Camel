@@ -36,65 +36,6 @@
 #include <utility>
 #include <vector>
 namespace camel::tiles {
-slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &context) {
-    {
-        core::mm::NoCollectionScope noCollection;
-        auto *function = with.get<::Function *>(0);
-        std::vector<Argument> args;
-        const auto count = function->graph()->normPorts().size();
-        if (count == 1) {
-            args.push_back({norm.slot(0), norm.type(0)});
-        } else {
-            auto *tuple = norm.get<::Tuple *>(0);
-            auto *type  = static_cast<core::type::TupleType *>(norm.type(0));
-            for (size_t i = 0; i < count; ++i)
-                args.push_back({tuple->get<slot_t>(i), type->typeAt(i)});
-        }
-        const auto before = compilationExtractions();
-        const auto first  = prepareProgram(function, args, context.facts(), true);
-        const auto second = prepareProgram(function, args, context.facts(), true);
-        if (compilationExtractions() != before ||
-            first.parameterInputCounts.size() != args.size() ||
-            second.parameterInputs != first.parameterInputs)
-            throw std::runtime_error("compiled region reread its graph after outlining");
-        // An independent fresh extraction is the input oracle for this test only.
-        // The production path above must have completed without any extraction.
-        const auto reference = compile(function, args, context.facts());
-        for (size_t i = 0; i < first.parameterInputs.size(); ++i) {
-            const auto &bound = first.nodes.at(first.parameterInputs[i]);
-            const auto &fresh = reference.nodes.at(reference.parameterInputs.at(i));
-            if (bound.data.size() != fresh.data.size() ||
-                (!bound.data.empty() && std::memcmp(
-                                            bound.data.data(),
-                                            fresh.data.data(),
-                                            bound.data.size() * sizeof(float))) ||
-                bound.integerData != fresh.integerData || bound.boolData != fresh.boolData ||
-                bound.scalarBits != fresh.scalarBits || bound.resident != fresh.resident)
-                throw std::runtime_error("compiled region retained an earlier invocation input");
-        }
-        // Per-worker counters make this assertion independent of simultaneous calls.
-        // Its CPU execution below also covers GC safepoints and scheduler callbacks.
-    }
-    return testNativeCall(with, norm, context);
-}
-// Invoke twice and re-read the operator views after the first nested call. Regions
-// are pure, so the discarded result is not an observable extra effect.
-slot_t testNativeCall(ArgsView &with, ArgsView &norm, core::context::Context &context) {
-    auto invoke = [&]() {
-        auto *function = with.get<::Function *>(0);
-        std::vector<slot_t> args;
-        if (function->graph()->normPorts().size() == 1) {
-            args.push_back(norm.slot(0));
-        } else {
-            auto *tuple = norm.get<::Tuple *>(0);
-            for (size_t i = 0; i < function->graph()->normPorts().size(); ++i)
-                args.push_back(tuple->get<slot_t>(i));
-        }
-        return execute::invokeFunction(context, function, {}, args);
-    };
-    (void)invoke();
-    return invoke();
-}
 namespace {
 core::rtdata::ForeignResourceObject *testResidentValue(const std::shared_ptr<DeviceValue> &value) {
     core::rtdata::ForeignResourceDescriptor descriptor;
@@ -590,66 +531,53 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
     }
 };
 } // namespace
-void registerRegionTestPasses(
-    operator_t run, SegmentDeviceOps device, SegmentDeviceOps host, SegmentDeviceOps preferred) {
-    // Test-only passes: named by a test's pipeline and by nothing else. No environment
-    // variable gates them. Both call the function value they are handed (`with` operand 0,
-    // `testNativeCall` / `testCompiledCall`), so their accesses are that value's and the
-    // declaration names the operand instead of leaving them with the coarse "reaches outside,
-    // itemizing nothing" an undeclared one gets (design principles 3.3).
-    core::OperatorTable::instance().set(
-        "tiles:test_compiled_call",
-        {.pure = false, .callsGraphs = true, .readsGraphs = true});
-    core::OperatorTable::instance().declareResources(
-        "tiles:test_compiled_call",
-        core::sem::ResourceSpec{
-            .functionOperand =
-                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}});
+void registerTilesRegionTestPasses() {
+    const RegionTestKernels kernels = regionTestKernels();
     // `reasons` and `declarations` are pass parameters, not environment variables: a reading a
     // test cannot pass and assert is a reading no test pins, and a case that turns one on has to
     // say so in its own args.
     {
         PassDescriptor descriptor;
         descriptor.readsTags = true;
-        descriptor.make = [](const core::context::context_ptr_t &ctx, const PassArgs &args) {
+        descriptor.params = {
+            PassParam{"reasons", PassParamType::Bool, false, "print per-operator region reasons"},
+            PassParam{
+                "declarations", PassParamType::Bool, false,
+                "print the declarations of the operators in no region"}};
+        descriptor.make = [compiled = kernels.compiledCall](
+                              const core::context::context_ptr_t &ctx, const PassArgs &args) {
             return std::make_unique<RegionOutlineTestPass>(
-                ctx, &testCompiledCall, std::optional<SegmentDeviceOps>{}, args.getBool("reasons"),
+                ctx, compiled, std::optional<SegmentDeviceOps>{}, args.getBool("reasons"),
                 args.getBool("declarations"));
         };
-        registerModulePass("tiles:test_outline_compiled", std::move(descriptor));
+        registerModulePass("test:test_outline_compiled", std::move(descriptor));
     }
     registerModulePass(
-        "tiles:test_outline_preferred",
-        [preferred](const core::context::context_ptr_t &ctx) {
+        "test:test_outline_preferred",
+        [preferred = kernels.preferred](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, preferred.execute, preferred);
         });
     registerModulePass(
-        "tiles:test_outline_host_resident",
-        [host](const core::context::context_ptr_t &ctx) {
+        "test:test_outline_host_resident",
+        [host = kernels.host](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, host.execute, host);
         });
     registerModulePass(
-        "tiles:test_outline_resident",
-        [device](const core::context::context_ptr_t &ctx) {
+        "test:test_outline_resident",
+        [device = kernels.device](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(ctx, device.execute, device);
         });
-    core::OperatorTable::instance().set(
-        "tiles:test_call",
-        {.pure = false, .callsGraphs = true});
-    core::OperatorTable::instance().declareResources(
-        "tiles:test_call",
-        core::sem::ResourceSpec{
-            .functionOperand =
-                core::sem::ResourceBinding{.kind = core::sem::ResourceBinding::Kind::With}});
-    registerModulePass("tiles:test_outline_native", [](const core::context::context_ptr_t &ctx) {
-        return std::make_unique<RegionOutlineTestPass>(ctx, &testNativeCall);
-    });
-    registerModulePass("tiles:test_outline", [](const core::context::context_ptr_t &ctx) {
+    registerModulePass(
+        "test:test_outline_native",
+        [native = kernels.nativeCall](const core::context::context_ptr_t &ctx) {
+            return std::make_unique<RegionOutlineTestPass>(ctx, native);
+        });
+    registerModulePass("test:test_outline", [](const core::context::context_ptr_t &ctx) {
         return std::make_unique<RegionOutlineTestPass>(ctx);
     });
     registerModulePass(
-        "tiles:test_outline_gpu",
-        [run](const core::context::context_ptr_t &ctx) {
+        "test:test_outline_gpu",
+        [run = kernels.run](const core::context::context_ptr_t &ctx) {
             return std::make_unique<RegionOutlineTestPass>(
                 ctx, run, std::optional<SegmentDeviceOps>{}, /*reasons=*/false,
                 /*declarations=*/false, /*outlinesForDevice=*/true);

@@ -5,8 +5,8 @@
  * The index semantics of the tensor operators (see indexing.h). Each instantiation function
  * below states, in its comment, the instance it builds in the notation of the design; every
  * one mirrors the kernel it describes (modules/tensor/kernels), and the declaration evaluator
- * (passes/index_eval.cpp, test only) executes the instances and compares them with the
- * kernels bit for bit.
+ * (test/passes/test/index_eval_test.cpp, test only) executes the instances and compares them with
+ * the kernels bit for bit.
  *
  *   elementwise   add subtract multiply divide maximum minimum, neg abs exp log sqrt rsqrt
  *                 relu: one Parallel dim per result axis, every operand broadcast to it

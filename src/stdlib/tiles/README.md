@@ -521,7 +521,7 @@ executables; `tiles-async-check` covers the memory-pool contract described above
 (reuse and size classes, idle budgets, injected allocation failure, disabled reuse
 after a failed cleanup, lease lifetime and shared-backend reuse) and needs a GPU
 to run.
-The test-only `tiles::test_outline_compiled` pass verifies actual callee-fact
+The test-only `test::test_outline_compiled` pass verifies actual callee-fact
 reuse with per-thread extraction counts before comparing fresh input snapshots
 against an independent extraction. It covers changing inputs/captures, tuple
 exits, embedded axes and concurrent GC-stressed calls. Its pre-execution fixture

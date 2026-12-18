@@ -43,7 +43,6 @@ add_camel_module(
     ops/utility_ops.cpp
     ops/vjp.cpp
     passes/fuse.cpp
-    passes/index_eval.cpp
 )
 
 # The registration table, generated from the CAMEL_EXECUTOR_FACTORY macros in this directory

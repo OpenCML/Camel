@@ -94,13 +94,13 @@ const LEDGER = [
         why: 'where the CUDA toolchain is installed is configuration, not behaviour',
     },
     {
-        at: 'src/stdlib/tiles/src/region_test_pass.cpp:RegionOutlineTestPass',
+        at: 'test/passes/test/tiles_region_test_pass.cpp:RegionOutlineTestPass',
         reads: 'CAMEL_TILES_TEST_INVALIDATION',
         owner: 'the tiles line (its test pass)',
         why: 'a switch of the test pass itself',
     },
     {
-        at: 'src/stdlib/tiles/src/region_test_pass.cpp:RegionOutlineTestPass',
+        at: 'test/passes/test/tiles_region_test_pass.cpp:RegionOutlineTestPass',
         reads: 'CAMEL_TILES_TEST_I64',
         owner: 'the tiles line (its test pass)',
         why: 'a switch of the test pass itself',

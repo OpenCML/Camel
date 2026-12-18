@@ -159,9 +159,19 @@ const runtime::Program *outlineRegions(
 // passes): a published program's types are what its callers read.
 const runtime::Program *settleDeclarations(
     core::context::Context &context, const runtime::Program *program);
-// Register semantic-equivalence checks by naming them in a pipeline; no variable gates them.
-void registerRegionTestPasses(
-    operator_t run, SegmentDeviceOps device, SegmentDeviceOps host, SegmentDeviceOps preferred);
+// The test callbacks and the executors a region test pass needs: the passes are registered by the
+// test module, while the callbacks are the operators this module executes.
+struct RegionTestKernels {
+    operator_t run;
+    operator_t nativeCall;
+    operator_t compiledCall;
+    SegmentDeviceOps device;
+    SegmentDeviceOps host;
+    SegmentDeviceOps preferred;
+};
+RegionTestKernels regionTestKernels();
+// Registers the operator metadata of `tiles:test_call` and `tiles:test_compiled_call`.
+void registerRegionTestOperators();
 slot_t testNativeCall(ArgsView &with, ArgsView &norm, core::context::Context &context);
 slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &context);
 
