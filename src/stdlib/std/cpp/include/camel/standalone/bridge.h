@@ -4,10 +4,10 @@
 /*
  * The boundary between a program std::cpp wrote and the Camel runtime, for the operators that
  * have no standalone translation (docs/design/cpp-standalone/README.cn.md, section 9). Only a
- * program that uses one includes this header, and it links libcamel; every other program is
- * standalone.
+ * program that uses one includes this header, and it links the kernel and the module archives of
+ * its link closure; every other program is standalone.
  *
- * The boundary is one function, bridge::call, implemented in libcamel
+ * The boundary is one function, bridge::call, implemented in the kernel/std static libraries
  * (src/stdlib/std/cpp/standalone_bridge.cpp). What crosses it is plain C++: the arguments and the
  * result as Values (numbers, booleans, the bytes of a string, the elements of an array with its
  * shape), a fault as the texts of its diagnostic. A value of a type the program has of its own
@@ -35,7 +35,23 @@
 #include <type_traits>
 #include <vector>
 
+namespace camel::core::context {
+class Context;
+}
+
+namespace camel::core::module {
+class Module;
+}
+
 namespace camel::standalone::bridge {
+
+/// The entry of a module whose code is linked into the generated program.
+using ModuleFactory = camel::core::module::Module *(*)(camel::core::context::Context *);
+
+/// Registers one of those entries with the runtime the first `call` builds. The generated `main`
+/// calls this for every module of the program's link closure before it calls `call`; the modules
+/// are then created and loaded from this image, never from a module file.
+void registerStaticModule(ModuleFactory factory);
 
 /// A value handed to or returned by an operator of the runtime.
 struct Value {

@@ -589,6 +589,29 @@ function collect(config, tag) {
         logWarn(`No static module libraries found under build/ for ${config}`)
     }
 
+    // The link graph `std::cpp` reads to take a module's LINK_MODULES closure, and the fmt archive
+    // the static Camel archives reference. Both are written by the configure/build rather than
+    // hand-kept: a generated program that links statically needs the graph at translation time and
+    // fmt at the link, and an installation without them would fail after the translation had
+    // succeeded.
+    const moduleLinkTable = path.join(BASEDIR, 'build', `camel-module-links-${config}.txt`)
+    if (fs.existsSync(moduleLinkTable)) {
+        fs.copyFileSync(moduleLinkTable, path.join(libsDir, 'camel-module-links.txt'))
+    } else {
+        logWarn(`No module link table found at ${moduleLinkTable}`)
+    }
+    const linkSupport = path.join(BASEDIR, 'build', `camel-link-support-${config}.txt`)
+    if (fs.existsSync(linkSupport)) {
+        const supportLib = fs.readFileSync(linkSupport, 'utf-8').trim()
+        if (supportLib && fs.existsSync(supportLib)) {
+            fs.copyFileSync(supportLib, path.join(libsDir, isWindows ? 'fmt.lib' : 'libfmt.a'))
+        } else {
+            logWarn(`The link support manifest names no existing fmt archive: ${supportLib}`)
+        }
+    } else {
+        logWarn(`No link support manifest found at ${linkSupport}`)
+    }
+
     collectCxxRuntimeLibrary(libsDir)
     collectOnnxRuntimeLibrary(outRoot)
 

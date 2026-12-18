@@ -144,38 +144,75 @@ def find_compiler():
 
 
 def core_library_names():
-    """The libraries the core is built as: `libcamel_<component>` for every component the table
-    names. Read from `cmake/components.json`, so a component added there is on a bridged program's
-    link line without an edit here -- the same statement `collect-out` makes for the install."""
+    """The shared libraries the core can be built as, as they appear in `ldd` output: the
+    full-host `libcamel` and the three component names of `cmake/components.json`."""
+    suffix = ".dll" if os.name == "nt" else (".dylib" if sys.platform == "darwin" else ".so")
+    names = ["libcamel" + suffix]
     with open(os.path.join(ROOT, "cmake", "components.json"), encoding="utf-8") as table_file:
         table = json.load(table_file)
-    return ["libcamel_" + component["name"] for component in table["components"]]
+    names += ["libcamel-" + component["name"] + suffix for component in table["components"]]
+    return names
 
 
-def core_libraries(lib, msvc=False):
-    """The link arguments that name the core's libraries in an install's `libs`: the `.lib` files
-    MSVC links, else the `-l` names -- the linker's flag takes the name without its `lib` prefix."""
-    names = core_library_names()
-    if msvc:
-        return [os.path.join(lib, name + ".lib") for name in names]
-    return ["-l" + name[len("lib"):] for name in names]
+def link_manifest(out):
+    """The machine-readable line std::cpp writes for a bridged program:
+    `// CAMEL_LINK: modules=<names>; libraries=<names>; open=<0|1>`. None when it has none."""
+    match = re.search(r"^// CAMEL_LINK:\s*(.*)$", out, re.MULTILINE)
+    if not match:
+        return None
+    fields = {}
+    for field in match.group(1).split(";"):
+        if "=" not in field:
+            continue
+        key, value = field.split("=", 1)
+        fields[key.strip()] = [item.strip() for item in value.split(",") if item.strip()]
+    return {
+        "modules": fields.get("modules", []),
+        "libraries": fields.get("libraries", []),
+        "open": fields.get("open", ["0"])[0] == "1",
+    }
 
 
-def build_command(compiler, msvc, source, target, bridged, camel_home, pch=None):
-    """A program that uses operators of runtime modules (bridged) links the core's libraries. `pch`
-    is a precompiled camel/standalone/runtime.h (clang only): most of a compilation is spent in
-    the standard library's headers it includes."""
+def static_archive(name, lib):
+    """The path in an install's `libs` for one name a `CAMEL_LINK` manifest lists."""
+    def path(stem):
+        return os.path.join(lib, stem + ".lib" if os.name == "nt" else "lib" + stem + ".a")
+    if name == "camel-kernel":
+        return path("camel-kernel-static" if os.name == "nt" else "camel-kernel")
+    if name == "camel-std":
+        return path("camel-std-static" if os.name == "nt" else "camel-std")
+    if name == "fmt":
+        return path("fmt")
+    if name.startswith("camel-module-"):
+        return path(name + "-static" if os.name == "nt" else name)
+    return None
+
+
+def static_libraries(manifest, lib):
+    """The archive paths of a manifest's libraries, in its link order."""
+    if manifest is None:
+        return None
+    names = manifest["libraries"]
+    return [static_archive(name, lib) for name in names]
+
+
+def build_command(compiler, msvc, source, target, bridged, camel_home, pch=None, manifest=None):
+    """A program that uses operators of runtime modules (bridged) links the archives its
+    `CAMEL_LINK` manifest names, statically; a standalone program links nothing of Camel. `pch` is
+    a precompiled camel/standalone/runtime.h (clang only): most of a compilation is spent in the
+    standard library's headers it includes."""
     lib = os.path.join(camel_home, "libs")
+    links = static_libraries(manifest, lib) if manifest is not None else None
     if msvc:
         cmd = [compiler, "/nologo", "/std:c++20", "/O2", "/EHsc"] + include_flags(True) + [
             source, "/Fe" + target]
-        return cmd + (core_libraries(lib, True) if bridged else [])
+        return cmd + (links if links else [])
     cmd = [compiler, "-std=c++20", "-O2", "-ffp-contract=off", "-w"] + include_flags() +         (["-include-pch", pch] if pch else []) + [source, "-o", target]
     if not bridged:
         return cmd
-    if os.name == "nt":
-        return cmd + core_libraries(lib, True)
-    # The standard library the core's libraries need, ahead of the linker's defaults: they can be
+    if links is None:
+        raise ValueError("a bridged program has no CAMEL_LINK manifest")
+    # The standard library the core's archives need, ahead of the linker's defaults: they can be
     # built with a newer libstdc++ than the one a host's default search order finds (measured:
     # GLIBCXX_3.4.35 and 3.4.36), and the link then fails with "undefined reference to
     # std::__detail::__wait_impl(...)@GLIBCXX_3.4.35". The library they need is the one they were
@@ -186,13 +223,12 @@ def build_command(compiler, msvc, source, target, bridged, camel_home, pch=None)
     # makes the program start with the library it was linked against, whatever LD_LIBRARY_PATH
     # holds at run time.
     shipped = shipped_stdlib(lib)
-    core = core_libraries(lib)
     if shipped:
-        return cmd + [shipped, "-L" + lib] + core + ["-Wl,-rpath," + lib]
+        return cmd + [shipped] + links + ["-ldl", "-lpthread"]
     stdlib = stdlib_dir(compiler)
     if stdlib:
         cmd += ["-L" + stdlib, "-Wl,-rpath," + stdlib]
-    return cmd + ["-L" + lib] + core + ["-Wl,-rpath," + lib]
+    return cmd + links + ["-ldl", "-lpthread"]
 
 
 def shipped_stdlib(lib):
@@ -238,11 +274,13 @@ def stdlib_dir(compiler):
 
 def check_link_line(compiler, msvc):
     """The command a bridged program is linked with, printed and checked: it must name the
-    standard library the core's libraries need -- the one the install ships beside them, else the
+    standard library the core's archives need -- the one the install ships beside them, else the
     compiler's. Deleting either from build_command turns this red (the plan's case
     link_line_keeps_the_compilers_stdlib)."""
     camel_home = os.path.join(ROOT, "out", "latest")
-    cmd = build_command(compiler, msvc, "PROGRAM.cpp", "PROGRAM" + EXE, True, camel_home)
+    cmd = build_command(compiler, msvc, "PROGRAM.cpp", "PROGRAM" + EXE, True, camel_home,
+                        manifest={"modules": [], "libraries": ["camel-kernel", "camel-std", "fmt"],
+                                  "open": False})
     print("link: " + " ".join(cmd))
     if msvc or os.name == "nt":
         print("PASS: this platform's link line takes the runtime library alone: no libstdc++ to name")
@@ -493,19 +531,33 @@ def check_standalone(paths, args):
                 rec["reason"] = "std::cpp failed"
             rec["lines"] = ["  FAIL: " + rec["reason"], detail]
             return rec
-        bridges = "camel/standalone/bridge.h" in out
+        manifest = link_manifest(out)
+        bridges = manifest is not None or "camel/standalone/bridge.h" in out
+        if bridges and manifest is None:
+            rec["lines"] = ["  FAIL: a bridged program has no CAMEL_LINK manifest"]
+            rec["reason"] = "does not build"
+            return rec
+        if manifest and manifest["open"]:
+            rec["lines"] = ["  FAIL: open programs are not linked yet"]
+            rec["reason"] = "does not build"
+            return rec
         stem = artifact_stem(shown)
         source = os.path.join(workdir, stem + ".cpp")
         target = os.path.join(workdir, stem + EXE)
         with open(source, "w", encoding="utf-8", newline="\n") as f:
             f.write(out)
-        cmd = build_command(compiler, msvc, source, target, bridges, env["CAMEL_HOME"], args.pch)
+        cmd = build_command(compiler, msvc, source, target, bridges, env["CAMEL_HOME"], args.pch,
+                            manifest=manifest)
         rec["bridge"], rec["link"] = bridges, " ".join(cmd)
         code, cout, cerr, _ = run(cmd, 600, env, cwd=workdir)
         if code != 0:
             errors = [l for l in (cout + cerr).splitlines() if "error" in l]
             rec["lines"] = ["  FAIL: does not build: " + (errors[0] if errors else "")[:200]]
             rec["reason"] = "does not build"
+            return rec
+        if bridges:
+            rec["reason"] = "needs the Camel runtime"
+            rec["lines"] = ["  needs: statically linked kernel, modules and std"]
             return rec
         needs = needs_of(target, env)
         names = core_library_names()
@@ -656,11 +708,20 @@ def check(entry, workdir, args):
     target = os.path.join(workdir, stem + EXE)
     with open(source, "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
-    rec["standalone"] = "camel/standalone/bridge.h" not in out
+    manifest = link_manifest(out)
+    if manifest is None and "camel/standalone/bridge.h" in out:
+        rec["outcome"] = "pass failed"
+        rec["detail"] = "a bridged program has no CAMEL_LINK manifest"
+        return rec
+    if manifest and manifest["open"]:
+        rec["outcome"] = "pass failed"
+        rec["detail"] = "open programs are not linked yet"
+        return rec
+    rec["standalone"] = manifest is None
     compiler, msvc = find_compiler()
     code, cout, cerr, seconds = run(
-        build_command(compiler, msvc, source, target, not rec["standalone"], env["CAMEL_HOME"],
-                      args.pch),
+        build_command(compiler, msvc, source, target, manifest is not None, env["CAMEL_HOME"],
+                      args.pch, manifest=manifest),
         600, env, cwd=workdir)
     rec["compile_seconds"] = round(seconds, 2)
     if code != 0:
@@ -725,9 +786,15 @@ def back_end_run(program, entry_args, args, env, workdir, back_end):
     with open(source, "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
     compiler, msvc = find_compiler()
-    bridged = "camel/standalone/bridge.h" in out
+    manifest = link_manifest(out)
+    if manifest is None and "camel/standalone/bridge.h" in out:
+        return 1, "a bridged program has no CAMEL_LINK manifest"
+    if manifest and manifest["open"]:
+        return 1, "open programs are not linked yet"
+    bridged = manifest is not None
     code, cout, cerr, _ = run(
-        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch),
+        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch,
+                      manifest=manifest),
         600, env, cwd=workdir)
     if code != 0:
         errors = [l for l in (cout + cerr).splitlines() if "error" in l]
@@ -837,9 +904,19 @@ def check_fault(entry, workdir, args):
     with open(source, "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
     compiler, msvc = find_compiler()
-    bridged = "camel/standalone/bridge.h" in out
+    manifest = link_manifest(out)
+    if manifest is None and "camel/standalone/bridge.h" in out:
+        rec["outcome"] = "does not build"
+        rec["detail"] = "a bridged program has no CAMEL_LINK manifest"
+        return rec
+    if manifest and manifest["open"]:
+        rec["outcome"] = "does not build"
+        rec["detail"] = "open programs are not linked yet"
+        return rec
+    bridged = manifest is not None
     code, cout, cerr, _ = run(
-        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch),
+        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch,
+                      manifest=manifest),
         600, env, cwd=workdir)
     if code != 0:
         errors = [l for l in (cout + cerr).splitlines() if "error" in l]

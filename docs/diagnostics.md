@@ -13085,13 +13085,13 @@ None: runtime: the fault is raised while the program runs, and the repair is in 
 **Message**
 
 ```text
-std::cpp has no standalone translation of {0}: the program it writes calls the Camel runtime there and is built with libcamel.
+std::cpp has no standalone translation of {0}: the program it writes calls the Camel runtime there and links the Camel kernel, std and module archives statically.
 ```
 
 **Help**
 
 ```text
-Every other operator is translated into C++ that needs only the standard library (docs/cpp_export_build.md). The comment at the top of the C++ file gives the command that builds it with the runtime.
+Every other operator is translated into C++ that needs only the standard library (docs/cpp_export_build.md). The CAMEL_LINK manifest at the top of the C++ file names the archives that build it.
 ```
 
 **Example** (`test/cases/trans/cpp/runtime_bridge.cml`, run as `camel test/cases/trans/cpp/runtime_bridge.cml std::cpp std::nop`)

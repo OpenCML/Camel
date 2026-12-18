@@ -469,6 +469,19 @@ file(GENERATE
     OUTPUT "${CMAKE_BINARY_DIR}/camel-module-links-$<CONFIG>.txt"
     CONTENT "${_camel_module_link_lines}")
 
+# The static Camel archives call fmt, whose Conan target is an interface target with the actual
+# archive in the package folder. The install carries that archive beside the Camel archives so a
+# generated program that links statically needs no build-host path, and a generated program that
+# is standalone never links it.
+if(NOT DEFINED fmt_PACKAGE_FOLDER_RELEASE)
+    message(FATAL_ERROR "fmt's package folder is unknown; cannot name its static archive")
+endif()
+set(_camel_fmt_archive
+    "$<IF:$<CONFIG:Debug>,${fmt_PACKAGE_FOLDER_DEBUG},$<IF:$<CONFIG:RelWithDebInfo>,${fmt_PACKAGE_FOLDER_RELWITHDEBINFO},${fmt_PACKAGE_FOLDER_RELEASE}>>/lib/${CMAKE_STATIC_LIBRARY_PREFIX}fmt${CMAKE_STATIC_LIBRARY_SUFFIX}")
+file(GENERATE
+    OUTPUT "${CMAKE_BINARY_DIR}/camel-link-support-$<CONFIG>.txt"
+    CONTENT "${_camel_fmt_archive}\n")
+
 # The Python binding: the CPython extension `camel._camel`, a host of libcamel that a
 # Python project calls a Camel module through. Independent of src/stdlib/python (which embeds Python
 # in Camel, the other direction), so it is added whether or not CAMEL_ENABLE_PYTHON is on; the
