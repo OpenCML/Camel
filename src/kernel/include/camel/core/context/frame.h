@@ -12,10 +12,15 @@
 #include "camel/utils/type.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+
+namespace camel::core::error {
+class FaultState;
+}
 
 namespace camel::core::context {
 
@@ -46,6 +51,8 @@ class Frame : public rtdata::Object {
     static consteval size_t layoutOffset() { return 0; }
     static consteval size_t nextOffset() { return sizeof(void *); }
     static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 4; }
+
+    ~Frame() override;
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record
     // (camel/core/frame_layout.h) and not the graph's definition: `graph` is the one field of
@@ -299,6 +306,29 @@ class Frame : public rtdata::Object {
            << ", staticSize=" << staticArea_->size() << ")";
     }
 
+    /// The faults this activation has met and the nodes that have no value because of it
+    /// (camel/core/error/fault_state.h). Null until the frame's first fault, so a run that never
+    /// faults pays one load and does not allocate. The state lives in the frame's tail, after the
+    /// slots and the unreturned-copy counts, so the fixed header and the JIT's frame offsets do not
+    /// move.
+    camel::core::error::FaultState *faultState() noexcept {
+        if (layout_ == nullptr) {
+            return nullptr;
+        }
+        return static_cast<camel::core::error::FaultState *>(*faultStateSlot());
+    }
+    const camel::core::error::FaultState *faultState() const noexcept {
+        if (layout_ == nullptr) {
+            return nullptr;
+        }
+        return static_cast<const camel::core::error::FaultState *>(*faultStateSlot());
+    }
+    /// Makes the state if this frame has none and answers it. Defined in frame.cpp: the state is
+    /// made only after a first fault, and every reader of the header would otherwise compile the
+    /// allocation and the fault record's layout.
+    camel::core::error::FaultState *ensureFaultState();
+    void clearFaultState() noexcept;
+    void copyFaultStateFrom(const Frame &source);
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
 
@@ -408,12 +438,26 @@ class Frame : public rtdata::Object {
         const type::TupleType *dynamicAreaType)
         : layout_(layout), next_(nullptr), staticArea_(staticArea),
           dynamicAreaType_(dynamicAreaType) {
+        if (layout_ != nullptr) {
+            *faultStateSlot() = nullptr;
+        }
         // Do not eagerly initialize the dynamic area here. FastVM relies on
         // reusing freshly released frame memory on the hot path, and forcing
         // constructor-time initialization would add avoidable churn. Debug-mode
         // uninitialized-slot diagnostics therefore happen at access sites.
     }
 
+    /// The tail word that holds the fault state's address, after the slots and the four-byte
+    /// unreturned-copy counts. `frameBytesOf` reserves its bytes and the padding before it.
+    void **faultStateSlot() noexcept {
+        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        std::byte *address = reinterpret_cast<std::byte *>(dynamicArea_) + slots * sizeof(slot_t) +
+                             slots * sizeof(uint32_t);
+        const uintptr_t aligned = (reinterpret_cast<uintptr_t>(address) + alignof(void *) - 1) &
+                                  ~(static_cast<uintptr_t>(alignof(void *)) - 1);
+        return reinterpret_cast<void **>(aligned);
+    }
+    void **faultStateSlot() const noexcept { return const_cast<Frame *>(this)->faultStateSlot(); }
     bool hasDynamicSlot(data_idx_t slot) const noexcept {
         return slot > 0 && dynamicAreaType_ != nullptr &&
                static_cast<size_t>(slot) < dynamicAreaType_->size();
@@ -644,6 +688,7 @@ class FramePool {
         // abandoned them: the next activation the frame is handed to starts with none
         // (camel/core/context/frame_activities.h).
         FrameActivities::releaseAll(frame);
+        frame->clearFaultState();
         frame->next_ = reinterpret_cast<Frame *>(top_);
         top_         = reinterpret_cast<std::byte *>(frame);
 
@@ -917,7 +962,8 @@ class ActiveFrameStore {
     /// bound on it.
     static constexpr size_t frameBytesOf(size_t slots) {
         constexpr size_t alignment = alignof(Frame);
-        const size_t bytes = sizeof(Frame) + sizeof(slot_t) * slots + sizeof(uint32_t) * slots;
+        const size_t bytes =
+            sizeof(Frame) + sizeof(slot_t) * slots + sizeof(uint32_t) * slots + sizeof(void *) * 2;
         return (bytes + alignment - 1) & ~(alignment - 1);
     }
 
@@ -944,6 +990,7 @@ class ActiveFrameStore {
         Frame *frame           = acquire(source->frameLayout());
         const size_t slotCount = source->runtimeDataLayout()->size();
         std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));
+        frame->copyFaultStateFrom(*source);
         if (holdsCounts_ && source->holdsCounts()) {
             frame->copyUnreturnedCopiesFrom(*source);
         } else {

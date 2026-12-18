@@ -947,7 +947,8 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             results.size() == (loop.hasCond ? 3u : 2u),
             "A loop of regions reads the results of its regions and its round.");
         loop.roundSlot      = dataIndexOf(graph, results.back());
-        loop.bodyResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[0]));
+        loop.bodyResultNode = valueBehindGates(graph, results[0]);
+        loop.bodyResultSlot = dataIndexOf(graph, loop.bodyResultNode);
         if (loop.delivers || loop.terminalRecord) {
             // The node's own slot is the delivered stream (the recipe in the frame the stream is
             // made in); the producer keeps the round's value in the body's result slot instead,
@@ -986,14 +987,15 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             }
         }
         if (loop.hasCond) {
-            loop.condResultSlot = dataIndexOf(graph, valueBehindGates(graph, results[1]));
+            loop.condResultNode = valueBehindGates(graph, results[1]);
+            loop.condResultSlot = dataIndexOf(graph, loop.condResultNode);
         }
         if (loop.hasFilter) {
             // The filter's value is the result of its own region; it is not a With input of the
             // LOOP, so the body's and the condition's results keep the places they had.
             const camel::graph::RegionRecord filterRecord = view.region(filterRegion);
-            loop.filterResultSlot =
-                dataIndexOf(graph, valueBehindGates(graph, filterRecord.result));
+            loop.filterResultNode = valueBehindGates(graph, filterRecord.result);
+            loop.filterResultSlot = dataIndexOf(graph, loop.filterResultNode);
         }
         loop.slotsOffset = static_cast<uint32_t>(plan.loopSlots.size());
         for (size_t j = 0; j < loop.stateCount; ++j) {

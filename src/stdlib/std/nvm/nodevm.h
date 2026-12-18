@@ -140,7 +140,7 @@ class NodeVMSchedPass : public RuntimeGraphSchedulePass {
     // direct call is in the caller's program); looked up otherwise.
     slot_t call(
         camel::runtime::GCGraph *runtimeGraph, ctx::Frame *rootFrame,
-        const camel::runtime::Program *program = nullptr);
+        const camel::runtime::Program *program = nullptr, bool rootActivation = false);
     // Runs `walk`'s graph from the position the walk is at and answers how it stopped. It reads and
     // writes only the walk: the frame comes from `call`, which also takes it back, so a walk that
     // stops short leaves the frame to whoever holds the walk.

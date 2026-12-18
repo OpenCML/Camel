@@ -339,6 +339,12 @@ struct ExecLoop {
     IntervalBound spaceCap;
     gc_data_idx_t condResultSlot = 0;
     gc_data_idx_t bodyResultSlot = 0;
+    /// The nodes whose slots the result slots read (behind forwarding gates), for the fault gate:
+    /// when a result has no value because a node it depends on faulted, the loop stops before the
+    /// next round instead of reading the slot the round did not write.
+    gc_node_ref_t condResultNode   = kInvalidNodeRef;
+    gc_node_ref_t bodyResultNode   = kInvalidNodeRef;
+    gc_node_ref_t filterResultNode = kInvalidNodeRef;
     /// The frame slot holding the filter's bool (`hasFilter`), and where its ports begin in
     /// `slots`: after the body's ports, the same shape the body's element ports have (the element,
     /// or the round number and stream components of a paired space), then the state's k. Reading

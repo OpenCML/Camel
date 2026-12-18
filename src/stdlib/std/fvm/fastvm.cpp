@@ -1073,7 +1073,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     size_t pc    = graphEntryPc(runtimeRoot);
     Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
     try {
-        slot_t result = call(pc, frame);
+        slot_t result = call(pc, frame, true);
         context_->captureProcessExitCode(runtimeRoot, result);
     } catch (...) {
         stackDepth_  = 0;
@@ -2222,7 +2222,7 @@ Bytecode *FastVMSchedPass::materializeCallTarget(size_t pc, Bytecode *bc) {
 #endif // ENABLE_FASTVM_JIT
 
 // The four functions below are the interpreter's own: a build without the JIT needs them too.
-slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
+slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     // With an execution observer (a debugger) installed, the activation is reported and runs
     // on the loop that has the observer's hooks (inspectvm.cpp). One load of a pointer per
     // nested activation otherwise; the loop of a normal run has no hook at all.
@@ -2235,7 +2235,7 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
         }
         return inspected.result;
     }
-    CallResult result = callBorrowed(pc, rootFrame);
+    CallResult result = callBorrowed(pc, rootFrame, nullptr, rootActivation);
 #if ENABLE_FASTVM_JIT
     if (result.tailFn != nullptr) {
         // The interpreted activation ended in a tail call of compiled code (it has returned

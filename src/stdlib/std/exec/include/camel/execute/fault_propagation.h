@@ -1,0 +1,238 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * Faults travelling on a frame (design principles 3.9).
+ *
+ * A node that faults hands a fault on instead of a value. The frame keeps it, and a node that
+ * reads a value through a data or sync edge from the faulting node does not run: its value is the
+ * fault too. A node that depends on none of them runs as usual, external accesses included. At
+ * the activation's exit the fault with the smallest canonical number of its graph is the one the
+ * activation hands on; the exit behaviour of the graph says whether that is a report, an error
+ * value at a fault boundary, or a fault passed to the caller's call node.
+ */
+
+#pragma once
+
+#include "camel/core/context/context.h"
+#include "camel/core/context/frame.h"
+#include "camel/core/error/fault_state.h"
+#include "camel/core/error/runtime.h"
+#include "camel/execute/fault_isolation.h"
+#include "camel/execute/graph_runtime_support.h"
+#include "camel/runtime/canonical.h"
+#include "camel/runtime/exec_plan.h"
+#include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
+
+#include <exception>
+#include <limits>
+#include <utility>
+#include <vector>
+
+namespace camel::execute {
+
+/// A fault a non-boundary activation hands to its caller when the activation ends: the caller
+/// records it at the call node, so the caller's independent work goes on and the canonical order
+/// is decided at the caller's (or the next ancestor's) exit. It is deliberately not a
+/// `RuntimeFault` and not a `Diagnostic`: the activation catches of the caller must not report it
+/// before the caller has given its own nodes the chance to run.
+class PropagatedFault : public std::exception {
+  public:
+    PropagatedFault(camel::core::error::RuntimeFault fault, camel::core::error::ExecutionSite site)
+        : fault(std::move(fault)), site(std::move(site)) {}
+    const char *what() const noexcept override { return "a fault passed on to the caller"; }
+
+    camel::core::error::RuntimeFault fault;
+    camel::core::error::ExecutionSite site;
+};
+
+inline bool frameHasFaults(const camel::core::context::Frame &frame) noexcept {
+    const auto *state = frame.faultState();
+    return state != nullptr && !state->empty();
+}
+
+inline bool nodeIsFaulted(
+    const camel::core::context::Frame &frame, camel::runtime::gc_node_ref_t node) noexcept {
+    const auto *state = frame.faultState();
+    return state != nullptr && state->marked(node);
+}
+
+inline void
+markNodeFaulted(camel::core::context::Frame &frame, camel::runtime::gc_node_ref_t node) {
+    if (node != camel::runtime::kInvalidNodeRef) {
+        frame.ensureFaultState()->mark(node);
+    }
+}
+
+/// Whether `node` has no value because a node it depends on has no value. The edges that carry a
+/// fault are the data edges and the sync edges (principle 3.9); an order edge only orders nodes
+/// that both run, and a control input is a chain wait a GATE carries. A GATE emits no instruction
+/// in a bytecode engine, so its own bit is not set; its value is blocked when the value it forwards
+/// or a wait it carries is. A statement that reads such a GATE then sees the block through it.
+inline bool nodeBlockedByFault(
+    const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    camel::runtime::gc_node_ref_t node) {
+    const auto *state = frame.faultState();
+    if (state == nullptr || state->empty()) {
+        return false;
+    }
+    if (state->marked(node)) {
+        return true;
+    }
+    const auto *record = graph.node(node);
+    const bool gate    = record != nullptr && record->kind == camel::runtime::GCNodeKind::Gate;
+    // A node that is not in the graph has no predecessors to read.
+    if (record == nullptr) {
+        return false;
+    }
+    for (const ExecutionPredecessor &pred : executionPredecessorsOf(graph, node)) {
+        if (pred.kind == ExecutionPredecessor::Kind::Order) {
+            continue;
+        }
+        if (!gate && pred.kind == ExecutionPredecessor::Kind::Control) {
+            continue;
+        }
+        if (nodeBlockedByFault(frame, graph, pred.node)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Marks `node` and answers true when the node must not run; false otherwise.
+inline bool skipNodeIfBlocked(
+    camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    camel::runtime::gc_node_ref_t node) {
+    if (!nodeBlockedByFault(frame, graph, node)) {
+        return false;
+    }
+    markNodeFaulted(frame, node);
+    return true;
+}
+
+/// A branch head whose selector has no value: the head and every node of its arms and merge are
+/// marked, and the selector is made a value the head can compare without reading a slot that was
+/// never written. The head still runs so that the arm/merge bookkeeping a backend keeps around it
+/// is walked as usual; the marked nodes then make no effect and the marked merge hands on nothing.
+/// Answers false when `node` is not a blocked branch head.
+inline bool prepareFaultedBranch(
+    camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
+    if (node == camel::runtime::kInvalidNodeRef || node >= plan.topoIndexByRef.size()) {
+        return false;
+    }
+    const uint32_t topoIndex = plan.topoIndexByRef[node];
+    if (topoIndex >= plan.topo.size()) {
+        return false;
+    }
+    const camel::runtime::ExecBranch *branch = plan.branchAtStep(topoIndex);
+    if (branch == nullptr || branch->pick != node) {
+        return false;
+    }
+    const auto norm = graph.normInputsOf(node);
+    if (!norm.empty()) {
+        const camel::runtime::GCNode *selector = graph.node(norm[0]);
+        if (selector != nullptr) {
+            const auto with = graph.withInputsOf(node);
+            if (with.empty()) {
+                frame.set(selector->dataIndex, slot_t{0});
+            } else if (
+                const camel::runtime::GCNode *firstCase = graph.node(with[0]);
+                firstCase != nullptr) {
+                frame.set(selector->dataIndex, frame.get<slot_t>(firstCase->dataIndex));
+            }
+        }
+    }
+    markNodeFaulted(frame, node);
+    for (uint32_t pos = branch->head + 1; pos <= branch->merge && pos < plan.topo.size(); ++pos) {
+        markNodeFaulted(frame, plan.topo[pos]);
+    }
+    return true;
+}
+
+/// The gate a bytecode backend calls before it runs the instruction of `node`: true when the node
+/// must not run (its bit is set here), false when it runs; a blocked branch head is prepared and
+/// still runs. A node without a value has already been marked by its caller or by its predecessor.
+inline bool faultGateSkipsNode(
+    camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
+    if (node == camel::runtime::kInvalidNodeRef || !nodeBlockedByFault(frame, graph, node)) {
+        return false;
+    }
+    if (prepareFaultedBranch(frame, graph, plan, node)) {
+        return false;
+    }
+    markNodeFaulted(frame, node);
+    return true;
+}
+
+/// Records a fault at `node` of `frame`'s graph, with the site it was raised at. A fault that
+/// arrives from a callee passes the callee's own fault and site; `node` is the caller's call node.
+inline void recordFrameFault(
+    camel::core::context::Frame &frame, camel::core::error::RuntimeFault fault,
+    camel::core::error::ExecutionSite site, camel::runtime::gc_node_ref_t node) {
+    frame.ensureFaultState()->record(std::move(fault), std::move(site), node);
+}
+
+/// The site of a fault raised at `node`: the graph the node belongs to, and the node's own origin
+/// (the position every backend reports). `depth` is the activation depth at the fault.
+inline camel::core::error::ExecutionSite makeNodeFaultSite(
+    camel::core::context::Context *context, camel::runtime::GCGraph *graph,
+    camel::runtime::gc_node_ref_t node, size_t depth) {
+    auto sourceContext = context != nullptr ? context->sourceContext() : nullptr;
+    camel::core::error::ExecutionSite site =
+        camel::core::error::makeGraphExecutionSite(sourceContext, graph, depth);
+    site.kind = camel::core::error::ExecutionSiteKind::Node;
+    if (graph != nullptr && node != camel::runtime::kInvalidNodeRef) {
+        const uint64_t origin = graph->nodeOrigin(node);
+        if (origin != 0) {
+            site.cachedOrigin = origin;
+        }
+    }
+    return site;
+}
+
+/// The fault the activation hands on: the first in the canonical order (9.5) of its graph. The
+/// records are the faults actually produced, not the nodes skipped because they depended on one;
+/// ties in the canonical numbers keep the order the faults were raised in.
+inline const camel::core::error::ActivatedFault *selectCanonicalFrameFault(
+    const camel::core::context::Frame &frame, const camel::runtime::Program &program,
+    const camel::runtime::GCGraph &graph) {
+    const auto *state = frame.faultState();
+    if (state == nullptr || state->empty()) {
+        return nullptr;
+    }
+    const auto &faults = state->faults();
+    if (faults.size() == 1) {
+        return &faults.front();
+    }
+    const std::vector<uint32_t> numbers = camel::runtime::canonicalNodeNumbers(program, graph);
+    const camel::core::error::ActivatedFault *best = nullptr;
+    uint32_t bestRank                              = std::numeric_limits<uint32_t>::max();
+    for (const auto &fault : faults) {
+        const uint32_t rank = fault.node < numbers.size() ? numbers[fault.node]
+                                                          : std::numeric_limits<uint32_t>::max();
+        if (best == nullptr || rank < bestRank) {
+            best     = &fault;
+            bestRank = rank;
+        }
+    }
+    return best;
+}
+
+/// The diagnostic of a fault that ends the run: recorded in the context's sink.
+inline camel::core::error::Diagnostic reportFrameFault(
+    camel::core::context::Context &context, const camel::core::error::ActivatedFault &fault) {
+    return camel::core::error::reportRuntimeFault(context, fault.fault, fault.site);
+}
+
+/// The diagnostic of a fault a fault boundary turns into an error value: described, not recorded,
+/// so the boundary's caller builds the error value from it (`faultToExitError`).
+inline camel::core::error::Diagnostic describeFrameFault(
+    camel::core::context::Context &context, const camel::core::error::ActivatedFault &fault) {
+    camel::core::error::DescribedFaultScope described;
+    return camel::core::error::reportRuntimeFault(context, fault.fault, fault.site);
+}
+
+} // namespace camel::execute

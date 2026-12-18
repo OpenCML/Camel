@@ -1,0 +1,76 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The faults an activation has met, kept on its frame
+ * (design principles 3.9, "a fault travels along dependencies").
+ *
+ * A computation that faults hands on a fault instead of a value. The frame keeps every fault its
+ * own nodes produced, and the bits of the nodes that have no value: the node that faulted and the
+ * nodes whose inputs made them skip. Which fault the activation hands on is decided at its exit,
+ * in the canonical order of its graph; until then the run goes on, so the effects that do not
+ * depend on a fault still happen.
+ *
+ * The state is made only after a frame's first fault: a run that never faults reads the one null
+ * pointer this class hangs from.
+ */
+
+#pragma once
+
+#include "camel/core/error/runtime.h"
+#include "camel/graph/node_kind.h"
+
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+namespace camel::core::error {
+
+/// One fault of an activation: what was raised, where it was raised, and the node of the
+/// activation's own graph whose value it takes the place of. A fault passed on by a callee keeps
+/// the callee's own fault and site, and names the caller's call node that handed it on.
+struct ActivatedFault {
+    RuntimeFault fault;
+    ExecutionSite site;
+    camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
+    uint64_t sequence                  = 0;
+};
+
+class FaultState {
+  public:
+    bool empty() const noexcept { return faults_.empty(); }
+    const std::vector<ActivatedFault> &faults() const noexcept { return faults_; }
+    std::vector<ActivatedFault> &faults() noexcept { return faults_; }
+
+    void mark(camel::runtime::gc_node_ref_t node) noexcept {
+        if (node == camel::runtime::kInvalidNodeRef) {
+            return;
+        }
+        const size_t word = static_cast<size_t>(node) >> 6;
+        if (word >= marked_.size()) {
+            marked_.resize(word + 1, 0);
+        }
+        marked_[word] |= 1ull << (static_cast<size_t>(node) & 63u);
+    }
+
+    bool marked(camel::runtime::gc_node_ref_t node) const noexcept {
+        if (node == camel::runtime::kInvalidNodeRef) {
+            return false;
+        }
+        const size_t word = static_cast<size_t>(node) >> 6;
+        return word < marked_.size() &&
+               (marked_[word] & (1ull << (static_cast<size_t>(node) & 63u))) != 0;
+    }
+
+    void record(RuntimeFault fault, ExecutionSite site, camel::runtime::gc_node_ref_t node) {
+        const uint64_t sequence = faults_.size();
+        mark(node);
+        faults_.push_back(ActivatedFault{std::move(fault), std::move(site), node, sequence});
+    }
+
+  private:
+    std::vector<ActivatedFault> faults_;
+    std::vector<uint64_t> marked_;
+};
+
+} // namespace camel::core::error
