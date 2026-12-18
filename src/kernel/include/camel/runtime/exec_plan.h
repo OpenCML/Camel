@@ -621,7 +621,9 @@ class ExecPlan {
         uint32_t widestChain = 1;
         /// The body's items are totally ordered.
         bool sequential = true;
-        /// The rounds may be arranged freely: the answer the design asks for.
+        /// The rounds may be arranged freely: an EACH unless its space is pulled or its sequence is
+        /// delivered as a stream, a LOOP only when it carries no state and `core.arrangeable` holds
+        /// at the LOOP node; a body of one chain or none does not split either.
         bool canSplit = false;
         /// Why the answer is what it is: empty when the rounds may split, otherwise what refuses
         /// them.

@@ -37,3 +37,66 @@ verify_script = """
 assert(!input.normalized.stderr.includes('FORKPOINT'), `unexpected fork-point line: ${input.normalized.stderr}`)
 }
 """
+
+# A LOOP that carries state from one round to the next cannot have its rounds arranged freely,
+# however many chains its body has. The state is the reason the plan names, and it comes before the
+# shape of the body: `loop_shared_state` carries two states, one of them an array read and updated
+# in two different body chains.
+[[tests]]
+name = "prl.fork_points_loop_with_state"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` on a LOOP with state: the plan's `FORKPOINT` line names the repetition as `kind=loop`, says its rounds may not split (`can_split=0`), and gives the state as the reason (`why=\"the rounds carry state\"`)."
+case = "../../../cases/para/core/loop_shared_state.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+const loop = lines.find((line) => line.includes('kind=loop') && line.includes('why="the rounds carry state"'))
+assert(loop !== undefined, `no stateful loop line: ${input.normalized.stderr}`)
+assert(loop.includes('can_split=0'), `a stateful loop's rounds are said to be arrangeable: ${loop}`)
+}
+"""
+
+# A LOOP with no state whose body is not freely arrangeable: the body has two chains of real work,
+# one of them an effect (`println`), so the rounds may not be arranged freely. This is the second
+# reason a LOOP can refuse a fork; the state reason above and the one-chain reason are separate.
+[[tests]]
+name = "prl.fork_points_loop_not_arrangeable"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` on a LOOP with no state whose body prints: the plan's `FORKPOINT` line says the rounds may not split (`can_split=0`) because they are not freely arrangeable (`why=\"the rounds are not freely arrangeable\"`), not because the body is one chain."
+case = "../../../cases/linear/backend_agree/ordered_effects.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+const loop = lines.find((line) => line.includes('kind=loop') && line.includes('why="the rounds are not freely arrangeable"'))
+assert(loop !== undefined, `no arrangement refusal on the loop: ${input.normalized.stderr}`)
+assert(loop.includes('can_split=0'), `a loop whose body is not freely arrangeable is said to be arrangeable: ${loop}`)
+}
+"""
+
+# A body whose round has two chains: the `each_shared_array` round appends to an array in one chain
+# and takes its length in another. The fork point names both chains and the rounds may be arranged
+# freely; the shared array's updates are the Copy the write proof in `plan_fork_writes` reads.
+[[tests]]
+name = "prl.fork_points_loop_body_two_chains"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` on an EACH whose round has two chains (`each_shared_array`): the `FORKPOINT` line names `kind=each`, `chains=2`, `sequential=0` and `can_split=1`, so a body of two chains is a fork point and not a one-chain body."
+case = "../../../cases/para/core/each_shared_array.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+const each = lines.find((line) => line.includes('kind=each'))
+assert(each !== undefined, `no line about the each: ${input.normalized.stderr}`)
+assert(each.includes(' chains=2 '), `the round's body is not cut into two chains: ${each}`)
+assert(each.includes('sequential=0'), `the body's items are said to be totally ordered: ${each}`)
+assert(each.includes('can_split=1'), `the each's rounds are not said to be arrangeable: ${each}`)
+}
+"""

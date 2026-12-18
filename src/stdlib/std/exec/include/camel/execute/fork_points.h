@@ -10,14 +10,22 @@
  * asked of the run: which items of the body are ordered against which, how many chains that makes,
  * and whether the rounds themselves may be handed out in any order.
  *
- * The three repetitions the design distinguishes are one answer each (design principles 3.6, the
+ * The repetitions the design distinguishes are one answer each (design principles 3.6, the
  * parallel-scheduling design):
  *
  * - an EACH: its rounds have no order at all, so they split wherever their body splits, unless the
  *   space is a stream -- a stream's elements do not exist until they are asked for, so a round
- *   cannot start before the one before it has read its element;
- * - a LOOP that carries no state from a round to the next: likewise;
+ *   cannot start before the one before it has read its element -- or the EACH's sequence is
+ *   delivered as a stream: a delivering EACH is one of the stream constructs of the streams
+ *   design and is not a repetition that splits;
+ * - a LOOP that carries no state from a round to the next and whose rounds are freely arrangeable:
+ *   likewise. "Freely arrangeable" is `core.arrangeable` at the LOOP node
+ *   (`camel/facts/arrangeable.h`): the node stands for its form and every region it owns, so the
+ *   answer includes the condition, the body, and the form's known-termination term;
  * - every other LOOP: the rounds are a sequence and do not split.
+ *
+ * `each … by` is another stream construct of the design; the plan has no representation for its
+ * routing yet (streams-core S7), so it is not answered here.
  *
  * The body's chains are cut the way a region's are (`plan_regions.cpp`): a chain is a maximal run
  * of items nothing can run beside, so a body of one chain runs inline and a body of two or more
