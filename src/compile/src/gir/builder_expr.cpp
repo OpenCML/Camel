@@ -816,12 +816,14 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // An operator (`a + b` is `__add__(a, b)`): its overloads from every layer are one
         // set (design principles 10.2), not those of the first layer that has the name.
         node_handle_t drefNode = operatorDrefOf(written, gct);
+        recordOperatorResolution(written, gct, drefNode);
         LEAVE("DREF");
         return drefNode;
     }
-    auto optNode = nodeAt(name);
-    if (optNode.has_value()) {
-        node_handle_t node = optNode.value();
+    // The name rows, local scopes through the prelude: read and recorded in `name_resolver.cpp`.
+    ValueLookup lookup = resolveValueName(written, name, gct);
+    if (lookup.form == ValueLookup::Form::Node) {
+        node_handle_t node = lookup.node;
         if (node == nullptr) {
             LEAVE("DREF");
             return unassignedValueOf(name);
@@ -871,37 +873,19 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // (`operatorOverloads_`), which is how an operator of the program is resolved already.
     // A name a nested scope declares is that scope's before it is the module's or an import's
     // (design principles 10.2: local, then own module, then imported by name, then what comes
-    // along unasked). The set below is the answer the module and the imported layers give, so it
-    // is asked only where no scope inside the module has the name: a function of a body named
+    // along unasked). The overload set is the answer the module and the imported layers give, so
+    // it is asked only where no scope inside the module has the name: a function of a body named
     // like an operator (`func add`, returned by its name) is that function, not the operator.
-    const auto declaredInsideAFunction = [&] {
-        for (graph_scope_ptr_t scope = graphScope_; scope != nullptr && scope->outer() != nullptr;
-             scope                   = scope->outer()) {
-            if (scope->get(name, false).has_value()) {
-                return true;
-            }
-        }
-        for (template_scope_ptr_t scope = templateScope_;
-             scope != nullptr && scope->outer() != nullptr;
-             scope = scope->outer()) {
-            if (scope->get(name, false).has_value()) {
-                return true;
-            }
-        }
-        return false;
-    };
-    auto mergedOverloads =
-        declaredInsideAFunction() ? std::optional<OperatorOverloads>{} : mergedOverloadsNamed(name);
-    if (mergedOverloads.has_value()) {
+    if (lookup.form == ValueLookup::Form::Overloads) {
         node_handle_t drefNode{currGraph_->addDrefNode(
-            std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{mergedOverloads->ops})};
+            std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{lookup.overloads->ops})};
         registerNodeOrigin(context_, drefNode, gct, "gir.dref");
-        operatorOverloads_[drefNode] = std::move(*mergedOverloads);
+        operatorOverloads_[drefNode] = std::move(*lookup.overloads);
         LEAVE("DREF");
         return drefNode;
     }
     auto &graph = currGraph_;
-    if (auto optTemplate = templateScope_->get(name); optTemplate.has_value()) {
+    if (lookup.form == ValueLookup::Form::Generic) {
         // The name of a generic function stands for a template, which has no graph. Called,
         // the arguments choose the instance; anywhere else a function is expected the
         // position does (design principles 5.5; genericValueFor), and until then the name
@@ -909,36 +893,17 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         node_handle_t drefNode = graph->addDrefNode(
             std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
                 std::make_shared<graph_set_t>()});
-        genericDrefs_[drefNode] = optTemplate.value();
+        genericDrefs_[drefNode] = lookup.generic;
         registerNodeOrigin(context_, drefNode, gct, "gir.dref.generic");
         if (recorder_) {
-            recorder_->genericReferenced(gct->origin(), name, optTemplate.value()->func->origin());
+            recorder_->genericReferenced(gct->origin(), name, lookup.generic->func->origin());
         }
         LEAVE("DREF");
         return drefNode;
     }
-    if (auto named = graphsAt(name); named.has_value() && !decoratedGraphAt(name).has_value()) {
-        // A function with decorators of the top level is what its decorators make of it,
-        // which exists once its body is built: built now when it is not.
-        for (const auto &candidate : **named) {
-            auto known = program_->topLevelFunctions_.find(candidate.get());
-            if (known == program_->topLevelFunctions_.end()) {
-                continue;
-            }
-            if (!appliedDecoratorsOf(known->second->gct).empty()) {
-                ensureFunctionBuilt(candidate);
-            }
-        }
-    }
-    auto optDecorated = decoratedGraphAt(name);
-    if (optDecorated.has_value() && overloadsOfDecorated(name, *optDecorated) != nullptr) {
-        // A decorated function that shares its name with other functions: the name stands
-        // for the set, and a call chooses among them (visitLinkNode).
-        optDecorated.reset();
-    }
-    if (optDecorated.has_value()) {
+    if (lookup.form == ValueLookup::Form::Decorated) {
         node_handle_t drefNode = graph->addDrefNode(
-            std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{optDecorated.value()});
+            std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{lookup.decorated});
         registerNodeOrigin(context_, drefNode, gct, "gir.dref.decorated");
         if (recorder_) {
             reportFunctionReference(recorder_, gct, name, graphsAt(name));
@@ -946,9 +911,8 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         LEAVE("DREF");
         return drefNode;
     }
-    auto optGraphs = graphsAt(name);
-    if (optGraphs.has_value()) {
-        auto graphs = optGraphs.value();
+    if (lookup.form == ValueLookup::Form::Graphs) {
+        auto graphs = lookup.graphs;
         if (!graphs->empty()) {
             // An `#impl` function called directly is a call of its kernel (design principles
             // 10.4): the operator path makes one OPER node, and the body stays the semantic
@@ -975,83 +939,44 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             return drefNode;
         }
     }
-    if (module_ != nullptr) {
-        // A body-less declaration of this module: the name stands for the operator group the
-        // declaration made, which is no graph (step 1). A name the C++ module it
-        // declares brings (its constants among them) is this module's own too, and is looked up
-        // here, before what an import brings under the same name (design principles 10.1;
-        // rule 1: the `.cml` and the `.cmo` are one module).
-        for (const std::string &candidate : {name, written}) {
-            auto native = ownNativeEntity(Reference(candidate));
-            if (!native.has_value()) {
-                continue;
+    if (lookup.form == ValueLookup::Form::Native) {
+        // A body-less declaration of this module stands for the operator group it made, and a
+        // name the C++ module it declares brings (its constants among them) is this module's own
+        // too, looked up before what an import brings under the same name (design principles
+        // 10.1; rule 1: the `.cml` and the `.cmo` are one module).
+        if (lookup.native.isOperGroup()) {
+            node_handle_t drefNode{graph->addDrefNode(
+                std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
+                    lookup.native.operGroup()})};
+            registerNodeOrigin(context_, drefNode, gct, "gir.dref.native");
+            LEAVE("DREF");
+            return drefNode;
+        }
+        if (lookup.native.isValue()) {
+            // A constant: the constant itself, as if it were written here as a literal
+            // (`math::pi` is where it is declared; design principles 10.1).
+            const GCT::node_ptr_t literal = tree_->makeData(lookup.native.value());
+            literal->setOrigin(gct->origin());
+            node_handle_t node = visitDataNode(literal);
+            if (recorder_) {
+                recorder_->valueReferenced(
+                    gct->origin(),
+                    name,
+                    camel::source::kInvalidOriginId,
+                    valueTypeOf(nodeTypeOf(node)));
             }
-            if (native->isOperGroup()) {
-                node_handle_t drefNode{graph->addDrefNode(
-                    std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
-                        native->operGroup()})};
-                registerNodeOrigin(context_, drefNode, gct, "gir.dref.native");
-                LEAVE("DREF");
-                return drefNode;
-            }
-            if (native->isValue()) {
-                // A constant: the constant itself, as if it were written here as a literal
-                // (`math::pi` is where it is declared; design principles 10.1).
-                const GCT::node_ptr_t literal = tree_->makeData(native->value());
-                literal->setOrigin(gct->origin());
-                node_handle_t node = visitDataNode(literal);
-                if (recorder_) {
-                    recorder_->valueReferenced(
-                        gct->origin(),
-                        name,
-                        camel::source::kInvalidOriginId,
-                        valueTypeOf(nodeTypeOf(node)));
-                }
-                LEAVE("DREF");
-                return node;
-            }
+            LEAVE("DREF");
+            return node;
         }
     }
-    // The name as the rows below the scopes see it (`name_layers.h` has them in one list): imported
-    // by name, the read of every binding at once (an operator's overloads and a name a prefix
-    // reaches), a `using namespace`, what the imports bring unasked, and the prelude. Which row
-    // answers is the table's order and not this file's, so a layer is added or moved in one place.
-    const RowAnswer<ValueName> answer = valueNameByRow(written, name, gct);
-    // A row that has the name stops the walk there, and an import of a name does not imply that
-    // the imported module exported it (reported below).
-    const bool importedName = answer.holds;
-    const std::optional<camel::core::module::entity> opt =
-        answer.holds && answer.found.has_value() ? answer.found->entity : std::nullopt;
-    // Whether the layer that answered is the built-in one. A name of that layer is not what one
-    // module's answer holds: the prelude IS the built-in layer, and its `#op` declarations install
-    // their rules into the built-in module's group of the name (`builder_modules.cpp`), so the set
-    // `filter`, `map`, `len` and `fold` stand for is assembled from both places
-    // (`builtinLayerNamed`). A name imported by name from the prelude is that layer's name; one
-    // from any other module is that module's own, and takes the first layer having it.
-    const bool builtinLayer = [&] {
-        switch (answer.row) {
-        case NameRow::ImportedByName:
-            for (const auto &source : module_->namedImportSourcesOf(written)) {
-                if (context_ != nullptr && source == context_->preludeModule()) {
-                    return true;
-                }
-            }
-            return false;
-        case NameRow::EveryImport:
-            // An operator's overloads come from every layer and `importedEntity` has already
-            // merged them; only an ordinary name's answer here is one layer's, which may be half
-            // of the name (`builtinLayerNamed`).
-            return !isOperatorName(written);
-        case NameRow::AmbientImport:
-        case NameRow::Prelude:
-            return true;
-        default:
-            return false;
-        }
-    }();
-    if (importedName && answer.found.has_value() && !answer.found->openedName.empty()) {
+    // What the rows below the scopes answered (`name_layers.h` has them in one list): the
+    // resolver read them in that order and recorded which row answered.
+    const bool importedName                              = lookup.importedName;
+    const std::optional<camel::core::module::entity> opt = lookup.entity;
+    const bool builtinLayer                              = lookup.builtinLayer;
+    if (importedName && lookup.form == ValueLookup::Form::Opened) {
         // A name of this module, opened by a `using namespace` of one of its namespaces.
-        GCT::node_ptr_t resolved = tree_->makeDRef(answer.found->openedName);
+        GCT::node_ptr_t resolved = tree_->makeDRef(lookup.openedName);
         resolved->setOrigin(gct->origin());
         LEAVE("DREF");
         return visitDRefNode(resolved);
@@ -1132,6 +1057,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             oneLayer = builtinLayerNamed(name, e);
         }
         if (oneLayer.has_value()) {
+            recordOverloadSet(gct, *oneLayer, lookup.resolution.layer, true);
             node_handle_t drefNode{graph->addDrefNode(
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{oneLayer->ops})};
             registerNodeOrigin(context_, drefNode, gct, "gir.dref");
