@@ -8182,22 +8182,6 @@ creates may be live at a safepoint where its draft is not traced.
 `==` of the handle types (design principles 4.3): a library defines the operators of its own
 types. Two handles are equal when they name the same thing of the same function.
 
-#### `probe_handle`
-
-```camel
-probe_handle: (f: F) => F! when is_function::<F>()
-```
-
-The self-test of two checks that answer "a node the program has": makes a handle that claims a
-node the program does not have and reports whether the claim was refused where the handle was
-made; then asks `nodeRegion` of the same wrong ref, after printing the body region of a node
-that is there. It is a test, in no pipeline, and naming it is the whole switch: `HANDLE_PROBE
-allowed a node that is there` (the control), `HANDLE_PROBE refused: ...` for the node that is
-not, then `REGION_PROBE body region of node 0: 0` and, instead of a third answer, the abort the
-region guard raises -- 0 is the body, so a node that is not there has no region to be given.
-
-- Example: `probe_handle(func (x: int) => int { x + 1 })` gives `the self-test, as a function a pipeline can name`
-
 #### `check_pass_boundary`
 
 ```camel
@@ -8763,23 +8747,6 @@ queries, and `ops=` counts all three groups. A device recipe can require particu
 shapes at a call site. Run `std::macro` first to count the operators in derived graphs.
 
 - Example: `census(func (x: int) => int { x + 1 })` gives `the pass, as a function a pipeline can name`
-
-#### `test_outline_compiled`
-
-```camel
-test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
-```
-
-The outline pass the tests drive directly, with the readings they assert as parameters rather
-than as environment variables: `reasons=true` prints, per operator node of the result, the
-declaration and the reason it is in no region (`TILES_OPERATOR_DECLARATION`,
-`TILES_OPERATOR_ID`, `TILES_REGION_REASON`), and `declarations=true` prints the six batches of
-the twenty-one operators of the B group with their ids and contracts (`TILES_DECLARATIONS_1`
-through `TILES_DECLARATIONS_6`). Both default to false: a pipeline that does not ask prints
-`TILES_OUTLINED` and nothing else.
-
-- Failure: error value `GpuScopeUnsupported` when the outlined region holds an operator the device cannot run.
-- Example: `test_outline_compiled(func (x: int) => int { x + 1 })` gives `the test, as a function a pipeline can name`
 
 <a id="jit"></a>
 

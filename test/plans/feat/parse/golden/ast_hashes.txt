@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-e24bcd0a8d1f29fe ok src/stdlib/graph.cml
+1bb0a93a49d23a53 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -749,7 +749,7 @@ baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
 b802c1da63487d23 ok src/stdlib/test_support.cml
 a3ac49ac09dcaed1 ok src/stdlib/this.cml
-2992997e39dbeb06 ok src/stdlib/tiles.cml
+019bbb8f26dd83a9 ok src/stdlib/tiles.cml
 1ac78584bb6fdf0a ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
@@ -759,10 +759,10 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
 79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
-7424c18f8fd6ac08 ok src/stdlib/rulesets/jvp.cml
+e6e7b4b634b29cae ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml
-67fcd8d03c34b9ad ok src/stdlib/rulesets/transpose.cml
+bff38ca3c5838724 ok src/stdlib/rulesets/transpose.cml
 77945a0800941304 ok src/stdlib/rulesets/vmap.cml
 33e6a05bc2199746 no src/stdlib/tensor/signatures/tensor.cml
 8e9c2aa33808353e ok src/stdlib/tiles/signatures/tiles.cml
@@ -1656,7 +1656,7 @@ d4097800507f10b4 ok test/cases/compile/native/graph_constant_arity.cml
 dd61cc85b05f481e ok test/cases/compile/native/graph_constant_import.cml
 0dfbd9afa478792d ok test/cases/compile/native/graph_constant_type.cml
 a337839647f1cc80 ok test/cases/compile/native/graph_declaration_import.cml
-15465bea10988fd4 ok test/cases/compile/native/graph_type.cml
+e39ffca85b294f9b ok test/cases/compile/native/graph_type.cml
 9f189c92998a709b ok test/cases/compile/native/hash_arity.cml
 0be80b4375d3a843 ok test/cases/compile/native/hash_declaration_import.cml
 ec76860fcee22f38 ok test/cases/compile/native/hash_type.cml
@@ -2524,7 +2524,7 @@ d81c804c8d269a52 ok test/cases/compile/transforms/open_shape_loop_gradient.cml
 6c4ae9d7a8b4dc56 ok test/cases/compile/transforms/open_shape_loop_round_counts.cml
 d3ca18f52a613e8f ok test/cases/compile/transforms/open_shape_products_gradient.cml
 48a126dd6b5af81f ok test/cases/compile/transforms/pick_at_forward_rule.cml
-c25c0f96b7fa4a82 ok test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
+ffed95f298b4646f ok test/cases/compile/transforms/pick_at_gradient_answered_by_the_engine.cml
 306a07062a95ebc3 ok test/cases/compile/transforms/pow_cube_gradient_through_the_engine.cml
 85e90aaf2f91bb2f ok test/cases/compile/transforms/pow_forward_both_legs.cml
 bf857a78f342900e ok test/cases/compile/transforms/pow_gradient_of_a_caret_through_the_library.cml
@@ -3839,8 +3839,8 @@ bc2b306bd92ea982 ok test/cases/modules/autodiff/library_reverse_softmax_layer_no
 120b9ee817635bfa ok test/cases/modules/autodiff/library_scalar_weight_f16_in_tensor_loop.cml
 d9c3f4bdd34ebe7d ok test/cases/modules/autodiff/library_scalar_weight_in_tensor_loop.cml
 4ad0892b1f3cb49d ok test/cases/modules/autodiff/library_scalar_width.cml
-9448f21034ab3159 ok test/cases/modules/autodiff/library_scatter_into.cml
-287323f9d153dd54 ok test/cases/modules/autodiff/library_scatter_rows_slice.cml
+62833789d5d18f75 ok test/cases/modules/autodiff/library_scatter_into.cml
+394ff4a972cad7c6 ok test/cases/modules/autodiff/library_scatter_rows_slice.cml
 3a8a3bf40afe1e56 ok test/cases/modules/autodiff/library_slice_both_legs.cml
 5e215af8cb4dfb52 ok test/cases/modules/autodiff/library_slice_index_take_forms_both_legs.cml
 b83d7c35fc7ba5d0 ok test/cases/modules/autodiff/library_softmax_cross_entropy_both_forms.cml
@@ -4738,7 +4738,7 @@ eabd2556e3bf6ba5 ok test/cases/modules/tensor/generic_signature_element_type.cml
 dfb8e278874cb7d0 ok test/cases/modules/tensor/generic_signature_text_elements.cml
 89993ad1818bacb6 ok test/cases/modules/tensor/grad_f64_width.cml
 ff25f1a07fd1c87a ok test/cases/modules/tensor/gradient_broadcast.cml
-558b2fb4ad5e84a6 ok test/cases/modules/tensor/index_semantics.cml
+94eaf5815b4f6dd2 ok test/cases/modules/tensor/index_semantics.cml
 f8d65f153ac95c81 ok test/cases/modules/tensor/int64_sum.cml
 63ada1bdf2bb1440 ok test/cases/modules/tensor/int_division.cml
 bde8826fdb1fd3bd ok test/cases/modules/tensor/int_division_by_zero.cml
@@ -5501,7 +5501,7 @@ d186e19ada9bfb49 ok test/cases/runtime/exit_type/legal_exits.cml
 c3a7fb632c18f4b6 ok test/cases/runtime/exit_type/void_undeclared.cml
 e282d6682be11121 ok test/cases/runtime/exit_type/void_value_anchor.cml
 dba0e7566d24e508 ok test/cases/runtime/fastvm_invoke/entry_answers_seven.cml
-0d0ee86e7501c5e0 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
+9d5dfb0fbe41deb3 ok test/cases/runtime/graph_draft_ledger/probe_handle.cml
 ee53e4420f5766ca ok test/cases/runtime/held_graphs/held_graphs_survive_the_commit.cml
 d03197fa5c1a7ddd ok test/cases/runtime/jit_refusal/compiled_program.cml
 e95413bc60ebc358 ok test/cases/runtime/load/empty.cml

@@ -740,7 +740,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 72 name(s)
+**`graph`** — import { ... } from graph — 71 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -815,7 +815,6 @@ outline: (ns: Node[]) => Node
 fuse: (consumer: Node) => Node?
 add_param: (like: Node) => Node
 add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
-probe_handle: (f: F) => F! when is_function::<F>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 
@@ -839,7 +838,7 @@ rule_needs: (r: Rule) => int
 rule_consts: (r: Rule) => int
 ```
 
-**`tiles`** — import { ... } from tiles — 15 name(s)
+**`tiles`** — import { ... } from tiles — 14 name(s)
 
 ```text
 upload: (value: f32[...]) => f32[...]
@@ -856,7 +855,6 @@ memory_stats: () => string! uses var driver
 synchronize: () => void panic uses var driver
 compile: <constant_budget: int = 8388608, safe_fp: bool = false, report_calls: bool = false> (f: F) => F! uses var driver when is_function::<F>()
 census: (f: F) => F! when is_function::<F>()
-test_outline_compiled: <reasons: bool = false, declarations: bool = false> (f: F) => F! when is_function::<F>()
 ```
 
 **`jit`** — import { ... } from jit — 2 name(s)
