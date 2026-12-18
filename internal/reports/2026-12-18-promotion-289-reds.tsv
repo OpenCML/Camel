@@ -1,7 +1,11 @@
-# 186 failed in this layer; 5 taken in as known; 181 left in this table
+# 190 failed in this layer; 5 taken in as known; 185 left in this table
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
+benchmarks.smoke	benchmarks.rq3.rnn_residual.fvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
+benchmarks.smoke	benchmarks.rq3.rnn_residual.jit	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
+benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.fvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
+benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.jit	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
