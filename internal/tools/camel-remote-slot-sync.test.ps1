@@ -61,7 +61,53 @@ function Get-SlotSyncText([string]$tool) {
     return $one.Replace([string][char]1, '`')
 }
 
+function Get-MarkedText([string]$raw, [string]$open, [string]$close) {
+    $start = $raw.IndexOf($open)
+    $end = $raw.IndexOf($close)
+    if ($start -lt 0 -or $end -le $start) { return $null }
+    $body = $raw.Substring($start, $end - $start)
+    $one = $body.Replace('``', [string][char]1)
+    $one = $one -replace '`\r?\n', [char]10
+    $one = [regex]::Replace($one, '`(.)', '$1')
+    return $one.Replace([string][char]1, '`')
+}
+
+# The tool interpolates its run id into the run.sh here-string; the holder and note tests run the
+# extracted functions under a run id chosen per process, so that token becomes the environment.
+function Use-TestRunId([string]$text) {
+    return $text.Replace('''$($run.runId)''', '"$CAMEL_RUN_ID"')
+}
+
+# The run name is a PowerShell variable interpolated into run_note when the tool writes run.sh;
+# the extracted bash has the token, so the note scene supplies the name through the environment.
+function Use-TestRunName([string]$text) {
+    return $text.Replace("'`$name'", '"$name"')
+}
+
+function ToWslPosix([string]$path) {
+    $p = $path.Replace('\', '/')
+    if ($p -match '^([A-Za-z]):(.*)$') { return '/mnt/' + $Matches[1].ToLower() + $Matches[2] }
+    return $p
+}
+
+# A real `flock` is the point of the holder scene. Git's bash on Windows has none; WSL does on this
+# machine, so the same generated scripts are run there when it is available. On a machine with
+# neither, the scene is skipped, as the other slot tests skip their behaviour cases.
+function Get-FlockRunner {
+    $probe = (& $bash -lc 'command -v flock >/dev/null 2>&1 && echo yes' 2>&1 | Out-String)
+    if ($probe -match 'yes') { return @{ Exe = $bash; Wsl = $false; Label = 'git bash' } }
+    $wsl = Get-Command wsl.exe -ErrorAction SilentlyContinue
+    if ($wsl) {
+        try {
+            $wprobe = (& $wsl.Source -e bash -lc 'command -v flock >/dev/null 2>&1 && echo yes' 2>&1 | Out-String)
+            if ($wprobe -match 'yes') { return @{ Exe = $wsl.Source; Wsl = $true; Label = 'WSL bash' } }
+        } catch { }
+    }
+    return $null
+}
+
 $tool = Join-Path $here 'camel-remote.ps1'
+$toolText = [System.IO.File]::ReadAllText($tool)
 $syncText = Get-SlotSyncText $tool
 Check 'the tool carries the copy this test reads (both markers are in place)' ($null -ne $syncText -and $syncText.Contains('slot_tree_sync()')) 'the markers around the function are missing from the tool'
 
@@ -72,6 +118,7 @@ $posix = ToPosix $root
 $template = @'
 set -u
 cd 'PWD'
+slot_tree_is_mine() { return 0; }
 mkdir -p from/src to/src to/build
 printf 'version two\n' > from/src/changed.cpp
 printf 'the same\n' > from/src/unchanged.cpp
@@ -105,6 +152,16 @@ touch -d '2026-12-09 04:00:00' old/from/src/changed.cpp old/from/src/unchanged.c
 touch -d '2026-12-09 05:00:00' old/to/build/unit.o
 tar -C old/from -cf - . | tar -C old/to -xf -
 if [ 'PWD/old/to/src/changed.cpp' -nt 'PWD/old/to/build/unit.o' ]; then echo 'OLD_CHANGED_NEWER=yes'; else echo 'OLD_CHANGED_NEWER=no'; fi
+# A run that does not hold the slot (or whose holder record names another run) must not write the tree.
+mkdir -p guarded/src guarded/build
+printf 'keep\n' > guarded/src/keep.cpp
+printf 'guarded\n' > guarded/untouched
+(
+  slot_tree_is_mine() { return 1; }
+  slot_tree_sync 'PWD/from' 'PWD/guarded' 'thistree'
+  echo "GUARD_EXIT=$?"
+)
+if [ -e 'PWD/guarded/src/keep.cpp' ] && [ "$(cat 'PWD/guarded/untouched')" = 'guarded' ] && [ ! -e 'PWD/guarded/build/.camel-slot-tree' ] && [ ! -e 'PWD/guarded.come-in' ]; then echo 'GUARD_TREE_UNTOUCHED=yes'; else echo 'GUARD_TREE_UNTOUCHED=no'; fi
 '@
 
 $script = $syncText + "`n" + $template.Replace('PWD', $posix) + "`n"
@@ -120,6 +177,265 @@ Check 'a slot configured for another tree has its cache and generator removed' (
 Check 'the slot records the tree it holds' ($text -match 'RECORD=thistree') $text
 Check 'the same tree synced again keeps the configuration' ($text -match 'SECOND_EXIT=0' -and $text -match 'SAME_CACHE=kept') $text
 Check 'the control: a copy that keeps the source time leaves the object newer, the defect this removes' ($text -match 'OLD_CHANGED_NEWER=no') $text
+Check 'a run that does not own the slot is refused before the tree is touched' (($text -match 'GUARD_EXIT=2') -and ($text -match 'GUARD_TREE_UNTOUCHED=yes')) $text
+
+# --- the holder record, the real flock, and the run notes ------------------------------------
+# A holds build-1. A lane run may take build 1 or 2, so C holds build-2 while B asks for a build
+# slot: B must wait, and A's tree must stay A's while it does. A's holding process is then killed
+# without any release; B must get build-1 and still name A as the previous holder, with A's pid gone.
+$holderText = Get-MarkedText $toolText '# >>> slot_holder' '# <<< slot_holder'
+$runNotesText = Get-MarkedText $toolText '# >>> run_notes' '# <<< run_notes'
+$cleanupText = Get-MarkedText $toolText '# >>> ended_run_cleanup' '# <<< ended_run_cleanup'
+$holderText = Use-TestRunId $holderText
+$runNotesText = Use-TestRunId $runNotesText
+$runNotesText = Use-TestRunName $runNotesText
+Check 'the tool carries the holder record block' ($null -ne $holderText -and $holderText.Contains('slot_holder_write()')) 'the slot_holder markers are missing'
+Check 'the tool carries the run-note block' ($null -ne $runNotesText -and $runNotesText.Contains('run_note()') -and $runNotesText.Contains('others_now()')) 'the run_notes markers are missing'
+Check 'the holder record writes the run id and the pid and the release clears it' `
+    ($holderText -match "printf 'host=%s pid=%s since=%s run=%s" -and $holderText -match 'rm -f "\$slot_holder_file"' -and $holderText -match 'close_slot_fd "\$1"') $holderText
+Check 'the slot-tree guard checks the lock and the record' `
+    ($holderText -match 'slot_tree_is_mine\(\)' -and $holderText -match 'flock -n 8' -and $holderText -match '_slot_run" = ') $holderText
+Check 'the run-note list skips a note whose holder pid is gone' `
+    ($runNotesText -match 'kill -0 ' -and $runNotesText -match 'NF >= 5') $runNotesText
+Check 'the watchdog cleanup clears the run note and the matching slot holder record' `
+    ($null -ne $cleanupText -and $cleanupText -match 'rm -f "/tmp/camel-host-runs/' -and
+     $cleanupText -match 'rm -f "\$_holder"' -and $cleanupText -match 'last-holder') $cleanupText
+
+$flockRunner = Get-FlockRunner
+if (-not $flockRunner) {
+    Write-Output '[SKIP] the holder, concurrency and run-note behaviour: this bash has no flock (Git bash on Windows has none) and WSL is not available.'
+} else {
+    $hroot = Join-Path ([System.IO.Path]::GetTempPath()) ('camel-slot-holder-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $hroot -Force | Out-Null
+    $hposix = if ($flockRunner.Wsl) { ToWslPosix $hroot } else { ToPosix $hroot }
+    try {
+        $holderLib = "set -u`n" + $holderText + @'
+slot_priority_mark() { :; }
+slot_priority_clear() { :; }
+slot_may_take() { return 0; }
+slot_say_priority() { :; }
+wait_notice_begin() { :; }
+wait_notice_end() { :; }
+wait_notice_stop() { :; }
+sleep() { command sleep 0.2; }
+'@
+        $holderA = @'
+set -u
+export CAMEL_SLOT_DIR='PWD/slots'
+export CAMEL_RUN_ID='holder-A'
+. 'PWD/holder-lib.sh'
+mkdir -p "$CAMEL_SLOT_DIR/tree"
+printf 'A tree\n' > "$CAMEL_SLOT_DIR/tree/keep"
+take_slot build 7
+echo "$?" > "$CAMEL_SLOT_DIR/a.take"
+if slot_tree_is_mine; then echo yes > "$CAMEL_SLOT_DIR/a.mine"; else echo no > "$CAMEL_SLOT_DIR/a.mine"; fi
+cat "$CAMEL_SLOT_DIR/build-1.holder" > "$CAMEL_SLOT_DIR/a.holder" 2>/dev/null || true
+touch "$CAMEL_SLOT_DIR/a.ready"
+while :; do command sleep 1; done
+'@
+        $holderB = @'
+set -u
+export CAMEL_SLOT_DIR='PWD/slots'
+export CAMEL_RUN_ID='holder-B'
+. 'PWD/holder-lib.sh'
+touch "$CAMEL_SLOT_DIR/b.started"
+take_slot build 7
+echo "$?" > "$CAMEL_SLOT_DIR/b.take"
+echo "${CAMEL_SLOT_BUILD_INDEX:-}" > "$CAMEL_SLOT_DIR/b.index"
+cat "$CAMEL_SLOT_DIR/build-1.holder" > "$CAMEL_SLOT_DIR/b.holder" 2>/dev/null || true
+printf '%s\n' "$slot_previous_holder" > "$CAMEL_SLOT_DIR/b.prev"
+if slot_tree_is_mine; then echo yes > "$CAMEL_SLOT_DIR/b.mine"; else echo no > "$CAMEL_SLOT_DIR/b.mine"; fi
+printf 'B tree\n' > "$CAMEL_SLOT_DIR/tree/keep"
+touch "$CAMEL_SLOT_DIR/b.took"
+while [ ! -e "$CAMEL_SLOT_DIR/b.release" ]; do command sleep 0.1; done
+release_slot 7
+echo "$?" > "$CAMEL_SLOT_DIR/b.release_rc"
+touch "$CAMEL_SLOT_DIR/b.released"
+'@
+        $holderC = @'
+set -u
+export CAMEL_SLOT_DIR='PWD/slots'
+exec 9>"$CAMEL_SLOT_DIR/build-2.lock"
+flock -n 9 || exit 1
+touch "$CAMEL_SLOT_DIR/c.ready"
+while :; do command sleep 1; done
+'@
+        $holderDriver = @'
+set -u
+cd 'PWD'
+rm -rf slots notes
+mkdir -p slots notes
+export CAMEL_SLOT_DIR='PWD/slots'
+bash 'PWD/holder-a.sh' > 'PWD/a.out' 2>&1 &
+A=$!
+i=0
+while [ ! -e "$CAMEL_SLOT_DIR/a.ready" ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+echo "A_READY=$([ -e "$CAMEL_SLOT_DIR/a.ready" ] && echo yes || echo no)"
+echo "A_TAKE=$(cat "$CAMEL_SLOT_DIR/a.take" 2>/dev/null)"
+echo "A_MINE=$(cat "$CAMEL_SLOT_DIR/a.mine" 2>/dev/null)"
+echo "A_HOLDER=$(cat "$CAMEL_SLOT_DIR/a.holder" 2>/dev/null)"
+echo "A_TREE_BEFORE=$(cat "$CAMEL_SLOT_DIR/tree/keep" 2>/dev/null)"
+bash 'PWD/holder-c.sh' > 'PWD/c.out' 2>&1 &
+C=$!
+i=0
+while [ ! -e "$CAMEL_SLOT_DIR/c.ready" ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+echo "C_READY=$([ -e "$CAMEL_SLOT_DIR/c.ready" ] && echo yes || echo no)"
+bash 'PWD/holder-b.sh' > 'PWD/b.out' 2>&1 &
+B=$!
+i=0
+while [ ! -e "$CAMEL_SLOT_DIR/b.started" ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+command sleep 1
+echo "B_STARTED=$([ -e "$CAMEL_SLOT_DIR/b.started" ] && echo yes || echo no)"
+echo "B_WHILE_A=$([ -e "$CAMEL_SLOT_DIR/b.took" ] && echo took || echo waiting)"
+echo "A_TREE_WHILE_B_WAITS=$(cat "$CAMEL_SLOT_DIR/tree/keep" 2>/dev/null)"
+echo "A_HOLDER_WHILE_B_WAITS=$(cat "$CAMEL_SLOT_DIR/build-1.holder" 2>/dev/null)"
+kill -9 "$A" 2>/dev/null
+wait "$A" 2>/dev/null
+i=0
+while [ ! -e "$CAMEL_SLOT_DIR/b.took" ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+echo "B_AFTER_A_DEAD=$([ -e "$CAMEL_SLOT_DIR/b.took" ] && echo took || echo waiting)"
+echo "B_TAKE=$(cat "$CAMEL_SLOT_DIR/b.take" 2>/dev/null)"
+echo "B_INDEX=$(cat "$CAMEL_SLOT_DIR/b.index" 2>/dev/null)"
+echo "B_MINE=$(cat "$CAMEL_SLOT_DIR/b.mine" 2>/dev/null)"
+echo "B_HOLDER=$(cat "$CAMEL_SLOT_DIR/b.holder" 2>/dev/null)"
+echo "B_PREV=$(cat "$CAMEL_SLOT_DIR/b.prev" 2>/dev/null)"
+if kill -0 "$A" 2>/dev/null; then echo 'A_ALIVE=yes'; else echo 'A_ALIVE=no'; fi
+touch "$CAMEL_SLOT_DIR/b.release"
+i=0
+while [ ! -e "$CAMEL_SLOT_DIR/b.released" ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+echo "B_RELEASE=$(cat "$CAMEL_SLOT_DIR/b.release_rc" 2>/dev/null)"
+echo "B_ACTIVE_AFTER_RELEASE=$(cat "$CAMEL_SLOT_DIR/build-1.holder" 2>/dev/null)"
+echo "B_LAST=$(cat "$CAMEL_SLOT_DIR/build-1.last-holder" 2>/dev/null)"
+wait "$B" 2>/dev/null
+kill -9 "$C" 2>/dev/null
+wait "$C" 2>/dev/null
+'@
+        $noteLib = "set -u`n" + $runNotesText
+        $noteA = @'
+set -u
+export CAMEL_RUN_ID='note-A'
+RUN_NOTE_DIR='PWD/notes'
+name='note-lane'
+. 'PWD/notes-lib.sh'
+run_note starting
+echo "$$" > "$RUN_NOTE_DIR/a.pid"
+touch "$RUN_NOTE_DIR/a.ready"
+while :; do command sleep 1; done
+'@
+        $noteB = @'
+set -u
+export CAMEL_RUN_ID='note-B'
+RUN_NOTE_DIR='PWD/notes'
+name='note-lane'
+. 'PWD/notes-lib.sh'
+printf 'OTHERS_ALIVE=%s\n' "$(others_now)"
+'@
+        $noteDriver = @'
+set -u
+cd 'PWD'
+rm -rf notes
+mkdir -p notes
+bash 'PWD/note-a.sh' > 'PWD/note-a.out' 2>&1 &
+NA=$!
+i=0
+while [ ! -e notes/a.ready ] && [ "$i" -lt 100 ]; do command sleep 0.1; i=$((i + 1)); done
+echo "NOTE_A_READY=$([ -e notes/a.ready ] && echo yes || echo no)"
+echo "NOTE_FIELDS=$(awk -F '\t' 'NR == 1 { print NF }' notes/note-A 2>/dev/null)"
+echo "NOTE_ROW=$(cat notes/note-A 2>/dev/null)"
+echo "NOTE_PID=$(cat notes/a.pid 2>/dev/null)"
+echo "NOTE_ALIVE_OTHER=$(bash 'PWD/note-b.sh' 2>&1)"
+kill -9 "$NA" 2>/dev/null
+wait "$NA" 2>/dev/null
+command sleep 0.2
+echo "NOTE_LEFT_AFTER_KILL=$([ -e notes/note-A ] && echo yes || echo no)"
+echo "NOTE_DEAD_OTHER=$(bash 'PWD/note-b.sh' 2>&1)"
+'@
+        $cleanupRun = 'cleanup-run-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $cleanupOther = 'other-run-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+        $cleanupScript = @'
+set -u
+cd 'PWD'
+export HOME='PWD/home'
+export CAMEL_SLOT_DIR='PWD/slots'
+log='PWD/cleanup.log'
+run=12345
+orphan_run_id='RUNX'
+mkdir -p "$HOME" "$CAMEL_SLOT_DIR" /tmp/camel-host-runs
+note="/tmp/camel-host-runs/$orphan_run_id"
+printf 'note\n' > "$note"
+printf 'other\n' > /tmp/camel-host-runs/OTHERX
+printf 'host=t pid=%s since=s run=%s\n' "$run" "$orphan_run_id" > "$CAMEL_SLOT_DIR/build-1.holder"
+printf 'host=t pid=54321 since=s run=OTHERX\n' > "$CAMEL_SLOT_DIR/build-2.holder"
+printf 'host=t pid=777 since=s run=old-run\n' > "$CAMEL_SLOT_DIR/build-3.last-holder"
+CLEANUP_BODY
+echo "CLEANUP_NOTE_REMOVED=$([ -e "$note" ] && echo no || echo yes)"
+echo "CLEANUP_OTHER_NOTE_KEPT=$([ -e /tmp/camel-host-runs/OTHERX ] && echo yes || echo no)"
+echo "CLEANUP_MATCHING_ACTIVE=$([ -e "$CAMEL_SLOT_DIR/build-1.holder" ] && echo kept || echo removed)"
+echo "CLEANUP_MATCHING_LAST=$(cat "$CAMEL_SLOT_DIR/build-1.last-holder" 2>/dev/null)"
+echo "CLEANUP_OTHER_ACTIVE=$(cat "$CAMEL_SLOT_DIR/build-2.holder" 2>/dev/null)"
+echo "CLEANUP_OLD_LAST=$(cat "$CAMEL_SLOT_DIR/build-3.last-holder" 2>/dev/null)"
+rm -f /tmp/camel-host-runs/OTHERX
+'@
+        $cleanupScript = $cleanupScript.Replace('PWD', $hposix).Replace('CLEANUP_BODY', $cleanupText).Replace('RUNX', $cleanupRun).Replace('OTHERX', $cleanupOther)
+        foreach ($pair in @(
+                @('holder-lib.sh', $holderLib), @('holder-a.sh', $holderA), @('holder-b.sh', $holderB), @('holder-c.sh', $holderC), @('holder-driver.sh', $holderDriver),
+                @('notes-lib.sh', $noteLib), @('note-a.sh', $noteA), @('note-b.sh', $noteB), @('note-driver.sh', $noteDriver), @('cleanup.sh', $cleanupScript))) {
+            $p = Join-Path $hroot $pair[0]
+            $body = $pair[1].Replace('PWD', $hposix)
+            [System.IO.File]::WriteAllText($p, ($body -replace "`r`n", "`n"), (New-Object System.Text.UTF8Encoding($false)))
+        }
+        function Invoke-FlockBash([string]$script) {
+            if ($flockRunner.Wsl) {
+                return @(& $flockRunner.Exe -e bash -lc "cd '$hposix' && bash '$hposix/$script' 2>&1")
+            }
+            return @(& $flockRunner.Exe -lc "cd '$hposix' && bash '$hposix/$script' 2>&1")
+        }
+
+        $holderOut = (Invoke-FlockBash 'holder-driver.sh') -join "`n"
+        Check 'A takes the isolated slot and its holder record names A' `
+            (($holderOut -match '(?m)^A_READY=yes$') -and ($holderOut -match '(?m)^A_TAKE=0$') -and
+             ($holderOut -match '(?m)^A_MINE=yes$') -and ($holderOut -match '(?m)^A_HOLDER=host=.* pid=[0-9]+ .*run=holder-A')) $holderOut
+        Check 'B waits while both lane build slots are held, A owning build-1' `
+            (($holderOut -match '(?m)^C_READY=yes$') -and ($holderOut -match '(?m)^B_STARTED=yes$') -and
+             ($holderOut -match '(?m)^B_WHILE_A=waiting$')) $holderOut
+        Check "A's tree is untouched while B waits, and A's record is still on the slot" `
+            (($holderOut -match '(?m)^A_TREE_WHILE_B_WAITS=A tree$') -and
+             ($holderOut -match '(?m)^A_HOLDER_WHILE_B_WAITS=host=.* pid=[0-9]+ .*run=holder-A')) $holderOut
+        $aPid = if ($holderOut -match '(?m)^A_HOLDER=host=.* pid=([0-9]+) .*run=holder-A') { $Matches[1] } else { '' }
+        Check "after A's holding process is killed, B takes the slot and names A's ended run as the previous holder" `
+            (($aPid -ne '') -and ($holderOut -match '(?m)^B_AFTER_A_DEAD=took$') -and
+             ($holderOut -match '(?m)^B_TAKE=0$') -and ($holderOut -match '(?m)^B_INDEX=1$') -and ($holderOut -match '(?m)^B_MINE=yes$') -and
+             ($holderOut -match '(?m)^B_HOLDER=host=.* pid=[0-9]+ .*run=holder-B') -and
+             ($holderOut -match "(?m)^B_PREV=host=.* pid=$aPid .*run=holder-A") -and
+             ($holderOut -match '(?m)^A_ALIVE=no$')) $holderOut
+        Check 'release_slot reads and clears the active record and keeps that holder as the last one' `
+            (($holderOut -match '(?m)^B_RELEASE=0$') -and
+             ($holderOut -match '(?m)^B_ACTIVE_AFTER_RELEASE=[ \t]*$') -and
+             ($holderOut -match '(?m)^B_LAST=host=.* pid=[0-9]+ .*run=holder-B')) $holderOut
+
+        $noteOut = (Invoke-FlockBash 'note-driver.sh') -join "`n"
+        Check 'a run note carries the run id, its name, its state, its time and its pid' `
+            (($noteOut -match '(?m)^NOTE_A_READY=yes$') -and ($noteOut -match '(?m)^NOTE_FIELDS=5$') -and
+             ($noteOut -match '(?m)^NOTE_ROW=note-A\tnote-lane\tstarting\t[0-9]+\t[0-9]+$') -and
+             ($noteOut -match '(?m)^NOTE_PID=[0-9]+$')) $noteOut
+        Check 'the other-run list names A while A is alive' `
+            ($noteOut -match '(?m)^NOTE_ALIVE_OTHER=OTHERS_ALIVE=note-A:starting[ \t]*$') $noteOut
+        Check "after A's pid is dead, B does not name A as running even with A's note still on disk" `
+            (($noteOut -match '(?m)^NOTE_LEFT_AFTER_KILL=yes$') -and
+             ($noteOut -match '(?m)^NOTE_DEAD_OTHER=OTHERS_ALIVE=[ \t]*$')) $noteOut
+
+        $cleanupOut = (Invoke-FlockBash 'cleanup.sh') -join "`n"
+        Check 'the watchdog cleanup removes only the ended run note and moves its holder record to the last holder' `
+            (($cleanupOut -match '(?m)^CLEANUP_NOTE_REMOVED=yes$') -and
+             ($cleanupOut -match '(?m)^CLEANUP_OTHER_NOTE_KEPT=yes$') -and
+             ($cleanupOut -match '(?m)^CLEANUP_MATCHING_ACTIVE=removed$') -and
+             ($cleanupOut -match '(?m)^CLEANUP_MATCHING_LAST=host=t pid=12345 since=s run=cleanup-run-') -and
+             ($cleanupOut -match '(?m)^CLEANUP_OTHER_ACTIVE=host=t pid=54321 since=s run=other-run-') -and
+             ($cleanupOut -match '(?m)^CLEANUP_OLD_LAST=host=t pid=777 since=s run=old-run$')) $cleanupOut
+    } finally {
+        Remove-Item -LiteralPath $hroot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
 
 Write-Output ''
 Write-Output "$checks checks, $failed failed"

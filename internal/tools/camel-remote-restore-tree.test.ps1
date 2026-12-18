@@ -74,9 +74,13 @@ if ($bash -and $fragment -ne '') {
 
         $shell = $fragment.Replace('`$', '$')
         $bashRepo = $repo -replace '\\', '/'
-        function Run-Restore([string]$label) {
+        function Run-Restore([string]$label, [string]$ownerRun = '', [string]$ownerPid = '') {
             $script = Join-Path $work "$label.sh"
-            $text = "set -u`ncd '$bashRepo' || exit 2`nR='$bashRepo'`n" + $shell +
+            $ownerLine = ''
+            if ($ownerRun) {
+                $ownerLine = "tree_previous_record=`"host=test pid=$ownerPid since=2026-12-18T00:00:00Z run=$ownerRun cmd=test`"`n"
+            }
+            $text = "set -u`ncd '$bashRepo' || exit 2`nR='$bashRepo'`n" + $ownerLine + $shell +
                 "`nrestore_checkout_tree '$sha'; rc=`$?`necho `"RC=`$rc`"`necho `"NOTE=`$restored_note`"`n"
             [System.IO.File]::WriteAllText($script, $text, (New-Object System.Text.UTF8Encoding($false)))
             & $bash -n ($script -replace '\\', '/') 2>&1 | Out-Null
@@ -113,6 +117,18 @@ if ($bash -and $fragment -ne '') {
             (-not ($first.Out -match 'discarding [^\r\n]*(build/|out/)')) $first.Out
         Check 'the sentence is also what the provenance line is given (NOTE)' `
             ($first.Out -match '(?m)^NOTE=restoring ') $first.Out
+        Check 'a leftover with no holder record says so' `
+            ($first.Out -match 'no holder record names the run that left them') $first.Out
+
+        # the same sentence with a holder record: it names the run and its pid and says whether that pid is still alive
+        [System.IO.File]::WriteAllText((Join-Path $repo 'src/rules.cml'), "left by a live run`n")
+        $live = Run-Restore 'owner-live' 'live-run' '$$'
+        Check 'a leftover whose holder record names a live pid says the run is still running' `
+            ($live.Out -match 'left by run live-run, pid [0-9]+, which is still running') $live.Out
+        [System.IO.File]::WriteAllText((Join-Path $repo 'src/rules.cml'), "left by an ended run`n")
+        $dead = Run-Restore 'owner-dead' 'ended-run' '999999'
+        Check 'a leftover whose holder record names a dead pid says the run has ended' `
+            ($dead.Out -match 'left by run ended-run, pid 999999, which has ended') $dead.Out
 
         # a tree that already is the commit: nothing printed, nothing to record
         $second = Run-Restore 'second'
@@ -146,13 +162,15 @@ if ($bash -and $fragment -ne '') {
             [System.IO.File]::WriteAllText((Join-Path $slotTree 'test/plans/meanprobe/b.txt'), "x`n")
             $prune = $sm.Groups[1].Value.Replace('`$', '$').Replace('$headSha', $sha)
             $script = Join-Path $work 'slot.sh'
-            $text = "set -u`nslot_tree='$bashSlot'`n" + $shell + "`n" + $prune + "`necho `"ENTRIES=`$(ls -A '$bashSlot' | sort | paste -sd' ' -)`"`necho `"EXPORT=`${CAMEL_TREE_RESTORED:-}`"`n"
+            $text = "set -u`nslot_tree='$bashSlot'`nslot_previous_holder='host=test pid=999999 since=2026-12-18T00:00:00Z run=slot-owner cmd=test'`n" + $shell + "`n" + $prune + "`necho `"ENTRIES=`$(ls -A '$bashSlot' | sort | paste -sd' ' -)`"`necho `"EXPORT=`${CAMEL_TREE_RESTORED:-}`"`n"
             [System.IO.File]::WriteAllText($script, $text, (New-Object System.Text.UTF8Encoding($false)))
             $slotOut = (& $bash ($script -replace '\\', '/') 2>&1) -join "`n"
             Check 'the slot tree keeps only build and out' ($slotOut -match '(?m)^ENTRIES=build out$') $slotOut
             Check 'the slot tree leftovers are named with the restoring sentence' `
                 (($slotOut -match 'restoring .*/slot to [0-9a-f]{40}: discarding 3 change\(s\): ') -and
                  $slotOut.Contains('src/rules.cml') -and $slotOut.Contains('.lane-probe-out.txt')) $slotOut
+            Check 'the slot tree sentence names the run that left the changes and that it has ended' `
+                ($slotOut -match 'left by run slot-owner, pid 999999, which has ended') $slotOut
             Check 'the sentence is exported for the provenance line' ($slotOut -match '(?m)^EXPORT=restoring ') $slotOut
         }
     } finally {
