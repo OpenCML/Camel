@@ -5411,6 +5411,7 @@ d7f22273465854a0 ok test/cases/para/core/concurrent_recursion.cml
 3758ef1c329d2413 ok test/cases/para/core/each_body_two_chains.cml
 a5bbe683e314bd6d ok test/cases/para/core/each_shared_array.cml
 ee055a4a5962d39a ok test/cases/para/core/each_smoke.cml
+2c62473471e7b8f9 ok test/cases/para/core/each_spread_stream_delivers.cml
 98a31724ec9d0e22 ok test/cases/para/core/each_timing.cml
 f4935c80bcf6baa0 ok test/cases/para/core/file_chunk_hash.cml
 dec70c924c9233d9 ok test/cases/para/core/fork_points_loop_bodies.cml
@@ -5457,6 +5458,7 @@ e2cbb9a190f7b828 ok test/cases/para/handoff/handoff_prl_poison.cml
 51cbe7e719dcc2e9 ok test/cases/para/wait/wait_boundary_nested.cml
 173244798e79b619 ok test/cases/para/wait/wait_function_value.cml
 cc1e2565d3da0cc2 ok test/cases/para/wait/wait_loop_direct.cml
+b9da7edc8f9155bc ok test/cases/para/wait/wait_producer_fallback.cml
 946889d64322248b ok test/cases/para/wait/wait_single_resume.cml
 00779b6a3a1cf0f5 ok test/cases/para/wait/wait_sleep_in_callee.cml
 f233dab17ba5f189 ok test/cases/runtime/attempt_in_loop.cml

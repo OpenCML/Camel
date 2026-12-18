@@ -1,0 +1,7 @@
+// An EACH whose space is counted (an array) and whose body's spread is a stream: the rounds are
+// delivered as one stream, so the plan may not arrange them freely. This is the delivery reason,
+// not the pulled-space reason of an EACH *over* a stream.
+
+func main() sync {
+    println((each for x in [1, 2] do ...([x, x * 10]->stream))->collect)
+}

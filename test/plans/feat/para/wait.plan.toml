@@ -189,6 +189,32 @@ expect_stderr_contains = ["[prl-wait] suspends=0 resumes=0 due_now=0 fallback_ne
 timeout_ms = 30000
 
 [[tests]]
+name = "wait.producer_fallback.prl_t1"
+desc = "A wait in the rounds of a stream producer at P = 1: the root hosted activation can stop, but a producer's pull is entered with the producing repetition and is not the root call itself, so each round's wait keeps the blocking kernel, the virtual clock reaches its deadline, the collected values are intact, and the producer fallback is counted. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.producer_fallback.prl_t1.counts` reads them."
+kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_producer_fallback.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_PRODUCER count=3 values=3,4,5 elapsed=0.750\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.producer_fallback.prl_t1.counts"
+desc = "A wait in the rounds of a stream producer at P = 1: the root hosted activation can stop, but a producer's pull is entered with the producing repetition and is not the root call itself, so each round's wait keeps the blocking kernel, the virtual clock reaches its deadline, the collected values are intact, and the producer fallback is counted. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
+case = "../../../cases/para/wait/wait_producer_fallback.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_PRODUCER count=3 values=3,4,5 elapsed=0.750\n"
+expect_stderr_contains = ["[prl-wait] suspends=0 resumes=0 due_now=0 fallback_nested=0 fallback_producer=3 fallback_other=0"]
+timeout_ms = 30000
+
+[[tests]]
 name = "wait.sleep_held.prl_t1"
 desc = "A real `sleep(0.2)` on the stopping path is held by the arrival table rather than spun through: the wall clock passes the deadline while the process's CPU time barely moves. The wait leaves its GC region while the host thread blocks. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.sleep_held.prl_t1.counts` reads them."
 kind = "behavior"

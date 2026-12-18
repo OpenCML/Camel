@@ -24,6 +24,28 @@ assert(each.includes('can_split=1'), `the each's rounds are not said to be arran
 }
 """
 
+# An EACH over a counted space whose body's spread is a stream: the rounds' runs are concatenated
+# and delivered as one stream. Its space is not pulled, so the reason the plan names is delivery
+# (`the sequence is delivered as a stream`), not the pulled-space reason of an EACH *over* a
+# stream. The spread is a stream (`...([x, x * 10]->stream)`), so the EACH's value is a stream even
+# though its iteration space is an array.
+[[tests]]
+name = "prl.fork_points_delivered_stream_each"
+kind = "behavior"
+tier = "fast"
+desc = "`std::prl plan_print=true` on an EACH over an array whose body's spread is a stream (`each for x in [1, 2] do ...([x, x * 10]->stream)`): the plan's `FORKPOINT` line names `kind=each` and says its rounds may not split (`can_split=0`) because the sequence is delivered as a stream (`why=\"the sequence is delivered as a stream\"`), not because the body is one chain."
+case = "../../../cases/para/core/each_spread_stream_delivers.cml"
+args = ["-t", "4", "${case}", "std::prl", "plan_print=true"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stderr.split('\n').filter((line) => line.startsWith('FORKPOINT '))
+const each = lines.find((line) => line.includes('kind=each') && line.includes('why="the sequence is delivered as a stream"'))
+assert(each !== undefined, `no delivered-stream each line: ${input.normalized.stderr}`)
+assert(each.includes('can_split=0'), `a delivered stream's each is said to be arrangeable: ${each}`)
+}
+"""
+
 [[tests]]
 name = "prl.fork_points_off"
 kind = "behavior"
