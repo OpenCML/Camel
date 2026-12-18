@@ -172,7 +172,9 @@ for graph in base["graphs"]:
     assert region_ids == list(range(1, len(region_ids) + 1)), "region numbers are this export's own"
     for region in graph["regions"]:
         assert set(region) <= {"id", "kind", "index", "parent", "owner", "result", "ports", "params", "attrs"}
-        assert region["kind"] in ("arm", "loop_cond", "loop_body"), region["kind"]
+        # EACH owns its condition and body regions the way LOOP does; the canonical region kind names
+        # them `each_cond` and `each_body`.
+        assert region["kind"] in ("arm", "loop_cond", "loop_body", "each_cond", "each_body"), region["kind"]
 
 # The default dump is version 3: the display fields are still there and the canonical document is
 # still the other shape. The `std::nop` says what the reading is: the default document is parsed
