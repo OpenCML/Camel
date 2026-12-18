@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-371 diagnostics: 346 errors, 25 warnings. 15 carry a machine-applicable edit, 356 say why they carry none.
+372 diagnostics: 347 errors, 25 warnings. 15 carry a machine-applicable edit, 357 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -385,6 +385,7 @@ prints one entry.
 | `0x04000228` | [RuntimeDiag::JitExecHasNoKernel](#jitexechasnokernel) | Error | no |
 | `0x04000229` | [RuntimeDiag::PassAtomicOutsideEachBody](#passatomicoutsideeachbody) | Error | no |
 | `0x0400022A` | [RuntimeDiag::RangeWithoutEnd](#rangewithoutend) | Error | no |
+| `0x0400022B` | [RuntimeDiag::SeveralWritings](#severalwritings) | Error | no |
 | `0x0410000F` | [RuntimeDiag::PassesNeverRun](#passesneverrun) | Warn | no |
 | `0x04100015` | [RuntimeDiag::ConstantExpressionFaults](#constantexpressionfaults) | Warn | no |
 | `0x04100016` | [RuntimeDiag::TranslationLinksRuntime](#translationlinksruntime) | Warn | no |
@@ -12995,6 +12996,28 @@ func main() => int sync {
     return n
 }
 ```
+
+### SeveralWritings
+
+`0x0400022B` · Error · `RuntimeDiag::SeveralWritings`
+
+**Fix**
+
+None: choice: the transform reads one writing per value, and which writing to keep is the writer's to extract first
+
+**Message**
+
+```text
+'{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}).
+```
+
+**Help**
+
+```text
+A value with several writings is a class that saturation left; a program transform reads one writing per value, and it neither chooses one for you nor runs once per writing. Extract first: write 'f->extract<cost>' on the function value, or put 'rewrite::extract cost=<module>::<function>' before the transform, for example 'rewrite::extract cost=rules::nodes'.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### PassesNeverRun
 

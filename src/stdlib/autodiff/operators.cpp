@@ -20,6 +20,7 @@
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/stream_constructs.h"
 #include "camel/runtime/terminal_readers.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include <string>
@@ -227,6 +228,9 @@ slot_t gradFunction(ArgsView &norm, Context &ctx, bool withValue, bool hasAux) {
     // asked here and in the JVP entry.
     const camel::runtime::Program *program = function->program();
     const camel::runtime::GCGraph *graph   = function->graph();
+    if (program != nullptr) {
+        requireSingleWriting(*program, graph, ctx, withValue ? "with_grad" : "grad");
+    }
     if (const auto stream =
             camel::runtime::firstStreamConstructForDerivative(*graph, program, &ctx.factsStore());
         stream.found()) {

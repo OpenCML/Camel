@@ -15,8 +15,10 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/func.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include "camel/core/type/typecall.h"
@@ -134,6 +136,19 @@ slot_t reinterpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         throwRuntimeFault(
             RuntimeDiag::RuntimeError,
             "transforms: reinterp needs a rule set (the `rules` value of a ruleset module)");
+    }
+    // The rule set decides how the lift reads a value, so the transform reads only a function
+    // in which every value has one writing (design 4.1, final 8.3). Choosing a writing is the
+    // caller's `extract`, never this kernel's: a multi-writing input is refused here.
+    if (norm.size() > 0) {
+        if (auto *function = norm.get<::Function *>(0);
+            function != nullptr && function->program() != nullptr && function->graph() != nullptr) {
+            const std::string &family = host->family;
+            const size_t dot          = family.find_last_of('.');
+            const std::string reader =
+                "reinterp<" + (dot == std::string::npos ? family : family.substr(dot + 1)) + ">";
+            requireSingleWriting(*function->program(), function->graph(), ctx, reader);
+        }
     }
     return host->build(with, norm, ctx);
 }

@@ -23,6 +23,7 @@
 #pragma once
 
 #include "camel/core/operator_semantics.h"
+#include "camel/core/source/ids.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
@@ -34,6 +35,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -482,6 +484,32 @@ struct ExtractStats {
 
 /// True when some graph of the program has values with several writings.
 bool hasWritings(const Program &program);
+
+/// The values with several writings that a reader of `root` would meet, over `root` and every
+/// graph it reaches. `values` is how many such values there are; `first` names the first one (its
+/// graph and, when the source is known, its file and line); `origin` is that value's source
+/// origin, for a fault that points at it. Empty when the closure is single-writing.
+struct SeveralWritings {
+    size_t values = 0;
+    std::string first;
+    camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+};
+
+/// What `severalWritingsOf` finds, or nullopt when `root` and what it reaches are single-writing.
+/// This is a read of the classes, not an extraction: nothing is changed, and a multi-writing
+/// input is reported rather than chosen among.
+std::optional<SeveralWritings> severalWritingsOf(
+    const Program &program, const GCGraph *root, camel::core::context::Context *context = nullptr);
+
+/// The entry check of a program transform: `reader` (the transform's name, for the sentence)
+/// reads only a single-writing function. Does nothing when `root` is null or the closure is
+/// single-writing; otherwise raises `RuntimeDiag::SeveralWritings` with the count, the first
+/// value's place and the fault pointing at that value, keeping the call site as a related place.
+/// An extraction is never done here, and the caller does not run once per writing.
+[[noreturn]] void raiseSeveralWritings(const SeveralWritings &found, std::string_view reader);
+void requireSingleWriting(
+    const Program &program, const GCGraph *root, camel::core::context::Context &context,
+    std::string_view reader);
 
 /// The program with one writing per value in every graph that has several, chosen by `model`
 /// (the program itself when it has none). `detached` for a caller that holds the result as a

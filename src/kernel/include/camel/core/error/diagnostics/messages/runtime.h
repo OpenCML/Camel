@@ -139,6 +139,7 @@ enum class RuntimeDiag : uint32_t {
     PassExclusiveOutsideAtomic = 0x0001B3,
     PassAtomicOutsideEachBody  = 0x000229,
     RangeWithoutEnd            = 0x00022A,
+    SeveralWritings            = 0x00022B,
     // Warnings (severity bits = Warn).
     PassesNeverRun                = 0x10000F,
     ConstantExpressionFaults      = 0x100015,

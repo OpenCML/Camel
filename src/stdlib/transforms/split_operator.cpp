@@ -27,6 +27,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -136,6 +137,13 @@ template <bool Reverse> slot_t splitKernel(ArgsView &with, ArgsView &norm, Conte
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: split needs a function value");
+    }
+    if (function->program() != nullptr) {
+        requireSingleWriting(
+            *function->program(),
+            function->graph(),
+            ctx,
+            Reverse ? "split_transpose" : "split");
     }
     const SplitGraph built = buildSplitGraph(
         ctx.shared_from_this(), function->program(), function->graph(), readings());
