@@ -312,6 +312,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     bool producerDelivered_  = false;
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
+    /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
+    /// for the run's account of which back end ran the stream. They are reset at the start of each
+    /// run, and `statsAtExit` reports them beside the other readings under `gc_stats`.
+    size_t streamRegionOpens_   = 0;
+    size_t streamProducerPulls_ = 0;
+    /// Runs whose reachable graphs held a JOIN, and which the node VM ran instead (see apply).
+    size_t nodeVmFallbacks_ = 0;
     /// A run entered at a chain's head on a borrowed frame (callChainEntry): ENDCHAIN ends it at
     /// that frame without releasing it. Cleared on return and on any exception.
     bool chainEntryStop_         = false;
@@ -360,6 +367,8 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// failed after the blocker scan (register allocation): the back end names no operator then,
     /// and the reading says so rather than guessing one.
     std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
+    /// Compile attempts refused because the graph's loops deliver a stream, in this run.
+    size_t jitStreamRefusals_ = 0;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
     bool enableJitTraceMir_ = false;
@@ -722,6 +731,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
             framePool_.release(frame);
     }
 #if ENABLE_FASTVM_JIT
+    /// Enters an entry graph's compiled code with this pass and its region opener installed, as a
+    /// run of the interpreter enters it (`callBorrowed`): the code can pull a producer through a
+    /// stream consumption the way the interpreter's loop events do.
+    slot_t invokeJitEntry(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx);
     slot_t invokeOwnedJitFrame(jit::JitEntryFn fn, ctx::Frame *frame, void *jitCtx);
     /// The driver of framed code (x64::JitExitKind): runs `fn` on `frame` and does, for every
     /// exit the code takes, what the interpreter does for that bytecode, until the activation
