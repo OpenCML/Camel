@@ -23,7 +23,7 @@
  *
  * What a cache read does not do is load the body. The loading core is in `unit_body_load.h` and
  * `unit_link.h`: it decodes a body's blocks, numbers them in a program, and links a unit's graphs
-* to an existing root and to the units already loaded, and fills the unit's exports from its
+ * to an existing root and to the units already loaded, and fills the unit's exports from its
  * interface. The graph builder (`Builder`) is the reader that takes a `Hit`: it asks for the key
  * after the module's declarations and imports are known, skips the unit's function bodies, and
  * loads the body at the same graph numbers before the program runs. A unit whose top level holds
