@@ -1675,45 +1675,7 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
         if (intoCollection && dataNode->type() == NodeKind::DATA) {
             rejectDuplicateLiteralKeys(dataNode->data(), dstType, ast);
         }
-        if (dataNode->type() == NodeKind::DATA && !containsTypeVar(dstType) &&
-            asTagged(dstType) == nullptr && !intoCollection) {
-            const auto &data        = dataNode->data();
-            const CastSafety safety = dstType->castSafetyFrom(data->type());
-            if (safety == CastSafety::Forbidden && data->type()->isPrimitive() &&
-                dstType->isPrimitive()) {
-                // The one table of `as` (Type::castSafetyFrom) refuses a literal as it refuses a
-                // variable: `5 as float` and `n as float` are the same answer (design principles
-                // 5.1). A literal takes the type of its position; a number of another type is made
-                // by the conversion function.
-                diags_->of(SemanticDiag::DynamicCastForbidden)
-                    .at(ast->load()->tokenRange())
-                    .commit(data->type()->toString(), dstType->toString());
-                throw BuildAbortException();
-            }
-            if (safety != CastSafety::Safe) {
-                reportLiteralCastFailure(
-                    diags_,
-                    ast->load()->tokenRange(),
-                    data,
-                    dstType,
-                    {},
-                    /*explicitCast=*/true);
-                throw BuildAbortException();
-            }
-            auto convertedData = data->convertTo(dstType);
-            if (convertedData) {
-                res = tree_->makeData(convertedData);
-            } else {
-                reportLiteralCastFailure(
-                    diags_,
-                    ast->load()->tokenRange(),
-                    data,
-                    dstType,
-                    {},
-                    /*explicitCast=*/true);
-                throw BuildAbortException();
-            }
-        } else {
+        const auto buildCastNode = [&] {
             res = tree_->makeCast(dstType);
             *res << dataNode;
             setOriginFromAst(context_, res, ast, camel::source::OriginKind::GctNode, "gct.cast");
@@ -1736,6 +1698,35 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
                         "type"),
                 },
                 {nodeOrigin(dataNode)});
+        };
+        if (dataNode->type() == NodeKind::DATA && !containsTypeVar(dstType) &&
+            asTagged(dstType) == nullptr && !intoCollection) {
+            const auto &data        = dataNode->data();
+            const CastSafety safety = dstType->castSafetyFrom(data->type());
+            // A text mismatch, and a cast the one table of `as` (Type::castSafetyFrom) forbids
+            // (`5 as float`, `'42' as int`), is reported by the GIR type check at the same cast
+            // position; the GCT leaves the literal under a CAST for it. A numeric literal the
+            // cast would lose is still reported here.
+            const bool deferToGir = containsTextMismatch(data, dstType) ||
+                                    (safety == CastSafety::Forbidden &&
+                                     data->type()->isPrimitive() && dstType->isPrimitive());
+            if (deferToGir) {
+                buildCastNode();
+            } else {
+                if (safety != CastSafety::Safe) {
+                    reportLiteralCastFailure(diags_, ast->load()->tokenRange(), data, dstType, {});
+                    throw BuildAbortException();
+                }
+                auto convertedData = data->convertTo(dstType);
+                if (convertedData) {
+                    res = tree_->makeData(convertedData);
+                } else {
+                    reportLiteralCastFailure(diags_, ast->load()->tokenRange(), data, dstType, {});
+                    throw BuildAbortException();
+                }
+            }
+        } else {
+            buildCastNode();
         }
     } break;
 

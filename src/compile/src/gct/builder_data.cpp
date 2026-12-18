@@ -494,32 +494,19 @@ std::string sourceTextAt(
 
 } // namespace
 
-bool Builder::rejectTextInLiteral(
-    const data_ptr_t &data, Type *type, camel::source::origin_id_t where) {
+bool Builder::containsTextMismatch(const data_ptr_t &data, Type *type) {
     if (data == nullptr || type == nullptr || type->assignableFrom(data->type())) {
         return false;
     }
-    // A text where the position expects another type is a type mismatch, not a literal that
-    // does not fit: there is no implicit text-to-number (or text-to-anything) conversion
-    // (design principles 5.1). The element's own position is where it is written, as
-    // reports an element whose value does not fit (see the GIR builder's literalElementInType).
-    if (data->type()->code() == TypeCode::String) {
-        diags_->of(SemanticDiag::DeclaredTypeMismatch)
-            .atOrigin(where)
-            .commit("string", type->toString());
+    // Either way round (`'1.5'` where a float is expected, `42` where a text is expected): a
+    // value and a text are not converted implicitly (design principles 5.1). The GIR type check
+    // reports the mismatch at the position, as it does for any other value of another type.
+    if (data->type()->code() == TypeCode::String || type->code() == TypeCode::String) {
         return true;
     }
     if (!isComposite(data->type()->code())) {
         return false;
     }
-    const auto *written  = tree_->literalElementsOf(data);
-    const auto elementAt = [&](size_t index, camel::source::origin_id_t fallback) {
-        const Tree::LiteralElement *element =
-            written != nullptr && index < written->size() ? &(*written)[index] : nullptr;
-        return element != nullptr && element->origin != camel::source::kInvalidOriginId
-                   ? element->origin
-                   : fallback;
-    };
     if (type->code() == TypeCode::Struct && data->type()->code() == TypeCode::Struct) {
         auto *structType  = tt::as_ptr<StructType>(type);
         const auto object = std::dynamic_pointer_cast<StructData>(data);
@@ -527,15 +514,12 @@ bool Builder::rejectTextInLiteral(
             object->raw().size() != structType->size()) {
             return false;
         }
-        size_t index = 0;
         for (const auto &[name, fieldValue] : object->raw()) {
             const std::optional<size_t> fieldIndex = structType->findField(name);
             if (!fieldIndex.has_value()) {
                 return false;
             }
-            const camel::source::origin_id_t fieldWhere = elementAt(index, where);
-            ++index;
-            if (rejectTextInLiteral(fieldValue, structType->typeAt(*fieldIndex), fieldWhere)) {
+            if (containsTextMismatch(fieldValue, structType->typeAt(*fieldIndex))) {
                 return true;
             }
         }
@@ -549,10 +533,7 @@ bool Builder::rejectTextInLiteral(
             return false;
         }
         for (size_t index = 0; index < object->raw().size(); ++index) {
-            if (rejectTextInLiteral(
-                    object->raw()[index],
-                    tupleType->typeAt(index),
-                    elementAt(index, where))) {
+            if (containsTextMismatch(object->raw()[index], tupleType->typeAt(index))) {
                 return true;
             }
         }
@@ -566,7 +547,7 @@ bool Builder::rejectTextInLiteral(
             return false;
         }
         for (size_t index = 0; index < object->raw().size(); ++index) {
-            if (rejectTextInLiteral(object->raw()[index], elementType, elementAt(index, where))) {
+            if (containsTextMismatch(object->raw()[index], elementType)) {
                 return true;
             }
         }
@@ -698,38 +679,36 @@ node_ptr_t Builder::declaredValue(const node_ptr_t &value, Type *type, const AST
                     literalType = rankZero;
                 }
             }
-            // A text field of a composite literal is reported at the field itself, as a type
-            // mismatch; a lone text value keeps the declaration's position, as the same check
-            // reports it
-            // (`let x: int = '42'` is a mismatch at the declaration), and anything else the
-            // conversion cannot take is reported for the literal as a whole below.
-            if (isComposite(value->data()->type()->code()) &&
-                rejectTextInLiteral(value->data(), literalType, value->origin())) {
-                throw BuildAbortException();
+            // A text mismatch is left to the annotation CAST, whose GIR type check reports it
+            // at the position where the value is written (the field for a composite literal, the
+            // declaration for a lone text). A literal of the declared type itself is still
+            // converted here, and anything else the conversion cannot take is reported for the
+            // literal as a whole below.
+            if (!containsTextMismatch(value->data(), literalType)) {
+                data_ptr_t converted = camel::core::data::convertDataTo(value->data(), literalType);
+                if (converted != nullptr && converted->type()->equals(literalType)) {
+                    return tree_->makeData(converted);
+                }
+                if (converted == nullptr && hasRankZeroPosition(literalType)) {
+                    // The type has a position of `T[..]`, and a literal there is converted where
+                    // a position converts its literal: the element becomes the rank-zero value
+                    // the position promises (design principles 5.4), through the annotation CAST
+                    // below (`Builder::coerceTo`), which reports what the literal cannot be.
+                    // Converting it here would need the element types the literal is written at,
+                    // which are the position's, not the data layer's.
+                } else if (converted == nullptr) {
+                    reportLiteralCastFailure(
+                        diags_,
+                        ast->load()->tokenRange(),
+                        value->data(),
+                        literalType);
+                    throw BuildAbortException();
+                }
+                // A conversion that comes back as another type is not what the declaration says:
+                // an `f32[..]` states less about the value than the value states itself, and the
+                // name takes the declared type through the annotation CAST below, which is the
+                // one place a declaration gives its value a type (design principles 5.1, 5.4).
             }
-            data_ptr_t converted = camel::core::data::convertDataTo(value->data(), literalType);
-            if (converted != nullptr && converted->type()->equals(literalType)) {
-                return tree_->makeData(converted);
-            }
-            if (converted == nullptr && hasRankZeroPosition(literalType)) {
-                // The type has a position of `T[..]`, and a literal there is converted where a
-                // position converts its literal: the element becomes the rank-zero value the
-                // position promises (design principles 5.4), through the annotation CAST below
-                // (`Builder::coerceTo`), which reports what the literal cannot be. Converting it
-                // here would need the element types the literal is written at, which are the
-                // position's, not the data layer's.
-            } else if (converted == nullptr) {
-                reportLiteralCastFailure(
-                    diags_,
-                    ast->load()->tokenRange(),
-                    value->data(),
-                    literalType);
-                throw BuildAbortException();
-            }
-            // A conversion that comes back as another type is not what the declaration says:
-            // an `f32[..]` states less about the value than the value states itself, and the
-            // name takes the declared type through the annotation CAST below, which is the one
-            // place a declaration gives its value a type (design principles 5.1, 5.4).
         }
     }
     // Any other expression: an annotation CAST (see the declaration). An expression of the
@@ -925,6 +904,12 @@ Builder::literalNodeInType(const node_ptr_t &node, Type *type, const AST::node_p
     }
     const data_ptr_t &data = node->data();
     if (type->equals(data->type())) {
+        return node;
+    }
+    // A text where another type is expected, or another type where a text is expected, is the
+    // GIR type check's mismatch at the element's own position; this method reports only a
+    // numeric literal that does not fit its type.
+    if (containsTextMismatch(data, type)) {
         return node;
     }
     // The value the literal was written as, exactly (design principles 5.1): an integer
