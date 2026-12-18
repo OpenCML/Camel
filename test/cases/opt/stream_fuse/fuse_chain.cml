@@ -1,19 +1,11 @@
-// The named stream chain: a sequence enters a stream, passes through map and filter, and is
-// collected back into an array. The prelude's stream map and filter are EACH nodes, and the
-// fusion stage does not fuse an EACH; the chain's stream values therefore stay between its links.
-// This program reads the chain's behavior, not a fused graph.
-
-func dbl(x: int) => int {
-    return x * 2
-}
-
-func divisible_by_four(x: int) => bool {
-    return x % 4 == 0
-}
+// A stream-delivering loop hands its states to an effect-only for loop. The fusion stage joins the
+// producer and the consumer into one loop: the stream value and its consumer are gone from the
+// graph, and no T.. type or stream-typed edge remains.
 
 func main() => int sync {
-    let xs = [1, 2, 3, 4, 5, 6]
-    let ys = xs->stream->map<dbl>->filter<divisible_by_four>->collect
-    println(ys)
+    let s: int.. = loop i = 0 while i < 4 do i + 1
+    loop for x in s do sync {
+        println(`v${x}`)
+    }
     return 0
 }

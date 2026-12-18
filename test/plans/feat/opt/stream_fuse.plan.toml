@@ -3,17 +3,20 @@ order = 486
 tier = "fast"
 tags = ["feat", "opt", "stream", "fuse"]
 
-# `std::opt` now runs the library's `opt::fuse` after inlining and before folding. The entries
-# below read the shapes the current front end can write: a stateful stream-producing loop and an
-# effect-only or stateful for loop that ranges over it. The stateful/valued form fuses into one
-# loop and an EACH projection keeps the consumer's value. The chain and other valued forms
-# (map/filter over a stream) wait for later shapes: the prelude's stream `map`, `filter` and
-# `take` are EACH nodes, and an EACH is neither a loop producer nor a fusion consumer, so their
-# stream values stay. The `chain` and `take_effects` entries below therefore pin only the
-# observable behavior of those programs and do not claim a fusion; the named chain's reading
-# without a stream value waits for a sequence library that delivers loops. An EACH producer is not
-# a loop producer and stays separate from its for consumer. A function that hands out a stream is
-# an ordinary function: inlining it first leaves the loop pair that `through_call` fuses.
+# `std::opt` runs the library's `opt::fuse` after inlining and before folding. The entries below
+# read the forms the front end writes:
+#
+# - a stateful stream-producing loop with an effect-only for consumer: shape two, one fused loop,
+#   and no T.. stream type or stream-typed edge left (`chain`);
+# - the same loop pair with a stateful consumer whose body prints, then `take<3>` and `collect`:
+#   shape three, one fused loop and one EACH projection keeping the consumer's value; the body
+#   prints three times before and after fusion (`take_effects`);
+# - a function that hands out the stream loop: inline puts the producer in the Inline provenance
+#   region of the call while the consumer stands in the caller's region; fusion looks through that
+#   region to the shared control region and joins the pair (`through_call`);
+# - an EACH producer and the prelude's EACH chain (`xs->stream->map<f>->filter<p>->collect`): EACH
+#   is neither a loop producer nor a fusion consumer, so neither fuses, and both keep the output
+#   of the unoptimized run (`not_applied`, `not_applied_prelude`).
 #
 # `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
 # entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
@@ -218,17 +221,63 @@ if (loopOverLoop !== 0) throw new Error("opt::fuse not applied: a loop still rea
 """
 
 [[tests]]
-name = "stream_fuse.chain.nvm"
-desc = "The named stream chain `xs->stream->map<f>->filter<p>->collect`, with no optimization: the sequence is mapped, filtered and collected in order. The prelude's stream `map` and `filter` are EACH nodes, which the fusion stage does not fuse, so this entry reads the chain's output only and makes no claim that its stream values are gone."
+name = "stream_fuse.not_applied_prelude.nvm"
+desc = "The prelude EACH chain `xs->stream->map<dbl>->filter<divisible_by_four>->collect`, with no optimization: the sequence is doubled, filtered and collected in order."
 kind = "behavior"
-case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
 expect_stdout_exact = "[4, 8, 12]\n0\n"
 
 [[tests]]
+name = "stream_fuse.not_applied_prelude.opt_nvm"
+desc = "The prelude EACH chain through `std::opt` and the node VM: the output is the unoptimized output byte for byte. The prelude's stream `map`, `filter` and `collect` are EACH nodes and no EACH fuses, so the chain's stream values stay and the result is unchanged."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.not_applied_prelude.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.not_applied_prelude.graph"
+desc = "`opt::fuse` on the prelude EACH chain leaves the chain as it was: no loop is present to fuse, the EACH links remain, and no loop reads another loop."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_not_applied_prelude.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+let eaches = 0
+let loopOverLoop = 0
+for (const g of doc.graphs || []) {
+    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+    for (const n of g.nodes || []) {
+        if (n.kind === "LOOP") {
+            loops++
+            if ((n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) loopOverLoop++
+        }
+        if (n.kind === "EACH") eaches++
+    }
+}
+if (loops !== 0) throw new Error("opt::fuse prelude chain: expected no LOOP, got " + loops)
+if (eaches < 3) throw new Error("opt::fuse prelude chain: expected the EACH links to remain, got " + eaches + " EACH")
+if (loopOverLoop !== 0) throw new Error("opt::fuse prelude chain: a loop reads another loop, " + loopOverLoop)
+"""
+
+[[tests]]
+name = "stream_fuse.chain.nvm"
+desc = "A stream-delivering loop read by an effect-only for loop, with no optimization: the consumer prints each producer state after its update."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "v1\nv2\nv3\nv4\n0\n"
+
+[[tests]]
 name = "stream_fuse.chain.opt_nvm"
-desc = "The same named chain through `std::opt` and the node VM: the output matches the unoptimized run byte for byte. `map` and `filter` stay EACH nodes, so this is a behavioral reading and not a fusion claim; the chain's reading without stream values waits for a sequence library that delivers loops."
+desc = "The stream-delivering loop and its effect-only consumer through `std::opt` and the node VM: the pair fuses into one loop and prints the unoptimized output byte for byte."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
 args = ["${case}", "${run_opt_nvm}"]
@@ -237,23 +286,86 @@ compare_to = "stream_fuse.chain.nvm"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
+name = "stream_fuse.chain.backends"
+desc = "The fused stream-delivering loop and its effect-only consumer through `std::opt` on the four execution back ends: the exit and printed states agree on nvm, fvm, jit and prl."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "v1\nv2\nv3\nv4\n0\n"
+
+[[tests]]
+name = "stream_fuse.chain.graph"
+desc = "`opt::fuse` on the stream-delivering loop and its effect-only consumer leaves one loop and no EACH; the `std::gir` text has no T.. stream type and no edge carrying one."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+args = ["${case}", "opt::fuse", "std::gir", "std::nop"]
+expect_exit = 0
+verify_script = """
+const text = input.normalized.stdout
+const loops = (text.match(/label="LOOP/g) || []).length
+const eaches = (text.match(/label="EACH/g) || []).length
+if (loops !== 1) throw new Error("opt::fuse chain: expected 1 LOOP, got " + loops)
+if (eaches !== 0) throw new Error("opt::fuse chain: expected no EACH, got " + eaches)
+const dottedTypes = text.split("\\n").filter(line => line.includes(".."))
+if (dottedTypes.length) throw new Error("opt::fuse chain: a T.. stream type remains: " + dottedTypes.slice(0, 3).join(" | "))
+const dottedEdges = text.split("\\n").filter(line => line.includes("->") && line.includes(".."))
+if (dottedEdges.length) throw new Error("opt::fuse chain: a T.. stream-typed edge remains: " + dottedEdges.slice(0, 3).join(" | "))
+"""
+
+[[tests]]
 name = "stream_fuse.take_effects.nvm"
-desc = "The named take program `xs->stream->map<mark>->take<3>->collect`, with no optimization: `take<3>` keeps the mapping callback from running past the third item, so only three marks print while the collected value holds three items. The prelude's stream `map` and `take` are EACH nodes and are not fused, so this entry pins the effect count and the value, not a fused graph."
+desc = "A stateful stream loop feeds a stateful for loop whose body prints, then `take<3>` and `collect`, with no optimization: the body runs and prints three times and the collected state sums are [2, 5, 9]."
 kind = "behavior"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "${run_nvm}"]
 expect_exit = 0
-expect_stdout_exact = "m1\nm2\nm3\n[2, 4, 6]\n0\n"
+expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
 
 [[tests]]
 name = "stream_fuse.take_effects.opt_nvm"
-desc = "The same take program through `std::opt` and the node VM: the same three marks print and the collected value is the unoptimized one; no fusion of the EACH nodes is claimed."
+desc = "The same loop pair and `take<3>` through `std::opt` and the node VM: the pair fuses into one loop with an EACH projection, the body still prints three times and the output is the unoptimized output byte for byte."
 kind = "differential"
 case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
 args = ["${case}", "${run_opt_nvm}"]
 expect_exit = 0
 compare_to = "stream_fuse.take_effects.nvm"
 compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.take_effects.backends"
+desc = "The fused loop pair and `take<3>` through `std::opt` on the four execution back ends: each prints three marks and answers [2, 5, 9], and nvm, fvm, jit and prl agree on exit and output."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "m2\nm3\nm4\n[2, 5, 9]\n0\n"
+
+[[tests]]
+name = "stream_fuse.take_effects.graph"
+desc = "`opt::fuse` on the stateful loop pair leaves one fused loop and one EACH projecting the consumer's state; the producer and consumer loops are both gone."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
+args = ["${case}", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+let loops = 0
+let projections = 0
+for (const g of doc.graphs || []) {
+    const loopIds = new Set((g.nodes || []).filter(n => n.kind === "LOOP").map(n => n.id))
+    for (const n of g.nodes || []) {
+        if (n.kind === "LOOP") loops++
+        if (n.kind === "EACH" && (n.inputs || []).some(i => i.kind === "normal" && loopIds.has(i.source))) projections++
+    }
+}
+if (loops !== 1) throw new Error("opt::fuse take effects: expected 1 LOOP, got " + loops)
+if (projections !== 1) throw new Error("opt::fuse take effects: expected 1 EACH projecting the loop, got " + projections)
+"""
 
 [[tests]]
 name = "stream_fuse.through_call.nvm"
@@ -275,6 +387,17 @@ compare_to = "stream_fuse.through_call.nvm"
 compare_fields = ["exit_code", "stdout_normalized"]
 
 [[tests]]
+name = "stream_fuse.through_call.backends"
+desc = "The fused function-through-call program through `std::opt` on the four execution back ends: each prints the producer and consumer effects in round order and exits 0, and nvm, fvm, jit and prl agree."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
+args = ["${case}", "std::opt", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
+
+[[tests]]
 name = "stream_fuse.through_call.graph"
 desc = "`opt::inline` then `opt::fuse` on the function that hands out a stream: main has one loop, no call and no EACH projection, so the producer and the consumer are the fused loop."
 kind = "behavior"
@@ -283,8 +406,8 @@ args = ["${case}", "opt::inline", "opt::fuse", "std::jgir canonical=true", "std:
 expect_exit = 0
 verify_script = """
 const doc = JSON.parse(input.normalized.stdout)
-const main = (doc.graphs || []).find(g => g.name === "main") || (doc.graphs || []).find(g => g.name.endsWith("main"))
-if (!main) throw new Error("opt::fuse through call: expected the main graph, got " + (doc.graphs || []).map(g => g.name).join(", "))
+const main = (doc.graphs || []).find(g => g.id === doc.entry)
+if (!main) throw new Error("opt::fuse through call: expected the entry graph, got " + (doc.graphs || []).map(g => g.id).join(", "))
 const loops = (main.nodes || []).filter(n => n.kind === "LOOP").length
 const calls = (main.nodes || []).filter(n => n.kind === "CALL" || n.kind === "FUNC").length
 const eaches = (main.nodes || []).filter(n => n.kind === "EACH").length

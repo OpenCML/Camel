@@ -1,16 +1,16 @@
-// A map with a printing callback feeds a `take<3>`, which feeds `collect`. The prelude's stream
-// `map` and `take` are EACH nodes, which the fusion stage leaves alone; the limit is still what
-// keeps the callback from running for the sequence past its third item. The program reads only the
-// printed calls and the collected value, not a fused graph.
-
-func mark(x: int) => int {
-    println(`m${x}`)
-    return x * 2
-}
+// A stream-delivering loop feeds a stateful for loop whose body prints, and the consumer's stream
+// goes through `take<3>` and `collect`. The fusion stage joins the pair into one loop and keeps the
+// consumer's value through an EACH projection; the limit still lets the printing body run only
+// three rounds, before and after fusion.
 
 func main() => int sync {
-    let xs = [1, 2, 3, 4, 5]
-    let got = xs->stream->map<mark>->take<3>->collect
-    println(got)
+    let s: int.. = loop i = 1 while i <= 10 do sync {
+        i + 1
+    }
+    let running: int.. = loop acc = 0 for x in s do sync {
+        println(`m${x}`)
+        acc + x
+    }
+    println(running->take<3>->collect)
     return 0
 }
