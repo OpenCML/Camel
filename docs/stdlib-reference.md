@@ -6637,8 +6637,8 @@ update: (r: Ref<T>, f: (x: T) => T pure) => T
 ```
 
 Writes `f` of the content into the box `r` points at, and answers the new content: a `get`, the
-call of `f` and a `set`. It is two accesses of the reference, so the rounds of an `each`, the
-arms of a `find` or a `race` that update one box are not atomic as a whole and can lose an
+call of `f` and a `set`. It is two accesses of the reference, so the rounds of an `each` or
+`each arrived` that update one box are not atomic as a whole and can lose an
 update. For an update that must not lose one, retry `compare_and_set` until it answers `true`,
 or put the read and the write in an `atomic` block.
 
