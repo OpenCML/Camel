@@ -46,10 +46,11 @@ publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a
 - 两树 `fold-erase-unused`/`frame-activities-ctx` 已清（`worktree prune`、`worktree list` 复核不在）；两本地枝已删；archive 标签 `archive/rule-engine-fold-erase-unused-e0d13a245e`、`archive/release-0-3-0-frame-activities-context-eb1a19975f` 留在本地。
 - 主检出 `D:\Projects\Camel` 未动（其 `porcelain` 12 项为既有——未跟踪读数/脚本/计划与既有改动，非本轮写入，已核）；docs 工作树单写者；`fsh-dev` 尖未带（本段无批合它）；`publish` 树 @ `3cd8293b66`；旧证据树 `clock-arrival`/`docsgen-axis`/`has-aux-third` 未动；`Camel-wt\stream-type` 仍被锁。
 - 构建机 `tangshan88` latest 配置被 190 的 Debug 探针改为 Debug（190 已说明；再要 Release 读数用 `-Build release` 重建）；merge-seat 批与晋级都用自己树的工具，未受影响。
+- **抽查（12:13，merge-seat-2 尖 `5ddc602a11ac`）**：`git grep` 旧静态深度/`FrameActivitiesAtExit`/`clearActivitiesAtExit` 族在 `src`/`test` 0 命中；`PassExecutionScope` 只在 `pass.cpp` 两处（`applyRegisteredPass`/`applyPassesDetailed`，第 2567/2884 行）；`leavePass` 在该表 `open==1` 时才清、`enterPass`/`leavePass` 只动实例 `passDepth`；`State::~State` 的 Debug 残留断言与 Release `abandonResidual` 与交回描述一致。
 
 ## 八、下一步
 
 1. **279 已发布**（develop `4d2fb8d5a8`、tag `promotion/279`、记录 `ea3230b0830f` 落 integration `5ddc602a11ac`；181 红 / 0 新红 / 0 新崩 / 5 known；retention 留 277/278/279）；C-1216-190 卡随 279 结。
-2. **280**：14:00 报点与文档批之后起（对比 279 表、正常环境、new crash 不发布）；约两小时节奏；若决策者/DM 另有令从其令。
+2. **280**：当前 integration 相对 develop 只有 279 记录、无新代码 → 等下一笔落批后即起（对比 279 表、正常环境、new crash 不发布）；若决策者/DM 要求按整点空跑或另有令，从其令。
 3. **C-1216-189** 每日整树 `MALLOC_PERTURB` 仍在工具侧；卡表旧行清理（181/183/71/185）归决策者时机；**不跑整树/压力**（负责人未点头）。
 4. 文档批在无批在编、无发布晋级在跑时推（本页 + 278/279/186/190 记录）；推前在通道说一句。
