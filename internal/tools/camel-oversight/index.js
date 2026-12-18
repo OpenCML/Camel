@@ -220,11 +220,14 @@ const DEFAULTS = {
     // after blockCancelMinutes the turn is cancelled (queued messages kept) and the coordinator told why.
     blockWarnMinutes: 10,
     blockCancelMinutes: 30,
-    blockExempt: [],
-    // Calls that only wait (on a background job, on a subagent). A queued dispatch reaches the session
-    // only when its turn ends, so a session that waits in a loop of these never reads one: once a
-    // dispatch has been held heldDispatchMinutes, the wait is ended and the turn handed back.
-    waitTools: ['job_output', 'wait_agent'],
+    // Never cancelled for blocking: cancelling a turn that waits on a subagent ends the subagent too.
+    blockExempt: ['wait_agent'],
+    // Calls that only wait on a background job. A queued dispatch reaches the session only when its turn
+    // ends, so a session that waits in a loop of these never reads one: once a dispatch has been held
+    // heldDispatchMinutes, the wait is ended and the turn handed back. Only a wait whose job outlives the
+    // turn belongs here: cancelling a turn that waits on a subagent (`wait_agent`) ends the subagent
+    // with it, and the lanes it was running are lost.
+    waitTools: ['job_output'],
     heldDispatchMinutes: 2,
     limits: {},
     // Where the pushed plugin is put and loaded from. The script that puts it there and the line it is
@@ -844,9 +847,9 @@ export function apply(ctx, rawConfig) {
         const agent = target()
         if (!agent) return
         const now = Date.now()
-        // A call that only waits on a background job loses nothing when interrupted: the job keeps
-        // running. While such a wait holds dispatches behind it, the turn is ended at once, not after
-        // blockCancelMinutes, since the dispatches cannot arrive any other way.
+        // A call that only waits on a background job that outlives the turn loses nothing when
+        // interrupted: the job keeps running. While such a wait holds dispatches behind it, the turn is
+        // ended at once, not after blockCancelMinutes, since the dispatches cannot arrive any other way.
         const held = [...delivered.values()].filter(
             (entry) => entry.messageId && !superseded.has(entry.id) && stillQueued(agent, entry.messageId) &&
                 now - entry.at >= (config.heldDispatchMinutes ?? 10) * 60_000,
