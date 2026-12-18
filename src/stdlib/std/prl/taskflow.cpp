@@ -1612,25 +1612,33 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
         }
     };
     // The wait path has its own line, asked for by `wait_stats=true`: it is a diagnostic of
-    // which kernels a run stopped at and which stayed blocking, not a second gate. Release keeps
-    // the counters; every run that does not ask prints nothing.
+    // which kernels a run stopped at and which stayed blocking, not a second gate. The counts
+    // are kept only by a profile build (`camel/profile/build_mode.h`); a Release build names
+    // them as not recorded, and a run that does not ask prints nothing either way.
     const auto reportWaitStats = [this]() {
         if (!options_.waitStats) {
             return;
         }
-        TaskflowBytecodeHandoff::Stats stats;
-        if (handoff_) {
-            stats = handoff_->stats();
+        if constexpr (camel::profile::kProfile) {
+            TaskflowBytecodeHandoff::Stats stats;
+            if (handoff_) {
+                stats = handoff_->stats();
+            }
+            std::cerr << std::format(
+                "[prl-wait] suspends={} resumes={} due_now={} fallback_nested={} "
+                "fallback_producer={} fallback_other={}\n",
+                stats.suspends,
+                stats.resumes,
+                stats.dueNow,
+                stats.fallbackNested,
+                stats.fallbackProducer,
+                stats.fallbackOther);
+        } else {
+            std::cerr
+                << "[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, "
+                   "fallback_producer and fallback_other are kept only by a profile build "
+                   "(`npm run profile`), and this build is not one.\n";
         }
-        std::cerr << std::format(
-            "[prl-wait] suspends={} resumes={} due_now={} fallback_nested={} "
-            "fallback_producer={} fallback_other={}\n",
-            stats.suspends,
-            stats.resumes,
-            stats.dueNow,
-            stats.fallbackNested,
-            stats.fallbackProducer,
-            stats.fallbackOther);
     };
     try {
         slot_t result = NullSlot;

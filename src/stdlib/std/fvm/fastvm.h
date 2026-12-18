@@ -12,6 +12,7 @@
 #include "camel/execute/limits.h"
 #include "camel/execute/observer.h"
 #include "camel/execute/pass/runtime_sched.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/graph.h"
 #include "compile.h"
 #include <array>
@@ -341,9 +342,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     std::shared_ptr<WaitActivation> activeWait_;
     // The hosted activation the interpreter is running for the host, when it may stop at a wait.
     HostedCallState hostedCall_;
-    /// Counters of the hosted wait path, for `std::prl wait_stats=true` (Release too, off by
-    /// default). They describe the path this run took, not a second gate: a candidate that does
-    /// not satisfy the wait conditions runs its blocking kernel as before.
+    /// Counters of the hosted wait path, for `std::prl wait_stats=true`. They are counted and
+    /// reported only by a profile build (`camel/profile/build_mode.h`); a Release build keeps the
+    /// counts nowhere, and a run that asks for them is told they are not recorded there. They
+    /// describe the path this run took, not a second gate: a candidate that does not satisfy the
+    /// wait conditions runs its blocking kernel as before.
     uint64_t waitSuspends_         = 0;
     uint64_t waitResumes_          = 0;
     uint64_t waitDueNow_           = 0;
@@ -373,11 +376,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
     /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
-    /// for the run's account of which back end ran the stream. They are reset at the start of each
-    /// run, and `statsAtExit` reports them beside the other readings under `gc_stats`.
+    /// for the run's account of which back end ran the stream. A profile build resets them at the
+    /// start of each run and reports them in `statsAtExit` under `gc_stats`; a Release build
+    /// carries neither the reset, the addition nor the report (`camel/profile/build_mode.h`).
     size_t streamRegionOpens_   = 0;
     size_t streamProducerPulls_ = 0;
     /// Runs whose reachable graphs held a JOIN, and which the node VM ran instead (see apply).
+    /// Counted and reported only by a profile build; a Release build leaves it at zero.
     size_t nodeVmFallbacks_ = 0;
     /// A run entered at a chain's head on a borrowed frame (callChainEntry): ENDCHAIN ends it at
     /// that frame without releasing it. Cleared on return and on any exception.
@@ -428,6 +433,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// and the reading says so rather than guessing one.
     std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
     /// Compile attempts refused because the graph's loops deliver a stream, in this run.
+    /// Counted and reported only by a profile build; a Release build leaves it at zero.
     size_t jitStreamRefusals_ = 0;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};
@@ -746,7 +752,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     slot_t
     completeWaitingOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival);
 
-    /// Wait counters of this interpreter, for the host's `wait_stats` line.
+    /// Wait counters of this interpreter, for the host's `wait_stats` line in a profile build.
     struct WaitStats {
         uint64_t suspends         = 0;
         uint64_t resumes          = 0;
@@ -756,13 +762,17 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         uint64_t fallbackOther    = 0;
     };
     WaitStats waitStats() const {
-        return {
-            waitSuspends_,
-            waitResumes_,
-            waitDueNow_,
-            waitFallbackNested_,
-            waitFallbackProducer_,
-            waitFallbackOther_};
+        if constexpr (camel::profile::kProfile) {
+            return {
+                waitSuspends_,
+                waitResumes_,
+                waitDueNow_,
+                waitFallbackNested_,
+                waitFallbackProducer_,
+                waitFallbackOther_};
+        } else {
+            return {};
+        }
     }
 
     // ---- Hosted interpreters (hosted.cpp) --------------------------------------------------

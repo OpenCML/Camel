@@ -12,6 +12,7 @@
 #include "camel/execute/executor.h"
 #include "camel/execute/observer.h"
 #include "camel/graph/graph_view.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 
@@ -78,13 +79,15 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
     total.interpreters = interpreters_.size();
     for (const auto &interpreter : interpreters_) {
         total.calls += interpreter->calls;
-        const auto waits = interpreter->vm.waitStats();
-        total.suspends += waits.suspends;
-        total.resumes += waits.resumes;
-        total.dueNow += waits.dueNow;
-        total.fallbackNested += waits.fallbackNested;
-        total.fallbackProducer += waits.fallbackProducer;
-        total.fallbackOther += waits.fallbackOther;
+        if constexpr (camel::profile::kProfile) {
+            const auto waits = interpreter->vm.waitStats();
+            total.suspends += waits.suspends;
+            total.resumes += waits.resumes;
+            total.dueNow += waits.dueNow;
+            total.fallbackNested += waits.fallbackNested;
+            total.fallbackProducer += waits.fallbackProducer;
+            total.fallbackOther += waits.fallbackOther;
+        }
     }
     return total;
 }

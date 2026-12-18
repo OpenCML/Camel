@@ -6,6 +6,7 @@
 #include "hosted.h"
 
 #include "camel/core/error/runtime.h"
+#include "camel/profile/build_mode.h"
 
 #include <algorithm>
 #include <format>
@@ -315,7 +316,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
     const size_t savedNested = hostedCall_.callerSavedNested;
     const size_t savedDepth  = hostedCall_.callerSavedDepth;
     Frame *activeRoot        = activation->resume.rootActiveFrame;
-    ++waitResumes_;
+    if constexpr (camel::profile::kProfile) {
+        ++waitResumes_;
+    }
     try {
         const CallResult result = callBorrowed(
             activation->resume.pc,

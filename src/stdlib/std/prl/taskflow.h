@@ -391,7 +391,8 @@ struct TaskflowOptions {
     /// how many were offered to a worker, how many a worker took, and how many were therefore run
     /// by the thread that offered them.
     bool stats = false;
-    /// One line about the hosted wait path, on stderr, when the run ends (`wait_stats=true`).
+    /// One line about the hosted wait path, on stderr, when the run ends (`wait_stats=true`):
+    /// the counts in a profile build, the line that names them as not recorded in a Release one.
     bool waitStats = false;
     /// A blocking operator leaves its GC region for the wait (`blocking_leaves=true`, the
     /// default), so that a worker inside a sleep or a device synchronise does not stop the

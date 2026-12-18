@@ -1335,8 +1335,9 @@ timeout_ms = 30000
 
 [[tests]]
 name = "stream.consumer_compiled.jit"
-desc = "A graph whose loop consumes a stream is compiled: the graph that delivers the stream is declined, while the consumer runs machine code and prints the paired loop's value. The compile log names the consumer as compiled with the loop's runtime helper, and the refusal count names the producer."
+desc = "A graph whose loop consumes a stream is compiled: the graph that delivers the stream is declined, while the consumer runs machine code and prints the paired loop's value. The compile log names the consumer as compiled with the loop's runtime helper, and the refusal count names the producer. The refusal count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
 kind = "behavior"
+build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["-vv", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit hot_threshold=0"]
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1360,8 +1361,9 @@ verify_script = '''
 
 [[tests]]
 name = "stream.consumer_own_path.fvm"
-desc = "The fast VM runs the stream consumer in its own activity: the run opens one region, pulls the producer twice, never hands the program to the node VM, and prints the paired loop's value."
+desc = "The fast VM runs the stream consumer in its own activity: the run opens one region, pulls the producer twice, never hands the program to the node VM, and prints the paired loop's value. The three counts are carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
 kind = "behavior"
+build = ["profile"]
 case = "../../../cases/compile/stream/loop_paired_stream_space.cml"
 args = ["${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 expect_exit = 0

@@ -113,9 +113,11 @@ class TaskflowBytecodeHandoff {
         /// Graphs compiled and appended by an interpreter at run time (0 when the run never
         /// executes a graph created while it runs).
         size_t appended = 0;
-        /// Counts of the hosted wait path (`wait_stats=true`); all zero when no operator stopped
-        /// the activation. `fallbackOther` includes a non-root call, an operator without a hook
-        /// declaration and a table that refused to hold the wait.
+        /// Counts of the hosted wait path (`wait_stats=true`); collected only by a profile build
+        /// (`camel/profile/build_mode.h`), and left zero by a Release build, which never reads
+        /// them. All zero when no operator stopped the activation. `fallbackOther` includes a
+        /// non-root call, an operator without a hook declaration and a table that refused to
+        /// hold the wait.
         uint64_t suspends         = 0;
         uint64_t resumes          = 0;
         uint64_t dueNow           = 0;

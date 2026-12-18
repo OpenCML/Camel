@@ -4,14 +4,30 @@ tier = "fast"
 tags = ["feat", "para"]
 
 # The parallel scheduler's stopping wait: at P = 1 the root activation stops at an arrivesLater
-# operator and resumes at the same instruction, with no second kernel or hook. Every case that
-# asks for `wait_stats=true` prints one reading, and the cases whose waits are not on that path
-# (a nested activation, P > 1) check that the blocking kernel and its result are unchanged.
+# operator and resumes at the same instruction, with no second kernel or hook. The cases ask for
+# `wait_stats=true`: a Release build prints the line naming the wait counts as not recorded, and a
+# profile build prints the counts; each entry has a Release copy for the wait's semantics and a
+# profile copy (`.counts`) that checks the counts. The cases whose waits are not on that path (a
+# nested activation, P > 1) check that the blocking kernel and its result are unchanged.
 
 [[tests]]
 name = "wait.single_resume.prl_t1"
-desc = "One root `until(2.5)` on the virtual clock stops the only activation and resumes it at the same operator: the moments before and after are the deadline, the result is the one `std::nvm` gives, and exactly one activation was suspended and resumed."
+desc = "One root `until(2.5)` on the virtual clock stops the only activation and resumes it at the same operator: the moments before and after are the deadline, the result is the one `std::nvm` gives, and exactly one activation was suspended and resumed. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.single_resume.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_single_resume.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_SINGLE started=0.000 arrived=2.500 end=2.500\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.single_resume.prl_t1.counts"
+desc = "One root `until(2.5)` on the virtual clock stops the only activation and resumes it at the same operator: the moments before and after are the deadline, the result is the one `std::nvm` gives, and exactly one activation was suspended and resumed. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/para/wait/wait_single_resume.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -44,8 +60,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.virtual_clock_moments.prl_t1"
-desc = "The existing virtual-clock program on `std::prl` at P = 1: `until(2.5)` and `sleep(0.5)` are two waits in one activation, each stops and resumes at its own operator, and the printed moments are those `std::nvm` gives."
+desc = "The existing virtual-clock program on `std::prl` at P = 1: `until(2.5)` and `sleep(0.5)` are two waits in one activation, each stops and resumes at its own operator, and the printed moments are those `std::nvm` gives. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.virtual_clock_moments.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.virtual_clock_moments.prl_t1.counts"
+desc = "The existing virtual-clock program on `std::prl` at P = 1: `until(2.5)` and `sleep(0.5)` are two waits in one activation, each stops and resumes at its own operator, and the printed moments are those `std::nvm` gives. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -56,8 +86,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.sleep_in_callee.prl_t1"
-desc = "The wait is below direct calls (`main` -> `pause` -> `sleep` -> `time:until`): several frames of one activation stay on its stack across the stop and resume, and the virtual-clock interval is exact."
+desc = "The wait is below direct calls (`main` -> `pause` -> `sleep` -> `time:until`): several frames of one activation stay on its stack across the stop and resume, and the virtual-clock interval is exact. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.sleep_in_callee.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_sleep_in_callee.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_CALLEE elapsed=0.250\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.sleep_in_callee.prl_t1.counts"
+desc = "The wait is below direct calls (`main` -> `pause` -> `sleep` -> `time:until`): several frames of one activation stay on its stack across the stop and resume, and the virtual-clock interval is exact. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/para/wait/wait_sleep_in_callee.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -68,8 +112,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.loop_direct.prl_t1"
-desc = "A wait inside an `each` loop body (`map` over one element) is a direct call in the root activation: the loop frames stay on the stack across the stop and resume, the value is intact, and the wait is counted as suspended."
+desc = "A wait inside an `each` loop body (`map` over one element) is a direct call in the root activation: the loop frames stay on the stack across the stop and resume, the value is intact, and the wait is counted as suspended. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.loop_direct.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_loop_direct.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_LOOP value=7 elapsed=0.250\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.loop_direct.prl_t1.counts"
+desc = "A wait inside an `each` loop body (`map` over one element) is a direct call in the root activation: the loop frames stay on the stack across the stop and resume, the value is intact, and the wait is counted as suspended. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/para/wait/wait_loop_direct.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -80,8 +138,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.function_value.prl_t1"
-desc = "A wait under an indirect function-value call: the interpreter enters it as a stack call of the same activation (the JIT is the path that nests on the native stack), so the root activation stops and resumes at the wait with the function-value call still on its stack, the value is intact, and the stop is counted as suspended."
+desc = "A wait under an indirect function-value call: the interpreter enters it as a stack call of the same activation (the JIT is the path that nests on the native stack), so the root activation stops and resumes at the wait with the function-value call still on its stack, the value is intact, and the stop is counted as suspended. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.function_value.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_function_value.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_FN value=7 elapsed=0.250\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.function_value.prl_t1.counts"
+desc = "A wait under an indirect function-value call: the interpreter enters it as a stack call of the same activation (the JIT is the path that nests on the native stack), so the root activation stops and resumes at the wait with the function-value call still on its stack, the value is intact, and the stop is counted as suspended. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/para/wait/wait_function_value.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -92,8 +164,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.boundary_nested.prl_t1"
-desc = "A wait under a fault-isolation boundary (`try`): the isolation operator calls its body through the callsGraphs invoker, which enters the body as a nested activation, so the root does not stop at the wait: the original blocking kernel runs, the virtual clock reaches the deadline, the value is intact, and the nested fallback is counted."
+desc = "A wait under a fault-isolation boundary (`try`): the isolation operator calls its body through the callsGraphs invoker, which enters the body as a nested activation, so the root does not stop at the wait: the original blocking kernel runs, the virtual clock reaches the deadline, the value is intact, and the nested fallback is counted. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.boundary_nested.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/para/wait/wait_boundary_nested.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "WAIT_BOUNDARY value=7 elapsed=0.250\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.boundary_nested.prl_t1.counts"
+desc = "A wait under a fault-isolation boundary (`try`): the isolation operator calls its body through the callsGraphs invoker, which enters the body as a nested activation, so the root does not stop at the wait: the original blocking kernel runs, the virtual clock reaches the deadline, the value is intact, and the nested fallback is counted. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/para/wait/wait_boundary_nested.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -104,8 +190,33 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.sleep_held.prl_t1"
-desc = "A real `sleep(0.2)` on the stopping path is held by the arrival table rather than spun through: the wall clock passes the deadline while the process's CPU time barely moves. The wait leaves its GC region while the host thread blocks."
+desc = "A real `sleep(0.2)` on the stopping path is held by the arrival table rather than spun through: the wall clock passes the deadline while the process's CPU time barely moves. The wait leaves its GC region while the host thread blocks. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.sleep_held.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/sleep_is_held_not_spun.cml"
+args = ["-t", "1", "${case}", "std::prl", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+verify_script = '''
+({ input, assert }) => {
+const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
+assert(lines.length === 2, `${lines.length} line(s): ${lines.join(' | ')}`)
+const wall = lines[0].match(/^wall: ([0-9.]+)$/)
+const cpu = lines[1].match(/^cpu: ([0-9.]+)$/)
+assert(wall && cpu, `no wall/cpu reading: ${lines.join(' | ')}`)
+assert(parseFloat(wall[1]) >= 0.2, `the sleep waited ${wall[1]} s, under the 0.2 s it asked for`)
+assert(parseFloat(cpu[1]) < 0.1, `the sleep spent ${cpu[1]} s of CPU: it was spun through, not held`)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.sleep_held.prl_t1.counts"
+desc = "A real `sleep(0.2)` on the stopping path is held by the arrival table rather than spun through: the wall clock passes the deadline while the process's CPU time barely moves. The wait leaves its GC region while the host thread blocks. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/sleep_is_held_not_spun.cml"
 args = ["-t", "1", "${case}", "std::prl", "wait_stats=true"]
 backends = ["prl"]
@@ -127,8 +238,34 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.no_early.prl_t1"
-desc = "A real `until(now() + 0.2)` on the stopping path never answers before its deadline, and the process's CPU time barely moves while the clock passes it: the resume hands the wait's arrival to the operator's completion exactly once."
+desc = "A real `until(now() + 0.2)` on the stopping path never answers before its deadline, and the process's CPU time barely moves while the clock passes it: the resume hands the wait's arrival to the operator's completion exactly once. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.no_early.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/until_waits_for_the_clock.cml"
+args = ["-t", "1", "${case}", "std::prl", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+verify_script = '''
+({ input, assert }) => {
+const line = String(input.normalized.stdout).split('\n').find(l => l.includes('UNTIL_READING'))
+assert(line, 'the case printed no reading: ' + JSON.stringify(input.normalized.stdout))
+const number = '([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)'
+const early = new RegExp('early= ' + number).exec(line)
+const cpu = new RegExp('cpu= ' + number).exec(line)
+assert(early && cpu, 'the reading is not the two numbers the case prints: ' + line)
+assert(Number(early[1]) <= 0, 'the wait ended before the moment it was given: ' + line)
+assert(Number(cpu[1]) < 0.1, 'the wait occupied an execution unit while it waited: ' + line)
+}
+'''
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.no_early.prl_t1.counts"
+desc = "A real `until(now() + 0.2)` on the stopping path never answers before its deadline, and the process's CPU time barely moves while the clock passes it: the resume hands the wait's arrival to the operator's completion exactly once. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/until_waits_for_the_clock.cml"
 args = ["-t", "1", "${case}", "std::prl", "wait_stats=true"]
 backends = ["prl"]
@@ -151,8 +288,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.past_deadline.prl_t1"
-desc = "Two waits already behind the virtual clock (`until(-1.0)` and `sleep(-2.0)`) are due when they are registered: each completes at the operator at once, with no suspension and no clock movement, and both are counted as due now."
+desc = "Two waits already behind the virtual clock (`until(-1.0)` and `sleep(-2.0)`) are due when they are registered: each completes at the operator at once, with no suspension and no clock movement, and both are counted as due now. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.past_deadline.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/virtual_clock_past_and_negative_sleep.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "PAST before=0.000 past=0.000 after_past=0.000 after_sleep=0.000\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.past_deadline.prl_t1.counts"
+desc = "Two waits already behind the virtual clock (`until(-1.0)` and `sleep(-2.0)`) are due when they are registered: each completes at the operator at once, with no suspension and no clock movement, and both are counted as due now. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/virtual_clock_past_and_negative_sleep.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -163,8 +314,25 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.unused.prl_t1"
-desc = "A wait nothing uses is reported and never executed, so no activation stops: the virtual clock stays at zero and every wait counter is zero."
+desc = "A wait nothing uses is reported and never executed, so no activation stops: the virtual clock stays at zero and every wait counter is zero. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.unused.prl_t1.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/unused_wait_does_not_advance_virtual_clock.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_diagnostic_name = "SemanticDiag::UnusedWait"
+expect_diagnostic_code = "0x031001C5"
+expect_output_contains = ["This wait is used by nothing"]
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+expect_stdout_exact = "UNUSED before=0.000 after=0.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.unused.prl_t1.counts"
+desc = "A wait nothing uses is reported and never executed, so no activation stops: the virtual clock stays at zero and every wait counter is zero. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/unused_wait_does_not_advance_virtual_clock.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -178,8 +346,24 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.nan_invalid.prl_t1"
-desc = "An invalid deadline (`until(nan)`) raises `RuntimeDiag::InvalidArgument` before any wait is registered: the run faults, the line after the call never prints, and the wait counters stay zero."
+desc = "An invalid deadline (`until(nan)`) raises `RuntimeDiag::InvalidArgument` before any wait is registered: the run faults, the line after the call never prints, and the wait counters stay zero. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.nan_invalid.prl_t1.counts` reads them."
 kind = "negative"
+build = ["release"]
+case = "../../../cases/effects/until_nan_is_invalid_argument.cml"
+args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_output_contains = ["Invalid argument of 'time.until'", "it must be a number"]
+expect_output_not_contains = ["unreachable"]
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.nan_invalid.prl_t1.counts"
+desc = "An invalid deadline (`until(nan)`) raises `RuntimeDiag::InvalidArgument` before any wait is registered: the run faults, the line after the call never prints, and the wait counters stay zero. Profile build: the same run, with the wait counters checked."
+kind = "negative"
+build = ["profile"]
 case = "../../../cases/effects/until_nan_is_invalid_argument.cml"
 args = ["-t", "1", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]
@@ -192,8 +376,22 @@ timeout_ms = 30000
 
 [[tests]]
 name = "wait.p2_blocking.prl_t2"
-desc = "The same two-wait virtual-clock program on `std::prl` with two workers: the stopping wait is only for the single-threaded root, so `std::prl` keeps its blocking wait there, the same bytes print, and no activation stops or falls back."
+desc = "The same two-wait virtual-clock program on `std::prl` with two workers: the stopping wait is only for the single-threaded root, so `std::prl` keeps its blocking wait there, the same bytes print, and no activation stops or falls back. The counts are kept only by a profile build: a Release build prints the line saying they are not recorded, and the profile entry `wait.p2_blocking.prl_t2.counts` reads them."
 kind = "behavior"
+build = ["release"]
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["-t", "2", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+expect_stderr_contains = ["[prl-wait] counts not recorded: suspends, resumes, due_now, fallback_nested, fallback_producer and fallback_other are kept only by a profile build (`npm run profile`), and this build is not one."]
+timeout_ms = 30000
+
+[[tests]]
+name = "wait.p2_blocking.prl_t2.counts"
+desc = "The same two-wait virtual-clock program on `std::prl` with two workers: the stopping wait is only for the single-threaded root, so `std::prl` keeps its blocking wait there, the same bytes print, and no activation stops or falls back. Profile build: the same run, with the wait counters checked."
+kind = "behavior"
+build = ["profile"]
 case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
 args = ["-t", "2", "${case}", "std::prl", "clock=virtual", "wait_stats=true"]
 backends = ["prl"]

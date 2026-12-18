@@ -18,6 +18,7 @@
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/stream_recipe.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/call_handoff.h"
 #include "runtime_support.h"
 #include <array>
@@ -1402,24 +1403,36 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     // already added to nestedCalls_, so it is not the root hosted activation even
                     // though its own call stack base equals the count it started with.
                     if (!hostedCall_.active) {
-                        ++waitFallbackOther_;
+                        if constexpr (camel::profile::kProfile) {
+                            ++waitFallbackOther_;
+                        }
                     } else if (nestedCalls_ != hostedCall_.waitBaseNested) {
-                        ++waitFallbackNested_;
+                        if constexpr (camel::profile::kProfile) {
+                            ++waitFallbackNested_;
+                        }
                     } else if (producing != nullptr) {
-                        ++waitFallbackProducer_;
+                        if constexpr (camel::profile::kProfile) {
+                            ++waitFallbackProducer_;
+                        }
                     } else if (
                         !mayWait || !hostedCall_.waitAllowed || chainEntryStop_
 #if ENABLE_FASTVM_JIT
                         || useJit
 #endif
                     ) {
-                        ++waitFallbackOther_;
+                        if constexpr (camel::profile::kProfile) {
+                            ++waitFallbackOther_;
+                        }
                     } else if (activeWait_ != nullptr) {
-                        ++waitFallbackOther_;
+                        if constexpr (camel::profile::kProfile) {
+                            ++waitFallbackOther_;
+                        }
                     } else {
                         camel::core::sem::ArrivalRequest request;
                         if (!invokeArrivalHook(*bc, *currFrame, request)) {
-                            ++waitFallbackOther_;
+                            if constexpr (camel::profile::kProfile) {
+                                ++waitFallbackOther_;
+                            }
                         } else {
                             auto activation                    = std::make_shared<WaitActivation>();
                             activation->deadline               = request.deadline;
@@ -1450,7 +1463,9 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                                 }
                                 if (waiting) {
                                     activeWait_.reset();
-                                    ++waitFallbackOther_;
+                                    if constexpr (camel::profile::kProfile) {
+                                        ++waitFallbackOther_;
+                                    }
                                 }
                             }
                             if (activeWait_ != nullptr) {
@@ -1463,11 +1478,15 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                                 }
                                 if (arrived) {
                                     activeWait_.reset();
-                                    ++waitDueNow_;
+                                    if constexpr (camel::profile::kProfile) {
+                                        ++waitDueNow_;
+                                    }
                                     result = completeWaitingOperator(*bc, *currFrame, pc, moment);
                                     completed = true;
                                 } else {
-                                    ++waitSuspends_;
+                                    if constexpr (camel::profile::kProfile) {
+                                        ++waitSuspends_;
+                                    }
                                     return CallResult{NullSlot, rootActiveFrame, nullptr, true};
                                 }
                             }
@@ -1679,7 +1698,9 @@ FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::Exe
     producerElement_   = NullSlot;
     producerResumePc_  = 0;
     callBorrowed(pc, &frame, &producing);
-    ++streamProducerPulls_;
+    if constexpr (camel::profile::kProfile) {
+        ++streamProducerPulls_;
+    }
     ProducerPull pull;
     pull.delivered = producerDelivered_;
     pull.element   = producerElement_;
@@ -1859,7 +1880,9 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         Diagnostic fault_;
     };
 
-    ++streamRegionOpens_;
+    if constexpr (camel::profile::kProfile) {
+        ++streamRegionOpens_;
+    }
     return std::make_unique<InterpreterRegionActivity>(
         this,
         context_.get(),

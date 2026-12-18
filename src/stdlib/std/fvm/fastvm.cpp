@@ -877,12 +877,14 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         entryGraph_ != nullptr || program->root() != nullptr,
         "FastVM requires a non-null runtime root graph.");
 
-    streamRegionOpens_   = 0;
-    streamProducerPulls_ = 0;
-    nodeVmFallbacks_     = 0;
+    if constexpr (camel::profile::kProfile) {
+        streamRegionOpens_   = 0;
+        streamProducerPulls_ = 0;
+        nodeVmFallbacks_     = 0;
 #if ENABLE_FASTVM_JIT
-    jitStreamRefusals_ = 0;
+        jitStreamRefusals_ = 0;
 #endif
+    }
 
     // The run's clock: this pass's virtual mode is the run's until the run ends. A fallback to
     // the node VM below runs inside this scope, so it inherits the mode instead of inventing one.
@@ -909,7 +911,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
             }
         }
         if (hasJoin) {
-            ++nodeVmFallbacks_;
+            if constexpr (camel::profile::kProfile) {
+                ++nodeVmFallbacks_;
+            }
             const camel::runtime::GCGraph *entry = entryGraph_;
             entryGraph_                          = nullptr;
             NodeVMSchedPass fallback(context_);
@@ -972,17 +976,22 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         ~StatsAtExit() {
             vm->statsWrite();
             if (camel::core::mm::statsReportEnabled()) {
-                std::cerr << "fvm_code_bytecodes=" << vm->bytecodes_.size() << '\n';
-                std::cerr << "fvm_stream_region_opens=" << vm->streamRegionOpens_ << '\n';
-                std::cerr << "fvm_stream_producer_pulls=" << vm->streamProducerPulls_ << '\n';
-                std::cerr << "fvm_nodevm_fallbacks=" << vm->nodeVmFallbacks_ << '\n';
+                // These six readings are carried only by a profile build: a Release build keeps
+                // neither the counters nor these names (camel/profile/build_mode.h). `gc_stats`
+                // alone still decides whether a profile run prints the allocator's report.
+                if constexpr (camel::profile::kProfile) {
+                    std::cerr << "fvm_code_bytecodes=" << vm->bytecodes_.size() << '\n';
+                    std::cerr << "fvm_stream_region_opens=" << vm->streamRegionOpens_ << '\n';
+                    std::cerr << "fvm_stream_producer_pulls=" << vm->streamProducerPulls_ << '\n';
+                    std::cerr << "fvm_nodevm_fallbacks=" << vm->nodeVmFallbacks_ << '\n';
 #if ENABLE_FASTVM_JIT
-                // The entries name the graph versions that were compiled on the way; one whose
-                // version the collector freed must not be here (it would name a dead graph and
-                // the map would grow with every run-time specialization).
-                std::cerr << "fvm_jit_entries=" << vm->jitEntryCount() << '\n';
-                std::cerr << "fvm_jit_stream_refusals=" << vm->jitStreamRefusals_ << '\n';
+                    // The entries name the graph versions that were compiled on the way; one whose
+                    // version the collector freed must not be here (it would name a dead graph and
+                    // the map would grow with every run-time specialization).
+                    std::cerr << "fvm_jit_entries=" << vm->jitEntryCount() << '\n';
+                    std::cerr << "fvm_jit_stream_refusals=" << vm->jitStreamRefusals_ << '\n';
 #endif
+                }
             }
         }
     } statsAtExit{this};
@@ -2003,7 +2012,9 @@ void FastVMSchedPass::compileAndCacheGraph(camel::runtime::GCGraph *graph, size_
     // same positions. A graph that only consumes a stream is compiled; the pull is the runtime call
     // the interpreter's loop events make.
     if (graphDeliversStreams(graph)) {
-        ++jitStreamRefusals_;
+        if constexpr (camel::profile::kProfile) {
+            ++jitStreamRefusals_;
+        }
         JitRefusal refusal{.function = graph->name()};
         refusal.reason = "its loops deliver streams";
         if (!jitFailureReportedOf(graph)) {
