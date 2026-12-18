@@ -5,10 +5,10 @@
 ## 一、位置（14:00 落笔时）
 
 ```
-develop        4d2fb8d5a80df6cd2c85c1d6851ff26be0311f6e（**279 发布 12:09:32**；tag promotion/279；含 278（`3f2846ba2e`）+ 186（`3f2846ba2e`）+ 190（`4d2fb8d5a8`））
-integration    `5ddc602a11ac`…（**279 记录落点**；此前 `4d2fb8d5a8` 11:54 190 落点、`f332471066` 11:41 278 记录、`3f2846ba2e` 11:25 186 落点、`ade85808e7` 10:16 文档补记、`a01107771a` 10:12 文档批、`c182b7bebf` 10:04 277 记录）
-queue          无批、无晋级在跑；C-1216-186 已结（278 发布）；C-1216-190 待 279 发布后结
-publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a11ac`（空闲）；docs @ 本页提交（单写者）
+develop        4d2fb8d5a80df6cd2c85c1d6851ff26be0311f6e（**279 发布 12:09:32**；tag promotion/279；280 发布晋级在跑）
+integration    `b71af41e3aba7f489309175d32ec3d3b2f698844`（**view-readers 批 1 落点 13:33:47**，tree `ae0211c8d418`；此前 `5ddc602a11ac` 279 记录落点；再前 `4d2fb8d5a8` 11:54 190 落点、`f332471066` 11:41 278 记录、`3f2846ba2e` 11:25 186 落点、`ade85808e7` 10:16 文档补记、`a01107771a` 10:12 文档批、`c182b7bebf` 10:04 277 记录）
+queue          280 发布晋级在跑（13:34:47 起，job `20261218-053447-b71af41e`，`--publish`，publish 树，对比 279 表）；**下一批** `cmc-readback@4b356222ee`（seat-1，280 落点后起；判据：`promote` 退出 + 尖含 `record/promotion-280`）；P1 prl 补读数后排其后；C-1216-186/190 已结
+publish 树     merge-seat-1（空闲，等 280 后起 cmc-readback 批）、merge-seat-2 @ `b71af41e3a`（280 发布中）；docs @ 本页提交（单写者）
 ```
 
 ## 二、晋级：278 发、279 发（共 0 新红 0 新崩）
@@ -22,6 +22,7 @@ publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a
 |---|---|---|
 | `3f2846ba2e` 11:25:04 | `lane/rule-engine-fold-erase-unused@e0d13a245e`（1 笔，基 `ade85808e7`；4 文件 +112/−97：`draft.h`、`draft.cpp`、`writings_driver.cpp`、`generic.cpp`） | 批 11:16:54 起（1 条），builds 1 **277.3 s**、total 489.3 s、host regen 77.3 s；tree `227f5c7bb8cf`（预检 CLEAN）；guards 300/300、84626/85000、edge 49/49、uri 133/133、layer 22/22、ruleset 1/1；trace 2/1/1；base→tip 4 文件 +112/−97；清树 `fold-erase-unused` → archive `archive/rule-engine-fold-erase-unused-e0d13a245e` → 删本地枝 |
 | `4d2fb8d5a8` 11:54:19 | `lane/release-0-3-0-frame-activities-context@eb1a19975f`（1 笔，基 `ade85808e7`；15 文件 +377/−222） | 批 11:43:24 起（1 条），builds 1 **448.5 s**（kernel 头 964 步）、total 655.2 s、host regen 72.3 s；tree `5d5553f1d90b`（对 `f332471066` 预检 CLEAN、无冲突）；guards 300/300、**84573/85000**（余 427）、edge 49/49、uri 133/133、layer 22/22、ruleset 1/1；trace 2/1/1；base→tip 15 文件 +377/−222；清树 `frame-activities-ctx` → archive `archive/release-0-3-0-frame-activities-context-eb1a19975f` → 删本地枝 |
+| `b71af41e3a` 13:33:47 | `lane/release-0-3-0-view-readers@ad733aead2`（2 笔 `63b397b93a`+`ad733aead2`，基 `5ddc602a11ac`；2 文件 +31/−30 与删 24 行例外：`src/stdlib/std/exec/graph_runtime_support.cpp`、`scripts/home-ownership.json`） | 批 13:21 起（1 条），builds 1 **145.3 s**（槽 0 从零编 66.6 s；host run `20261218_132412_4472_k9t9`）、total **743.6 s**、host regen 127.8 s、moved-entries 8575→8575；tree `ae0211c8d418`；guards 300/300、84573/85000、layer 22/22、edge 49/49、uri 133/133、ruleset 1/1；trace 3/0；**归属三核**：`ls-remote` == `b71af41e3a`、第二父 == `ad733aead2`、`merge-base --is-ancestor` rc=0；清树 `view-readers` → archive `archive/release-0-3-0-view-readers-ad733aead2` → 删本地枝（staging ref 无，本地枝 583→582） |
 
 两笔的读数由 278/279 两趟整层核对（各 0 新红 0 新崩）；**两批均预检 CLEAN、无到达拒绝/取消**；186 枝基不含 190、190 枝基不含 186 的 `draft.*`，两枝对各自落前尖均无冲突。
 
@@ -36,6 +37,7 @@ publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a
 - **D-1218-37**（13:10 前后，taken）：S4 三处口径（EACH 不融、§7 用例改 §4；prelude 流 map/filter 仍 EACH；`fuse_chain`/`fuse_take_effects` 按流交付 `loop` 链写、中间不出现 `T..`；`with_timeout` 完成取首写法不用 `race`；Q8=A、`ExecLoop::Join::First/Fastest` 进 P6 删除清单；规则引擎第 3 步清单`lane-moved-witness`）；S4 读数默认（loop 产链 10% 目标、prelude EACH 链只作参照）已报、可回退。回执见 §八。
 - **D-1218-38**（13:20 前后，taken）：libcamel S4 builtin、ABI 胶水、onnx/`foldLoopOf` 三条默认认；**静态形态改为 Context 属性**（不设进程级 `camel_mark_static_form()`）；设计页 451/455/4.3/453 在 S4 枝随做随改准。
 - **D-1218-39**（13:25 前后，taken）：语言清单缺的 7 项全在 0.3.0；#51→#5→L 件 #47→#10→#26→#22→#48；摊开尾项（等 #34）与 `pick-join` §6 两遍在版；#3 首轮 `null` 算、#4/#3 文档小批；#50 更宽 9.11 本轮外；#48 注释随刀、python 链 compiler。
+- **D-1218-40**（13:30 前后，taken）：瘦身口径（行数只是信号、120–150k 当趋势；`item.toml` 的"冻结前不做"所指 12-04 CC 冻结已过——prl 单路径、求值器合一、函数值不绑 `Program`、泛型函数值先写设计组、`std::opt` 切 Lang 按三门槛、编译前端重写都在 0.3.0 发版前要做，移出只有负责人能说；onnx 留遍 `onnx::export_model` 删算子入口；`camel-cpp` 不链、3 个内联体停）；规则引擎第 3 步 A/B/C 批、3 次 Release（`matches.result` 留 view 块；`apply` 放 `rewrite.cml`、内核留 `graph` 不带 `Rule`；A3 一次 VM；#51 落前不动、空档先做 onnx 单入口）；C-1206-518 预算与 #10 先派认。回执见 §八。
 - 186/190 的派工与回执均记在卡行与事项 history，不另落行。
 
 ## 六、文档与记录
@@ -76,6 +78,15 @@ publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a
 - **`C-1206-518` 复现改判**：尖上是 **SIGSEGV**（`__index_arr__` 栈、exit 139），不是 `materializeAggregate` abort；必要条件 = 外层状态循环携带被写 `var int[]` + 体内 `each` 读捕获数组（`loop for` 回写、函数值调用都不必要）；12-04 旧二进制 `03020b0b80` 通过 → 疑近期回归；**预算 2→≤4 次 Release**（定位 1 已用 + 诊断打印 1 + 修复复验 1–2）；根因限 each 捕获/状态交接，设计级缺口停报。
 - **合并位 2**：view-readers 单枝批 13:21 起（`lane/release-0-3-0-view-readers@ad733aead2`，基 `5ddc602a11ac`、`--atomic --push`、`mergeWorktree` 改回 `publish` 树；seat-2 报两处实际调整已认）；落点判据 `ls-remote integration == 合并提交 sha`、第二父 == `ad733aead2`；落点后即起 280。
 - **文档本段**：本地提交 `7e4791a104`（D-1218-37 裁定）、`8eeb13f2f8`（S8 裁定 + libcamel S4 审计/派工 + (f) 批 1 排队）、`f51d9311f8`（语言清单 + 摊开审计）、`b6e1c415db`（D-1218-38 + 计划 libcamel 条目修复）、`5e0f3c7ff9`（D-1218-39 范围/卡 196–204）、`0e9a81e753`（瘦身审计、step 3 清单、#10、C-1216-194 改判）；300/300 文件、84776/85000 行；随 14:00 批推。
+- **13:30 `D-1218-40`（taken）**：见 §五。落点：计划 26/27 行与 weeks 撤回"拟移出"、按"12-04 冻结已过、未开工者都是发版前要做"改准；onnx 单入口→`lane-moved-witness` 空档（新树 `onnx-single-entry`、枝 `lane/release-0-3-0-onnx-single-entry`、卡 `C-1216-205`、≤1 次 Release）；规则引擎第 3 步 A/B/C 批、3 次 Release、三口径送 `lane-moved-witness`（#51 落前不动代码）。
+- **13:35 view-readers 落点 + 280 起**：落点 `b71af41e3aba`（详见 §三，归属三核过、清树完成）；280 发布晋级 13:34:47 起（job `20261218-053447-b71af41e`，`--publish`，publish 树，backends all，对比 279）。
+- **13:40 `.cmc` 读回 A 链接层交回**（`lane/release-0-3-0-cmc-readback@4b356222ee`，9 文件 +654/−60）：主测 2/2、点名 15/15；fast 8900 → 186 红 = 181 基线 + 5 **环境红**（4×`impl_body_effect_beyond_type` 无 `build/test-modules`、1×`headerweight` 无 `compile_commands.json`）；**判环境红收、不刷 279 表**、0 新崩；`guards` 0、core 341.0k、2 次 Release；已排 280 后 seat-1 批；B（体格式 v2 顶层段+接口字节、`exports` 键）零构建清单在做，未定条停报。
+- **13:40 S8 fast 绿**（`lane-loop-delivery`，`91d338017d`，基 `5ddc602a11ac`）：8902 / 8650 / **181 红逐名同 279** / 0 新红 0 新崩；新测 `stream.consumer_compiled.jit`、`stream.consumer_own_path.fvm` PASS；拒绝文案收窄 `its loops deliver streams` 留（批）；下一步 S2 计时（同一产物）、点名计划、收口。
+- **13:40 S3b 首读与三裁**（`lane-stream-s3-fuse`）：Release 528.6 s；`comprehension.plan` fast 208 行 13 红 = 2 基线 + 11 新（find/race 改写）；**裁**：① 4 条到达序改数组 `[0,1]`/`[0..7]`；② 计数/早停取 (a)：`ref` 计数断言 stdout、`linear_way` 改投数组 EACH、`find_around` 断言 `stays on the scheduler` 行；③ 故障序改数组 `[0..839]`、断言**最小下标故障**（新原则 3.6）并改名（交回点名，晋级 `--accept-missing`）；工具陈旧用 `-AllowStaleTool`（runner 没变、不重建 tooling）；只改测试/计划/AST 哈希、不再起 Release；终读 fast 预期 186 = 181 + 5 环境红。
+- **13:40 P1 prl 交回与裁**（`lane/release-0-3-0-prl-single-path@ae829b33ba`，2 笔）：fast 8906 / 181 红逐名同 279 / 0 新红 0 新崩 / core +8 / guards 0；**裁**：收下；补 1 次 profile 构建读 `para` 任务图数 + perf 现值（负载不可比如实记）；全层不跑（没点头）；EACH 交付流命名测试下一刀；进队列排在 cmc-readback 之后；P2–P8 按 (a) 行旧顺位。
+- **13:42 onnx 路线 + 首轮 `null` 发现**：`lane-moved-witness` 路线批（141 调用点走 `model(f, ex)->save<out: ...>`、遍改导 `main`、死分支删；设计页 `internals/onnx.cn.md:10,11` 报设计组不改）；`lane-misc` 停报 `first_of` 首轮 `null` 写不出来（`int??` 被 `TaggedTypeNesting` 拒，卡 `C-1216-206`）→ 撤 `4b0f2dccc2` 测试段、#3 只交空轮 null 原用例 + 文档；已告决策者（要真测须裁类型规则）。
+- **13:42 `lane-misc` 其余口径**：1 次 Release（带 `-UpdateAstHashes -AstOnly`）即本卡预算；`race` 只改点名句、其余 `race` 列单不动；EN `cancellable` 同条改（"no longer used"，只动那一条），验收 `git grep -i cancellable -- docs` 只剩裁定/历史。
+- **文档本段（续）**：`0e9a81e753`（瘦身审计、step 3 清单、#10、C-1216-194 改判）、`d3126ae844`（D-1218-40）、`5432451176`（cmc-readback A）、`3bf9b4db79`（(f) 批 1 落点 + 280 起）、`173228818a`（P1/onnx/first_of/S3b/S8 + 卡 `C-1216-206`）；300/300 文件、84795/85000 行；随 14:00 批推。
 
 ## 九、下一步
 
