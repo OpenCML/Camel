@@ -165,7 +165,7 @@ S2 的区①部分（`Local` 端口组、`localPort`、良构三条、编码与�
 
 ## 3. PRL 的 Wait（后半，挂 P3/P4；规则留用）
 
-- 节点状态 `WaitNodeState { Ready, Waiting, Arrived, Cancelled }`；一 `WaitId` 一枚，另存 `activationId`（每次激活递增、不复用）、帧、计划、节点下标；落点在 `runNodesInRange` 与 `runLinearBody` 的同一 `Wait` 动作（不是算子体调用）；普通节点走原 `LinearAction` 分支。
+- 节点状态 `WaitNodeState { Ready, Waiting, Arrived, Cancelled }`；一 `WaitId` 一枚，另存 `activationId`（每次激活递增、不复用）、帧、计划、节点下标；普通节点走原 `LinearAction` 分支。
 - 登记由调度器在 Wait 动作里做：D2 钩子返回 `WaitRequest{deadline}` → `registerWait(deadline, WaitId, 回调)`；真实钟 driver 或虚拟钟 `AdvanceVirtualClock`（调度器无可运行节点时调）标到点；表回调只把 `Arrived` 写进该记录并向调度器就绪队列投一个运行项，不执行、不碰后继；后继就绪只在"表标完成且调度器处理完成"之后。
 - 取消：每激活 atomic `cancelled`；**每个节点边界**检查（已开始的节点不抢占、不撤销；被取消轮后继不开始、不产出输出，如 `LOSER_RAN`）；race 输家、find 命中、流不再拉只决定何时 forget。
 - 根：停住的激活挂外部根（`FrameActivities`/GC gate 运行根）；`region.leave()` 在登记后、离开前；完成/忘记时释放根、归还帧；不改 GC 根协议本身。
