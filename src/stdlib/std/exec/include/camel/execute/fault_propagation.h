@@ -136,7 +136,12 @@ inline bool prepareFaultedBranch(
         if (selector != nullptr) {
             const auto with = graph.withInputsOf(node);
             if (with.empty()) {
-                frame.set(selector->dataIndex, slot_t{0});
+                // A boolean branch has two arms and false takes the second. A one-arm branch
+                // (a guard or a `match` with no alternative) has only arm 0, and false would ask
+                // `selectRuntimeBranchArm` for arm 1, past the arm count the head checks.
+                frame.set(
+                    selector->dataIndex,
+                    slot_t{branch->armCount <= 1 ? slot_t{1} : slot_t{0}});
             } else if (
                 const camel::runtime::GCNode *firstCase = graph.node(with[0]);
                 firstCase != nullptr) {
@@ -151,20 +156,48 @@ inline bool prepareFaultedBranch(
     return true;
 }
 
+/// An edit block's `graph:commit` publishes the block's changes, and the compiler's lowering
+/// states that a body that faults never reaches it (compile/src/gct/builder_expr.cpp). The body
+/// and the commit are ordered by the draft they share, and an order edge carries no fault; a body
+/// that is skipped leaves the commit unblocked by data or sync edges. The commit is therefore
+/// blocked by the frame's own fault, whichever node raised it, so all of the body's changes are
+/// in or none are (design principles 3.9, graph-editing 2).
+inline bool faultBlocksBlockCommit(
+    const camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
+    camel::runtime::gc_node_ref_t node) {
+    const auto *state = frame.faultState();
+    if (state == nullptr || state->empty() || node == camel::runtime::kInvalidNodeRef) {
+        return false;
+    }
+    const camel::runtime::GCNode *face = graph.node(node);
+    if (face == nullptr || face->kind != camel::runtime::GCNodeKind::Oper) {
+        return false;
+    }
+    const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(node);
+    return body != nullptr && body->uri() == "graph:commit";
+}
+
 /// The gate a bytecode backend calls before it runs the instruction of `node`: true when the node
 /// must not run (its bit is set here), false when it runs; a blocked branch head is prepared and
 /// still runs. A node without a value has already been marked by its caller or by its predecessor.
 inline bool faultGateSkipsNode(
     camel::core::context::Frame &frame, const camel::runtime::GCGraph &graph,
     const camel::runtime::ExecPlan &plan, camel::runtime::gc_node_ref_t node) {
-    if (node == camel::runtime::kInvalidNodeRef || !nodeBlockedByFault(frame, graph, node)) {
+    if (node == camel::runtime::kInvalidNodeRef) {
         return false;
     }
-    if (prepareFaultedBranch(frame, graph, plan, node)) {
-        return false;
+    if (nodeBlockedByFault(frame, graph, node)) {
+        if (prepareFaultedBranch(frame, graph, plan, node)) {
+            return false;
+        }
+        markNodeFaulted(frame, node);
+        return true;
     }
-    markNodeFaulted(frame, node);
-    return true;
+    if (faultBlocksBlockCommit(frame, graph, node)) {
+        markNodeFaulted(frame, node);
+        return true;
+    }
+    return false;
 }
 
 /// Records a fault at `node` of `frame`'s graph, with the site it was raised at. A fault that

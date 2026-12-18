@@ -532,19 +532,8 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     if (!camel::execute::frameHasFaults(*currFrame)) {
                         return 0;
                     }
-                    const auto *faultGraph = currFrame->runtimeGraph();
-                    const camel::runtime::Program *faultProgram = nullptr;
-                    if (faultGraph != nullptr) {
-                        const auto *hostProgram =
-                            hostImage_ != nullptr ? hostImage_->program() : nullptr;
-                        // A hosted interpreter of an image that takes no run-time graphs has no
-                        // run of its own; the image names the program its graphs belong to. A
-                        // registered run still answers by the graph, which is what a graph created
-                        // during the run needs.
-                        faultProgram = hostProgram != nullptr && !programs_.hasRunFor(hostProgram)
-                                           ? hostProgram
-                                           : &programs_.of(faultGraph);
-                    }
+                    const auto *faultGraph                      = currFrame->runtimeGraph();
+                    const camel::runtime::Program *faultProgram = faultProgramFor(faultGraph);
                     if (faultGraph == nullptr || faultProgram == nullptr) {
                         return 0;
                     }
@@ -2236,6 +2225,31 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                 for (;;) {
                     pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
                     if (!pull_.delivered) {
+                        // S6: a producer's fault ends its stream at the position it reached.
+                        // Inside a boundary the stream answers Fault and the boundary turns it into
+                        // the error element; outside one the located fault leaves to the report
+                        // path rather than being read as a normal end.
+                        if (frame_ != nullptr && camel::execute::frameHasFaults(*frame_)) {
+                            const auto *faultGraph   = frame_->runtimeGraph();
+                            const auto *faultProgram = owner_->faultProgramFor(faultGraph);
+                            if (faultGraph != nullptr && faultProgram != nullptr) {
+                                if (const auto *selected =
+                                        camel::execute::selectCanonicalFrameFault(
+                                            *frame_,
+                                            *faultProgram,
+                                            *faultGraph);
+                                    selected != nullptr) {
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
+                        }
                         frames_->markNormalEnd();
                         return camel::core::exec::StreamAnswer::End;
                     }
@@ -2272,6 +2286,18 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     return camel::core::exec::StreamAnswer::Fault;
                 }
                 throw;
+            } catch (const camel::execute::PropagatedFault &passed) {
+                // The producer's activation was not the root and ended with a fault it handed to
+                // its caller. That caller is this pull: at a fault boundary the stream answers the
+                // fault (S6) so the boundary turns it into the error element; outside one it is
+                // reported here with the site the producer selected, instead of escaping the pass
+                // as an unowned `PropagatedFault`.
+                if (faultIsolationDepth() != 0 && isIsolatableFault(passed.fault.diag())) {
+                    fault_   = reportRuntimeFault(*context_, passed.fault, passed.site);
+                    faulted_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
+                }
+                throw reportRuntimeFault(*context_, passed.fault, passed.site);
             }
         }
         bool done() const override { return faulted_ || (started_ && !pull_.delivered); }

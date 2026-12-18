@@ -383,6 +383,52 @@ void NodeVMSchedPass::releaseFrames(NodeWalk &walk) {
     walk.frame = nullptr;
 }
 
+__attribute__((noinline)) bool NodeVMSchedPass::finishFaultedExit(
+    const WalkOutcome &outcome, NodeWalk &walk, const camel::runtime::Program *rootProgram,
+    bool rootActivation, slot_t &value) {
+    // A fault does not unwind this activation: the walk goes on past the node that faulted, so
+    // every computation that does not depend on it runs. At the activation's exit the fault the
+    // canonical order puts first is the one that leaves: a report at the root, an error value's
+    // diagnostic at a fault boundary (the caller's runAcrossBoundary turns it into the value),
+    // or a fault passed to the caller's call node.
+    // A tail call replaces the activation's frame; the graph it stands in is the walk's
+    // current graph, so the exit reads the frame it ended in, not the first frame it opened.
+    if (outcome.answer != WalkAnswer::Done) {
+        return false;
+    }
+    Frame *exitFrame = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+    if (exitFrame == nullptr || !camel::execute::frameHasFaults(*exitFrame)) {
+        return false;
+    }
+    const camel::runtime::Program *faultProgram =
+        walk.program != nullptr ? walk.program : rootProgram;
+    if (faultProgram == nullptr || walk.runtimeGraph == nullptr) {
+        return false;
+    }
+    const auto *selected =
+        camel::execute::selectCanonicalFrameFault(*exitFrame, *faultProgram, *walk.runtimeGraph);
+    if (selected == nullptr) {
+        return false;
+    }
+    const camel::core::error::ActivatedFault selectedFault = *selected;
+    const bool boundary =
+        walk.runtimeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+    if (rootActivation && boundary) {
+        auto diagnostic = camel::execute::describeFrameFault(*context_, selectedFault);
+        value           = camel::execute::faultToExitError(diagnostic);
+        currRecursionDepth_--;
+        releaseFrames(walk);
+        return true;
+    }
+    if (boundary) {
+        throw camel::execute::describeFrameFault(*context_, selectedFault);
+    }
+    if (rootActivation) {
+        throw camel::execute::reportFrameFault(*context_, selectedFault);
+    }
+    throw camel::execute::PropagatedFault(selectedFault.fault, selectedFault.site);
+}
+
 namespace {
 
 /// The operator `std:op/yield` is, resolved once from its one spelling in the kernel's graph header
@@ -445,44 +491,9 @@ slot_t NodeVMSchedPass::call(
     try {
         const WalkOutcome outcome = run(walk);
 
-        // A fault does not unwind this activation: the walk goes on past the node that faulted, so
-        // every computation that does not depend on it runs. At the activation's exit the fault the
-        // canonical order puts first is the one that leaves: a report at the root, an error value's
-        // diagnostic at a fault boundary (the caller's runAcrossBoundary turns it into the value),
-        // or a fault passed to the caller's call node.
-        // A tail call replaces the activation's frame; the graph it stands in is the walk's
-        // current graph, so the exit reads the frame it ended in, not the first frame it opened.
-        Frame *exitFrame = walk.frame != nullptr ? walk.frame : walk.rootFrame;
-        if (outcome.answer == WalkAnswer::Done && exitFrame != nullptr &&
-            camel::execute::frameHasFaults(*exitFrame)) {
-            const camel::runtime::Program *faultProgram =
-                walk.program != nullptr ? walk.program : rootProgram;
-            if (faultProgram != nullptr && walk.runtimeGraph != nullptr) {
-                if (const auto *selected = camel::execute::selectCanonicalFrameFault(
-                        *exitFrame,
-                        *faultProgram,
-                        *walk.runtimeGraph);
-                    selected != nullptr) {
-                    const camel::core::error::ActivatedFault selectedFault = *selected;
-                    const bool boundary = walk.runtimeGraph->exitBehavior() ==
-                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
-                    if (rootActivation && boundary) {
-                        auto diagnostic =
-                            camel::execute::describeFrameFault(*context_, selectedFault);
-                        const slot_t value = camel::execute::faultToExitError(diagnostic);
-                        currRecursionDepth_--;
-                        releaseFrames(walk);
-                        return value;
-                    }
-                    if (boundary) {
-                        throw camel::execute::describeFrameFault(*context_, selectedFault);
-                    }
-                    if (rootActivation) {
-                        throw camel::execute::reportFrameFault(*context_, selectedFault);
-                    }
-                    throw camel::execute::PropagatedFault(selectedFault.fault, selectedFault.site);
-                }
-            }
+        slot_t faultedValue = NullSlot;
+        if (finishFaultedExit(outcome, walk, rootProgram, rootActivation, faultedValue)) {
+            return faultedValue;
         }
 
         currRecursionDepth_--;
@@ -498,8 +509,10 @@ slot_t NodeVMSchedPass::call(
               public:
                 WalkActivity(
                     NodeVMSchedPass *pass, camel::core::context::Context *context,
-                    const NodeWalk &walk, std::unique_ptr<ActiveFrameStore> frames)
-                    : pass_(pass), context_(context), walk_(walk), frames_(std::move(frames)) {}
+                    const NodeWalk &walk, std::unique_ptr<ActiveFrameStore> frames,
+                    const camel::runtime::Program *rootProgram)
+                    : pass_(pass), context_(context), walk_(walk), frames_(std::move(frames)),
+                      rootProgram_(rootProgram) {}
                 camel::core::exec::StreamAnswer resume() override {
                     if (faulted_) {
                         return camel::core::exec::StreamAnswer::End;
@@ -507,6 +520,34 @@ slot_t NodeVMSchedPass::call(
                     try {
                         outcome_ = pass_->run(walk_);
                         if (outcome_.answer == WalkAnswer::Done) {
+                            Frame *exitFrame =
+                                walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
+                            const camel::runtime::Program *faultProgram =
+                                walk_.program != nullptr ? walk_.program : rootProgram_;
+                            if (exitFrame != nullptr && faultProgram != nullptr &&
+                                walk_.runtimeGraph != nullptr &&
+                                camel::execute::frameHasFaults(*exitFrame)) {
+                                const auto *selected = camel::execute::selectCanonicalFrameFault(
+                                    *exitFrame,
+                                    *faultProgram,
+                                    *walk_.runtimeGraph);
+                                if (selected != nullptr) {
+                                    // S6: a producer's fault ends its stream at the position the
+                                    // producer reached. Inside a boundary the stream answers Fault
+                                    // and the boundary turns it into the error element; outside one
+                                    // the same described fault leaves to the consumer's report
+                                    // path.
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
                             frames_->markNormalEnd();
                         }
                     } catch (const RuntimeFault &fault) {
@@ -585,6 +626,7 @@ slot_t NodeVMSchedPass::call(
                 /// The frames this activation holds, and the collector's way to them: the store is
                 /// a root only while this object is, and letting it go frees what the walk left.
                 std::unique_ptr<ActiveFrameStore> frames_;
+                const camel::runtime::Program *rootProgram_;
                 WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
                 bool faulted_ = false;
                 Diagnostic fault_;
@@ -606,7 +648,12 @@ slot_t NodeVMSchedPass::call(
                     "out, and a paused producer outlives the frames opened after it.");
             });
             streamRuntime_.open(
-                std::make_unique<WalkActivity>(this, context_.get(), walk, std::move(frames)));
+                std::make_unique<WalkActivity>(
+                    this,
+                    context_.get(),
+                    walk,
+                    std::move(frames),
+                    rootProgram));
             return outcome.value;
         }
 
@@ -1501,42 +1548,11 @@ loop_start: {
         }
 
         // A node whose data or sync predecessor has no value has no value either and does not run.
-        // Its bit is set so the nodes that read it see the same thing. A branch head is different:
-        // its arms and merge must still be walked, because the arm/merge bookkeeping is what
-        // restores the enclosing arm. Every node of the branch is marked instead, and the selector
-        // is made a safe value so the head can choose an arm without reading a slot that was never
-        // written; the marked nodes make no effect and the marked merge hands on no value.
-        {
-            const bool branchHeadStep = currPlan->step[i] == camel::runtime::ExecStep::BranchHead;
-            if (branchHeadStep) {
-                if (camel::execute::nodeBlockedByFault(*currFrame, *currRuntimeGraph, nodeRef)) {
-                    const camel::runtime::ExecBranch &branch = *currPlan->branchAtStep(i);
-                    const auto norm                          = en.normInputs();
-                    if (!norm.empty()) {
-                        const GCNode *selectorNode = currRuntimeGraph->node(norm[0]);
-                        if (selectorNode != nullptr) {
-                            if (en.withInputs().empty()) {
-                                currFrame->set(selectorNode->dataIndex, slot_t{0});
-                            } else if (
-                                const GCNode *firstCase =
-                                    currRuntimeGraph->node(en.withInputs()[0]);
-                                firstCase != nullptr) {
-                                currFrame->set(
-                                    selectorNode->dataIndex,
-                                    currFrame->get<slot_t>(firstCase->dataIndex));
-                            }
-                        }
-                    }
-                    camel::execute::markNodeFaulted(*currFrame, nodeRef);
-                    for (size_t pos = static_cast<size_t>(branch.head) + 1;
-                         pos <= static_cast<size_t>(branch.merge) && pos < currNodes.size();
-                         ++pos) {
-                        camel::execute::markNodeFaulted(*currFrame, currNodes[pos]);
-                    }
-                }
-            } else if (camel::execute::skipNodeIfBlocked(*currFrame, *currRuntimeGraph, nodeRef)) {
-                continue;
-            }
+        // The shared gate marks it; a blocked branch head is prepared (its arms and merge marked,
+        // its selector given a value the head can compare) and still walked so the arm/merge
+        // bookkeeping restores the enclosing arm. One implementation answers for all back ends.
+        if (camel::execute::faultGateSkipsNode(*currFrame, *currRuntimeGraph, *currPlan, nodeRef)) {
+            continue;
         }
 
         // Debugger hook: live in release builds, one load of a pointer when no observer
@@ -1861,6 +1877,35 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     started_ = true;
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         if (outcome_.answer != WalkAnswer::Yielded) {
+                            // S6: a producer's fault ends its stream at the position it reached.
+                            // Inside a fault boundary the stream answers Fault and the boundary
+                            // turns it into the error element; outside one the located fault leaves
+                            // to the report path rather than being read as a normal end.
+                            Frame *exitFrame =
+                                walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
+                            const auto *faultProgram =
+                                walk_.program != nullptr ? walk_.program : nullptr;
+                            if (exitFrame != nullptr &&
+                                camel::execute::frameHasFaults(*exitFrame) &&
+                                faultProgram != nullptr && walk_.runtimeGraph != nullptr) {
+                                if (const auto *selected =
+                                        camel::execute::selectCanonicalFrameFault(
+                                            *exitFrame,
+                                            *faultProgram,
+                                            *walk_.runtimeGraph);
+                                    selected != nullptr) {
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                                        started_ = true;
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
                             frames_->markNormalEnd();
                             return camel::core::exec::StreamAnswer::End;
                         }

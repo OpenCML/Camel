@@ -641,6 +641,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Tells this pass that it interprets `image`, whose own entry and loop-place tables are the
     /// ones to use. The image outlives the pass (the host owns both).
     void setHostImage(FastVMHostImage *image) { hostImage_ = image; }
+    /// The program a frame's graph belongs to, for the fault selection a frame's exit makes.
+    /// A hosted interpreter of an image that takes no run-time graphs names its program; a
+    /// registered run answers by the graph.
+    const camel::runtime::Program *faultProgramFor(const camel::runtime::GCGraph *graph) const;
 
     /// Opens the program's run for a hosted interpreter that resolves graphs through bytecode
     /// (the single-threaded parallel path). Does nothing when this pass already runs it.

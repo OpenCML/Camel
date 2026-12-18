@@ -18,7 +18,6 @@
 #pragma once
 
 #include "camel/core/error/runtime.h"
-#include "camel/graph/node_kind.h"
 
 #include <cstdint>
 #include <utility>
@@ -29,11 +28,14 @@ namespace camel::core::error {
 /// One fault of an activation: what was raised, where it was raised, and the node of the
 /// activation's own graph whose value it takes the place of. A fault passed on by a callee keeps
 /// the callee's own fault and site, and names the caller's call node that handed it on.
+/// The node is kept as a plain 32-bit number, not the runtime's node reference type: this file is
+/// in the error layer, below the graph layer it would otherwise have to include. The execute layer
+/// turns it back into a node reference at the one place it is read.
 struct ActivatedFault {
     RuntimeFault fault;
     ExecutionSite site;
-    camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
-    uint64_t sequence                  = 0;
+    uint32_t node     = ~uint32_t{0};
+    uint64_t sequence = 0;
 };
 
 class FaultState {
@@ -42,8 +44,8 @@ class FaultState {
     const std::vector<ActivatedFault> &faults() const noexcept { return faults_; }
     std::vector<ActivatedFault> &faults() noexcept { return faults_; }
 
-    void mark(camel::runtime::gc_node_ref_t node) noexcept {
-        if (node == camel::runtime::kInvalidNodeRef) {
+    void mark(uint32_t node) noexcept {
+        if (node == ~uint32_t{0}) {
             return;
         }
         const size_t word = static_cast<size_t>(node) >> 6;
@@ -53,8 +55,8 @@ class FaultState {
         marked_[word] |= 1ull << (static_cast<size_t>(node) & 63u);
     }
 
-    bool marked(camel::runtime::gc_node_ref_t node) const noexcept {
-        if (node == camel::runtime::kInvalidNodeRef) {
+    bool marked(uint32_t node) const noexcept {
+        if (node == ~uint32_t{0}) {
             return false;
         }
         const size_t word = static_cast<size_t>(node) >> 6;
@@ -62,7 +64,7 @@ class FaultState {
                (marked_[word] & (1ull << (static_cast<size_t>(node) & 63u))) != 0;
     }
 
-    void record(RuntimeFault fault, ExecutionSite site, camel::runtime::gc_node_ref_t node) {
+    void record(RuntimeFault fault, ExecutionSite site, uint32_t node) {
         const uint64_t sequence = faults_.size();
         mark(node);
         faults_.push_back(ActivatedFault{std::move(fault), std::move(site), node, sequence});

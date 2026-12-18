@@ -447,10 +447,23 @@ class Frame : public rtdata::Object {
         // uninitialized-slot diagnostics therefore happen at access sites.
     }
 
+    /// The number of dynamic slot words a frame has room for when its runtime data tuple names
+    /// `slots` slots. A tuple that names any slot already has slot 0: `GraphDraft` reserves it as
+    /// the "no runtime storage" sentinel (see `set` below), and the compiled back end also keeps
+    /// its activation pointer there. A graph with no runtime data tuple at all names none, and the
+    /// frame still has that one word -- the compiled back end must be able to write the pointer in
+    /// slot 0 of every frame it runs. This is one part of the kernel's frame layout, and
+    /// `frameBytesOf` below is the other: a frame's tail starts after the same number of slot and
+    /// count words this says. The compiled back end reads this layout; it does not write one.
+    static constexpr size_t storageSlotsFor(size_t slots) noexcept {
+        return slots == 0 ? 1 : slots;
+    }
+
     /// The tail word that holds the fault state's address, after the slots and the four-byte
     /// unreturned-copy counts. `frameBytesOf` reserves its bytes and the padding before it.
     void **faultStateSlot() noexcept {
-        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         std::byte *address = reinterpret_cast<std::byte *>(dynamicArea_) + slots * sizeof(slot_t) +
                              slots * sizeof(uint32_t);
         const uintptr_t aligned = (reinterpret_cast<uintptr_t>(address) + alignof(void *) - 1) &
@@ -464,12 +477,14 @@ class Frame : public rtdata::Object {
     }
 
     uint32_t *unreturnedCopiesBase() noexcept {
-        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         return reinterpret_cast<uint32_t *>(dynamicArea_ + slots);
     }
 
     const uint32_t *unreturnedCopiesBase() const noexcept {
-        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         return reinterpret_cast<const uint32_t *>(dynamicArea_ + slots);
     }
 
@@ -951,19 +966,20 @@ class ActiveFrameStore {
         return frame;
     }
 
-    /// The bytes a frame occupies: the header every frame has, one slot per dynamic slot, and the
-    /// four-byte unreturned-copy count per slot after them, the whole rounded to the frame's
-    /// alignment (the counts end on a four-byte boundary for an odd slot count). The expression is
-    /// written once, here, and every other answer is this one: `GCGraph::frameSize()`
-    /// (kernel/runtime/graph.cpp) and `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it
-    /// with the slot count of their own table, so there is no second writing of the formula to
-    /// drift from this one. A frame reaches the layout through `runtimeDataLayout()`, which is that
-    /// same tuple type -- so the count a copy steps by is the frame's own number of slots, not a
-    /// bound on it.
+    /// The bytes a frame occupies: the header every frame has, one slot word per storage slot
+    /// (`Frame::storageSlotsFor`, so slot 0 is always present), the four-byte unreturned-copy
+    /// count per storage slot after them, and one fault-state tail word after the counts, the whole
+    /// rounded to the frame's alignment. The expression is written once, here, and every other
+    /// answer is this one: `GCGraph::frameSize()` (kernel/runtime/graph.cpp) and
+    /// `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it with the slot count of their own
+    /// table, so there is no second writing of the formula to drift from this one. A frame reaches
+    /// the layout through `runtimeDataLayout()`, which is that same tuple type -- so the count a
+    /// copy steps by is the frame's own number of slots, not a bound on it.
     static constexpr size_t frameBytesOf(size_t slots) {
         constexpr size_t alignment = alignof(Frame);
+        const size_t storage       = Frame::storageSlotsFor(slots);
         const size_t bytes =
-            sizeof(Frame) + sizeof(slot_t) * slots + sizeof(uint32_t) * slots + sizeof(void *) * 2;
+            sizeof(Frame) + sizeof(slot_t) * storage + sizeof(uint32_t) * storage + sizeof(void *);
         return (bytes + alignment - 1) & ~(alignment - 1);
     }
 

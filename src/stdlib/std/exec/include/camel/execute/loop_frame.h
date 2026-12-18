@@ -31,6 +31,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/brpred.h"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -1237,6 +1238,32 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
     }
 }
 
+/// True when the condition has no value. The plan's condition result answers in the common case;
+/// when a node of the condition's region faulted without that result having been marked (a
+/// short-circuit arm or an inlined call can leave its merge behind), any recorded fault whose node
+/// lies in the condition's topo range is still a fault of the condition, and the repetition must
+/// stop there rather than take another round from a condition that has no value. This costs
+/// nothing on a frame that never faulted: the fault state is null until the first fault.
+inline bool loopConditionFaulted(
+    const camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop,
+    const camel::runtime::ExecPlan *plan) {
+    if (loop.condResultNode != camel::runtime::kInvalidNodeRef &&
+        nodeIsFaulted(frame, loop.condResultNode)) {
+        return true;
+    }
+    const auto *state = frame.faultState();
+    if (state == nullptr || plan == nullptr) {
+        return false;
+    }
+    const uint32_t end = std::min<uint32_t>(loop.condEnd, static_cast<uint32_t>(plan->topo.size()));
+    for (uint32_t pos = loop.begin; pos < end; ++pos) {
+        if (state->marked(plan->topo[pos])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// The condition (if any) has run: true when the loop stops (the round count becomes -1),
 /// else the ports of the body have the element and the state.
 ///
@@ -1259,14 +1286,15 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
     // The condition has no value because a node it depends on faulted: this repetition has no
     // further round. The fault itself is recorded on the frame; stopping here is the same stop
     // the test writes when the space is spent, so the round's body does not run.
-    if (loop.condResultNode != camel::runtime::kInvalidNodeRef &&
-        nodeIsFaulted(frame, loop.condResultNode)) {
+    const auto *graph = frame.graph();
+    std::shared_ptr<const camel::runtime::ExecPlan> plan;
+    if (graph != nullptr) {
+        plan = graph->execPlan();
+    }
+    if (loopConditionFaulted(frame, loop, plan.get())) {
         frame.set(loop.roundSlot, toSlot(int64_t{-1}));
-        if (const auto *graph = frame.graph(); graph != nullptr) {
-            const auto plan = graph->execPlan();
-            if (loop.position < plan->topo.size()) {
-                markNodeFaulted(frame, plan->topo[loop.position]);
-            }
+        if (plan != nullptr && loop.position < plan->topo.size()) {
+            markNodeFaulted(frame, plan->topo[loop.position]);
         }
         return true;
     }
@@ -1632,8 +1660,7 @@ inline bool loopEnd(
     // the loop stops at once and its value is a fault, so its readers do not run. The node that
     // ends the loop is marked here and by its caller (the node gate or the LEND instruction); the
     // fault's frame gives back what the loop opened when it goes to the pool.
-    if ((loop.condResultNode != camel::runtime::kInvalidNodeRef &&
-         nodeIsFaulted(frame, loop.condResultNode)) ||
+    if (loopConditionFaulted(frame, loop, heldPlan) ||
         (loop.filterResultNode != camel::runtime::kInvalidNodeRef &&
          nodeIsFaulted(frame, loop.filterResultNode)) ||
         (loop.bodyResultNode != camel::runtime::kInvalidNodeRef &&
