@@ -8,6 +8,8 @@
  * machine.
  */
 
+import { trunc } from math
+
 /// The current time, in seconds since the epoch.
 ///
 /// The clock is an outside thing that moves on without the program, so taking a moment is a **write**
@@ -44,6 +46,31 @@ export native func until(t: float) => float panic uses var clock from 'time:unti
 /// @example sleep(0.1)
 export func sleep(seconds: float) => void sync {
     until(now() + seconds)
+}
+
+/// The clock's arrivals every `seconds` seconds, as a stream.
+///
+/// The stream has no end: it never finishes itself, and the consumer stops it by taking the first
+/// few elements or by not pulling again. Its first pull happens at `t0`; the `k`th element arrives
+/// at `t0 + k * seconds`, and the value the element hands out is that planned instant, not the
+/// moment the pull happened to find the clock at. A consumer slower than the period misses the
+/// instants in between: those are dropped, not replayed, so the element after a gap is the first
+/// planned instant still ahead of the clock.
+///
+/// A period that is not positive (zero, negative, or NaN) is refused as `InvalidArgument` when the
+/// stream is made: a stream in which no moment is later than the one before it has no first instant
+/// to plan.
+/// @effect waits on the clock
+/// @fails fault `InvalidArgument` when seconds is not positive
+export func ticks(seconds: float) => float.. panic uses var clock {
+    return if !(seconds > 0.0) then fail('InvalidArgument', 'a clock stream holds at least a positive interval') else (loop planned = -1.0 while true do sync {
+        let target = if planned < 0.0 then now() + seconds else planned + seconds
+        let late = now() - target
+        let steps = if late > 0.0 then trunc(late / seconds) + 1.0 else 0.0
+        let moment = target + steps * seconds
+        until(moment)
+        moment
+    })
 }
 
 /// The moment written with a strftime format, in UTC.

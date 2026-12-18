@@ -1,0 +1,64 @@
+id = "runtime.clock_stream"
+order = 27
+tier = "fast"
+tags = ["runtime", "time"]
+# A clock stream is a stream like any other: the case pins the planned instants it hands out, what
+# a consumer slower than the period sees, and how a period that is not positive is refused. It runs
+# on the virtual clock, so the planned instants are exact and the same program run again prints the
+# same bytes. It pins nothing about how long a pull takes.
+
+[[tests]]
+name = "clock_stream.planned_instants"
+desc = "three pulls of `ticks(0.01)` answer moments one period apart from the first pull; a consumer that slept past five periods sees the next planned instant, not the ones it missed; `ticks(0)` and `ticks(-1)` are refused as `InvalidArgument`; one pull answers one moment"
+kind = "behavior"
+case = "../../../cases/runtime/ticks/planned_instants.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock_stream.planned_instants_repeat"
+desc = "the same virtual-clock run again: two runs of one program print the same bytes"
+kind = "behavior"
+case = "../../../cases/runtime/ticks/planned_instants.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock_stream.planned_instants"
+desc = "the fast VM plans and waits on the clock stream the same way"
+kind = "behavior"
+case = "../../../cases/runtime/ticks/planned_instants.cml"
+args = ["${case}", "std::fvm", "clock=virtual"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock_stream.planned_instants"
+desc = "the JIT-ing fast VM plans and waits on the clock stream: its compiled path and its interpreted path agree"
+kind = "behavior"
+case = "../../../cases/runtime/ticks/planned_instants.cml"
+args = ["${case}", "std::jit", "clock=virtual"]
+backends = ["jit"]
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+expect_exit = 0
+expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock_stream.planned_instants"
+desc = "the parallel scheduler plans and waits on the clock stream through the run's clock"
+kind = "behavior"
+case = "../../../cases/runtime/ticks/planned_instants.cml"
+args = ["${case}", "std::prl", "clock=virtual"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "true\nInvalidArgument\nInvalidArgument\ntrue\ntrue\n"
+timeout_ms = 30000

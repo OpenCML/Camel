@@ -1,0 +1,42 @@
+// The clock stream hands out the instant it planned for each position, not the moment a pull found
+// the clock at. On the virtual clock the planned instants are exact: the first three are one period
+// apart from the pull's `t0`, the clock's reading after the pulls is the last planned instant, a
+// consumer that sleeps past several periods gets the first planned instant still ahead of it, and a
+// period that is not positive is refused instead of starting a stream.
+import { abs } from math
+import { now, sleep, ticks } from time
+
+func instants(seconds: float) => float[] sync {
+    return collect(take<3>(ticks(seconds)))
+}
+
+func refusal(seconds: float) => string sync {
+    let result = try {
+        collect(take<2>(ticks(seconds)))
+    }
+    return match result {
+        case error e => e.kind
+        case values => 'no error'
+    }
+}
+
+func slow_gap() => bool sync {
+    let end = (loop st = (0, 0.0, 0.0) for x in ticks(0.01) while st.0 < 2 do {
+        if st.0 == 0 then {
+            sleep(0.055)
+            (st.0 + 1, x, x)
+        } else (st.0 + 1, st.1, x)
+    })->last
+    return abs((end.2 - end.1) - 0.06) < 0.000001 && abs(now() - end.2) < 0.000001
+}
+
+func main() sync {
+    let t0 = now()
+    let xs = instants(0.01)
+    let after = now()
+    println(len(xs) == 3 && abs((xs[0] - t0) - 0.01) < 0.000001 && abs((xs[1] - xs[0]) - 0.01) < 0.000001 && abs((xs[2] - xs[1]) - 0.01) < 0.000001 && abs(after - xs[2]) < 0.000001)
+    println(refusal(0.0))
+    println(refusal(-1.0))
+    println(slow_gap())
+    println(collect(take<1>(ticks(0.01)))[0] > 0.0)
+}
