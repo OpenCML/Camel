@@ -363,9 +363,9 @@ nvm 是参考实现，先做；其余后端见 2.10。
 
 - 内容：第 4 节。
 - 改：`src/stdlib/graph.cml` 与内核里 `fuse` 原语的实现（与 `inline`/`outline` 同处）、`src/stdlib/opt.cml` 的驱动、`std::opt` 的调度。
-- 验收：差分测试计划（新 `test/plans/feat/opt/stream_fuse.plan.toml`）：`compile/stream/` 下全部有输出的用例，`std::nvm` 与 `std::opt std::nvm` 输出逐字节相同；另加 `fuse_chain`（`xs->stream->map<f>->filter<p>->collect`，融合后 `std::gir` 无 `T..` 边）、`fuse_take_effects`（带 `println` 的 `map` 后 `take<3>`：只打印 3 次，融合前后相同）、`fuse_fanout`（一个生产者两个消费者，融两份，效应两遍）、`fuse_through_call`（交出流的函数内联后融合）、`fuse_not_applied`（`EACH` 作生产者不融，结果仍对）。
+- 验收：差分测试计划（新 `test/plans/feat/opt/stream_fuse.plan.toml`）：`compile/stream/` 下全部有输出的用例，`std::nvm` 与 `std::opt std::nvm` 输出逐字节相同；另加 `fuse_chain`（**以流交付的 `loop` 作生产者、以 `for`/`loop` 消费作消费者**，融合后 `std::gir` 无 `T..` 边）、`fuse_take_effects`（同样的（流交付的 `loop` 生产者、循环消费者）里带 `println` 的体后 `take<3>`：只打印 3 次，融合前后相同）、`fuse_fanout`（一个生产者两个消费者，融两份，效应两遍）、`fuse_through_call`（交出流的函数内联后融合）、`fuse_not_applied`（以流交付的 `EACH` 作生产者不融，结果仍对；**prelude 的流 `map`/`filter`/`take` 是 EACH**，其链另加一条"不融、结果对"的用例归这里）。**按 §4：EACH 不融**（EACH 的先后不定，融了就替它选了顺序；prelude 的流 `map`/`filter` 保持 EACH，并行语义不为融合改成循环）——`D-1218-37`。
 - 穿过流求导（原则 5.4 末条"流就是循环，按循环的规则求导"）：求导的入口先跑融合（求导遍的前提写明"流已融合"），融合掉的流就是普通循环，`jvp`、`transpose` 照常处理；融不掉的（以流交付的 `EACH`、`each … by`）拒绝并点名构造。用例 `grad_through_stream`（`grad` 穿过 `xs->stream->map<f>->fold`，与数组版的梯度逐位相同）、`jvp_through_while_stream`（`while` 形式的 `loop` 交出的流）。
-- 读数：`xs->stream->map<f>->filter<p>->collect` 在 10⁶ 数组上，fvm 计时与今天的数组版 `map`/`filter`（推导式）比；目标相差 10% 以内，超了交回分析。
+- 读数：**以流交付的 `loop` 生产的链**（`loop … for x in xs do …` 交给 `loop`/`for` 消费）在 10⁶ 数组上，fvm 计时与今天的数组版 `map`/`filter`（推导式）比；目标相差 10% 以内，超了交回分析。prelude 的 `xs->stream->map<f>->filter<p>->collect`（EACH 链、不融）另记一条参考读数，不设门槛（`D-1218-37`）。
 - 依赖：S2。
 
 ### S5　流类型带资源、效应在消费处（第 2 周，区③）
@@ -378,7 +378,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### S6　流上的故障与 `try`（第 2 周，区②③）
 
 - 内容：2.8 全部按故障是值的机制落地：拉取回答 `Fault`、消费者那一轮得到故障值；`try` 块值是流时逐个位置转换、类型 `T!..`；活动挂在拉取它的激活下面（D6）。
-- 验收：`stream_fault_position`（S2 已有，改验故障值的传播）、`try_stream`（`try { gen(x) }` 得 `int!..`，第 3 个位置是错误、之后结束）、`try_stream_outside`（`let s = gen(x); try { s }` 故障照常往外传）、`try_stream_effects`（故障之前的效应不回滚）。
+- 验收：`stream_fault_position`（S2 已有，改验故障值的传播）、`try_stream`（`try { gen(x) }` 得 `int!..`，第 3 个位置是错误、之后结束）、`try_stream_outside`（`try { gen() }` 开流时故障：首步在配方构造时抛 → Failed 配方交一个错误元素后结束；`let s = gen(x); try { s }` 形因既有 `StreamCaptured`（流不可捕获）写不出，协调者 12-18 裁作废，D6 那句与此冲突时以本行为准；outside 传播由 `stream_fault_position` 覆盖）、`try_stream_effects`（故障之前的效应不回滚）。
 - 依赖：S2；故障是值、`try` 语法两枝合并之后。若 S2 开工时两枝已合，S6 并入 S2。
 
 ### S7　`each … by` 与 `segments`（第 2 周末至第 3 周初，区③②④）
