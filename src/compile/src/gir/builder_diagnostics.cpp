@@ -2200,6 +2200,47 @@ void Builder::reportUnusedWaits() {
                 origin = graphOriginOf(graph);
             }
             diags_->of(SemanticDiag::UnusedWait).atOrigin(origin).commit();
+            // A wait that nothing uses is not executed (design principles 3.3): it must not stay a
+            // node the back ends run, or a virtual clock would still move to its deadline. Drop
+            // it; `eraseNode` closes the chain and the order edges over it, so the effects around
+            // it keep their relative order. When the wait is the graph's own exit (an inferred
+            // body, such as `main` without a return type, whose value is not the program's), hand
+            // that exit the deadline it was given instead: for `time.until` that value has the
+            // wait's type, the exit stays well formed, and nothing reads the moment the wait would
+            // have given. An `arrivesLater` operator with no same-typed input has no such
+            // replacement, so its wait stays; today `time.until` always has one.
+            if (isExit(id)) {
+                const Type *waitType         = nodeTypeOf(node);
+                draft_node_ref_t replacement = runtime::kInvalidNodeRef;
+                for (const draft_node_ref_t input : draft.normInputsOf(id)) {
+                    const Type *inputType = nodeTypeOf(draft.ref(input));
+                    if (waitType != nullptr && inputType != nullptr &&
+                        camel::core::type::typeEquals(waitType, inputType)) {
+                        replacement = input;
+                        break;
+                    }
+                }
+                if (replacement == runtime::kInvalidNodeRef) {
+                    continue;
+                }
+                const bool wasExit   = id == draft.exitNode();
+                const bool wasOutput = id == draft.outputNode();
+                const bool wasReturn = id == draft.returnNode();
+                const auto returnKind =
+                    wasReturn ? draft.returnKind() : runtime::GCReturnKind::None;
+                if (wasExit) {
+                    draft.setExitNode(replacement);
+                }
+                if (wasOutput) {
+                    draft.setOutputNode(replacement);
+                }
+                if (wasReturn) {
+                    draft.setReturnNode(replacement, returnKind);
+                }
+                draft.eraseNode(id);
+            } else {
+                draft.eraseNode(id);
+            }
         }
     }
 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "fastvm.h"
+#include "camel/core/arrival_table.h"
 #include "camel/core/mm.h"
 #include "camel/core/module/module.h"
 #include "camel/core/rtdata/aggregate.h"
@@ -883,6 +884,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     jitStreamRefusals_ = 0;
 #endif
 
+    // The run's clock: this pass's virtual mode is the run's until the run ends. A fallback to
+    // the node VM below runs inside this scope, so it inherits the mode instead of inventing one.
+    camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
     // with a stop at the segment's end. This interpreter has no join activity yet, so a program
     // whose reachable graphs hold one is run on the node VM's interpreter instead: the pass names
@@ -2326,7 +2330,9 @@ CAMEL_PASS_KERNEL(
         // so the environment does not (design principles 9.3).
         camel::execute::askExecPlanCounts(args.getBool("counts"));
         config.passName = "std::fvm";
-        return std::make_unique<FastVMSchedPass>(ctx, config);
+        auto pass       = std::make_unique<FastVMSchedPass>(ctx, config);
+        pass->setVirtualClock(args.getString("clock") == "virtual");
+        return pass;
     });
 
 CAMEL_PASS_KERNEL(
@@ -2340,5 +2346,7 @@ CAMEL_PASS_KERNEL(
         // The same reading `std::fvm` gives, asked for the same way: on the command line.
         camel::execute::askExecPlanCounts(args.getBool("counts"));
         config.passName = "std::jit";
-        return std::make_unique<FastVMSchedPass>(ctx, config);
+        auto pass       = std::make_unique<FastVMSchedPass>(ctx, config);
+        pass->setVirtualClock(args.getString("clock") == "virtual");
+        return pass;
     });

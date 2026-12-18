@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "operators.h"
+#include "camel/core/arrival_table.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/blocking.h"
@@ -11,7 +12,6 @@
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
-#include "camel/execute/arrival_table.h"
 #include "camel/execute/function_call.h"
 #include "camel/utils/strpt.h"
 #include <format>
@@ -42,10 +42,9 @@ std::unordered_map<std::string, operator_t> getTimeOpsMap() {
 }
 
 slot_t __time_now__(ArgsView &with, ArgsView &norm, Context &ctx) {
-    using namespace std::chrono;
-    auto now       = system_clock::now();
-    double seconds = duration_cast<duration<double>>(now.time_since_epoch()).count();
-    return toSlot(seconds);
+    // The one clock of the run: a virtual-clock run answers its own moment here, and the waits
+    // read the same value.
+    return toSlot(ctx.arrivalTable().now());
 }
 
 // The wait belongs to the runtime: the moment is an entry of the arrival table and this thread
@@ -61,7 +60,20 @@ slot_t __time_until__(ArgsView &with, ArgsView &norm, Context &ctx) {
             std::format("the moment is {}; it must be a number", deadline));
     }
     camel::core::mm::BlockingWaitScope wait;
-    return toSlot(camel::execute::ArrivalTable::instance().waitFor(deadline));
+    return toSlot(ctx.arrivalTable().waitFor(deadline));
+}
+
+bool __time_arrival__(
+    ArgsView &with, ArgsView &norm, Context &ctx, camel::core::sem::ArrivalRequest &request) {
+    const double deadline = norm.get<Float64>(0);
+    if (!std::isfinite(deadline)) {
+        throwRuntimeFault(
+            RuntimeDiag::InvalidArgument,
+            "time.until",
+            std::format("the moment is {}; it must be a number", deadline));
+    }
+    request.deadline = deadline;
+    return true;
 }
 
 // The text of a moment is always in UTC: the same moment gives the same text on every machine.

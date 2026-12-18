@@ -16,6 +16,7 @@ namespace camel::pass_kernels::test {
 std::size_t installAll() {
     camelRegisterPass_addParamKernel();
     camelRegisterPass_armLoopRegionsKernel();
+    camelRegisterPass_arrivalTableKernel();
     camelRegisterPass_atomicKernel();
     camelRegisterPass_atomicRefusalKernel();
     camelRegisterPass_blockBodyKernel();

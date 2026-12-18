@@ -53,6 +53,7 @@
 
 #pragma once
 
+#include "camel/core/arrival_request.h"
 #include "camel/core/mm/alloc/allocator.h"
 #include "camel/core/node_attrs.h"
 #include "camel/core/oper_id.h"
@@ -526,6 +527,15 @@ class OperatorTable {
     bool arrivesLater(OperId id) const {
         const sem::OperatorSemantics *facts = semantics(id);
         return facts != nullptr && facts->arrivesLater;
+    }
+
+    /// The operator's arrival hook (`sem::ArrivalHook`): the declaration that forms the request a
+    /// scheduler registers when the operator's result does not answer where it is written. An
+    /// operator that declared `arrivesLater` without hooking its request cannot be run by a
+    /// scheduler that stops at a wait; one that hooks a request without `arrivesLater` is ignored
+    /// by those schedulers, which is the conservative direction. Lock-free; nullptr when none.
+    sem::ArrivalHook arrivalHook(OperId id) const {
+        return entries_[id].arrivalHook.load(std::memory_order_acquire);
     }
 
     /// An assignment (`:op/assn`, `:op/assn_l`, `:op/assn_add_i`, ...): `=` or a compound
@@ -1075,6 +1085,18 @@ class OperatorTable {
     void declareArrivesLater(
         std::string_view protocol, std::initializer_list<std::string_view> operators);
 
+    /// Declares how a call of the operator `uri` forms its arrival request (`sem::ArrivalHook`):
+    /// the other half of `arrivesLater`. The fact says a scheduler may stop at the node; the hook
+    /// says what it waits for without running the kernel. The hook is a runtime declaration like
+    /// traits, not a versioned semantics fact; it reads the same call's views and raises the same
+    /// faults the kernel would. Load time only.
+    void declareArrivalHook(std::string_view uri, sem::ArrivalHook hook);
+
+    /// declareArrivalHook for `protocol:name`, one `{name, hook}` each (a module's load).
+    void declareArrivalHook(
+        std::string_view protocol,
+        std::initializer_list<std::pair<std::string_view, sem::ArrivalHook>> operators);
+
     /// declareResources for `protocol:name`, one `{name, resources}` each (a module's load).
     void declareResources(
         std::string_view protocol,
@@ -1207,6 +1229,8 @@ class OperatorTable {
         /// effect/elementwise/callsGraphs/readsGraphs/faults members are what the traits are
         /// derived from; set() may publish one before there is any semantics.
         std::atomic<const sem::OperatorSemantics *> facts{nullptr};
+        /// How the operator forms the request a stopping scheduler waits on (declareArrivalHook).
+        std::atomic<sem::ArrivalHook> arrivalHook{nullptr};
         /// The published semantics record (owned by declarations_), or nullptr while only
         /// traits are declared. It is `facts` whenever that has real semantics.
         std::atomic<const sem::OperatorSemantics *> declared{nullptr};
