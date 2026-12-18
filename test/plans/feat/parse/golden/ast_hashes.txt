@@ -743,7 +743,7 @@ fb507eac8fad0501 ok src/stdlib/opt.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 a466d30397e7b5b4 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-b10e2bab4c0ed198 ok src/stdlib/std.cml
+5cbda7ed362c810e ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
