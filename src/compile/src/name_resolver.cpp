@@ -653,7 +653,6 @@ void Builder::recordOverloadSet(
 
 Builder::ValueLookup Builder::resolveValueName(
     const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at) {
-    using EntityAccess                      = camel::core::module::detail::EntityAccess;
     const camel::source::origin_id_t origin = at->origin();
     ValueLookup out;
 
