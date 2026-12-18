@@ -38,8 +38,8 @@ uint64_t TaskflowBytecodeHandoff::nextRunId() {
 
 void TaskflowBytecodeHandoff::build(
     const camel::runtime::Program &program, std::span<GCGraph *const> graphs,
-    bool allowRuntimeGraphs) {
-    image_.build(context_, program, graphs, allowRuntimeGraphs);
+    bool allowRuntimeGraphs, bool emitWaits) {
+    image_.build(context_, program, graphs, allowRuntimeGraphs, emitWaits);
 }
 
 TaskflowBytecodeHandoff::Interpreter &TaskflowBytecodeHandoff::interpreterOfThisThread() {
@@ -78,6 +78,13 @@ TaskflowBytecodeHandoff::Stats TaskflowBytecodeHandoff::stats() {
     total.interpreters = interpreters_.size();
     for (const auto &interpreter : interpreters_) {
         total.calls += interpreter->calls;
+        const auto waits = interpreter->vm.waitStats();
+        total.suspends += waits.suspends;
+        total.resumes += waits.resumes;
+        total.dueNow += waits.dueNow;
+        total.fallbackNested += waits.fallbackNested;
+        total.fallbackProducer += waits.fallbackProducer;
+        total.fallbackOther += waits.fallbackOther;
     }
     return total;
 }
@@ -262,7 +269,8 @@ void TaskflowExecSchedPass::prepareBytecodeHandoff(GCGraph *root) {
             (void)planFor(graph);
         }
         auto handoff = std::make_unique<TaskflowBytecodeHandoff>(context_);
-        handoff->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true);
+        handoff
+            ->build(programs_.of(root), reachable, /*allowRuntimeGraphs=*/true, /*emitWaits=*/true);
         // The image owns all entries; the scheduler's plan names the entry of every graph it
         // knows, and a graph created later is resolved and appended by the interpreter
         // (fastvm.cpp, graphEntryPc).

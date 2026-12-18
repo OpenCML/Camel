@@ -50,7 +50,8 @@ class FastVMHostImage {
     /// meets for the first time at run time through appendGraph().
     void build(
         const ctx::context_ptr_t &context, const camel::runtime::Program &program,
-        std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs = false);
+        std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs = false,
+        bool emitWaits = false);
 
     /// The entry pc of every compiled graph, as of now. The map is owned by the image; a caller
     /// that runs while an interpreter may append must use entryOf() instead.
@@ -83,6 +84,9 @@ class FastVMHostImage {
   private:
     const camel::runtime::Program *program_ = nullptr;
     bool appendAllowed_                     = false;
+    // Whether the graphs in this image carry OPER's kArrivesLater flag. Only the single-threaded
+    // parallel host asks for it; graphs appended at run time use the same answer as build().
+    bool emitWaits_ = false;
     bytecode_vec_t codes_;
     std::vector<BytecodeIndex> graphs_;
     std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;

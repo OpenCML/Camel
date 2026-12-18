@@ -1,0 +1,20 @@
+/**
+ * A wait inside a loop of the root activation: the loop calls a named function directly, so the
+ * wait is reached by ordinary stack calls and the activation stops with its loop and call frames
+ * still on the stack. On the virtual clock the interval is exact.
+ */
+
+import { now, sleep } from time
+
+func pause_and_add(x: int) => int sync {
+    sleep(0.25)
+    return x + 2
+}
+
+func main() sync {
+    let before = now()
+    let values = each for x in (5 .. 6) do pause_and_add(x)
+    let value = values[0]
+    let elapsed = now() - before
+    'WAIT_LOOP value={} elapsed={:.3f}'->format<value, elapsed>->println
+}

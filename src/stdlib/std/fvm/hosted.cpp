@@ -40,10 +40,11 @@ void fastVmSafepointSlowPath() {
 
 void FastVMHostImage::build(
     const ctx::context_ptr_t &context, const camel::runtime::Program &program,
-    std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs) {
+    std::span<camel::runtime::GCGraph *const> graphs, bool allowRuntimeGraphs, bool emitWaits) {
     GUARD(codes_.empty() && entries_.empty(), "A host image is built once.");
     program_       = &program;
     appendAllowed_ = allowRuntimeGraphs;
+    emitWaits_     = emitWaits;
     if (graphs.empty()) {
         if (appendAllowed_) {
             codes_.reserve(kHostImageBytecodeReserve);
@@ -55,6 +56,7 @@ void FastVMHostImage::build(
     // ask through compileStrategyNamed and leave the question alone.
     CompileStrategy request = kCompileStrategy;
     request.emitForkPoints  = true;
+    request.emitWaits       = emitWaits_;
     auto linked             = compileAndLinkGraphs(
         context,
         program,
@@ -96,6 +98,7 @@ size_t FastVMHostImage::appendGraph(
     }
     CompileStrategy request = kCompileStrategy;
     request.emitForkPoints  = true;
+    request.emitWaits       = emitWaits_;
     const size_t base       = codes_.size();
     auto linked             = compileAndLinkFrom(
         context,
@@ -168,37 +171,92 @@ FastVMSchedPass::CallResult FastVMSchedPass::callChainEntry(size_t pc, ctx::Fram
     }
 }
 
-slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls) {
+FastVMSchedPass::WaitActivation::~WaitActivation() {
+    bool waiting = false;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        waiting = state == State::Waiting;
+    }
+    if (waiting && table != nullptr && id != camel::execute::ArrivalTable::kNoWait) {
+        table->forget(id);
+    }
+}
+
+FastVMSchedPass::CallResult
+FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool allowWait) {
     // The limit is on stackDepth_ + nestedCalls_ (push, requireNestedCallRoom). The calls open
     // in the host nest on the native stack below this activation, which is what nestedCalls_
     // counts; a hosted call entered from inside another one (an operator that called back into
     // the host) finds the first one's direct calls in stackDepth_ already.
-    const size_t savedNested = nestedCalls_;
-    const size_t savedDepth  = stackDepth_;
-    nestedCalls_             = hostOpenCalls > stackDepth_ ? hostOpenCalls - stackDepth_ : 0;
+    const size_t savedNested  = nestedCalls_;
+    const size_t savedDepth   = stackDepth_;
+    const bool wasActive      = hostedCall_.active;
+    const bool savedWaitAllow = hostedCall_.waitAllowed;
+    if (!wasActive) {
+        hostedCall_.rootFrame         = frame;
+        hostedCall_.callerSavedDepth  = savedDepth;
+        hostedCall_.callerSavedNested = savedNested;
+        hostedCall_.active            = true;
+        hostedCall_.waitAllowed       = allowWait;
+    } else {
+        // Only the root hosted call of a run may stop; a nested one sees no wait permission.
+        hostedCall_.waitAllowed = false;
+    }
+    nestedCalls_ = hostOpenCalls > stackDepth_ ? hostOpenCalls - stackDepth_ : 0;
+    if (!wasActive) {
+        hostedCall_.waitBaseNested = nestedCalls_;
+    }
     try {
         // callBorrowed, not call(): a host does not hand graphs over while an execution
         // observer is installed, so the inspected loop is never wanted here.
-        const CallResult result = callBorrowed(pc, frame);
-        nestedCalls_            = savedNested;
+        const CallResult result =
+            callBorrowed(pc, frame, nullptr, nullptr, allowWait && !wasActive);
+        if (result.waiting) {
+            // The activation's frames and call stack stay as they are, and the host resumes this
+            // same call after the wait; the caller's depth and wait permission are restored then.
+            return result;
+        }
+        nestedCalls_ = savedNested;
+        if (wasActive) {
+            hostedCall_.waitAllowed = savedWaitAllow;
+        } else {
+            hostedCall_.rootFrame      = nullptr;
+            hostedCall_.waitBaseNested = 0;
+            hostedCall_.active         = false;
+            hostedCall_.waitAllowed    = false;
+            activeWait_.reset();
+        }
 
 #if ENABLE_FASTVM_JIT
         if (result.tailFn != nullptr) {
             // The interpreted activation the host entered ended in a tail call of compiled code;
             // run that code here, as call() does for the interpreter's own entry.
-            return invokeOwnedJitFrame(
-                reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
-                result.rootFrame,
-                currentJitCtx_);
+            return CallResult{
+                invokeOwnedJitFrame(
+                    reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                    result.rootFrame,
+                    currentJitCtx_),
+                nullptr,
+                nullptr,
+                false};
         }
 #endif
         if (result.rootFrame) {
             framePool_.release(result.rootFrame);
         }
-        return result.result;
+        return CallResult{result.result, nullptr, nullptr, false};
     } catch (const Diagnostic &) {
         // A fault: the loop released every frame of the activation and unwound its stack.
         nestedCalls_ = savedNested;
+        activeWait_.reset();
+        if (wasActive) {
+            hostedCall_.waitAllowed = savedWaitAllow;
+        } else {
+            hostedCall_.rootFrame      = nullptr;
+            hostedCall_.waitBaseNested = 0;
+            hostedCall_.active         = false;
+            hostedCall_.waitAllowed    = false;
+        }
         throw;
     } catch (...) {
         // Anything else an operator throws (ProcessExit of `exit`, a C++ exception) passes the
@@ -207,8 +265,108 @@ slot_t FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls
         // stack, releasing the root frame releases everything above it.
         stackDepth_  = savedDepth;
         nestedCalls_ = savedNested;
+        activeWait_.reset();
+        if (wasActive) {
+            hostedCall_.waitAllowed = savedWaitAllow;
+        } else {
+            hostedCall_.rootFrame      = nullptr;
+            hostedCall_.waitBaseNested = 0;
+            hostedCall_.active         = false;
+            hostedCall_.waitAllowed    = false;
+        }
         if (framePool_.isActive(frame)) {
             framePool_.release(frame);
+        }
+        throw;
+    }
+}
+
+void FastVMSchedPass::waitForHostedWait(bool virtualMode) {
+    GUARD(activeWait_ != nullptr, "No hosted wait to wait for.");
+    const std::shared_ptr<WaitActivation> activation = activeWait_;
+    if (virtualMode) {
+        const std::size_t taken = context_->arrivalTable().advanceVirtualClock();
+        bool arrived            = false;
+        {
+            std::lock_guard<std::mutex> lock(activation->mutex);
+            arrived = activation->state == WaitActivation::State::Arrived;
+        }
+        GUARD(
+            taken > 0 && arrived,
+            "The virtual clock did not take the hosted wait: the wait had no runnable "
+            "counterpart.");
+    } else {
+        std::unique_lock<std::mutex> lock(activation->mutex);
+        activation->cv.wait(lock, [&] {
+            return activation->state == WaitActivation::State::Arrived;
+        });
+    }
+}
+
+FastVMSchedPass::CallResult FastVMSchedPass::resumeHostedWait() {
+    GUARD(hostedCall_.active && activeWait_ != nullptr, "No hosted wait to resume.");
+    const std::shared_ptr<WaitActivation> activation = activeWait_;
+    {
+        std::lock_guard<std::mutex> lock(activation->mutex);
+        GUARD(
+            activation->state == WaitActivation::State::Arrived,
+            "A hosted wait was resumed before its arrival.");
+    }
+    const size_t savedNested = hostedCall_.callerSavedNested;
+    const size_t savedDepth  = hostedCall_.callerSavedDepth;
+    Frame *activeRoot        = activation->resume.rootActiveFrame;
+    ++waitResumes_;
+    try {
+        const CallResult result = callBorrowed(
+            activation->resume.pc,
+            activation->resume.rootFrame,
+            nullptr,
+            &activation->resume,
+            /*mayWait=*/true);
+        if (result.waiting) {
+            // The resumed code reached another arrivesLater operator; the host waits again.
+            return result;
+        }
+        stackDepth_                = savedDepth;
+        nestedCalls_               = savedNested;
+        hostedCall_.rootFrame      = nullptr;
+        hostedCall_.waitBaseNested = 0;
+        hostedCall_.active         = false;
+        hostedCall_.waitAllowed    = false;
+        activeWait_.reset();
+#if ENABLE_FASTVM_JIT
+        if (result.tailFn != nullptr) {
+            return CallResult{
+                invokeOwnedJitFrame(
+                    reinterpret_cast<camel::jit::JitEntryFn>(result.tailFn),
+                    result.rootFrame,
+                    currentJitCtx_),
+                nullptr,
+                nullptr,
+                false};
+        }
+#endif
+        if (result.rootFrame) {
+            framePool_.release(result.rootFrame);
+        }
+        return CallResult{result.result, nullptr, nullptr, false};
+    } catch (const Diagnostic &) {
+        activeWait_.reset();
+        nestedCalls_               = savedNested;
+        hostedCall_.rootFrame      = nullptr;
+        hostedCall_.waitBaseNested = 0;
+        hostedCall_.active         = false;
+        hostedCall_.waitAllowed    = false;
+        throw;
+    } catch (...) {
+        activeWait_.reset();
+        stackDepth_             = savedDepth;
+        nestedCalls_            = savedNested;
+        hostedCall_.rootFrame   = nullptr;
+        hostedCall_.active      = false;
+        hostedCall_.waitAllowed = false;
+        if (activeRoot != nullptr && framePool_.isActive(activeRoot)) {
+            framePool_.release(activeRoot);
         }
         throw;
     }

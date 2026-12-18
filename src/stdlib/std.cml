@@ -381,6 +381,11 @@ with <
     /// offered to a worker, how many a worker took, and how many were therefore run by the thread
     /// that offered them. Off: nothing is written, so every other run's output stays as it was.
     stats: bool = false,
+    /// One line of the hosted wait path, on stderr, when the run ends: how many activations
+    /// stopped at an `arrivesLater` operator and resumed, how many were already due, and how many
+    /// kept the blocking kernel because the call was nested, produced a stream, or was not the
+    /// single-threaded root. Off: nothing is written, so every other run's output stays as it was.
+    wait_stats: bool = false,
     /// One line per repetition of the graph's plan, when the plan is built: the chains the rounds'
     /// body cuts into and whether the rounds may be arranged freely. Off: nothing is written, so
     /// every other run's output stays as it was.
@@ -391,9 +396,11 @@ with <
     /// refusals once they repeat -- the path a wait that does not announce itself still takes.
     blocking_leaves: bool = true,
     /// The clock this run reads and waits on: "real" for the process's clock, "virtual" for the
-    /// run's own clock, which starts at 0. The parallel scheduler's wait is still its blocking
-    /// wait, so a virtual clock moves to a wait's deadline at the wait itself; a run whose waits
-    /// would overlap under a scheduler that stops a node at a wait is not simulated here yet.
+    /// run's own clock, which starts at 0. At P = 1 a root hosted call stops at an `arrivesLater`
+    /// operator and a virtual clock moves when the run has nothing else to execute. Other calls
+    /// (a nested call, a producer, or a run with more than one worker) keep their blocking wait,
+    /// so a virtual clock still moves to the deadline at the wait itself there; overlapping waits
+    /// under a scheduler that stops several nodes are not simulated here yet.
     clock: string = "real"
 >
 export func prl::<F>(f: F) => F! when is_function::<F>()

@@ -262,13 +262,14 @@ slot_t FastVMSchedPass::invokeJitEntry(jit::JitEntryFn fn, Frame *frame, void *j
 #endif
 
 FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
-    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing) {
-    Frame *currFrame             = rootFrame;
-    Frame *rootActiveFrame       = rootFrame;
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+    const HostedResume *resume, bool mayWait) {
+    Frame *currFrame             = resume != nullptr ? resume->currFrame : rootFrame;
+    Frame *rootActiveFrame       = resume != nullptr ? resume->rootActiveFrame : rootFrame;
     const Bytecode *base         = bytecodes_.data();
     const Bytecode *bc           = nullptr;
-    const size_t stackDepthBase  = stackDepth_;
-    const size_t nestedCallsBase = nestedCalls_;
+    const size_t stackDepthBase  = resume != nullptr ? resume->stackDepthBase : stackDepth_;
+    const size_t nestedCallsBase = resume != nullptr ? resume->nestedCallsBase : nestedCalls_;
     CurrentPassScope currentPassScope(this);
     RegionOpenerScope regionOpenerScope(&openRegionOnFastVm);
 #if ENABLE_FASTVM_JIT
@@ -1374,6 +1375,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 "Executing operator {}.",
                 context_->execMgr().getNameOfAnOperator(bc->extra()->func)));
             slot_t result;
+            bool completed = false;
             if (camel::core::effect_trace::enabled()) [[unlikely]] {
                 if (auto sc = context_->sourceContext(); sc != nullptr && currFrame != nullptr) {
                     camel::core::effect_trace::setSite(
@@ -1381,7 +1383,100 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 }
             }
             try {
-                result = invokeNativeOperator(*bc, *currFrame, pc);
+                // Resume first: the wait this activation stopped at has taken its arrival, and
+                // the node completes here without running its kernel or its hook a second time.
+                if (activeWait_ != nullptr && activeWait_->resume.pc == pc) {
+                    double arrival = 0.0;
+                    {
+                        std::lock_guard<std::mutex> lock(activeWait_->mutex);
+                        GUARD(
+                            activeWait_->state == WaitActivation::State::Arrived,
+                            "A resumed wait has no arrival.");
+                        arrival = activeWait_->arrival;
+                    }
+                    activeWait_.reset();
+                    result    = completeWaitingOperator(*bc, *currFrame, pc, arrival);
+                    completed = true;
+                } else if ((bc->flags & BytecodeHeader::kArrivesLater) != 0) {
+                    // A nested activation (a function-value call or a higher-order element) has
+                    // already added to nestedCalls_, so it is not the root hosted activation even
+                    // though its own call stack base equals the count it started with.
+                    if (!hostedCall_.active) {
+                        ++waitFallbackOther_;
+                    } else if (nestedCalls_ != hostedCall_.waitBaseNested) {
+                        ++waitFallbackNested_;
+                    } else if (producing != nullptr) {
+                        ++waitFallbackProducer_;
+                    } else if (
+                        !mayWait || !hostedCall_.waitAllowed || chainEntryStop_
+#if ENABLE_FASTVM_JIT
+                        || useJit
+#endif
+                    ) {
+                        ++waitFallbackOther_;
+                    } else if (activeWait_ != nullptr) {
+                        ++waitFallbackOther_;
+                    } else {
+                        camel::core::sem::ArrivalRequest request;
+                        if (!invokeArrivalHook(*bc, *currFrame, request)) {
+                            ++waitFallbackOther_;
+                        } else {
+                            auto activation                    = std::make_shared<WaitActivation>();
+                            activation->deadline               = request.deadline;
+                            activation->table                  = &context_->arrivalTable();
+                            activation->resume.rootFrame       = rootActiveFrame;
+                            activation->resume.rootActiveFrame = rootActiveFrame;
+                            activation->resume.currFrame       = currFrame;
+                            activation->resume.pc              = pc;
+                            activation->resume.stackDepthBase  = stackDepthBase;
+                            activation->resume.nestedCallsBase = nestedCallsBase;
+                            // Publish the activation before registering: the table may answer
+                            // the callback synchronously for a deadline already behind the clock.
+                            activeWait_ = activation;
+                            auto id     = activation->table->registerWait(
+                                request.deadline,
+                                [activation](double arrived) {
+                                    std::lock_guard<std::mutex> lock(activation->mutex);
+                                    activation->arrival = arrived;
+                                    activation->state   = WaitActivation::State::Arrived;
+                                    activation->cv.notify_all();
+                                });
+                            activation->id = id;
+                            if (id == camel::execute::ArrivalTable::kNoWait) {
+                                bool waiting = false;
+                                {
+                                    std::lock_guard<std::mutex> lock(activation->mutex);
+                                    waiting = activation->state == WaitActivation::State::Waiting;
+                                }
+                                if (waiting) {
+                                    activeWait_.reset();
+                                    ++waitFallbackOther_;
+                                }
+                            }
+                            if (activeWait_ != nullptr) {
+                                bool arrived  = false;
+                                double moment = 0.0;
+                                {
+                                    std::lock_guard<std::mutex> lock(activation->mutex);
+                                    arrived = activation->state == WaitActivation::State::Arrived;
+                                    moment  = activation->arrival;
+                                }
+                                if (arrived) {
+                                    activeWait_.reset();
+                                    ++waitDueNow_;
+                                    result = completeWaitingOperator(*bc, *currFrame, pc, moment);
+                                    completed = true;
+                                } else {
+                                    ++waitSuspends_;
+                                    return CallResult{NullSlot, rootActiveFrame, nullptr, true};
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!completed) {
+                    result = invokeNativeOperator(*bc, *currFrame, pc);
+                }
             } catch (const camel::core::mm::MemoryExhausted &e) {
                 // The allocator names the space and the size; the instruction names the place
                 // the program asked for it.
@@ -1491,6 +1586,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     } catch (const RuntimeFault &fault) {
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         OBSERVE_RUNTIME_FAULT(fault);
+        activeWait_.reset();
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
 #endif
@@ -1531,6 +1627,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             fault,
             makePcExecutionSite(context_->sourceContext(), siteFrame, pc));
     } catch (Diagnostic &) {
+        activeWait_.reset();
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
 #if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
         s_jit_save_depth = jitSaveBase;
@@ -1563,8 +1660,13 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     }
 }
 
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing) {
+    return callBorrowed(pc, rootFrame, producing, nullptr, false);
+}
+
 FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
-    return callBorrowed(pc, rootFrame, nullptr);
+    return callBorrowed(pc, rootFrame, nullptr, nullptr, false);
 }
 
 // The observer's build of this file (inspectvm.cpp) compiles the same loop under another name; a

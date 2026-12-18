@@ -391,6 +391,8 @@ struct TaskflowOptions {
     /// how many were offered to a worker, how many a worker took, and how many were therefore run
     /// by the thread that offered them.
     bool stats = false;
+    /// One line about the hosted wait path, on stderr, when the run ends (`wait_stats=true`).
+    bool waitStats = false;
     /// A blocking operator leaves its GC region for the wait (`blocking_leaves=true`, the
     /// default), so that a worker inside a sleep or a device synchronise does not stop the
     /// world; off: the wait holds the region, the collector gives up waiting for it, and the
@@ -867,7 +869,7 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     template <typename Fill>
     slot_t callGraph(
         camel::runtime::GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
-        bool callerWaitsOnCall = false);
+        bool callerWaitsOnCall = false, bool allowWait = false);
 
     GraphPlan *planFor(camel::runtime::GCGraph *graph);
     std::unique_ptr<GraphPlan> buildGraphPlan(camel::runtime::GCGraph *graph);

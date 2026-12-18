@@ -1,0 +1,18 @@
+/**
+ * A wait below direct calls: `main` calls `pause`, whose body calls `sleep`, whose body reaches
+ * `time:until`. The activation that stops is the root one with several frames on its stack, and
+ * the resume must find all of them as they were; on the virtual clock the interval is exact.
+ */
+
+import { now, sleep } from time
+
+func pause() sync {
+    sleep(0.25)
+}
+
+func main() sync {
+    let before = now()
+    pause()
+    let elapsed = now() - before
+    'WAIT_CALLEE elapsed={:.3f}'->format<elapsed>->println
+}

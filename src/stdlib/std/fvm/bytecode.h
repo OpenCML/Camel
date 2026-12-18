@@ -304,6 +304,11 @@ struct BytecodeHeader {                  // 16 bytes
     /// the filter refuses the round. It does not run the while condition or pull an element: the
     /// unmarked LTST at the head of the round already did.
     static constexpr uint8_t kLoopFilter = 1u << 1;
+    /// OPER's wait flag: the operator declares `arrivesLater`, and this image was compiled for a
+    /// single-threaded root call that may stop the activation at it. Only `emitWaits` writes it;
+    /// the same operator without the flag runs its blocking kernel, and the bytecode image a
+    /// mirror compares is unchanged (flags are never part of that image).
+    static constexpr uint8_t kArrivesLater = 1u << 0;
     data_idx_t result    = 0;            // 4 bytes
     data_idx_t fastop[2] = {0, 0};       // 8 bytes
 
