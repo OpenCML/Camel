@@ -32,6 +32,7 @@
  */
 
 #include "camel/facts/facts.h"
+#include "camel/facts/kind_registry.h"
 #include "camel/facts/registration.h"
 
 #include "program_internal.h"
@@ -82,9 +83,7 @@ namespace {
 
 /// The kinds, in registration order, and the key each answers to.
 struct Registry {
-    std::shared_mutex mutex;
     std::deque<KindInfo> kinds;
-    std::unordered_map<std::string, KindId> byKey;
 };
 
 Registry &registry() {
@@ -397,63 +396,23 @@ std::string factJson(
 
 KindId registerKind(KindInfo info) {
     checkKind(info);
-    Registry &r = registry();
-    std::unique_lock lock(r.mutex);
-    if (auto it = r.byKey.find(info.key); it != r.byKey.end()) {
-        const KindInfo &known = r.kinds[it->second];
-        if (known.version != info.version || known.payload != info.payload ||
-            known.cls != info.cls || known.scope != info.scope) {
-            reject(
-                info.key,
-                "registered before as another kind (version, value type, class or scope)");
-        }
-        return it->second;
-    }
-    const KindId id = static_cast<KindId>(r.kinds.size());
-    r.byKey.emplace(info.key, id);
-    r.kinds.push_back(std::move(info));
-    return id;
+    return fact_detail::registerKindIn(
+        fact_detail::KindLibrary::Facts,
+        registry().kinds,
+        std::move(info));
 }
 
-KindId findKind(std::string_view key) {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    const auto it = r.byKey.find(std::string(key));
-    return it == r.byKey.end() ? kNoKind : it->second;
-}
+KindId findKind(std::string_view key) { return fact_detail::findKindIn(registry().kinds, key); }
 
 const KindInfo &kindInfo(KindId kind) {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    if (kind >= r.kinds.size()) {
-        throw std::out_of_range(std::format("no fact kind has the id {}", kind));
-    }
-    return r.kinds[kind]; // a deque never moves its elements
+    return fact_detail::kindInfoIn(registry().kinds, kind, fact_detail::KindLibrary::Facts);
 }
 
 std::vector<KindId> registeredKinds() {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    std::vector<KindId> ids(r.kinds.size());
-    for (KindId id = 0; id < ids.size(); ++id) {
-        ids[id] = id;
-    }
-    return ids;
+    return fact_detail::registeredKindsIn(registry().kinds, fact_detail::KindLibrary::Facts);
 }
 
-std::string_view statusName(Status status) {
-    switch (status) {
-    case Status::Absent:
-        return "absent";
-    case Status::Valid:
-        return "valid";
-    case Status::Revalidated:
-        return "revalidated";
-    case Status::Stale:
-        return "stale";
-    }
-    return "?";
-}
+std::string_view statusName(Status status) { return fact_detail::statusNameFor(status); }
 
 // ---- The read log ----------------------------------------------------------------------------
 
@@ -1764,15 +1723,15 @@ class ArrangeWalk {
             // arrangeable").
             //
             // Every gate, and not only the one that carries a wait edge, because the order a gate
-            // carries is written in one of the three forms the seal reads (`runtime/graph.cpp`,
-            // "GATE node without a wait"): a control input, a sync predecessor, or the values it
-            // hands on beside the value itself -- a region's exit gate reads what the region wrote
-            // after the value it hands out (`Builder::layRegionWriteEdges`). Only the first two are
-            // an `EdgeKind::Wait`, so a reader that asked that edge kind alone answered "carries
-            // nothing" for a region's gate and called it freely arrangeable; a gate that carries
-            // none of the three is the seal's internal error and is not a node a program can run,
-            // so refusing it costs nothing, while answering it "yes" would be one answer in one
-            // place and a refusal in every other (every reader refuses a gate: a gate is the anchor
+            // carries is written in one of the two forms the seal reads (`runtime/graph.cpp`,
+            // "GATE node without a wait"): a sync predecessor, or the values it hands on beside the
+            // value itself -- a region's exit gate reads what the region wrote after the value it
+            // hands out (`Builder::layRegionWriteEdges`). Only the first is an `EdgeKind::Wait`, so
+            // a reader that asked that edge kind alone answered "carries nothing" for a region's
+            // gate and called it freely arrangeable; a gate that carries none of the two is the
+            // seal's internal error and is not a node a program can run, so refusing it costs
+            // nothing, while answering it "yes" would be one answer in one place and a refusal in
+            // every other (every reader refuses a gate: a gate is the anchor
             // an order sits on, and a pass that moved it would move the order with it --
             // edges.cn.md 4.6, 5.3).
             return Arrangeable{};

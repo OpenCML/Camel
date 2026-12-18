@@ -930,12 +930,11 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         }
         if (node->kind == GCNodeKind::Gate) {
             // A GATE is "let a value through once the sync chain has", and it waits through a
-            // **sync predecessor** (docs/design/effects/edges.cn.md 5.3 -- it has no control input
-            // there at all: it is a pure value-forwarding node with one data port and one sync
-            // predecessor). A path that has not moved onto the sync edge may still carry the wait
-            // as a control input, and the ones that have carry the sync edge instead. The wait a
-            // GATE carries is either a block's chain or an edge of its own, and this refuses a gate
-            // with neither. It is a structural reading, and it is written where it is read:
+            // **sync predecessor** (docs/design/effects/edges.cn.md 5.3 -- it is a pure
+            // value-forwarding node with one data port and one sync predecessor; control inputs no
+            // longer exist). The wait a GATE carries is either a block's chain or an edge of its
+            // own, and this refuses a gate with neither. It is a structural reading, and it is
+            // written where it is read:
             // `EffectLivenessFacts` does not carry it (camel/runtime/effect_liveness.h says why --
             // four call sites filled that field in three spellings, and none of them was the
             // liveness answer).
@@ -1704,8 +1703,8 @@ void verifyDraftDelivery(
             }
             return refs;
         };
-    // A run of inputs the graph must hold exactly as the draft does, in the same order (the ports
-    // and the control inputs are runs of one list and their order is the port order).
+    // A run of inputs the graph must hold exactly as the draft does, in the same order (the normal
+    // and context data ports are runs of one list and their order is the port order).
     const auto sameRun = [&](gc_node_ref_t id,
                              gc_node_ref_t ref,
                              const char *kind,
@@ -1786,9 +1785,9 @@ void verifyDraftDelivery(
         return preds;
     };
 
-    // Every edge the draft holds, in the numbering the graph gives its nodes: the four kinds of
-    // the design (a data port -- the normal run and the context one -- a control input, an order
-    // edge and a sync edge), so a graph that lost or gained one anywhere is caught.
+    // Every edge the draft holds, in the numbering the graph gives its nodes: the four groups
+    // (normal and context data ports, a sync edge, an order edge), so a graph that lost or gained
+    // one anywhere is caught.
     for (gc_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
         if (draft.header(id) == nullptr || !draft.alive(id)) {
             continue;
@@ -3870,10 +3869,12 @@ void freeNodeArray(FactNodeArray *array) noexcept {
     delete array;
 }
 
-/// How many kinds are registered: the number of slots a table made at this moment has. The kinds
-/// are append-only, so a KindId a writer can name is always below this.
+/// The number of slots a table made at this moment needs: one for every id up to the highest kind
+/// id of this store. Ids are shared with the runtime fact store, so the count of this store's kinds
+/// is not the highest id; the table is sized by the highest id.
 std::uint32_t registeredKindCount() noexcept {
-    return static_cast<std::uint32_t>(camel::facts::registeredKinds().size());
+    const std::vector<camel::facts::KindId> kinds = camel::facts::registeredKinds();
+    return kinds.empty() ? 0u : static_cast<std::uint32_t>(kinds.back() + 1);
 }
 
 } // namespace

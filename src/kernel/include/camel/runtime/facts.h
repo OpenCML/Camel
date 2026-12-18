@@ -244,11 +244,12 @@ template <typename T> KindId registerKind(KindSpec<T> spec) {
     return registerKind(std::move(info));
 }
 
-/// The id of the kind `key`, kNoKind when none is registered.
+/// The id of the kind `key` in either fact store, kNoKind when neither registered it.
 KindId findKind(std::string_view key);
-/// The registration of `kind` (valid until the process exits).
+/// This store's registration of `kind` (valid until the process exits); an id of the other fact
+/// store has no record of this type and throws std::out_of_range.
 const KindInfo &kindInfo(KindId kind);
-/// Every registered kind, in registration order.
+/// Every kind of this store, in registration order.
 std::vector<KindId> registeredKinds();
 
 /// What a read found (FactStore::probe).
