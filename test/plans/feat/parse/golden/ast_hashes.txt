@@ -2271,6 +2271,7 @@ d80a098777e92a35 ok test/cases/compile/tagged/err_bind_plain.cml
 1a87f4bf17b9d1de ok test/cases/compile/tagged/err_enter_needs_cast.cml
 ccc76d7e21c30ce8 ok test/cases/compile/tagged/err_error_outside_fallible.cml
 4db36188a0409a83 ok test/cases/compile/tagged/err_failed_arm_value.cml
+10554eef0350f8ed ok test/cases/compile/tagged/err_first_of_nesting.cml
 91e42b2248332de8 ok test/cases/compile/tagged/err_generic_nesting.cml
 35d13998f599b2a8 ok test/cases/compile/tagged/err_match_literal.cml
 a2f555691d040704 ok test/cases/compile/tagged/err_match_missing.cml
