@@ -24,7 +24,7 @@ import os from 'node:os'
 import path from 'node:path'
 import url from 'node:url'
 import { spawnSync } from '../../scripts/lib/child-process.mjs'
-import { crashSignalOf, withCoresEnabled } from './crash-backtrace.mjs'
+import { crashBacktraceFromStderr, crashSignalOf, withCoresEnabled } from './crash-backtrace.mjs'
 
 const here = path.dirname(url.fileURLToPath(import.meta.url))
 const root = path.resolve(here, '..', '..')
@@ -152,7 +152,20 @@ assert.equal(launch.command, 'bash')
 assert.deepEqual(launch.args.slice(3), ['/x/camel', 'a', 'b c'])
 assert.match(launch.args[1], /ulimit -S -c unlimited/)
 
-// 2b. the helper never fails the run and says why there is no stack: here, no gdb on the path
+// 2b. the case's own handler block is read from stderr verbatim; anything else is no block
+{
+    const stack = '[crash backtrace] signal=SIGSEGV\n./camel(+0x1)[0x1]\n/lib/libc.so.6(+0x2)[0x2]\n'
+    assert.equal(crashBacktraceFromStderr(''), '')
+    assert.equal(crashBacktraceFromStderr('a diagnostic before the crash\n'), '')
+    assert.equal(crashBacktraceFromStderr(`RuntimeDiag::DivisionByZero\n${stack}`), stack)
+    assert.equal(crashBacktraceFromStderr(`no newline before the handler${stack}`), stack)
+    assert.equal(
+        crashBacktraceFromStderr('[crash backtrace] gdb is not installed on this host: no backtrace for x\n'),
+        ''
+    )
+}
+
+// 2c. the helper never fails the run and says why there is no stack: here, no gdb on the path
 {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-nogdb-'))
     const helper = posix(path.join(root, 'scripts', 'host-core-backtrace.sh'))
@@ -164,4 +177,4 @@ assert.match(launch.args[1], /ulimit -S -c unlimited/)
     assert.match(done.stdout, /^\[crash backtrace\] gdb is not installed on this host/)
 }
 
-console.log('camel-remote install choice and crash backtrace: 5 install cases, runner crash rules, helper without gdb')
+console.log('camel-remote install choice and crash backtrace: 5 install cases, runner crash rules, handler stderr stack, helper without gdb')
