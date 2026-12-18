@@ -5,11 +5,11 @@
  * The one directory of fact-kind keys shared by the runtime fact store (`camel/runtime/facts.h`)
  * and the fact framework (`camel/facts/facts.h`).
  *
- * Both registries used to number and name their kinds apart, so two stores could hand out the same
- * id for different keys and the same key for different kinds. Registration now goes through this
- * directory: a key names one kind across both, and every kind of either store has a process-wide
- * id. Each store keeps its own record of a kind -- the two `KindInfo` types describe different
- * stores -- and this directory keeps only the key, the owning store and the record's index there.
+ * Two registries numbering and naming their kinds apart would hand out the same id for different
+ * keys and the same key for different kinds. Registration goes through this directory: a key names
+ * one kind across both, and every kind of either store has a process-wide id. Each store keeps its
+ * own record of a kind -- the two `KindInfo` types describe different stores -- and this directory
+ * keeps only the key, the owning store and the record's index there.
  *
  * A store enumerates its own kinds: `registeredKinds` of either store lists only the ids its
  * records answer for. `findKind` reads the shared key table and answers any key, whichever store
