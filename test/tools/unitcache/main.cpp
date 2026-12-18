@@ -56,6 +56,7 @@
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/type/stable.h"
+#include "camel/graph/graph_view.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
 #include "camel/passes/trans/json/gir.h"
@@ -67,6 +68,7 @@
 #include "camel/utils/path.h"
 #include "camel/utils/sha256.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -462,11 +464,39 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
 
+    // The canonical form names a chosen operator by its key, not by the signature the compiler
+    // chose; read that record directly from both graphs so a type table that maps the payload word
+    // to a different signature is caught here.
+    const auto operatorSignatures = [](camel::runtime::GCGraph &graph) {
+        std::vector<std::string> signatures;
+        for (const camel::runtime::gc_node_ref_t ref : graph.view().nodes()) {
+            const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(ref);
+            if (body == nullptr) {
+                continue;
+            }
+            const camel::core::type::FunctionType *chosen = body->chosenSignature();
+            signatures.push_back(chosen != nullptr ? chosen->toString() : std::string("<none>"));
+        }
+        std::sort(signatures.begin(), signatures.end());
+        return signatures;
+    };
+
     for (std::size_t i = 0; i < selected.size(); ++i) {
         const std::string sourceCanonical =
             dumpCanonicalRuntimeGraph(*source, selected[i]);
         const std::string loadedCanonical =
             dumpCanonicalRuntimeGraph(targetProgram, local.graphs[i]);
+        const std::vector<std::string> sourceSignatures = operatorSignatures(*selected[i]);
+        const std::vector<std::string> loadedSignatures = operatorSignatures(*local.graphs[i]);
+        if (i == 0) {
+            check(
+                !sourceSignatures.empty(),
+                "the source graph records an operator's chosen signature");
+        }
+        check(
+            sourceSignatures == loadedSignatures,
+            std::string("graph ") + names[i] +
+                ": every operator keeps its chosen signature across the load");
         std::cout << "source graph " << names[i] << ": " << sourceCanonical.size()
                   << " canonical bytes, sha256 "
                   << camel::utils::sha256Hex(sourceCanonical) << '\n';
