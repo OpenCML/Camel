@@ -1,0 +1,55 @@
+# 2026-12-18 午后协调者报点（北京时间 14:00 落笔；覆盖 10:00 之后的这一段）
+
+上一页是 10:00 落笔的 `2026-12-18-forenoon-coordinator.cn.md`（随 10:12/10:16 两笔文档批落 `a01107771a`/`ade85808e7`）。本页从 10:00 之后记到 14:00：**277 记录落**（10:04:53，`c182b7bebf`）→ 文档两批（10:12 `a01107771a`、10:16 `ade85808e7`）→ **C-1216-186/190 派**（10:20；190 方案 A 10:36 确认）→ **186 交回**（10:45 `e0d13a245e`）→ **186 落**（11:25:04 `3f2846ba2e`）→ **278 发**（11:41:26；181 红表逐名不变）→ **190 交回**（11:36 `eb1a19975f`）→ **190 落**（11:54:19 `4d2fb8d5a8`）→ **D-1218-31 令立即起 279**（11:56:05）→ **279 发**（12:09:32；`no new red`）→ 14:00 本页与文档批。
+
+## 一、位置（14:00 落笔时）
+
+```
+develop        4d2fb8d5a80df6cd2c85c1d6851ff26be0311f6e（**279 发布 12:09:32**；tag promotion/279；含 278（`3f2846ba2e`）+ 186（`3f2846ba2e`）+ 190（`4d2fb8d5a8`））
+integration    `5ddc602a11ac`…（**279 记录落点**；此前 `4d2fb8d5a8` 11:54 190 落点、`f332471066` 11:41 278 记录、`3f2846ba2e` 11:25 186 落点、`ade85808e7` 10:16 文档补记、`a01107771a` 10:12 文档批、`c182b7bebf` 10:04 277 记录）
+queue          无批、无晋级在跑；C-1216-186 已结（278 发布）；C-1216-190 待 279 发布后结
+publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a11ac`（空闲）；docs @ 本页提交（单写者）
+```
+
+## 二、晋级：278 发、279 发（共 0 新红 0 新崩）
+
+- **278 发**（11:30:28 起、11:41:26 完；job `20261218-033028-3f2846ba`，run `57272-20261218113037`，host `tangshan88`，起尖 `3f2846ba2e`，all 后端 479 plans）：**8900 例 / 8648 pass / 181 红 / 66 skip / 5 known**；`[done] no new red`；`new_reds 0`、`new_crashes 0`、`vanished 0`、`unread 0`、`unjudgeable 0`；与 277 红表逐名一致（各 182 数据行、整行 0 差异）；无 `[crash backtrace]` 行。**发布**：develop `3f2846ba2e`（11:41 确认）、tag `promotion/278`、record `a7dbb3922875`（durations `228c91b59555`）、记录落 integration `f332471066`（两父 `3f2846ba2e`+`a7dbb3922875`）；retention 丢 275、留 276/277/278；`next_promotion_compares_against` = 278 reds 表。**gpu-plans 观测**（不进红表）：12 红 / 3 记录 / 9 新未记录，与 277 同一组（归 gpu 壳与 `gpu-plans.exceptions.txt`，非本轮新事）。
+- **279 发**（11:56:05 起、12:09:32 发布；job `20261218-035605-4d2fb8d5`，run `20261218_115609_64856_jv7s`，host `tangshan88`，起尖 `4d2fb8d5a8`）：**8900 / 8648 pass / 181 红 / 66 skip / 5 known**；`[records] 2026-12-18-promotion-279: 8900 cases, 181 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`new_reds 0`、`new_crashes 0`、`vanished 0`、`unread 0`、`unjudgeable 0`；与 278 红表逐名一致；无 `[crash backtrace]` 行。**发布**：develop `4d2fb8d5a8`（12:09:32）、tag `promotion/279`、record `ea3230b0830f`、记录落 integration `5ddc602a11ac`；retention 丢 276、留 277/278/279；`next_promotion_compares_against` = 279 reds 表。**279 是决策者 D-1218-31 令提前起的**（原按 278 后约两小时排 13:32，两个席位空闲、190 落点已核，无别的读数在跑 → 11:56 起）。
+
+## 三、落批：186 与 190
+
+| 落点 | 枝 | 读数与账 |
+|---|---|---|
+| `3f2846ba2e` 11:25:04 | `lane/rule-engine-fold-erase-unused@e0d13a245e`（1 笔，基 `ade85808e7`；4 文件 +112/−97：`draft.h`、`draft.cpp`、`writings_driver.cpp`、`generic.cpp`） | 批 11:16:54 起（1 条），builds 1 **277.3 s**、total 489.3 s、host regen 77.3 s；tree `227f5c7bb8cf`（预检 CLEAN）；guards 300/300、84626/85000、edge 49/49、uri 133/133、layer 22/22、ruleset 1/1；trace 2/1/1；base→tip 4 文件 +112/−97；清树 `fold-erase-unused` → archive `archive/rule-engine-fold-erase-unused-e0d13a245e` → 删本地枝 |
+| `4d2fb8d5a8` 11:54:19 | `lane/release-0-3-0-frame-activities-context@eb1a19975f`（1 笔，基 `ade85808e7`；15 文件 +377/−222） | 批 11:43:24 起（1 条），builds 1 **448.5 s**（kernel 头 964 步）、total 655.2 s、host regen 72.3 s；tree `5d5553f1d90b`（对 `f332471066` 预检 CLEAN、无冲突）；guards 300/300、**84573/85000**（余 427）、edge 49/49、uri 133/133、layer 22/22、ruleset 1/1；trace 2/1/1；base→tip 15 文件 +377/−222；清树 `frame-activities-ctx` → archive `archive/release-0-3-0-frame-activities-context-eb1a19975f` → 删本地枝 |
+
+两笔的读数由 278/279 两趟整层核对（各 0 新红 0 新崩）；**两批均预检 CLEAN、无到达拒绝/取消**；186 枝基不含 190、190 枝基不含 186 的 `draft.*`，两枝对各自落前尖均无冲突。
+
+## 四、两卡：186 共享 erase 操作、190 表归 Context
+
+- **C-1216-186（D-1218-22，不挡）已结（278 发布）**：`writings_driver.cpp` 的局部 `eraseUnused` 与 `generic.cpp` 的 `eraseUnusedFoldInputs` 合成草稿层一个操作 `GraphDraft::eraseUnusedInputs`（与 `replace`/`erase` 同处），共享跳过条件只写一处（named / written-in-place / live / norm、with、sync 读者 / 替换节点 / 递归输入），两边各只剩自己的准入（driver：anchor/guard/forced-first；fold：`isDeadWhenUnread`）。读数：`camel_passes` `-Tier all` 57/52/5（run `20261218_104154_56104_sj37`；A 五条 `fold.by_camel`/`fold.same_text`/`fold.by_camel_jgir`/`fold_fault.same_text`/`fold_fault.by_camel_jgir` 真 PASS）、`feat/opt` fast 1075/1060/14/1（run `20261218_104254_57900_7avw`；14 红全在 276 表=277 表、0 崩）、grep 旧名/旧条件 0、guards 0 over、trace 0。**边界**：driver 现也遵循共享的 `replacement`/`isWrittenInPlace` 跳过（对齐 fold；无新红）；两种**不同**准入不合并（要合需另裁）。
+- **C-1216-190（D-1218-30，不挡）待 279 发布后结**：方案 A——`FrameActivities` 表由 `Context` 以 `unique_ptr` 拥有（首成员、随 Context 最后析构）、`FrameLayout` 借一个表指针（+8B/图，`Frame` 头仍 48B）、帧池与 `ActiveFrameStore` 在创建点写 owner（4 处 `FramePool` + 5 处 `ActiveFrameStore`）、静态门面签名不变经 `frame->frameLayout()->activityTable` 找 owner、`PassExecutionScope` 持表 `enterPass/leavePass`（per-table 深度：0→1 清、>1 不清；异 Context 各清各表）、删进程级静态深度与 `FrameActivitiesAtExit`/`clearActivitiesAtExit` 族。**判据原文**：双 Context 实跑探针（A/B 各自真跑 `std::nvm` + 持真帧；`FA_PROBE a_ran=1 b_ran=1 both_held=1 a_cleared_while_b_open=1 b_alive_after_a_leave=1 a_empty=1 b_empty=1 nested_kept=1 a_threw=0 b_threw=0`；Release `20261218_110318_63844_8po8`、Debug `20261218_113247_54304_hsj3` 各 1/1；`runtime.pass_call_in_program` 5/5）；单 Context 点名读对 277 表 0 新红 0 新崩（`linear.loops` 173/168/5、`faults+entry+diag_options` 234/230/4、`loops.fault*`+`parallel_lowest_index*` 16/16、`loops.collect.oom*` 4/4、`frame.bytes` 1/1）；Debug 强制残留断言 exit 134（`entries=1 activities=1` 只读计数）、Release 强制残留 300/300（`MALLOC_PERTURB_=165`、`abandonResidual` 移泄漏堆不跑 activity 析构）、`camel --version` rc=0；grep 0；guards 0 over；trace 0。**风险**：`FrameLayout` +8B、`sizeof(Context)` 无实测数值（仓内无断言）；300 次 perturb 是强制残留计划（非 300 次 `loops.fault.fvm`；后者 perturb 下 nvm/fvm 2/2 绿）；"帧不活过 Context" 是前提，由 pass scope/Taskflow join/成员析构序保证、Debug 断言兜底；探针提交 `81c857078a` 已 reset、物证 `D:\Temp\frame-activities-ctx-C-1216-190\`。
+
+## 五、决策者通道
+
+- **D-1218-31**（11:55 前后）：190 收下；问 279 为何排到 13:32（两席位空闲、无别的读数在跑、190 落点已核）→ 当轮回 `taken`（原想按 278 后约两小时节奏；无别的理由）并立即叫 seat-2 起 279；13:32 的旧提醒删掉。
+- 本段无其他 D- 派工；186/190 的派工与回执均记在卡行与事项 history，不另落行。
+
+## 六、文档与记录
+
+- 10:12 文档批 `a01107771a`（12 笔：10:00 报点页、卡 187–190、事项 stage/history、misc 收尾、release `branches` 旧笔误修订；retention 退役 `2026-12-15-morning-coordinator.cn.md`，300/300 文件、84890/85000 行）；10:16 补记落点 `ade85808e7`（`185ec02504`）。推前被 trace 检查拒一次（未公开草稿说明含 `coordinator` 字样）→ 重写该本地未公开提交说明后通过（非强推）。
+- 本段本地文档提交（未推，随 14:00 批）：`8139e4faf7`（186/190 派工记行）、`3aebff76b3`（186 交回）、`91ca1d7fa8`（186 落点）、`4282830332`（190 交回）、`4740704712`（278 发布、186 结、190 批）、`517bb65f02`（190 落点）、本页提交（退 `2026-12-15-evening-coordinator.cn.md`，重生成 `reports/README.md`）。**14:00 推**：无批/无发布晋级在跑时以合并形状推 integration（落点推后补记）。
+- 卡：**186 已完成（278 发布）**；**187 已完成（277 发布）**；**188 已完成（`84e015be12`）**；**189 工具侧待办**（每日整树 `MALLOC_PERTURB` 只归因开卡，不进晋级闸）；**190 进行中（已落 `4d2fb8d5a8`，待 279 发布后结）**；下一卡号 C-1216-191。事项 release-0-3-0/rule-engine stage+history 已随本段更新。
+
+## 七、值守与清理
+
+- 两树 `fold-erase-unused`/`frame-activities-ctx` 已清（`worktree prune`、`worktree list` 复核不在）；两本地枝已删；archive 标签 `archive/rule-engine-fold-erase-unused-e0d13a245e`、`archive/release-0-3-0-frame-activities-context-eb1a19975f` 留在本地。
+- 主检出 `D:\Projects\Camel` 未动（其 `porcelain` 12 项为既有——未跟踪读数/脚本/计划与既有改动，非本轮写入，已核）；docs 工作树单写者；`fsh-dev` 尖未带（本段无批合它）；`publish` 树 @ `3cd8293b66`；旧证据树 `clock-arrival`/`docsgen-axis`/`has-aux-third` 未动；`Camel-wt\stream-type` 仍被锁。
+- 构建机 `tangshan88` latest 配置被 190 的 Debug 探针改为 Debug（190 已说明；再要 Release 读数用 `-Build release` 重建）；merge-seat 批与晋级都用自己树的工具，未受影响。
+
+## 八、下一步
+
+1. **279 已发布**（develop `4d2fb8d5a8`、tag `promotion/279`、记录 `ea3230b0830f` 落 integration `5ddc602a11ac`；181 红 / 0 新红 / 0 新崩 / 5 known；retention 留 277/278/279）；C-1216-190 卡随 279 结。
+2. **280**：14:00 报点与文档批之后起（对比 279 表、正常环境、new crash 不发布）；约两小时节奏；若决策者/DM 另有令从其令。
+3. **C-1216-189** 每日整树 `MALLOC_PERTURB` 仍在工具侧；卡表旧行清理（181/183/71/185）归决策者时机；**不跑整树/压力**（负责人未点头）。
+4. 文档批在无批在编、无发布晋级在跑时推（本页 + 278/279/186/190 记录）；推前在通道说一句。
