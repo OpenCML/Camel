@@ -3,8 +3,11 @@
 
 #include "camel/execute/fault_isolation.h"
 
+#include "camel/core/mm.h"
+#include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/graph.h"
@@ -20,17 +23,38 @@ using namespace camel::core::type;
 
 namespace {
 
-/// The result type of a marked call of a function whose result type is `calleeResult`: `T` gives
-/// `T!`, and a function that already returns `U!` gives `U!`, because there is no `U!!`.
-Type *isolatedResultType(Type *calleeResult) {
-    if (calleeResult->code() == TypeCode::Tuple &&
-        tt::as_ptr<TupleType>(calleeResult)->isFallible()) {
+bool isFallibleResult(const Type *type) {
+    return type != nullptr && type->code() == TypeCode::Tuple &&
+           static_cast<const TupleType *>(type)->isFallible();
+}
+
+/// The element type a boundary gives a stream whose elements are `elem`: the fallible form,
+/// unless the element already is fallible.
+Type *fallibleElementType(Type *elem) {
+    return isFallibleResult(elem) ? elem : TupleType::fallible(elem);
+}
+
+} // namespace
+
+Type *faultIsolationResultType(Type *calleeResult) {
+    if (calleeResult == nullptr) {
+        return nullptr;
+    }
+    if (auto *stream = asStreamType(calleeResult)) {
+        Type *elem = stream->elemType();
+        if (isFallibleResult(elem)) {
+            return calleeResult;
+        }
+        return StreamType::create(
+            TupleType::fallible(elem),
+            stream->resources(),
+            stream->terminalType());
+    }
+    if (isFallibleResult(calleeResult)) {
         return calleeResult;
     }
     return TupleType::fallible(calleeResult);
 }
-
-} // namespace
 
 std::optional<Type *> resolveFaultIsolationType(const type_vec_t &with, const type_vec_t &norm) {
     if (!with.empty() || norm.empty() || norm[0]->code() != TypeCode::Function) {
@@ -49,7 +73,7 @@ std::optional<Type *> resolveFaultIsolationType(const type_vec_t &with, const ty
             return std::nullopt;
         }
     }
-    return isolatedResultType(funcType->exitType());
+    return faultIsolationResultType(funcType->exitType());
 }
 
 const Type *exitValueType(const camel::runtime::GCGraph &graph) {
@@ -82,8 +106,20 @@ slot_t wrapExitResult(slot_t value, const Type *valueType) {
     GUARD(
         valueType != nullptr,
         "A fault-isolation boundary handed on a value whose exit node names no type.");
-    if (valueType->code() == TypeCode::Tuple &&
-        tt::as_ptr<TupleType>(const_cast<Type *>(valueType))->isFallible()) {
+    if (auto *streamType = asStreamType(const_cast<Type *>(valueType))) {
+        auto *recipe =
+            dynamic_cast<::Stream *>(core::rtdata::fromSlot<core::rtdata::Object *>(value));
+        GUARD(
+            recipe != nullptr,
+            "A fault-isolation boundary over a stream handed on a value that is not a stream "
+            "recipe.");
+        Type *elem       = streamType->elemType();
+        const bool boxes = !isFallibleResult(elem);
+        Type *targetElem = boxes ? TupleType::fallible(elem) : elem;
+        return core::rtdata::toSlot(
+            Stream::createTry(recipe, targetElem, boxes, camel::core::mm::autoSpace()));
+    }
+    if (isFallibleResult(valueType)) {
         return value;
     }
     return core::rtdata::makeOk(value, TupleType::fallible(const_cast<Type *>(valueType)));
@@ -105,6 +141,17 @@ slot_t faultToExitError(const core::error::Diagnostic &fault) {
         location = std::format("{}:{}:{}", path, range->start.line + 1, range->start.character + 1);
     }
     return core::rtdata::makeError(kind, fault.message, location);
+}
+
+slot_t faultToExitResult(const core::error::Diagnostic &fault, const Type *valueType) {
+    const slot_t error = faultToExitError(fault);
+    if (auto *streamType = asStreamType(const_cast<Type *>(valueType))) {
+        Type *elem       = streamType->elemType();
+        Type *targetElem = fallibleElementType(elem);
+        return core::rtdata::toSlot(
+            Stream::createFailed(error, targetElem, camel::core::mm::autoSpace()));
+    }
+    return error;
 }
 
 } // namespace camel::execute

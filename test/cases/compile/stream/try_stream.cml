@@ -1,0 +1,39 @@
+/**
+ * `try { gen() }` where the block's value is a stream gives `int!..`: every position of the
+ * producer is converted on its own, so the fault at the third position becomes the error
+ * element there and the stream then ends. The positions before it stay ordinary elements.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func step(n: int) => (int, int)? {
+    let x = value(n)!
+    if x < 4 then {
+        return (x, x + 1)
+    } else {
+        return null
+    }
+}
+
+func gen() => int.. {
+    return unfold(0, step)
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let s = try { gen() }
+    loop for e in s do println(show(e))
+    println('end')
+}

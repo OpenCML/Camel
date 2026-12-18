@@ -29,6 +29,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typevar.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/oper_shape.h"
@@ -415,7 +416,7 @@ class EdgeChecker {
         // there is no `U!!` (design principles 3.9). The value node is the body's, and the exit is
         // what makes it the declared type.
         if (graph_.exitBehavior() == GraphExitBehavior::FaultsBecomeErrors &&
-            declared->equals(TupleType::fallible(actual))) {
+            declared->equals(camel::execute::faultIsolationResultType(actual))) {
             return;
         }
         const std::string_view name = graph_.nodeName(returned);
@@ -1163,7 +1164,7 @@ class EdgeChecker {
             // too.
             const bool exitBoxes =
                 callee->exitBehavior() == GraphExitBehavior::FaultsBecomeErrors &&
-                node.dataType()->equals(TupleType::fallible(wanted));
+                node.dataType()->equals(camel::execute::faultIsolationResultType(wanted));
             if (!exitBoxes) {
                 report(
                     ref,

@@ -1636,50 +1636,81 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
     class InterpreterRegionActivity final : public camel::core::exec::StreamActivity {
       public:
         InterpreterRegionActivity(
-            FastVMSchedPass *owner, Frame *frame, size_t pc, const camel::runtime::ExecLoop *loop,
-            std::unique_ptr<ActiveFrameStore> frames)
-            : owner_(owner), frame_(frame), pc_(pc), loop_(loop), frames_(std::move(frames)) {}
+            FastVMSchedPass *owner, camel::core::context::Context *context, Frame *frame, size_t pc,
+            const camel::runtime::ExecLoop *loop, std::unique_ptr<ActiveFrameStore> frames)
+            : owner_(owner), context_(context), frame_(frame), pc_(pc), loop_(loop),
+              frames_(std::move(frames)) {}
 
-        void resume() override {
-            if (!started_) {
-                // The first pull starts the construct: `loopBegin` lays the repetition's state and
-                // the space its rounds iterate down in this frame, once, and later pulls go on from
-                // the round the last one stopped after.
-                camel::execute::loopBegin(*frame_, *loop_);
-                started_ = true;
+        camel::core::exec::StreamAnswer resume() override {
+            if (faulted_) {
+                return camel::core::exec::StreamAnswer::End;
             }
-            // A round that handed out a run yields that run's elements before the producer pulls
-            // another round; the run lives in the round value the frame keeps until the next round
-            // overwrites it.
-            if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
-                if (yieldPendingRun()) {
-                    return;
+            try {
+                if (!started_) {
+                    // The first pull starts the construct: `loopBegin` lays the repetition's state
+                    // and the space its rounds iterate down in this frame, once, and later pulls
+                    // go on from the round the last one stopped after.
+                    camel::execute::loopBegin(*frame_, *loop_);
+                    started_ = true;
                 }
-                pending_ = {};
-            }
-            for (;;) {
-                pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
-                if (!pull_.delivered) {
-                    frames_->markNormalEnd();
-                    return;
+                // A round that handed out a run yields that run's elements before the producer
+                // pulls another round; the run lives in the round value the frame keeps until the
+                // next round overwrites it.
+                if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                    if (yieldPendingRun()) {
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = {};
                 }
-                pc_ = pull_.resumePc;
-                if (!(loop_->delivers && loop_->handsOutARun)) {
-                    noteDelivered();
-                    return;
+                for (;;) {
+                    pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+                    if (!pull_.delivered) {
+                        frames_->markNormalEnd();
+                        return camel::core::exec::StreamAnswer::End;
+                    }
+                    pc_ = pull_.resumePc;
+                    if (!(loop_->delivers && loop_->handsOutARun)) {
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
+                    if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    if (yieldPendingRun()) {
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = {};
                 }
-                pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
-                if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
-                    noteDelivered();
-                    return;
+            } catch (const RuntimeFault &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
+                    auto site = makeGraphExecutionSite(
+                        context_->sourceContext(),
+                        frame_ != nullptr ? frame_->runtimeGraph() : nullptr,
+                        0);
+                    fault_   = reportRuntimeFault(*context_, fault, site);
+                    faulted_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
                 }
-                if (yieldPendingRun()) {
-                    return;
+                throw;
+            } catch (const Diagnostic &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
+                    fault_   = fault;
+                    faulted_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
                 }
-                pending_ = {};
+                throw;
             }
         }
-        bool done() const override { return started_ && !pull_.delivered; }
+        bool done() const override { return faulted_ || (started_ && !pull_.delivered); }
+        bool fault(Diagnostic &diagnosed) const override {
+            if (!faulted_) {
+                return false;
+            }
+            diagnosed = fault_;
+            return true;
+        }
         bool delivered(slot_t &element) const override {
             if (!started_ || !pull_.delivered) {
                 return false;
@@ -1688,7 +1719,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
             return true;
         }
         bool endedWith(slot_t &value) const override {
-            if (!done() || frame_ == nullptr || loop_ == nullptr) {
+            if (faulted_ || !done() || frame_ == nullptr || loop_ == nullptr) {
                 return false;
             }
             return camel::execute::endedWithRepetition(*frame_, *loop_, value);
@@ -1712,6 +1743,7 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         }
 
         FastVMSchedPass *owner_;
+        camel::core::context::Context *context_;
         Frame *frame_;
         size_t pc_;
         const camel::runtime::ExecLoop *loop_;
@@ -1721,11 +1753,14 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         bool started_ = false;
         ProducerPull pull_{};
         camel::execute::detail::DeliveringRun pending_{};
+        bool faulted_ = false;
+        Diagnostic fault_;
     };
 
     ++streamRegionOpens_;
     return std::make_unique<InterpreterRegionActivity>(
         this,
+        context_.get(),
         held,
         roundStart,
         &construct,
