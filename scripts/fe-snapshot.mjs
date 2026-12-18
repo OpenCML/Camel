@@ -11,9 +11,11 @@
 //        [--camel <install>] [--jobs <n>] [--timeout-ms <n>]
 //   node scripts/fe-snapshot.mjs compare --before <directory> --after <directory> [--json <file>]
 //
-// `take` records every case the named plans reach (or the named cases), once per case file. With
-// no `--plan` and no `--case` it walks every plan under `test/plans`, so the recording includes
-// slow tests as well. Each case is run as
+// `take` records every Camel compile case the named plans reach (or the named cases), once per
+// case file. An entry is one when its tool is `camel` and it does not expect a signal: another
+// tool's `case` is that tool's input, and an entry expecting a signal is a runtime abort, not a
+// compile. With no `--plan` and no `--case` it walks every plan under `test/plans`, so the
+// recording includes slow tests as well. Each case is run as
 //
 //   camel --diag-format json --color never --max-errors 0 <case> "std::jgir canonical=true" std::nop
 //
@@ -87,6 +89,15 @@ function readPlanList(args) {
     return plans
 }
 
+/**
+ * Whether an entry names a Camel compile case: its tool is camel and it does not expect a signal.
+ * Another tool's `case` is that tool's input, and an entry expecting a signal is a runtime abort,
+ * not a compile snapshot.
+ */
+function isCamelCompileCase(test) {
+    return (test.tool || 'camel') === 'camel' && !test.expect_signal
+}
+
 /** A plan's case is relative to the plan file that declares it; a sweep already resolved it. */
 function caseOfTest(test, planPath) {
     if (typeof test.case !== 'string' || test.case === '') return null
@@ -109,6 +120,7 @@ function casesFromPlans(planPaths) {
             process.exit(2)
         }
         for (const test of [...tests, ...sweeps]) {
+            if (!isCamelCompileCase(test)) continue
             const absolute = caseOfTest(test, planPath)
             if (absolute === null) continue
             found.set(absolute, true)
