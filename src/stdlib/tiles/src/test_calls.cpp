@@ -12,6 +12,7 @@
 #include "tiles/internal/regions.h"
 #include "tiles/program.h"
 
+#include "camel/core/context/context.h"
 #include "camel/core/mm/gen.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
