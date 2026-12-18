@@ -33,16 +33,21 @@ import url from 'node:url'
 import { takeCamel } from '../../../tools/camel-arg.mjs'
 
 function usage(message) {
-    process.stderr.write(`link_map_readings.mjs: ${message}\n`)
+    fs.writeSync(2, `link_map_readings.mjs: ${message}\n`)
     process.exit(2)
+}
+
+// A setup failure is one line and must not be lost to `process.exit` closing a piped stdout.
+function failNow(message) {
+    fs.writeSync(1, `FAIL ${message}\n`)
+    process.exit(1)
 }
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url))
 const REPO_ROOT = path.resolve(HERE, '..', '..', '..', '..')
 const { camel } = takeCamel(process.argv.slice(2), REPO_ROOT, usage)
 if (!camel) {
-    console.log('FAIL the camel executable was not given')
-    process.exit(1)
+    failNow('the camel executable was not given')
 }
 
 function findBuild(camelPath) {
@@ -104,19 +109,16 @@ function findBuild(camelPath) {
 
 const layout = findBuild(camel)
 if (!layout) {
-    console.log(`FAIL no build/camel-staticcheck.map above ${camel}`)
-    process.exit(1)
+    failNow(`no build/camel-staticcheck.map above ${camel}`)
 }
 const libsDir = path.join(layout.installRoot, 'libs')
 const mapPath = path.join(layout.buildDir, 'camel-staticcheck.map')
 const linksPath = path.join(layout.buildDir, 'camel-module-links-Release.txt')
 if (!fs.existsSync(linksPath)) {
-    console.log(`FAIL no module link graph at ${linksPath}`)
-    process.exit(1)
+    failNow(`no module link graph at ${linksPath}`)
 }
 if (!fs.existsSync(libsDir)) {
-    console.log(`FAIL no installed static libraries at ${libsDir}`)
-    process.exit(1)
+    failNow(`no installed static libraries at ${libsDir}`)
 }
 
 function run(command, args, options = {}) {
@@ -222,8 +224,7 @@ for (const [label, archive] of [
     ['compiler', compilerArchive],
 ]) {
     if (!fs.existsSync(archive)) {
-        console.log(`FAIL no static ${label} archive at ${archive}`)
-        process.exit(1)
+        failNow(`no static ${label} archive at ${archive}`)
     }
 }
 
@@ -298,80 +299,105 @@ const stdSizes = archiveSizes(stdArchive)
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'camel-static-link-'))
 process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }))
 
-const exceptions = new Set(['transforms', 'rewrite', 'autodiff', 'test_support', 'dup_probe'])
+// `test`, `test_support` and `dup_probe` are the test channel's modules: they are not part of a
+// deployed program's module closure and may keep compiler symbols. The three transform modules are
+// the runtime graph-rewriting ones the design names.
+const exceptions = new Set([
+    'transforms',
+    'rewrite',
+    'autodiff',
+    'test',
+    'test_support',
+    'dup_probe'
+])
 const compilerFree = []
+const failedModules = []
+const failedChecks = []
 let failed = false
 for (const name of [...moduleArchives.keys()].sort()) {
-    const needed = closureOf(name)
-    const missingModules = needed.filter((module) => !moduleArchives.has(module))
-    if (missingModules.length > 0) {
-        console.log(`PROBE_FAIL ${name} closure lacks modules ${missingModules.join(',')}`)
-        failed = true
-        continue
-    }
-    const probeMap = path.join(tmp, `${name}.map`)
-    const outFile = path.join(tmp, `${name}.o`)
-    const archives = needed.map((module) => moduleArchives.get(module))
-    const link = run(LD, [
-        '-r',
-        '-u',
-        `camel_module_create_${name}`,
-        '--start-group',
-        ...archives,
-        stdArchive,
-        kernelArchive,
-        '--end-group',
-        `-Map=${probeMap}`,
-        '-o',
-        outFile,
-    ])
-    if (link.status !== 0) {
-        console.log(`PROBE_FAIL ${name} ld exit ${link.status}: ${link.stderr.trim().split(/\r?\n/)[0]}`)
-        failed = true
-        continue
-    }
-    const probeText = fs.readFileSync(probeMap, 'utf8')
-    const pulledStd = loadedMembers(probeText, 'libcamel-std.a')
-    const undefinedNames = [...parseUndefined(run(NM, ['-u', outFile]).stdout)].sort()
-    const compilerMissing = undefinedNames.filter((symbol) => compilerDefined.has(symbol))
-    const otherCamelMissing = undefinedNames.filter(
-        (symbol) => !compilerDefined.has(symbol) && allCamelDefined.has(symbol)
-    )
-    const externalMissing = undefinedNames.filter((symbol) => !allCamelDefined.has(symbol))
-    console.log(
-        `PROBE ${name} missing=${undefinedNames.length} compiler_missing=${compilerMissing.length} ` +
-            `other_camel_missing=${otherCamelMissing.length} external_missing=${externalMissing.length} ` +
-            `std_members=${pulledStd.length}`
-    )
-    for (const member of pulledStd) {
-        console.log(
-            `STD_OBJECT ${name} ${member} dir=${stdDirOf(member)} size=${stdSizes.get(member) ?? 'unknown'}`
+    try {
+        const needed = closureOf(name)
+        const missingModules = needed.filter((module) => !moduleArchives.has(module))
+        if (missingModules.length > 0) {
+            console.log(`PROBE_FAIL ${name} closure lacks modules ${missingModules.join(',')}`)
+            failed = true
+            failedModules.push(`${name} closure lacks modules ${missingModules.join(',')}`)
+            continue
+        }
+        const probeMap = path.join(tmp, `${name}.map`)
+        const outFile = path.join(tmp, `${name}.o`)
+        const archives = needed.map((module) => moduleArchives.get(module))
+        const link = run(LD, [
+            '-r',
+            '-u',
+            `camel_module_create_${name}`,
+            '--start-group',
+            ...archives,
+            stdArchive,
+            kernelArchive,
+            '--end-group',
+            `-Map=${probeMap}`,
+            '-o',
+            outFile,
+        ])
+        if (link.status !== 0) {
+            console.log(`PROBE_FAIL ${name} ld exit ${link.status}: ${link.stderr.trim().split(/\r?\n/)[0]}`)
+            failed = true
+            failedModules.push(`${name} ld exit ${link.status}`)
+            continue
+        }
+        const probeText = fs.readFileSync(probeMap, 'utf8')
+        const pulledStd = loadedMembers(probeText, 'libcamel-std.a')
+        const undefinedNames = [...parseUndefined(run(NM, ['-u', outFile]).stdout)].sort()
+        const compilerMissing = undefinedNames.filter((symbol) => compilerDefined.has(symbol))
+        const otherCamelMissing = undefinedNames.filter(
+            (symbol) => !compilerDefined.has(symbol) && allCamelDefined.has(symbol)
         )
-    }
-    const compilerMissingDisplay = demangle(compilerMissing)
-    for (const [index, label] of compilerMissing.entries()) {
-        console.log(`COMPILER_MISSING ${name} ${compilerMissingDisplay[index]} raw=${label}`)
-    }
-    const otherDisplay = demangle(otherCamelMissing)
-    for (const [index, symbol] of otherCamelMissing.entries()) {
-        console.log(`OTHER_CAMEL_MISSING ${name} ${otherDisplay[index]} raw=${symbol}`)
-    }
-    if (compilerMissing.length === 0) {
-        compilerFree.push(name)
-    } else if (!exceptions.has(name)) {
+        const externalMissing = undefinedNames.filter((symbol) => !allCamelDefined.has(symbol))
+        console.log(
+            `PROBE ${name} missing=${undefinedNames.length} compiler_missing=${compilerMissing.length} ` +
+                `other_camel_missing=${otherCamelMissing.length} external_missing=${externalMissing.length} ` +
+                `std_members=${pulledStd.length}`
+        )
+        for (const member of pulledStd) {
+            console.log(
+                `STD_OBJECT ${name} ${member} dir=${stdDirOf(member)} size=${stdSizes.get(member) ?? 'unknown'}`
+            )
+        }
+        const compilerMissingDisplay = demangle(compilerMissing)
+        for (const [index, label] of compilerMissing.entries()) {
+            console.log(`COMPILER_MISSING ${name} ${compilerMissingDisplay[index]} raw=${label}`)
+        }
+        const otherDisplay = demangle(otherCamelMissing)
+        for (const [index, symbol] of otherCamelMissing.entries()) {
+            console.log(`OTHER_CAMEL_MISSING ${name} ${otherDisplay[index]} raw=${symbol}`)
+        }
+        if (compilerMissing.length === 0) {
+            compilerFree.push(name)
+        } else if (!exceptions.has(name)) {
+            failed = true
+            failedModules.push(`${name} compiler_missing=${compilerMissing.length}`)
+            console.log(`UNEXPECTED_COMPILER_DEPENDENT ${name}`)
+        }
+    } catch (error) {
+        const message = error?.message ?? String(error)
         failed = true
-        console.log(`UNEXPECTED_COMPILER_DEPENDENT ${name}`)
+        failedModules.push(`${name} threw ${message}`)
+        console.log(`PROBE_FAIL ${name} threw ${message}`)
     }
 }
 
 if (compilerMembers.length !== 0) {
     failed = true
+    failedChecks.push('the static host link map names compiler objects')
     console.log('FAIL the static host link map names compiler objects')
 }
 for (const member of stdMembers) {
     if (isForbiddenStdMember(member)) {
         failed = true
-        console.log(`FAIL the static host link map names a std scheduler/pass object: ${member}`)
+        const failure = `the static host link map names a std scheduler/pass object: ${member}`
+        failedChecks.push(failure)
+        console.log(`FAIL ${failure}`)
     }
 }
 // A std object the closed host's module closures pull (for example the CPU feature selection the
@@ -380,13 +406,21 @@ for (const member of stdMembers) {
 for (const required of ['onnx', 'tiles']) {
     if (!compilerFree.includes(required)) {
         failed = true
-        console.log(`FAIL ${required} is not compiler-free in this reading`)
+        const failure = `${required} is not compiler-free in this reading`
+        failedChecks.push(failure)
+        console.log(`FAIL ${failure}`)
     }
 }
 if (failed) {
+    // Read the tail of a failed run without a `process.exit`: with piped stdout an immediate exit
+    // can drop every line written since the last flush, which is exactly the failure summary.
     console.log('FAIL static link map readings')
+    console.log(`FAIL_SUMMARY failed_modules=${failedModules.length} failed_checks=${failedChecks.length}`)
+    for (const failure of failedModules) console.log(`FAIL_MODULE ${failure}`)
+    for (const failure of failedChecks) console.log(`FAIL_CHECK ${failure}`)
     console.log(`--- map: ${mapPath}`)
-    process.exit(1)
+    process.exitCode = 1
+} else {
+    console.log(`COMPILER_FREE ${compilerFree.join(' ')}`)
+    console.log(`PASS static link readings: no compiler objects and no std scheduler/pass objects in the closed host map; ${moduleArchives.size} modules probed; onnx and tiles are compiler-free`)
 }
-console.log(`COMPILER_FREE ${compilerFree.join(' ')}`)
-console.log(`PASS static link readings: no compiler objects and no std scheduler/pass objects in the closed host map; ${moduleArchives.size} modules probed; onnx and tiles are compiler-free`)

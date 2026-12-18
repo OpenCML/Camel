@@ -501,6 +501,8 @@ module_ptr_t registerStaticModule(
     // The module and the kernel are compiled by one build into one image, so they share
     // CAMEL_MODULE_ABI_VERSION by construction. A static module carries no version symbol to read;
     // a .cmo loaded at run time keeps the ABI check in loadCmoModule.
+    // `EntryConfig::staticModulesOnly` is an import policy of the Context, not a condition of this
+    // entry: a host registers its modules here, and a module file is refused when one is imported.
     std::shared_ptr<Module> module;
     try {
         Module *raw = factory(ctx.get());
