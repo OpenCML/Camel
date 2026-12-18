@@ -65,6 +65,12 @@
  *   guard the tip had no count for are red; a count held or lowered is not. A cap is not judged by
  *   growth: growth under a cap is fine, and only passing the cap is red, in this mode too.
  *
+ * `--caps <rev>` is the push gate's entry. It runs only the cap guards, and it reads the tree of
+ * `<rev>` -- the tip a push sends -- rather than the checkout, so a working tree holding other work
+ * cannot answer for the tree being pushed. The caps and the judgment are still the `_caps` of the
+ * numbers file, named once here; a caller does not copy the numbers. The pre-push hook asks this mode
+ * about `integration` and `fsh-dev`.
+ *
  *   node scripts/guards.mjs                    run all, report against the recorded numbers
  *   node scripts/guards.mjs --enforce          exit 1 on a count above its baseline, or above a cap
  *   node scripts/guards.mjs --update-baseline  write the current counts as the baseline (never a cap)
@@ -72,6 +78,7 @@
  *   node scripts/guards.mjs --json             the counts on one line, for a caller to compare with
  *   node scripts/guards.mjs --mode batch --before <file|json>
  *                                              exit 1 only on growth over the counts given, or a cap
+ *   node scripts/guards.mjs --caps <rev>       only the caps, on the tree of <rev> (not the checkout)
  */
 
 import { spawnSync } from './lib/child-process.mjs'
@@ -193,8 +200,8 @@ export function compareToTip(count, before, baseline) {
     return count < before ? 'fell' : 'same'
 }
 
-function runGuard(script) {
-    const run = spawnSync(process.execPath, [path.join(HERE, `${script}.mjs`)], {
+function runGuard(script, args = []) {
+    const run = spawnSync(process.execPath, [path.join(HERE, `${script}.mjs`), ...args], {
         encoding: 'utf8',
         maxBuffer: 256 * 1024 * 1024,
         timeout: 240000,
@@ -208,6 +215,7 @@ function main(argv) {
     let json = false
     let mode = 'baseline'
     let beforeArg = ''
+    let capsAt = ''
     let baselineFile = path.join(HERE, 'guards-baseline.json')
     for (let index = 0; index < argv.length; index += 1) {
         const arg = argv[index]
@@ -217,6 +225,7 @@ function main(argv) {
         else if (arg === '--mode' && argv[index + 1]) mode = argv[++index]
         else if (arg === '--before' && argv[index + 1]) beforeArg = argv[++index]
         else if (arg === '--baseline' && argv[index + 1]) baselineFile = path.resolve(argv[++index])
+        else if (arg === '--caps' && argv[index + 1]) capsAt = argv[++index]
         else {
             console.error(`${NAME}: unknown argument '${arg}'`)
             return 2
@@ -224,6 +233,11 @@ function main(argv) {
     }
     if (mode !== 'baseline' && mode !== 'batch') {
         console.error(`${NAME}: --mode takes 'baseline' or 'batch', not '${mode}'`)
+        return 2
+    }
+    const capsOnly = Boolean(capsAt)
+    if (capsOnly && (mode !== 'baseline' || update || beforeArg)) {
+        console.error(`${NAME}: --caps <rev> is its own mode; it takes no --mode, --before or --update-baseline`)
         return 2
     }
     let tip = null
@@ -243,13 +257,21 @@ function main(argv) {
     }
     const baseline = fs.existsSync(baselineFile) ? JSON.parse(fs.readFileSync(baselineFile, 'utf8')) : {}
     const caps = capsOf(baseline)
+    if (capsOnly) {
+        const capNames = GUARDS.filter(([name]) => caps.has(name))
+        if (capNames.length === 0) {
+            console.error(`${NAME}: --caps found no cap guard in ${baselineFile}; a reading with no cap to judge is not a pass`)
+            return 2
+        }
+    }
     const counts = {}
     const unreadable = []
     const rows = []
     let rose = []
     const overCap = []
     for (const [name, measures, script] of GUARDS) {
-        const { status, output } = runGuard(script ?? name)
+        if (capsOnly && !caps.has(name)) continue
+        const { status, output } = runGuard(script ?? name, capsOnly ? ['--rev', capsAt] : [])
         const count = parseCount(name, output)
         if (status !== 0 || count === null) {
             unreadable.push(name)
@@ -300,7 +322,11 @@ function main(argv) {
                     : 'not in the baseline: add it with --update-baseline'
         rows.push(`  ${name}: ${count} ${measures} -- ${note}`)
     }
-    const banner = mode === 'batch' ? `${NAME}: the section-7 guards, mode batch (growth over the tip it merged onto)` : `${NAME}: the section-7 guards, report-only unless --enforce`
+    const banner = capsOnly
+        ? `${NAME}: the internal caps on ${capsAt} (the tree a push sends, not the checkout)`
+        : mode === 'batch'
+          ? `${NAME}: the section-7 guards, mode batch (growth over the tip it merged onto)`
+          : `${NAME}: the section-7 guards, report-only unless --enforce`
     console.log(banner)
     for (const row of rows) console.log(row)
     if (update) {
@@ -325,7 +351,9 @@ function main(argv) {
         }
     }
     const unbaselined = Object.keys(counts).filter((name) => baseline[name] === undefined && !update)
-    if (mode === 'batch') {
+    if (capsOnly) {
+        console.log(`${NAME}: ${overCap.length} over a cap, ${unreadable.length} unreadable`)
+    } else if (mode === 'batch') {
         console.log(
             `${NAME}: ${rose.length} guard(s) above the tip it merged onto, ${overCap.length} over a cap, ` +
                 `${unreadable.length} unreadable, ${unbaselined.length} without a baseline`,
@@ -338,7 +366,18 @@ function main(argv) {
     }
     if (json) {
         console.log(
-            JSON.stringify({ mode, counts, caps: [...caps], overCap, unreadable, unbaselined, baseline, tip: tip ?? {}, rose }),
+            JSON.stringify({
+                mode: capsOnly ? 'caps' : mode,
+                tree: capsOnly ? capsAt : null,
+                counts,
+                caps: [...caps],
+                overCap,
+                unreadable,
+                unbaselined,
+                baseline,
+                tip: tip ?? {},
+                rose,
+            }),
         )
     }
     if (unreadable.length > 0 || unbaselined.length > 0) return 1
