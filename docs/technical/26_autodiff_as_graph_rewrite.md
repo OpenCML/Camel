@@ -18,7 +18,7 @@ Implementation map:
 
 - Core: `kernel/include/camel/core/derivative.h` (VjpBuilder, rule registry, tangent
   spaces, tangent types of aggregates). Scalar rules live in
-  `lib/std/builtin/operators/derivative.cpp`.
+  `src/stdlib/autodiff/builtin_rules.cpp`.
 - Engine: `lib/autodiff/` (`grad`, `with_grad`,
   `stop_gradient`; the pullback transform in `pullback.cpp`, and the custom-rule
   tag `vjp`). It is an ordinary package, not part of the core: grad is a macro

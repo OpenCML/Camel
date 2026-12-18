@@ -1,7 +1,7 @@
 /**
  * Both halves of `scatter_rows` and `scatter_slice`, with the axis call forms included, read
  * against arithmetic worked out by hand and against the engine's reverse
- * (`scatterTakeArrayVjp` and `scatterSliceArrayVjp`, `lib/std/builtin/operators/derivative.cpp`).
+ * (`scatterTakeArrayVjp` and `scatterSliceArrayVjp`, `src/stdlib/autodiff/builtin_rules.cpp`).
  *
  * `scatter_rows(xs, indices, delta, axis)` adds `delta`'s slabs into `xs` at the positions
  * `indices` names along `axis`; the forward law writes the same addition on the tangents, and the
