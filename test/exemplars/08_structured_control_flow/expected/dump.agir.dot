@@ -77,8 +77,8 @@ digraph GraphIR {
         N26 [label="std:op/tag_null_value", type="OPER", role="export-capability", origin=<ORIGIN>, span="25:41-25:43", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N27 [label="PICK", type="PICK", role="branch-contract", origin=<ORIGIN>, span="25:41-25:43", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="string"];
         N28 [label="Function(graph=__g_58__, tupleSlots=0)", type="DATA", origin=<ORIGIN>, span="23:18-25:5", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="(t: f32[...]) => f32[...] pure"];
-        N29 [label="[]", type="DATA", origin=<ORIGIN>, span="77:28-77:30", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="int[]"];
-        N2A [label="onnxruntime-cpu", type="DATA", origin=<ORIGIN>, span="77:49-77:66", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="string"];
+        N29 [label="[]", type="DATA", origin=<ORIGIN>, span="79:28-79:30", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="int[]"];
+        N2A [label="onnxruntime-cpu", type="DATA", origin=<ORIGIN>, span="79:49-79:66", srcfile="<ROOT>/out/latest/stdlib/onnx.cml", value_type="string"];
         N2B [label="onnx:model", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:12-23:17", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="Model<(t: f32[...]) => f32[...] pure>!"];
         N2C [label="std:op/tag_is_error", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:12-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="bool"];
         N2D [label="std:op/tag_error_value", type="OPER", role="export-capability", origin=<ORIGIN>, span="23:12-25:47", srcfile="test/exemplars/08_structured_control_flow/program.cml", value_type="Model<(t: f32[...]) => f32[...] pure>"];
