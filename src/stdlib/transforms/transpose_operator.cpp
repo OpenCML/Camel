@@ -19,6 +19,7 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include <iostream>
@@ -403,7 +404,11 @@ slot_t transposeKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // two build the same graph.
     const camel::core::RuleFamily family =
         ruleFamilyOfCall(with.size() == 1 ? with.type(0) : nullptr, &transposeKernel);
-    return transposeFunction(norm.get<::Function *>(0), ctx, family);
+    auto *function = norm.get<::Function *>(0);
+    if (function != nullptr && function->program() != nullptr && function->graph() != nullptr) {
+        requireSingleWriting(*function->program(), function->graph(), ctx, "transpose");
+    }
+    return transposeFunction(function, ctx, family);
 }
 
 } // namespace

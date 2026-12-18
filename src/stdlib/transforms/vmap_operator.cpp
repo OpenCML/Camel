@@ -26,6 +26,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -132,6 +133,9 @@ slot_t vmapKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: vmap needs a function value");
+    }
+    if (function->program() != nullptr) {
+        requireSingleWriting(*function->program(), function->graph(), ctx, "vmap");
     }
     // The captures are the function *value*'s, not its graph's: they are handed to the build as the
     // constants the batched body reads.

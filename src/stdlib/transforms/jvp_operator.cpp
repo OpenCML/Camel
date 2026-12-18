@@ -31,6 +31,7 @@
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
 #include "camel/runtime/program.h"
+#include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
 
 #include <format>
@@ -191,6 +192,9 @@ slot_t jvpKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     auto *function = norm.get<::Function *>(0);
     if (function == nullptr || function->graph() == nullptr) {
         throwRuntimeFault(RuntimeDiag::RuntimeError, "transforms: jvp needs a function value");
+    }
+    if (function->program() != nullptr) {
+        requireSingleWriting(*function->program(), function->graph(), ctx, "jvp");
     }
 
     // `jvp(v)` where `v` already **is** the lift this call promises.

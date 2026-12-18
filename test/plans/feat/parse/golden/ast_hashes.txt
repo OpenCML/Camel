@@ -2542,6 +2542,7 @@ b7873fd1b314fc9d ok test/cases/compile/transforms/scalar_extremum_library.cml
 b6e84baa761f8008 ok test/cases/compile/transforms/sigmoid_gradient_of_a_stated_shape.cml
 e6bd10bf1a3516cb ok test/cases/compile/transforms/sigmoid_gradient_through_the_engine.cml
 568f98a690a7a26c ok test/cases/compile/transforms/sigmoid_gradient_through_the_library.cml
+c7d308db442b9eb2 ok test/cases/compile/transforms/single_writing_entry.cml
 2c163f60ba55d856 ok test/cases/compile/transforms/softmax_axis_after_layout.cml
 23f47d78be276da7 ok test/cases/compile/transforms/softmax_axis_jvp.cml
 b76fca4cd607be26 ok test/cases/compile/transforms/softmax_gradient_open_shape.cml

@@ -540,3 +540,14 @@ args = ["${case}", "std::defunctionalize", "std::cxx::inline", "std::nvm"]
 expect_exit = 0
 expect_stdout_contains = ["step 0 -0.1875", "step 1 -0.1875", "step 2 -0.1875", "ok"]
 timeout_ms = 20000
+
+[[tests]]
+name = "writings_refuse_defunctionalize"
+desc = "The C++ defunctionalizer is the current representation entry (`represent`'s host is not in this tree): it reads only a single-writing function. A program left with several writings by `std::cxx::saturate` is refused by the pass driver at the pass's entry, naming the extraction to put before it (`rewrite::extract cost=...`); it neither chooses a writing nor lowers once per writing."
+kind = "negative"
+case = "../../../cases/mm/writings/saturate_draw.cml"
+args = ["${case}", "std::cxx::saturate", "std::defunctionalize", "std::nop"]
+expect_exit = 1
+expect_output_contains = ["PassNeedsExtraction", "std::defunctionalize", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

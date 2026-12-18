@@ -346,7 +346,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `StreamConsumedTwice` | The stream written here has more than one consumer, including {0} and {1}: its writes happen once per consumption. |
 | `StreamWritesUnread` | The stream written here is never read, so the writes its elements would do never happen. |
 
-**Run time and passes — errors** (`RuntimeDiag`) — 55
+**Run time and passes — errors** (`RuntimeDiag`) — 56
 
 | `RuntimeError` | An error has occurred: {0}. |
 | `DivisionByZero` | Attempted division by zero. |
@@ -403,6 +403,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `PassExclusiveOutsideAtomic` | '{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1} |
 | `PassAtomicOutsideEachBody` | '{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1} |
 | `RangeWithoutEnd` | {0} |
+| `SeveralWritings` | '{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}). |
 
 **Run time and passes — warnings** (`RuntimeDiag`) — 7
 

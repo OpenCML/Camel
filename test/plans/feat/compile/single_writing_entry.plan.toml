@@ -1,0 +1,219 @@
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
+# The program transforms read only a function in which every value has one writing. Each entry
+# family has its positive control (the same body without a saturation) and its refusal (the body
+# saturated, so one value has two writings). A refusal names several writings, the first value and
+# the extraction the caller has to run first; it neither extracts nor runs per writing.
+id = "compile.single_writing_entry"
+order = 1018
+tier = "fast"
+tags = ["feat", "compile", "transforms"]
+
+[[tests]]
+name = "single_writing_entry.jvp_positive"
+desc = "A single-writing function is lifted by `jvp`: `x + x` at 2 with tangent 1 reads `(4, 2)`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=jvp", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["jvp ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.jvp_refuses"
+desc = "`jvp` refuses a function in which a value has two writings: the entry fails, names the count and the first value, and tells the caller to extract first. It does not choose a writing and does not lift once per writing."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=jvp", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.reinterp_positive"
+desc = "`reinterp<jvp_rules>` accepts a single-writing function and builds the same lift as `jvp`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=reinterp", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["reinterp ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.reinterp_refuses"
+desc = "`reinterp` refuses a multi-writing input at the reinterp entry itself, before the host reads the function."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=reinterp", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "reinterp<jvp>", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.vmap_positive"
+desc = "`vmap` batches a single-writing function: `x + x` on `[1, 2]` is `[2, 4]`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=vmap", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["vmap ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.vmap_refuses"
+desc = "`vmap` refuses a multi-writing function at its entry and names the extraction to run first; it does not batch once per writing."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=vmap", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "vmap", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.vjp_positive"
+desc = "The library `vjp` of a single-writing function reads value and pullback: at 2 the value is 4 and the cotangent is 2."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=vjp", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["vjp ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.vjp_refuses"
+desc = "`vjp` is composed of `jvp`, `split` and `transpose`; its multi-writing input is refused by the first entry it reaches, with the same count, first value and extraction hint."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=vjp", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "jvp", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.split_positive"
+desc = "`split(jvp(f))` of a single-writing function gives a forward half and a linear map: `fwd(2) = (4, lin)` with `lin(1) = 2`."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=split", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["split ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.split_refuses"
+desc = "`split` receives a lifted function that itself has several writings; it refuses at its own entry, not after the cut, with the extraction hint."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=split", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "split", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.transpose_positive"
+desc = "`transpose` of a single-writing linear function: the cotangent 1 reads 2 and the cotangent 3 reads 6."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=transpose", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["transpose ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.transpose_refuses"
+desc = "`transpose` refuses a multi-writing function at its entry and names the extraction; it does not transpose once per writing."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=transpose", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "transpose", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.grad_positive"
+desc = "The engine `grad` of a single-writing `with` function: `(w + w) * x` at w = 2, x = 3 has gradient 6 in w."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=grad", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["grad ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.grad_refuses"
+desc = "The engine `grad` refuses a multi-writing function at its entry; it does not silently pick one writing for the weight."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=grad", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "grad", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.with_grad_positive"
+desc = "The engine `with_grad` of a single-writing `with` function: `(w + w) * x` at w = 2, x = 3 reads value 12 and gradient 6."
+kind = "behavior"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=with_grad", "--arg", "tabled=false"]
+backends = ["nvm"]
+expect_exit = 0
+expect_output_contains = ["with_grad ok=true"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "single_writing_entry.with_grad_refuses"
+desc = "The engine `with_grad` refuses a multi-writing function at its entry, naming the extraction first; it does not read once per writing."
+kind = "negative"
+case = "../../../cases/compile/transforms/single_writing_entry.cml"
+args = ["${case}", "--arg", "op=with_grad", "--arg", "tabled=true"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::SeveralWritings"
+expect_diagnostic_code = "0x0400022B"
+expect_output_contains = ["SeveralWritings", "with_grad", "number of values with several writings:", "first:", "extract<cost>", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

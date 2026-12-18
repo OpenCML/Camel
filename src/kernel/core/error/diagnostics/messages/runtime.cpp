@@ -454,6 +454,14 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             },
         },
         {
+            RuntimeDiag::SeveralWritings,
+            {
+                "SeveralWritings",
+                "'{0}' reads only a function in which every value has one writing; number of values with several writings: {1} (first: {2}).",
+                "A value with several writings is a class that saturation left; a program transform reads one writing per value, and it neither chooses one for you nor runs once per writing. Extract first: write 'f->extract<cost>' on the function value, or put 'rewrite::extract cost=<module>::<function>' before the transform, for example 'rewrite::extract cost=rules::nodes'.",
+            },
+        },
+        {
             RuntimeDiag::PassesNeverRun,
             {
                 "PassesNeverRun",

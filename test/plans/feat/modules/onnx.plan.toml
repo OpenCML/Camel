@@ -3687,3 +3687,15 @@ expect_exit = 0
 expect_stdout_contains = ["counter-check: refused"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 300000
+
+[[tests]]
+name = "writings_refuse_export"
+desc = "ONNX export reads only a single-writing function: a program left with several writings by `std::cxx::saturate` is refused by the pass driver at the export's entry, before the exporter runs. The refusal names the pass and the extraction to put before it (`rewrite::extract cost=...`) and writes no model; this is the entry check the export has, not a per-writing export."
+kind = "negative"
+case = "../../../cases/mm/writings/saturate_draw.cml"
+args = ["${case}", "std::cxx::saturate", 'onnx::export_model out="${test_tmp}/writings_refuse_export.onnx"', "std::nop"]
+backends = false
+expect_exit = 1
+expect_output_contains = ["PassNeedsExtraction", "onnx::export_model", "rewrite::extract cost="]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

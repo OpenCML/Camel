@@ -8,7 +8,10 @@
 #include "camel/runtime/writings.h"
 #include "writings_internal.h"
 
+#include "camel/core/context/context.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/tags.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
@@ -482,6 +485,68 @@ GraphWritings graphWritings(
         classes.values.push_back(std::move(value));
     }
     return classes;
+}
+
+std::optional<SeveralWritings> severalWritingsOf(
+    const Program &program, const GCGraph *root, camel::core::context::Context *context) {
+    if (root == nullptr) {
+        return std::nullopt;
+    }
+    SeveralWritings found;
+    for (GCGraph *graph : collectReachableGraphs(program, const_cast<GCGraph *>(root))) {
+        if (graph == nullptr || graph->executable()) {
+            continue;
+        }
+        const GraphWritings classes = graphWritings(program, graph, context);
+        if (classes.values.empty()) {
+            continue;
+        }
+        if (found.values == 0) {
+            const GraphWritings::Value &first = classes.values.front();
+            found.origin = static_cast<camel::source::origin_id_t>(graph->nodeOrigin(first.root));
+            found.first  = "'" + graph->name() + "'";
+            const auto sources = context != nullptr ? context->sourceContext() : nullptr;
+            if (sources != nullptr && found.origin != camel::source::kInvalidOriginId) {
+                std::string path       = sources->pathForOrigin(found.origin);
+                const size_t separator = path.find_last_of("/\\");
+                if (separator != std::string::npos) {
+                    path.erase(0, separator + 1);
+                }
+                if (!path.empty()) {
+                    const camel::core::error::CharRange place =
+                        sources->resolveOrigin(found.origin);
+                    found.first = "'" + graph->name() + "' at " + path + ":" +
+                                  std::to_string(place.start.line + 1) + ":" +
+                                  std::to_string(place.start.character + 1);
+                }
+            }
+        }
+        found.values += classes.values.size();
+    }
+    if (found.values == 0) {
+        return std::nullopt;
+    }
+    return found;
+}
+
+void raiseSeveralWritings(const SeveralWritings &found, std::string_view reader) {
+    camel::core::error::ExecutionSiteHint hint;
+    hint.cachedOrigin  = found.origin;
+    hint.keepRaiseSite = true;
+    throw camel::core::error::RuntimeFault(
+        camel::core::error::RuntimeDiag::SeveralWritings,
+        {std::string(reader), std::to_string(found.values), found.first},
+        "",
+        nullptr,
+        hint);
+}
+
+void requireSingleWriting(
+    const Program &program, const GCGraph *root, camel::core::context::Context &context,
+    std::string_view reader) {
+    if (const auto found = severalWritingsOf(program, root, &context)) {
+        raiseSeveralWritings(*found, reader);
+    }
 }
 
 } // namespace camel::runtime
