@@ -1467,22 +1467,19 @@ void Builder::linkUnits() {
     std::uint32_t holes = 0;
     if (!actualIds.empty()) {
         const std::uint32_t last = *actualIds.rbegin();
-        for (std::uint32_t id = 0; id <= last; ++id) {
+        for (std::uint32_t id = 1; id <= last; ++id) {
             if (!actualIds.contains(id)) {
                 ++holes;
             }
         }
     }
-    std::uint32_t base       = 0;
-    std::uint32_t firstOwned = UINT32_MAX;
+    // Graph ids start at 1 (0 is the invalid id), so the base is the first id a unit owns; every
+    // id before it is the root graph or something the build made before a unit was in force. A
+    // missing id before the first unit is a hole, not part of any unit's base.
+    std::uint32_t base = 0;
     for (const auto &[unit, ids] : ownedIds) {
         if (!ids.empty()) {
-            firstOwned = std::min(firstOwned, ids.front());
-        }
-    }
-    for (const std::uint32_t id : actualIds) {
-        if (id < firstOwned) {
-            ++base; // the root graph and whatever the build made before a unit was in force
+            base = base == 0 ? ids.front() : std::min(base, ids.front());
         }
     }
     std::uint32_t offBase        = 0;
@@ -1530,7 +1527,7 @@ void Builder::linkUnits() {
     program_->linkExaminedGraphs_ = examinedGraphs;
     if (offBase != 0 || split != 0 || holes != 0) {
         CAMEL_LOG_WARN_S(
-            "UnitLink",
+            "UnitAssembly",
             "the unit numbering is not the assembly {} names: offBase {} split {} holes {}; no "
             "reference is rewritten",
             "linkOrder_",
