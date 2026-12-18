@@ -11,6 +11,8 @@
 #include "builder_types.h"
 #include "name_layers.h"
 
+#include "camel/compile/cache/unit_link.h"
+
 #include <map>
 #include <set>
 #include <string_view>
@@ -93,6 +95,11 @@ class Builder {
         FunctionType *expected = nullptr);
 
     compile_graph_ptr_t rootGraph() const { return program_->rootGraph_; }
+    /// The units the program has linked from read-back bodies. A unit read back from the module
+    /// cache is in this table after its graphs are in the program; the table is the program's, not
+    /// a unit's, because the numbers in a row belong to this program.
+    camel::compile::cache::LoadedUnits &loadedUnits() { return program_->loadedUnits_; }
+    const camel::compile::cache::LoadedUnits &loadedUnits() const { return program_->loadedUnits_; }
 
     /// Records what the program is made of: the root graph's subgraphs as this build left them,
     /// by identity. Called at the end of a build that calls an entry (`buildProgram`,
@@ -4879,6 +4886,10 @@ class Builder {
         // use (builderFor) and alive as long as the program: a unit's graphs outlive the build that
         // made them.
         std::unordered_map<const ModuleUnit *, std::unique_ptr<Builder>> unitBuilders_;
+        // ---- The units read back into this program ----
+        // The link table of the units whose graphs came from a body. It is the program's, like the
+        // ownership and numbering tables above; a unit's own row is in it after the link.
+        camel::compile::cache::LoadedUnits loadedUnits_;
     };
 };
 

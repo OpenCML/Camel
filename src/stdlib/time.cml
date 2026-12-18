@@ -23,8 +23,10 @@ export func now() => float uses var clock
 /// schedule was late, so no moment read before the wait could have given it. Waiting is an access
 /// to the clock and therefore a write of it (design principles 3.3), ordered with the reads and
 /// writes of the function it is written in. The wait belongs to the runtime: the moment is held in
-/// its table and the caller's thread sleeps on that entry, so nothing runs on the caller's account
-/// while it waits and the wait itself costs no execution unit.
+/// its table, the runtime marks the node complete when the table takes the arrival, and only then
+/// do its successors become ready. The wait itself costs no execution unit; a back end that runs
+/// one node at a time may instead wait on its entry, which is the same wait with no other runnable
+/// work to overlap.
 /// @effect waits on the clock
 /// @fails fault `InvalidArgument` when t is not a number
 /// @example until(now() + 0.05)    // 1791806400.30

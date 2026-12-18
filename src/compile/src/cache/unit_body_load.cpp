@@ -33,13 +33,28 @@ UnitBodyLoadResult refuse(std::string detail) {
 
 } // namespace
 
-UnitBodyLoadResult
-loadUnitBodyIntoProgram(const UnitBody &body, GraphId firstGraphId, Program &program) {
+UnitBodyLoadResult loadUnitBodyIntoProgram(
+    const UnitBody &body, GraphId firstGraphId, Program &program, GraphId unitRoot,
+    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
+    if (!body.graphs.empty() && !resolvedCallees.empty() &&
+        resolvedCallees.size() != body.graphs.size()) {
+        return refuse(
+            std::format(
+                "the body holds {} graph(s) and the caller resolved {} callee table(s)",
+                body.graphs.size(),
+                resolvedCallees.size()));
+    }
     if (body.graphs.empty()) {
         return refuse("the body holds no graphs");
+    }
+    if (camel::runtime::isValid(unitRoot) && program.graph(unitRoot) == nullptr) {
+        return refuse(
+            std::format(
+                "the unit root {} is not a graph of the target program",
+                camel::runtime::toValue(unitRoot)));
     }
     const std::size_t count = body.graphs.size();
     if (count > std::numeric_limits<std::uint32_t>::max()) {
@@ -68,23 +83,68 @@ loadUnitBodyIntoProgram(const UnitBody &body, GraphId firstGraphId, Program &pro
                     graph.segment,
                     body.segmentCount));
         }
-        for (const UnitBodyCallee &callee : graph.callees) {
-            if (callee.external) {
-                return refuse(
-                    std::format(
-                        "the body's graph {} calls unit '{}' graph {}; this slice resolves only "
-                        "callees of the unit itself",
-                        i,
-                        callee.moduleKey,
-                        callee.localId));
+        if (!resolvedCallees.empty() && resolvedCallees[i].size() != graph.callees.size()) {
+            return refuse(
+                std::format(
+                    "the body's graph {} has {} callee(s) and the caller resolved {} target(s)",
+                    i,
+                    graph.callees.size(),
+                    resolvedCallees[i].size()));
+        }
+        for (std::size_t j = 0; j < graph.callees.size(); ++j) {
+            const UnitBodyCallee &callee = graph.callees[j];
+            if (resolvedCallees.empty()) {
+                if (callee.external) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} calls unit '{}' graph {} and the caller resolved "
+                            "no targets for it",
+                            i,
+                            callee.moduleKey,
+                            callee.localId));
+                }
+                if (callee.localId >= count) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} calls local graph {} and the body has {} graph(s)",
+                            i,
+                            callee.localId,
+                            count));
+                }
+                continue;
             }
-            if (callee.localId >= count) {
+            const UnitBodyCalleeTarget &target = resolvedCallees[i][j];
+            const std::uint64_t targetNumber   = target.programGraphNumber;
+            if (targetNumber == 0) {
                 return refuse(
-                    std::format(
-                        "the body's graph {} calls local graph {} and the body has {} graph(s)",
-                        i,
-                        callee.localId,
-                        count));
+                    std::format("the body's graph {} names callee {} as no program graph", i, j));
+            }
+            if (callee.external) {
+                if (target.moduleKey != callee.moduleKey || target.localId != callee.localId) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} names unit '{}' graph {} and the caller resolved "
+                            "unit '{}' graph {}",
+                            i,
+                            callee.moduleKey,
+                            callee.localId,
+                            target.moduleKey,
+                            target.localId));
+                }
+            } else {
+                const GraphId expected = static_cast<GraphId>(first + callee.localId);
+                if (target.moduleKey != body.unit || target.localId != callee.localId ||
+                    target.programGraphNumber != camel::runtime::toValue(expected)) {
+                    return refuse(
+                        std::format(
+                            "the body's graph {} names its own graph {} and the caller resolved "
+                            "unit '{}' graph {} as program graph {}",
+                            i,
+                            callee.localId,
+                            target.moduleKey,
+                            target.localId,
+                            targetNumber));
+                }
             }
         }
     }
@@ -92,8 +152,12 @@ loadUnitBodyIntoProgram(const UnitBody &body, GraphId firstGraphId, Program &pro
     std::vector<std::vector<GraphId>> refs(count);
     for (std::size_t i = 0; i < count; ++i) {
         refs[i].reserve(body.graphs[i].callees.size());
-        for (const UnitBodyCallee &callee : body.graphs[i].callees) {
-            refs[i].push_back(static_cast<GraphId>(first + callee.localId));
+        for (std::size_t j = 0; j < body.graphs[i].callees.size(); ++j) {
+            if (resolvedCallees.empty()) {
+                refs[i].push_back(static_cast<GraphId>(first + body.graphs[i].callees[j].localId));
+            } else {
+                refs[i].push_back(static_cast<GraphId>(resolvedCallees[i][j].programGraphNumber));
+            }
         }
     }
 
@@ -112,7 +176,7 @@ loadUnitBodyIntoProgram(const UnitBody &body, GraphId firstGraphId, Program &pro
         context.id                  = static_cast<GraphId>(first + i);
         context.refs                = std::span<const GraphId>(refs[i].data(), refs[i].size());
         context.resolveLocal        = resolveLocal;
-        context.unitRoot            = kInvalidGraphId;
+        context.unitRoot            = unitRoot;
         const GraphBlockLoad loaded = camel::runtime::loadGraphBlock(body.graphs[i].block, context);
         if (!loaded.loaded) {
             return refuse(std::format("the body's graph {}: {}", i, loaded.detail));

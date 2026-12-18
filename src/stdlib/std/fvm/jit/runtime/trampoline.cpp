@@ -8,7 +8,6 @@
  */
 
 #include "trampoline.h"
-#include "camel/core/exec/stream_activity.h"
 
 #include "../../bytecode_semantics.h"
 
@@ -449,7 +448,9 @@ slot_t jitHelperLoopBegin(slot_t *slots, void *ctx, size_t pc) {
         Bytecode &bc = static_cast<Bytecode *>(const_cast<void *>(jc->base))[pc];
         Frame *frame = reinterpret_cast<Frame *>(slots[0]);
         GUARD(bc.extra()->loop != nullptr, "A loop bytecode has no ExecLoop.");
-        camel::core::exec::setRegionOpener(nullptr);
+        // The pass's region opener is installed for the activation that entered the compiled code
+        // (`invokeJitEntry`, `callBorrowed`), so a stream consumption here opens the producer in
+        // this back end's own activity, as the interpreter's loop events do.
         camel::execute::loopBegin(*frame, *bc.extra()->loop);
         return NullSlot;
     });

@@ -30,14 +30,18 @@
  * back. The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
  * container's answer stays `RecordOnly` -- the record and the unit's bytes are there, and the
  * loading half that would take them is not wired into the cache yet. The same check then compiles a
- * small unit in process, freezes two of its function graphs into a body, loads them into a new
- * program and compares the loaded graphs with the source graphs in `std::jgir canonical=true` form.
+ * small unit in process, freezes two of its function graphs into a body, loads them without a root
+ * and links them into a target program's root, links a second unit that calls the first through the
+ * unit table, and compares the loaded graphs with the source graphs in `std::jgir canonical=true`
+ * form. The owner and the callee links are read directly, because the canonical form does not show
+ * either.
  *
  * It writes nothing outside its temporary directory and deletes that directory on the way out.
  */
 
 #include "camel/compile/cache/unit_body_load.h"
 #include "camel/compile/cache/unit_cache.h"
+#include "camel/compile/cache/unit_link.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/userdef.h"
@@ -290,27 +294,95 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
 
-    // The target is a program of the same context's graph space: binding a graph into a
-    // manager-owned program is what gives the graph the fact store validation reads its control
-    // regions from. A Program made on the stack outside a context has no such store.
-    camel::runtime::Program &target = *context->reserveProgram();
-    const camel::compile::cache::UnitBodyLoadResult loaded =
-        camel::compile::cache::loadUnitBodyIntoProgram(
-            bodyRead, camel::runtime::GraphId{1}, target);
-    if (!loaded.loaded) {
-        std::cout << "     load said: " << loaded.detail << '\n';
+    const char *names[] = {"u_twice", "u_quad"};
+
+    // A load without a root: the graph arrives with no owner. This is the form a caller uses while
+    // the unit's top-level segment does not exist yet. The target is a program of the same
+    // context's graph space: binding a graph into a manager-owned program is what gives the graph
+    // the fact store validation reads its control regions from. A Program made on the stack outside
+    // a context has no such store.
+    {
+        camel::runtime::Program &rootless = *context->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult loaded =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                bodyRead, camel::runtime::GraphId{1}, rootless);
+        if (!loaded.loaded) {
+            std::cout << "     rootless load said: " << loaded.detail << '\n';
+        }
+        check(loaded.loaded, "the body loads into a program that has no root yet");
+        if (!loaded.loaded || loaded.graphs.size() != selected.size()) {
+            return;
+        }
+        for (std::size_t i = 0; i < selected.size(); ++i) {
+            check(
+                loaded.graphs[i]->outerGraphId() == camel::runtime::kInvalidGraphId,
+                std::string("graph ") + names[i] +
+                    ": a load without a root leaves its owner invalid");
+        }
     }
-    check(loaded.loaded, "the body loads into a new program");
-    if (!loaded.loaded || loaded.graphs.size() != selected.size()) {
+
+    // A target program with an entry of its own, so it has a root the unit can belong to. The
+    // unit's graphs are linked into it at numbers this target's allocator gives, not the source
+    // program's numbers: the target is a different program of the same process.
+    auto targetDiagnostics =
+        std::make_shared<camel::core::error::Diagnostics>("camel-unitcache", mainText);
+    auto targetParser = std::make_shared<camel::parse::CamelParser>(targetDiagnostics);
+    auto targetContext = camel::core::context::Context::create(
+        camel::core::context::EntryConfig{
+            .entryDir = entryDir,
+            .entryFile = mainText,
+            .searchPaths = camel::utils::buildModuleSearchPaths(entryDir),
+        },
+        camel::core::error::DiagsConfig{});
+    auto targetMain = std::make_shared<camel::core::module::UserDefinedModule>(
+        camel::utils::moduleNameOfFile(mainText), mainText, targetContext, targetParser);
+    targetContext->setMainModule(targetMain);
+    {
+        std::ifstream targetFile(mainPath);
+        targetParser->parse(targetFile);
+    }
+    camel::core::module::compileForLoad(
+        targetMain, camel::core::module::CompileStage::Done);
+    check(targetMain->loaded(), "an entry program of the same source compiles as the link target");
+    if (!targetMain->loaded()) {
+        targetDiagnostics->dump(std::cerr, false);
+        return;
+    }
+    const camel::runtime::Program *target = targetContext->runtimeProgram();
+    check(
+        target != nullptr && target->root() != nullptr,
+        "the link target has an entry graph to own the unit's graphs");
+    if (target == nullptr || target->root() == nullptr) {
+        return;
+    }
+    camel::runtime::Program &targetProgram = *const_cast<camel::runtime::Program *>(target);
+
+    auto reserveRange = [&](std::size_t count) -> camel::runtime::GraphId {
+        const camel::runtime::GraphId first = targetContext->graphIds().allocate();
+        for (std::size_t i = 1; i < count; ++i) {
+            (void)targetContext->graphIds().allocate();
+        }
+        return first;
+    };
+
+    camel::compile::cache::LoadedUnits loadedUnits;
+    const camel::runtime::GraphId rootId = targetProgram.root()->id();
+    const camel::runtime::GraphId firstLocal = reserveRange(selected.size());
+    camel::compile::cache::UnitLinkResult local = camel::compile::cache::linkUnitBodyIntoProgram(
+        bodyRead, firstLocal, rootId, targetProgram, loadedUnits);
+    if (!local.linked) {
+        std::cout << "     link said: " << local.detail << '\n';
+    }
+    check(local.linked, "the body links into the target's root");
+    if (!local.linked || local.graphs.size() != selected.size()) {
         return;
     }
 
-    const char *names[] = {"u_twice", "u_quad"};
     for (std::size_t i = 0; i < selected.size(); ++i) {
         const std::string sourceCanonical =
             dumpCanonicalRuntimeGraph(*source, selected[i]);
         const std::string loadedCanonical =
-            dumpCanonicalRuntimeGraph(target, loaded.graphs[i]);
+            dumpCanonicalRuntimeGraph(targetProgram, local.graphs[i]);
         std::cout << "source graph " << names[i] << ": " << sourceCanonical.size()
                   << " canonical bytes, sha256 "
                   << camel::utils::sha256Hex(sourceCanonical) << '\n';
@@ -318,13 +390,104 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
                   << " canonical bytes, sha256 "
                   << camel::utils::sha256Hex(loadedCanonical) << '\n';
         check(
-            selected[i]->name() == loaded.graphs[i]->name(),
+            selected[i]->name() == local.graphs[i]->name(),
             std::string("graph ") + names[i] + ": the loaded graph keeps its name");
         check(
             sourceCanonical == loadedCanonical,
             std::string("graph ") + names[i] +
                 ": source and loaded canonical bytes are identical");
+        check(
+            local.graphs[i]->outerGraphId() == rootId,
+            std::string("graph ") + names[i] +
+                ": the linked graph is owned by the target root");
     }
+    const camel::compile::cache::LoadedUnit *localRow = loadedUnits.find("unitload_lib");
+    check(
+        localRow != nullptr && localRow->graphCount == selected.size() &&
+            localRow->firstGraphId == firstLocal && localRow->graphs.size() == selected.size(),
+        "the linked unit is in the table at the numbers its graphs took");
+    bool localCallLandsOnItsUnit = false;
+    for (const camel::runtime::GraphId callee : local.graphs[1]->refs()) {
+        if (callee == local.unit.graphs[0]) {
+            localCallLandsOnItsUnit = true;
+        }
+    }
+    check(
+        localCallLandsOnItsUnit,
+        "the unit's own call lands on the graph it was linked to");
+
+    // A second unit calls the first unit's graph. Its body stores that callee as the first unit's
+    // key and id, so the link has to resolve it through the table, not through a source program's
+    // number: the target program's own copy of the library is not what this unit calls.
+    camel::compile::cache::UnitBody extraBody = bodyRead;
+    extraBody.unit = "unitload_extra";
+    bool switchedToExternal = false;
+    for (camel::compile::cache::UnitBodyGraph &graph : extraBody.graphs) {
+        for (camel::compile::cache::UnitBodyCallee &callee : graph.callees) {
+            if (!callee.external && graph.localId == 1 && callee.localId == 0) {
+                callee.external  = true;
+                callee.moduleKey = "unitload_lib";
+                switchedToExternal = true;
+            }
+        }
+    }
+    check(
+        switchedToExternal,
+        "the second unit's body names the first unit's graph as an external callee");
+    if (!switchedToExternal) {
+        return;
+    }
+    const camel::runtime::GraphId firstExtra = reserveRange(selected.size());
+    camel::compile::cache::UnitLinkResult extra = camel::compile::cache::linkUnitBodyIntoProgram(
+        extraBody, firstExtra, rootId, targetProgram, loadedUnits);
+    if (!extra.linked) {
+        std::cout << "     second link said: " << extra.detail << '\n';
+    }
+    check(extra.linked, "a unit that calls a unit already in the table links");
+    if (!extra.linked) {
+        return;
+    }
+    for (std::size_t i = 0; i < selected.size(); ++i) {
+        check(
+            dumpCanonicalRuntimeGraph(*source, selected[i]) ==
+                dumpCanonicalRuntimeGraph(targetProgram, extra.graphs[i]),
+            std::string("graph ") + names[i] +
+                ": the cross-unit link leaves canonical bytes unchanged");
+        check(
+            extra.graphs[i]->outerGraphId() == rootId,
+            std::string("graph ") + names[i] +
+                ": the cross-unit link keeps the target root as owner");
+    }
+    bool callLandsOnTheOtherUnit = false;
+    for (const camel::runtime::GraphId callee : extra.graphs[1]->refs()) {
+        if (callee == local.unit.graphs[0]) {
+            callLandsOnTheOtherUnit = true;
+        }
+    }
+    check(
+        callLandsOnTheOtherUnit,
+        "the second unit's call lands on the first unit's linked graph");
+    check(
+        loadedUnits.size() == 2 && loadedUnits.find("unitload_extra") != nullptr &&
+            loadedUnits.find("unitload_extra")->firstGraphId == firstExtra,
+        "both linked units are in the table at their own numbers");
+
+    // A call to a unit no table holds is refused before a graph is bound or a row is added.
+    camel::compile::cache::UnitBody missingBody = extraBody;
+    for (camel::compile::cache::UnitBodyGraph &graph : missingBody.graphs) {
+        for (camel::compile::cache::UnitBodyCallee &callee : graph.callees) {
+            if (callee.external) {
+                callee.moduleKey = "unit_not_loaded";
+            }
+        }
+    }
+    const camel::runtime::GraphId firstMissing = reserveRange(selected.size());
+    camel::compile::cache::UnitLinkResult missing = camel::compile::cache::linkUnitBodyIntoProgram(
+        missingBody, firstMissing, rootId, targetProgram, loadedUnits);
+    check(
+        !missing.linked && targetProgram.graph(firstMissing) == nullptr &&
+            loadedUnits.size() == 2,
+        "a call to a unit the table does not hold is refused before binding");
 }
 
 /// One unit body, twice through the format, then twice through a program's numbering, then once

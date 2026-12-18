@@ -16,6 +16,7 @@
 #include <sched.h>
 #endif
 
+#include "camel/core/arrival_table.h"
 #include "camel/core/context/context.h"
 #include "camel/core/context/frame_activities.h"
 #include "camel/core/type/resolver.h"
@@ -304,7 +305,8 @@ size_t hardwareThreadCount() {
 }
 
 Context::Context(const EntryConfig &entryConf, const DiagsConfig &diagConf)
-    : frameActivities_(std::make_unique<FrameActivities>()), entryConfig_(entryConf),
+    : arrivalTable_(std::make_unique<camel::execute::ArrivalTable>()),
+      frameActivities_(std::make_unique<FrameActivities>()), entryConfig_(entryConf),
       diagConfig_(diagConf), resolver_(entryConf.entryDir, entryConf.searchPaths) {
     gLiveContexts.fetch_add(1, std::memory_order_acq_rel);
 }
@@ -315,6 +317,9 @@ size_t Context::threadLimit() const {
 
 Context::~Context() {
     gLiveContexts.fetch_sub(1, std::memory_order_acq_rel);
+    // The run is over: stop its clock and wake whatever wait was still held before the frames and
+    // graphs a continuation would touch are given up. The table is the context's and goes with it.
+    arrivalTable_.reset();
     // Runtime function objects stored inside modules may consult GCGraph-backed
     // closure metadata during teardown. Release module-owned runtime data before
     // dropping the graph closure so those metadata pointers stay valid for the
