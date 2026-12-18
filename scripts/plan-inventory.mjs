@@ -1235,25 +1235,53 @@ function moduleRoots(from) {
 // are checks in their own right are listed in SELF_CHECK_ENTRY_POINTS, and the fixtures beside
 // them (`scratch_probe.mjs`, `selftest_probe.mjs`, `backend_echo.mjs`, the
 // fixture plans) are inputs of those two rather than checks that stand alone.
+//
+// The plugin's checks are run by hand from one entry, `internal/tools/camel-oversight/self-check.mjs`,
+// which starts the nine checks in its list. The entry is named in SELF_CHECK_ENTRY_POINTS; the
+// checks it starts are tool-internal tests, inputs of that entry rather than checks of their own,
+// and are recorded with it in SELF_CHECK_EXCEPTIONS below.
 const SELF_CHECK_ROOTS = ['test/tools', 'internal/tools', 'scripts']
+const SELF_CHECK_PLUGIN_ENTRY = 'internal/tools/camel-oversight/self-check.mjs'
+const SELF_CHECK_PLUGIN_INPUTS = [
+    'test/tools/oversight-binding.test.mjs',
+    'test/tools/oversight-items-enforce.test.mjs',
+    'test/tools/oversight-items.test.mjs',
+    'test/tools/oversight-new-reds.test.mjs',
+    'test/tools/oversight-redeliver.test.mjs',
+    'test/tools/oversight-test-time.test.mjs',
+    'internal/tools/camel-oversight-refs.test.mjs',
+    'internal/tools/camel-oversight-reload.test.mjs',
+    'internal/tools/camel-oversight/stuck.test.mjs',
+]
 const SELF_CHECK_ENTRY_POINTS = new Set([
     'test/tools/selftest/run.mjs',
     'test/tools/selftest/selection-cases.mjs',
+    SELF_CHECK_PLUGIN_ENTRY,
 ])
 
-// Empty, and that is the reading this list is here to keep: the nineteen `*.test.ps1` were recorded
-// in it with one reason (`a plan cannot start it: the build host is Linux and has no pwsh`), and
-// they are now entries of `test/plans/feat/tools/selfchecks.plan.toml` instead -- each one through
+// This list was empty on purpose: the nineteen `*.test.ps1` were recorded in it with one reason
+// (`a plan cannot start it: the build host is Linux and has no pwsh`), and they are now entries of
+// `test/plans/feat/tools/selfchecks.plan.toml` instead -- each one through
 // `test/tools/pwsh-selfcheck.mjs`, with the bridge's `--probe` as its `skip_unless`, so a host
 // without a pwsh skips it **with the reason on the line** rather than leaving the file unnamed. A
 // skip is a number in `[SUMMARY]`; a name in this list is not.
 //
-// The list stays because the shape is what the ledger offers a self-check that really cannot be
-// started by any plan, and an entry here is still checked both ways: a recorded file that does not
-// exist is stale, and a recorded file that a plan names must have its entry removed.
-export const SELF_CHECK_EXCEPTIONS = []
+// It now records the plugin's hand-run entry and the checks that entry starts. No language test
+// plan starts the entry, and its inputs would otherwise be named as self-checks no plan starts; the
+// ledger records the names and does not judge each input as a check of its own. An entry is still
+// checked both ways: a recorded file that does not exist is stale, and a recorded file that a plan
+// names or a started file imports must have its entry removed.
+const SELF_CHECK_PLUGIN_INPUT_REASON =
+    'a tool-internal test: an input of the plugin self-check entry, run by hand rather than by a language plan'
+export const SELF_CHECK_EXCEPTIONS = [
+    {
+        file: SELF_CHECK_PLUGIN_ENTRY,
+        reason: 'the plugin checks are run by hand when the plugin changes; the language test plans do not start them',
+    },
+    ...SELF_CHECK_PLUGIN_INPUTS.map((file) => ({ file, reason: SELF_CHECK_PLUGIN_INPUT_REASON })),
+]
 
-// The files the ledger judges: a name that says "test", and the two self-test entry points. Read
+// The files the ledger judges: a name that says "test", and the self-test and plugin entry points. Read
 // from the tree, so a new self-check appears here by being written, not by being listed.
 function selfCheckFiles() {
     const out = []
@@ -1294,7 +1322,8 @@ function planNamedFiles() {
 // `test/tools/lib/*.mjs`, and the two self-test entry points import the probes beside them. A
 // helper is read on every run of the file that imports it, so its red is that run's red. Judging it
 // as "no plan names it" would count one defect twice and would push a helper into
-// SELF_CHECK_EXCEPTIONS, which is the list this ledger keeps empty on purpose.
+// SELF_CHECK_EXCEPTIONS, which holds only checks no plan starts: the plugin's hand-run entry and
+// the tool-internal tests it starts.
 //
 // So "started" is a plan's values plus the import closure of the files those values start, along
 // the real imports and not along the names: a file that mentions a helper in a comment, in a string
