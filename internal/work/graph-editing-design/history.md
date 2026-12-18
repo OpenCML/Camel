@@ -142,3 +142,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-18 负责人：裁定（第 9 节第 4 条）
 
 取 (a)：标准库里一个调度模块声明 `#unroll`、`#tile`、`#fuse` 并给读它们的遍，这个遍是 `std::opt` 的一步，默认优化流水线里标签就起作用。负责人补一句：`tiles` 不归 `std::opt` 管，它是 AI 领域库的事。由此写明：`tiles` 是领域库，是这组标签的另一个读者——它导入调度模块的标签声明来读，调度模块与 `std::opt` 都不认识 `tiles`，依赖只从领域库指向标准库；`std::opt` 不包含 `tiles::compile`。
+
+## 2026-12-18 负责人：裁定（第 9 节第 2 条）
+
+取 (a)：去函数化的族 `enum` 与分派函数用语言写——补两样：由类型的元组推出 `enum` 的原语类型函数（与 `fields T` 推出结构体同形），`static for` 按 `enum` 的变体展开；规则右边的 `static` 部分实例化 `enum`、`static for` 生成分派的 `match` 臂。去函数化因此整个是 Camel 写的库，C++ 版（`src/stdlib/std/cxx/opt/defun/`）覆盖后撤下；两项扩展也给用户自己的分族变换用。随之写进原则：遍在运行时实例化出的命名类型与源码写的类型同等进图（2.3），原语表补"由类型的元组推出 `enum`"、`static for` 可按 `enum` 的变体展开（5.6）。
