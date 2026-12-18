@@ -298,21 +298,23 @@ node_handle_t Builder::expandStaticCall(
             std::vector<const std::vector<Reference> *> usingFrames;
             StaticBodyScope *staticBody;
             size_t staticDepth;
+            GCT::node_ptr_t expansionCall;
             RestBody *restBody;
             std::vector<RestBinding> restBindings;
             std::vector<std::vector<StaticValueBinding>> staticValues;
             explicit ExpansionState(Builder &b)
                 : self(b), graph(b.currGraph_), nodeScope(b.nodeScope_), graphScope(b.graphScope_),
                   decoratedScope(b.decoratedScope_), templateScope(b.templateScope_),
-                  bindings(b.typeBindings_), constas(b.constasBindings_), extents(b.extentBindings_),
-                  permissions(b.numericPermissions_), synced(b.synced_), varied(b.varied_),
-                  declaresVariable(b.declaresVariable_), calleeAllowed(b.genericCalleeAllowed_),
-                  lastSynced(b.lastSyncedNode_), syncedOverride(b.syncedBlockOverride_),
-                  unused(b.unusedStatement_), lastBlock(b.lastBlockStatement_),
-                  expected(b.expectedValueType_), module(b.module_),
-                  namespacePath(b.namespacePath_), usingFrames(b.usingFrames_),
+                  bindings(b.typeBindings_), constas(b.constasBindings_),
+                  extents(b.extentBindings_), permissions(b.numericPermissions_), synced(b.synced_),
+                  varied(b.varied_), declaresVariable(b.declaresVariable_),
+                  calleeAllowed(b.genericCalleeAllowed_), lastSynced(b.lastSyncedNode_),
+                  syncedOverride(b.syncedBlockOverride_), unused(b.unusedStatement_),
+                  lastBlock(b.lastBlockStatement_), expected(b.expectedValueType_),
+                  module(b.module_), namespacePath(b.namespacePath_), usingFrames(b.usingFrames_),
                   staticBody(std::exchange(b.activeStaticBody_, nullptr)),
                   staticDepth(std::exchange(b.staticDepth_, 0)),
+                  expansionCall(b.staticExpansionCall_),
                   restBody(std::exchange(b.activeRestBody_, nullptr)),
                   restBindings(std::move(b.restBindings_)),
                   staticValues(std::move(b.staticValueScopes_)) {
@@ -346,6 +348,7 @@ node_handle_t Builder::expandStaticCall(
                 self.usingFrames_          = std::move(usingFrames);
                 self.activeStaticBody_     = staticBody;
                 self.staticDepth_          = staticDepth;
+                self.staticExpansionCall_  = expansionCall;
                 self.activeRestBody_       = restBody;
                 self.restBindings_         = std::move(restBindings);
                 self.staticValueScopes_    = std::move(staticValues);
@@ -354,6 +357,9 @@ node_handle_t Builder::expandStaticCall(
         instantiationDepth_ = outerDepth + 1;
         AttrScope attrs(currentAttrs_, body.attrs);
         currGraph_         = callerGraph;
+        // The body is built where the marked call stands: the known parts of the body are the
+        // marked call's own computations (design principles 6.5).
+        staticExpansionCall_  = call;
         module_            = body.module;
         namespacePath_     = body.namespacePath;
         usingFrames_       = body.usingFrames;

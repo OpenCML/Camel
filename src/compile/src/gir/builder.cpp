@@ -1729,6 +1729,15 @@ void Builder::buildFuncBody(
     } ruleRightSideRestore{buildingRuleRightSide_, outerRuleRightSide};
     buildingRuleRightSide_ =
         isRuleRightSideName(name) || (name.empty() && outerRuleRightSide);
+    // A body built on the way of an expanded `static` call (an instance the call asks for, a
+    // lambda written in its body) is a body of its own: the values the marked call bound are not
+    // the values its own computations read (design principles 6.5).
+    struct StaticExpansionRestore {
+        GCT::node_ptr_t &call;
+        GCT::node_ptr_t outer;
+        ~StaticExpansionRestore() { call = outer; }
+    } staticExpansionRestore{staticExpansionCall_, staticExpansionCall_};
+    staticExpansionCall_ = nullptr;
     // The function's graph has the permissions of its own body (which include those of the
     // code it is written in), not those of the place that asked for it to be built (a call
     // that instantiates a generic function, a block that declares it). The permission tags

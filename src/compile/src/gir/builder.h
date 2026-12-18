@@ -2096,6 +2096,12 @@ class Builder {
     /// part of it; a function it calls is its own body and is built as one.
     bool buildingRuleRightSide_ = false;
     bool buildingRuleRightSide() const { return buildingRuleRightSide_; }
+    /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
+    /// nothing. While it is set, a call the evaluator can compute from values this build knows is
+    /// computed where the graph is built: these are the known parts of the expanded body
+    /// (design principles 6.5). A body of its own built on the way (an instance the expansion
+    /// asks for, a lambda written in it) is not part of the expansion and clears it.
+    GCT::node_ptr_t staticExpansionCall_;
     /// Whether `name` is the name of a rule's right side (`name__rhs`, an instance `name__rhs<T>`).
     static bool isRuleRightSideName(const std::string &name);
     /// Remembers the body being built and the place it is built in, for a later `static` call of
@@ -2642,6 +2648,13 @@ class Builder {
     /// known is reported as a compile-time error instead of staying a run-time call (design
     /// principles 6.5).
     node_handle_t foldStaticCall(const GCT::node_ptr_t &call);
+    /// Computes one ordinary call inside the body of a `static` call being expanded, when every
+    /// argument is a value the build knows and the call is one the one evaluator reads (a
+    /// built-in operator, a declaration). A computation whose value the build cannot produce is
+    /// reported where the marked call stands; a call that keeps an effect, or has an argument the
+    /// build does not know, stays the code it was written as. Outside an expansion it is not
+    /// called.
+    node_handle_t foldKnownCallInStaticExpansion(const GCT::node_ptr_t &call, Type *expected);
     /// The evaluation of one call: resolves the callee, checks its purity, and runs its body
     /// through the evaluator `when` conditions use. `arguments` are the ordinary arguments,
     /// already evaluated; `evalArgument` evaluates a `with` argument expression. `buildFirst`
