@@ -1340,7 +1340,7 @@ struct ProgramEffects {
 };
 
 /// `graph` in one topological order: every node after every node its edges make it wait for (its
-/// data inputs, its control inputs, its sync and order predecessors), each node exactly once
+/// data inputs, its sync and its order predecessors), each node exactly once
 /// however many edges name it. One ordering pass per graph, not a reachability test per pair of
 /// effects: the program that made a pairwise test expensive (264 effects, 20 s) costs a graph order
 /// here. Nodes a rewrite removed are not in it, and neither is anything the order cannot place (the
@@ -1608,7 +1608,7 @@ std::string sharedResourceOf(const EffectSite &a, const EffectSite &b) {
 }
 
 /// Whether the graph itself makes `later` wait for `earlier`: a chain of edges from the one to the
-/// other, its data inputs, its control inputs, its sync and order predecessors. Two effects are in
+/// other, its data inputs, its sync and its order predecessors. Two effects are in
 /// the order the program wrote them in only when such a chain exists: two effects with no chain
 /// between them are placed by whichever order the graph was written out in, and a pass that writes
 /// the graph out again may place them the other way without having reordered anything.

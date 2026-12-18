@@ -1882,33 +1882,25 @@ gc_node_ref_t resolveTupleProjection(const GraphDraft &draft, gc_node_ref_t id) 
 
 /// A CALL rewritten into a direct FUNC no longer reads its callee value. When that value carried
 /// ordering (in sync code the callee is gated after the previous statement), the FUNC keeps it
-/// as a control input, so the statements before still run first. A callee that waits on nothing
-/// (a constant, a closure built from values) carries no ordering.
+/// as a wait, so the statements before still run first. A callee that waits on nothing (a
+/// constant, a closure built from values) carries no ordering.
 ///
-/// The test is `waitInputsOf` (the node's control and sync inputs, `GraphDraft::waitInputsOf`),
-/// so it answers "this value has something to wait for", not "this value is a statement". The two
-/// are not one question in either direction:
-///
-/// - a sync predecessor makes the value a chain statement: a sync edge may only end on one
-///   (`graph_edges.cpp`, `canEndSyncEdge` asks `graph::is_chain_statement` first, and the failure
-///   it guards is "ends on a node that is not a statement"), so on that side the value's wait is
-///   the statement's wait;
-/// - a control predecessor does not: nothing checks where a control edge ends, and control edges
-///   are written on values (`appendWait`, `control.cpp`; the gates in `gates.cpp`).
-///   Asking anyway is the safe side here: once the read of the callee is gone, nothing else keeps
-///   that control order, so a wait that is not a chain place is still kept;
-/// - a statement with no predecessor is not caught, deliberately: a chain head has nothing before
-///   it to wait for, and a call or a closure is a statement by its kind (`is_chain_statement`,
-///   `graph.cpp`). What such a node stood in is moved to the FUNC with `snapshotNodeInit`
-///   (`draft_inline.cpp`), which carries the control, order and sync inputs across because a
-///   rewrite that drops them loses where the node stood -- the comment on that function is the
-///   place that says so.
+/// The test is `waitInputsOf` (the node's sync predecessors, `GraphDraft::waitInputsOf`), so it
+/// answers "this value has something to wait for". A sync predecessor makes the value a chain
+/// statement: a sync edge may only end on one (`graph_edges.cpp`, `canEndSyncEdge` asks
+/// `graph::is_chain_statement` first, and the failure it guards is "ends on a node that is not a
+/// statement"). A statement with no predecessor is not caught, deliberately: a chain head has
+/// nothing before it to wait for, and a call or a closure is a statement by its kind
+/// (`is_chain_statement`, `graph.cpp`). What such a node stood in is moved to the FUNC with
+/// `snapshotNodeInit` (`draft_inline.cpp`), which carries the order and sync inputs across because
+/// a rewrite that drops them loses where the node stood -- the comment on that function is the
+/// place that says so.
 ///
 /// So this is not a hand-written copy of a predicate a pass asks (`may_be_rearranged`,
-/// `isValueOnly`, `is_chain_statement`), and it is deliberately not
-/// replaced by `is_chain_statement`: that question answers "no order to keep" for a value whose
-/// only wait is a control predecessor, and this one keeps that order -- the two cover different
-/// nodes, so neither answers for the other.
+/// `isValueOnly`, `is_chain_statement`), and it is deliberately not replaced by
+/// `is_chain_statement`: that question also answers for a call or a closure that is a statement by
+/// its kind and has no predecessor, which must not keep ordering for ordering's sake; this keeps
+/// only a wait the callee actually carries.
 ///
 /// Unmeasured: a callee whose value comes from a call that itself waits on nothing. Such a call is
 /// a statement by its kind, the test above answers "no order to keep", and whether that call's
@@ -2176,8 +2168,8 @@ bool devirtualizeStaticCallInDraft(
     gc_node_ref_t calleeRef = withInputs.front();
     if (unwrapGatedCallee) {
         // A gate orders the callee value without changing it (sync code gates a callee after
-        // the previous statement); look through it. keepCalleeOrdering keeps the gate as a
-        // control input of the rewritten FUNC, so statement ordering is preserved.
+        // the previous statement); look through it. keepCalleeOrdering keeps a wait for the gate
+        // on the rewritten FUNC, so statement ordering is preserved.
         // The step is camel::runtime::forwardedInputOf (camel/runtime/graph.h): a gate carries
         // its first ordinary input, then its first context input, not
         // ack() -- the last wait. Nothing to follow keeps the gate where it is.
@@ -2508,8 +2500,8 @@ DraftInlineResult inlineCallableInDraft(
     const bool callCarriesWait = !ctrlPreds.empty();
     const bool callOnAChain    = draft.hasWaits(funcNodeId);
     // The body waits where the call waited: a wait of its own, or a place on a block's chain. The
-    // chain is the one that outlives the control edge (docs/design/effects/edges.cn.md 5.3), so it
-    // is asked as a fact of its own and not only as part of the predecessors read above.
+    // chain is what carries the order into the body (docs/design/effects/edges.cn.md 5.3), so it is
+    // asked as a fact of its own and not only as part of the predecessors read above.
     const bool hasExternalCtrl = callCarriesWait || callOnAChain;
     // The statement(s) written after the call in its block: the call is replaced by the body's
     // result and the chain goes on from there, so 5.7's order edges have to reach exactly the nodes

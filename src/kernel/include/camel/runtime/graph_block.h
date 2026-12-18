@@ -8,7 +8,7 @@
  * The block is self-describing and versioned. Version 1.0 freezes the columns a GCGraph has today:
  * a 28-byte node record, the four input groups Norm, With, Sync and Order, 8-byte payload words,
  * and the permission, attribute and region columns. It is deliberately not the target layout of the
- * graph model's section 4.1 (a 16-byte node, Norm/With/Ctrl and 4-byte payload words): that layout
+ * graph model's section 4.1 (a 16-byte node, Norm/With and 4-byte payload words): that layout
  * is the graph model's step 3 and is not the storage this tree has. A block of version 1.x is
  * therefore a transitional format, and a tree that stores graph blocks under the target layout
  * writes version 2.

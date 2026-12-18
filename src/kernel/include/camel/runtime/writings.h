@@ -528,9 +528,9 @@ const Program *extractWritings(
 ///
 /// Only a node that is a pure function of its inputs takes part: a constant, a conversion, an
 /// access, a pure operator, not written in place and not reading a variable. Every other node is
-/// alone in its class. A control input does not keep a node out: it orders the computation, it
-/// does not make the value different (design principles 3.3, 3.4), and extraction gives the
-/// writing that stays the control inputs of every writing of its value. Two nodes are congruent
+/// alone in its class. A wait does not keep a node out: it orders the computation, it does not
+/// make the value different (design principles 3.3, 3.4), and extraction gives the writing that
+/// stays the waits of every writing of its value. Two nodes are congruent
 /// only in the same control region, the one `core.controlRegions` names (regions that only
 /// annotate where a node came from do not separate values), and with the same numeric permissions
 /// (design principles 7.5, op-semantics 6.4).
@@ -728,7 +728,7 @@ class DraftWritings : private WritingObserver {
     /// and `pendingBase` its queue: the round did not finish, so nothing of it lands.
     void abandonRound(const ApplicationMark &mark, size_t pendingBase);
     /// 1: the node takes part in congruence and in every match — it computes its value from its
-    /// data inputs; 2: it does not. A control input takes no part in this question: it orders the
+    /// data inputs; 2: it does not. A wait takes no part in this question: it orders the
     /// node, it does not make the value different (design principles 3.3, 3.4).
     uint8_t shapeOf(gc_node_ref_t node);
     bool writtenInPlace(gc_node_ref_t node);
@@ -744,7 +744,7 @@ class DraftWritings : private WritingObserver {
         const Pattern *pattern;
         gc_node_ref_t node;
     };
-    /// Matches `work[at..]`; `waits`, when given, collects the control inputs of every operator
+    /// Matches `work[at..]`; `waits`, when given, collects the waits of every operator
     /// term matched (the root included), so a rewrite can give them to the writing it builds.
     /// Returns whether any match was accepted (whether `emit` returned true).
     ///

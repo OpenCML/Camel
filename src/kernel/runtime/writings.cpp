@@ -250,9 +250,9 @@ bool readsWrittenSlot(
 }
 
 /// Whether a node of this shape computes its value from its data inputs alone, apart from the
-/// nodes it reads. A control input is not part of this question: it orders the node, it does not
-/// make the value different (design principles 3.3, 3.4), so a pure computation with a
-/// control input is a pure computation still. The kind asked about is the view's: the caller reads
+/// nodes it reads. A wait is not part of this question: it orders the node, it does not make the
+/// value different (design principles 3.3, 3.4), so a pure computation with a wait is a pure
+/// computation still. The kind asked about is the view's: the caller reads
 /// it from the node, and a removed place has none there (`viewHasNode`).
 bool shapeTakesPart(
     const GraphTransaction &transaction, camel::graph::NodeKind kind, gc_slot_idx_t dataIndex,
@@ -315,9 +315,9 @@ uint8_t DraftWritings::shapeOf(gc_node_ref_t node) {
                 draft_.withInputsOf(node),
                 [&](gc_node_ref_t in) { return writtenInPlace(in); });
         }
-        // 1: takes part; 2: does not. The control inputs are not asked: they order the node and
+        // 1: takes part; 2: does not. The waits are not asked: they order the node and
         // do not make the value different, so they neither keep it out of a class of
-        // writings nor out of a rule's term. A rewrite that replaces a node with control inputs
+        // writings nor out of a rule's term. A rewrite that replaces a node with waits
         // carries them over to the writing that replaces it (`rewrite`), so the order the program
         // wrote survives the replacement.
         takes[node] = yes ? 1 : 2;

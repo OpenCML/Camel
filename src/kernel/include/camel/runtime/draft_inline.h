@@ -78,7 +78,7 @@ bool specializeBoundFuncCallInDraft(
 /// captures bound into a specialization), or a closure built in this graph by FILL, whose graph
 /// is lifted so that the captures become trailing norm arguments. With `unwrapGatedCallee` a
 /// callee hidden behind gates (sync code gates a callee after the previous statement) is seen
-/// through; the FUNC keeps the gate as a control input, so ordering is preserved.
+/// through; the FUNC keeps a wait for the gate, so ordering is preserved.
 bool devirtualizeStaticCallInDraft(
     RuntimeGraphDraftSession &session, GraphTransaction &transaction, gc_node_ref_t callNodeId,
     bool unwrapGatedCallee = false);

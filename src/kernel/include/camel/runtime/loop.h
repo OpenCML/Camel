@@ -12,7 +12,7 @@
  *                 a stream links the rounds' upper bound after the space, so the state follows
  *                 that bound;
  *   With inputs   the results of its regions (the body's, the condition's) and the round port;
- *   Ctrl inputs   ordering;
+ *   Order         its order predecessors carry ordering;
  *   payload       the form, its collection count, and the regions (LoopCond, LoopBody).
  * The condition region takes s1 ... sk (its ports) and gives a bool; the body region takes the
  * element of the round -- for a space of several sequences with a stream, the round's number and

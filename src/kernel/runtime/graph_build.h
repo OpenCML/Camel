@@ -215,7 +215,7 @@ void collectStaticGraphRefsRecursive(
     std::unordered_set<const camel::core::rtdata::Object *> &visited);
 /// Structural checks on one encoded graph, in every build mode: node, slot and edge references
 /// in range, inputs and outputs mirroring each other, PICK arm counts, GATE with a value
-/// and a control input, FUNC with a callee, CALL with a callee input. Throws std::runtime_error;
+/// and a sync predecessor, FUNC with a callee, CALL with a callee input. Throws std::runtime_error;
 /// inside a pass that becomes RuntimeDiag::PassInternalError naming the pass.
 void validateRuntimeGraphPayload(const Program &program, const GCGraph *graph);
 /// The branch-arm invariant (branch_arms.cpp; docs/technical/17_graph_rewrite_api_contracts.md,
@@ -261,9 +261,9 @@ void validateRuntimeGraphPortTypes(
     const Program &program, const GCGraph *graph, GraphState state = GraphState::Executable);
 
 /// What the commit delivered, read back against the draft it encoded: `graph`, the graph the
-/// program holds for `transaction`'s draft, must hold exactly the draft's edges -- the four kinds
-/// (a data port in its normal and its context run, a control input, an order edge, a sync edge),
-/// both ways, in the numbering the encoder gave the draft's nodes. `name` is the graph's name, for
+/// program holds for `transaction`'s draft, must hold exactly the draft's edges -- the four groups
+/// (normal and context data ports, a sync edge, an order edge), both ways, in the numbering the
+/// encoder gave the draft's nodes. `name` is the graph's name, for
 /// the sentence. Throws std::runtime_error naming the edge that disagrees: a graph the commit made
 /// without an edge its draft holds is an edit the caller wrote and will never see, and this is the
 /// only place that knows both sides of it. A debug build runs this at every commit; a Release build

@@ -739,11 +739,11 @@ void GraphDraft::rewriteNode(gc_node_ref_t id, const DraftNodeInit &init) {
     // call changes some of those lists before the rewrite, so the user references are rebuilt from
     // what the node holds now. Reading them from `init` also used to go wrong in a second way: the
     // snapshot's spans viewed the node's own tail block, which this rebuild lays out anew (in place
-    // when it fits), so with one norm input fewer the span that covered the control inputs covered
-    // other entries and the control inputs were left without their user reference -- a call
-    // specialized and then inlined in one session (`std::opt`) lost the control edge from the
-    // statement before it, and that statement's effects never ran. That aliasing is gone: the
-    // snapshot's two side lists now point into the caller's own lists. The first reason stands.
+    // when it fits), so with one norm input fewer the span that covered the order and sync inputs
+    // covered other entries and they were left without their user reference -- a call specialized
+    // and then inlined in one session (`std::opt`) lost the edge from the statement before it, and
+    // that statement's effects never ran. That aliasing is gone: the snapshot's two side lists now
+    // point into the caller's own lists. The first reason stands.
     const auto copy = [](std::span<const gc_node_ref_t> refs) {
         return std::vector<gc_node_ref_t>(refs.begin(), refs.end());
     };

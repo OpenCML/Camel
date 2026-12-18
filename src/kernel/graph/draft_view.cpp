@@ -361,8 +361,8 @@ std::vector<NodeRef> DraftGraphAdapter::predecessors(NodeRef ref, EdgeKind kind)
         }
         break;
     case EdgeKind::Wait:
-        // The two forms of a wait as one list, a pair both name once: the draft answers that union
-        // itself (`GraphDraft::waitInputsOf`), so the view does not spell it again.
+        // The control inputs are gone, so a wait is the sync predecessors: the draft answers that
+        // list (`GraphDraft::waitInputsOf`), so the view does not spell it again.
         for (const NodeRef in : draft.waitInputsOf(source)) {
             pushMapped(preds, in);
         }

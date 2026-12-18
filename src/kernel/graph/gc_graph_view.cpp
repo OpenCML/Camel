@@ -278,9 +278,9 @@ std::vector<NodeRef> FrozenGraphAdapter::predecessors(NodeRef ref, EdgeKind kind
         }
         break;
     case EdgeKind::Wait:
-        // The two forms of a wait as one list, with a pair both forms name counted once: the
-        // graph already answers that union (GCGraph::waitInputsOf), and the view does not spell it
-        // again (graph_view.h, the control-input paragraph).
+        // The control inputs are gone, so a wait is the sync predecessors: the graph already
+        // answers that list (GCGraph::waitInputsOf), and the view does not spell it again
+        // (graph_view.h, the wait paragraph).
         return graph_.waitInputsOf(node);
     }
     return preds;

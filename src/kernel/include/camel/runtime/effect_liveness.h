@@ -13,8 +13,8 @@
  * a dropped effect are **not** among them: each of them asks
  * whether a node carries a **wait**, which is a structural fact and never a credential -- a GATE
  * with a wait is `HasNoCredential` here, and that is the right answer to a different question.
- * Three callers read the wait from three different places (control inputs; control or sync inputs;
- * a control frontier), so the field they filled from this header was three readings wearing one
+ * Three callers read the wait from three different places (sync inputs; sync or order inputs; a
+ * frontier of waits), so the field they filled from this header was three readings wearing one
  * name. It is gone; each caller names its own reading on the line where it reads it.
  */
 
