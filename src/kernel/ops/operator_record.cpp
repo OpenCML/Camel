@@ -103,7 +103,25 @@ CppRegistration &CppRegistration::relativeCost(double cost) {
             "The operator '" + record_.key.uri() + "' states cost = " + std::to_string(cost) +
             "; a run costs more than nothing.");
     }
-    record_.relativeCost.value = cost;
+    record_.relativeCost.value.kind     = CostPrice::Kind::Constant;
+    record_.relativeCost.value.constant = cost;
+    record_.relativeCost.value.formula.reset();
+    record_.relativeCost.byCpp = true;
+    return *this;
+}
+
+CppRegistration &CppRegistration::relativeCost(CostFormula formula) {
+    if (record_.relativeCost.stated()) {
+        refuseSecondStatement(record_.key.uri(), "cost");
+    }
+    if (!formula) {
+        throw std::invalid_argument(
+            "The operator '" + record_.key.uri() +
+            "' states a cost formula with no shape function.");
+    }
+    record_.relativeCost.value.kind     = CostPrice::Kind::Formula;
+    record_.relativeCost.value.constant = 1.0;
+    record_.relativeCost.value.formula  = std::make_shared<const CostFormula>(std::move(formula));
     record_.relativeCost.byCpp = true;
     return *this;
 }

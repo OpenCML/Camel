@@ -5,6 +5,7 @@
 
 #include "bytecode.h"
 #include "camel/core/source/ids.h"
+#include "camel/graph/node_kind.h"
 
 #include <unordered_map>
 
@@ -31,19 +32,23 @@ struct IOptimizeStrategy {
     // Returns the next scan position; std::nullopt if nothing changed.
     virtual std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) = 0;
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) = 0;
     virtual OpCode triggerOp() const                                       = 0;
 };
 
 void moveup(
     bytecode_vec_t &codes, size_t from, size_t to,
-    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins = nullptr);
+    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins  = nullptr,
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes = nullptr);
 void redirect(
     bytecode_vec_t &codes, size_t start, int step = -1,
-    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins = nullptr);
+    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins  = nullptr,
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes = nullptr);
 void removeop(
     bytecode_vec_t &codes, size_t index,
-    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins = nullptr);
+    std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins  = nullptr,
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes = nullptr);
 size_t findPrev(bytecode_vec_t &codes, size_t index);
 size_t findNext(bytecode_vec_t &codes, size_t index);
 
@@ -124,7 +129,8 @@ class JumpToJumpStrategy : public IOptimizeStrategy {
 
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) override {
         if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
@@ -152,8 +158,8 @@ class JumpToJumpStrategy : public IOptimizeStrategy {
                 codes[prev].opcode != OpCode::TAIL && codes[prev].opcode != OpCode::RETN) {
                 return curr;
             }
-            removeop(codes, next, pcOrigins);
-            redirect(codes, next, -1, pcOrigins);
+            removeop(codes, next, pcOrigins, pcNodes);
+            redirect(codes, next, -1, pcOrigins, pcNodes);
 
             return next < curr ? curr - 1 : curr;
         }
@@ -171,7 +177,8 @@ class JumpToNextStrategy : public IOptimizeStrategy {
 
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) override {
         if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
@@ -182,8 +189,8 @@ class JumpToNextStrategy : public IOptimizeStrategy {
         // through the same way the jump falls on it: the jump is removed all the same, and an
         // image without chain marks is unaffected.
         if (fallsThroughTo(codes, curr, next)) {
-            removeop(codes, curr, pcOrigins);
-            redirect(codes, curr, -1, pcOrigins);
+            removeop(codes, curr, pcOrigins, pcNodes);
+            redirect(codes, curr, -1, pcOrigins, pcNodes);
 
             return curr;
         }
@@ -201,7 +208,8 @@ class JumpToRetnStrategy : public IOptimizeStrategy {
 
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) override {
         if (isPickDispatchJump(codes, curr)) {
             return std::nullopt;
         }
@@ -232,7 +240,8 @@ class JoinCleanupStrategy : public IOptimizeStrategy {
 
     std::optional<size_t> apply(
         bytecode_vec_t &codes, size_t curr,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins) override {
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes) override {
         Bytecode &bc = codes[curr];
         if (bc.opcode != OpCode::JOIN)
             return std::nullopt;
@@ -253,8 +262,8 @@ class JoinCleanupStrategy : public IOptimizeStrategy {
 
                 // After TAIL/RETN this JUMP is unreachable; remove it
                 if (pbc.opcode == OpCode::TAIL || pbc.opcode == OpCode::RETN) {
-                    removeop(codes, j, pcOrigins);
-                    redirect(codes, j, -1, pcOrigins);
+                    removeop(codes, j, pcOrigins, pcNodes);
+                    redirect(codes, j, -1, pcOrigins, pcNodes);
 
                     // Rescan from just before the JOIN after the edit
                     return curr - 1;
@@ -275,8 +284,8 @@ class JoinCleanupStrategy : public IOptimizeStrategy {
         if (!hasJumpToSelf && !fallsThrough) {
             // A JOIN spans several slots: targets after it move back by all of them.
             const int size = static_cast<int>(bc.opsize);
-            removeop(codes, curr, pcOrigins);
-            redirect(codes, curr, -size, pcOrigins);
+            removeop(codes, curr, pcOrigins, pcNodes);
+            redirect(codes, curr, -size, pcOrigins, pcNodes);
 
             // Keep the trailing RETN intact. Optimization runs on one
             // graph-local bytecode chunk before cross-graph linking, so RETN is
@@ -305,7 +314,8 @@ class BytecodeOptimizer {
 
     void optimize(
         bytecode_vec_t &codes, size_t start = 0,
-        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins = nullptr) {
+        std::unordered_map<size_t, camel::source::origin_id_t> *pcOrigins  = nullptr,
+        std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *pcNodes = nullptr) {
         for (size_t curr = start; curr < codes.size();) {
             std::optional<size_t> restartPos;
 
@@ -313,7 +323,7 @@ class BytecodeOptimizer {
                 auto trigOp = s->triggerOp();
                 if (codes[curr].opcode != trigOp)
                     continue;
-                if (auto res = s->apply(codes, curr, pcOrigins)) {
+                if (auto res = s->apply(codes, curr, pcOrigins, pcNodes)) {
                     restartPos = res;
                     break;
                 }

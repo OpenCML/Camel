@@ -18,6 +18,7 @@
 
 #include "../tensor/interop.h"
 #include "../tensor/kernels/conv.h"
+#include "../tensor/ops/cost.h"
 #include "../tensor/ops/indexing.h"
 #include "../tensor/ops/registry.h"
 #include "../tensor/ops/support.h"
@@ -878,6 +879,7 @@ std::vector<OpDef> nnTensorOps() {
             .infer          = conv2dInfer,
             .kernel         = &positionally<conv2dKernel>,
             .traits         = kPure,
+            .cost           = &camel::tensor::ops::conv2dCost,
             .withAfterNorm  = true,
             .ordinaryParams = 3});
     defs.push_back(
@@ -889,6 +891,7 @@ std::vector<OpDef> nnTensorOps() {
             .infer          = shapedLike(0),
             .kernel         = &positionally<conv2dInputGradKernel>,
             .traits         = kPure,
+            .cost           = &camel::tensor::ops::conv2dGradCost,
             .withAfterNorm  = true,
             .ordinaryParams = 3});
     defs.push_back(
@@ -900,6 +903,7 @@ std::vector<OpDef> nnTensorOps() {
             .infer          = shapedLike(1),
             .kernel         = &positionally<conv2dKernelGradKernel>,
             .traits         = kPure,
+            .cost           = &camel::tensor::ops::conv2dGradCost,
             .withAfterNorm  = true,
             .ordinaryParams = 3});
     defs.push_back(
@@ -910,7 +914,8 @@ std::vector<OpDef> nnTensorOps() {
             .resultDoc = "Tensor",
             .infer     = shapedLike(0),
             .kernel    = &conv2dBiasGradKernel,
-            .traits    = kPure});
+            .traits    = kPure,
+            .cost      = &camel::tensor::ops::conv2dBiasGradCost});
     defs.push_back(
         OpDef{
             .name    = "conv2d_input_grad_shaped",
@@ -923,7 +928,8 @@ std::vector<OpDef> nnTensorOps() {
             .resultDoc = "Tensor",
             .infer     = shapedLikeDerivedExtents(0, 1, true),
             .kernel    = &conv2dInputGradShapedKernel,
-            .traits    = kPure});
+            .traits    = kPure,
+            .cost      = &camel::tensor::ops::conv2dShapedInputGradCost});
     defs.push_back(
         OpDef{
             .name    = "conv2d_kernel_grad_shaped",
@@ -936,7 +942,8 @@ std::vector<OpDef> nnTensorOps() {
             .resultDoc = "Tensor",
             .infer     = shapedLikeDerivedExtents(0, 1, false),
             .kernel    = &conv2dKernelGradShapedKernel,
-            .traits    = kPure});
+            .traits    = kPure,
+            .cost      = &camel::tensor::ops::conv2dShapedKernelGradCost});
     defs.push_back(
         OpDef{
             .name      = "conv2d_bias_grad_shaped",
@@ -945,7 +952,8 @@ std::vector<OpDef> nnTensorOps() {
             .resultDoc = "Tensor",
             .infer     = shapedLike(0),
             .kernel    = &conv2dBiasGradShapedKernel,
-            .traits    = kPure});
+            .traits    = kPure,
+            .cost      = &camel::tensor::ops::conv2dShapedBiasGradCost});
     defs.push_back(
         OpDef{
             .name           = "max_pool2d",

@@ -7879,6 +7879,20 @@ The shape of the node's value as text, null when its value is no array of known 
 - Example (a fragment, not compiled): `shape_text(n)` gives `'f32 [2, 3]'`
 - Why it is not compiled: n is a node of the surrounding pass
 
+#### `shape_dims`
+
+```camel
+shape_dims: (n: Node) => (int?)[]?
+```
+
+The numeric extents of the node's value, one per dimension; an entry is null when that extent
+is unknown, and the whole result is null when the value is not a tensor or its rank is unknown.
+A rank-zero tensor is the empty array. This is the numeric shape a cost function and an
+operator's price formula read (`relative_cost`); `shape_text` is for display only.
+
+- Example (a fragment, not compiled): `shape_dims(n)` gives `[2, 3]`
+- Why it is not compiled: n is a node of the surrounding pass
+
 #### `permissions`
 
 ```camel

@@ -641,6 +641,10 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// Tells this pass that it interprets `image`, whose own entry and loop-place tables are the
     /// ones to use. The image outlives the pass (the host owns both).
     void setHostImage(FastVMHostImage *image) { hostImage_ = image; }
+    /// The program a frame's graph belongs to, for the fault selection a frame's exit makes.
+    /// A hosted interpreter of an image that takes no run-time graphs names its program; a
+    /// registered run answers by the graph.
+    const camel::runtime::Program *faultProgramFor(const camel::runtime::GCGraph *graph) const;
 
     /// Opens the program's run for a hosted interpreter that resolves graphs through bytecode
     /// (the single-threaded parallel path). Does nothing when this pass already runs it.
@@ -703,16 +707,23 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
 #endif
 
     CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame);
+    CallResult callBorrowed(size_t pc, ctx::Frame *rootFrame, bool rootActivation);
     /// One call of `callBorrowed` that is a producer's run: it ends at the round boundary of
     /// `producing` instead of at RETN, because the rounds of a construct that delivers a stream are
     /// pulled by a consumer and not by the run the construct stands in (`streams note 2.3`).
     CallResult
     callBorrowed(size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    CallResult callBorrowed(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        bool rootActivation);
     /// The same loop resumed at the OPER pc an activation stopped at. `resume` is the state the
     /// wait took before it yielded; the loop's frames and call stack were never unwound.
     CallResult callBorrowed(
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
         const HostedResume *resume, bool mayWait = false);
+    CallResult callBorrowed(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait, bool rootActivation);
     /// What one pull of a producer's activity answered: the element a round handed out and the pc
     /// the next pull goes on from, or that the construct has no round left.
     struct ProducerPull {
@@ -728,16 +739,23 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// The same loop compiled a second time with the hooks of the execution observer
     /// (inspectvm.cpp): what a program runs on while an observer is installed.
     CallResult callBorrowedInspected(size_t pc, ctx::Frame *rootFrame);
+    CallResult callBorrowedInspected(size_t pc, ctx::Frame *rootFrame, bool rootActivation);
     /// The observer's loop with a producer's run: the same early return at the construct's round
     /// boundary, with the hooks on (`inspectvm.cpp` compiles this file again under that name).
     CallResult callBorrowedInspected(
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    CallResult callBorrowedInspected(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        bool rootActivation);
     /// The observer's loop with the hosted resume state: the same signature as the waiting loop,
     /// compiled a second time under another name (`inspectvm.cpp`).
     CallResult callBorrowedInspected(
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
         const HostedResume *resume, bool mayWait = false);
-    slot_t call(size_t pc, ctx::Frame *rootFrame);
+    CallResult callBorrowedInspected(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait, bool rootActivation);
+    slot_t call(size_t pc, ctx::Frame *rootFrame, bool rootActivation = false);
 
     // Shared by interpreted and JIT native-operator paths. `pc` is the instruction this operator
     // is, in the image the caller executes: the anchor names the node it belongs to through it

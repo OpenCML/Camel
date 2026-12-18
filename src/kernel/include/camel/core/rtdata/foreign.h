@@ -191,8 +191,8 @@ class ForeignResourceObject final : public Object {
 // same for both.
 //
 // Who calls them: one entry point shared by all four back ends,
-// `camel::runtime::applyRefEntriesForNode`, which reads the plan's rows for the position the node
-// has just run at (`camel/runtime/exec_plan.h`); its own caller is
+// `camel::runtime::applyRefEntriesAtPosition`, which reads the plan's rows for the position the
+// back end has just run at (`camel/runtime/exec_plan.h`); its own caller is
 // `camel::execute::callOperator` (`camel/execute/operator_call.h`), the one place a back end calls
 // an operator. Nothing else calls them except `Frame::releaseHeldCounts`, which returns the slots
 // a leaving frame still holds, and the JIT's inline count path, which calls one of them only for a

@@ -458,6 +458,77 @@ verify_script = """
 """
 
 [[tests]]
+name = "draft_shape_dims"
+desc = "`shape_dims` answers the numeric extents of the same shape fact `shape_text` prints, for the published graph and for a draft: each node's dims are the printed shape's dimensions, with a numeric extent where the shape prints a number and `null` inside the list where it prints `?`. The top shape (`-`) is `null`, so the published parameter with no visible call site and every non-tensor node read `null`; the draft's local rank-one parameter and the multiply result read `[null]`, and the reshape result reads `[2, 3]` in both. This is the reading a price formula uses; the text query and the numeric query must not become two answers."
+kind = "behavior"
+case = "../../../cases/modules/graph_facts/draft_facts.cml"
+args = ["${case}"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+  const lines = input.normalized.stdout.split('\n').map((line) => line.trim())
+  const after = (label) => {
+    const i = lines.indexOf(label)
+    assert(i >= 0, `missing: ${label}`)
+    assert(i + 1 < lines.length, `nothing after: ${label}`)
+    return lines[i + 1]
+  }
+  const splitList = (text) => {
+    assert(text.startsWith('[') && text.endsWith(']'), `not a list: ${text}`)
+    const inner = text.slice(1, -1)
+    if (inner.trim() === '') return []
+    const items = []
+    let depth = 0
+    let start = 0
+    for (let i = 0; i < inner.length; i++) {
+      const ch = inner[i]
+      if (ch === '[') depth += 1
+      else if (ch === ']') depth -= 1
+      else if (ch === ',' && depth === 0) {
+        items.push(inner.slice(start, i).trim())
+        start = i + 1
+      }
+    }
+    items.push(inner.slice(start).trim())
+    return items
+  }
+  const dimsOfShape = (shape) => {
+    if (shape === '-') return null
+    const m = /^[A-Za-z0-9_]+ \[(.*)\]$/.exec(shape)
+    assert(m, `unreadable shape text: ${shape}`)
+    const inner = m[1].trim()
+    if (inner === '...') return null
+    if (inner === '') return []
+    return inner.split(',').map((part) => part.trim()).map((part) => (part === '?' ? null : Number(part)))
+  }
+  const dimsOfText = (text) => {
+    if (text === 'null') return null
+    return splitList(text).map((part) => (part === 'null' ? null : Number(part)))
+  }
+  const check = (label) => {
+    const shapes = splitList(after(`${label} shape`))
+    const dims = splitList(after(`${label} dims`)).map(dimsOfText)
+    assert(shapes.length === dims.length, `${label}: ${shapes.length} shape(s) but ${dims.length} dim(s)`)
+    for (let i = 0; i < shapes.length; i++) {
+      const expected = dimsOfShape(shapes[i])
+      const same = expected === null
+        ? dims[i] === null
+        : Array.isArray(dims[i]) && dims[i].length === expected.length && expected.every((value, j) => dims[i][j] === value)
+      assert(same, `${label} node ${i}: shape ${shapes[i]} vs dims ${JSON.stringify(dims[i])}`)
+    }
+    return dims
+  }
+  const published = check('published')
+  const draft = check('draft')
+  for (const [label, dims] of [['published', published], ['draft', draft]]) {
+    assert(dims.some((one) => one === null), `${label}: no node reads null for a top shape or a non-tensor`)
+    assert(dims.some((one) => Array.isArray(one) && one.includes(null)), `${label}: no unknown extent reads null`)
+    assert(dims.some((one) => Array.isArray(one) && one.includes(2) && one.includes(3)), `${label}: no known shape reads [2, 3]`)
+  }
+}
+"""
+
+[[tests]]
 name = "draft_effects_refused"
 desc = "`effects` on a draft is refused rather than answered about the graph the draft was opened from. effectwalk walks a published GCGraph and a draft is not one, so before the refusal existed the query resolved the draft's GraphId in the program and printed the effect summary of the graph *before* the edits -- exit 0, no diagnostic, a silently wrong answer. The published query in the same case still answers (`true` for a function that prints)."
 kind = "behavior"

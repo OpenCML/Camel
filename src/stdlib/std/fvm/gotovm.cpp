@@ -5,6 +5,7 @@
 
 #include "camel/utils/int_div.h"
 #include "fastvm.h"
+#include "hosted.h"
 
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
@@ -14,6 +15,7 @@
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/execute/executor.h"
+#include "camel/execute/fault_propagation.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
@@ -21,6 +23,7 @@
 #include "camel/profile/build_mode.h"
 #include "camel/runtime/call_handoff.h"
 #include "runtime_support.h"
+#include "version_state.h"
 #include <array>
 #include <iostream>
 
@@ -114,11 +117,12 @@ static thread_local size_t s_jit_save_depth = 0;
     do {                                                                                           \
         pc += bc->opsize;                                                                          \
         /* FVM has no per-bytecode GC safepoint; calls poll (fastVmCallBoundarySafepoint).         \
-                                                                                                 \ \
-         * * coarse schedulers service pending GC work; putting a mutex-backed poll here dominates \
-         *                                                                                         \
+         * coarse schedulers service pending GC work; putting a mutex-backed poll here dominates   \
          * recursive-call benchmarks. */                                                           \
         SYNC_RUNTIME_ORIGIN();                                                                     \
+        bc = &base[pc];                                                                            \
+        while (faultSkipAtPc(pc, currFrame)) {                                                     \
+        }                                                                                          \
         bc = &base[pc];                                                                            \
         goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
     } while (0)
@@ -127,6 +131,9 @@ static thread_local size_t s_jit_save_depth = 0;
     do {                                                                                           \
         /* Keep branch/call transitions on the same no-per-bytecode-safepoint policy as NEXT(). */ \
         SYNC_RUNTIME_ORIGIN();                                                                     \
+        bc = &base[pc];                                                                            \
+        while (faultSkipAtPc(pc, currFrame)) {                                                     \
+        }                                                                                          \
         bc = &base[pc];                                                                            \
         goto *dispatchTable[static_cast<size_t>(bc->opcode)];                                      \
     } while (0)
@@ -262,9 +269,92 @@ slot_t FastVMSchedPass::invokeJitEntry(jit::JitEntryFn fn, Frame *frame, void *j
 }
 #endif
 
+namespace {
+
+/// A node whose value a fault took does not run; the instructions of that node are skipped up to
+/// the first instruction that is not its own. `pc` is moved there and true answered. A branch head
+/// that has no selector is prepared and still runs, so its arms' control jumps are walked.
+bool faultSkipAtPc(size_t &pc, Frame *frame) {
+    if (frame == nullptr || !camel::execute::frameHasFaults(*frame)) {
+        return false;
+    }
+    const auto *graph = frame->runtimeGraph();
+    if (graph == nullptr) {
+        return false;
+    }
+    const auto &state = camel::runtime::fastVmStateOf(*graph);
+    if (pc < state.countedEntryPc) {
+        return false;
+    }
+    const size_t local = pc - state.countedEntryPc;
+    const auto row     = state.faultNodeAtPc.find(local);
+    if (row == state.faultNodeAtPc.end()) {
+        return false;
+    }
+    const camel::runtime::gc_node_ref_t node = row->second;
+    if (node == camel::runtime::kInvalidNodeRef) {
+        return false;
+    }
+    const auto heldPlan = graph->execPlan();
+    if (!heldPlan) {
+        return false;
+    }
+    if (!camel::execute::faultGateSkipsNode(*frame, *graph, *heldPlan, node)) {
+        return false;
+    }
+    size_t end = local + 1;
+    for (;;) {
+        const auto next = state.faultNodeAtPc.find(end);
+        if (next == state.faultNodeAtPc.end() || next->second != node) {
+            break;
+        }
+        ++end;
+    }
+    pc = state.countedEntryPc + end;
+    return true;
+}
+
+/// The node whose instruction is at `pc`, and the pc just after that node's instructions. The
+/// caller learns `kInvalidNodeRef` when the instruction is control and belongs to no node.
+camel::runtime::gc_node_ref_t faultNodeAtPc(Frame *frame, size_t pc, size_t &end) {
+    end = pc;
+    if (frame == nullptr) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    const auto *graph = frame->runtimeGraph();
+    if (graph == nullptr) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    const auto &state = camel::runtime::fastVmStateOf(*graph);
+    if (pc < state.countedEntryPc) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    const size_t local = pc - state.countedEntryPc;
+    const auto row     = state.faultNodeAtPc.find(local);
+    if (row == state.faultNodeAtPc.end()) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    const camel::runtime::gc_node_ref_t node = row->second;
+    if (node == camel::runtime::kInvalidNodeRef) {
+        return camel::runtime::kInvalidNodeRef;
+    }
+    size_t stop = local + 1;
+    for (;;) {
+        const auto next = state.faultNodeAtPc.find(stop);
+        if (next == state.faultNodeAtPc.end() || next->second != node) {
+            break;
+        }
+        ++stop;
+    }
+    end = state.countedEntryPc + stop;
+    return node;
+}
+
+} // namespace
+
 FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing,
-    const HostedResume *resume, bool mayWait) {
+    const HostedResume *resume, bool mayWait, bool rootActivation) {
     Frame *currFrame             = resume != nullptr ? resume->currFrame : rootFrame;
     Frame *rootActiveFrame       = resume != nullptr ? resume->rootActiveFrame : rootFrame;
     const Bytecode *base         = bytecodes_.data();
@@ -280,535 +370,801 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     const size_t jitSaveBase = s_jit_save_depth;
 #endif
 
-    try {
-        static void *dispatchTable[256] = {
-            &&label_RETN,      // 0
-            &&label_CAST,      // 1
-            &&label_COPY,      // 2
-            &&label_ACCS,      // 3
-            &&label_JUMP,      // 4
-            &&label_PICK,      // 5
-            &&label_JOIN,      // 6
-            &&label_CONSTRUCT, // 7
-            &&label_CALL,      // 8
-            &&label_FUNC,      // 9
-            &&label_TAIL,      // 10
-            &&label_OPER,      // 11
-            &&label_SCHD,      // 12
-            &&label_LBEG,      // 13
-            &&label_LTST,      // 14
-            &&label_LEND,      // 15
-
-            // Inline operators
-            &&label_IADD,
-            &&label_LADD,
-            &&label_FADD,
-            &&label_DADD,
-            &&label_ISUB,
-            &&label_LSUB,
-            &&label_FSUB,
-            &&label_DSUB,
-            &&label_IMUL,
-            &&label_LMUL,
-            &&label_FMUL,
-            &&label_DMUL,
-            &&label_IDIV,
-            &&label_LDIV,
-            &&label_FDIV,
-            &&label_DDIV,
-            &&label_IMOD,
-            &&label_LMOD,
-            &&label_ILT,
-            &&label_LLT,
-            &&label_FLT,
-            &&label_DLT,
-            &&label_IGT,
-            &&label_LGT,
-            &&label_FGT,
-            &&label_DGT,
-            &&label_IEQ,
-            &&label_LEQ,
-            &&label_FEQ,
-            &&label_DEQ,
-            &&label_INE,
-            &&label_LNE,
-            &&label_FNE,
-            &&label_DNE,
-            &&label_ILE,
-            &&label_LLE,
-            &&label_FLE,
-            &&label_DLE,
-            &&label_IGE,
-            &&label_LGE,
-            &&label_FGE,
-            &&label_DGE,
-            &&label_LEN, // 58: its handler is written below the table
-
-            // The chain instructions (bytecode.h): appended after LEN, so every index above this
-            // line is the index it was.
-            &&label_FORK,      // 59
-            &&label_JOINCHAIN, // 60
-            &&label_ENDCHAIN,  // 61
-            // The lock instructions follow the chain instructions for the same reason:
-            // appended, never renumbered.
-            &&label_ATOMICLOCK,   // 62
-            &&label_ATOMICUNLOCK, // 63
-        };
-
-        // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole process):
-        // when they are on, every entry of the dispatch table is redirected, once, to
-        // label_COUNT, which counts the bytecode and continues at its handler through the
-        // saved table. When they are off nothing here runs and the dispatch is untouched.
-        static void *handlerTable[256];
-        if (opCounts_ != nullptr && handlerTable[0] == nullptr) [[unlikely]] {
-            for (size_t i = 0; i < 256; ++i) {
-                handlerTable[i]  = dispatchTable[i];
-                dispatchTable[i] = &&label_COUNT;
+    // A tail call to compiled code replaced this activation's frame before the target ran, and the
+    // target's frame went back with the exception. The caller entry this activation was entered
+    // from is still on the call stack; hand a propagated fault to that caller at its call node, as
+    // a returning faulted frame would, instead of reading the tail call's own bytecode against a
+    // gone frame. A boundary above the activation then sees a faulted root and converts it.
+    const auto handTailJitFaultToCaller =
+        [&](const RuntimeFault &fault, const camel::core::error::ExecutionSite *carriedSite) {
+            Frame *callerFrame = nullptr;
+            size_t callerPc    = 0;
+            if (stackDepth_ > 0) {
+                callerPc    = pcStack_[stackDepth_ - 1];
+                callerFrame = frameStack_[stackDepth_ - 1];
             }
-        }
-
-        // A call asks the gate before it is entered (camel/execute/operator_call.h, `runNode`): an
-        // input that carries a failure the callee does not take at that position is written into
-        // the call's slot and the rows the plan has at the call's position run for it, and the
-        // callee is never entered -- the boundary, the frame and the JIT entry of the three call
-        // instructions (label_CALL, label_FUNC, label_TAIL) are all behind this question. Answers
-        // whether the gate answered the call, and with which failure. The tail call's value is the
-        // activation's value, so its caller hands it back through `leaveActivationWith` below
-        // rather than falling through to the call's target.
-        const auto callInputFailure = [&](slot_t &failure) -> bool {
-            const auto site = camel::execute::siteOfSlot(
-                *currFrame,
-                bc->result,
-                camel::execute::planOf(*currFrame));
-            if (!camel::execute::faultOfInputs(site).has_value()) {
+            size_t nodeEnd      = 0;
+            const auto callNode = callerFrame != nullptr
+                                      ? faultNodeAtPc(callerFrame, callerPc, nodeEnd)
+                                      : camel::runtime::kInvalidNodeRef;
+            if (callNode == camel::runtime::kInvalidNodeRef) {
                 return false;
             }
-            failure = camel::execute::runNode(site, [] { return NullSlot; });
+            const auto site = carriedSite != nullptr ? *carriedSite
+                                                     : camel::execute::makeNodeFaultSite(
+                                                           context_.get(),
+                                                           callerFrame->runtimeGraph(),
+                                                           callNode,
+                                                           stackDepth_ + nestedCalls_);
+            (void)pop();
+            currFrame = callerFrame;
+            camel::execute::recordFrameFault(*currFrame, fault, site, callNode);
+            pc = nodeEnd;
+            bc = &bytecodes_[pc];
             return true;
         };
-        // A function's value leaves its activation through here, for the two places that end it:
-        // `label_RETN` (the callee's own return instruction) and a tail call the gate answered
-        // (the callee was never entered, so the value is the failure). The entry activation's value
-        // goes back to the caller of the interpreter; any other frame writes it into the caller's
-        // result slot, runs the caller's call node and its rows, and leaves `pc` at the instruction
-        // behind that call.
-        const auto leaveActivationWith = [&](slot_t result) {
-            currFrame->releaseHeldCounts(true);
-            framePool_.release(currFrame);
-            auto [lastPC, lastFrame] = pop();
-            pc                       = lastPC;
-            bc                       = &bytecodes_[pc];
-            currFrame                = lastFrame;
-            Bytecode &lbc            = bytecodes_[pc];
-            fastFrameSetSlot(currFrame, lbc.result, result);
-            // The rows the plan has at the position of the call this returns into: `pc` is still
-            // the CALL/FUNC instruction the callee was entered from, and `lbc.result` is the slot
-            // the plan keys that node by (camel/execute/operator_call.h, `runNode`).
-            (void)camel::execute::runNode(
-                camel::execute::siteOfSlot(
-                    *currFrame,
-                    lbc.result,
-                    camel::execute::planOf(*currFrame)),
-                [&] { return result; });
-        };
 
-        // Initial dispatch
-        JUMP();
-
-    label_COUNT:
-        ++opCounts_[pc];
-        goto *handlerTable[static_cast<size_t>(bc->opcode)];
-
-    label_RETN: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        slot_t result = bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
-        if (currFrame == rootActiveFrame) {
-            return CallResult{result, currFrame};
-        }
-        // The interpreter enters a direct call by moving the program counter into the callee, so
-        // the caller's own continuation, once the callee's value exists, is the place the call's
-        // node has run (camel/execute/operator_call.h, `runNode`); `leaveActivationWith` writes
-        // the value into the caller's slot and runs that node's rows there. A value a call made is
-        // born with its count here, before the next instruction can read it.
-        leaveActivationWith(result);
-
-        NEXT();
-    }
-
-    label_CAST: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        slot_t result = camel::fvm::castOf(*currFrame, *bc);
-        if (bc->result != 0) {
-            currFrame->set(bc->result, result);
-        }
-
-        NEXT();
-    }
-
-    label_COPY: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
-
-        // A copy is a value a reader may write separately: its rows take the hold the plan puts
-        // on the new name, and the give-back at the last use returns it. The slot is set first
-        // because the node form reads the bound value from it (nodevm.cpp, `node_done`).
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
-            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
-
-        NEXT();
-    }
-
-    label_LEN: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
-
-        NEXT();
-        NEXT();
-    }
-
-    // The chain instructions, at P = 1 (bytecode.h says what they are and what their operands will
-    // be). No marker is ever pushed here, so there is no chain to offer and none to wait for:
-    // FORK falls through into the chain this thread runs itself, JOINCHAIN finds the chain still
-    // here and runs it in place, ENDCHAIN ends no segment of anybody else's. Each one only moves
-    // the program counter on, which is what keeps the single-threaded path the order the plan has
-    // plus three dispatch steps. What a thread that took a chain does with them is P4's.
-    label_FORK: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        NEXT();
-    }
-
-    label_JOINCHAIN: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        NEXT();
-    }
-
-    label_ENDCHAIN: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        // A chain segment run on a borrowed frame ends here: the frame belongs to the activation
-        // that entered the region, so it is handed back to the caller rather than released.
-        if (chainEntryStop_ && currFrame == rootActiveFrame && currFrame == chainEntryFrame_) {
-            return CallResult{NullSlot, nullptr};
-        }
-        NEXT();
-    }
-
-    // The lock instructions of `do atomic`: the region's round takes its locks at ATOMICLOCK and
-    // gives them back at ATOMICUNLOCK. At P = 1 no lock is taken, so both only move on; a P > 1
-    // worker reads the region from fastop[0] and the graph, plan and frame, not from the bytecode.
-    label_ATOMICLOCK: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        NEXT();
-    }
-
-    label_ATOMICUNLOCK: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        NEXT();
-    }
-
-    label_ACCS: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        currFrame->set(bc->result, camel::fvm::accsOf(*currFrame, *bc, "FastVM"));
-
-        // The rows the plan has at this ACCS position, in the place the node ran
-        // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of what it
-        // read, and the plan holds it here (`takesTheReferenceForItsValue`). The CONSTRUCT
-        // instruction has the same hook below; without it here the hold never ran and the
-        // give-back at the reader released a box a later read still named.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
-            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
-
-        NEXT();
-    }
-
-    label_JUMP: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        pc = getJumpTargetPc(bc);
-
-        JUMP();
-    }
-
-    label_LBEG: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        // A construct that delivers its product as a stream is not run where it stands: its value
-        // is the recipe of its rounds, not the rounds (design/release streams 2.1 and 2.4). The
-        // recipe goes into the construct's own slot and the run leaves the whole construct for the
-        // instruction after its End -- the rounds keep their instructions, and a consumption of the
-        // stream enters them in a frame of its own (`openRegion`). The one construct a producer's
-        // run does start is the one it produces, and `producing` names that construct rather than
-        // "some producer is running": another delivering construct met in the same run still hands
-        // on its recipe -- running its rounds there instead would leave its slot holding rounds,
-        // and a consumer refuses a value that is not a recipe.
-        if (bc->loopPayload()->delivers && bc->loopPayload() != producing) {
-            const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
-            const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
-            camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
-            camel::execute::writeRegionRecipe(
-                *currFrame,
-                plan,
-                loop,
-                &programs_.of(runtimeGraph),
-                runtimeGraph);
-            const std::vector<LoopPc> *pcs = loopPcsOf(runtimeGraph);
-            GUARD(pcs != nullptr, "The image this run executes has no places for its loops.");
-            const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
-            size_t afterEnd             = 0;
-            for (const LoopPc &candidate : *pcs) {
-                if (candidate.loopPosition == loopPosition) {
-                    afterEnd = candidate.afterLendPc;
-                    break;
-                }
+    try {
+        // A fault does not unwind the interpreter: its instruction's handler throws, this catch
+        // records the fault at the node the instruction belongs to and goes on at the instruction
+        // after that node's own bytecodes. Everything the program still computes that does not read
+        // the fault runs, in this frame and in the caller frames it later returns to.
+        for (;;) {
+            // Every entry into the dispatch, including the one a caught fault resumes at, skips the
+            // nodes whose value a fault took: skipping one node lands on the next, which can itself
+            // be blocked by the same fault.
+            while (faultSkipAtPc(pc, currFrame)) {
             }
-            GUARD(afterEnd != 0, "A construct that delivers a stream has a place after its End.");
-            pc = afterEnd;
-            JUMP();
-        }
+            bc = &base[pc];
+            try {
+                static void *dispatchTable[256] = {
+                    &&label_RETN,      // 0
+                    &&label_CAST,      // 1
+                    &&label_COPY,      // 2
+                    &&label_ACCS,      // 3
+                    &&label_JUMP,      // 4
+                    &&label_PICK,      // 5
+                    &&label_JOIN,      // 6
+                    &&label_CONSTRUCT, // 7
+                    &&label_CALL,      // 8
+                    &&label_FUNC,      // 9
+                    &&label_TAIL,      // 10
+                    &&label_OPER,      // 11
+                    &&label_SCHD,      // 12
+                    &&label_LBEG,      // 13
+                    &&label_LTST,      // 14
+                    &&label_LEND,      // 15
 
-        // A region consumption is opened by the back end that opens it: this run opens one with the
-        // interpreter that runs the producer (`openRegion`).
-        camel::core::exec::setRegionOpener(&openRegionOnFastVm);
-        camel::execute::loopBegin(*currFrame, *bc->loopPayload());
+                    // Inline operators
+                    &&label_IADD,
+                    &&label_LADD,
+                    &&label_FADD,
+                    &&label_DADD,
+                    &&label_ISUB,
+                    &&label_LSUB,
+                    &&label_FSUB,
+                    &&label_DSUB,
+                    &&label_IMUL,
+                    &&label_LMUL,
+                    &&label_FMUL,
+                    &&label_DMUL,
+                    &&label_IDIV,
+                    &&label_LDIV,
+                    &&label_FDIV,
+                    &&label_DDIV,
+                    &&label_IMOD,
+                    &&label_LMOD,
+                    &&label_ILT,
+                    &&label_LLT,
+                    &&label_FLT,
+                    &&label_DLT,
+                    &&label_IGT,
+                    &&label_LGT,
+                    &&label_FGT,
+                    &&label_DGT,
+                    &&label_IEQ,
+                    &&label_LEQ,
+                    &&label_FEQ,
+                    &&label_DEQ,
+                    &&label_INE,
+                    &&label_LNE,
+                    &&label_FNE,
+                    &&label_DNE,
+                    &&label_ILE,
+                    &&label_LLE,
+                    &&label_FLE,
+                    &&label_DLE,
+                    &&label_IGE,
+                    &&label_LGE,
+                    &&label_FGE,
+                    &&label_DGE,
+                    &&label_LEN, // 58: its handler is written below the table
 
-        NEXT();
-    }
+                    // The chain instructions (bytecode.h): appended after LEN, so every index above
+                    // this line is the index it was.
+                    &&label_FORK,      // 59
+                    &&label_JOINCHAIN, // 60
+                    &&label_ENDCHAIN,  // 61
+                    // The lock instructions follow the chain instructions for the same reason:
+                    // appended, never renumbered.
+                    &&label_ATOMICLOCK,   // 62
+                    &&label_ATOMICUNLOCK, // 63
+                };
 
-    label_LTST: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
+                // Coverage statistics (opCounts_, fastvm_stats.cpp; a switch for the whole
+                // process): when they are on, every entry of the dispatch table is redirected,
+                // once, to label_COUNT, which counts the bytecode and continues at its handler
+                // through the saved table. When they are off nothing here runs and the dispatch is
+                // untouched.
+                static void *handlerTable[256];
+                if (opCounts_ != nullptr && handlerTable[0] == nullptr) [[unlikely]] {
+                    for (size_t i = 0; i < 256; ++i) {
+                        handlerTable[i]  = dispatchTable[i];
+                        dispatchTable[i] = &&label_COUNT;
+                    }
+                }
 
-        const bool refused = (bc->flags & BytecodeHeader::kLoopFilter) != 0
-                                 ? camel::execute::loopFilter(*currFrame, *bc->loopPayload())
-                                 : camel::execute::loopTest(*currFrame, *bc->loopPayload());
-        if (refused) {
-            pc = getJumpTargetPc(bc);
-            JUMP();
-        }
+                // A call asks the gate before it is entered (camel/execute/operator_call.h,
+                // `runNode`): an input that carries a failure the callee does not take at that
+                // position is written into the call's slot and the rows the plan has at the call's
+                // position run for it, and the callee is never entered -- the boundary, the frame
+                // and the JIT entry of the three call instructions (label_CALL, label_FUNC,
+                // label_TAIL) are all behind this question. Answers whether the gate answered the
+                // call, and with which failure. The tail call's value is the activation's value, so
+                // its caller hands it back through `leaveActivationWith` below rather than falling
+                // through to the call's target.
+                const auto callInputFailure = [&](slot_t &failure) -> bool {
+                    const auto site = camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame));
+                    if (!camel::execute::faultOfInputs(site).has_value()) {
+                        return false;
+                    }
+                    failure = camel::execute::runNode(site, [] { return NullSlot; });
+                    return true;
+                };
+                // A function's value leaves its activation through here, for the two places that
+                // end it: `label_RETN` (the callee's own return instruction) and a tail call the
+                // gate answered (the callee was never entered, so the value is the failure). The
+                // entry activation's value goes back to the caller of the interpreter; any other
+                // frame writes it into the caller's result slot, runs the caller's call node and
+                // its rows, and leaves `pc` at the instruction behind that call.
+                const auto leaveActivationWith = [&](slot_t result, bool normalEnd = true) {
+                    if (normalEnd) {
+                        currFrame->releaseHeldCounts(true);
+                        framePool_.release(currFrame);
+                    } else {
+                        camel::execute::releaseWithOpenLoops(framePool_, currFrame);
+                    }
+                    auto [lastPC, lastFrame] = pop();
+                    pc                       = lastPC;
+                    bc                       = &bytecodes_[pc];
+                    currFrame                = lastFrame;
+                    Bytecode &lbc            = bytecodes_[pc];
+                    fastFrameSetSlot(currFrame, lbc.result, result);
+                    // The rows the plan has at the position of the call this returns into: `pc` is
+                    // still the CALL/FUNC instruction the callee was entered from, and `lbc.result`
+                    // is the slot the plan keys that node by (camel/execute/operator_call.h,
+                    // `runNode`).
+                    (void)camel::execute::runNode(
+                        camel::execute::siteOfSlot(
+                            *currFrame,
+                            lbc.result,
+                            camel::execute::planOf(*currFrame)),
+                        [&] { return result; });
+                };
 
-        NEXT();
-    }
+                // What a faulted frame does at RETN. The handler returns a small action code so the
+                // computed-goto instructions run with no non-trivial local alive: 0 means the frame
+                // has no fault and RETN goes on normally; 1 means an inlined callee handed its
+                // fault to the caller and the caller's next node is at `pc`; 2 means an inlined
+                // boundary wrote its error value and `pc` is the caller's next node; 3 means this
+                // root boundary handed back an error value.
+                slot_t faultReturnValue        = NullSlot;
+                const auto handleFaultedReturn = [&]() -> int {
+                    if (!camel::execute::frameHasFaults(*currFrame)) {
+                        return 0;
+                    }
+                    const auto *faultGraph                      = currFrame->runtimeGraph();
+                    const camel::runtime::Program *faultProgram = faultProgramFor(faultGraph);
+                    if (faultGraph == nullptr || faultProgram == nullptr) {
+                        return 0;
+                    }
+                    const auto *selected = camel::execute::selectCanonicalFrameFault(
+                        *currFrame,
+                        *faultProgram,
+                        *faultGraph);
+                    if (selected == nullptr) {
+                        return 0;
+                    }
+                    const camel::core::error::ActivatedFault selectedFault = *selected;
+                    const bool boundary = faultGraph->exitBehavior() ==
+                                          camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+                    if (currFrame != rootActiveFrame) {
+                        if (boundary) {
+                            auto diagnostic =
+                                camel::execute::describeFrameFault(*context_, selectedFault);
+                            leaveActivationWith(
+                                camel::execute::faultToExitError(diagnostic),
+                                false);
+                            return 2;
+                        }
+                        // The caller's call node is where this fault becomes the caller frame's
+                        // missing value. Release the callee and hand it to that node's frame.
+                        Frame *callerFrame = nullptr;
+                        size_t callerPc    = 0;
+                        if (stackDepth_ > 0) {
+                            callerPc    = pcStack_[stackDepth_ - 1];
+                            callerFrame = frameStack_[stackDepth_ - 1];
+                        }
+                        size_t ignoredEnd   = 0;
+                        const auto callNode = callerFrame != nullptr
+                                                  ? faultNodeAtPc(callerFrame, callerPc, ignoredEnd)
+                                                  : camel::runtime::kInvalidNodeRef;
+                        if (callNode == camel::runtime::kInvalidNodeRef) {
+                            throw camel::execute::PropagatedFault(
+                                selectedFault.fault,
+                                selectedFault.site);
+                        }
+                        camel::execute::releaseWithOpenLoops(framePool_, currFrame);
+                        auto [lastPC, lastFrame] = pop();
+                        pc                       = lastPC;
+                        bc                       = &bytecodes_[pc];
+                        currFrame                = lastFrame;
+                        camel::execute::recordFrameFault(
+                            *currFrame,
+                            selectedFault.fault,
+                            selectedFault.site,
+                            callNode);
+                        pc = ignoredEnd;
+                        bc = &bytecodes_[pc];
+                        return 1;
+                    }
+                    if (hostImage_ != nullptr) {
+                        // A hosted activation's exit belongs to its host: the fault leaves as a
+                        // located diagnostic nothing has recorded (handoff.h, "Faults"), and the
+                        // scheduler chooses among concurrent faults.
+                        throw camel::execute::describeFrameFault(*context_, selectedFault);
+                    }
+                    if (boundary) {
+                        auto diagnostic =
+                            camel::execute::describeFrameFault(*context_, selectedFault);
+                        if (rootActivation) {
+                            faultReturnValue = camel::execute::faultToExitError(diagnostic);
+                            return 3;
+                        }
+                        throw diagnostic;
+                    }
+                    if (rootActivation) {
+                        throw camel::execute::reportFrameFault(*context_, selectedFault);
+                    }
+                    throw camel::execute::PropagatedFault(selectedFault.fault, selectedFault.site);
+                };
 
-    label_LEND: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
+                // Initial dispatch
+                JUMP();
 
-        if (producing != nullptr && bc->loopPayload() == producing &&
-            currFrame == rootActiveFrame) {
-            // A producer's run is over at the event that ends its round: the round that ran hands
-            // its element out, and the run keeps the pc the next pull begins the round after it at
-            // (design/release streams 2.3). Nothing after the construct is this run's to do.
-            if (camel::execute::loopEnd(
-                    *currFrame,
-                    *producing,
-                    camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }))) {
-                // A round its condition did not keep hands nothing out: the run goes on at the
-                // round after it, and the construct's slot still holds the element of the last
-                // round that was kept -- handing that out again would give a consumer two of it.
-                if (!camel::execute::detail::roundKept(*currFrame, *producing)) {
-                    pc = getJumpTargetPc(bc);
+            label_COUNT:
+                ++opCounts_[pc];
+                goto *handlerTable[static_cast<size_t>(bc->opcode)];
+
+            label_RETN: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                const int faultAction = handleFaultedReturn();
+                if (faultAction == 1) {
                     JUMP();
                 }
-                producerDelivered_ = true;
-                producerElement_ =
-                    camel::execute::detail::deliveredRoundValue(*currFrame, *producing);
-                producerResumePc_  = getJumpTargetPc(bc);
-            } else {
-                producerDelivered_ = false;
-            }
-            return CallResult{producerElement_, currFrame};
-        }
-
-        if (camel::execute::loopEnd(
-                *currFrame,
-                *bc->loopPayload(),
-                camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }))) {
-            pc = getJumpTargetPc(bc);
-            JUMP();
-        }
-
-        NEXT();
-    }
-
-    label_PICK: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        const size_t jumpIdx = camel::passes::sched::fastvm::selectBranchArm(*bc, currFrame);
-
-        fastFrameSet(currFrame, bc->result, fromSlot<Int32>(jumpIdx));
-        pc += bc->opsize + jumpIdx;
-
-        JUMP();
-    }
-
-    label_JOIN: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        const data_arr_t nargs = bc->nargs();
-        const data_arr_t wargs = bc->wargs();
-        int32_t brIndex        = fastFrameGet<int32_t>(currFrame, nargs[0]);
-        GUARD(
-            brIndex >= 0 && static_cast<size_t>(brIndex) < bc->withCnt(),
-            "JOIN opcode choosen index out of range in FastVM.");
-        if (bc->result != 0) {
-            // JOIN always owns exactly one trailing extra word containing the result type. Avoid
-            // BytecodeHeader::extra() here because its generic opcode switch is on the recursive
-            // if/else join path.
-            auto *joinType = (reinterpret_cast<const BytecodeExtra *>(bc + bc->opsize) - 1)->pType;
-            // The code says the same thing the object does, and reading it keeps the executor out
-            // of the type table: a void join is asked about once per JOIN, and asking for the void
-            // object means an interned lookup where a field read will do. The two forms agree for
-            // every type the table holds one object per code of; where they could disagree -- two
-            // objects of one code -- the code is the one that answers "is this void".
-            if (joinType != nullptr && joinType->code() == TypeCode::Void) {
-                fastFrameSetSlot(currFrame, bc->result, NullSlot);
-                NEXT();
-            }
-            slot_t result = fastFrameGetSlot(currFrame, wargs[static_cast<size_t>(brIndex)]);
-            fastFrameSetSlot(currFrame, bc->result, result);
-            // The rows the plan has at this JOIN's position (camel/execute/operator_call.h,
-            // `runNode`): the arm value this node hands on is a use of its own, and the plan laid
-            // that use's reference down at the node whose value it is handed to.
-            (void)camel::execute::runNode(
-                camel::execute::siteOfSlot(
-                    *currFrame,
-                    bc->result,
-                    camel::execute::planOf(*currFrame)),
-                [&] { return result; });
-        }
-        NEXT();
-    }
-
-    label_CONSTRUCT: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-
-        const data_arr_t nargs = bc->nargs();
-
-        if (nargs.empty()) {
-            // A bind: the function value of the graph the instruction names, closed over its
-            // context operands.
-            currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
-            (void)camel::execute::runNode(
-                camel::execute::siteOfSlot(
-                    *currFrame,
-                    bc->result,
-                    camel::execute::planOf(*currFrame)),
-                [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
-            NEXT();
-        }
-        Type *srcType = bc->extra()->pType;
-        GUARD(isGCTraced(srcType->code()), "CONSTRUCT target type is not GC-traced in FastVM.");
-
-        currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
-        // The rows the plan has at this CONSTRUCT position, in the place the node ran
-        // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads the
-        // values it packs, and its position is the one the plan laid its rows out at.
-        (void)camel::execute::runNode(
-            camel::execute::siteOfSlot(*currFrame, bc->result, camel::execute::planOf(*currFrame)),
-            [&] { return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result); });
-
-        NEXT();
-    }
-
-    label_CALL: {
-        EXEC_WHEN_DEBUG(
-            CAMEL_LOG_DEBUG_S("FastVM", "Executing bytecode: {}", opCodeToString(*bc, context_)));
-        opperf::ScopeTimer _timer(bc->opcode);
-        // The plan put this call in tail position. It replaces this activation unless the entry
-        // activation asked for it, the target turns out to be a fault boundary (below), or the
-        // gate answers the call for an input failure: those keep this activation and count the
-        // call as the ordinary path does. A function value does not name its graph, so the target
-        // and its exit behavior are read here, at run time.
-        const bool tailCall               = (bc->flags & BytecodeHeader::kTailCall) != 0;
-        const bool tailReplacesActivation = tailCall && (stackDepth_ + nestedCalls_ > 0);
-        // A call through a function value asks the gate first: its args can carry a failure the
-        // callee's parameter at that position does not take, and then the callee is not entered
-        // (the failure is in the call's slot and its rows ran).
-        slot_t gateFailure = NullSlot;
-        if (callInputFailure(gateFailure)) {
-            if (tailReplacesActivation) {
-                // The call's value is this activation's value; the callee was never entered.
-                if (currFrame == rootActiveFrame) {
-                    return CallResult{gateFailure, currFrame};
+                if (faultAction == 2) {
+                    NEXT();
                 }
-                leaveActivationWith(gateFailure);
-            }
-            NEXT();
-        }
-        fastVmCallBoundarySafepoint();
+                if (faultAction == 3) {
+                    return CallResult{faultReturnValue, currFrame};
+                }
 
-        const data_arr_t nargs = bc->nargs();
-        const data_arr_t wargs = bc->wargs();
-        auto function          = currFrame->get<Function *>(wargs[0]);
-        GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
-        // A value whose graph this run never materialized has no code to enter: the call says so
-        // in one wording every back end shares, before a site is asked for a frame it cannot size.
-        if (programs_.graphOf(function) == nullptr) {
-            camel::core::error::throwUnmaterializedCallTarget();
-        }
-        // A call of a graph whose exit turns faults into errors opens a boundary: the body runs
-        // nested and a fault it raises becomes the failed form of the result. The exit behavior
-        // of the callee's graph decides this, not the type of the node the call writes; the call's
-        // `with` arguments are read from `wargs`, as the frame the call makes would take them.
-        if (auto *calleeGraph = programs_.graphOf(function);
-            calleeGraph != nullptr &&
-            calleeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
-            runFaultBoundaryCall(bc->result, function, nargs, wargs, *currFrame);
-            if (tailReplacesActivation) {
-                // The boundary call kept its own activation and counted itself. Its value is this
-                // tail call's value, so this activation ends with it.
-                const slot_t result =
-                    bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                slot_t result =
+                    bc->fastop[0] == 0 ? NullSlot : fastFrameGetSlot(currFrame, bc->fastop[0]);
                 if (currFrame == rootActiveFrame) {
                     return CallResult{result, currFrame};
                 }
+                // The interpreter enters a direct call by moving the program counter into the
+                // callee, so the caller's own continuation, once the callee's value exists, is the
+                // place the call's node has run (camel/execute/operator_call.h, `runNode`);
+                // `leaveActivationWith` writes the value into the caller's slot and runs that
+                // node's rows there. A value a call made is born with its count here, before the
+                // next instruction can read it.
                 leaveActivationWith(result);
+
+                NEXT();
             }
-            NEXT();
-        }
+
+            label_CAST: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                slot_t result = camel::fvm::castOf(*currFrame, *bc);
+                if (bc->result != 0) {
+                    currFrame->set(bc->result, result);
+                }
+
+                NEXT();
+            }
+
+            label_COPY: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                currFrame->set(bc->result, camel::fvm::copyOf(*currFrame, *bc));
+
+                NEXT();
+            }
+
+            label_LEN: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                fastFrameSet(currFrame, bc->result, camel::fvm::lenOf(*currFrame, *bc, "FastVM"));
+
+                NEXT();
+                NEXT();
+            }
+
+            // The chain instructions, at P = 1 (bytecode.h says what they are and what their
+            // operands will be). No marker is ever pushed here, so there is no chain to offer and
+            // none to wait for: FORK falls through into the chain this thread runs itself,
+            // JOINCHAIN finds the chain still here and runs it in place, ENDCHAIN ends no segment
+            // of anybody else's. Each one only moves the program counter on, which is what keeps
+            // the single-threaded path the order the plan has plus three dispatch steps. What a
+            // thread that took a chain does with them is P4's.
+            label_FORK: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                NEXT();
+            }
+
+            label_JOINCHAIN: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                NEXT();
+            }
+
+            label_ENDCHAIN: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                // A chain segment run on a borrowed frame ends here: the frame belongs to the
+                // activation that entered the region, so it is handed back to the caller rather
+                // than released.
+                if (chainEntryStop_ && currFrame == rootActiveFrame &&
+                    currFrame == chainEntryFrame_) {
+                    return CallResult{NullSlot, nullptr};
+                }
+                NEXT();
+            }
+
+            // The lock instructions of `do atomic`: the region's round takes its locks at
+            // ATOMICLOCK and gives them back at ATOMICUNLOCK. At P = 1 no lock is taken, so both
+            // only move on; a P > 1 worker reads the region from fastop[0] and the graph, plan and
+            // frame, not from the bytecode.
+            label_ATOMICLOCK: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                NEXT();
+            }
+
+            label_ATOMICUNLOCK: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                NEXT();
+            }
+
+            label_ACCS: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                currFrame->set(bc->result, camel::fvm::accsOf(*currFrame, *bc, "FastVM"));
+
+                // The rows the plan has at this ACCS position, in the place the node ran
+                // (camel/execute/operator_call.h, `runNode`): a member read is a further holder of
+                // what it read, and the plan holds it here (`takesTheReferenceForItsValue`). The
+                // CONSTRUCT instruction has the same hook below; without it here the hold never ran
+                // and the give-back at the reader released a box a later read still named.
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] {
+                        return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                    });
+
+                NEXT();
+            }
+
+            label_JUMP: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                pc = getJumpTargetPc(bc);
+
+                JUMP();
+            }
+
+            label_LBEG: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                // A construct that delivers its product as a stream is not run where it stands: its
+                // value is the recipe of its rounds, not the rounds (design/release streams 2.1
+                // and 2.4). The recipe goes into the construct's own slot and the run leaves the
+                // whole construct for the instruction after its End -- the rounds keep their
+                // instructions, and a consumption of the stream enters them in a frame of its own
+                // (`openRegion`). The one construct a producer's run does start is the one it
+                // produces, and `producing` names that construct rather than "some producer is
+                // running": another delivering construct met in the same run still hands on its
+                // recipe -- running its rounds there instead would leave its slot holding rounds,
+                // and a consumer refuses a value that is not a recipe.
+                if (bc->loopPayload()->delivers && bc->loopPayload() != producing) {
+                    const camel::runtime::ExecLoop &loop  = *bc->loopPayload();
+                    const camel::runtime::ExecPlan &plan  = camel::execute::planOf(*currFrame);
+                    camel::runtime::GCGraph *runtimeGraph = currFrame->runtimeGraph();
+                    camel::execute::writeRegionRecipe(
+                        *currFrame,
+                        plan,
+                        loop,
+                        &programs_.of(runtimeGraph),
+                        runtimeGraph);
+                    const std::vector<LoopPc> *pcs = loopPcsOf(runtimeGraph);
+                    GUARD(
+                        pcs != nullptr,
+                        "The image this run executes has no places for its loops.");
+                    const uint32_t loopPosition = static_cast<uint32_t>(&loop - plan.loops.data());
+                    size_t afterEnd             = 0;
+                    for (const LoopPc &candidate : *pcs) {
+                        if (candidate.loopPosition == loopPosition) {
+                            afterEnd = candidate.afterLendPc;
+                            break;
+                        }
+                    }
+                    GUARD(
+                        afterEnd != 0,
+                        "A construct that delivers a stream has a place after its End.");
+                    pc = afterEnd;
+                    JUMP();
+                }
+
+                // A loop whose own inputs (the iterable and the state) have no value has no round
+                // to run: mark the whole construct and go on after its end. Its value is a fault,
+                // its readers are gated, and nothing was opened that the End would have to close.
+                {
+                    const camel::runtime::ExecLoop &loop = *bc->loopPayload();
+                    const auto &plan                     = camel::execute::planOf(*currFrame);
+                    const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
+                    if (camel::execute::nodeBlockedByFault(
+                            *currFrame,
+                            *currFrame->runtimeGraph(),
+                            loopNode)) {
+                        for (uint32_t pos = loop.begin; pos <= loop.position; ++pos) {
+                            camel::execute::markNodeFaulted(*currFrame, plan.topo[pos]);
+                        }
+                        const std::vector<LoopPc> *pcs = loopPcsOf(currFrame->runtimeGraph());
+                        GUARD(
+                            pcs != nullptr,
+                            "The image this run executes has no places for its loops.");
+                        const uint32_t loopPosition =
+                            static_cast<uint32_t>(&loop - plan.loops.data());
+                        size_t afterEnd = 0;
+                        for (const LoopPc &candidate : *pcs) {
+                            if (candidate.loopPosition == loopPosition) {
+                                afterEnd = candidate.afterLendPc;
+                                break;
+                            }
+                        }
+                        GUARD(afterEnd != 0, "A loop that is skipped has a place after its End.");
+                        pc = afterEnd;
+                        JUMP();
+                    }
+                }
+
+                // A region consumption is opened by the back end that opens it: this run opens one
+                // with the interpreter that runs the producer (`openRegion`).
+                camel::core::exec::setRegionOpener(&openRegionOnFastVm);
+                camel::execute::loopBegin(*currFrame, *bc->loopPayload());
+
+                NEXT();
+            }
+
+            label_LTST: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                const bool refused =
+                    (bc->flags & BytecodeHeader::kLoopFilter) != 0
+                        ? camel::execute::loopFilter(*currFrame, *bc->loopPayload())
+                        : camel::execute::loopTest(*currFrame, *bc->loopPayload());
+                if (refused) {
+                    pc = getJumpTargetPc(bc);
+                    JUMP();
+                }
+
+                NEXT();
+            }
+
+            label_LEND: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                if (producing != nullptr && bc->loopPayload() == producing &&
+                    currFrame == rootActiveFrame) {
+                    // A producer's run is over at the event that ends its round: the round that ran
+                    // hands its element out, and the run keeps the pc the next pull begins the
+                    // round after it at (design/release streams 2.3). Nothing after the construct
+                    // is this run's to do.
+                    if (camel::execute::loopEnd(
+                            *currFrame,
+                            *producing,
+                            camel::execute::loopRoundSafepoint(
+                                [&] { fastVmCallBoundarySafepoint(); }))) {
+                        // A round its condition did not keep hands nothing out: the run goes on at
+                        // the round after it, and the construct's slot still holds the element of
+                        // the last round that was kept -- handing that out again would give a
+                        // consumer two of it.
+                        if (!camel::execute::detail::roundKept(*currFrame, *producing)) {
+                            pc = getJumpTargetPc(bc);
+                            JUMP();
+                        }
+                        producerDelivered_ = true;
+                        producerElement_ =
+                            camel::execute::detail::deliveredRoundValue(*currFrame, *producing);
+                        producerResumePc_ = getJumpTargetPc(bc);
+                    } else {
+                        producerDelivered_ = false;
+                    }
+                    return CallResult{producerElement_, currFrame};
+                }
+
+                {
+                    const bool nextRound = camel::execute::loopEnd(
+                        *currFrame,
+                        *bc->loopPayload(),
+                        camel::execute::loopRoundSafepoint([&] { fastVmCallBoundarySafepoint(); }));
+                    // The loop node has no instruction of its own; LEND is where its value is
+                    // decided. A round that ended because a value it reads has no value leaves the
+                    // node with a fault, so its readers see a block and no stale value.
+                    const camel::runtime::ExecLoop &loop = *bc->loopPayload();
+                    const auto &plan                     = camel::execute::planOf(*currFrame);
+                    const camel::runtime::gc_node_ref_t loopNode = plan.topo[loop.position];
+                    if (camel::execute::nodeBlockedByFault(
+                            *currFrame,
+                            *currFrame->runtimeGraph(),
+                            loopNode)) {
+                        camel::execute::markNodeFaulted(*currFrame, loopNode);
+                    }
+                    if (nextRound) {
+                        pc = getJumpTargetPc(bc);
+                        JUMP();
+                    }
+                }
+
+                NEXT();
+            }
+
+            label_PICK: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                const size_t jumpIdx =
+                    camel::passes::sched::fastvm::selectBranchArm(*bc, currFrame);
+
+                fastFrameSet(currFrame, bc->result, fromSlot<Int32>(jumpIdx));
+                pc += bc->opsize + jumpIdx;
+
+                JUMP();
+            }
+
+            label_JOIN: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                const data_arr_t nargs = bc->nargs();
+                const data_arr_t wargs = bc->wargs();
+                int32_t brIndex        = fastFrameGet<int32_t>(currFrame, nargs[0]);
+                GUARD(
+                    brIndex >= 0 && static_cast<size_t>(brIndex) < bc->withCnt(),
+                    "JOIN opcode choosen index out of range in FastVM.");
+                if (bc->result != 0) {
+                    // JOIN always owns exactly one trailing extra word containing the result type.
+                    // Avoid BytecodeHeader::extra() here because its generic opcode switch is on
+                    // the recursive if/else join path.
+                    auto *joinType =
+                        (reinterpret_cast<const BytecodeExtra *>(bc + bc->opsize) - 1)->pType;
+                    // The code says the same thing the object does, and reading it keeps the
+                    // executor out of the type table: a void join is asked about once per JOIN, and
+                    // asking for the void object means an interned lookup where a field read will
+                    // do. The two forms agree for every type the table holds one object per code
+                    // of; where they could disagree -- two objects of one code -- the code is the
+                    // one that answers "is this void".
+                    if (joinType != nullptr && joinType->code() == TypeCode::Void) {
+                        fastFrameSetSlot(currFrame, bc->result, NullSlot);
+                        NEXT();
+                    }
+                    slot_t result =
+                        fastFrameGetSlot(currFrame, wargs[static_cast<size_t>(brIndex)]);
+                    fastFrameSetSlot(currFrame, bc->result, result);
+                    // The rows the plan has at this JOIN's position (camel/execute/operator_call.h,
+                    // `runNode`): the arm value this node hands on is a use of its own, and the
+                    // plan laid that use's reference down at the node whose value it is handed to.
+                    (void)camel::execute::runNode(
+                        camel::execute::siteOfSlot(
+                            *currFrame,
+                            bc->result,
+                            camel::execute::planOf(*currFrame)),
+                        [&] { return result; });
+                }
+                NEXT();
+            }
+
+            label_CONSTRUCT: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+
+                const data_arr_t nargs = bc->nargs();
+
+                if (nargs.empty()) {
+                    // A bind: the function value of the graph the instruction names, closed over
+                    // its context operands.
+                    currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
+                    (void)camel::execute::runNode(
+                        camel::execute::siteOfSlot(
+                            *currFrame,
+                            bc->result,
+                            camel::execute::planOf(*currFrame)),
+                        [&] {
+                            return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                        });
+                    NEXT();
+                }
+                Type *srcType = bc->extra()->pType;
+                GUARD(
+                    isGCTraced(srcType->code()),
+                    "CONSTRUCT target type is not GC-traced in FastVM.");
+
+                currFrame->set(bc->result, camel::fvm::constructOf(*currFrame, *bc));
+                // The rows the plan has at this CONSTRUCT position, in the place the node ran
+                // (camel/execute/operator_call.h, `runNode`): a CONSTRUCT makes a value and reads
+                // the values it packs, and its position is the one the plan laid its rows out at.
+                (void)camel::execute::runNode(
+                    camel::execute::siteOfSlot(
+                        *currFrame,
+                        bc->result,
+                        camel::execute::planOf(*currFrame)),
+                    [&] {
+                        return bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                    });
+
+                NEXT();
+            }
+
+            label_CALL: {
+                EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
+                    "FastVM",
+                    "Executing bytecode: {}",
+                    opCodeToString(*bc, context_)));
+                opperf::ScopeTimer _timer(bc->opcode);
+                // The plan put this call in tail position. It replaces this activation unless the
+                // entry activation asked for it, the target turns out to be a fault boundary
+                // (below), or the gate answers the call for an input failure: those keep this
+                // activation and count the call as the ordinary path does. A function value does
+                // not name its graph, so the target and its exit behavior are read here, at run
+                // time.
+                const bool tailCall               = (bc->flags & BytecodeHeader::kTailCall) != 0;
+                const bool tailReplacesActivation = tailCall && (stackDepth_ + nestedCalls_ > 0);
+                // A call through a function value asks the gate first: its args can carry a failure
+                // the callee's parameter at that position does not take, and then the callee is not
+                // entered (the failure is in the call's slot and its rows ran).
+                slot_t gateFailure = NullSlot;
+                if (callInputFailure(gateFailure)) {
+                    if (tailReplacesActivation) {
+                        // The call's value is this activation's value; the callee was never
+                        // entered.
+                        if (currFrame == rootActiveFrame) {
+                            return CallResult{gateFailure, currFrame};
+                        }
+                        leaveActivationWith(gateFailure);
+                    }
+                    NEXT();
+                }
+                fastVmCallBoundarySafepoint();
+
+                const data_arr_t nargs = bc->nargs();
+                const data_arr_t wargs = bc->wargs();
+                auto function          = currFrame->get<Function *>(wargs[0]);
+                GUARD(function != nullptr, "GotoVM CALL resolved a null Function callee.");
+                // A value whose graph this run never materialized has no code to enter: the call
+                // says so in one wording every back end shares, before a site is asked for a frame
+                // it cannot size.
+                if (programs_.graphOf(function) == nullptr) {
+                    camel::core::error::throwUnmaterializedCallTarget();
+                }
+                // A call of a graph whose exit turns faults into errors opens a boundary: the body
+                // runs nested and a fault it raises becomes the failed form of the result. The exit
+                // behavior of the callee's graph decides this, not the type of the node the call
+                // writes; the call's `with` arguments are read from `wargs`, as the frame the call
+                // makes would take them.
+                if (auto *calleeGraph = programs_.graphOf(function);
+                    calleeGraph != nullptr &&
+                    calleeGraph->exitBehavior() ==
+                        camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+                    runFaultBoundaryCall(bc->result, function, nargs, wargs, *currFrame);
+                    if (tailReplacesActivation) {
+                        // The boundary call kept its own activation and counted itself. Its value
+                        // is this tail call's value, so this activation ends with it.
+                        const slot_t result =
+                            bc->result == 0 ? NullSlot : currFrame->get<slot_t>(bc->result);
+                        if (currFrame == rootActiveFrame) {
+                            return CallResult{result, currFrame};
+                        }
+                        leaveActivationWith(result);
+                    }
+                    NEXT();
+                }
 #if ENABLE_FASTVM_JIT
         if (useJit) {
             auto *runtimeTarget = programs_.graphOf(function);
@@ -855,7 +1211,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     return CallResult{NullSlot, funcFrame, reinterpret_cast<void *>(fn)};
                 }
                 currFrame                = funcFrame;
-                slot_t result            = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+                slot_t result;
+                try {
+                    result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+                } catch (const camel::execute::PropagatedFault &passed) {
+                    if (!handTailJitFaultToCaller(passed.fault, &passed.site)) {
+                        throw;
+                    }
+                    continue;
+                } catch (const RuntimeFault &fault) {
+                    if (!camel::core::error::isIsolatableFault(fault.diag()) ||
+                        !handTailJitFaultToCaller(fault, nullptr)) {
+                        throw;
+                    }
+                    continue;
+                }
                 auto [lastPC, lastFrame] = pop();
                 pc                       = lastPC;
                 bc                       = &bytecodes_[pc];
@@ -948,7 +1318,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         pc        = site.entryPc;
         currFrame = funcFrame;
         JUMP();
-    }
+            }
 
     label_FUNC: {
         EXEC_WHEN_DEBUG(
@@ -1079,7 +1449,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 bc->result,
                 *runtimeTarget->execPlan(),
                 funcFrame);
-            slot_t result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+            slot_t result;
+            try {
+                result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+            } catch (...) {
+                // The call pushed its own frame entry before the compiled activation began. A
+                // throw from that activation, including a fault it hands back, leaves the entry
+                // to be taken off here; otherwise the caller's return would read the call's own
+                // site as its caller and the fault would be recorded on the wrong frame.
+                (void)pop();
+                JIT_RESTORE_PC_BC();
+                throw;
+            }
             (void)pop();
             JIT_RESTORE_PC_BC();
             if (bc->result != 0) {
@@ -1310,7 +1691,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 return CallResult{NullSlot, newFrame, reinterpret_cast<void *>(fn)};
             }
             currFrame                = newFrame;
-            slot_t result            = invokeOwnedJitFrame(fn, newFrame, currentJitCtx_);
+            slot_t result;
+            try {
+                result = invokeOwnedJitFrame(fn, newFrame, currentJitCtx_);
+            } catch (const camel::execute::PropagatedFault &passed) {
+                if (!handTailJitFaultToCaller(passed.fault, &passed.site)) {
+                    throw;
+                }
+                continue;
+            } catch (const RuntimeFault &fault) {
+                if (!camel::core::error::isIsolatableFault(fault.diag()) ||
+                    !handTailJitFaultToCaller(fault, nullptr)) {
+                    throw;
+                }
+                continue;
+            }
             auto [lastPC, lastFrame] = pop();
             pc                       = lastPC;
             bc                       = &bytecodes_[pc];
@@ -1540,7 +1935,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             const auto &plan = camel::execute::planOf(*currFrame);
             const auto site  = camel::execute::siteOfSlot(*currFrame, bc->result, plan);
-            if (!camel::execute::nodeReleasesProducedValue(plan, site.node, currFrame)) {
+            if (!camel::execute::positionReleasesProducedValue(plan, site.position, currFrame)) {
                 currFrame->set(bc->result, result);
             }
         }
@@ -1637,6 +2032,68 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         DEF_CMP_OP_LABEL(LGE, Int64, >=);
         DEF_CMP_OP_LABEL(FGE, Float32, >=);
         DEF_CMP_OP_LABEL(DGE, Float64, >=);
+    } catch (const camel::execute::PropagatedFault &passed) {
+        size_t nodeEnd       = 0;
+        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd);
+        if (faultNode == camel::runtime::kInvalidNodeRef || currFrame == nullptr) {
+            throw;
+        }
+        camel::execute::recordFrameFault(*currFrame, passed.fault, passed.site, faultNode);
+        pc = nodeEnd;
+        bc = &base[pc];
+        continue;
+    } catch (const RuntimeFault &fault) {
+        if (!camel::core::error::isIsolatableFault(fault.diag())) {
+            throw;
+        }
+        size_t nodeEnd       = 0;
+        const auto faultNode = faultNodeAtPc(currFrame, pc, nodeEnd);
+        if (faultNode == camel::runtime::kInvalidNodeRef || currFrame == nullptr) {
+            throw;
+        }
+        auto site = camel::execute::makeNodeFaultSite(
+            context_.get(),
+            currFrame->runtimeGraph(),
+            faultNode,
+            stackDepth_ + nestedCalls_);
+        camel::execute::recordFrameFault(*currFrame, fault, site, faultNode);
+        pc = nodeEnd;
+        bc = &base[pc];
+        continue;
+    }
+        }
+    } catch (const camel::execute::PropagatedFault &) {
+        // A fault a nested activation passed out of this interpreter: release what this run held
+        // and let the caller's call node take it.
+        camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
+#if (defined(__x86_64__) || defined(_M_X64)) && defined(__clang__) && defined(_WIN32)
+        s_jit_save_depth = jitSaveBase;
+#endif
+        std::unordered_set<Frame *> released;
+        auto releaseFrame = [&](Frame *frame) {
+            if (!frame || released.count(frame) != 0) {
+                return;
+            }
+            if (!framePool_.isActive(frame)) {
+                return;
+            }
+            frame->releaseHeldCounts();
+            framePool_.release(frame);
+            released.insert(frame);
+        };
+        const bool borrowedRoot = chainEntryStop_ && rootActiveFrame == chainEntryFrame_;
+        if (!(borrowedRoot && currFrame == rootActiveFrame)) {
+            releaseFrame(currFrame);
+        }
+        nestedCalls_ = nestedCallsBase;
+        while (stackDepth_ > stackDepthBase) {
+            releaseFrame(frameStack_[stackDepth_ - 1]);
+            --stackDepth_;
+        }
+        if (!borrowedRoot && currFrame != rootActiveFrame) {
+            releaseFrame(rootActiveFrame);
+        }
+        throw;
     } catch (const RuntimeFault &fault) {
         camel::execute::giveBackOpenLoopsOfEveryFrame(framePool_);
         OBSERVE_RUNTIME_FAULT(fault);
@@ -1716,13 +2173,29 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     }
 }
 
-FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
-    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing) {
-    return callBorrowed(pc, rootFrame, producing, nullptr, false);
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
+    return callBorrowed(pc, rootFrame, nullptr, nullptr, false, false);
 }
 
-FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame) {
-    return callBorrowed(pc, rootFrame, nullptr, nullptr, false);
+FastVMSchedPass::CallResult
+FastVMSchedPass::callBorrowed(size_t pc, Frame *rootFrame, bool rootActivation) {
+    return callBorrowed(pc, rootFrame, nullptr, nullptr, false, rootActivation);
+}
+
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing) {
+    return callBorrowed(pc, rootFrame, producing, nullptr, false, false);
+}
+
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing, bool rootActivation) {
+    return callBorrowed(pc, rootFrame, producing, nullptr, false, rootActivation);
+}
+
+FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
+    size_t pc, Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+    const HostedResume *resume, bool mayWait) {
+    return callBorrowed(pc, rootFrame, producing, resume, mayWait, false);
 }
 
 // The observer's build of this file (inspectvm.cpp) compiles the same loop under another name; a
@@ -1828,6 +2301,31 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                 for (;;) {
                     pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
                     if (!pull_.delivered) {
+                        // S6: a producer's fault ends its stream at the position it reached.
+                        // Inside a boundary the stream answers Fault and the boundary turns it into
+                        // the error element; outside one the located fault leaves to the report
+                        // path rather than being read as a normal end.
+                        if (frame_ != nullptr && camel::execute::frameHasFaults(*frame_)) {
+                            const auto *faultGraph   = frame_->runtimeGraph();
+                            const auto *faultProgram = owner_->faultProgramFor(faultGraph);
+                            if (faultGraph != nullptr && faultProgram != nullptr) {
+                                if (const auto *selected =
+                                        camel::execute::selectCanonicalFrameFault(
+                                            *frame_,
+                                            *faultProgram,
+                                            *faultGraph);
+                                    selected != nullptr) {
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
+                        }
                         frames_->markNormalEnd();
                         return camel::core::exec::StreamAnswer::End;
                     }
@@ -1864,6 +2362,18 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     return camel::core::exec::StreamAnswer::Fault;
                 }
                 throw;
+            } catch (const camel::execute::PropagatedFault &passed) {
+                // The producer's activation was not the root and ended with a fault it handed to
+                // its caller. That caller is this pull: at a fault boundary the stream answers the
+                // fault (S6) so the boundary turns it into the error element; outside one it is
+                // reported here with the site the producer selected, instead of escaping the pass
+                // as an unowned `PropagatedFault`.
+                if (faultIsolationDepth() != 0 && isIsolatableFault(passed.fault.diag())) {
+                    fault_   = reportRuntimeFault(*context_, passed.fault, passed.site);
+                    faulted_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
+                }
+                throw reportRuntimeFault(*context_, passed.fault, passed.site);
             }
         }
         bool done() const override { return faulted_ || (started_ && !pull_.delivered); }

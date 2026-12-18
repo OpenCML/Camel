@@ -10,6 +10,7 @@
 #include "camel/core/rtdata/view.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/fault_propagation.h"
 #include "camel/execute/loop_driver.h"
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/observer.h"
@@ -1073,7 +1074,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     size_t pc    = graphEntryPc(runtimeRoot);
     Frame *frame = framePool_.acquire(runtimeRoot->frameLayout());
     try {
-        slot_t result = call(pc, frame);
+        slot_t result = call(pc, frame, true);
         context_->captureProcessExitCode(runtimeRoot, result);
     } catch (...) {
         stackDepth_  = 0;
@@ -1290,6 +1291,11 @@ slot_t FastVMSchedPass::invokeOwnedJitFrame(JitEntryFn fn, Frame *frame, void *j
         return runFramedJit(fn, frame, jitCtx);
     }
     slot_t *slots = frame->slotBase();
+    // Slot 0 of a frame is always present: the kernel's frame layout reserves at least one storage
+    // word for every frame (`Frame::storageSlotsFor`, used by `ActiveFrameStore::frameBytesOf`),
+    // and the compiled back end keeps the activation's pointer in it. That is the kernel's one
+    // layout, not a second JIT frame layout; before the reservation a graph with no data slot wrote
+    // this pointer onto the fault-state tail word and released a bogus state.
     slots[0]      = reinterpret_cast<slot_t>(frame);
     auto *jc      = static_cast<JitContext *>(jitCtx);
     // Compiled code counts its own nested calls against what the interpreter's stack has left, so
@@ -1454,6 +1460,7 @@ slot_t FastVMSchedPass::runFramedJit(JitEntryFn fn, Frame *frame, void *jitCtx) 
     try {
         for (;;) {
             slot_t *slots  = cur->slotBase();
+            // Slot 0 is the kernel's reserved activation-pointer word (see invokeOwnedJitFrame).
             slots[0]       = reinterpret_cast<slot_t>(cur);
             jc->exitKind   = static_cast<uint32_t>(x64::JitExitKind::Return);
             jc->resumeAddr = resume;
@@ -1892,7 +1899,7 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     const auto callSite  = camel::execute::siteOfSlot(*frame, bc.result, callPlan);
     // The caller's slots still hold the references the arguments came from; the handoffs move
     // them into the callee's formals (the block) now that the block has read them.
-    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.node);
+    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.position);
     auto *jc          = static_cast<JitContext *>(jitCtx);
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
     jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);
@@ -2222,7 +2229,20 @@ Bytecode *FastVMSchedPass::materializeCallTarget(size_t pc, Bytecode *bc) {
 #endif // ENABLE_FASTVM_JIT
 
 // The four functions below are the interpreter's own: a build without the JIT needs them too.
-slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
+const camel::runtime::Program *
+FastVMSchedPass::faultProgramFor(const camel::runtime::GCGraph *faultGraph) const {
+    if (faultGraph == nullptr) {
+        return nullptr;
+    }
+    const auto *hostProgram = hostImage_ != nullptr ? hostImage_->program() : nullptr;
+    // A hosted interpreter of an image that takes no run-time graphs has no run of its own; the
+    // image names the program its graphs belong to. A registered run still answers by the graph,
+    // which is what a graph created during the run needs.
+    return hostProgram != nullptr && !programs_.hasRunFor(hostProgram) ? hostProgram
+                                                                       : &programs_.of(faultGraph);
+}
+
+slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame, bool rootActivation) {
     // With an execution observer (a debugger) installed, the activation is reported and runs
     // on the loop that has the observer's hooks (inspectvm.cpp). One load of a pointer per
     // nested activation otherwise; the loop of a normal run has no hook at all.
@@ -2235,7 +2255,7 @@ slot_t FastVMSchedPass::call(size_t pc, Frame *rootFrame) {
         }
         return inspected.result;
     }
-    CallResult result = callBorrowed(pc, rootFrame);
+    CallResult result = callBorrowed(pc, rootFrame, nullptr, rootActivation);
 #if ENABLE_FASTVM_JIT
     if (result.tailFn != nullptr) {
         // The interpreted activation ended in a tail call of compiled code (it has returned

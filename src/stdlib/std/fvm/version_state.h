@@ -60,6 +60,13 @@ struct FastVmVersionState {
     /// pc can be brought back to a key of `nodeAtPc`.
     std::unordered_map<size_t, gc_node_ref_t> nodeAtPc;
     size_t countedEntryPc = 0;
+    /// The node an instruction belongs to, by the graph's own local pc. A fault is recorded at the
+    /// node the faulting instruction belongs to, and the instructions of a node that does not run
+    /// because a value it reads has no value are skipped up to the end of that node's run. Every
+    /// node-emitted instruction has a row; the control instructions that are not a node's own work
+    /// (arm and loop jumps, RETN) have none. The optimizer moves the keys with the instructions,
+    /// in the call that moves the origin table, so the table and the image never disagree.
+    std::unordered_map<size_t, gc_node_ref_t> faultNodeAtPc;
 };
 
 /// The state of `graph`'s version: made on the first ask and kept while the version lives.

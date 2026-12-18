@@ -510,6 +510,14 @@ export func effects(g: Graph) => Effects
 /// @example shape_text(n)    // 'f32 [2, 3]'
 export func shape_text(n: Node) => string?
 
+/// The numeric extents of the node's value, one per dimension; an entry is null when that extent
+/// is unknown, and the whole result is null when the value is not a tensor or its rank is unknown.
+/// A rank-zero tensor is the empty array. This is the numeric shape a cost function and an
+/// operator's price formula read (`relative_cost`); `shape_text` is for display only.
+/// @example-fragment n is a node of the surrounding pass
+/// @example shape_dims(n)    // [2, 3]
+export func shape_dims(n: Node) => (int?)[]?
+
 /// The numeric permissions the program granted the node, as a bit set (0 for none).
 /// @example-fragment n is a node of the surrounding pass
 /// @example permissions(n)

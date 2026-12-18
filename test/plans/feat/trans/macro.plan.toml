@@ -24,6 +24,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
 
 [[tests]]
+name = "branch_head_captured_array"
+desc = "A macro function folds a captured `var` array through a state loop whose body chooses between two elements with an `if`; the branch after the loop reads the array the loop left. std::macro evaluates the three constant calls ahead of time, and the four back ends print 10 for a four-element array, 1 for a one-element array and the unit 42 for the empty array."
+kind = "behavior"
+case = "../../../cases/trans/macro/branch_head_captured_array.cml"
+args = ["${case}", "std::macro", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+expect_exit = 0
+expect_stdout_exact = "10\n1\n42\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
 name = "chain"
 desc = "Exercises multi-step macro expansion where one macro expands through another."
 kind = "behavior"

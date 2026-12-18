@@ -28,6 +28,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/error/runtime.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tagged.h"
@@ -122,6 +123,37 @@ slot_t shapeKernel(ArgsView &, ArgsView &norm, Context &) {
     return makeSome(
         toSlot(::String::from(fact::toString(*shape), mm::autoSpace())),
         TupleType::nullable(Type::String()));
+}
+
+/// The numeric extents of the node's value, one entry per dimension, each an `int?` (`null` for an
+/// extent nobody stated). The result is `null` when the value is not a tensor or its rank is
+/// unknown; a rank-zero tensor is the empty array. This is the reading a cost function and a price
+/// formula use; `shape_text` is for display only. The shape is the one `shape_text` reads: the
+/// draft answers from the node's local type, the published node from the `core.shape` fact store.
+slot_t shapeDimsKernel(ArgsView &, ArgsView &norm, Context &) {
+    const Handle *handle = norm.get<Handle *>(0);
+    const NodeView node  = viewOf(handle, "graph.shape_dims");
+    std::optional<fact::TensorShape> shape;
+    if (node.isDraft()) {
+        shape = fact::shapeOfType(node.dataType());
+    } else {
+        const Anchor anchor = publishedAnchor(handle, "graph.shape_dims", true);
+        shape =
+            camel::facts::shapeOf(*anchor.graph, static_cast<camel::facts::NodeId>(anchor.node));
+    }
+    if (!shape || !shape->dtype || !shape->dims) {
+        return NullSlot;
+    }
+    TupleType *nullableInt = TupleType::nullable(Type::Int64());
+    ArrayType *arrayType   = ArrayType::create(nullableInt);
+    Array *array           = Array::create(mm::autoSpace(), arrayType, shape->dims->size());
+    for (size_t i = 0; i < shape->dims->size(); ++i) {
+        const std::optional<int64_t> extent = (*shape->dims)[i];
+        const slot_t element =
+            extent ? makeSome(toSlot<Int64>(static_cast<Int64>(*extent)), nullableInt) : NullSlot;
+        array->set<slot_t>(i, element, arrayType);
+    }
+    return makeSome(toSlot(array), TupleType::nullable(arrayType));
 }
 
 /// The numeric permissions the program granted the node, as a bit set.
@@ -247,6 +279,7 @@ const std::vector<FactOp> &factOps() {
     static const std::vector<FactOp> ops = {
         {"effects", effectsKernel},
         {"shape_text", shapeKernel},
+        {"shape_dims", shapeDimsKernel},
         {"permissions", permissionsKernel},
         {"range", rangeKernel},
     };

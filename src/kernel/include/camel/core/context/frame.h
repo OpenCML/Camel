@@ -12,10 +12,15 @@
 #include "camel/utils/type.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <new>
+
+namespace camel::core::error {
+class FaultState;
+}
 
 namespace camel::core::context {
 
@@ -46,6 +51,8 @@ class Frame : public rtdata::Object {
     static consteval size_t layoutOffset() { return 0; }
     static consteval size_t nextOffset() { return sizeof(void *); }
     static consteval size_t dynamicAreaOffset() { return sizeof(void *) * 4; }
+
+    ~Frame() override;
 
     // Runtime graph identity is the primary execution carrier. The frame holds the graph's record
     // (camel/core/frame_layout.h) and not the graph's definition: `graph` is the one field of
@@ -299,6 +306,29 @@ class Frame : public rtdata::Object {
            << ", staticSize=" << staticArea_->size() << ")";
     }
 
+    /// The faults this activation has met and the nodes that have no value because of it
+    /// (camel/core/error/fault_state.h). Null until the frame's first fault, so a run that never
+    /// faults pays one load and does not allocate. The state lives in the frame's tail, after the
+    /// slots and the unreturned-copy counts, so the fixed header and the JIT's frame offsets do not
+    /// move.
+    camel::core::error::FaultState *faultState() noexcept {
+        if (layout_ == nullptr) {
+            return nullptr;
+        }
+        return static_cast<camel::core::error::FaultState *>(*faultStateSlot());
+    }
+    const camel::core::error::FaultState *faultState() const noexcept {
+        if (layout_ == nullptr) {
+            return nullptr;
+        }
+        return static_cast<const camel::core::error::FaultState *>(*faultStateSlot());
+    }
+    /// Makes the state if this frame has none and answers it. Defined in frame.cpp: the state is
+    /// made only after a first fault, and every reader of the header would otherwise compile the
+    /// allocation and the fault record's layout.
+    camel::core::error::FaultState *ensureFaultState();
+    void clearFaultState() noexcept;
+    void copyFaultStateFrom(const Frame &source);
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
 
@@ -408,24 +438,53 @@ class Frame : public rtdata::Object {
         const type::TupleType *dynamicAreaType)
         : layout_(layout), next_(nullptr), staticArea_(staticArea),
           dynamicAreaType_(dynamicAreaType) {
+        if (layout_ != nullptr) {
+            *faultStateSlot() = nullptr;
+        }
         // Do not eagerly initialize the dynamic area here. FastVM relies on
         // reusing freshly released frame memory on the hot path, and forcing
         // constructor-time initialization would add avoidable churn. Debug-mode
         // uninitialized-slot diagnostics therefore happen at access sites.
     }
 
+    /// The number of dynamic slot words a frame has room for when its runtime data tuple names
+    /// `slots` slots. A tuple that names any slot already has slot 0: `GraphDraft` reserves it as
+    /// the "no runtime storage" sentinel (see `set` below), and the compiled back end also keeps
+    /// its activation pointer there. A graph with no runtime data tuple at all names none, and the
+    /// frame still has that one word -- the compiled back end must be able to write the pointer in
+    /// slot 0 of every frame it runs. This is one part of the kernel's frame layout, and
+    /// `frameBytesOf` below is the other: a frame's tail starts after the same number of slot and
+    /// count words this says. The compiled back end reads this layout; it does not write one.
+    static constexpr size_t storageSlotsFor(size_t slots) noexcept {
+        return slots == 0 ? 1 : slots;
+    }
+
+    /// The tail word that holds the fault state's address, after the slots and the four-byte
+    /// unreturned-copy counts. `frameBytesOf` reserves its bytes and the padding before it.
+    void **faultStateSlot() noexcept {
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
+        std::byte *address = reinterpret_cast<std::byte *>(dynamicArea_) + slots * sizeof(slot_t) +
+                             slots * sizeof(uint32_t);
+        const uintptr_t aligned = (reinterpret_cast<uintptr_t>(address) + alignof(void *) - 1) &
+                                  ~(static_cast<uintptr_t>(alignof(void *)) - 1);
+        return reinterpret_cast<void **>(aligned);
+    }
+    void **faultStateSlot() const noexcept { return const_cast<Frame *>(this)->faultStateSlot(); }
     bool hasDynamicSlot(data_idx_t slot) const noexcept {
         return slot > 0 && dynamicAreaType_ != nullptr &&
                static_cast<size_t>(slot) < dynamicAreaType_->size();
     }
 
     uint32_t *unreturnedCopiesBase() noexcept {
-        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         return reinterpret_cast<uint32_t *>(dynamicArea_ + slots);
     }
 
     const uint32_t *unreturnedCopiesBase() const noexcept {
-        const size_t slots = dynamicAreaType_ != nullptr ? dynamicAreaType_->size() : 0;
+        const size_t slots = storageSlotsFor(
+            dynamicAreaType_ != nullptr ? static_cast<size_t>(dynamicAreaType_->size()) : 0);
         return reinterpret_cast<const uint32_t *>(dynamicArea_ + slots);
     }
 
@@ -644,6 +703,7 @@ class FramePool {
         // abandoned them: the next activation the frame is handed to starts with none
         // (camel/core/context/frame_activities.h).
         FrameActivities::releaseAll(frame);
+        frame->clearFaultState();
         frame->next_ = reinterpret_cast<Frame *>(top_);
         top_         = reinterpret_cast<std::byte *>(frame);
 
@@ -906,18 +966,20 @@ class ActiveFrameStore {
         return frame;
     }
 
-    /// The bytes a frame occupies: the header every frame has, one slot per dynamic slot, and the
-    /// four-byte unreturned-copy count per slot after them, the whole rounded to the frame's
-    /// alignment (the counts end on a four-byte boundary for an odd slot count). The expression is
-    /// written once, here, and every other answer is this one: `GCGraph::frameSize()`
-    /// (kernel/runtime/graph.cpp) and `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it
-    /// with the slot count of their own table, so there is no second writing of the formula to
-    /// drift from this one. A frame reaches the layout through `runtimeDataLayout()`, which is that
-    /// same tuple type -- so the count a copy steps by is the frame's own number of slots, not a
-    /// bound on it.
+    /// The bytes a frame occupies: the header every frame has, one slot word per storage slot
+    /// (`Frame::storageSlotsFor`, so slot 0 is always present), the four-byte unreturned-copy
+    /// count per storage slot after them, and one fault-state tail word after the counts, the whole
+    /// rounded to the frame's alignment. The expression is written once, here, and every other
+    /// answer is this one: `GCGraph::frameSize()` (kernel/runtime/graph.cpp) and
+    /// `GraphDraft::frameSize()` (kernel/runtime/draft.h) call it with the slot count of their own
+    /// table, so there is no second writing of the formula to drift from this one. A frame reaches
+    /// the layout through `runtimeDataLayout()`, which is that same tuple type -- so the count a
+    /// copy steps by is the frame's own number of slots, not a bound on it.
     static constexpr size_t frameBytesOf(size_t slots) {
         constexpr size_t alignment = alignof(Frame);
-        const size_t bytes = sizeof(Frame) + sizeof(slot_t) * slots + sizeof(uint32_t) * slots;
+        const size_t storage       = Frame::storageSlotsFor(slots);
+        const size_t bytes =
+            sizeof(Frame) + sizeof(slot_t) * storage + sizeof(uint32_t) * storage + sizeof(void *);
         return (bytes + alignment - 1) & ~(alignment - 1);
     }
 
@@ -944,6 +1006,7 @@ class ActiveFrameStore {
         Frame *frame           = acquire(source->frameLayout());
         const size_t slotCount = source->runtimeDataLayout()->size();
         std::memcpy(frame->slotBase(), source->slotBase(), slotCount * sizeof(slot_t));
+        frame->copyFaultStateFrom(*source);
         if (holdsCounts_ && source->holdsCounts()) {
             frame->copyUnreturnedCopiesFrom(*source);
         } else {

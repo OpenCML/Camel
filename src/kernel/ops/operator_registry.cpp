@@ -372,8 +372,10 @@ void mergeRecord(Record &into, const Record &from) {
         "cost",
         into.relativeCost,
         from.relativeCost,
-        [](double a, double b) { return a == b; },
-        [](double v) { return std::format("{:g}", v); });
+        [](const CostPrice &a, const CostPrice &b) { return a == b; },
+        [](const CostPrice &v) {
+            return v.isFormula() ? std::string("a formula") : std::format("{:g}", v.constant);
+        });
 
     // ---- what a pass asks about the operator ------------------------------------------------
 

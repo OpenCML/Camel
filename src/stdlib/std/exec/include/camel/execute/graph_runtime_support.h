@@ -179,6 +179,10 @@ struct RuntimeBranchArmRegion {
     camel::runtime::gc_node_ref_t tailIndex = camel::runtime::kInvalidNodeRef;
     camel::runtime::gc_node_ref_t joinIndex = camel::runtime::kInvalidNodeRef;
     std::vector<camel::runtime::gc_node_ref_t> topoIndices;
+    /// By entry of `topoIndices`: the topo position of that node in the arm's graph plan. An arm
+    /// node that is a branch value is entered at its last position (the branch's merge), the one
+    /// the plan names for it; its head is selected and its arm run before this list reaches it.
+    std::vector<uint32_t> positions;
 };
 
 /// One node another must run after, with the edge kind that says so (docs/design/effects/

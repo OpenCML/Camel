@@ -16,6 +16,7 @@
 #include "camel/core/rtdata/foreign.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/fault_isolation.h"
+#include "camel/execute/fault_propagation.h"
 #include "camel/execute/function_call.h"
 #include "camel/execute/fusion_group.h"
 #include "camel/execute/graph_runtime_support.h"
@@ -382,6 +383,52 @@ void NodeVMSchedPass::releaseFrames(NodeWalk &walk) {
     walk.frame = nullptr;
 }
 
+__attribute__((noinline)) bool NodeVMSchedPass::finishFaultedExit(
+    const WalkOutcome &outcome, NodeWalk &walk, const camel::runtime::Program *rootProgram,
+    bool rootActivation, slot_t &value) {
+    // A fault does not unwind this activation: the walk goes on past the node that faulted, so
+    // every computation that does not depend on it runs. At the activation's exit the fault the
+    // canonical order puts first is the one that leaves: a report at the root, an error value's
+    // diagnostic at a fault boundary (the caller's runAcrossBoundary turns it into the value),
+    // or a fault passed to the caller's call node.
+    // A tail call replaces the activation's frame; the graph it stands in is the walk's
+    // current graph, so the exit reads the frame it ended in, not the first frame it opened.
+    if (outcome.answer != WalkAnswer::Done) {
+        return false;
+    }
+    Frame *exitFrame = walk.frame != nullptr ? walk.frame : walk.rootFrame;
+    if (exitFrame == nullptr || !camel::execute::frameHasFaults(*exitFrame)) {
+        return false;
+    }
+    const camel::runtime::Program *faultProgram =
+        walk.program != nullptr ? walk.program : rootProgram;
+    if (faultProgram == nullptr || walk.runtimeGraph == nullptr) {
+        return false;
+    }
+    const auto *selected =
+        camel::execute::selectCanonicalFrameFault(*exitFrame, *faultProgram, *walk.runtimeGraph);
+    if (selected == nullptr) {
+        return false;
+    }
+    const camel::core::error::ActivatedFault selectedFault = *selected;
+    const bool boundary =
+        walk.runtimeGraph->exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors;
+    if (rootActivation && boundary) {
+        auto diagnostic = camel::execute::describeFrameFault(*context_, selectedFault);
+        value           = camel::execute::faultToExitError(diagnostic);
+        currRecursionDepth_--;
+        releaseFrames(walk);
+        return true;
+    }
+    if (boundary) {
+        throw camel::execute::describeFrameFault(*context_, selectedFault);
+    }
+    if (rootActivation) {
+        throw camel::execute::reportFrameFault(*context_, selectedFault);
+    }
+    throw camel::execute::PropagatedFault(selectedFault.fault, selectedFault.site);
+}
+
 namespace {
 
 /// The operator `std:op/yield` is, resolved once from its one spelling in the kernel's graph header
@@ -402,7 +449,7 @@ std::optional<camel::core::OperId> yieldOperatorId() {
 } // namespace
 slot_t NodeVMSchedPass::call(
     camel::runtime::GCGraph *rootRuntimeGraph, Frame *rootFrame,
-    const camel::runtime::Program *rootProgram) {
+    const camel::runtime::Program *rootProgram, bool rootActivation) {
     // Tells a debugger, when one is attached, that an activation starts and ends here
     // (camel/execute/observer.h). One load of a pointer otherwise.
     camel::execute::ActivationScope observedActivation;
@@ -444,6 +491,11 @@ slot_t NodeVMSchedPass::call(
     try {
         const WalkOutcome outcome = run(walk);
 
+        slot_t faultedValue = NullSlot;
+        if (finishFaultedExit(outcome, walk, rootProgram, rootActivation, faultedValue)) {
+            return faultedValue;
+        }
+
         currRecursionDepth_--;
         // A walk that stopped with work left is an activity: `Yielded` handed an element out and
         // has more when next pulled. The frames it stopped in become the activity's, not the
@@ -457,8 +509,10 @@ slot_t NodeVMSchedPass::call(
               public:
                 WalkActivity(
                     NodeVMSchedPass *pass, camel::core::context::Context *context,
-                    const NodeWalk &walk, std::unique_ptr<ActiveFrameStore> frames)
-                    : pass_(pass), context_(context), walk_(walk), frames_(std::move(frames)) {}
+                    const NodeWalk &walk, std::unique_ptr<ActiveFrameStore> frames,
+                    const camel::runtime::Program *rootProgram)
+                    : pass_(pass), context_(context), walk_(walk), frames_(std::move(frames)),
+                      rootProgram_(rootProgram) {}
                 camel::core::exec::StreamAnswer resume() override {
                     if (faulted_) {
                         return camel::core::exec::StreamAnswer::End;
@@ -466,6 +520,34 @@ slot_t NodeVMSchedPass::call(
                     try {
                         outcome_ = pass_->run(walk_);
                         if (outcome_.answer == WalkAnswer::Done) {
+                            Frame *exitFrame =
+                                walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
+                            const camel::runtime::Program *faultProgram =
+                                walk_.program != nullptr ? walk_.program : rootProgram_;
+                            if (exitFrame != nullptr && faultProgram != nullptr &&
+                                walk_.runtimeGraph != nullptr &&
+                                camel::execute::frameHasFaults(*exitFrame)) {
+                                const auto *selected = camel::execute::selectCanonicalFrameFault(
+                                    *exitFrame,
+                                    *faultProgram,
+                                    *walk_.runtimeGraph);
+                                if (selected != nullptr) {
+                                    // S6: a producer's fault ends its stream at the position the
+                                    // producer reached. Inside a boundary the stream answers Fault
+                                    // and the boundary turns it into the error element; outside one
+                                    // the same described fault leaves to the consumer's report
+                                    // path.
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
                             frames_->markNormalEnd();
                         }
                     } catch (const RuntimeFault &fault) {
@@ -544,6 +626,7 @@ slot_t NodeVMSchedPass::call(
                 /// The frames this activation holds, and the collector's way to them: the store is
                 /// a root only while this object is, and letting it go frees what the walk left.
                 std::unique_ptr<ActiveFrameStore> frames_;
+                const camel::runtime::Program *rootProgram_;
                 WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
                 bool faulted_ = false;
                 Diagnostic fault_;
@@ -565,7 +648,12 @@ slot_t NodeVMSchedPass::call(
                     "out, and a paused producer outlives the frames opened after it.");
             });
             streamRuntime_.open(
-                std::make_unique<WalkActivity>(this, context_.get(), walk, std::move(frames)));
+                std::make_unique<WalkActivity>(
+                    this,
+                    context_.get(),
+                    walk,
+                    std::move(frames),
+                    rootProgram));
             return outcome.value;
         }
 
@@ -674,9 +762,9 @@ struct NodeVMSchedPass::NodePolicy {
         // what it read, and the plan holds it at this node's position
         // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and the
         // give-back at the reader released a box a second read still named.
-        (void)camel::execute::callOperator({*walk.plan, *walk.frame, nodeRef}, [&] {
-            return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame);
-        });
+        (void)camel::execute::callOperator(
+            {*walk.plan, *walk.frame, nodeRef, static_cast<uint32_t>(i)},
+            [&] { return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame); });
         return NodeOutcome::Continue;
     }
 
@@ -795,7 +883,7 @@ struct NodeVMSchedPass::NodePolicy {
             // source slot for it is cleared without a count so releasing the frame cannot read a
             // value it never produced.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -861,7 +949,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::prepareCallFrame(
                         *currPlan,
                         currFrame,
-                        nodeRef,
+                        static_cast<uint32_t>(i),
                         *funcRuntimeGraph->execPlan(),
                         calleeFrame);
                     return owner.call(funcRuntimeGraph, calleeFrame, func->program());
@@ -876,7 +964,7 @@ struct NodeVMSchedPass::NodePolicy {
             camel::execute::prepareCallFrame(
                 *currPlan,
                 currFrame,
-                nodeRef,
+                static_cast<uint32_t>(i),
                 *funcRuntimeGraph->execPlan(),
                 funcFrame);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
@@ -949,7 +1037,7 @@ struct NodeVMSchedPass::NodePolicy {
             // run after the staged arguments are in their ports. The call's own result belongs to
             // the target, so its source slot is cleared without a count.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -1020,7 +1108,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::prepareCallFrame(
                         *currPlan,
                         currFrame,
-                        nodeRef,
+                        static_cast<uint32_t>(i),
                         *layout,
                         calleeFrame);
                     return owner.call(runtimeTarget, calleeFrame, currProgram);
@@ -1028,7 +1116,12 @@ struct NodeVMSchedPass::NodePolicy {
         } else {
             funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
             bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
-            camel::execute::prepareCallFrame(*currPlan, currFrame, nodeRef, *layout, funcFrame);
+            camel::execute::prepareCallFrame(
+                *currPlan,
+                currFrame,
+                static_cast<uint32_t>(i),
+                *layout,
+                funcFrame);
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
         }
 
@@ -1075,10 +1168,17 @@ struct NodeVMSchedPass::NodePolicy {
                     // The marked evaluator writes this node's output itself, so the value the
                     // count's rows get is the slot it left. The rows are the hook's
                     // (camel/execute/operator_call.h), like every other operator call's.
-                    camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-                        owner.evalMarkedOperator(body->oper, currRuntimeGraph, nodeRef, *currFrame);
-                        return n->dataIndex == 0 ? slot_t{0} : currFrame->get<slot_t>(n->dataIndex);
-                    });
+                    camel::execute::callOperator(
+                        {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+                        [&] {
+                            owner.evalMarkedOperator(
+                                body->oper,
+                                currRuntimeGraph,
+                                nodeRef,
+                                *currFrame);
+                            return n->dataIndex == 0 ? slot_t{0}
+                                                     : currFrame->get<slot_t>(n->dataIndex);
+                        });
                     return NodeOutcome::Continue;
                 }
                 throwRuntimeFault(
@@ -1104,9 +1204,12 @@ struct NodeVMSchedPass::NodePolicy {
         // that come back once it has run, run whether or not the anchor above was asked for --
         // counting is what releases a box (design principles 10.5) and the flag only says whether
         // the process reports what it released.
-        const slot_t result = camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-            return owner.evalNativeOperator(currRuntimeGraph, en, *currPlan, *currFrame, opFunc);
-        });
+        const slot_t result = camel::execute::callOperator(
+            {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+            [&] {
+                return owner
+                    .evalNativeOperator(currRuntimeGraph, en, *currPlan, *currFrame, opFunc);
+            });
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(
                 currRuntimeGraph,
@@ -1121,7 +1224,10 @@ struct NodeVMSchedPass::NodePolicy {
         // construction and marked paths write the slot before the rows; their final give-back
         // clears it there. The rows are inert for a value the count does not own; its type in the
         // frame, not merely the presence of a row, decides whether the last reference went back.
-        if (!camel::execute::nodeReleasesProducedValue(*currPlan, nodeRef, currFrame)) {
+        if (!camel::execute::positionReleasesProducedValue(
+                *currPlan,
+                static_cast<uint32_t>(i),
+                currFrame)) {
             currFrame->set(n->dataIndex, result);
         }
         return NodeOutcome::Continue;
@@ -1459,6 +1565,14 @@ loop_start: {
             }
         }
 
+        // A node whose data or sync predecessor has no value has no value either and does not run.
+        // The shared gate marks it; a blocked branch head is prepared (its arms and merge marked,
+        // its selector given a value the head can compare) and still walked so the arm/merge
+        // bookkeeping restores the enclosing arm. One implementation answers for all back ends.
+        if (camel::execute::faultGateSkipsNode(*currFrame, *currRuntimeGraph, *currPlan, nodeRef)) {
+            continue;
+        }
+
         // Debugger hook: live in release builds, one load of a pointer when no observer
         // is installed. It fires after branch-skip resolution and before the node
         // executes, so breakpoints and steps stop at the node that is about to run.
@@ -1481,7 +1595,11 @@ loop_start: {
         // way -- its frame replacement in `onFunc`/`onCall` never happens -- and the failure is
         // the graph's answer, the tail value.
         if (n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call) {
-            const camel::execute::OperatorCallSite site{*currPlan, *currFrame, nodeRef};
+            const camel::execute::OperatorCallSite site{
+                *currPlan,
+                *currFrame,
+                nodeRef,
+                static_cast<uint32_t>(i)};
             if (camel::execute::faultOfInputs(site).has_value()) {
                 (void)camel::execute::runNode(site, [] { return NullSlot; });
                 continue;
@@ -1503,7 +1621,30 @@ loop_start: {
             const NodeAction action =
                 camel::execute::nodeActionOf(*currRuntimeGraph, en, currPlan->step[i]);
             NodePolicy policy{*this, walk, en, n, nodeRef, i};
-            const NodeOutcome outcome = camel::execute::dispatchNode(action, policy);
+            NodeOutcome outcome = NodeOutcome::Continue;
+            try {
+                outcome = camel::execute::dispatchNode(action, policy);
+            } catch (const camel::execute::PropagatedFault &fault) {
+                // The callee's activation has ended with a fault; its frame is already given back.
+                // The fault takes the place of this call node's value, and the walk goes on with
+                // the nodes that do not depend on it.
+                camel::execute::recordFrameFault(*currFrame, fault.fault, fault.site, nodeRef);
+                continue;
+            } catch (const camel::core::error::RuntimeFault &fault) {
+                // A limit of the running program is not a value and is not passed on: it leaves
+                // the run the way it did before. Every fault of the program's own computation is
+                // kept, and the nodes after this one that do not depend on it run.
+                if (!camel::core::error::isIsolatableFault(fault.diag())) {
+                    throw;
+                }
+                auto site = camel::execute::makeNodeFaultSite(
+                    context_.get(),
+                    currRuntimeGraph,
+                    nodeRef,
+                    static_cast<size_t>(currRecursionDepth_));
+                camel::execute::recordFrameFault(*currFrame, fault, site, nodeRef);
+                continue;
+            }
             if (outcome == NodeOutcome::TailCall) {
                 goto loop_start;
             }
@@ -1525,16 +1666,18 @@ loop_start: {
         // has from the call to each reader is also what runs this node first
         // (camel/execute/operator_call.h, `runNode`).
         //
-        // A branch head is the other kind that keeps its rows elsewhere: the plan leaves its
-        // position without rows (the unselected arm is released by `selectBranchArm`), and the
-        // rows a PICK carries belong to its merge, the same node at its second position. The
-        // plan can name a node at one position only, so the node-named call below would find
-        // the merge and run its rows before the chosen arm; the merge's own step runs them.
-        if (!camel::runtime::rowsRunAtRegionExit(n->kind) &&
-            currPlan->step[i] != camel::runtime::ExecStep::BranchHead) {
-            (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
-                return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
-            });
+        // A branch head is this loop's node too: the plan leaves its position without rows (the
+        // unselected arm is released by the branch selector), and the rows a PICK carries belong
+        // to its merge, the same node at its second position. Running this position's rows before
+        // the arm applies nothing; the merge's own step runs its rows. The failure question in
+        // `runNode` is still asked here, so an input failure the branch does not see stops it at
+        // the head as it does at every other node.
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+            (void)camel::execute::runNode(
+                {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+                [&] {
+                    return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
+                });
         }
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
             "NodeVM",
@@ -1567,7 +1710,7 @@ const camel::runtime::Program *NodeVMSchedPass::applyFrom(
     camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
-    slot_t result    = call(graph, rootFrame);
+    slot_t result    = call(graph, rootFrame, program, true);
     // No `captureProcessExitCode`: this is a sub-execution a program asked for, not the process's
     // entry `main`. The exit code is derived against `entryResultDeclared_`, the entry's declared
     // result type, and this graph is not the entry; taking its answer would also hand the entry's
@@ -1587,7 +1730,7 @@ NodeVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
     camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     camel::execute::RunScope runScope(programs_, *context_, program);
     Frame *rootFrame = framePool_.acquire(graph->frameLayout());
-    slot_t result    = call(graph, rootFrame);
+    slot_t result    = call(graph, rootFrame, program, true);
     context_->captureProcessExitCode(graph, result);
     return nullptr;
 }
@@ -1645,7 +1788,7 @@ slot_t NodeVMSchedPass::callGraph(
         frame->set(graph->node(closureNodes[i])->dataIndex, closure[i]);
     }
     camel::runtime::shareCallArgumentsForSecondName(*graph, frame);
-    return call(graph, frame, program);
+    return call(graph, frame, program, true);
 }
 
 std::unique_ptr<camel::core::exec::StreamActivity>
@@ -1758,6 +1901,35 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     started_ = true;
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         if (outcome_.answer != WalkAnswer::Yielded) {
+                            // S6: a producer's fault ends its stream at the position it reached.
+                            // Inside a fault boundary the stream answers Fault and the boundary
+                            // turns it into the error element; outside one the located fault leaves
+                            // to the report path rather than being read as a normal end.
+                            Frame *exitFrame =
+                                walk_.frame != nullptr ? walk_.frame : walk_.rootFrame;
+                            const auto *faultProgram =
+                                walk_.program != nullptr ? walk_.program : nullptr;
+                            if (exitFrame != nullptr &&
+                                camel::execute::frameHasFaults(*exitFrame) &&
+                                faultProgram != nullptr && walk_.runtimeGraph != nullptr) {
+                                if (const auto *selected =
+                                        camel::execute::selectCanonicalFrameFault(
+                                            *exitFrame,
+                                            *faultProgram,
+                                            *walk_.runtimeGraph);
+                                    selected != nullptr) {
+                                    if (faultIsolationDepth() != 0) {
+                                        fault_ = camel::execute::describeFrameFault(
+                                            *context_,
+                                            *selected);
+                                        faulted_ = true;
+                                        outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                                        started_ = true;
+                                        return camel::core::exec::StreamAnswer::Fault;
+                                    }
+                                    throw camel::execute::reportFrameFault(*context_, *selected);
+                                }
+                            }
                             frames_->markNormalEnd();
                             return camel::core::exec::StreamAnswer::End;
                         }

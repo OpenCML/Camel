@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-1bb0a93a49d23a53 ok src/stdlib/graph.cml
+8ccc71ca330abcf1 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -3557,6 +3557,7 @@ ce0018b12e245e3c ok test/cases/linear/loops/loop_collect_multi.cml
 ca549178023913b0 ok test/cases/linear/loops/macro.cml
 187ab7f288051f02 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
+089f447895e9df11 ok test/cases/linear/loops/nested_branch_tail_capture.cml
 fda0cd8a8d413667 ok test/cases/linear/loops/nested_loop_counter_in_index.cml
 d972e578cc245f8f ok test/cases/linear/loops/nested_loop_writes_captured_array.cml
 b2377bf10275f294 ok test/cases/linear/loops/onnx_exported.cml
@@ -3982,7 +3983,7 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
 330fb406c8f6cc84 ok test/cases/modules/graph_facts/draft_effects_refused.cml
-f0a648fed6943de9 ok test/cases/modules/graph_facts/draft_facts.cml
+5acb34b33ff3dfea ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 3a4dc1fdb9140a8e ok test/cases/modules/graph_function/commit_effect.cml
 39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml
@@ -5157,6 +5158,7 @@ b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
 47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
 1ffe57e4cdaa4a7b ok test/cases/opt/cost/cost_choice.cml
+e03c83c01c490e0a ok test/cases/opt/cost/matrix_chain.cml
 05a39d7c619af448 ok test/cases/opt/cxx_isolation/algebra_bound.cml
 97be72019c01ccf0 ok test/cases/opt/cxx_isolation/algebra_single_x.cml
 45b9bb45b5c9edeb ok test/cases/opt/cxx_isolation/algebra_two_writes.cml
@@ -5704,6 +5706,7 @@ c50f5cf9b65f611c ok test/cases/trans/hand_on/hand_on.cml
 b8822ae2906cf0d5 ok test/cases/trans/hand_on/nop_params.cml
 c7b6da7262984ae6 ok test/cases/trans/macro/basic.cml
 d2ffe1eb5a3779d2 ok test/cases/trans/macro/branch_chain.cml
+2b7e438bf8c4e80e ok test/cases/trans/macro/branch_head_captured_array.cml
 912ad6888659d306 ok test/cases/trans/macro/chain.cml
 335efc29654bbd4d ok test/cases/trans/macro/closure_isolation.cml
 65168437d26e685d ok test/cases/trans/macro/closure_runtime_call.cml

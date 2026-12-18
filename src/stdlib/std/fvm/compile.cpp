@@ -11,6 +11,7 @@
 #include "camel/execute/fault_isolation.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/shaped_operators.h"
+#include "camel/graph/graph_placement.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/operators.h"
 #include "camel/runtime/exec_plan.h"
@@ -124,6 +125,13 @@ static bytecode_vec_t compileRuntimeGraph(
     std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *countedSites =
         anchorSitesWanted ? &camel::runtime::fastVmStateOf(*graph).nodeAtPc : nullptr;
     localPcNodes = countedSites;
+    // The node of every instruction a node emits: a fault is recorded at that node, and a gate
+    // skips the rest of a node whose value a fault took. The map is kept with the graph's version
+    // state and the optimizer moves its keys with the instructions (same call that moves origins).
+    auto &versionState = camel::runtime::fastVmStateOf(*graph);
+    versionState.faultNodeAtPc.clear();
+    std::unordered_map<size_t, camel::runtime::gc_node_ref_t> *faultNodes =
+        &versionState.faultNodeAtPc;
     const auto &topoSortedIndices = plan.topo;
     const auto returnNodeRef      = graph->returnNodeRef();
     const auto *returnNode        = graph->returnNode();
@@ -186,6 +194,14 @@ static bytecode_vec_t compileRuntimeGraph(
 
     auto bytecodes = bytecode_vec_t();
     bytecodes.reserve(topoSortedIndices.size() * 3);
+    // Every instruction a node emits carries the node, up to the end of the node's own bytecodes.
+    // The arm jumps a branch head emits, the loop events and RETN are not a node's work and stay
+    // unmarked: a gate reaches them as control, not as a value to skip.
+    const auto mapFaultNode = [&](size_t start, size_t end, camel::runtime::gc_node_ref_t node) {
+        for (size_t pc = start; pc < end; ++pc) {
+            (*faultNodes)[pc] = node;
+        }
+    };
     std::unordered_set<camel::runtime::gc_node_ref_t> topoNodeSet(
         topoSortedIndices.begin(),
         topoSortedIndices.end());
@@ -642,6 +658,7 @@ static bytecode_vec_t compileRuntimeGraph(
             // values.
             normOps.resize(1);
             appendBytecode(bytecodes, OpCode::PICK, branch.choiceSlot, {}, normOps, withOps);
+            const size_t pickEnd = bytecodes.size();
             for (size_t armIndex = 0; armIndex < branch.armCount; ++armIndex) {
                 pickTargetMap[plan.armEntriesOf(branch)[armIndex]].push_back(bytecodes.size());
                 appendBytecode(bytecodes, OpCode::JUMP, 0, {0});
@@ -652,6 +669,7 @@ static bytecode_vec_t compileRuntimeGraph(
             if (localPcNodes) {
                 (*localPcNodes)[currIdx] = runtimeNodeIndex;
             }
+            mapFaultNode(currIdx, pickEnd, runtimeNodeIndex);
 
             continue;
         } else if (plan.step[i] == camel::runtime::ExecStep::BranchMerge) {
@@ -870,6 +888,7 @@ static bytecode_vec_t compileRuntimeGraph(
         if (localPcNodes) {
             (*localPcNodes)[currIdx] = runtimeNodeIndex;
         }
+        mapFaultNode(currIdx, bytecodes.size(), runtimeNodeIndex);
 
         if (auto exits = armExitMerges.find(i); exits != armExitMerges.end()) {
             for (const auto mergePosition : exits->second) {
@@ -900,7 +919,7 @@ static bytecode_vec_t compileRuntimeGraph(
         "Some JOIN nodes have unmatched JUMP instructions without corresponding targets.");
 
     BytecodeOptimizer optimizer(opt.optimizationStrategies);
-    optimizer.optimize(bytecodes, 0, localPcOrigins);
+    optimizer.optimize(bytecodes, 0, localPcOrigins, faultNodes);
 
     if (anchorSitesWanted) {
         // Read back out of the table the run will read: what is printed here and what the anchor
@@ -1117,7 +1136,7 @@ LinkedBytecodeResult compileAndLinkGraphs(
         // table rather than from the flag, so the two cannot describe different things: a graph
         // the compile was not asked to lay out keeps an empty table and no entry pc at all.
         auto &versionState = camel::runtime::fastVmStateOf(*runtimeGraph);
-        if (!versionState.nodeAtPc.empty()) {
+        if (!versionState.nodeAtPc.empty() || !versionState.faultNodeAtPc.empty()) {
             versionState.countedEntryPc = start;
         }
 

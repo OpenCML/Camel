@@ -14,6 +14,7 @@
 #include "../attrs.h"
 #include "../kernels/elementwise.h"
 #include "catalog.h"
+#include "cost.h"
 #include "support.h"
 
 namespace camel::tensor::ops {
@@ -225,6 +226,7 @@ OpDef binaryDef(std::string_view name, std::vector<std::string_view> exports) {
         .infer     = binaryInfer(k::binaryProducesFloat(Op)),
         .kernel    = &binaryKernel<Op>,
         .traits    = elementwiseTraits(),
+        .cost      = &elementwiseCost,
     };
 }
 
@@ -238,6 +240,7 @@ OpDef compareDef(std::string_view name, std::vector<std::string_view> exports) {
         .infer     = compareInfer,
         .kernel    = &compareKernel<Op>,
         .traits    = elementwiseTraits(),
+        .cost      = &elementwiseCost,
     };
 }
 
@@ -255,6 +258,7 @@ OpDef unaryDef(std::string_view name, std::vector<std::string_view> exports) {
         .infer     = unaryInfer(k::unaryProducesFloat(Op)),
         .kernel    = &unaryKernel<Op>,
         .traits    = elementwiseTraits(),
+        .cost      = &elementwiseCost,
     };
 }
 
@@ -286,6 +290,7 @@ OpDef notDef() {
         .infer     = notInfer,
         .kernel    = &unaryKernel<k::UnaryOp::Not>,
         .traits    = elementwiseTraits(),
+        .cost      = &elementwiseCost,
     };
 }
 
@@ -681,61 +686,73 @@ std::vector<OpDef> elementwiseOps() {
     // more operands (`mulStatedKernel`). Its signature is declared in `stdlib/tensor.cml`, because
     // the shape of a product is the broadcast of two shapes and a declaration is the only place that
     // says so without a value.
-    defs.push_back(OpDef{
-        .name      = "mul_stated",
-        .exports   = {"mul_stated"},
-        .params    = {{"x", ParamKind::TensorOrScalar},
-                      {"w", ParamKind::TensorOrScalar},
-                      {"ax", ParamKind::IntArray},
-                      {"aw", ParamKind::IntArray}},
-        .resultDoc = "float[...]",
-        .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Mul)),
-        .kernel    = &mulStatedKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name    = "mul_stated",
+            .exports = {"mul_stated"},
+            .params =
+                {{"x", ParamKind::TensorOrScalar},
+                 {"w", ParamKind::TensorOrScalar},
+                 {"ax", ParamKind::IntArray},
+                 {"aw", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Mul)),
+            .kernel    = &mulStatedKernel,
+            .traits    = {},
+            .cost      = &elementwiseCost});
     // The stated twins of the sum and the difference, one step simpler than the product's above:
     // the same value, with the two operands' extents as two more operands (`addStatedKernel`,
     // `subtractStatedKernel`). Their signatures are declared in `stdlib/tensor.cml` for the same
     // reason: a sum's shape is the broadcast of two shapes, and a declaration is the only place
     // that says so without a value.
-    defs.push_back(OpDef{
-        .name      = "add_stated",
-        .exports   = {"add_stated"},
-        .params    = {{"x", ParamKind::TensorOrScalar},
-                      {"w", ParamKind::TensorOrScalar},
-                      {"ax", ParamKind::IntArray},
-                      {"aw", ParamKind::IntArray}},
-        .resultDoc = "float[...]",
-        .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Add)),
-        .kernel    = &addStatedKernel,
-        .traits    = {}});
-    defs.push_back(OpDef{
-        .name      = "subtract_stated",
-        .exports   = {"subtract_stated"},
-        .params    = {{"x", ParamKind::TensorOrScalar},
-                      {"w", ParamKind::TensorOrScalar},
-                      {"ax", ParamKind::IntArray},
-                      {"aw", ParamKind::IntArray}},
-        .resultDoc = "float[...]",
-        .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Sub)),
-        .kernel    = &subtractStatedKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name    = "add_stated",
+            .exports = {"add_stated"},
+            .params =
+                {{"x", ParamKind::TensorOrScalar},
+                 {"w", ParamKind::TensorOrScalar},
+                 {"ax", ParamKind::IntArray},
+                 {"aw", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Add)),
+            .kernel    = &addStatedKernel,
+            .traits    = {},
+            .cost      = &elementwiseCost});
+    defs.push_back(
+        OpDef{
+            .name    = "subtract_stated",
+            .exports = {"subtract_stated"},
+            .params =
+                {{"x", ParamKind::TensorOrScalar},
+                 {"w", ParamKind::TensorOrScalar},
+                 {"ax", ParamKind::IntArray},
+                 {"aw", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Sub)),
+            .kernel    = &subtractStatedKernel,
+            .traits    = {},
+            .cost      = &elementwiseCost});
     // The stated twin of the quotient, the fourth of the family above: the same value, with the two
     // operands' extents as two more operands (`divStatedKernel`). Its signature is declared in
     // `stdlib/tensor.cml` for the same reason theirs are: a quotient's shape is the broadcast of two
     // shapes, and a declaration is the only place that says so without a value. It exists because
     // three forward rules write a division in their linear half (`jvp_sqrt`, `jvp_log`, `jvp_divide`)
     // and the divisor and the dividend are tangents on the reverse side.
-    defs.push_back(OpDef{
-        .name      = "div_stated",
-        .exports   = {"div_stated"},
-        .params    = {{"x", ParamKind::TensorOrScalar},
-                      {"w", ParamKind::TensorOrScalar},
-                      {"ax", ParamKind::IntArray},
-                      {"aw", ParamKind::IntArray}},
-        .resultDoc = "float[...]",
-        .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Div)),
-        .kernel    = &divStatedKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name    = "div_stated",
+            .exports = {"div_stated"},
+            .params =
+                {{"x", ParamKind::TensorOrScalar},
+                 {"w", ParamKind::TensorOrScalar},
+                 {"ax", ParamKind::IntArray},
+                 {"aw", ParamKind::IntArray}},
+            .resultDoc = "float[...]",
+            .infer     = binaryInfer(k::binaryProducesFloat(k::BinaryOp::Div)),
+            .kernel    = &divStatedKernel,
+            .traits    = {},
+            .cost      = &elementwiseCost});
     defs.push_back(binaryDef<k::BinaryOp::Div>("divide", {"__div__"}));
     defs.push_back(binaryDef<k::BinaryOp::Pow>("pow", {"__pow__"}));
     defs.push_back(binaryDef<k::BinaryOp::Max>("maximum", {"maximum"}));
@@ -771,18 +788,20 @@ std::vector<OpDef> elementwiseOps() {
     // `!` on a mask, in the core's `__not__` group: the second half of `a !== b` on arrays.
     defs.push_back(notDef());
 
-    defs.push_back(OpDef{
-        .name    = "where",
-        .exports = {"where"},
-        .params =
-            {{"cond", ParamKind::Tensor},
-             {"lhs", ParamKind::TensorOrScalar},
-             {"rhs", ParamKind::TensorOrScalar}},
-        .resultDoc = "float[...]",
-        .infer     = whereInfer,
-        .kernel    = &whereKernel,
-        .traits    = elementwiseTraits(),
-    });
+    defs.push_back(
+        OpDef{
+            .name    = "where",
+            .exports = {"where"},
+            .params =
+                {{"cond", ParamKind::Tensor},
+                 {"lhs", ParamKind::TensorOrScalar},
+                 {"rhs", ParamKind::TensorOrScalar}},
+            .resultDoc = "float[...]",
+            .infer     = whereInfer,
+            .kernel    = &whereKernel,
+            .traits    = elementwiseTraits(),
+            .cost      = &elementwiseCost,
+        });
     setVjp(defs, "add", &addVjp);
     setVjp(defs, "subtract", &subtractVjp);
     setVjp(defs, "multiply", &multiplyVjp);

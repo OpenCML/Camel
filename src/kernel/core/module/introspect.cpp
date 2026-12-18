@@ -263,10 +263,13 @@ void dumpOperators(const std::vector<module_ptr_t> &modules, std::ostream &os) {
                // What a cost function is told about this operator, and where that number comes
                // from: the record's statement, or the reader's default for a record that states
                // none. The two print differently, so a person reading this line does not have to
-               // consult the record to know whether the operator said `1` or nobody did.
+               // consult the record to know whether the operator said `1` or nobody did. A formula
+               // is stated but has no single number without a call: `cost_formula` marks that, and
+               // `cost` is then the reader's default rather than a value the record holds.
                << ",\"cost_stated\":"
-               << ((record != nullptr && record->relativeCostStated().has_value()) ? "true"
-                                                                                   : "false")
+               << ((record != nullptr && record->relativeCostIsStated()) ? "true" : "false")
+               << ",\"cost_formula\":"
+               << ((record != nullptr && record->relativeCostIsFormula()) ? "true" : "false")
                << ",\"cost\":"
                << (record != nullptr ? record->relativeCostStated().value_or(1.0) : 1.0);
             if (d.isPrivate) {

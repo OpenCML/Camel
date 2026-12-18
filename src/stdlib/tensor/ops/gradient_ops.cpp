@@ -21,6 +21,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/rtdata/axis.h"
 #include "catalog.h"
+#include "cost.h"
 #include "support.h"
 #include <format>
 
@@ -304,7 +305,8 @@ std::optional<Type *> permuteInverseInfer(const InferContext &ctx) {
 }
 
 OpDef internal(
-    std::string_view name, std::vector<ParamSpec> params, InferFn infer, operator_t kernel) {
+    std::string_view name, std::vector<ParamSpec> params, InferFn infer, operator_t kernel,
+    camel::ops::CostFormula cost = {}) {
     return OpDef{
         .name      = name,
         .exports   = {},
@@ -312,7 +314,8 @@ OpDef internal(
         .resultDoc = "float[...]",
         .infer     = std::move(infer),
         .kernel    = kernel,
-        .traits    = {}};
+        .traits    = {},
+        .cost      = std::move(cost)};
 }
 
 // ---------------------------------------------------------------- tangent space
@@ -493,17 +496,20 @@ std::vector<OpDef> gradientOps() {
         "sum_to",
         {{"t", ParamKind::Tensor}, {"at", ParamKind::IntArray}},
         sumToInfer,
-        &sumToKernel));
+        &sumToKernel,
+        &reductionCost));
     defs.push_back(internal(
         "sum_to_stated",
         {{"t", ParamKind::Tensor}, {"at", ParamKind::IntArray}, {"extents", ParamKind::IntArray}},
         sumToInfer,
-        &sumToStatedKernel));
+        &sumToStatedKernel,
+        &reductionCost));
     defs.push_back(internal(
         "broadcast_like",
         {{"g", ParamKind::TensorOrScalar}, {"like", ParamKind::Tensor}},
         gradientLikeTyped(1),
-        &broadcastLikeKernel));
+        &broadcastLikeKernel,
+        &broadcastCost));
     defs.push_back(internal(
         "expand_axis",
         {{"g", ParamKind::Tensor},
@@ -511,17 +517,20 @@ std::vector<OpDef> gradientOps() {
          {"axis", ParamKind::Int},
          {"keepdims", ParamKind::Bool, true}},
         gradientLikeTyped(1),
-        &expandAxisKernel));
+        &expandAxisKernel,
+        &broadcastCost));
     defs.push_back(internal(
         "gelu_grad",
         {{"x", ParamKind::Tensor}, {"dy", ParamKind::Tensor}},
         gradientLikeTyped(0),
-        &geluGradKernel));
+        &geluGradKernel,
+        &elementwiseCost));
     defs.push_back(internal(
         "erf_grad",
         {{"x", ParamKind::Tensor}, {"dy", ParamKind::Tensor}},
         gradientLikeTyped(0),
-        &erfGradKernel));
+        &erfGradKernel,
+        &elementwiseCost));
     // `layer_norm_grad` is public, and `softmax_grad` (in `reduction_ops`) is the precedent: the
     // reverse half's helper, with a source-level name, for a caller that needs the same derivative.
     // The caller here is `layer_norm`'s *forward* law (`stdlib/rulesets/jvp.cml#jvp_layer_norm`).
@@ -532,38 +541,45 @@ std::vector<OpDef> gradientOps() {
     // answers `J dx`, because `J = inv * (I - e eT / n - xhat xhatT / n)` is symmetric and the
     // operator answers `J (gamma * dy)`. That is one writing of the normalization's derivative,
     // used in both directions, rather than a second copy of it beside this one.
-    defs.push_back(OpDef{
-        .name      = "layer_norm_grad",
-        .exports   = {"layer_norm_grad"},
-        .params    = {{"x", ParamKind::Tensor},
-                      {"gamma", ParamKind::Tensor},
-                      {"dy", ParamKind::Tensor},
-                      {"which", ParamKind::Int},
-                      {"eps", ParamKind::Number, true}},
-        .resultDoc = "float[...]",
-        .infer     = layerNormGradInfer,
-        .kernel    = &layerNormGradKernel,
-        .traits    = {}});
+    defs.push_back(
+        OpDef{
+            .name    = "layer_norm_grad",
+            .exports = {"layer_norm_grad"},
+            .params =
+                {{"x", ParamKind::Tensor},
+                 {"gamma", ParamKind::Tensor},
+                 {"dy", ParamKind::Tensor},
+                 {"which", ParamKind::Int},
+                 {"eps", ParamKind::Number, true}},
+            .resultDoc = "float[...]",
+            .infer     = layerNormGradInfer,
+            .kernel    = &layerNormGradKernel,
+            .traits    = {},
+            .cost      = &elementwiseCost});
     defs.push_back(internal(
         "matmul_grad_lhs",
         {{"dy", ParamKind::Tensor}, {"lhs", ParamKind::Tensor}, {"rhs", ParamKind::Tensor}},
         gradientLikeTyped(1),
-        &matmulGradKernel<true>));
+        &matmulGradKernel<true>,
+        &matmulGradCost));
     defs.push_back(internal(
         "matmul_grad_rhs",
         {{"dy", ParamKind::Tensor}, {"lhs", ParamKind::Tensor}, {"rhs", ParamKind::Tensor}},
         gradientLikeTyped(2),
-        &matmulGradKernel<false>));
+        &matmulGradKernel<false>,
+        &matmulGradCost));
     defs.push_back(internal(
         "cast_like",
         {{"g", ParamKind::Tensor}, {"like", ParamKind::Tensor}},
         castLikeInfer,
-        &castLikeKernel));
+        &castLikeKernel,
+        &elementwiseCost));
     defs.push_back(internal(
         "permute_inverse",
         {{"g", ParamKind::Tensor}, {"perm", ParamKind::IntArray}},
         permuteInverseInfer,
-        &permuteInverseKernel));
+        &permuteInverseKernel,
+        &layoutCost));
     setVjp(defs, "sum_to", &sumToVjp);
     setVjp(defs, "sum_to_stated", &sumToStatedVjp);
     setVjp(defs, "broadcast_like", &broadcastLikeVjp);
