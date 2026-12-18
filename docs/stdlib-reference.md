@@ -5855,6 +5855,28 @@ wait is over when it starts.
 - Failure: fault `InvalidArgument` when seconds is not a number.
 - Example: `sleep(0.1)`
 
+#### `ticks`
+
+```camel
+ticks: (seconds: float) => float.. panic uses var clock
+```
+
+The clock's arrivals every `seconds` seconds, as a stream.
+
+The stream has no end: it never finishes itself, and the consumer stops it by taking the first
+few elements or by not pulling again. Its first pull happens at `t0`; the `k`th element arrives
+at `t0 + k * seconds`, and the value the element hands out is that planned instant, not the
+moment the pull happened to find the clock at. A consumer slower than the period misses the
+instants in between: those are dropped, not replayed, so the element after a gap is the first
+planned instant still ahead of the clock.
+
+A period that is not positive (zero, negative, or NaN) is refused as `InvalidArgument` when the
+stream is made: a stream in which no moment is later than the one before it has no first instant
+to plan.
+
+- With effects: waits on the clock.
+- Failure: fault `InvalidArgument` when seconds is not positive.
+
 #### `strftime`
 
 ```camel
@@ -7896,12 +7918,14 @@ bounds of the record's fields.
 relative_cost: (n: Node) => float
 ```
 
-How dear one run of the node is, as its operator states it in the operator's record: a division
-states more than a multiplication and a multiplication more than an addition, and a node whose
-operator states nothing (a datum, a port, an operator nobody priced) reads as the cheapest run,
-1.0. This is the reading a cost function makes instead of comparing the operator's name: the
-number is the operator owner's statement, and every cost function that reads it agrees on which
-of two writings is dearer (design principles 9.11, "the cost of an extraction").
+How dear one run of the node is -- the node's price alone, not the total of what it reads -- as
+its operator states it in the operator's record: a division states more than a multiplication
+and a multiplication more than an addition, and a node whose operator states nothing (a datum,
+a port, an operator nobody priced) reads as the cheapest run, 1.0. This is the reading a cost
+function makes instead of comparing the operator's name: the number is the operator owner's
+statement, and every cost function that reads it agrees on which of two writings is dearer
+(design principles 9.11, "the cost of an extraction"). The engine sums these prices over the
+selected nodes, each once.
 
 - Example (a fragment, not compiled): `relative_cost(n)`
 - Why it is not compiled: n is a node of the surrounding pass
@@ -8213,7 +8237,7 @@ no callable Camel name, so they are not declared here.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -8234,10 +8258,10 @@ by default), and `budget` is the total spent across rounds (-1 means unlimited).
 `Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
 `Match<[rule, ...]>` is the enum of those records, one variant per rule.
 `by` is the local cost of one collision (design 2.12): when different rules match one root and
-every candidate only adds a writing, the candidates are compared by `cost(n, inputs)` at that
-value alone, with equal costs taking the earlier canonical form. It is independent of the
-whole-pass `score`, `cost`, `key` and `budget` selection above, which still orders the chosen
-matches. Without `by` such a collision is an error.
+every candidate only adds a writing, the candidates are compared by the total price of their
+result, each reachable node counted once, with equal costs taking the earlier canonical form. It
+is independent of the whole-pass `score`, `cost`, `key` and `budget` selection above, which
+still orders the chosen matches. Without `by` such a collision is an error.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
@@ -8281,11 +8305,12 @@ let f = func (x: int) => int { x + 0 }
 #### `extract`
 
 ```camel
-extract: <cost: (n: Node, inputs: float[]) => float> (f: F) => F! when is_function::<F>()
+extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 ```
 
-Chooses one writing of every value that has several, the one of least total cost. The cost of
-a writing is `cost(n, inputs)`: the node and the costs of the writings of its inputs. The node
+Chooses one writing of every value that has several, the one of least total cost. `cost(n)` is
+the price of one run of the node; the total is the sum of the prices of every selected node
+reachable from the graph's roots, each counted once (a value read twice counts once). The node
 arrives as a `Node` of the graph being read, so a cost function reads its operator, the shapes
 of its operands and what the operator's own record says, and judges by those and not by a name.
 
@@ -8305,7 +8330,7 @@ let f = func (x: int) => int { x + 0 }
 #### `run`
 
 ```camel
-run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node, inputs: float[]) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
+run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()
 ```
 
 Applies `rules` one way, for at most `rounds` rounds, and gives the function it produced and
