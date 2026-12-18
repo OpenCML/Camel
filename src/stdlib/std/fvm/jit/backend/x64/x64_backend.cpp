@@ -871,6 +871,33 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         return false;
     };
+    // A JOIN that hands on a counted arm value has rows at its own position: the reference the
+    // arm carried is given back where that value is last read, and the rows are the plan's.
+    // The inline select and the jump straight out of a branch to a returning JOIN do not run
+    // them; those shapes go through the bytecode helper, as the match JOIN already does.
+    const auto joinHasRows = [&](const Bytecode &join) {
+        if (!unit.runtimeGraph || join.result == 0) {
+            return false;
+        }
+        // The slot-to-row table names the last node with rows that writes a slot, and a slot can
+        // be reused: an integer JOIN whose result slot held a counted value earlier must not take
+        // the counted value's rows. The result type is the JOIN's own answer.
+        if (join.extra() == nullptr || !camel::runtime::isCountedType(join.extra()->pType)) {
+            return false;
+        }
+        const auto heldPlan = unit.runtimeGraph->execPlan();
+        if (!heldPlan) {
+            return false;
+        }
+        const camel::runtime::ExecPlan &plan     = *heldPlan;
+        const camel::runtime::gc_node_ref_t node = plan.refNodeOfSlot(join.result);
+        if (node == camel::runtime::kInvalidNodeRef || node >= plan.topoIndexByRef.size()) {
+            return false;
+        }
+        const size_t position = plan.topoIndexByRef[node];
+        return position != camel::runtime::ExecPlan::kNotInPlan &&
+               !plan.refActionsAt(position).empty();
+    };
     // Owns the parameter blocks the NativeJitFuncCall MIRs point to, until encoding is done.
     std::vector<std::unique_ptr<NativeJitCallParams>> callParams;
 
@@ -1435,7 +1462,7 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
                 const bool arm0Empty = joinPc < pcEnd && base[joinPc].withCnt() == 2 &&
                                        base[t0].opcode == OpCode::JUMP &&
                                        getJumpTargetPc(&base[t0]) == joinPc;
-                if (arm0Empty) {
+                if (arm0Empty && !joinHasRows(base[joinPc])) {
                     joinsTakingArm1.insert(bc.result);
                 } else if (bc.result > 0) {
                     armIndexWrites[t0] = {bc.result, 0};
@@ -1506,6 +1533,11 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         }
         case OpCode::JOIN: {
             if (bc.result == 0) {
+                break;
+            }
+            if (joinHasRows(bc)) {
+                build.emitCallHelper(static_cast<uint32_t>(pc), helperBytecode);
+                slotCache.clear();
                 break;
             }
             if (bc.extra()->pType == camel::core::type::Type::Void()) {
@@ -1711,7 +1743,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
             // JUMP), write back w0 directly and jump to JOIN afterward, to avoid reading an
             // uninitialized w1 through JOIN.
             bool isFirstBranchToJoin = false;
-            if (target < pcEnd && base[target].opcode == OpCode::JOIN) {
+            if (target < pcEnd && base[target].opcode == OpCode::JOIN &&
+                !joinHasRows(base[target])) {
                 for (size_t p = entryPc; p < pc; p += base[p].opsize) {
                     if (base[p].opcode == OpCode::PICK && p + base[p].opsize == pc) {
                         isFirstBranchToJoin = true;

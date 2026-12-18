@@ -781,10 +781,10 @@ verify_script = '''
 [[tests]]
 name = "ref.foreach_gives_back.count"
 tier = "slow"
-desc = "The same `foreach` under `--gc kind=count` on nvm, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+desc = "The same `foreach` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_foreach_gives_back.cml"
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 0
 verify_script = '''
@@ -877,10 +877,10 @@ verify_script = '''
 [[tests]]
 name = "ref.fold_takes_its_initial.count"
 tier = "slow"
-desc = "The same `fold` under `--gc kind=count` on nvm, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
+desc = "The same `fold` under `--gc kind=count` on nvm, fvm and jit, whose frames hold counts: this entry asserts the plan's give-backs release the one box as soon as its last hold goes (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`). The fold picks between the initial box and the loop result; the arm not taken returns the kept reference and the merge's use of that arm's value at the branch head."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_fold_takes_its_initial.cml"
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 expect_exit = 0
 verify_script = '''
@@ -910,10 +910,10 @@ verify_script = '''
 [[tests]]
 name = "ref.unselected_arm_use.count"
 tier = "slow"
-desc = "A reference made before a branch and read only inside the arm not taken, under `--gc kind=count` on nvm: the box's give-back row is inside the untaken arm, so the branch head returns that arm's rows and clears the slot. The box is released once (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
+desc = "A reference made before a branch and read only inside the arm not taken, under `--gc kind=count` on nvm, fvm and jit: the box's give-back row is inside the untaken arm, so the branch head returns that arm's rows and clears the slot. The box is released once (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`)."
 kind = "behavior"
 case = "../../../cases/compile/ref/ref_unselected_arm_use.cml"
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "test::plan_refs", "${backend}"]
 expect_exit = 0
 verify_script = '''
@@ -951,10 +951,10 @@ verify_script = '''
 [[tests]]
 name = "ref.fault_copies.count"
 tier = "slow"
-desc = "A box made in a round and read once by each arm of a branch, with an empty stream's `last` faulting before the branch: the plan prefetched one copy for the arm that does not run, and the frame holds the producing reference and that copy. Under `--gc kind=count` on nvm the unwind returns both (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the copy count is returned it gives back only the producing reference (`released=0 live=1 disposed=1`), which is the fault path this entry pins."
+desc = "A box made in a round and read once by each arm of a branch, with an empty stream's `last` faulting before the branch: the plan prefetched one copy for the arm that does not run, and the frame holds the producing reference and that copy. Under `--gc kind=count` on nvm, fvm and jit the unwind returns both (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the copy count is returned it gives back only the producing reference (`released=0 live=1 disposed=1`), which is the fault path this entry pins."
 kind = "negative"
 case = "../../../cases/compile/ref/ref_fault_copies.cml"
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
@@ -983,10 +983,10 @@ verify_script = '''
 [[tests]]
 name = "ref.round_fault_held.count"
 tier = "slow"
-desc = "A box made in a round with one use, in a branch after an empty stream's `last`; the read faults before the branch, so the use never runs and the frame holds only the producing reference. Under `--gc kind=count` on nvm the unwind returns it (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the frame gives its held slots back it leaves the box counted until the exit disposes it (`released=0 live=1 disposed=1`)."
+desc = "A box made in a round with one use, in a branch after an empty stream's `last`; the read faults before the branch, so the use never runs and the frame holds only the producing reference. Under `--gc kind=count` on nvm, fvm and jit the unwind returns it (`created=1 counted=1 released=1 live=0 disposed=0`, `found=1 missing=0`); before the frame gives its held slots back it leaves the box counted until the exit disposes it (`released=0 live=1 disposed=1`)."
 kind = "negative"
 case = "../../../cases/compile/ref/ref_round_fault_held.cml"
-backends = ["nvm"]
+backends = ["nvm", "fvm", "jit"]
 args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
 expect_exit = 1
 expect_diagnostic_name = "RuntimeDiag::IndexOutOfRange"
@@ -1046,6 +1046,38 @@ verify_script = '''
   assert(input.diagnostics.length === 0,
     'nothing is reported: ' + input.diagnostics.map(d => d.name).join(', ') +
     ' ' + input.normalized.stderr)
+}
+'''
+
+[[tests]]
+name = "ref.array_element.count"
+tier = "slow"
+desc = "The same array-held references under `--gc kind=count` on nvm, fvm and jit: every box an array holds is counted; the element reads and the give-backs at their last uses return the plan's holds while the array's own count keeps the four boxes until the exit disposes it (`created=4 counted=4 released=0 live=4 disposed=4`, `found=4 missing=0`)."
+kind = "behavior"
+case = "../../../cases/compile/ref/ref_array_element.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+backends = ["nvm", "fvm", "jit"]
+args = ["--gc", "kind=count", "--gc-check", "foreign", "${case}", "${backend}"]
+expect_exit = 0
+verify_script = '''
+({ input, assert }) => {
+  const out = input.normalized.stdout
+  const said = input.normalized.output.replace(/\n/g, ' | ')
+  const lines = out.split('\n')
+  const want = 'a=72 b=5 r7=2'
+  assert(lines.includes(want),
+    'a box an array holds survives the reads through its elements: ' + JSON.stringify(out) +
+    ' exit=' + input.exit_code + ' output=' + said)
+  const line = lines.find(l => l.startsWith('FOREIGN_RESOURCES '))
+  assert(line !== undefined, 'the counted blocks are read at exit: ' + said)
+  const counts = Object.fromEntries(
+    line.trim().split(' ').slice(1).map(w => w.split('=')).map(([k, v]) => [k, Number(v)]))
+  assert(counts.created === 4 && counts.counted === 4,
+    'the four boxes the program made were counted: ' + line)
+  assert(counts.released === 0 && counts.live === 4 && counts.disposed === 4,
+    'an array owns its boxes: the plan holds are not their producing reference, so the count keeps them until the exit disposes the array: ' + line)
+  assert(counts.found === 4 && counts.missing === 0,
+    'the count anchor found every box and missed none: ' + line)
 }
 '''
 
