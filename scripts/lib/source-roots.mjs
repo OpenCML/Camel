@@ -24,6 +24,165 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+// The component table is the one statement of what the C++ tree is made of. `part` above keeps the
+// old, coarser labels the size reports read; `layout` below reads the table for the units the
+// boundary checks read: the three components, every module built by `add_camel_module`, and every
+// consumer host. A directory belongs to the unit with the deepest directory that contains it.
+const LAYOUTS = new Map()
+
+/** Read `cmake/components.json` from a tree (not necessarily this checkout). */
+export function componentTable(repo = REPO_ROOT) {
+    return JSON.parse(fs.readFileSync(path.join(repo, 'cmake', 'components.json'), 'utf8'))
+}
+
+const MODULE_FLAGS = new Set([
+    'NAME',
+    'SOURCES',
+    'EXTRA_LIBS',
+    'LINK_MODULES',
+    'EXTRA_INCLUDES',
+    'EXTRA_DEFINITIONS',
+    'USE_PYTHON',
+    'TEST_ONLY',
+    'COMPILER',
+])
+
+/** The NAME, LINK_MODULES and flags of an `add_camel_module(...)` call, or null when there is none. */
+export function moduleDeclaration(text) {
+    const match = /add_camel_module\s*\(([\s\S]*?)\)/i.exec(text.replace(/#[^\n]*/g, ''))
+    if (!match) return null
+    const body = match[1]
+    const tokens = body.split(/\s+/).filter(Boolean)
+    let current = null
+    let name = null
+    const linkModules = []
+    const flags = new Set()
+    for (const token of tokens) {
+        if (MODULE_FLAGS.has(token)) {
+            current = token
+            if (token === 'TEST_ONLY' || token === 'COMPILER' || token === 'USE_PYTHON') flags.add(token)
+            continue
+        }
+        if (current === 'NAME' && name === null) name = token
+        else if (current === 'LINK_MODULES') linkModules.push(token)
+    }
+    return name === null ? null : { name, linkModules, flags }
+}
+
+function moduleRoots(table) {
+    return (table.modules?.roots ?? []).map((root) => String(root).replace(/\\/g, '/').replace(/\/+$/, ''))
+}
+
+function moduleIsTest(dir, table) {
+    const tests = (table.modules?.test ?? []).map((root) => String(root).replace(/\\/g, '/').replace(/\/+$/, ''))
+    return tests.some((root) => dir === root || dir.startsWith(`${root}/`))
+}
+
+function discoverModules(table, repo) {
+    const modules = []
+    const seen = new Set()
+    const walk = (dir) => {
+        const full = path.join(repo, dir)
+        let entries
+        try {
+            entries = fs.readdirSync(full, { withFileTypes: true })
+        } catch {
+            return
+        }
+        const cmake = entries.find((entry) => entry.isFile() && entry.name === 'CMakeLists.txt')
+        if (cmake) {
+            const declared = moduleDeclaration(fs.readFileSync(path.join(full, cmake.name), 'utf8'))
+            if (declared !== null) {
+                if (seen.has(declared.name)) throw new Error(`source-roots: module '${declared.name}' is declared twice`)
+                seen.add(declared.name)
+                modules.push({
+                    kind: 'module',
+                    name: declared.name,
+                    dirs: [dir],
+                    linkModules: declared.linkModules,
+                    test: moduleIsTest(dir, table) || declared.flags.has('TEST_ONLY'),
+                    compiler: declared.flags.has('COMPILER'),
+                })
+                return
+            }
+        }
+        for (const entry of entries) {
+            if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) continue
+            walk(`${dir}/${entry.name}`)
+        }
+    }
+    for (const root of moduleRoots(table)) walk(root)
+    return modules
+}
+
+/**
+ * The table and the units read out of it, cached per tree. Each unit carries `kind`
+ * (`component`, `module`, `consumer`), `name`, `dirs` and, for a component, its `deps` and
+ * `public`; a module carries its `linkModules` and test flag; a consumer its `uses`.
+ */
+export function layoutOf(repo = REPO_ROOT) {
+    const key = path.resolve(repo)
+    if (LAYOUTS.has(key)) return LAYOUTS.get(key)
+    const table = componentTable(key)
+    if (table.format !== 1) throw new Error(`source-roots: components table format ${table.format} is not 1`)
+    const components = (table.components ?? []).map((component) => ({
+        kind: 'component',
+        name: component.name,
+        dirs: component.dirs ?? [],
+        deps: component.deps ?? [],
+        public: component.public ?? [],
+        layers: component.layers ?? [],
+    }))
+    const modules = discoverModules(table, key)
+    const consumers = (table.consumers ?? []).map((consumer) => ({
+        kind: 'consumer',
+        name: consumer.name,
+        dirs: consumer.dirs ?? [],
+        uses: consumer.uses ?? [],
+    }))
+    const units = [...components, ...modules, ...consumers]
+    const normalize = (relative) => String(relative).replace(/\\/g, '/').replace(/^\.\//, '')
+
+    const unitOf = (relative) => {
+        const normal = normalize(relative)
+        let best = null
+        for (const unit of units) {
+            for (const dir of unit.dirs) {
+                if (normal === dir || normal.startsWith(`${dir}/`)) {
+                    if (best === null || dir.length > best.dir.length) best = { unit, dir }
+                }
+            }
+        }
+        return best === null ? null : best.unit
+    }
+
+    const kernel = components.find((component) => component.name === 'kernel')
+    const kernelLayerOf = (relative) => {
+        if (kernel === undefined || !kernel.layers.length) return null
+        const normal = normalize(relative)
+        let best = null
+        kernel.layers.forEach((layer, index) => {
+            for (const dir of layer.dirs ?? []) {
+                if (normal === dir || normal.startsWith(`${dir}/`)) {
+                    if (best === null || dir.length > best.dir.length) best = { index, name: layer.name, dir }
+                }
+            }
+        })
+        return best === null ? null : { index: best.index, name: best.name }
+    }
+
+    const layout = { table, components, modules, consumers, units, unitOf, kernelLayerOf }
+    LAYOUTS.set(key, layout)
+    return layout
+}
+
+/** A tree-relative path inside one of the roots, with a trailing slash ignored. */
+export function underRoot(relative, root) {
+    const normal = String(relative).replace(/\\/g, '/')
+    const base = String(root).replace(/\\/g, '/').replace(/\/+$/, '')
+    return normal === base || normal.startsWith(`${base}/`)
+}
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = path.resolve(HERE, '..', '..')
 
