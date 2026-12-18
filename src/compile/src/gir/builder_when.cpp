@@ -1095,7 +1095,7 @@ bool holdsCallCandidate(const GCT::node_ptr_t &node, size_t depth = 0) {
 
 } // namespace
 
-Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call) {
+Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call, bool allowComposite) {
     FoldedCall result;
     if (call == nullptr || call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return result;
@@ -1138,8 +1138,8 @@ Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call) {
     }
     // The arguments have to be compile-time constants themselves; this is what a call with a
     // parameter for an argument is refused for.
-    const auto evalArgument = [this](const GCT::node_ptr_t &expression) {
-        return compileTimeExpression(expression);
+    const auto evalArgument = [this, allowComposite](const GCT::node_ptr_t &expression) {
+        return compileTimeExpression(expression, allowComposite);
     };
     std::vector<data_ptr_t> arguments;
     try {
@@ -1153,7 +1153,8 @@ Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call) {
             evalArgument,
             typeBindings_,
             0,
-            true);
+            true,
+            allowComposite);
     } catch (const EvalFailure &failure) {
         // The refusal names the call, not the name inside it: the reason says what stands in
         // the way ("it reads 'n', which is not a compile-time constant").
@@ -1162,6 +1163,70 @@ Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call) {
         return result;
     }
     return result;
+}
+
+node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
+    if (call == nullptr || call->type() != GCT::NodeKind::LINK || call->size() == 0) {
+        return nullptr;
+    }
+    // Only a call of a declared function is settled here. A function value, an operator of a
+    // module and a name with no declaration keep the ordinary build, which decides them: a
+    // `static` call through a function value is a specialization (design principles 6.5), and
+    // a rule right side expands its own calls where the rule is applied.
+    GCT::node_ptr_t head = call->at(0);
+    while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
+        head = head->at(0);
+    }
+    if (head == nullptr ||
+        (head->type() != GCT::NodeKind::DREF && head->type() != GCT::NodeKind::TAPP)) {
+        return nullptr;
+    }
+    if (head->type() == GCT::NodeKind::TAPP &&
+        (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
+        return nullptr;
+    }
+    // An argument the build does not know stays code: the known part may still be computed,
+    // and the call itself is not a constant this evaluation can settle.
+    for (size_t i = 1; i < call->size(); ++i) {
+        bool known = false;
+        try {
+            known = compileTimeExpression(call->at(i), true) != nullptr;
+        } catch (const EvalFailure &) {
+            known = false;
+        }
+        if (!known) {
+            return nullptr;
+        }
+    }
+    const FoldedCall folded = foldConstantCall(call, true);
+    if (folded.data != nullptr) {
+        // The folded value is the value the call gives at run time: its declared result type,
+        // its exact data. One DATA node holds it, as a literal folded in place does.
+        node_handle_t constant = currGraph_->addStaticDataNode(folded.data);
+        rememberConstant(constant, folded.data);
+        registerNodeOrigin(context_, constant, call, "gir.static.call");
+        return constant;
+    }
+    switch (folded.refusal) {
+    case FoldRefusal::HasEffects:
+        // The effects stay code; `static` does not execute accesses (design principles 6.5).
+        return nullptr;
+    case FoldRefusal::NotAProgramCall:
+        // Not a call this evaluation reads: the ordinary build resolves it (a function value,
+        // a body-less declaration, a name with several candidates).
+        return nullptr;
+    case FoldRefusal::None:
+        return nullptr;
+    case FoldRefusal::ArgumentNotConstant:
+    case FoldRefusal::TooDeep:
+    case FoldRefusal::ResultNotConstantKind:
+    case FoldRefusal::NotEvaluable:
+        // Every argument was known, so the marked step is not one the build can leave for
+        // later: a value its body cannot know, a computation that fails, or a result that is
+        // no constant is a compile-time error (design principles 6.5).
+        reportFoldRefusal(folded, call);
+    }
+    return nullptr;
 }
 
 bool Builder::refuseFold(FoldedCall &result, FoldRefusal refusal, std::string reason) {

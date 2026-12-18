@@ -816,6 +816,16 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         LEAVE("LINK");
         return folded;
     }
+    // A call marked `static` is settled while the graph is built (design principles 6.5): the
+    // input-known computation is done here and leaves a constant node, and a marked step that
+    // cannot be done is reported here. What the build does not know stays code below, as does
+    // an effect the call keeps.
+    if (GCT::Tree::of(gct)->isStaticCall(gct)) {
+        if (node_handle_t folded = foldStaticCall(gct)) {
+            LEAVE("LINK");
+            return folded;
+        }
+    }
     genericCalleeAllowed_          = gct->at(0)->type() == GCT::NodeKind::DREF ||
                                      gct->at(0)->type() == GCT::NodeKind::WITH ||
                                      gct->at(0)->type() == GCT::NodeKind::TAPP;

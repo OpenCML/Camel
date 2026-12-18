@@ -1341,3 +1341,69 @@ expect_exit = 0
 expect_stdout_exact = "first\n2.5\ntrue\ntrue\nfalse\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "static_call_settled"
+desc = "A `static` call over constants is done while the graph is built and gives the value the same function gives at run time: integer quotient and remainder (negative operands included), a float quotient, a comparison and a power. A `static` call with an argument the build does not know leaves the call as code and still runs (design principles 6.5)."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_call_settled.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "16\n16\n16\n-3\n-3\n-1\n-1\n1.75\n1.75\nfalse\nfalse\n1024\n1024\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_call_settled_graph"
+desc = "The static call over constants leaves no CALL node in the graph it was written in: `atBuildTime` holds the folded value as one DATA node, while the run-time call and the static call whose arguments the build does not know stay CALL nodes."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_call_settled.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const graph = (name) => {
+  const at = lines.findIndex((line) => line.includes(`label="${name}"`))
+  assert(at > 0, `the graph of ${name} is missing`)
+  const indent = lines[at - 1].match(/^\s*/)[0]
+  const end = lines.findIndex((line, i) => i > at && line === indent + "}")
+  assert(end > at, `the graph of ${name} has no end`)
+  return lines.slice(at, end)
+}
+const count = (name, type) => graph(name).filter((line) => line.includes(`type="${type}"`)).length
+assert(count("atRunTime", "CALL") === 1, `the run-time call is not one CALL node: ${count("atRunTime", "CALL")}`)
+assert(count("unknownArguments", "CALL") === 1, `the static call with unknown arguments left ${count("unknownArguments", "CALL")} CALL nodes`)
+assert(count("atBuildTime", "CALL") === 0, `the static call over constants left a CALL node: ${count("atBuildTime", "CALL")}`)
+const folded = graph("atBuildTime").filter((line) => line.includes('label="16"') && line.includes('type="DATA"'))
+assert(folded.length === 1, `the folded value is not one DATA node holding 16: ${folded.length}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
+name = "static_call_not_evaluable"
+desc = "A `static` call with every argument known is done while the graph is built: a computation that fails is a compile-time error where the marked call stands (design principles 6.5), not a run-time call left in the graph."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_not_evaluable.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallNotEvaluable"
+expect_diagnostic_line = 12
+expect_output_contains = ["The call of 'failing' cannot be evaluated at build time"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_access_marked"
+desc = "`static` marks a call the build makes; an access cannot be marked: `static p.x` is refused where it stands as an unexpected token."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_access_marked.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SyntaxDiag::UnexpectedToken"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000

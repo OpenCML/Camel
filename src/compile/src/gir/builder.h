@@ -2563,8 +2563,16 @@ class Builder {
     /// folds; one that does not is reported where a constant is required.
     static constexpr size_t kMaxFoldedCallDepth = 64;
     /// Evaluates `call` as a constant when it is a call of a pure function whose arguments are
-    /// constants.
-    FoldedCall foldConstantCall(const GCT::node_ptr_t &call);
+    /// constants. A composite result (a tuple or struct of constants) is read when
+    /// `allowComposite` says the position takes one.
+    FoldedCall foldConstantCall(const GCT::node_ptr_t &call, bool allowComposite = false);
+    /// Settles a call the program marked `static` while the graph is built. A pure call whose
+    /// arguments are all compile-time constants becomes a constant node; a call that keeps an
+    /// effect, or has an argument the build does not know, keeps its ordinary build (the
+    /// unknown part stays code). A marked step that cannot be done where every argument is
+    /// known is reported as a compile-time error instead of staying a run-time call (design
+    /// principles 6.5).
+    node_handle_t foldStaticCall(const GCT::node_ptr_t &call);
     /// The evaluation of one call: resolves the callee, checks its purity, and runs its body
     /// through the evaluator `when` conditions use. `arguments` are the ordinary arguments,
     /// already evaluated; `evalArgument` evaluates a `with` argument expression. `buildFirst`
