@@ -47,8 +47,8 @@ func graph_height::<F>(f: F) => int {
 func node_count::<F>(f: F) => int {
     return view d = f { len(nodes(d)) }
 }
-func height_cost(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->fold<max, 0.0>
+func height_cost(n: Node) => float {
+    return float(height(n))
 }
 with <ordered: bool>
 func report::<F>(f: F, rules: Rule[], label: string) => int sync {

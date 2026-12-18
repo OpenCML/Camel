@@ -18,18 +18,17 @@ import { Node, relative_cost } from graph
 // Cost of a writing
 // -----------------------------------------------------------------------------
 
-/// The standard cost of a writing: what one run of the node costs, as the operator states it in
-/// its record (`relative_cost`), plus the costs of the values it reads -- a division dearer than a
-/// multiplication, dearer than an addition. This is the standard model `rewrite<..., by: std::cost>`
-/// chooses a local collision by and `extract<std::cost>` extracts by; `rules::default` is its alias.
+/// The standard price of one run of a node: what the operator states in its record (`relative_cost`)
+/// -- a division dearer than a multiplication, dearer than an addition. It is a price, not a total:
+/// the engine adds the prices of the selected nodes, each once, and never asks this function for
+/// what the inputs cost. This is the standard model `rewrite<..., by: std::cost>` chooses a local
+/// collision by and `extract<std::cost>` extracts by; `rules::default` is its alias.
 /// The node is read through its record and never by name, so a target library that prices its own
 /// operators gets its numbers into the same model by stating them at registration.
-/// @example-fragment n is a node and inputs are the costs of the values it reads
-/// @example cost(n, inputs)
-export func cost(n: Node, inputs: float[]) => float {
-    return relative_cost(n) + inputs->fold<func (a, b) {
-        a + b
-    }, 0.0>
+/// @example-fragment n is a node of the surrounding pass
+/// @example cost(n)
+export func cost(n: Node) => float {
+    return relative_cost(n)
 }
 
 // -----------------------------------------------------------------------------

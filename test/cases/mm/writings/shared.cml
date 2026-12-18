@@ -1,0 +1,18 @@
+/**
+ * A value read twice by its users: `p = a * b` feeds both operands of `p * p`, so the product is
+ * one selected node, not two copies. `a + 1` is written twice, which gives the shared extraction
+ * a class with more than one writing to choose from; the model likes `1 + a`. The shared total is
+ * reported by `test::writings`: the old tree cost counted the product and its inputs once per
+ * path, the shared accounting counts every selected node once.
+ */
+
+func shared(a: int, b: int) => int {
+    let p = a * b
+    let r = a + 1
+    let s = a + 1
+    return p * p + r + s
+}
+
+func main() sync {
+    println(shared(2, 3))
+}

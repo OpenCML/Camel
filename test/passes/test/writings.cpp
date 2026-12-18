@@ -376,7 +376,8 @@ const Program *extraction(
         const LikesNode model(commuted, 10.0, 1.0);
         const ExtractStats stats = writings.extract(model, ctx.get());
         r.os << "WRITINGS info extract classes=" << stats.classes << " rewired=" << stats.rewired
-             << " erased=" << stats.erased << "\n";
+             << " erased=" << stats.erased << " total=" << std::format("{:.1f}", stats.totalCost)
+             << "\n";
         r.check("extract_took_the_liked_writing", stats.classes >= 1 && stats.erased >= 2);
         r.check("extract_rewired_users", stats.rewired >= 2);
         r.check("extract_is_executable", draft.writings().empty());
@@ -422,6 +423,48 @@ const Program *extraction(
         }
         r.check("self_reading_writing_excluded", !threw && draft.writings().empty() && stats.erased == 1);
         (void)session.commit();
+    }
+    return extracted;
+}
+
+/// The shared total of a graph whose product is read twice: `p = a * b` feeds both operands of
+/// `p * p`, so a selected-node sum counts the product and its inputs once. The report prints the
+/// total the extraction measured; the old tree cost counted the product once per path (60.0 here
+/// against 44.0).
+const Program *sharedTotal(
+    Report &r, const camel::core::context::context_ptr_t &ctx, const Program &program) {
+    const auto *graph = graphNamed(program, "shared");
+    if (graph == nullptr) {
+        return &program;
+    }
+    const Program *extracted = &program;
+    {
+        RuntimeGraphDraftSession session(ctx, &program);
+        auto &transaction = session.edit(const_cast<GCGraph *>(graph));
+        auto &draft       = transaction.edit();
+        DraftWritings writings(draft);
+        writings.build();
+        const gc_node_ref_t add = firstOperWith(transaction, "add");
+        const auto inputs       = std::vector<gc_node_ref_t>(
+            draft.normInputsOf(add).begin(), draft.normInputsOf(add).end());
+        const auto payload = std::vector<std::byte>(
+            draft.payloadOf(add).begin(), draft.payloadOf(add).end());
+        DraftNodeInit init;
+        init.kind        = GCNodeKind::Oper;
+        init.dataType    = draft.header(add)->dataType;
+        init.permissions = draft.nodePermissions(add);
+        init.region      = draft.nodeRegion(add);
+        init.payload     = payload;
+        const gc_node_ref_t commuted =
+            writings.lookupOrAdd(init, std::array{inputs[1], inputs[0]});
+        writings.assertEqual(add, commuted);
+        const LikesNode model(commuted, 10.0, 1.0);
+        const ExtractStats stats = writings.extract(model, ctx.get());
+        r.os << "WRITINGS info shared classes=" << stats.classes << " rewired=" << stats.rewired
+             << " erased=" << stats.erased << " total=" << std::format("{:.1f}", stats.totalCost)
+             << "\n";
+        r.check("shared_total_is_44", stats.totalCost == 44.0);
+        extracted = session.commit();
     }
     return extracted;
 }
@@ -488,6 +531,7 @@ WritingsTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     congruence(report, *program);
     roundtrip(report, context_, *program);
     const Program *result = extraction(report, context_, *program);
+    result                = sharedTotal(report, context_, *result);
     facts(report, context_, *program);
     chains(report, *program);
     apart(report, *program);

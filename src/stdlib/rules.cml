@@ -434,24 +434,23 @@ export func fusion::<F>(f: F) => F! when is_function::<F>() {
 
 // ---- cost functions for `extract` ----
 
-/// The cost of a writing is the number of nodes in it: one for the node and the costs of its
-/// inputs. The node is not read by name: every node costs one, whatever operator it carries.
+/// The price of a node when the cost is the number of nodes: every node costs one, whatever operator
+/// it carries. The engine adds the price of every selected node once, so a value read twice counts
+/// once.
 /// @example-fragment used as the cost of an extraction
 /// @example f->extract<nodes>
-export func nodes(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->fold<func (a, b) {
-        a + b
-    }, 0.0>
+export func nodes(n: Node) => float {
+    return 1.0
 }
 
 /// The default cost an extraction uses when the pipeline does not name another one: the standard
-/// model `std::cost`, which adds the operator's stated `relative_cost` to the costs of the values it
-/// reads. It is an alias, not a second implementation, so `extract<default>`, `extract<std::cost>`,
-/// and `rewrite<..., by: std::cost>` all judge a writing by the same numbers.
+/// price `std::cost`, which reads the operator's stated `relative_cost`; the engine adds the price of
+/// every selected node once. It is an alias, not a second implementation, so `extract<default>`,
+/// `extract<std::cost>`, and `rewrite<..., by: std::cost>` all judge a writing by the same numbers.
 /// @example-fragment used as the cost of an extraction
 /// @example f->extract<default>
-export func default(n: Node, inputs: float[]) => float {
-    return std::cost(n, inputs)
+export func default(n: Node) => float {
+    return std::cost(n)
 }
 
 // ---- scheduling rule sets (rewrite design 8.5) ----

@@ -7,10 +7,8 @@ func target(x: int) => int {
     return (x + 0) * 2
 }
 
-func unit_cost(n: Node, inputs: float[]) => float {
-    return 1.0 + inputs->fold<func (acc: float, c: float) {
-        acc + c
-    }, 0.0>
+func unit_cost(n: Node) => float {
+    return 1.0
 }
 
 func main() sync {

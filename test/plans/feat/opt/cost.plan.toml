@@ -17,11 +17,11 @@
 #     x / 2.0  =>  (x * 0.25) * 2.0
 #
 # By the count of nodes the division is the cheap writing (3 against 5) and the extraction keeps it.
-# By the cost the operators state, the division is 8 + the two values it reads and the products are
-# 3 + 3 + the three values they read (10 against 9), so the extraction keeps the longer writing. The
-# two numbers are four lines apart and neither is guessed: `cost.nodes_ignores_the_record` prints the
-# division and its own 8.0, `cost.default_reads_the_record` prints the two products and their own
-# 3.0.
+# By the cost the operators state, the division is priced 8 and its two inputs 1.0 each (10), and the
+# products are priced 3 each with their three input nodes 1.0 each (9), so the extraction keeps the
+# longer writing. The two numbers are four lines apart and neither is guessed:
+# `cost.nodes_ignores_the_record` prints the division and its own 8.0,
+# `cost.default_reads_the_record` prints the two products and their own 3.0.
 #
 # The three entries are one reading each and they need all three:
 #

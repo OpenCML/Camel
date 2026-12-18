@@ -316,12 +316,11 @@ struct DeclaredParamType {
 };
 
 /// The type one type node writes, as source writes it: `float[]`, `T?`, and
-/// `(n: Node, inputs: float[]) => float` for a function. A message about a parameter shows the type
+/// `(n: Node) => float` for a function. A message about a parameter shows the type
 /// the declaration gave it, and a function's type is more than its name.
 std::string typeText(const ast::node_ptr_t &node);
 
-/// The parameters of a function type's list (`(n: Node, inputs: float[]) => float`): `n: Node,
-/// inputs: float[]`.
+/// The parameters of a function type's list (`(n: Node) => float`): `n: Node`.
 std::string paramListText(const ast::node_ptr_t &list) {
     std::string text;
     for (size_t i = 0; i < list->size(); ++i) {

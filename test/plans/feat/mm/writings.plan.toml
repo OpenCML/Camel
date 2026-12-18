@@ -124,14 +124,14 @@ timeout_ms = 30000
 
 [[tests]]
 name = "saturate.default"
-desc = "The local algebra of std::cxx::algebra as rules (exact commutation, neutral elements of wrapping integers, x*c+x*c, x*c1+x*c2, (x*c1)*c2, the last two needing reassociate for floats), saturated under the default numeric policy and extracted by node count, leaves the same operators as std::cxx::algebra on every function of the algebra corpus: the products and sums of `strict`, `underflow_sensitive`, the coefficient functions and the integer ones fold into one product, `mixed_permissions` (a product outside the block that grants reassociate) is left alone. `shared_product` is `sync`: its pure result is a block value whose completion GATE waits for the println, rather than a statement whose product needs a chain place (waits=0), so it folds as in std::cxx::algebra. The program prints what it printed on every back end."
+desc = "The local algebra of std::cxx::algebra as rules (exact commutation, neutral elements of wrapping integers, x*c+x*c, x*c1+x*c2, (x*c1)*c2, the last two needing reassociate for floats), saturated under the default numeric policy and extracted by node count, leaves the same operators as std::cxx::algebra on every function of the algebra corpus: the products and sums of `strict`, `underflow_sensitive`, the coefficient functions and the integer ones fold into one product, `mixed_permissions` (a product outside the block that grants reassociate) is left alone. `shared_product` is `sync`: its pure result is a block value whose completion GATE waits for the println, rather than a statement whose product needs a chain place (waits=0). Its product `t = x * 3.0` is read twice; under shared accounting the original `t + t` and the folded `t * 2` have the same total (each counts the shared `t` and its inputs once, plus one operator), so the tie keeps the earlier writing, `t + t`: `add=1 mul=1` (the old tree cost counted `t` once per reading and chose the fold, `add=0 mul=2`). The program prints what it printed on every back end."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate", "${backend}"]
 backends = ["nvm", "fvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=0 mul=2 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
+expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -160,21 +160,21 @@ timeout_ms = 30000
 [[tests]]
 name = "saturate.safe"
 tier = "slow"
-desc = "The same rules under the strict policy (safe_fp): only the exact ones apply, as in std::cxx::algebra safe_fp=true: `underflow_sensitive` (0.1 is not a whole number), the float coefficient functions and `mixed_permissions` keep their sums; `strict`, the integer functions and the f32 one fold; `shared_product` also folds (x*c + x*c with a whole c is exact; std::cxx::algebra safe_fp=true leaves it because its product is shared)."
+desc = "The same rules under the strict policy (safe_fp): only the exact ones apply, as in std::cxx::algebra safe_fp=true: `underflow_sensitive` (0.1 is not a whole number), the float coefficient functions and `mixed_permissions` keep their sums; `strict`, the integer functions and the f32 one fold. `shared_product` is also rewritten (`x*c + x*c` with a whole c is exact), but its product `t = x * 3.0` is read twice; under shared accounting `t + t` counts the shared `t` and its inputs once, and ties with the fold, so the earlier writing stays: `add=1 mul=1` (the old tree cost counted `t` once per reading and folded it, `add=0 mul=2`)."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_safe", "${backend}"]
 backends = ["nvm", "fvm"]
 
 expect_exit = 0
-expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=1 mul=1", "SATURATE strict_coefficients add=1 mul=2", "SATURATE relaxed_coefficients add=1 mul=2", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=0 mul=2 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
+expect_stdout_contains = ["SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=1 mul=1", "SATURATE strict_coefficients add=1 mul=2", "SATURATE relaxed_coefficients add=1 mul=2", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
 name = "writings.extract_default_cost"
 tier = "slow"
-desc = "`rewrite::extract cost=rules::default` chooses one writing for every value by the cost the standard library supplies: one run of a node as the operator states it in the operator's record (a division dearer than a multiplication, dearer than an addition), plus the costs of the values it reads. The operator is read through its record and never by its name, so the extraction runs on a program whose operators nobody priced by hand, and the program prints what it printed."
+desc = "`rewrite::extract cost=rules::default` chooses one writing for every value by the cost the standard library supplies: the price of one run of a node as the operator states it in the operator's record (a division dearer than a multiplication, dearer than an addition); the engine adds the price of every selected node once. The operator is read through its record and never by its name, so the extraction runs on a program whose operators nobody priced by hand, and the program prints what it printed."
 kind = "behavior"
 case = "../../../cases/mm/writings/congruence.cml"
 args = ["${case}", "test::tabled", "rewrite::extract cost=rules::default", "std::cxx::fold", "std::nvm"]
@@ -185,9 +185,22 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
 [[tests]]
+name = "writings.shared_product"
+desc = "A value read twice is one selected node under shared accounting: `p = a * b` feeds both operands of `p * p`, so the extraction of the `shared` graph reports the shared total (`44.0`: the four operators, the three ports and the constant, once each) and not the tree cost that counted the product and its inputs twice (`60.0`). The difference is 16: the repeated `p` writing and its inputs cost 12 more, the repeated chosen writing of `r` costs 3 more, and the port `a` that the two writings share is counted once by the shared total and twice by the tree, 1 more. `r = a + 1` is also written `1 + a`, which the model likes; both of its users read that one writing. The program prints what it printed."
+kind = "behavior"
+case = "../../../cases/mm/writings/shared.cml"
+args = ["${case}", "test::writings", "std::nvm"]
+
+expect_exit = 0
+expect_stdout_contains = ["WRITINGS shared_total_is_44 ok", "WRITINGS info shared classes=", "total=44.0", "42"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 30000
+
+[[tests]]
 name = "saturate.deterministic"
 tier = "slow"
-desc = "Saturation is asserted as a property, not as a snapshot of its counters: on every function of the algebra corpus the run terminates at a fixed point within the budget (`saturated=1`), saturating the same writings again adds no writing and no union (`SATURATE-AGAIN ... writings=0 unions=0 saturated=1`), and a second run over the same program finds the same rounds, matches, writings and unions (`SATURATE-STABLE ... same=1`, the matches are found in node order and applied in the order found; no hash table is walked). The operators the rules leave are what the rules exist for, so they are asserted as well: a rule that stopped firing changes an operator count even though the counters would stay stable. All of it holds on every back end; the differential case below repeats the run in a second process."
+desc = "Saturation is asserted as a property, not as a snapshot of its counters: on every function of the algebra corpus the run terminates at a fixed point within the budget (`saturated=1`), saturating the same writings again adds no writing and no union (`SATURATE-AGAIN ... writings=0 unions=0 saturated=1`), and a second run over the same program finds the same rounds, matches, writings and unions (`SATURATE-STABLE ... same=1`, the matches are found in node order and applied in the order found; no hash table is walked). The operators the rules leave are what the rules exist for, so they are asserted as well: a rule that stopped firing changes an operator count even though the counters would stay stable. `shared_product` keeps `t + t` (`add=1 mul=1`): the shared `t` and its inputs are counted once, so the earlier writing ties with the fold and stays; the old tree cost counted `t` once per reading and folded it (`add=0 mul=2`). All of it holds on every back end; the differential case below repeats the run in a second process."
 kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "${backend}"]
@@ -195,7 +208,7 @@ backends = ["nvm", "fvm"]
 backends_agree = ["exit_code", "stdout_normalized"]
 
 expect_exit = 0
-expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=0 mul=2 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
+expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 
@@ -213,7 +226,7 @@ kind = "behavior"
 case = "../../../cases/opt/generic/algebra.cml"
 args = ["${case}", "--arg", "x=2", "std::cxx::fold", "test::saturate_props", "std::nvm"]
 expect_exit = 0
-expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=0 mul=2 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
+expect_stdout_contains = ["SATURATE-PROPS targets=10 saturated=10 fixpoint=10 stable=10", "SATURATE-AGAIN integer_chain writings=0 unions=0 saturated=1", "SATURATE-STABLE integer_chain same=1", "SATURATE strict add=0 mul=1", "SATURATE underflow_sensitive add=0 mul=1", "SATURATE strict_coefficients add=0 mul=1", "SATURATE relaxed_coefficients add=0 mul=1", "SATURATE mixed_permissions add=1 mul=2", "SATURATE integer_coefficients add=0 mul=1", "SATURATE integer_chain add=0 mul=1", "SATURATE shared_product add=1 mul=1 waits=0", "SATURATE strict32 add=0 mul=1", "SATURATE integer32 add=0 mul=1", "12.0 0.4 16.0\n16.0 16.0\n56 42 56\n12.0\n6.0\n12.0\n12.0 18.0"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 

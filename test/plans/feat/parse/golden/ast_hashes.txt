@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-0c149aceaa934c9b ok src/stdlib/graph.cml
+e24bcd0a8d1f29fe ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -738,12 +738,12 @@ fb507eac8fad0501 ok src/stdlib/opt.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
 4c7343db4bdae85a ok src/stdlib/re.cml
-0c346f7f59c7a0e2 ok src/stdlib/rewrite.cml
-9291575c4b687897 ok src/stdlib/rules.cml
+05a7d29ccd2ddf6e ok src/stdlib/rewrite.cml
+b2e928b15bc1a229 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 c01b3504b5d14e25 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-f6a0962fbbd641cb ok src/stdlib/std.cml
+6356e151f3d56141 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -1731,7 +1731,7 @@ d505cb9d8fa40363 ok test/cases/compile/native/re_type.cml
 75abb9e85090fdf4 ok test/cases/compile/native/retired_str_from_bytes.cml
 e6b7253508e56272 ok test/cases/compile/native/rewrite_arity.cml
 19ffd59a0ff74313 ok test/cases/compile/native/rewrite_declaration_import.cml
-b2eb97e3e5b63e26 ok test/cases/compile/native/rewrite_type.cml
+514d46529fb2a441 ok test/cases/compile/native/rewrite_type.cml
 0286de03f9c48cf8 ok test/cases/compile/native/rule_reader_arity.cml
 4cb056c4a0e4919a ok test/cases/compile/native/rule_reader_declaration_import.cml
 83e28a67b02ce032 ok test/cases/compile/native/rule_reader_type.cml
@@ -3663,6 +3663,7 @@ ccde508be9ab98e8 ok test/cases/mm/writings/congruence.cml
 9e54b356f091f27a ok test/cases/mm/writings/rules_int.cml
 b4ad5f47487cd081 ok test/cases/mm/writings/rules_int_absent.cml
 ea676c43f41e23ee ok test/cases/mm/writings/saturate_draw.cml
+10bbcf149d09e845 ok test/cases/mm/writings/shared.cml
 94bdd37b3e083e39 ok test/cases/modules/bytes_fault_from_array.cml
 381a92a32815a267 ok test/cases/modules/bytes_invalid_utf8.cml
 b9346aca9e36f775 ok test/cases/modules/bytes_text_reject.cml
@@ -4381,8 +4382,8 @@ c45ab6f734e65bc5 ok test/cases/modules/resources/names.cml
 7c896116a187ef28 ok test/cases/modules/resources/var_handle_identity_clause.cml
 09f34099590b71b4 ok test/cases/modules/resources/var_handle_object_cell_promise.cml
 134550aab41120ce ok test/cases/modules/resources/var_handle_two_writes.cml
-22f9828572a2c68d ok test/cases/modules/rewrite_function/apply.cml
-d9072638ca8c690a ok test/cases/modules/rewrite_function/ordered.cml
+fb1bdf5b401aa67e ok test/cases/modules/rewrite_function/apply.cml
+8ca3c342160f4a00 ok test/cases/modules/rewrite_function/ordered.cml
 1317fc7f679c61bf ok test/cases/modules/rewrite_function/ordered_explain.cml
 51514d3d1a663755 ok test/cases/modules/rewrite_function/ordered_type_error.cml
 59bdb4c0025a56c1 ok test/cases/modules/rewrite_function/simp_target.cml

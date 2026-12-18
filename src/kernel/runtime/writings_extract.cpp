@@ -30,10 +30,157 @@
 #include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
 namespace camel::runtime {
+
+namespace {
+
+/// Every input a writing reads and every wait it depends on, in one list: the value inputs and
+/// the sync edges are both followed by the cost account and by the selection it measures.
+std::vector<gc_node_ref_t> choiceInputsOf(const GraphDraft &draft, gc_node_ref_t node) {
+    std::vector<gc_node_ref_t> all;
+    for (auto part : {draft.normInputsOf(node), draft.withInputsOf(node)}) {
+        all.insert(all.end(), part.begin(), part.end());
+    }
+    const auto waits = draft.view().predecessors(node, camel::graph::EdgeKind::Sync);
+    all.insert(all.end(), waits.begin(), waits.end());
+    return all;
+}
+
+} // namespace
+
+struct DraftWritings::ChoiceSelection {
+    std::vector<uint8_t> selected;
+    std::vector<gc_node_ref_t> work;
+    gc_node_ref_t entry  = kInvalidNodeRef;
+    gc_node_ref_t exit   = kInvalidNodeRef;
+    gc_node_ref_t output = kInvalidNodeRef;
+    gc_node_ref_t result = kInvalidNodeRef;
+    std::vector<gc_node_ref_t> regionResults;
+    double totalCost = 0.0;
+};
+
+DraftWritings::ChoiceSelection
+DraftWritings::selectChoice(const WritingChoice &choice, bool requireWritings) {
+    const size_t slots                        = draft_.nodeSlotCount();
+    const std::vector<gc_node_ref_t> &classOf = choice.classOf;
+    const std::vector<uint8_t> &multi         = choice.multi;
+    const std::vector<gc_node_ref_t> &chosen  = choice.chosen;
+    ChoiceSelection selection;
+    selection.selected.assign(slots, 0);
+    bool missingWriting = false;
+
+    // What stays: what the graph names (its ports, entry, exit, result), the nodes extraction
+    // does not trim, and the writing chosen for every value that is read.
+    //
+    // Structural anchors and values written in place remain roots. Operators and casts stay
+    // when selected writings demand them, including through sync dependencies. Admission
+    // already refused every candidate that would drop an external access or a write that
+    // outlives the call (9.7), and applied the selected fault guard besides: retaining every
+    // effect operator here would restore a fault guard the caller disabled and leave orphan
+    // effects without an admission credential.
+    // Order edges alone do not demand execution (design principles 3.1).
+    const auto select = [&](gc_node_ref_t node) {
+        if (node != kInvalidNodeRef && draft_.alive(node) && !selection.selected[node]) {
+            selection.selected[node] = 1;
+            selection.work.push_back(node);
+        }
+    };
+    for (gc_node_ref_t node = 0; node < slots; ++node) {
+        if (draft_.alive(node) &&
+            (writtenInPlace(node) ||
+             (carriesOrdering(draft_, node) && !isUnanchoredPure(draft_, node) &&
+              draft_.header(node)->kind != GCNodeKind::Oper))) {
+            select(node);
+        }
+    }
+    for (auto list : {draft_.normPorts(), draft_.withPorts(), draft_.closureNodes()}) {
+        for (gc_node_ref_t node : list) {
+            select(node);
+        }
+    }
+    // The nodes the graph names as its entry, exit and result stand for values: the writing
+    // chosen for the value takes their place.
+    const auto valueOf = [&](gc_node_ref_t node) {
+        return node != kInvalidNodeRef && draft_.alive(node) && multi[node] ? chosen[classOf[node]]
+                                                                            : node;
+    };
+    selection.entry  = valueOf(draft_.entryNode());
+    selection.exit   = valueOf(draft_.exitNode());
+    selection.output = valueOf(draft_.outputNode());
+    selection.result = valueOf(draft_.returnNode());
+    for (gc_node_ref_t node :
+         {selection.entry, selection.exit, selection.output, selection.result}) {
+        select(node);
+    }
+    for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
+        selection.regionResults.push_back(valueOf(draft_.region(r).result));
+        select(selection.regionResults.back());
+        // A control region is entered with all its ports, as a function with all its parameters:
+        // a loop condition that reads one state of two still has a port for the other. The ports
+        // stay whether or not something in the region reads them, and which ports those are is the
+        // graph's own answer (`GraphDraft::namesNode`), not a second list kept here: the table is
+        // positional -- the j-th entry is the j-th state -- so an entry cannot be dropped to make
+        // the table agree with a smaller graph, and the node it names is kept instead (the graph
+        // check requires every port of a control region; an annotation region may lose one a
+        // rewrite removed).
+        for (gc_node_ref_t port : draft_.regionPortsOf(r)) {
+            if (draft_.namesNode(port)) {
+                select(port);
+            }
+        }
+    }
+    const auto missing = [&](std::string_view message) {
+        if (requireWritings) {
+            throw std::logic_error(std::string(message));
+        }
+        missingWriting = true;
+    };
+    for (size_t at = 0; at < selection.work.size(); ++at) {
+        // The other writings of this value that waited for something: the writing that stays waits
+        // for it too, through the sync edge of a `sync` block's chain
+        // (docs/design/effects/edges.cn.md 1.5 and 5.3).
+        if (multi[selection.work[at]]) {
+            for (gc_node_ref_t member :
+                 store_.members(contextOf(selection.work[at]), selection.work[at])) {
+                for (gc_node_ref_t wait :
+                     draft_.view().predecessors(member, camel::graph::EdgeKind::Sync)) {
+                    const gc_node_ref_t pick = chosen[classOf[wait]];
+                    if (pick == kInvalidNodeRef) {
+                        missing("A wait has no writing that does not read itself.");
+                        continue;
+                    }
+                    select(pick);
+                }
+            }
+        }
+        for (gc_node_ref_t input : choiceInputsOf(draft_, selection.work[at])) {
+            const gc_node_ref_t pick = chosen[classOf[input]];
+            if (pick == kInvalidNodeRef) {
+                missing("A value has no writing that does not read itself.");
+                continue;
+            }
+            select(pick);
+        }
+        if (!multi[selection.work[at]] && chosen[classOf[selection.work[at]]] == kInvalidNodeRef) {
+            missing("A node reads a value that has no writing that does not read itself.");
+        }
+    }
+    if (missingWriting) {
+        selection.totalCost = std::numeric_limits<double>::infinity();
+        return selection;
+    }
+    for (gc_node_ref_t node = 0; node < slots; ++node) {
+        if (selection.selected[node]) {
+            selection.totalCost += choice.own[node];
+        }
+    }
+    return selection;
+}
 
 WritingChoice
 DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Context *context) {
@@ -63,20 +210,12 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
         }
     }
 
-    // The cheapest way to compute each value: the cost of a writing is its own plus that of the
-    // values it reads. Repeated until nothing gets cheaper; the first writing (smallest node)
-    // wins a tie.
+    // The initial choice, as extract has always made it: the cost of a writing is its own plus the
+    // cost of the values it reads, repeated until nothing gets cheaper; the first writing
+    // (smallest node) wins a tie. This tree cost is only the starting point -- the graph total
+    // below, which counts every selected node once, decides which writing stays.
     std::vector<double> best(slots, kInfinite);
     std::vector<gc_node_ref_t> chosen(slots, kInvalidNodeRef);
-    const auto inputsOf = [&](gc_node_ref_t node) {
-        std::vector<gc_node_ref_t> all;
-        for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
-            all.insert(all.end(), part.begin(), part.end());
-        }
-        const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
-        all.insert(all.end(), waits.begin(), waits.end());
-        return all;
-    };
     bool changed = true;
     for (size_t round = 0; changed && round <= slots; ++round) {
         changed = false;
@@ -84,18 +223,16 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
             if (!draft_.alive(node)) {
                 continue;
             }
-            std::vector<double> inputCosts;
-            bool known = true;
-            for (gc_node_ref_t input : inputsOf(node)) {
+            bool known   = true;
+            double total = own[node];
+            for (gc_node_ref_t input : choiceInputsOf(draft_, node)) {
                 const double cost = best[choice.classOf[input]];
                 if (cost == kInfinite) {
                     known = false;
                     break;
                 }
-                inputCosts.push_back(cost);
+                total += cost;
             }
-            const double total =
-                known ? model.totalCost(costContext, node, own[node], inputCosts) : kInfinite;
             if (known && total < best[choice.classOf[node]]) {
                 best[choice.classOf[node]]   = total;
                 chosen[choice.classOf[node]] = node;
@@ -110,6 +247,56 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
         choice.chosen[node] = chosen[choice.classOf[node]];
         choice.cost[node]   = best[choice.classOf[node]];
         choice.own[node]    = own[node];
+    }
+
+    // The shared-cost improvement: on the initial choice, walk the values with several writings
+    // in canonical order (ascending class root, then ascending writing), try each other writing
+    // for that value alone, and keep a change only when the graph total falls. A round with no
+    // accepted change ends the search; the round bound is the node count, so the result is
+    // deterministic and independent of machine speed.
+    std::vector<gc_node_ref_t> values;
+    for (gc_node_ref_t node = 0; node < slots; ++node) {
+        if (draft_.alive(node) && choice.multi[node] && choice.classOf[node] == node) {
+            values.push_back(node);
+        }
+    }
+    if (!values.empty()) {
+        double currentTotal = selectChoice(choice, false).totalCost;
+        for (size_t round = 0; round < slots; ++round) {
+            bool changedThisRound = false;
+            for (gc_node_ref_t value : values) {
+                const gc_node_ref_t current = chosen[value];
+                const auto members          = store_.members(contextOf(value), value);
+                double bestTotal            = currentTotal;
+                gc_node_ref_t bestWriting   = current;
+                for (gc_node_ref_t member : members) {
+                    if (member == current) {
+                        continue;
+                    }
+                    chosen[value]        = member;
+                    choice.chosen[value] = member;
+                    const double total   = selectChoice(choice, false).totalCost;
+                    if (total < bestTotal) {
+                        bestTotal   = total;
+                        bestWriting = member;
+                    }
+                }
+                chosen[value]        = bestWriting;
+                choice.chosen[value] = bestWriting;
+                if (bestWriting != current) {
+                    currentTotal     = bestTotal;
+                    changedThisRound = true;
+                }
+            }
+            if (!changedThisRound) {
+                break;
+            }
+        }
+        for (gc_node_ref_t node = 0; node < slots; ++node) {
+            if (draft_.alive(node)) {
+                choice.chosen[node] = chosen[choice.classOf[node]];
+            }
+        }
     }
     return choice;
 }
@@ -128,106 +315,15 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             ++stats.classes;
         }
     }
-    const auto inputsOf = [&](gc_node_ref_t node) {
-        std::vector<gc_node_ref_t> all;
-        for (auto part : {draft_.normInputsOf(node), draft_.withInputsOf(node)}) {
-            all.insert(all.end(), part.begin(), part.end());
-        }
-        const auto waits = draft_.view().predecessors(node, camel::graph::EdgeKind::Sync);
-        all.insert(all.end(), waits.begin(), waits.end());
-        return all;
-    };
-
-    // What stays: what the graph names (its ports, entry, exit, result), the nodes extraction
-    // does not trim, and the writing chosen for every value that is read.
-    //
-    // Structural anchors and values written in place remain roots. Operators and casts stay
-    // when selected writings demand them, including through sync dependencies. Admission
-    // already refused every candidate that would drop an external access or a write that
-    // outlives the call (9.7), and applied the selected fault guard besides: retaining every
-    // effect operator here would restore a fault guard the caller disabled and leave orphan
-    // effects without an admission credential.
-    // Order edges alone do not demand execution (design principles 3.1).
-    std::vector<uint8_t> selected(slots, 0);
-    std::vector<gc_node_ref_t> work;
-    const auto select = [&](gc_node_ref_t node) {
-        if (node != kInvalidNodeRef && draft_.alive(node) && !selected[node]) {
-            selected[node] = 1;
-            work.push_back(node);
-        }
-    };
-    for (gc_node_ref_t node = 0; node < slots; ++node) {
-        if (draft_.alive(node) &&
-            (writtenInPlace(node) ||
-             (carriesOrdering(draft_, node) && !isUnanchoredPure(draft_, node) &&
-              draft_.header(node)->kind != GCNodeKind::Oper))) {
-            select(node);
-        }
-    }
-    for (auto list : {draft_.normPorts(), draft_.withPorts(), draft_.closureNodes()}) {
-        for (gc_node_ref_t node : list) {
-            select(node);
-        }
-    }
-    // The nodes the graph names as its entry, exit and result stand for values: the writing
-    // chosen for the value takes their place.
-    const auto valueOf = [&](gc_node_ref_t node) {
-        return node != kInvalidNodeRef && draft_.alive(node) && multi[node] ? chosen[classOf[node]]
-                                                                            : node;
-    };
-    const gc_node_ref_t entry  = valueOf(draft_.entryNode());
-    const gc_node_ref_t exit   = valueOf(draft_.exitNode());
-    const gc_node_ref_t output = valueOf(draft_.outputNode());
-    const gc_node_ref_t result = valueOf(draft_.returnNode());
-    for (gc_node_ref_t node : {entry, exit, output, result}) {
-        select(node);
-    }
-    std::vector<gc_node_ref_t> regionResults;
-    for (uint32_t r = 0; r < draft_.regionCount(); ++r) {
-        regionResults.push_back(valueOf(draft_.region(r).result));
-        select(regionResults.back());
-        // A control region is entered with all its ports, as a function with all its parameters:
-        // a loop condition that reads one state of two still has a port for the other. The ports
-        // stay whether or not something in the region reads them, and which ports those are is the
-        // graph's own answer (`GraphDraft::namesNode`), not a second list kept here: the table is
-        // positional -- the j-th entry is the j-th state -- so an entry cannot be dropped to make
-        // the table agree with a smaller graph, and the node it names is kept instead (the graph
-        // check requires every port of a control region; an annotation region may lose one a
-        // rewrite removed).
-        for (gc_node_ref_t port : draft_.regionPortsOf(r)) {
-            if (draft_.namesNode(port)) {
-                select(port);
-            }
-        }
-    }
-    for (size_t at = 0; at < work.size(); ++at) {
-        // The other writings of this value that waited for something: the writing that stays waits
-        // for it too, through the sync edge of a `sync` block's chain
-        // (docs/design/effects/edges.cn.md 1.5 and 5.3).
-        if (multi[work[at]]) {
-            for (gc_node_ref_t member : store_.members(contextOf(work[at]), work[at])) {
-                for (gc_node_ref_t wait :
-                     draft_.view().predecessors(member, camel::graph::EdgeKind::Sync)) {
-                    const gc_node_ref_t pick = chosen[classOf[wait]];
-                    if (pick == kInvalidNodeRef) {
-                        throw std::logic_error("A wait has no writing that does not read itself.");
-                    }
-                    select(pick);
-                }
-            }
-        }
-        for (gc_node_ref_t input : inputsOf(work[at])) {
-            const gc_node_ref_t pick = chosen[classOf[input]];
-            if (pick == kInvalidNodeRef) {
-                throw std::logic_error("A value has no writing that does not read itself.");
-            }
-            select(pick);
-        }
-        if (!multi[work[at]] && chosen[classOf[work[at]]] == kInvalidNodeRef) {
-            throw std::logic_error(
-                "A node reads a value that has no writing that does not read itself.");
-        }
-    }
+    const ChoiceSelection selection                 = selectChoice(choice, true);
+    stats.totalCost                                 = selection.totalCost;
+    const std::vector<uint8_t> &selected            = selection.selected;
+    const std::vector<gc_node_ref_t> &work          = selection.work;
+    const gc_node_ref_t entry                       = selection.entry;
+    const gc_node_ref_t exit                        = selection.exit;
+    const gc_node_ref_t output                      = selection.output;
+    const gc_node_ref_t result                      = selection.result;
+    const std::vector<gc_node_ref_t> &regionResults = selection.regionResults;
 
     // A rewrite adds edges at this node and at no other: the wait the folded writing carried is
     // handed to the node that takes its place (`node -> to`), and an input written by a class now
@@ -252,7 +348,7 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
             // The four kinds of input, read through the helper above rather than enumerated a
             // second time: a walk that missed one kind would look right and stay blind to the cycle
             // that kind closes (`spectral_norm` closes its own with a sync edge and a value edge).
-            for (gc_node_ref_t input : inputsOf(at)) {
+            for (gc_node_ref_t input : choiceInputsOf(draft_, at)) {
                 if (seen.insert(input).second) {
                     stack.push_back(input);
                 }
