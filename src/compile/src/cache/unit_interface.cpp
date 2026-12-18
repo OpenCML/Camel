@@ -1,0 +1,331 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The interface of one unit, as bytes: `unit_interface.h` says what an entry is and why it names a
+ * graph by its local id. The bytes are read one field at a time, with every count checked against
+ * what remains before it is used, so a truncated or corrupt interface is refused before it can
+ * size a vector.
+ */
+
+#include "camel/compile/cache/unit_interface.h"
+
+#include "camel/compile/gir/draft_graph_builder.h"
+#include "core/module/entity_internal.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <string>
+#include <utility>
+
+namespace camel::compile::cache {
+namespace {
+
+using camel::core::module::ProgramExports;
+using camel::core::module::detail::EntityAccess;
+using camel::runtime::GraphId;
+
+void putU32(std::string &bytes, std::uint32_t value) {
+    for (int shift = 0; shift < 32; shift += 8) {
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
+    }
+}
+
+void putString(std::string &bytes, std::string_view text) {
+    putU32(bytes, static_cast<std::uint32_t>(text.size()));
+    bytes.append(text);
+}
+
+/// Reads fields out of the bytes, and answers false at the first one that is not there.
+class Cursor {
+  public:
+    explicit Cursor(std::string_view bytes) : bytes_(bytes) {}
+
+    bool u32(std::uint32_t &value) {
+        if (bytes_.size() - at_ < 4) {
+            return false;
+        }
+        value = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes_[at_++])) << shift;
+        }
+        return true;
+    }
+
+    bool text(std::string &value) {
+        std::uint32_t length = 0;
+        if (!u32(length)) {
+            return false;
+        }
+        if (bytes_.size() - at_ < length) {
+            return false;
+        }
+        value.assign(bytes_, at_, length);
+        at_ += length;
+        return true;
+    }
+
+    bool atEnd() const { return at_ == bytes_.size(); }
+
+  private:
+    std::string_view bytes_;
+    std::size_t at_ = 0;
+};
+
+int entryOrder(const UnitInterfaceEntry &a, const UnitInterfaceEntry &b) {
+    if (a.module != b.module) {
+        return a.module < b.module ? -1 : 1;
+    }
+    if (a.name != b.name) {
+        return a.name < b.name ? -1 : 1;
+    }
+    if (a.signature != b.signature) {
+        return a.signature < b.signature ? -1 : 1;
+    }
+    return 0;
+}
+
+bool checkEntries(const UnitInterface &iface, std::string &detail) {
+    if (iface.entries.size() > kInterfaceEntryCeiling) {
+        detail = "the interface counts " + std::to_string(iface.entries.size()) + " entries";
+        return false;
+    }
+    for (std::size_t index = 0; index < iface.entries.size(); ++index) {
+        const UnitInterfaceEntry &entry = iface.entries[index];
+        if (entry.module.empty()) {
+            detail = "interface entry " + std::to_string(index) + " names no module";
+            return false;
+        }
+        if (entry.name.empty()) {
+            detail = "interface entry " + std::to_string(index) + " names no function";
+            return false;
+        }
+        if (entry.signature.empty()) {
+            detail = "interface entry " + std::to_string(index) + " has no signature";
+            return false;
+        }
+        if (entry.localId >= kInterfaceEntryCeiling) {
+            detail = "interface entry " + std::to_string(index) + " names local graph id " +
+                     std::to_string(entry.localId) + ", past what this format can number";
+            return false;
+        }
+        if (index == 0) {
+            continue;
+        }
+        const UnitInterfaceEntry &previous = iface.entries[index - 1];
+        const int order                    = entryOrder(previous, entry);
+        if (order > 0) {
+            detail = "interface entry " + std::to_string(index) + " (" + entry.module +
+                     "::" + entry.name + ") comes before entry " + std::to_string(index - 1) +
+                     " (" + previous.module + "::" + previous.name + ")";
+            return false;
+        }
+        if (order == 0) {
+            detail = "interface entries " + std::to_string(index - 1) + " and " +
+                     std::to_string(index) + " both name " + entry.module + "::" + entry.name +
+                     " with the signature '" + entry.signature + "'";
+            return false;
+        }
+    }
+    return true;
+}
+
+struct CollectedExport {
+    UnitInterfaceEntry entry;
+    GraphId graph = camel::runtime::kInvalidGraphId;
+};
+
+} // namespace
+
+std::string
+unitExportKey(std::string_view module, std::string_view name, std::string_view signature) {
+    std::string key;
+    const std::string_view parts[] = {module, name, signature};
+    for (const std::string_view part : parts) {
+        key += std::to_string(part.size());
+        key.push_back(':');
+        key.append(part);
+    }
+    return key;
+}
+
+UnitInterfaceEncoding encodeUnitInterface(const UnitInterface &iface) {
+    UnitInterfaceEncoding answer;
+    if (iface.entries.size() > kInterfaceEntryCeiling) {
+        answer.detail = "the interface counts " + std::to_string(iface.entries.size()) + " entries";
+        return answer;
+    }
+    UnitInterface sorted = iface;
+    std::sort(
+        sorted.entries.begin(),
+        sorted.entries.end(),
+        [](const UnitInterfaceEntry &a, const UnitInterfaceEntry &b) {
+            return entryOrder(a, b) < 0;
+        });
+    if (!checkEntries(sorted, answer.detail)) {
+        return answer;
+    }
+    std::string &bytes = answer.bytes;
+    bytes.reserve(64);
+    putString(bytes, kInterfaceMagic);
+    putU32(bytes, kInterfaceVersion);
+    putU32(bytes, static_cast<std::uint32_t>(sorted.entries.size()));
+    for (const UnitInterfaceEntry &entry : sorted.entries) {
+        putString(bytes, entry.module);
+        putString(bytes, entry.name);
+        putString(bytes, entry.signature);
+        putU32(bytes, entry.localId);
+    }
+    answer.encoded = true;
+    return answer;
+}
+
+bool decodeUnitInterface(std::string_view bytes, UnitInterface &iface, std::string &detail) {
+    iface = UnitInterface{};
+    Cursor cursor(bytes);
+    std::string magic;
+    if (!cursor.text(magic)) {
+        detail = "the interface ends before its magic";
+        return false;
+    }
+    if (magic != kInterfaceMagic) {
+        detail = "the interface does not start with its magic";
+        return false;
+    }
+    std::uint32_t version = 0;
+    if (!cursor.u32(version)) {
+        detail = "the interface ends before its version";
+        return false;
+    }
+    if (version != kInterfaceVersion) {
+        detail = "interface version " + std::to_string(version) + ", and this build reads " +
+                 std::to_string(kInterfaceVersion);
+        return false;
+    }
+    std::uint32_t count = 0;
+    if (!cursor.u32(count)) {
+        detail = "the interface ends before its entry count";
+        return false;
+    }
+    if (count > kInterfaceEntryCeiling) {
+        detail = "the interface counts " + std::to_string(count) + " entries";
+        return false;
+    }
+    iface.entries.resize(count);
+    for (std::uint32_t index = 0; index < count; ++index) {
+        UnitInterfaceEntry &entry = iface.entries[index];
+        if (!cursor.text(entry.module) || !cursor.text(entry.name) ||
+            !cursor.text(entry.signature) || !cursor.u32(entry.localId)) {
+            detail = "the interface ends inside entry " + std::to_string(index);
+            return false;
+        }
+    }
+    if (!cursor.atEnd()) {
+        detail = "the interface ends before its bytes do";
+        return false;
+    }
+    if (!checkEntries(iface, detail)) {
+        return false;
+    }
+    return true;
+}
+
+bool unitInterfaceFromExports(
+    const camel::core::module::Module &module, const ProgramExports &exports,
+    std::span<const GraphId> bodyGraphs, UnitInterface &iface, std::string &detail) {
+    iface = UnitInterface{};
+    std::vector<CollectedExport> collected;
+    bool failed = false;
+    std::string why;
+    exports.forEachExportedEntity(
+        module,
+        [&](const ::Reference &ref, const camel::core::module::entity &ent) {
+            if (failed) {
+                return;
+            }
+            auto addGraph = [&](const EntityAccess::graph_handle_t &handle) {
+                if (failed || !handle) {
+                    return;
+                }
+                auto graph =
+                    std::static_pointer_cast<camel::compile::gir::DraftGraphBuilder>(handle);
+                if (!graph || graph->funcType() == nullptr) {
+                    failed = true;
+                    why    = "the export '" + ref.toString() + "' of module '" + module.name() +
+                             "' has a graph this build cannot read";
+                    return;
+                }
+                const GraphId graphId = graph->graphId();
+                if (!camel::runtime::isValid(graphId)) {
+                    failed = true;
+                    why    = "the export '" + ref.toString() + "' of module '" + module.name() +
+                             "' has no graph id";
+                    return;
+                }
+                CollectedExport one;
+                one.entry.module    = module.name();
+                one.entry.name      = ref.toString();
+                one.entry.signature = graph->funcType()->toString();
+                one.graph           = graphId;
+                collected.push_back(std::move(one));
+            };
+            if (EntityAccess::isGraphSet(ent)) {
+                const EntityAccess::graph_set_ptr_t &graphs = EntityAccess::graphSet(ent);
+                if (graphs != nullptr) {
+                    for (const EntityAccess::graph_handle_t &graph : *graphs) {
+                        addGraph(graph);
+                    }
+                }
+            }
+            if (!failed && EntityAccess::isDecoratedGraph(ent)) {
+                addGraph(EntityAccess::decoratedGraph(ent));
+            }
+        });
+    if (failed) {
+        detail = why;
+        return false;
+    }
+    std::sort(
+        collected.begin(),
+        collected.end(),
+        [](const CollectedExport &a, const CollectedExport &b) {
+            return entryOrder(a.entry, b.entry) < 0;
+        });
+    for (std::size_t index = 1; index < collected.size(); ++index) {
+        if (entryOrder(collected[index - 1].entry, collected[index].entry) == 0) {
+            detail = "the export surface of module '" + module.name() + "' names '" +
+                     collected[index].entry.name + "' twice with the signature '" +
+                     collected[index].entry.signature + "'";
+            return false;
+        }
+    }
+    iface.entries.reserve(collected.size());
+    for (const CollectedExport &one : collected) {
+        std::uint32_t localId = 0;
+        bool found            = false;
+        for (std::size_t index = 0; index < bodyGraphs.size(); ++index) {
+            if (bodyGraphs[index] == one.graph) {
+                localId = static_cast<std::uint32_t>(index);
+                found   = true;
+                break;
+            }
+        }
+        if (!found) {
+            detail = "the export surface of module '" + module.name() + "' names '" +
+                     one.entry.name + "' with the signature '" + one.entry.signature +
+                     "', and its graph is not one of the body's graphs";
+            return false;
+        }
+        UnitInterfaceEntry entry = one.entry;
+        entry.localId            = localId;
+        iface.entries.push_back(std::move(entry));
+    }
+    const UnitInterfaceEncoding check = encodeUnitInterface(iface);
+    if (!check.encoded) {
+        detail = check.detail;
+        return false;
+    }
+    return true;
+}
+
+} // namespace camel::compile::cache

@@ -24,11 +24,10 @@
  * What a cache read does not do is load the body. The loading core is in `unit_body_load.h` and
  * `unit_link.h`: it decodes a body's blocks, numbers them in a program, and links a unit's graphs
  * to an existing root and to the units already loaded. A cache read does not call it: a unit's
- * interface and top-level segment have no bytes yet, so a container that carries a body is read as
- * its record and the unit is compiled from its source -- see `unitBodyLoadable` -- which is why no
- * read answers `Hit`. A loader handed a unit it cannot load would be worse than one that compiles
- * the source, so the reading is decided here and the load is not attempted: see
- * `recordReadBack`.
+ * top-level segment has no bytes yet, so a container that carries a body is read as its record and
+ * the unit is compiled from its source -- see `unitBodyLoadable` -- which is why no read answers
+ * `Hit`. A loader handed a unit it cannot load would be worse than one that compiles the source, so
+ * the reading is decided here and the load is not attempted: see `recordReadBack`.
  */
 #pragma once
 
