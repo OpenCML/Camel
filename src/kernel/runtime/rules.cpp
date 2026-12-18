@@ -547,6 +547,14 @@ Rule compileDirection(
         for (Type *type : functionType->normTypesSpan()) {
             rule.paramTypes.push_back(type);
         }
+        if (functionType->hasArgNames() &&
+            functionType->argNamesCount() ==
+                functionType->withTypesCount() + functionType->normTypesCount()) {
+            for (size_t i = 0; i < functionType->normTypesCount(); ++i) {
+                rule.paramNames.emplace_back(
+                    functionType->argNameAt(functionType->withTypesCount() + i));
+            }
+        }
     }
     if (!source.action && (left.isBlock() || right.isBlock())) {
         checkEffects(source, left, right);

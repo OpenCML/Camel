@@ -1,0 +1,34 @@
+/**
+ * A right side whose `static for` walks a tuple the left side matched as a `const`: the walk is
+ * unrolled when the rule is applied, with the matched tuple bound as a compile-time value of the
+ * instance, and its rounds accumulate into the block's value. The call `keep((1, 2, 3), 10)` is
+ * replaced by the three rounds of `0, 1, 2`, so the program prints `13`; the call itself is gone
+ * and no loop node is made.
+ */
+
+import { rewrite } from rewrite
+
+func keep(ts: (int, int, int), x: int) => int {
+    return ts.0 + ts.1 + ts.2 + x
+}
+
+rule unroll_for(
+    h: (ts: (int, int, int), x: int) => int,
+    const ts: (int, int, int),
+    x: int
+) {
+    h(ts, x) + 0 => {
+        var acc = x
+        static for i in indices ts do acc = acc + i
+        acc
+    }
+}
+
+func main() sync {
+    let f = keep
+    println(f((1, 2, 3), 10) + 0)
+}
+
+export func apply_mono::<F>(p: F) => F! {
+    return p->rewrite<[unroll_for]>
+}

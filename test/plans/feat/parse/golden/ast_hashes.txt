@@ -728,7 +728,7 @@ fd26eff5587b41b9 ok src/stdlib/laws.cml
 b43f25a4908f0829 ok src/stdlib/math.cml
 4bd3189fe34a101a ok src/stdlib/nn.cml
 0ca57c9aa4cf6277 ok src/stdlib/onnx.cml
-fb507eac8fad0501 ok src/stdlib/opt.cml
+85cbb3f6808fdfbc ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
@@ -738,7 +738,7 @@ fb507eac8fad0501 ok src/stdlib/opt.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
 7cbf9946067b2426 ok src/stdlib/random.cml
 4c7343db4bdae85a ok src/stdlib/re.cml
-05a7d29ccd2ddf6e ok src/stdlib/rewrite.cml
+d631b24c926056a8 ok src/stdlib/rewrite.cml
 b2e928b15bc1a229 ok src/stdlib/rules.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 a466d30397e7b5b4 ok src/stdlib/state.cml
@@ -1390,7 +1390,7 @@ a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
 77e5af28f9336a9d ok test/cases/compile/match/generic_variable_metric.cml
 7bbf39d925e5e936 ok test/cases/compile/match/generic_variable_metric_target.cml
 c674f0be6cd7c4ce ok test/cases/compile/match/generic_variable_target.cml
-8599d8299d95cb2a ok test/cases/compile/match/pick.cml
+b6c5fa3e2566805b ok test/cases/compile/match/pick.cml
 5c131fff23df4c2e ok test/cases/compile/match/pick_target.cml
 62d883b154ccc53a ok test/cases/compile/match/record.cml
 3d625ab23b0ddf4e ok test/cases/compile/match/record_target.cml
@@ -4535,6 +4535,10 @@ e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 5bceed60431f5907 ok test/cases/modules/rules/static_call.cml
 5448d15283172482 ok test/cases/modules/rules/static_call_order_target.cml
 415e02a0ca49c0ea ok test/cases/modules/rules/static_call_target.cml
+dd0fc6788dedfeda ok test/cases/modules/rules/static_for_bound.cml
+2496b1d265ed3469 ok test/cases/modules/rules/static_for_unbound.cml
+cd17404197f801b9 ok test/cases/modules/rules/static_loop_bound.cml
+1a2a89c2fce06848 ok test/cases/modules/rules/static_loop_unbound.cml
 9ba729729d527136 ok test/cases/modules/rules/strict_target.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml

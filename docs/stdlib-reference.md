@@ -8221,7 +8221,7 @@ no callable Camel name, so they are not declared here.
 #### `rewrite`
 
 ```camel
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
 ```
 
 Applies `rules` until no rule changes the function, and gives the rewritten function.
@@ -8236,16 +8236,22 @@ variable that outlives the call may be dropped: the graph that holds them keeps 
 synchronization can still demand the input.
 These choices do not disable structural validation or prove whole-program equivalence.
 A candidate is measured after its right side is instantiated: `score` orders the candidates by
-descending value (equal by default), `cost` is the budget it spends (1 by default), `key` makes
+descending value (equal by default), `charge` is the budget it spends (1 by default), `key` makes
 candidates with equal keys spend the budget only the first time one is selected (each its own
-by default), and `budget` is the total spent across rounds (-1 means unlimited).
+by default), and `budget` is the total spent across rounds (-1 means unlimited). The cost of a
+writing in `extract` and of a collision in `by` is still called `cost`; only the selection
+parameter of `rewrite` is `charge`.
 `Match<rule>` is the record of the rule's parameters, with `result` the instantiated right side;
 `Match<[rule, ...]>` is the enum of those records, one variant per rule.
 `by` is the local cost of one collision (design 2.12): when different rules match one root and
 every candidate only adds a writing, the candidates are compared by the total price of their
 result, each reachable node counted once, with equal costs taking the earlier canonical form. It
-is independent of the whole-pass `score`, `cost`, `key` and `budget` selection above, which
+is independent of the whole-pass `score`, `charge`, `key` and `budget` selection above, which
 still orders the chosen matches. Without `by` such a collision is an error.
+`at` names the matches of a `view` block (`matches<rules>(d)`): only those roots are rewritten,
+in the canonical order of the matches; a match a previous application changed is skipped. A
+match names the graph it was read from, so a set from another function is refused. An empty
+set applies nothing and returns the function it was given.
 
 - Failure: error value `RuleInvalid` when a rule does not compile; error value `RuleTwoWay` when a rule is applied in a direction it does not allow.
 - Example:
@@ -8258,6 +8264,33 @@ let f = func (x: int) => int { x + 0 }
     g(3)
 ```
 - Gives: `3`
+
+#### `matches`
+
+```camel
+matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic
+matches: <rules: Rule> (d: Graph) => Match<rules>[] panic
+```
+
+Every match of `rules` in the draft `d` of a `view` block, each with its root and bindings,
+ordered by the canonical order of the root and then by binding. The values hold handles of the
+block and cannot leave it; hand them to `rewrite<rules, at: …>` inside the same block.
+The single-rule form `matches<r>(d)` is the one-rule set.
+
+#### `apply`
+
+```camel
+apply: <rules: Rule[]> (n: Node) => bool panic
+apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic
+apply: <rules: Rule> (n: Node) => bool panic
+```
+
+Applies `rules` once at `n`, the current writing of a node of an `edit` block, and answers
+whether an application landed. The first binding of the first valid canonical candidate is
+taken; a collision between rules is chosen by `by`, and an absent `by` with several additive
+writings is an error. A rule that does not match, whose condition is false, or whose
+application is refused leaves the draft as it was and answers false.
+The single-rule form `apply<r>(n)` is the one-rule set.
 
 #### `saturate`
 

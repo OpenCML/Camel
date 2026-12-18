@@ -1268,6 +1268,12 @@ Type *Builder::matchTypeForRuleSet(
             }
             factory.add(field.name, fieldType);
         }
+        // Where the match stands and which binding it is, kept for `at:` and `apply`; the names
+        // cannot be written by a program, so the fields are the engine's own and not part of the
+        // record a metric reads.
+        factory.add("$root", nodeType);
+        factory.add("$graph", graphType);
+        factory.add("$binding", Type::Int());
         factory.add("result", nodeType);
         return factory.build();
     };
@@ -1296,6 +1302,35 @@ Type *Builder::matchTypeForRuleSet(
     }
     rememberMatchType(value, result);
     return result;
+}
+
+void Builder::buildRuleMatchTypes(const AST::node_ptr_t &ast) {
+    const std::vector<const camel::parse::ast::RuleMatchShape *> shapes =
+        camel::parse::ast::ruleMatchShapesOfModule(module_->name());
+    if (shapes.empty()) {
+        // A Match record's own fields are the graph module's `Node` and `Graph`; a module that
+        // does not read both has no record to build. A module that does read them and names a
+        // rule not declared here gets it from the module that declared the rule.
+        return;
+    }
+    if (!module_->importedSource(Reference("Node")) ||
+        !module_->importedSource(Reference("Graph"))) {
+        return;
+    }
+    for (const camel::parse::ast::RuleMatchShape *shape : shapes) {
+        const std::vector<std::string> names =
+            shape->qualified.empty() ? std::vector<std::string>{shape->name}
+                                     : std::vector<std::string>{shape->qualified, shape->name};
+        for (const std::string &name : names) {
+            // The table files a shape under its name and its qualified name and another module
+            // may have filed a rule of the same name later: only the name that still answers with
+            // this declaration is the one a Match<name> reads.
+            if (camel::parse::ast::findRuleMatchShape(name) != shape) {
+                continue;
+            }
+            matchTypeForRuleSet({name}, true, name, ast);
+        }
+    }
 }
 
 Type *Builder::visitValueTypeFunctionType(const AST::node_ptr_t &ast, const std::string &name) {

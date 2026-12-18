@@ -32,6 +32,9 @@ struct RuleMatchField {
 /// handles, so no declared type is kept.
 struct RuleMatchShape {
     std::string name;
+    /// The rule's name as the declaration qualified it, and the module the declaration is in.
+    std::string qualified;
+    std::string module;
     bool generic = false;
     std::vector<RuleMatchField> fields;
 };
@@ -42,5 +45,9 @@ void registerRuleMatchShape(
 
 /// The shape of the rule `name`, or nullptr when no such rule was read.
 const RuleMatchShape *findRuleMatchShape(const std::string &name);
+
+/// The shapes the module `module` declared, one per rule, in no particular order. The same shape
+/// is filed under its name and its qualified name; this answers each rule once.
+std::vector<const RuleMatchShape *> ruleMatchShapesOfModule(const std::string &module);
 
 } // namespace camel::parse::ast

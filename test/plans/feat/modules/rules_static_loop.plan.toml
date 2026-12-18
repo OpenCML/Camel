@@ -1,0 +1,45 @@
+id = "modules.rules_static_loop"
+order = 406
+tier = "fast"
+tags = ["feat", "modules", "rules", "rewrite", "static", "loop"]
+desc = "A rule's right-side `static loop` whose rounds come from a value the left side matched is unrolled when the rule is applied: a `const` value binds the instance, a run-time value abandons the application and `why_not` names it."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "rules_static_loop.monomorphic_const_bound"
+desc = "A monomorphic rule whose `const k` is matched as 3 unrolls its right-side loop for three rounds and replaces `a * 3` by `a + a + a` (`6` at `a = 2`)."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_loop_bound.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "static_loop_bound::apply_mono", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_static_loop.generic_const_bound"
+desc = "A rule whose head declares a type parameter and matches `const k` as 3 unrolls the same right-side loop for three rounds (`6` at `a = 2`)."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_loop_bound.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "static_loop_bound::apply_generic", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "6\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_static_loop.runtime_value_abandons"
+desc = "A right-side loop whose rounds come from a run-time value cannot be unrolled: the application is abandoned, the program keeps `a + a` (`4` at `a = 2`), and `why_not` names the matched value that is not a constant."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_loop_unbound.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "static_loop_unbound::why_not_runtime", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_contains = ["4\n", "not a constant", "'k'"]
+expect_output_not_contains = ["__Match", "warning"]
