@@ -90,6 +90,10 @@ void installCrashReport() {
     if (handledBeforeStart(SIGSEGV) || handledBeforeStart(SIGBUS) || handledBeforeStart(SIGABRT)) {
         return;
     }
+    // The first backtrace() may load the unwinder and allocate, which must not happen inside the
+    // signal handler. Warm it once while the process is still starting and no handler is installed.
+    void *warm[1];
+    (void)::backtrace(warm, 1);
     stack_t alternative{};
     alternative.ss_sp    = altStack;
     alternative.ss_size  = sizeof(altStack);
