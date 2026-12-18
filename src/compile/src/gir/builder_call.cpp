@@ -866,6 +866,9 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     compile_graph_ptr_t targetGraph = nullptr;
     oper_idx_ptr_t targetOperator   = nullptr;
     FunctionType *targetFuncType    = nullptr;
+    // The function value a call through a value stands on, before the call node is made: a
+    // `static` call specializes its body (design principles 6.5).
+    node_handle_t functionValueCallee = nullptr;
     std::vector<Argument> withInputs, normInputs;
     type_vec_t withInputTypes, normInputTypes;
 
@@ -3625,6 +3628,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 .commit(funcType->toString(), argTypesStr);
             throw BuildAbortException();
         }
+        const node_handle_t functionValue = targetNode;
         node_handle_t invokeNode = addCallSite(currGraph_, funcType->loweredExitType());
         linkNodes(LinkType::With, targetNode, invokeNode);
         std::vector<camel::source::origin_id_t> callInputs;
@@ -3643,6 +3647,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             std::move(callInputs));
         targetNode     = invokeNode;
         targetFuncType = funcType;
+        functionValueCallee = functionValue;
     }
 
     // A built-in operator reads the argument types its signature names (the arguments are not
@@ -3708,6 +3713,48 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         enterParameters(targetFuncType);
     } else {
         enterConvertedParameters(targetFuncType);
+    }
+    // A `static` call whose value the build does not know is the callee's body built at the call:
+    // an argument the build does not know stays code, the parts it knows are computed, and the
+    // effects the callee has stay code too (design principles 6.5). A function value or a literal
+    // specializes to the body it holds; a call of an operator (or of any declaration with no
+    // body) has no body to expand and is computed or reported; a marked step that cannot be done
+    // is reported here. The ordinary call stands where the call is a rule's right side (the
+    // rewrite engine expands it where the rule is applied) or where the result is refined by
+    // extents the expansion would not bring to its type.
+    if (targetNode != nullptr && GCT::Tree::of(gct)->isStaticCall(gct) && dimValues.empty() &&
+        dimPacks.empty()) {
+        if (node_handle_t expanded = expandStaticCall(
+                gct,
+                targetNode,
+                functionValueCallee,
+                targetGraph,
+                targetOperator,
+                withInputs,
+                normInputs,
+                targetFuncType,
+                expectedResult,
+                negateResult)) {
+            if (negateResult) {
+                // `a != b` through an overload of `==`: the expanded body gives the overload's
+                // value, and the call is its negation, exactly as the ordinary call is.
+                if (Type *equal = valueTypeOf(nodeTypeOf(expanded));
+                    equal == nullptr || equal->code() != TypeCode::Bool) {
+                    diags_->of(SemanticDiag::OperatorOverloadInvalid)
+                        .atOrigin(gct->origin())
+                        .commit(
+                            "==",
+                            std::format(
+                                "'!=' is the negation of '==', and the overload of '==' for "
+                                "these operands returns '{}', not 'bool'",
+                                equal != nullptr ? equal->toString() : std::string("void")));
+                    throw BuildAbortException();
+                }
+                expanded = applyTagOperator("__not__", bindTemporary(expanded), gct);
+            }
+            LEAVE("LINK");
+            return expanded;
+        }
     }
     if (recorder_) {
         const bool macroCallee =

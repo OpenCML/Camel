@@ -60,6 +60,12 @@ struct GenericRuleInstance {
     /// writes them for the reports. Empty when the rule declares no `with` parameter.
     std::string withKey;
     std::string withText;
+    /// The values of the rule's `const` parameters the right side reads at build time, as the key
+    /// they stand for, and as the library writes them (`k = 3`): part of the instance key beside
+    /// the `with` values, so a right side whose `static loop` is unrolled at `k = 3` is one
+    /// instance and the one at `k = 4` is another. Empty when the right side reads none.
+    std::string boundKey;
+    std::string boundText;
     /// False when no instance could be made, with `why` saying why. A failed instantiation is
     /// silent: nothing of what the compiler said about the types it was tried with is reported
     /// 
@@ -105,11 +111,30 @@ struct GenericRuleEntry {
     std::shared_ptr<void> lhs;
     std::shared_ptr<void> rhs;
     std::shared_ptr<void> when;
-    /// Whether `lhs`/`rhs`/`when` are templates (`GenericTemplate`, instantiated per type tuple) or
-    /// the graphs the declaration already is (a `DraftGraphBuilder`, one instance). The two are
-    /// both held as `void` here, and a reader that wants a side's compiled signature has to know
-    /// which it is looking at.
+    /// Whether `lhs`/`rhs`/`when` are templates (`GenericTemplate`, instantiated per type tuple and
+    /// per binding) or the graphs the declaration already is (a `DraftGraphBuilder`, one side). The
+    /// two are both held as `void` here, and a reader that wants a side's compiled signature has to
+    /// know which it is looking at.
+    ///
+    /// A rule normally has all three the same: a generic rule's sides are templates, an ordinary
+    /// rule's sides are graphs. One mixed form exists: a rule whose head declares no type parameter
+    /// and no `with` parameter, whose right side reads a matched `const` parameter under a `static`
+    /// step. Its left side and its condition stay the graphs the declaration built (the left side
+    /// matches the parameter as a node, and a node is what the condition reads), and its right side
+    /// is a template, instantiated at each application with the matched value bound as a
+    /// compile-time constant (`genericRuleInstanceBound`).
+    bool lhsTemplate = true;
+    bool rhsTemplate = true;
+    bool whenTemplate = true;
+    /// Whether every side is a template: the generic rule and the ordinary rule of the shapes
+    /// above. Kept for the readers of a side's compiled signature.
     bool genericSides = false;
+    /// The names of the rule's `const` parameters the right side reads at build time: the `constas`
+    /// parameters of the right side's `with` parameters are not among them, and the left side
+    /// writes the same rule parameters as ordinary parameters. In the order the declaration writes
+    /// them. `ruleStaticBindings` answers these, and `genericRuleInstanceBound` takes one value per
+    /// name.
+    std::vector<std::string> boundParams;
     /// The builder that holds the templates: an instance is built where the rule was declared,
     /// never in the program that matches it.
     void *owner = nullptr;
@@ -193,11 +218,19 @@ bool compiledRuleTypes(
 /// and 0 means "not a generic rule" everywhere. `owner` is the builder the templates belong to,
 /// `typeParams` the type parameters of the rule's head, and `withParams` the names of its `with`
 /// parameters.
+///
+/// `lhsTemplate`/`rhsTemplate`/`whenTemplate` say which sides are templates (`GenericTemplate`) and
+/// which are the graphs the declaration already built (`DraftGraphBuilder`): a generic rule has all
+/// three, an ordinary rule has none (`registerMonomorphicRule`), and a rule whose right side reads a
+/// matched `const` parameter under a `static` step has a template right side and ordinary left and
+/// condition sides (`false, true, false`). The `constas` parameters of the right side's template
+/// beyond the rule's `with` parameters are its bound names (`GenericRuleEntry::boundParams`).
 uint64_t registerGenericRule(
     camel::core::context::Context &context, void *owner, std::string name,
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when);
+    const std::shared_ptr<void> &when, bool lhsTemplate = true, bool rhsTemplate = true,
+    bool whenTemplate = true);
 
 /// Register a rule whose head declares **no** type parameters: one law, one instance, made from the
 /// two graphs the declaration already built. `lhs`/`rhs`/`when` are the sides' builders

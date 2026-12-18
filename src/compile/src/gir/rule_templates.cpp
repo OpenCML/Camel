@@ -12,6 +12,7 @@
  */
 
 #include "camel/compile/gir/rule_templates.h"
+#include "camel/compile/gir/static_expand.h"
 
 #include "builder.h"
 
@@ -23,6 +24,7 @@
 #include "camel/utils/assert.h"
 #include "camel/utils/str.h"
 
+#include <algorithm>
 #include <format>
 
 namespace camel::compile::gir {
@@ -101,13 +103,21 @@ void publish(
     encodeToRuntimeProgram(lhs, *program, &context.graphIds());
     instance.program = program;
     instance.lhs     = program->root();
-    encodeToRuntimeProgram(rhs, *program, &context.graphIds());
-    instance.rhs = program->root();
-    // The builder of the graph just encoded, kept on the instance: a function value that names the
-    // graph is made from the builder (`StaticFunction::create`, static_function.h#StaticFunction::create), and a
-    // transform that runs after this point has only the instance. Nothing new is kept alive -- the
-    // graph is already in the pinned program above -- only the handle is handed on.
-    instance.rhsBuilder = rhs;
+    // A rule whose right side reads matched values has a matching shell whose right side is its
+    // left side as a placeholder: the engine replaces it by the bound instance's right side before
+    // it applies anything, so the placeholder is never applied and is not encoded a second time.
+    if (rhs != nullptr && rhs == lhs) {
+        instance.rhs        = instance.lhs;
+        instance.rhsBuilder = rhs;
+    } else {
+        encodeToRuntimeProgram(rhs, *program, &context.graphIds());
+        instance.rhs = program->root();
+        // The builder of the graph just encoded, kept on the instance: a function value that names
+        // the graph is made from the builder (`StaticFunction::create`, static_function.h#StaticFunction::create), and a
+        // transform that runs after this point has only the instance. Nothing new is kept alive --
+        // the graph is already in the pinned program above -- only the handle is handed on.
+        instance.rhsBuilder = rhs;
+    }
     if (when != nullptr) {
         encodeToRuntimeProgram(when, *program, &context.graphIds());
         instance.when      = program->root();
@@ -137,17 +147,41 @@ uint64_t registerGenericRule(
     camel::core::context::Context &context, void *owner, std::string name,
     std::vector<std::string> typeParams, std::vector<std::string> withParams,
     const std::shared_ptr<void> &lhs, const std::shared_ptr<void> &rhs,
-    const std::shared_ptr<void> &when) {
-    Table &table           = rulesOf(context);
-    auto entry             = std::make_shared<GenericRuleEntry>();
-    entry->name            = std::move(name);
-    entry->typeParams      = std::move(typeParams);
-    entry->withParams      = std::move(withParams);
-    entry->owner           = owner;
-    entry->lhs             = lhs;
-    entry->rhs             = rhs;
-    entry->when            = when;
-    entry->genericSides    = true;
+    const std::shared_ptr<void> &when, bool lhsTemplate, bool rhsTemplate, bool whenTemplate) {
+    Table &table             = rulesOf(context);
+    auto entry               = std::make_shared<GenericRuleEntry>();
+    entry->name              = std::move(name);
+    entry->typeParams        = std::move(typeParams);
+    entry->withParams        = std::move(withParams);
+    entry->owner             = owner;
+    entry->lhs               = lhs;
+    entry->rhs               = rhs;
+    entry->when              = when;
+    entry->lhsTemplate       = lhsTemplate;
+    entry->rhsTemplate       = rhsTemplate;
+    entry->whenTemplate      = whenTemplate;
+    entry->genericSides      = lhsTemplate && rhsTemplate && whenTemplate;
+    // The right side's `constas` parameters beyond the rule's `with` parameters are the matched
+    // `const` parameters the right side reads at build time: the names a rule application binds
+    // (`ruleStaticBindings`, `genericRuleInstanceBound`).
+    if (rhsTemplate && rhs != nullptr) {
+        const auto tmpl = std::static_pointer_cast<GenericTemplate>(rhs);
+        if (tmpl != nullptr && tmpl->funcType != nullptr) {
+            const size_t withCount = tmpl->funcType->withTypesCount();
+            for (size_t i = 0; i < tmpl->funcType->normTypesCount(); ++i) {
+                if (!tmpl->funcType->normIsConstasAt(i)) {
+                    continue;
+                }
+                std::string boundName(tmpl->funcType->argNameAt(withCount + i));
+                if (std::find(
+                        entry->withParams.begin(), entry->withParams.end(), boundName) !=
+                    entry->withParams.end()) {
+                    continue;
+                }
+                entry->boundParams.push_back(std::move(boundName));
+            }
+        }
+    }
     table.push_back(std::move(entry));
     // Ids start at 1: a rule value that keeps 0 is an ordinary rule, whose two sides are its own
     // functions, and every path that reads a rule value goes on reading it the way it did.
@@ -166,6 +200,9 @@ uint64_t registerMonomorphicRule(
     entry->rhs             = rhs;
     entry->when            = when;
     entry->genericSides    = false;
+    entry->lhsTemplate     = false;
+    entry->rhsTemplate     = false;
+    entry->whenTemplate    = false;
     // The one instance, made here and not on the first ask: the graphs are the declaration's own
     // functions, so there is no tuple to wait for, and an entry with `typeParams` empty and exactly
     // one instance is what `genericRuleInstance` answers without instantiating anything.
@@ -240,7 +277,8 @@ bool compiledRuleTypes(
     if (found == nullptr) {
         return false;
     }
-    const camel::core::type::FunctionType *left = signatureOf(found->lhs, found->genericSides);
+    const camel::core::type::FunctionType *left =
+        signatureOf(found->lhs, found->lhsTemplate);
     if (left == nullptr) {
         // The left side is the one that has them: a rule whose left side is not a signature has no
         // parameter list, and "no list" is not "no parameters".
@@ -251,41 +289,74 @@ bool compiledRuleTypes(
     for (size_t i = 0; i < left->normTypesCount(); ++i) {
         parameterTypes.push_back(left->normTypeAt(i));
     }
-    condition = signatureOf(found->when, found->genericSides);
+    condition = signatureOf(found->when, found->whenTemplate);
     return true;
 }
 
-size_t genericRuleInstance(
-    camel::core::context::Context &context, uint64_t ruleId,
-    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with) {
-    Table &table = rulesOf(context);
-    GUARD(
-        ruleId >= 1 && ruleId <= table.size(),
-        "The id of a generic rule names a rule the context has registered.");
-    GenericRuleEntry &entry = *table[static_cast<size_t>(ruleId) - 1];
-    if (entry.typeParams.empty() && entry.instances.size() == 1) {
-        // A rule whose head declares no type parameters is one law, and the instance made when it was
-        // registered is that law: there is no tuple to instantiate and no `with` value to bind, so
-        // every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly one
-        // instance from the moment it exists.)
-        return 0;
+namespace {
+
+/// The value a `const` binding gives `name`, or null when the application gave none.
+data_ptr_t bindingValueOf(const StaticBindings &bindings, const std::string &name) {
+    for (const StaticBinding &binding : bindings) {
+        if (binding.name == name) {
+            return binding.value;
+        }
     }
-    const std::string withKey = withArgumentsKey(with);
+    return nullptr;
+}
+
+/// The bound values in the order the declaration writes the rule's `const` parameters, as the key
+/// they stand for: what makes two bound instances the same.
+std::string boundArgumentsKey(const GenericRuleEntry &entry, const StaticBindings &bindings) {
+    std::string key;
+    for (const std::string &name : entry.boundParams) {
+        key += (key.empty() ? "" : "|") + constasKeyOf(bindingValueOf(bindings, name));
+    }
+    return key;
+}
+
+/// The same values as the library writes them (`k = 3`), for the reports: what a reader needs to
+/// tell two instances of one rule apart.
+std::string boundArgumentsText(const GenericRuleEntry &entry, const StaticBindings &bindings) {
+    std::string text;
+    for (const std::string &name : entry.boundParams) {
+        text += (text.empty() ? "" : ", ") + name + " = " +
+                constasTextOf(bindingValueOf(bindings, name));
+    }
+    return text;
+}
+
+/// The instance of `entry` at the tuple, the `with` values and the bound values. `bound` says
+/// whether the ask names the matched values: an ask that names none never answers an instance
+/// made with some, and the other way round. An instance that a bound rule is asked for without
+/// the values its right side reads is kept as a failed attempt whose `why` names the first missing
+/// binding.
+size_t instanceAt(
+    camel::core::context::Context &context, uint64_t ruleId, GenericRuleEntry &entry,
+    const std::vector<Type *> &types, const RuleWithArguments &with, const StaticBindings &bindings,
+    bool bound) {
+    const std::string withKey  = withArgumentsKey(with);
     const std::string withText = withArgumentsText(with, entry.withParams);
+    const std::string boundKey = bound ? boundArgumentsKey(entry, bindings) : std::string();
+    const std::string boundText = bound ? boundArgumentsText(entry, bindings) : std::string();
     for (size_t i = 0; i < entry.instances.size(); ++i) {
-        if (sameTuple(entry.instances[i].types, types) && entry.instances[i].withKey == withKey) {
-            // One instance per type tuple and set of `with` values: the second ask for a pair is
-            // the first instance, and the pair is remembered even when it did not come about, so
-            // it is tried once.
+        const GenericRuleInstance &known = entry.instances[i];
+        if (sameTuple(known.types, types) && known.withKey == withKey &&
+            known.boundKey == boundKey && known.boundText == boundText) {
+            // One instance per type tuple, set of `with` values and set of bound values: the second
+            // ask for a combination is the first instance, and the combination is remembered even
+            // when it did not come about, so it is tried once.
             return i;
         }
     }
     GenericRuleInstance instance;
-    instance.types    = types;
-    instance.typeText = tupleText(types);
-    instance.withKey  = withKey;
-    instance.withText = withText;
-    auto *owner       = static_cast<Builder *>(entry.owner);
+    instance.types     = types;
+    instance.typeText  = tupleText(types);
+    instance.withKey   = withKey;
+    instance.withText  = withText;
+    instance.boundKey  = boundKey;
+    instance.boundText = boundText;
+    auto *owner        = static_cast<Builder *>(entry.owner);
     compile_graph_ptr_t lhs, rhs, when;
     // The condition is asked *before* the instance is made, and its answer is what decides whether
     // the tuple is an instance at all. A law that says `is_same::<T, int>()` is a law about `int`;
@@ -296,13 +367,30 @@ size_t genericRuleInstance(
     // reads values) and `Unknown` (the condition cannot be asked) keep it, because a condition the
     // compiler cannot answer must not cost an instance (the rule on
     // `generic-rule-instantiation-set-and-predicate`).
+    //
+    // A rule whose condition is an ordinary side (the mixed form) has no type-level condition to
+    // ask here: the engine reads its condition per match, as it does for an ordinary rule's.
     std::string conditionWhy;
     const bool conditionFails =
-        owner != nullptr &&
+        owner != nullptr && entry.when != nullptr && entry.whenTemplate &&
         ruleConditionAt(context, ruleId, types, conditionWhy) == RuleConditionAt::Fails;
+    // A rule whose right side reads matched values is asked first without them (the shell the
+    // engine matches with, `genericRuleInstance`): its right side is then the left side as a
+    // placeholder. Every other rule -- an ordinary law and a generic law -- is the rule itself on
+    // its first ask, and its right side is the real one.
+    const bool baseOnly = !bound && !entry.boundParams.empty();
     if (owner == nullptr) {
         instance.why = "the builder that declared it is gone";
-    } else if (!owner->instantiateRuleTemplates(entry, types, with, lhs, rhs, when, instance.why)) {
+    } else if (!owner->instantiateRuleTemplates(
+                   entry,
+                   types,
+                   with,
+                   bindings,
+                   baseOnly,
+                   lhs,
+                   rhs,
+                   when,
+                   instance.why)) {
         // The attempt is remembered as one that did not come about, and nothing of what the
         // compiler said about it is reported (the rule on
         // generic-rule-instantiation-set-and-predicate).
@@ -324,26 +412,27 @@ size_t genericRuleInstance(
     return entry.instances.size() - 1;
 }
 
-const GenericRuleInstance *genericRuleInstanceByName(
-    camel::core::context::Context &context, std::string_view name,
+const GenericRuleInstance *genericRuleInstanceById(
+    camel::core::context::Context &context, std::string_view name, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
-    std::string &why) {
-    Table &table    = rulesOf(context);
-    uint64_t ruleId = 0;
-    for (size_t i = 0; i < table.size(); ++i) {
-        if (table[i] != nullptr && table[i]->name == name) {
-            ruleId = static_cast<uint64_t>(i) + 1;
-            break;
+    const StaticBindings &bindings, bool bound, std::string &why) {
+    if (ruleId == 0) {
+        // Resolve the name when the caller did not give an id: the last rule of the name is the
+        // one the module under build registered last.
+        for (size_t i = 0; i < rulesOf(context).size(); ++i) {
+            if (rulesOf(context)[i] != nullptr && rulesOf(context)[i]->name == name) {
+                ruleId = static_cast<uint64_t>(i) + 1;
+                break;
+            }
         }
     }
     if (ruleId == 0) {
         why = "the context has no rule of that name";
         return nullptr;
     }
-    // The id is all this adds: whether the pair is new is `genericRuleInstance`'s question, and it
-    // answers the same place for a second ask. Read the entry again afterwards -- its vector grew.
-    const size_t at          = genericRuleInstance(context, ruleId, types, with);
-    GenericRuleEntry *entry  = genericRuleEntry(context, ruleId);
+    const size_t at = bound ? genericRuleInstanceBound(context, ruleId, types, with, bindings)
+                            : genericRuleInstance(context, ruleId, types, with);
+    GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
     if (entry == nullptr || at >= entry->instances.size()) {
         why = "the rule's instance could not be read back";
         return nullptr;
@@ -354,6 +443,64 @@ const GenericRuleInstance *genericRuleInstanceByName(
         return nullptr;
     }
     return &instance;
+}
+
+} // namespace
+
+size_t genericRuleInstance(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with) {
+    Table &table = rulesOf(context);
+    GUARD(
+        ruleId >= 1 && ruleId <= table.size(),
+        "The id of a generic rule names a rule the context has registered.");
+    GenericRuleEntry &entry = *table[static_cast<size_t>(ruleId) - 1];
+    if (entry.typeParams.empty() && entry.instances.size() == 1 && entry.boundParams.empty()) {
+        // A rule whose head declares no type parameters is one law, and the instance made when it was
+        // registered is that law: there is no tuple to instantiate and no `with` value to bind, so
+        // every ask answers the same instance. (`registerMonomorphicRule`; the entry has exactly one
+        // instance from the moment it exists.)
+        return 0;
+    }
+    return instanceAt(context, ruleId, entry, types, with, {}, false);
+}
+
+size_t genericRuleInstanceBound(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindings &bindings) {
+    Table &table = rulesOf(context);
+    GUARD(
+        ruleId >= 1 && ruleId <= table.size(),
+        "The id of a generic rule names a rule the context has registered.");
+    GenericRuleEntry &entry = *table[static_cast<size_t>(ruleId) - 1];
+    if (entry.boundParams.empty()) {
+        // A rule whose right side reads no matched value at build time: the bindings say nothing
+        // about it, and the ordinary instance (the one instance of a monomorphic rule) is the ask.
+        return genericRuleInstance(context, ruleId, types, with);
+    }
+    return instanceAt(context, ruleId, entry, types, with, bindings, true);
+}
+
+const GenericRuleInstance *genericRuleInstanceByName(
+    camel::core::context::Context &context, std::string_view name,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    std::string &why) {
+    return genericRuleInstanceById(context, name, 0, types, with, {}, false, why);
+}
+
+const GenericRuleInstance *genericRuleInstanceBoundByName(
+    camel::core::context::Context &context, std::string_view name,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindings &bindings, std::string &why) {
+    return genericRuleInstanceById(context, name, 0, types, with, bindings, true, why);
+}
+
+std::vector<std::string> ruleStaticBindings(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &) {
+    const GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
+    return entry != nullptr ? entry->boundParams : std::vector<std::string>{};
 }
 
 } // namespace camel::compile::gir
