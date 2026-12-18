@@ -20,8 +20,13 @@
 #include <utility>
 #include <vector>
 
+#include "camel/compile/gct/tree.h"
 #include "camel/core/source/ids.h"
 #include "name_layers.h"
+
+namespace camel::core::type {
+class FunctionType;
+}
 
 namespace camel::compile {
 
@@ -59,13 +64,22 @@ enum class NameGap : unsigned char {
 };
 
 /// One declaration a name stands for. `declaration` points at the declaration itself (a `Type`,
-/// the `TypeFunctionType` it is, a compile graph, a generic template, an operator group, or a
+/// the `TypeFunctionType` it is, a compile graph, a generic template, an operator rule, or a
 /// top-level declaration through the opaque pointer the export carries); it is null when the
-/// name has no declaration of its own (a gap).
+/// name has no declaration of its own (a gap). The three fields after it give a call selector
+/// what it needs without reading a builder's tables: the function signature (its result type
+/// included), the parameter defaults, and the `when` condition, each when the declaration has
+/// one. For a function or generic candidate the signature is its declared function type; for
+/// an operator rule it is the signature the rule accepts (`fixedSignature`, else the declared or
+/// grafted form). `defaults` and `when` point at the declaration's `GCT::Tree` records and are
+/// null for a candidate with none (a rule, or a function outside a tree this builder holds).
 struct NameBinding {
-    NameKind kind           = NameKind::Unknown;
-    const void *declaration = nullptr;
-    NameRow layer           = NameRow::Local;
+    NameKind kind                                                = NameKind::Unknown;
+    const void *declaration                                      = nullptr;
+    NameRow layer                                                = NameRow::Local;
+    const camel::core::type::FunctionType *signature             = nullptr;
+    const camel::compile::gct::Tree::ParameterDefaults *defaults = nullptr;
+    const camel::compile::gct::Tree::WhenClause *when            = nullptr;
 };
 
 /// What one written name resolved to: its declaration (or the candidates of an overload set),
@@ -110,6 +124,16 @@ class NameResolver {
         records_.push_back(ResolvedName{occurrence, std::move(resolution)});
     }
     const std::vector<ResolvedName> &records() const { return records_; }
+    /// The last resolution recorded at `occurrence`, for a reader that asks by use point rather
+    /// than walking every record. Null when the occurrence was not resolved.
+    const NameResolution *latestAt(camel::source::origin_id_t occurrence) const {
+        for (auto it = records_.rbegin(); it != records_.rend(); ++it) {
+            if (it->occurrence == occurrence) {
+                return &it->resolution;
+            }
+        }
+        return nullptr;
+    }
 
   private:
     std::vector<ResolvedName> records_;

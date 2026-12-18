@@ -816,6 +816,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
         // An operator (`a + b` is `__add__(a, b)`): its overloads from every layer are one
         // set (design principles 10.2), not those of the first layer that has the name.
         node_handle_t drefNode = operatorDrefOf(written, gct);
+        recordOperatorResolution(written, gct, drefNode);
         LEAVE("DREF");
         return drefNode;
     }
@@ -872,8 +873,8 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
     // (`operatorOverloads_`), which is how an operator of the program is resolved already.
     // A name a nested scope declares is that scope's before it is the module's or an import's
     // (design principles 10.2: local, then own module, then imported by name, then what comes
-    // along unasked). The set below is the answer the module and the imported layers give, so it
-    // is asked only where no scope inside the module has the name: a function of a body named
+    // along unasked). The overload set is the answer the module and the imported layers give, so
+    // it is asked only where no scope inside the module has the name: a function of a body named
     // like an operator (`func add`, returned by its name) is that function, not the operator.
     if (lookup.form == ValueLookup::Form::Overloads) {
         node_handle_t drefNode{currGraph_->addDrefNode(

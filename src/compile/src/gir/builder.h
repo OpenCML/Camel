@@ -4259,6 +4259,12 @@ class Builder {
     /// the table lists, answered in its order from this module's imports and `using` frames.
     ValueLookup resolveValueName(
         const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at);
+    /// Fills a candidate's signature, defaults and `when` from the declaration it names.
+    void annotateBinding(NameBinding &binding) const;
+    /// Records the operator candidates visible at `at`, gathered from every row an operator
+    /// reads, keyed by the DREF `dref` that holds them.
+    void recordOperatorResolution(
+        const std::string &written, const GCT::node_ptr_t &at, node_handle_t dref);
     /// The type an imported name stands for. A type declaration is the module's own and the
     /// same in every program, so this does not consult the program's table.
     std::optional<Type *> importedType(
