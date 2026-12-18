@@ -37,7 +37,8 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 - **D-1218-25/26 口径**：等静态车道交回、不再加定点读；不起压力层、不重起 277、host_fate/工具不改（负载下的崩溃仍是我们的崩溃）。当时给静态车道的首要假设（故障报完后 fvm worker 线程仍在跑、读到析构对象）**已被交回推翻**：`std::fvm` 无 worker pool，`-t 4` 只填 `Context::maxThreads`、只有 tensor/`std::prl` 消费（gdb `No threads.` 与代码一致）；gdb 默认关 ASLR、500 次串行不能排除布局敏感 UAF；529 ms 是负载下墙钟，不是因果证据。
 - **静态车道交回（`lane-loop-delivery`，只读；树 clean、未提交）**：主候选（高信心、代码确定；栈未证）——CLI runtime sink 的 `Error` 限 0（`src/tools/camel-cli/main.cpp:307-311`）→ 首条 runtime fault 经 `RuntimeErrorReporter::report()` → `checkLimits()` 抛 `DiagnosticsLimitExceededException`（不是 `Diagnostic`）；`pass.cpp:2932-2937` 的 `Diagnostic` catch 才 `FrameActivities::clear()`，`2939` 的 limit catch 只 `throw;` 不清 → loop 未关闭的 activity/悬挂 frame 活到静态退出；main 打印诊断后 `return 1`，`Context`/`GCGraph` 已析构，`ClearActivitiesAtExit`（`frame_activities.cpp:30-45,59`）才清表 → `ActiveFrameStore` → `Frame::releaseHeldCounts`（`exec_plan_store.cpp:257-299`）读已销毁 layout/execPlan 或给已 finalize 对象还计数 → SIGSEGV。历史上 `420a138ac8`/`fc8c1d58eb`/`1700997bd1` 均为“某条退出路径没清 activities”，`fc8c1d58eb` 的 `catch(Diagnostic)` 在 CLI Error=0 下收不到；1/8900 的地址布局敏感 UAF 与“8 并发时出现”不矛盾。
 - **D-1218-27（决策者，改口径）**：不做 catch 补行（同族第四次）→ 改所有权：pass 入口作用域守卫析构即 `FrameActivities::clear()`，覆盖正常/各类异常/limit 等所有退出路径；收掉 `2932`/`2939` 等手写 clear；`ClearActivitiesAtExit` 调试构建对残留表项断言（又有寿命越界持有者）、Release 不再析构它们；判别读 ① 无 gdb 串行 200–500 次（默认 ASLR）② valgrind/ASan 或 `MALLOC_PERTURB` ③ 探针（exit/limit catch 表项数）；证据与修一起交回；落后下一趟正常晋级。
-- **在办**：`lane-loop-delivery`（`lane/release-0-3-0-fvm-fault-crash`，树 `fvm-fault-crash`，基 `990dfe6962`）按 D-1218-27 做所有权修 + ③探针 + 修后定向读；`merge-seat-1` 在未修二进制 `a968001fdb11` 上做 ①②（无 gdb 串行 300、`MALLOC_PERTURB_=165`、valgrind、gdb `set disable-randomization off`）。
+- **根因确证（seat-1 判别读 ①②，D-1218-26）**：无 gdb/默认 ASLR 串行 300 次 **0/300 崩**（全 rc=1，9 s）；**`MALLOC_PERTURB_=165` 串行 300 次 300/300 rc=139**，每次先印 Diagnostic 再崩（71 s）；valgrind 未装；gdb 逐帧栈（单线程）：`#0 Frame::releaseHeldCounts(bool)+79`（`rax=0xa5a5a5a5a5a5a5a5` 释放填充）← `#1 ActiveFrameStore::~` ← `#2 InterpreterRegionActivity::~` ← `#3 _Sp_counted_ptr_inplace<…vector<unique_ptr<StreamActivity>>>::_M_dispose` ← `#4 FrameActivities::clear()` ← `#5 ClearActivitiesAtExit::~` ← `#6 __run_exit_handlers` ← `#7 __GI_exit(status=1)` ← libc start。276 尖 `809c06681f8b` 同探针 **3/3 崩、逐帧同栈同 `rax`** → 退出期 UAF、276 已存在（非 180/184 引入）。无 perturb 时内存未被毒化，故单例/500 次/整层偶发都“看起来干净”；探针 `MALLOC_PERTURB_=165 ./camel --diag-format short -t 4 test/cases/linear/loops/fault.cml std::fvm` 当前 100% rc=139、修后应 rc=1。日志 `D:\Temp\diag26-*.log`。
+- **在办**：`lane-loop-delivery`（`lane/release-0-3-0-fvm-fault-crash`，树 `fvm-fault-crash`，基 `990dfe6962`）按 D-1218-27 做所有权修（pass 作用域守卫/收手写 clear/`ClearActivitiesAtExit` 调试断言 + Release 不析构），验收含上述 perturb 探针修后 rc=1、③探针 exit 表项零、定向读；`merge-seat-1` 待命。
 
 ## 五、崩溃自报栈（D-1218-26，lane-misc）
 
@@ -49,6 +50,7 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 - 07:48 `42e6d8360c` → merge `d373c5956a`（180 落点记录 + 报告；**报告页曾每行重复两次**，08:01 重建修掉）；08:01 修 `a21b556b16` → merge `2ff815290a`；08:03 `070d2cbb07` → merge `13ea09baa1`（180 落点）；08:11 `1fd03bd135` → merge `4b3e233f4b`（175 落点）；08:25 `9c6f9a2d5a`（带 `2200ab8ad7`）→ merge `7e91dff06b`（C-1216-186 + 184 落点 + 队列）；08:41 `2bcc09443b` → merge `990dfe6962`（277 拒 + C-1216-187）；08:59 `fc17d6af0e` → merge `7fb61d33a8`（定点读 + C-1216-188 + 事项 stage/history）。全部纯 `internal/`、合并形状、trace 0。
 - 文档枝临时名 `tmpdocspushNN`（`tmp` 因既有 `refs/heads/tmp/*` D/F 冲突不能用；本次用到 42–48，均已删）；docs 工作树 `tmp-docs-push` 单写者。
 - 记录：卡 **C-1216-186**（D-1218-22，不挡，待派）、**C-1216-187**（277 新崩，含定点读）、**C-1216-188**（崩溃自报栈）；事项 rule-engine/release-0-3-0 stage 与 history、misc branches/history 均已更新。
+- 留存清理：新增本页使 `internal/` 文件数 301/300；按「能更早就更早、无引用」退役 `2026-12-15-morning-coordinator.cn.md`（正文在提交历史），`reports-index.mjs` 重生成（含本页）；现 **300/300 文件、84863/85000 行**、`guards` 0 over。
 
 ## 七、值守与清理
 
@@ -58,7 +60,7 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 
 ## 八、下一步
 
-1. **lane-loop-delivery（D-1218-27）**：所有权修（pass 作用域守卫 / 收手写 clear / `ClearActivitiesAtExit` 调试断言 + Release 不析构）+ ③探针 + 修后定向读；`seat-1` 并行 ①②（无 gdb 串行、`MALLOC_PERTURB`、valgrind、gdb ASLR 开）；交回后证据+修一起合成 → 合并批（1 条）→ 下一趟正常晋级（277 重起；崩溃自报栈若也落了更好）。
+1. **lane-loop-delivery（D-1218-27）**：所有权修（pass 作用域守卫 / 收手写 clear / `ClearActivitiesAtExit` 调试断言 + Release 不析构）+ ③探针 + 修后定向读；验收加 `MALLOC_PERTURB_=165` 探针修后 rc=1（seat-1 的 ①② 已回：0/300、300/300、同栈、276 同崩）；交回后证据+修一起合成 → 合并批（1 条）→ 下一趟正常晋级（277 重起；崩溃自报栈若也落了更好）。
 2. **lane-misc**：崩溃自报栈（D-1218-26）交回 → 进批。
 3. 277 保持未发布：develop `9c3177d2a5`、无 tag/record、integration 跟随文档批；**不重跑碰运气、不起压力层、不重起 277**（D-1218-25/26/27）；下一趟晋级按正常节奏起。
 4. C-1216-186（D-1218-22）待排；C-1216-187/188 随在办；卡表旧行清理（181/183/71/185）归决策者时机。
