@@ -2564,8 +2564,13 @@ class Builder {
     static constexpr size_t kMaxFoldedCallDepth = 64;
     /// Evaluates `call` as a constant when it is a call of a pure function whose arguments are
     /// constants. A composite result (a tuple or struct of constants) is read when
-    /// `allowComposite` says the position takes one.
-    FoldedCall foldConstantCall(const GCT::node_ptr_t &call, bool allowComposite = false);
+    /// `allowComposite` says the position takes one. `dataResolver` answers the top-level names
+    /// the arguments and the body may read; `lexicalScope` reads them in the module that
+    /// declared the function the body belongs to.
+    FoldedCall foldConstantCall(
+        const GCT::node_ptr_t &call, bool allowComposite = false,
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
+        bool lexicalScope                                                  = false);
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -2584,7 +2589,8 @@ class Builder {
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         const camel::core::type::type_bindings_t &vars, size_t depth, bool buildFirst,
         bool allowComposite                                                = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
+        bool lexicalScope                                                  = false);
     // ---- evaluateCallAtBuildTime, in the steps it is made of ----
     /// The callee of a call, once its `with` applications are taken off.
     struct FoldRequest {
@@ -2601,6 +2607,9 @@ class Builder {
         /// folds a `when` condition and an extent call make.
         bool allowComposite                                                = false;
         const std::function<data_ptr_t(const std::string &)> *dataResolver = nullptr;
+        /// A fold that resolves top-level names reads each body's names in the module that
+        /// declared the function, not in the module the call is written in.
+        bool lexicalScope = false;
     };
     /// What a call names, ready to be read: the body, the signature with the types bound, and
     /// where the declaration's own `when` is answered.
@@ -2642,7 +2651,8 @@ class Builder {
         const std::vector<data_ptr_t> &arguments,
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         const camel::core::type::type_bindings_t &vars, size_t depth, bool allowComposite = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {});
+        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
+        bool lexicalScope                                                  = false);
     /// The value of an expression the compiler can compute at build time. Throws when it cannot
     /// (the evaluator's failure type is internal to builder_when.cpp).
     data_ptr_t compileTimeExpression(

@@ -67,6 +67,10 @@ using namespace camel::core::type;
 enum class EvalProblem {
     ArgumentNotConstant,
     Effects,
+    /// A name a body reads has no compile-time value here: it is not a parameter, and the
+    /// build holds no constant for it. A fold that resolves names in the declaring module's
+    /// scope reports it as a value the build does not know, not as an effect.
+    NameNotConstant,
     TooDeep,
     ResultNotConstantKind,
     /// A query on a type that still has a type variable: not known yet, so neither true nor false.
@@ -288,7 +292,7 @@ class ConstantEvaluator {
                 const auto found = env_.find(ref->ref());
                 if (found == env_.end()) {
                     fail(
-                        EvalProblem::Effects,
+                        EvalProblem::NameNotConstant,
                         ref->ref(),
                         "it reads '" + ref->ref() + "', which is not a compile-time constant");
                 }
@@ -347,7 +351,7 @@ class ConstantEvaluator {
             const auto found = env_.find(name);
             if (found == env_.end()) {
                 fail(
-                    EvalProblem::Effects,
+                    EvalProblem::NameNotConstant,
                     name,
                     "it reads '" + name + "', which is not a compile-time constant");
             }
@@ -378,7 +382,7 @@ class ConstantEvaluator {
                 }
             }
             fail(
-                EvalProblem::Effects,
+                EvalProblem::NameNotConstant,
                 node->name(),
                 "it reads '" + node->name() + "', which is not a compile-time constant");
         }

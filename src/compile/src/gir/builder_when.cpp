@@ -1095,7 +1095,9 @@ bool holdsCallCandidate(const GCT::node_ptr_t &node, size_t depth = 0) {
 
 } // namespace
 
-Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call, bool allowComposite) {
+Builder::FoldedCall Builder::foldConstantCall(
+    const GCT::node_ptr_t &call, bool allowComposite,
+    const std::function<data_ptr_t(const std::string &)> &dataResolver, bool lexicalScope) {
     FoldedCall result;
     if (call == nullptr || call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return result;
@@ -1138,9 +1140,10 @@ Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call, bool 
     }
     // The arguments have to be compile-time constants themselves; this is what a call with a
     // parameter for an argument is refused for.
-    const auto evalArgument = [this, allowComposite](const GCT::node_ptr_t &expression) {
-        return compileTimeExpression(expression, allowComposite);
-    };
+    const auto evalArgument =
+        [this, allowComposite, &dataResolver](const GCT::node_ptr_t &expression) {
+            return compileTimeExpression(expression, allowComposite, dataResolver);
+        };
     std::vector<data_ptr_t> arguments;
     try {
         for (size_t i = 1; i < call->size(); ++i) {
@@ -1154,7 +1157,9 @@ Builder::FoldedCall Builder::foldConstantCall(const GCT::node_ptr_t &call, bool 
             typeBindings_,
             0,
             true,
-            allowComposite);
+            allowComposite,
+            dataResolver,
+            lexicalScope);
     } catch (const EvalFailure &failure) {
         // The refusal names the call, not the name inside it: the reason says what stands in
         // the way ("it reads 'n', which is not a compile-time constant").
@@ -1185,12 +1190,17 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
         return nullptr;
     }
+    // A name the body reads is a value the module that declared the function holds: a top-level
+    // constant the build knows answers for it, in that module's scope.
+    const EvalDataResolver dataResolver = [this](const std::string &name) {
+        return tagTopLevelConstant(name);
+    };
     // An argument the build does not know stays code: the known part may still be computed,
     // and the call itself is not a constant this evaluation can settle.
     for (size_t i = 1; i < call->size(); ++i) {
         bool known = false;
         try {
-            known = compileTimeExpression(call->at(i), true) != nullptr;
+            known = compileTimeExpression(call->at(i), true, dataResolver) != nullptr;
         } catch (const EvalFailure &) {
             known = false;
         }
@@ -1198,7 +1208,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
             return nullptr;
         }
     }
-    const FoldedCall folded = foldConstantCall(call, true);
+    const FoldedCall folded = foldConstantCall(call, true, dataResolver, true);
     if (folded.data != nullptr) {
         // The folded value is the value the call gives at run time: its declared result type,
         // its exact data. One DATA node holds it, as a literal folded in place does.
@@ -1206,6 +1216,13 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         rememberConstant(constant, folded.data);
         registerNodeOrigin(context_, constant, call, "gir.static.call");
         return constant;
+    }
+    // A refusal names the call the program marked: the static call is the step, and the reason
+    // says what its body needed or where the computation failed.
+    FoldedCall reported      = folded;
+    const std::string marked = writtenCallName(call);
+    if (!marked.empty()) {
+        reported.call = marked;
     }
     switch (folded.refusal) {
     case FoldRefusal::HasEffects:
@@ -1224,7 +1241,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         // Every argument was known, so the marked step is not one the build can leave for
         // later: a value its body cannot know, a computation that fails, or a result that is
         // no constant is a compile-time error (design principles 6.5).
-        reportFoldRefusal(folded, call);
+        reportFoldRefusal(reported, call);
     }
     return nullptr;
 }
@@ -1239,7 +1256,7 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     const GCT::node_ptr_t &call, GCT::node_ptr_t callee, const std::vector<data_ptr_t> &arguments,
     const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
     const type_bindings_t &vars, size_t depth, bool buildFirst, bool allowComposite,
-    const std::function<data_ptr_t(const std::string &)> &dataResolver) {
+    const std::function<data_ptr_t(const std::string &)> &dataResolver, bool lexicalScope) {
     FoldedCall result;
     result.call = writtenCallName(call);
     if (depth >= kMaxFoldedCallDepth) {
@@ -1258,6 +1275,7 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     request.buildFirst     = buildFirst;
     request.allowComposite = allowComposite;
     request.dataResolver   = &dataResolver;
+    request.lexicalScope   = lexicalScope;
     if (!foldNameCallee(callee, evalArgument, request, result)) {
         return result;
     }
@@ -1673,14 +1691,19 @@ bool Builder::foldCheckResultType(
 
 void Builder::foldRunBody(
     const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
-    // A name the body reads is not resolved: it would be looked up where the call is written, not
-    // where the body is (a local of the caller can shadow a top-level value the callee uses), so
-    // the value read could be the wrong one. A body that reads a name other than its parameters
-    // is not folded. A tag argument's evaluation opts into the top-level constants `dataResolver`
-    // answers and into a composite result; every other fold keeps the two off.
+    // A name the body reads is resolved only where the fold was given a resolver for it: it
+    // would otherwise be looked up where the call is written, not where the body is (a local
+    // of the caller can shadow a top-level value the callee uses), so the value read could be
+    // the wrong one. A body that reads a name other than its parameters is not folded. A tag
+    // argument's evaluation opts into the top-level constants `dataResolver` answers and into
+    // a composite result, and a `static` call's into the top-level constants of the declaring
+    // module; every other fold keeps the two off.
     const EvalDataResolver dataResolver =
         request.dataResolver != nullptr ? *request.dataResolver : EvalDataResolver{};
-    const auto callResolver = [this, &dataResolver, allowComposite = request.allowComposite](
+    const auto callResolver = [this,
+                               &dataResolver,
+                               allowComposite = request.allowComposite,
+                               lexicalScope   = request.lexicalScope](
                                   const GCT::node_ptr_t &nestedCall,
                                   const GCT::node_ptr_t &nestedCallee,
                                   const std::vector<data_ptr_t> &nestedArguments,
@@ -1695,20 +1718,32 @@ void Builder::foldRunBody(
             nestedVars,
             nestedDepth,
             allowComposite,
-            dataResolver);
+            dataResolver,
+            lexicalScope);
     };
     // The names the body calls are the declaring module's, not the module the call is written
     // in: `has_ckpt_form` calls `is_numeric`, which calls `is_real` of its own module `types`.
+    // A fold that resolves top-level names (`lexicalScope`) reads a plain function's names
+    // there too; the other folds keep the caller's module for a plain body.
     struct DeclaringScope {
         Builder &self;
         camel::core::module::module_ptr_t module;
         template_scope_ptr_t templates;
         bool swapped = false;
-        DeclaringScope(Builder &builder, const generic_template_ptr_t &declaring) : self(builder) {
-            if (declaring != nullptr && declaring->module != nullptr &&
-                declaring->module != builder.module_ && declaring->templateScope != nullptr) {
-                module    = std::exchange(builder.module_, declaring->module);
-                templates = std::exchange(builder.templateScope_, declaring->templateScope);
+        DeclaringScope(Builder &builder, const FoldTarget &target, bool lexicalScope)
+            : self(builder) {
+            camel::core::module::module_ptr_t wanted;
+            template_scope_ptr_t wantedTemplates;
+            if (target.declaring != nullptr) {
+                wanted          = target.declaring->module;
+                wantedTemplates = target.declaring->templateScope;
+            } else if (lexicalScope && target.declaringUnit != nullptr) {
+                wanted          = target.declaringUnit->module;
+                wantedTemplates = target.declaringUnit->templateScope;
+            }
+            if (wanted != nullptr && wanted != builder.module_ && wantedTemplates != nullptr) {
+                module    = std::exchange(builder.module_, wanted);
+                templates = std::exchange(builder.templateScope_, wantedTemplates);
                 swapped   = true;
             }
         }
@@ -1718,7 +1753,7 @@ void Builder::foldRunBody(
                 self.templateScope_ = std::move(templates);
             }
         }
-    } declaringScope(*this, target.declaring);
+    } declaringScope(*this, target, request.lexicalScope);
     try {
         result.data = ConstantEvaluator::runFunction(
             target.func,
@@ -1737,6 +1772,13 @@ void Builder::foldRunBody(
             break;
         case EvalProblem::Effects:
             result.refusal = FoldRefusal::HasEffects;
+            break;
+        case EvalProblem::NameNotConstant:
+            // In a fold that reads names in the declaring module's scope a name with no
+            // constant is a value the build does not know; the other folds keep the older
+            // reading, where such a body is one they leave to the ordinary build.
+            result.refusal =
+                request.lexicalScope ? FoldRefusal::ArgumentNotConstant : FoldRefusal::HasEffects;
             break;
         case EvalProblem::TooDeep:
             result.refusal = FoldRefusal::TooDeep;
@@ -1774,7 +1816,7 @@ data_ptr_t Builder::evaluateCallInsideBody(
     const std::vector<data_ptr_t> &arguments,
     const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
     const type_bindings_t &vars, size_t depth, bool allowComposite,
-    const std::function<data_ptr_t(const std::string &)> &dataResolver) {
+    const std::function<data_ptr_t(const std::string &)> &dataResolver, bool lexicalScope) {
     const FoldedCall folded = evaluateCallAtBuildTime(
         call,
         callee,
@@ -1784,7 +1826,8 @@ data_ptr_t Builder::evaluateCallInsideBody(
         depth,
         false,
         allowComposite,
-        dataResolver);
+        dataResolver,
+        lexicalScope);
     switch (folded.refusal) {
     case FoldRefusal::None:
         break;

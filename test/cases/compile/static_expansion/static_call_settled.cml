@@ -3,7 +3,7 @@
  * function, called at run time and called with `static` over the same constants, gives the
  * same value: integer quotient and remainder, a float quotient, a comparison and a power.
  * An argument the build does not know leaves the call as code, so the program still runs it;
- * a call over constants leaves no CALL node in the graph it was written in.
+ * a call over constants leaves no call node in the graph it was written in.
  */
 
 func blend(a: int, b: int) => int {

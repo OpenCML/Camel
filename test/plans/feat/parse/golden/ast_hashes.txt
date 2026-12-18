@@ -2085,12 +2085,15 @@ e51dcce687b4018d ok test/cases/compile/static_expansion/shape_mismatch.cml
 2b4f2d88af33c5ea ok test/cases/compile/static_expansion/shape_name_mismatch.cml
 deaf259f97bf2e9b ok test/cases/compile/static_expansion/shape_not_composite.cml
 6716c350859c4f8c ok test/cases/compile/static_expansion/shape_same_fields_other_types.cml
+aae68daf15c80bc6 no test/cases/compile/static_expansion/static_access_marked.cml
 0b9540c6b34052d9 ok test/cases/compile/static_expansion/static_access_named_constant.cml
 5eb14209687a272b ok test/cases/compile/static_expansion/static_access_not_constant.cml
 0b6d5f1a50ecae41 ok test/cases/compile/static_expansion/static_access_not_constant_var.cml
 544db66cc4f69578 ok test/cases/compile/static_expansion/static_access_out_of_range.cml
 0a4835f33f770b9e ok test/cases/compile/static_expansion/static_access_shadowed_key.cml
 4c4d3e70939f273f ok test/cases/compile/static_expansion/static_access_unknown_field.cml
+0865c3ec96c9c390 ok test/cases/compile/static_expansion/static_call_not_evaluable.cml
+46522854d74bf5ae ok test/cases/compile/static_expansion/static_call_settled.cml
 637ee56432096ad6 ok test/cases/compile/static_expansion/static_for_not_composite.cml
 8dfdcaf31275e987 ok test/cases/compile/static_expansion/static_for_wildcard.cml
 1dd3c872d6f43543 ok test/cases/compile/static_expansion/static_loop.cml
