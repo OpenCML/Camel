@@ -718,7 +718,7 @@ bb59fea2d00363e0 ok src/stdlib/ckpt.cml
 c82f8dd149c75eb3 ok src/stdlib/debug.cml
 091e49283aec1438 ok src/stdlib/env.cml
 4cfccef4752cca7f ok src/stdlib/fs.cml
-1bb0a93a49d23a53 ok src/stdlib/graph.cml
+8ccc71ca330abcf1 ok src/stdlib/graph.cml
 797181c6950ffd98 ok src/stdlib/hash.cml
 6e8aeda32f00ec96 ok src/stdlib/hot.cml
 fadf31a71f3640e0 ok src/stdlib/io.cml
@@ -3983,7 +3983,7 @@ a3d372c4bd6d36c5 ok test/cases/modules/dpack/dpack_dots_ok.cml
 e37ac86646c39740 no test/cases/modules/dpack5/dpack4_functype.cml
 1385b42962df72ce ok test/cases/modules/dpack5/dpack5_spread_by_signature.cml
 330fb406c8f6cc84 ok test/cases/modules/graph_facts/draft_effects_refused.cml
-f0a648fed6943de9 ok test/cases/modules/graph_facts/draft_facts.cml
+5acb34b33ff3dfea ok test/cases/modules/graph_facts/draft_facts.cml
 e25990ced0e5bced ok test/cases/modules/graph_function/block_helper_order.cml
 3a4dc1fdb9140a8e ok test/cases/modules/graph_function/commit_effect.cml
 39292bad60b3c632 ok test/cases/modules/graph_function/commit_effect_function_node.cml
@@ -5158,6 +5158,7 @@ b70183465aeb1378 ok test/cases/opt/commit_checks/port_type.cml
 04e06cb129f0948f ok test/cases/opt/commit_checks/sibling_arm.cml
 47100cb1a72484e9 ok test/cases/opt/commit_checks/unedited_caller.cml
 1ffe57e4cdaa4a7b ok test/cases/opt/cost/cost_choice.cml
+e03c83c01c490e0a ok test/cases/opt/cost/matrix_chain.cml
 05a39d7c619af448 ok test/cases/opt/cxx_isolation/algebra_bound.cml
 97be72019c01ccf0 ok test/cases/opt/cxx_isolation/algebra_single_x.cml
 45b9bb45b5c9edeb ok test/cases/opt/cxx_isolation/algebra_two_writes.cml

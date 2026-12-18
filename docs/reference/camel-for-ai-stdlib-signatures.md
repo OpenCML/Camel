@@ -740,7 +740,7 @@ overload_set: (s: string) => string
 zen: () => string
 ```
 
-**`graph`** — import { ... } from graph — 71 name(s)
+**`graph`** — import { ... } from graph — 72 name(s)
 
 ```text
 nodes: (d: Graph) => Node[]
@@ -799,6 +799,7 @@ creation_id: (h: Node) => int spelling
 creation_id: (h: Op) => int spelling
 effects: (g: Graph) => Effects
 shape_text: (n: Node) => string?
+shape_dims: (n: Node) => (int?)[]?
 permissions: (n: Node) => int
 range: (n: Node<T>) => Interval<T> when is_same::<T, i32>() || is_same::<T, int>() || is_same::<T, f32>() || is_same::<T, float>()
 range: (n: Node<Range>) => Interval<int>
