@@ -25,7 +25,7 @@
 
 取第一个有这个名字的行（`firstRowHolding`）；一行说"有但给不出东西"（比如导入了一个模块没有导出的名字）时，查找就停在这一行，由调用者报告，不往下一行找。
 
-**值的名字与类型的名字读同一张表**：值的链在 `src/compile/src/gir/names.cpp#valueNameByRow`（值、实体、泛型），类型的链在 `src/compile/src/gct/builder_type.cpp#lookupType`；各自用自己那一类的表回答每一行，不适用的行回答"不是这一行的"。类型名没有 `Local` 行（参数与 `let` 是值），也没有运算符行。加一层、挪一层，对所有名字同时生效，没有哪条链会改到一半。`Local` 与 `Module` 两行由各构建器在自己的作用域里先回答（值的链读图作用域、模板作用域与装饰作用域；类型的链读类型作用域），所以值的查找从 `rowsFrom(NameRow::BlockHead)` 起，类型的查找从 `rowsFrom(NameRow::Module)` 起。
+**值的名字与类型的名字读同一张表**：值的链在 `src/compile/src/name_resolver.cpp#resolveValueName`（值、实体、泛型），类型的链在 `src/compile/src/name_resolver.cpp#lookupTypeByRows`；各自用自己那一类的表回答每一行，不适用的行回答"不是这一行的"。类型名没有 `Local` 行（参数与 `let` 是值），也没有运算符行。加一层、挪一层，对所有名字同时生效，没有哪条链会改到一半。`Local` 与 `Module` 两行由各构建器在自己的作用域里先回答（值的链读图作用域、模板作用域与装饰作用域；类型的链读类型作用域），所以值的查找从 `rowsFrom(NameRow::BlockHead)` 起，类型的查找从 `rowsFrom(NameRow::Module)` 起。
 
 **行内与行间**：同一行里同名的函数合成一个重载集，签名相同是错误；行与行之间不合并，先到先得。运算符（`__add__` 之类，`isOperatorName`）例外：它的重载来自各层（`EveryImport`），对命名类型的值做运算时还在该类型声明模块导出的重载里找（原则 5.7）。
 
