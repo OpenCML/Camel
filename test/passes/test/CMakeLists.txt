@@ -52,6 +52,10 @@ add_camel_module(
     SOURCES ${_camel_test_pass_sources} module.cpp
     EXTRA_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include
     LINK_MODULES ${_camel_test_links}
-    EXTRA_DEFINITIONS ${_camel_test_definitions}
     COMPILER
 )
+# The module helper only forwards EXTRA_DEFINITIONS on Windows; the test module needs these on every
+# platform, so the object target carries them directly.
+if(_camel_test_definitions)
+    target_compile_definitions(test_cmo_objects PRIVATE ${_camel_test_definitions})
+endif()
