@@ -4,15 +4,14 @@
 
 ## 1. 入口
 
-模块导出三类东西（`onnx.cml` 是签名的唯一出处，C++ 只保留内核、执行器与纯度）：
+模块导出两类东西（`onnx.cml` 是签名的唯一出处，C++ 只保留内核、执行器与纯度）：
 
-- **作为值**：`model(fn, example)` 把函数翻译成 `Model<F>` 值，`save<out>(m)` 写文件；`supported_operators()` 列出降低表里的算子 URI，只读编进模块的表，不碰文件系统与运行时。`model` 是纯的，只读函数的图。
-- **作为调用**：`export_model<out, dynamic_axes, target>(fn, example)`，翻译加写文件，等价于 `save(model(fn, example), out)`；翻译不了与写不出分别是错误值 `ExportUnsupported`、`IOError`。
-- **作为遍**：`onnx::export_model` 是流水线上的最后一遍（`passes/export.cpp`）：`camel m.cml std::macro std::opt onnx::export_model`。它在前面的遍留下的入口图里找程序自己的 `export_model` 调用，调用的实参必须已是常量（函数连同常量捕获、示例值、选项）；程序没有这样的调用时翻译入口图自己，即 `main` 的计算。输出路径可由遍参数 `out` 覆盖。遍不展开宏、不去虚化、不特化、不内联、不展开：图里还留着调用或没展开的宏算子，就以 `TranslationRefused` 在那个节点拒绝，并点名该先跑的遍。它自己只做一件前面的遍做不了的事——需要示例输入才能做的那一步（第 2 节）。它读到的图不改，也不执行程序（它把图消费掉）。
+- **作为值**：`model(fn, example)` 把函数翻译成 `Model<F>` 值，`save<out>(m)` 写文件；`supported_operators()` 列出降低表里的算子 URI，只读编进模块的表，不碰文件系统与运行时。`model` 是纯的，只读函数的图；翻译不了与写不出分别是错误值 `ExportUnsupported`（`model`）、`IOError`（`save`）。
+- **作为遍**：`onnx::export_model` 是流水线上的最后一遍（`passes/export.cpp`）：`camel m.cml std::macro std::opt onnx::export_model`。它翻译前面的遍留下的入口图，即 `main` 的计算；程序里要把别的函数导出成文件，写 `model(fn, example)->save<out: ...>`（上一条）。输出路径可由遍参数 `out` 覆盖。遍不展开宏、不去虚化、不特化、不内联、不展开：图里还留着调用或没展开的宏算子，就以 `TranslationRefused` 在那个节点拒绝，并点名该先跑的遍。它自己只做一件前面的遍做不了的事——需要示例输入才能做的那一步（第 2 节）。它读到的图不改，也不执行程序（它把图消费掉）。
 
 `Model<F>`（`model.h`）只是序列化后的字节：`save` 写它，没有别的内容；它复制出自己的缓冲，不借用函数、示例或常量。原因是导出在 `NoCollectionScope` 里读这些，那里把它们当裸槽持有，而这个值的寿命超过那次调用。`F` 只参与类型检查，不在运行时表示里。
 
-三个入口调用同一个翻译：`exportFunction`（自带化简）、`translateFunction`（遍用，不化简）、`translateEntryGraph`（没有导出请求时翻译入口图）。
+两个入口调用同一个翻译：`model` 走 `exportFunction`（自带化简），遍走 `translateEntryGraph`（翻译入口图，不化简）。
 
 ## 2. 导出时的部分求值器
 
