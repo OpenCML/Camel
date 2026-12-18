@@ -1,0 +1,62 @@
+# 2026-12-18 上午协调者报点（北京时间 10:00 落笔；覆盖 06:00 之后的这一段）
+
+上一页是 06:00 落笔的 `2026-12-18-morning-coordinator.cn.md`（已随落批更新到 277 拒）。本页从 06:00 之后记到 10:00：**276 已发**（07:41:48）→ **180 落**（08:00:44）→ **175 落**（08:08:24）→ **184 落**（08:23:15）→ **277 拒（new crash）**（08:37:04，未发布）→ 定点归因三读（单例/gdb/`taskset -c 0` 500/500 均不复现）→ **D-1218-26 崩溃自报栈在办**；10:00 时无批、无晋级在跑。
+
+## 一、位置（10:00 落笔时）
+
+```
+develop        9c3177d2a5730fc8848c1e9aef0439862b7dfeb5（**276 发布 07:41:48**；tag promotion/276；含 182/176/185）
+integration    7fb61d33a891…（08:59 文档批：定点读 + C-1216-188 + 事项 stage；此前 990dfe6962 08:41、7e91dff06b 08:25 277 起尖、472be90143 08:23 184 落）
+queue          无批、无晋级在跑；**277 拒（new crash）未发布**；在办：lane-loop-delivery（277 新崩根因，只读）、lane-misc（崩溃自报栈，D-1218-26）
+publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 990dfe6962、merge-seat-2 @ cf916eecfb（均空闲）
+```
+
+## 二、晋级：276 发、277 拒
+
+- **276 发**（07:30:42–07:41:48；job `20261217-233042-9c3177d2`，tip `9c3177d2a573` = 182+176+185）：all 后端、479 plans；8900 例 / 8648 pass / **181 红** / 66 skip / 5 known；**0 新红 / 0 新崩 / vanished 1（`native.rewrite_wrong_arity`）/ unread 0**；基线回落 274 all 表；卡表 250 条。发布：develop `9c3177d2a5`、tag `promotion/276`、记录 `2026-12-18-promotion-276`（`d169c4fd84`）合并落 integration `3cd8293b66`（p1 `9c3177d2a5` + p2 `d169c4fd84`；R056/R084；retention 丢 273 留 274/275/276）。
+- **277 拒**（08:25:42 起、08:37:04 done；job `20261218-002541-7e91dff0`，起尖 `7e91dff06b`，run `20261218_082545_50692_97i6`；**all 后端**：`generic.cpp` (cxx) + `runtime.cpp` (shared)）：479 plans、**8900 例 / 8647 pass / 182 红 / 66 skip / 5 known / crashed 1**；`new_reds 0`、**`new_crashes 1`**、`vanished 0`、`unread 0`、`attributed 0`、`unattributed []`；判词原文 `verdict: new crash`；`new crash: linear.loops loops.fault.fvm`；`1 red(s) turned red this reading under an existing card: linear.loops loops.fault.fvm (C-1216-63)`。**未发布**（工具未重跑、没动锁；develop 仍 `9c3177d2a5`、无 tag `promotion/277`、无 record 枝）。
+  - 崩溃原文：`[crashed] linear.loops/loops.fault.fvm: a signal ended it (signal=SIGSEGV) -- a red of its own, not a timeout`；`expected exit 1, got signal SIGSEGV (rc=139, 529.55 ms)`、`differs from loops.fault.nvm: exit_code`；stderr 先打印 `RuntimeDiag::DivisionByZero 0x04000001`（`test/cases/linear/loops/fault.cml:3:61`）后崩；`core_pattern` 走 apport 无 backtrace；`0/0 re-run timeouts green`。该例在 274/275/276 与 12-16 daily-all 表均绿，首次红；旧卡 `C-1216-63` 只覆盖已修的旧空流缺陷。
+
+## 三、落批：180、175、184
+
+| 落点 | 枝 | 读数与账 |
+|---|---|---|
+| `00e5f2d2aa` → seal `9ca43189d3` → `51533254cc` 08:00:44 | `lane/rule-engine-180-diag-fail-kinds@fce7216216`（1 笔，基 `0daa10743a`；5 文件 +200/−1） | builds 1、454.2 s、total 683.3 s；host regen 87.3 s；base→tip 6 文件 +202/−2；guards 300/300、84695/85000；trace 4/2/2；读数 180：2 点名 plan all 48/0/24（`catalog.coverage_zero`、`rulings.open_interval_counted` 均 PASS）；树/枝清 + archive |
+| `5e3eadce72` → seal `0ee9ce68de` → `ee5865d606` 08:08:24 | `lane/release-0-3-0-stream-case-migration@07fcb49fff`（2 笔，基 `2ff815290a`；5 文件 +17/−13） | builds 0（arrival=read）、total 231.3 s、coverage-table 34.4 s、host regen 49.2 s；base→tip 6 文件 +18/−14；guards 300/300、84624/85000；trace 5/2/3；读数 175：feat `compile.stream` all 121 声明/119 pass/2 fail（旧红）、target pass；perf 1/1 pass；树/枝清 + archive |
+| `472be90143` 08:23:15 | `lane/rule-engine-184-cxx-fold-cleanup@1dcddfa7a9`（1 笔，基 `3cd8293b66`；5 文件 +106/−174） | builds 1（profile）、81.8 s、total 296.3 s；host regen 77.0 s（生成物已当前，无额外提交）；base→tip 5 文件 +106/−174；guards 300/300、84626/85000、edge 49/49、layer 22/22、uri 133/133；trace 2/1/1；读数 184：5 A 全 PASS（fvm + all 后端）、`camel_passes` all 57/52/5/0、`feat/opt` fast 四后端 14 红全在 276 表、0 新红 0 崩；树/枝清 + archive |
+
+三笔的枝已删、树已清、存档标签：`archive/rule-engine-180-diag-fail-kinds-fce7216216`、`archive/release-0-3-0-stream-case-migration-07fcb49fff`、`archive/rule-engine-184-cxx-fold-cleanup-1dcddfa7a9`。
+
+## 四、277 新崩的定点归因（D-1218-23/24/25/26）
+
+- **单例不复现**：`loops.fault.fvm` 单 entry 在尖 `7e91dff06b` 3× 全 PASS（runs `20261218_084017_57404_4bmp` / `20261218_084120_3496_vgil` / `20261218_084220_52268_sdt6`；33.7/31.9/37.9 ms；`RUN_EXIT=0`）；276 尖 `9c3177d2a5` 1× PASS（run `20261218_084509_47556_i89q`；34.2 ms；首轮被 stale-tool 拒、`-AllowStaleTool` 按 276 自带工具读）。
+- **gdb 无栈**（host `tangshan88`）：用 277 同一二进制 `a968001fdb11`（slot build-0，HEAD `7e91dff06b`）与同一命令 `camel --diag-format short -t 4 test/cases/linear/loops/fault.cml std::fvm`（`-t 4` 来自 runner：nproc 32 / jobs 8）：直跑 3× + gdb 1× 全 `exit code 01`、期望的 DivisionByZero 已打印、无 signal、`No stack.`；276 尖同命令 gdb 同样 exit 1、无栈。
+- **单核争抢时序也不复现**（D-1218-25）：`taskset -c 0` + `-t 4` + `gdb -batch`（`bt full`/`info threads`/`thread apply all bt`/`info registers`）循环 500 次，**500/500 无崩溃**（279 s，≈0.56 s/次）；`Cpus_allowed_list: 0` 已核；循环时 load 10.65→8.52，串行单进程。
+- **277 那次的环境**：`-Kind promote -Reserved` 整快层 all 后端、jobs 8、**load 15.24**；该例 `child_ms 525.6 / slot_ms 537.8`（单例 ~32 ms 的 ~16×；同 plan `.nvm 31.8 / .jit 48.2 / .prl 52.9` 正常）；host_fate 判 `crashed`。
+- **区间改动排除**：180 的 `RangeWithoutEnd` 显式码 `0x00022A`、无挪位（D-1218-24 撤该嫌疑）；184 只动 opt 路径（该例只跑 fvm）；175 是 case/test；余 docs。→ 定性为**潜伏/负载相关或宿主/runner 环境**。
+- **D-1218-25/26 口径**：等静态车道交回、**不再加定点读**；不起压力层、不重起 277、host_fate/工具不改（负载下的崩溃仍是我们的崩溃）。首要假设给静态车道：故障路径报完 DivisionByZero 后进程开始退出（exit/静态析构），而 fvm worker 线程还在跑、读到已析构对象——负载越高 worker 越晚停；看故障退出是否先 join/停掉 worker pool。
+- **在办**：`lane-loop-delivery`（`lane/release-0-3-0-fvm-fault-crash`，树 `fvm-fault-crash`，基 `990dfe6962`，事项 release-0-3-0）只读读全链，交候选机理 + 最便宜判别读 + 最小修复形状。
+
+## 五、崩溃自报栈（D-1218-26，lane-misc）
+
+- 让崩溃自己报栈、不靠 apport：camel 主程序装 `SIGSEGV`/`SIGBUS`/`SIGABRT` 处理器，`backtrace()` + `backtrace_symbols_fd` 直写 fd 2（只用异步信号安全调用、静态缓冲、首行标记）、写完恢复 `SIG_DFL` 再 `raise`（退出码照旧 139/135/134）；**所有构建都在、不挂 `CAMEL_PROFILE`、正常路径零开销**；`test/tools/run-tests.mjs` 的 `[crash backtrace]` 直接读 stderr 这段（决策者本条授权）。
+- 派 `lane-misc`（`lane/misc-crash-stack-handler`，树 `crash-stack-handler`，基 `990dfe6962`，事项 misc）；卡 **C-1216-188**；不跑整层/压力、不重起 277。目的：下一趟正常晋级（带静态车道的修或这件）若再撞上就有栈——不是重跑碰运气，是带着取证手段的下一趟。
+
+## 六、文档批与记录
+
+- 07:48 `42e6d8360c` → merge `d373c5956a`（180 落点记录 + 报告；**报告页曾每行重复两次**，08:01 重建修掉）；08:01 修 `a21b556b16` → merge `2ff815290a`；08:03 `070d2cbb07` → merge `13ea09baa1`（180 落点）；08:11 `1fd03bd135` → merge `4b3e233f4b`（175 落点）；08:25 `9c6f9a2d5a`（带 `2200ab8ad7`）→ merge `7e91dff06b`（C-1216-186 + 184 落点 + 队列）；08:41 `2bcc09443b` → merge `990dfe6962`（277 拒 + C-1216-187）；08:59 `fc17d6af0e` → merge `7fb61d33a8`（定点读 + C-1216-188 + 事项 stage/history）。全部纯 `internal/`、合并形状、trace 0。
+- 文档枝临时名 `tmpdocspushNN`（`tmp` 因既有 `refs/heads/tmp/*` D/F 冲突不能用；本次用到 42–48，均已删）；docs 工作树 `tmp-docs-push` 单写者。
+- 记录：卡 **C-1216-186**（D-1218-22，不挡，待派）、**C-1216-187**（277 新崩，含定点读）、**C-1216-188**（崩溃自报栈）；事项 rule-engine/release-0-3-0 stage 与 history、misc branches/history 均已更新。
+
+## 七、值守与清理
+
+- 主检出 `D:\Projects\Camel` 未动；docs 工作树单写者；`fsh-dev` 尖 `84c1776b6b1b` 未带（本段无批合它；纯 docs 不影响）。
+- 在办树：`crash-stack-handler`、`fvm-fault-crash`（两车道，勿清）；`docs`（单写者）；`merge-seat-1`/`merge-seat-2`/`publish`（座位，空闲）；旧证据树 `clock-arrival`/`docsgen-axis`/`has-aux-third` 未动。
+- 遗留：`Camel-wt\stream-type` 目录仍被锁（worktree 元数据已剪、枝已删），等解锁再清。
+
+## 八、下一步
+
+1. **等 lane-loop-delivery 交回**（277 新崩根因：worker pool 退出/join 次序与静态析构竞态）；按它给的判别读安排（需并发/整层的标“需负责人点头”）。
+2. **等 lane-misc 交回**（崩溃自报栈）；落地后下一趟正常晋级带着取证手段。
+3. 277 保持未发布：develop `9c3177d2a5`、无 tag/record、integration 跟随文档批；下一趟晋级（277 重起或 278）待根因/崩溃自报栈有结果后按正常节奏起，**不重跑碰运气、不起压力层**。
+4. C-1216-186（D-1218-22）待排；C-1216-187/188 随在办；卡表旧行清理（181/183/71/185）归决策者时机。
