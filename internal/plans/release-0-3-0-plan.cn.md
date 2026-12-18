@@ -270,3 +270,11 @@ prl 开任务粒度按并行容量（`prl-element-grain`，原则 3.6 已改）�
 
 
 - **补（12-11 12:40 后）**：上块说“查不清 1”的那两条，现在只剩一条。第 19 项「秩零规则收进一处」经只读核查判 **已落**——“一处”就在类型层 `src/kernel/include/camel/core/type/composite/array.h`：`rankZeroType()`（`:148`）是唯一判定、`isRankZeroEdge()`（`:270`）是唯一拼法，`rankZeroElementOf` 与 `hasRankZeroPosition` 都只是读者；`builder_helpers.h:1391-1395` 的文档自己写着 “The rule itself is stated once, in the type layer”；引入这一处的是 `651901d2ac`，已在尖上；`src/stdlib` 里按 `rankZero` 与 `at.empty()` 两式扫，已 **0 命中**（`C-1206-491` 的症状源不在）。另：`weeks.cn.md:42` 把现状记成两处（`array.h:270` 与 `rtdata/array.cpp:121`），核过是**同一规则的两个层面**（编译期“哪条边插取元素”对运行期“值存成零维数组”，`createRankZero` 不重判形状）⇒ 记录页要把“两层”写清，不是记错。⇒ **剩下的“查不清”只有“广播的编译期错误”一条**（规格 `properties.cn.md:101` 说编译期该报，树里搜不到那条检查的任何符号）。
+
+## 12-18 车道排期与依赖（`D-1218-36` 后）
+
+- **until 格**：前半（单钟、Context 所有的 `ArrivalTable`、`WaitId`/`registerWait`/`forget`、D2 钩子、虚拟钟、nvm/prl `clock=virtual`、表 API 判据）在 `lane-exec-unify`。**PRL 的 Wait 不做另走法**，挂 **`lane-prl-each` 的 P3/P4** 之后（可恢复激活在单字节码走法上：状态是 pc+帧，Wait 让出、到点投回（帧, pc）；登记/forget/取消/根规则留用）；改法页 `internal/work/release-0-3-0/until-design.cn.md`。
+- **`ticks`**（`C-1216-191`）、**`with_timeout`**（`C-1216-192`）立卡，紧接 until 前半落点派；旧 ticks 枝不在，commit 已存档 tag `archive/release-0-3-0-clock-stream-planned-instants-831968a22c`，先摘可用；`with_timeout` 旧卡判据的 `race` 写法与 S3b 删 `race`（Q8：`(each arrived …)->first` 取完成首）冲突，默认用等价完成取首写法。
+- **流的核心**：S6 在 `lane-streams`；S3b（删 `find`/`race`、`EachJoin::First/Fastest`）在 `lane-stream-s3-fuse`；S4 尾（`fuse_chain`/`fuse_take_effects`/`fuse_through_call`）在 `lane-stream-type`；S8 JIT 收口（消费者图、计数断言、代价复测）在 `lane-loop-delivery`（另开一格）；S7 等 Q6。
+- **`.cmc`**：A（链接核心）在 `lane-rule-engine-b`；后两刀依次为（B）体格式 v2 顶层段+接口字节、（C）读键+builder 跳过命中 → `unitBodyLoadable()` 为真；A 落接着派；D4 记已知缺口：带函数值/对象常量的单元不可缓存。
+- **图视图读者 (f)**：`C-1210-988` 的 6 行里 5 行早已迁、第 6 行 `graph_runtime_support.cpp` 批 1 `63b397b93a`；陈旧行删 6 条后 knownOutside 8→2；刀 2a = compile-gir 3 文件（33 臂）、刀 2b = stdlib 4 文件（84 臂，等 P1/until 落批）。
