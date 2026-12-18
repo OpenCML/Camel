@@ -12,7 +12,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["#include \"camel/rt.h\"", "#include \"camel/standalone/heap.h\"", "// CAMEL_LINK: modules=; libraries=camel-kernel; open=0", "A program of the kernel runtime", "rt::mod(", "int main(int argc, char **argv) {", "return camel::rt::run(1000, [&] { return program::entry(argc, argv); });"]
 expect_output_not_contains = ["bridge.h", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -24,7 +24,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["std::complex<double>{3.0, 4.0}", "std::complex<float>", "rt::complexDiv(", "rt::complexAbs(", "rt::pow(", "std::exp(", "rt::toText("]
 expect_output_not_contains = ["camel/core/", "libcamel", "TranslationRefused", "bridge"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 # A program of the kernel runtime does not print an entry value that is status-like (`int`, a `bool`, an `int!`
@@ -102,7 +102,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["struct Point {", "struct Swapped {", "using Spot = Point;"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 verify_script = """
 ({ input, assert }) => {
 const copy = input.normalized.stdout.match(/Point{(lit::[A-Za-z_][A-Za-z0-9_]*)\.x,\s*\1\.y}/)
@@ -782,7 +782,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["struct Shape {", "std::variant<std::monostate, Circle, Rect, Empty> value;", "Shape::make<", "rt::enumField<", "out += \"Shape::Circle\";"]
 expect_output_not_contains = ["camel/core/", "libcamel"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -821,7 +821,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["rt::toUpperCase(", "rt::toLowerCase("]
 expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
@@ -871,7 +871,7 @@ args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
 expect_stdout_contains = ["#include \"camel/rt.h\"", "rt::intShl<", "rt::intShr<"]
 expect_output_not_contains = ["bridge.h", "libcamel", "TranslationLinksRuntime", "camel/core/"]
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
 [[tests]]
