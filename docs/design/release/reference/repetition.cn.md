@@ -63,7 +63,7 @@ let nats = loop i = 0 while true do i + 1                     // 没有终点：
 eachExpr : 'each' eachFor eachIf? eachBy? ('do' (eachAtomicBody | blockExpr))?
 eachFor  : 'for'? pattern 'in' logicalOrExpr
 eachIf   : 'if' logicalOrExpr
-eachBy   : 'by' ('arrival' | keyExpr)
+eachBy   : 'by' keyExpr
 ```
 
 ```camel
@@ -124,7 +124,7 @@ let ws   = lines->map<f>->collect                    // 流收成数组
 
 ### 6.2 按到达：`each arrived`
 
-序列的第 k 位是第 k 个**完成**的那一轮的值。这是唯一让 `each` 的结果随调度变化的写法，所以必须写在头上；`arrival` 只在 `by` 后面有这个意思。`merge`、"谁先回来先处理谁"用它。
+序列的第 k 位是第 k 个**完成**的那一轮的值。这是唯一让 `each` 的结果随调度变化的写法，所以必须写在头上。`merge`、"谁先回来先处理谁"用它。
 
 ```camel
 let replies = each arrived for m in models->stream do ask(m, q)    // 谁先答谁在前
