@@ -21,6 +21,13 @@
  * the graph's id inside that unit, and the load turns those into program numbers
  * (`resolveUnitBody`, and `docs/design/module-cache/README.cn.md` on references to other units).
  *
+ * The body also carries its unit's type table. A `TypeId` is a handle this process gave a type and
+ * means nothing in another process, so a graph block names every type by its index in this table
+ * (0 is no type) and the table holds the stable descriptions (`camel/core/type/stable.h`) a reader
+ * interns again. The table has one entry per type the unit's blocks name, in the order the writer
+ * first met it; a reader builds its own index-to-`TypeId` map from the entries and hands it to each
+ * block load.
+ *
  * The format is canonical: every integer is four bytes little-endian, every string is a count and
  * then its bytes, and the graphs are written in ascending id order. Nothing is derived from
  * another field and nothing is padded, so encoding a body that was decoded from these bytes
@@ -41,9 +48,10 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 
 /// The body format's version. Raised when a field changes meaning, never when one is added; a body
 /// of another version is one this build does not read, which a reader answers as a miss. Version 2
-/// carries the unit's interface bytes, one `unit_interface.h` interface; it still has no top-level
-/// segment.
-inline constexpr std::uint32_t kBodyVersion = 2;
+/// added the unit's interface bytes, one `unit_interface.h` interface; version 3 adds the unit's
+/// type table and names types in graph blocks by its indices. No body carries a top-level segment
+/// yet.
+inline constexpr std::uint32_t kBodyVersion = 3;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -84,6 +92,9 @@ struct UnitBody {
     std::string interfaceBytes;
     /// How many top-level segments the body holds.
     std::uint32_t segmentCount = 0;
+    /// The unit's type table: index 0 is no type (not stored); entry `i` is the stable description
+    /// of local type `i + 1`. Each block the body holds names its types by these indices.
+    std::vector<std::string> typeTable;
     /// The body's graphs, in ascending `localId` order.
     std::vector<UnitBodyGraph> graphs;
 };

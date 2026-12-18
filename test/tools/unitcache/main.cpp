@@ -6,10 +6,11 @@
  *
  * The container is what a compiled unit is cached in (`docs/design/module-cache/README.cn.md`):
  * a text header of the keys a unit is valid under, then the unit's record, then the unit's own
- * bytes. A compile in this tree writes the header and the record and, for now, no unit bytes -- so
- * the reading a second compile gets is `RecordOnly`, every key agreeing and the record there and
- * the load that would follow the half no compile reaches. The unit's own bytes have a format of
- * their own (`unit_body.h`), and `--body` below is the check that writes and reads one.
+ * bytes. A compile in this tree writes the header and the record and, for a unit whose top level
+ * holds no values and whose types the stable descriptions can state, the unit's bytes too; the
+ * reading a second compile gets is `Hit` when every key agrees and the body loads, and `RecordOnly`
+ * when the container carries no body. The unit's own bytes have a format of their own
+ * (`unit_body.h`), and `--body` below is the check that writes and reads one.
  *
  * `--self-check` puts one source in a temporary directory, writes the record a compile of it
  * would write, reads the container back, and answers three things: the record that came back is
@@ -24,16 +25,17 @@
  * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
  * keys.
  *
- * `--body` is the unit's own bytes (`unit_body.h`), version 2, with its interface
- * (`unit_interface.h`): one body encoded, decoded and encoded again; its interface with two
- * overloads of one qualified name decoded and encoded again; a body of version 1 and a body whose
- * interface names another module, a graph outside its own graphs or one signature twice refused; its
+ * `--body` is the unit's own bytes (`unit_body.h`), version 3, with its type table and interface
+ * (`unit_interface.h`): one body encoded, decoded and encoded again; its type table read back
+ * unchanged; its interface with two overloads of one qualified name decoded and encoded again; a
+ * body of version 1 and a body whose interface names another module, a graph outside its own graphs
+ * or one signature twice refused; a body whose type table is missing or whose entry is not a stable
+ * description refused by a load, naming the table or the entry; its
  * callee table resolved under two numberings of the same program, where the units are named in
  * another order and so get other program numbers; and a container written with the body and read
- * back, which answers `RecordOnly` while a container carrying a version 1 body answers `Unreadable`.
+ * back, which answers `Hit` while a container carrying a version 1 body answers `Unreadable`.
  * The bytes round-trip unchanged, the two orders land every callee on the same graph, and the
- * container's answer stays `RecordOnly` -- the record and the unit's bytes are there, and the
- * loading half that would take them is not wired into the cache yet. The same check then compiles a
+ * container's answer is `Hit`. The same check then compiles a
  * small unit in process, builds its interface from the program's export surface, freezes two of its
  * function graphs into a body, loads them without a root and links them into a target program's
  * root, checks the exports the linked row gained, links a second unit that calls the first through
@@ -53,6 +55,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/type/stable.h"
 #include "camel/init.h"
 #include "camel/parse/parse.h"
 #include "camel/passes/trans/json/gir.h"
@@ -227,10 +230,12 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
 
     const std::vector<camel::runtime::GCGraph *> selected = {twice, quad};
     std::vector<const camel::runtime::GCGraph *> selectedConst = {twice, quad};
+    camel::core::type::StableTypeTableWriter typeWriter;
     camel::runtime::GraphBlockEncodeContext encodeContext;
     encodeContext.unitGraphs = std::span<const camel::runtime::GCGraph *const>(
         selectedConst.data(), selectedConst.size());
-    encodeContext.unitRoot = source->root();
+    encodeContext.unitRoot  = source->root();
+    encodeContext.typeTable = &typeWriter;
 
     std::vector<std::string> blocks;
     bool encodedAll = true;
@@ -254,6 +259,7 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     camel::compile::cache::UnitBody body;
     body.unit         = "unitload_lib";
     body.segmentCount = 1;
+    body.typeTable    = typeWriter.entries();
     bool allCalleesLocal = true;
     for (std::size_t i = 0; i < selected.size(); ++i) {
         camel::compile::cache::UnitBodyGraph unitGraph;
@@ -345,6 +351,34 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     }
 
     const char *names[] = {"u_twice", "u_quad"};
+
+    // A body whose table does not describe its graphs is refused by the loading half, with the
+    // table entry or the index named, rather than making a graph out of a wrong type.
+    {
+        camel::compile::cache::UnitBody noTable = bodyRead;
+        noTable.typeTable.clear();
+        camel::runtime::Program &scratch = *context->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult refused =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                noTable, camel::runtime::GraphId{1}, scratch);
+        std::cout << "     a body with no type table said: " << refused.detail << '\n';
+        check(
+            !refused.loaded && refused.detail.find("type table") != std::string::npos,
+            "a body without its type table is refused and the table is named");
+
+        camel::compile::cache::UnitBody badEntry = bodyRead;
+        badEntry.typeTable = {"not a stable type description"};
+        camel::runtime::Program &entryScratch = *context->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult badEntryLoad =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                badEntry, camel::runtime::GraphId{1}, entryScratch);
+        std::cout << "     a body with a bad type table entry said: " << badEntryLoad.detail
+                  << '\n';
+        check(
+            !badEntryLoad.loaded &&
+                badEntryLoad.detail.find("type table entry") != std::string::npos,
+            "a body with an unreadable type table entry is refused and the entry is named");
+    }
 
     // A load without a root: the graph arrives with no owner. This is the form a caller uses while
     // the unit's top-level segment does not exist yet. The target is a program of the same
@@ -750,13 +784,14 @@ void checkExportSurface(const std::filesystem::path &root) {
 /// container count a payload and check it. Second, that a callee of another unit is stored as that
 /// unit's key and an id, so that naming the same two units in another order lands every callee on
 /// the same graph: the program numbers move with the unit's base, the identity does not. Third, that
-/// a container carrying the body reads it back unchanged and still answers `RecordOnly`, because the
-/// loading half is not wired into the cache.
+/// a container carrying the body reads it back unchanged and answers `Hit`, because the loading half
+/// is wired into the cache.
 int checkBody() {
     std::cout << "== the body's bytes\n";
     camel::compile::cache::UnitBody body;
     body.unit         = "unit_check";
     body.segmentCount = 2;
+    body.typeTable    = {"\x01", "\x02"};
     camel::compile::cache::UnitInterface bodyInterface;
     bodyInterface.entries = {
         {"unit_check", "f", "(x: int) => int", 0},
@@ -806,6 +841,9 @@ int checkBody() {
         decoded.unit == body.unit && decoded.interfaceBytes == body.interfaceBytes &&
             decoded.segmentCount == body.segmentCount && decoded.graphs.size() == 2,
         "the unit's name, its interface, its segments and its two graphs came back");
+    check(
+        decoded.typeTable == body.typeTable,
+        "the unit's type table came back in the order it was written");
     check(
         decoded.graphs[1].callees.size() == 2 && decoded.graphs[1].callees[0].external &&
             decoded.graphs[1].callees[0].moduleKey == "math" &&
@@ -965,7 +1003,8 @@ int checkBody() {
         "each");
 
     // A container that carries the body: what a compiler with a unit to write would leave beside the
-    // source. The read answers `RecordOnly`, because the loading half is not wired into the cache.
+    // source. The read answers `Hit` because this build can load the body, and the body bytes are
+    // handed back unchanged.
     const std::filesystem::path root = scratchRoot();
     std::filesystem::create_directories(root);
     const std::string source = writeSource(root);

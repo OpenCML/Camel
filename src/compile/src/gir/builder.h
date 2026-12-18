@@ -18,6 +18,7 @@
 
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -26,7 +27,21 @@ namespace camel::runtime {
 class Program;
 }
 
+namespace camel::core::type {
+struct StableTypeContext;
+}
+
 namespace camel::compile::gir {
+
+/// A body the hit accepted could not be bound after the program was encoded. The preflight in
+/// `readUnitFromTheCache` reads every block and the type table before the hit; this names the
+/// remaining failure -- a cross-graph validation that only the bound program can run -- and keeps
+/// the unit, graph and field the link reported. It is not a cache miss the source can replace
+/// after the program exists, so it travels as itself instead of a generic internal error.
+class CacheBodyLoadFailure : public std::runtime_error {
+  public:
+    using std::runtime_error::runtime_error;
+};
 
 /// The graph builder of a program (design principles 10.1, "模块"; the graph model,
 /// docs/design/graph-model/README.cn.md 3.9). One builder serves every module of the program:
@@ -340,6 +355,9 @@ class Builder {
     /// The cache is a feature of the context's own program: a program of its own numbers its
     /// graphs afresh and is not read back or written.
     bool cacheAppliesToThisBuilder() const;
+    /// Resolves the named struct and enum declarations a cached body's type table describes
+    /// against the modules of this program.
+    camel::core::type::StableTypeContext stableTypeContext() const;
 
     /// Records that `unit` has just been given a graph, and with it the first id it was handed:
     /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).

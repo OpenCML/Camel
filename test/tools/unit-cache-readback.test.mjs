@@ -80,12 +80,32 @@ func main() sync {
 }
 `
 const EXPECTED_STDOUT = '42\n'
+const RULE_LIB = `import { Rule } from rewrite
+import { int_distribute } from rules
+
+func keep_rule(r: Rule) => int {
+    return 1
+}
+
+export func use_rule() => int {
+    return keep_rule(int_distribute)
+}
+`
+const RULE_MAIN = `import { use_rule } from rule_lib
+
+func main() sync {
+    println(use_rule())
+}
+`
+const RULE_STDOUT = '1\n'
 
 function writeCase() {
     fs.writeFileSync(path.join(work, 'lib.cml'), LIB)
     fs.writeFileSync(path.join(work, 'main.cml'), MAIN)
     fs.writeFileSync(path.join(work, 'value_lib.cml'), VALUE_LIB)
     fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
+    fs.writeFileSync(path.join(work, 'rule_lib.cml'), RULE_LIB)
+    fs.writeFileSync(path.join(work, 'rule_main.cml'), RULE_MAIN)
 }
 writeCase()
 
@@ -180,6 +200,44 @@ function fieldsOf(text) {
         if (space > 0) fields[line.slice(0, space)] = line.slice(space + 1)
     }
     return fields
+}
+
+/** Reads a little-endian 32-bit word out of a latin1 string, at a byte offset. */
+function readU32At(text, at) {
+    return (
+        (text.charCodeAt(at) |
+            (text.charCodeAt(at + 1) << 8) |
+            (text.charCodeAt(at + 2) << 16) |
+            (text.charCodeAt(at + 3) << 24)) >>>
+        0
+    )
+}
+
+/** Where the unit body starts in a container, and where its first type-table entry starts. */
+function bodyLayoutOf(text) {
+    const start = text.indexOf('CAMELCMB')
+    if (start < 0) throw new Error('the container has no unit body')
+    // magic, version, segment count, graph count, unit name, interface, then the type table.
+    let at = start + 8 + 4 + 4 + 4
+    for (let field = 0; field < 2; ++field) {
+        at += 4 + readU32At(text, at)
+    }
+    const count = readU32At(text, at)
+    return { start, typeCountAt: at, typeCount: count, firstEntryAt: at + 4 }
+}
+
+/** The container a real run wrote, with its unit body's version changed. */
+function withBadBodyVersion(text) {
+    const { start } = bodyLayoutOf(text)
+    return text.slice(0, start + 8) + '\x7f\x00\x00\x00' + text.slice(start + 12)
+}
+
+/** The container a real run wrote, with the first byte of its first type-table entry changed. */
+function withBadTypeEntry(text) {
+    const { typeCount, firstEntryAt } = bodyLayoutOf(text)
+    if (typeCount < 1) throw new Error('the container has no type-table entry to change')
+    // The entry is length-prefixed; its first description byte is a tag this format never writes.
+    return text.slice(0, firstEntryAt + 4) + '\x00' + text.slice(firstEntryAt + 5)
 }
 
 /** The container a real run wrote, with one or more header fields replaced and its record and body kept. */
@@ -341,6 +399,34 @@ check(
 putCache(real)
 const source = path.join(work, 'lib.cml')
 
+// --- a container whose body this build cannot read compiles from source rather than failing ----
+
+putCache(withBadBodyVersion(real))
+const badBodyVersion = run(['--time-phases'])
+check(
+    'a unit body of another version is a miss and the source is compiled instead',
+    badBodyVersion.status === 0 &&
+        badBodyVersion.stdout === EXPECTED_STDOUT &&
+        !badBodyVersion.stderr.includes('internal error') &&
+        cacheRows(badBodyVersion.stderr).some(
+            (row) => row.name === 'cache.unreadable' && row.detail.includes('body version')
+        ),
+    `exit ${badBodyVersion.status}, stdout ${JSON.stringify(badBodyVersion.stdout)}, rows ${describe(cacheRows(badBodyVersion.stderr))}, stderr ${JSON.stringify(badBodyVersion.stderr.slice(-400))}`
+)
+
+putCache(withBadTypeEntry(real))
+const badTypeEntry = run(['--time-phases'])
+check(
+    'a type table entry that is not a stable type description is a miss and the source is compiled instead',
+    badTypeEntry.status === 0 &&
+        badTypeEntry.stdout === EXPECTED_STDOUT &&
+        !badTypeEntry.stderr.includes('internal error') &&
+        cacheRows(badTypeEntry.stderr).some(
+            (row) => row.name === 'cache.keymismatch' && row.detail.includes('type table entry')
+        ),
+    `exit ${badTypeEntry.status}, stdout ${JSON.stringify(badTypeEntry.stdout)}, rows ${describe(cacheRows(badTypeEntry.stderr))}, stderr ${JSON.stringify(badTypeEntry.stderr.slice(-400))}`
+)
+
 putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '-' }))
 const sizeOnly = run(['--time-phases'])
 check(
@@ -415,6 +501,35 @@ check(
     'a stale container does not change what the run prints',
     stale.status === 0 && stale.stdout === cold.stdout && stale.stderr === cold.stderr,
     `exit ${stale.status}, stdout ${JSON.stringify(stale.stdout)} vs ${JSON.stringify(cold.stdout)}`
+)
+
+// --- a unit whose graph names a type with no stable description is not written ------------------
+
+clearCache()
+const rule = run(['--time-phases'], 'rule_main.cml')
+const ruleRows = cacheRows(rule.stderr)
+check(
+    'a unit whose graph names a type with no stable description runs and is not cached',
+    rule.status === 0 &&
+        rule.stdout === RULE_STDOUT &&
+        !rule.stderr.includes('internal error') &&
+        !fs.existsSync(cacheFile('rule_lib')) &&
+        ruleRows.some(
+            (row) =>
+                row.name === 'cache.miss' &&
+                row.detail.includes('rule_lib') &&
+                row.detail.includes('rewrite::Rule') &&
+                row.detail.includes('stable description')
+        ),
+    `exit ${rule.status}, stdout ${JSON.stringify(rule.stdout)}, stdout/no-container ${!fs.existsSync(cacheFile('rule_lib'))}, rows ${describe(ruleRows)}`
+)
+const ruleAgain = run([], 'rule_main.cml')
+check(
+    'the unit is compiled from source again on the next run and still prints its answer',
+    ruleAgain.status === 0 &&
+        ruleAgain.stdout === RULE_STDOUT &&
+        !fs.existsSync(cacheFile('rule_lib')),
+    `exit ${ruleAgain.status}, stdout ${JSON.stringify(ruleAgain.stdout)}`
 )
 
 fs.rmSync(work, { recursive: true, force: true })

@@ -285,8 +285,14 @@ UnitCacheKeys keysForUnit(const std::string &source);
 
 /// Records one answer as its `cache.<word>` phase under `moduleName`, with the line that decided a
 /// miss beside the unit's name. The builder asks `readUnitCache` itself so that it can refuse a
-/// body it cannot load before the phase says `hit`; this is the single place a cache row is opened.
+/// body it cannot load before the phase says `hit`; this opens the row a read answers and
+/// `recordCacheMiss` opens the one a read that was later not written answers.
 void recordCacheReading(std::string_view moduleName, const UnitCacheReading &reading);
+
+/// Records a miss the write side decided after the read side already answered: the unit was
+/// compiled from source and is not written, with `detail` saying what stopped the write. It is the
+/// same `cache.miss` row a read miss opens, so `--time-phases` reads every unit's fate one way.
+void recordCacheMiss(std::string_view moduleName, std::string_view detail);
 
 /// Asks the cache whether the unit of `modulePath` can be read back, records the answer as one
 /// `cache.<word>` phase under `moduleName`, and hands the whole answer back -- the record, the

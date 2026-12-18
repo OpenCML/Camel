@@ -46,6 +46,10 @@ class Program;
 class GCGraph;
 } // namespace camel::runtime
 
+namespace camel::core::type {
+struct StableTypeContext;
+}
+
 namespace camel::compile::cache {
 
 struct UnitBodyLoadResult {
@@ -71,9 +75,15 @@ struct UnitBodyLoadResult {
 ///
 /// The body's interface bytes and its segment count are not read here. A graph must name a segment
 /// the body has, and every graph block must be a function graph of this slice's format.
+///
+/// `typeContext`, when given, resolves the named struct and enum declarations the body's type
+/// table describes. A named type with no resolver, or one the resolver cannot find, refuses the
+/// load: the blocks cannot be rebuilt from a type the reader does not hold, and guessing one would
+/// make a cached graph mean something else.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
-    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {});
+    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
+    const camel::core::type::StableTypeContext *typeContext            = nullptr);
 
 } // namespace camel::compile::cache

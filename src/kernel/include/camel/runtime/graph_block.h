@@ -5,13 +5,13 @@
  * One frozen graph as a block of bytes: what a unit body carries and what a loader turns back into
  * a graph of a target program.
  *
- * The block is self-describing and versioned. Version 1.0 freezes the columns a GCGraph has today:
+ * The block is self-describing and versioned. Version 2.0 freezes the columns a GCGraph has today:
  * a 28-byte node record, the four input groups Norm, With, Sync and Order, 8-byte payload words,
  * and the permission, attribute and region columns. It is deliberately not the target layout of the
  * graph model's section 4.1 (a 16-byte node, Norm/With and 4-byte payload words): that layout
- * is the graph model's step 3 and is not the storage this tree has. A block of version 1.x is
+ * is the graph model's step 3 and is not the storage this tree has. A block of version 2.x is
  * therefore a transitional format, and a tree that stores graph blocks under the target layout
- * writes version 2.
+ * writes a later version.
  *
  * The format is a header, a section table and named sections, all little-endian. Each section is a
  * single byte string whose length the table states; counts are checked against the section before
@@ -36,13 +36,18 @@
  * whose owner, type-specialization root or inline source is outside both is refused rather than
  * silently left unresolved.
  *
- * The block carries no checksum and no signature: the container that stores it owns those. It also
+ * The block carries no checksum and no authentication of its own: the container that stores it owns
+ * those. It also
  * carries no source origins, node names, parameter names or value-move records; those are cold and
- * are not part of the canonical form. A graph's function signature is stored as the `TypeId` of its
- * closed interned form (`FunctionType::closed`): the type table already holds parameter names and
- * resources in that identity, so a block names a type the process holds and is not a durable type
- * encoding by itself. Graph names, the mangled name, capture names, the implementation kernel URI
- * and the declaration facts are kept in the block's metadata.
+ * are not part of the canonical form. A graph's function signature is stored as the index of its
+ * closed interned form (`FunctionType::closed`) in its unit body's type table: a `TypeId` is a
+ * process-local handle and is never written. Every type a block names -- a node's type, a function
+ * or closure type, a region's parameter type, a frame slot, the static data type and an operator's
+ * chosen signature in its payload -- is written as such a local index, 0 meaning no type. The unit
+ * body carries the table itself as stable descriptions (`camel/core/type/stable.h`); a reader
+ * interns the entries into its own type table and hands the block the local-index-to-`TypeId` map.
+ * A block cannot be read or written without that map. Graph names, the mangled name, capture
+ * names, the implementation kernel URI and the declaration facts are kept in the block's metadata.
  *
  * What encoding refuses, instead of dropping it: the unit root graph itself (a graph with no
  * owner), a graph in the non-executable state (one that has writings), an object constant in the
@@ -53,6 +58,7 @@
 
 #pragma once
 
+#include "camel/core/type/base.h"
 #include "camel/runtime/graph.h"
 
 #include <cstdint>
@@ -61,6 +67,10 @@
 #include <string>
 #include <string_view>
 
+namespace camel::core::type {
+class StableTypeTableWriter;
+}
+
 namespace camel::runtime {
 
 /// The block's eight-byte magic: a byte no text format starts with, then "CGB".
@@ -68,17 +78,18 @@ inline constexpr std::string_view kGraphBlockMagic = "\x89"
                                                      "CGB"
                                                      "\r\n\x1a\n";
 
-/// The block format this build writes and reads. Version 1.0 is the frozen current-column block
-/// described above; it is not the target block of the graph model's section 4.1.
-inline constexpr std::uint16_t kGraphBlockMajorVersion = 1;
+/// The block format this build writes and reads. Version 2.0 is the frozen current-column block
+/// described above; it is not the target block of the graph model's section 4.1. It names types by
+/// local index in its unit body's type table; version 1 wrote raw process TypeIds.
+inline constexpr std::uint16_t kGraphBlockMajorVersion = 2;
 inline constexpr std::uint16_t kGraphBlockMinorVersion = 0;
 
 /// A graph-scoped reference in the block's metadata: a local graph of the unit, the unit root, or
 /// no graph.
 inline constexpr std::uint32_t kGraphBlockRefNone     = 0xFFFFFFFFu;
 inline constexpr std::uint32_t kGraphBlockRefUnitRoot = 0xFFFFFFFEu;
-/// Reserved for a graph outside the unit. Version 1.0 encoders refuse it; a reader refuses it
-/// rather than treating it as no graph.
+/// Reserved for a graph outside the unit. Encoders refuse it; a reader refuses it rather than
+/// treating it as no graph.
 inline constexpr std::uint32_t kGraphBlockRefExternal = 0xFFFFFFFDu;
 
 /// The graphs one encoding call may name. `unitGraphs` assigns the unit-local ids in order; every
@@ -87,6 +98,10 @@ inline constexpr std::uint32_t kGraphBlockRefExternal = 0xFFFFFFFDu;
 struct GraphBlockEncodeContext {
     std::span<const GCGraph *const> unitGraphs;
     const GCGraph *unitRoot = nullptr;
+    /// The writer of the unit body's type table. Every type the block names gets its local index
+    /// from here; an id the writer's table does not hold and a type the stable description cannot
+    /// state refuse the encoding.
+    camel::core::type::StableTypeTableWriter *typeTable = nullptr;
 };
 
 /// A block, or the reason one cannot be written.
@@ -105,12 +120,23 @@ GraphBlockEncoding encodeGraphBlock(const GCGraph &graph, const GraphBlockEncode
 /// id the block names (an owner, a specialization root or an inline source) into a target graph id,
 /// or `kInvalidGraphId` when the unit does not hold it. `unitRoot` is the target id of the unit
 /// root, or `kInvalidGraphId` when this load has no unit root yet.
+///
+/// A caller that only wants to know whether a block can be rebuilt -- before it commits to a cache
+/// hit -- sets `preflightOnly`: the block is decoded and checked by the same reader as a load, and
+/// the answer names no graph because nothing is bound or created.
 struct GraphBlockLoadContext {
     Program *program = nullptr;
     GraphId id       = kInvalidGraphId;
     std::span<const GraphId> refs;
     std::function<GraphId(std::uint32_t)> resolveLocal;
     GraphId unitRoot = kInvalidGraphId;
+    /// The unit body's type table interned in this process: local index 1..n maps to the TypeId
+    /// now; index 0 means no type. Every local index a block names must be one of these entries.
+    std::span<const camel::core::type::TypeId> typeTable;
+    /// Decode and check the block, but create and bind no graph. The target program is read only
+    /// for the id-collision check; the load's `id`, `refs`, `resolveLocal` and `unitRoot` must
+    /// still be shaped like the real load's.
+    bool preflightOnly = false;
 };
 
 /// A graph bound into the target program, or the reason none was bound.

@@ -9,9 +9,10 @@
  * A unit is taken only when this slice can carry all of it: no top-level values (the body has no
  * top-level segment yet), no graph beyond the function graphs its declarations made (a generic
  * instance, an operator graph made while building, a function value or an object constant is not
- * in the body), and no graph reference outside the unit (graph block version 1.0 has no external
- * reference). The units that pass are exactly the function-only units the cache slice owns; the
- * others are compiled from source and the cache row says which of those facts stopped a body.
+ * in the body), and no call to a graph outside the unit's declared function graphs (the writer
+ * refuses a callee that is not one of them). The units that pass are exactly the function-only
+ * units the cache slice owns; the others are compiled from source and the cache row says which of
+ * those facts stopped a body.
  */
 
 #include "builder.h"
@@ -23,7 +24,10 @@
 #include "camel/compile/cache/unit_link.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/struct.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/stable.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
@@ -32,6 +36,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <format>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -57,6 +62,62 @@ std::string exitMangleOf(const camel::core::type::FunctionType *type) {
         return {};
     }
     return type->exitType()->mangle();
+}
+
+/// Reads a cached body's type table and decodes every block without binding anything: the same
+/// reader a hit will later use, so a body this process cannot rebuild is refused before it is
+/// accepted. The graphs the block names are given local stand-in numbers here; a hit that passes
+/// this step will bind the real ones when the program's numbering is final.
+bool preflightCachedBody(
+    const camel::compile::cache::UnitBody &body,
+    const camel::core::type::StableTypeContext &typeContext, std::string &why) {
+    std::vector<camel::core::type::TypeId> typeIds;
+    typeIds.reserve(body.typeTable.size() + 1);
+    typeIds.push_back(0);
+    for (std::size_t i = 0; i < body.typeTable.size(); ++i) {
+        camel::core::type::TypeId id = 0;
+        std::string detail;
+        if (!camel::core::type::internStableType(body.typeTable[i], id, detail, &typeContext) ||
+            id == 0) {
+            why = "type table entry " + std::to_string(i + 1) +
+                  " cannot be read: " + (detail.empty() ? "the description names no type" : detail);
+            return false;
+        }
+        typeIds.push_back(id);
+    }
+    const std::uint64_t first = 2;
+    const std::size_t count   = body.graphs.size();
+    auto resolveLocal         = [first, count](std::uint32_t local) -> camel::runtime::GraphId {
+        if (local >= count) {
+            return camel::runtime::kInvalidGraphId;
+        }
+        return static_cast<camel::runtime::GraphId>(first + local);
+    };
+    camel::runtime::Program scratch;
+    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
+        const camel::compile::cache::UnitBodyGraph &graph = body.graphs[i];
+        std::vector<camel::runtime::GraphId> refs;
+        refs.reserve(graph.callees.size());
+        for (std::size_t j = 0; j < graph.callees.size(); ++j) {
+            refs.push_back(static_cast<camel::runtime::GraphId>(first + j));
+        }
+        camel::runtime::GraphBlockLoadContext context;
+        context.program      = &scratch;
+        context.id           = static_cast<camel::runtime::GraphId>(1);
+        context.refs         = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
+        context.resolveLocal = resolveLocal;
+        context.unitRoot     = static_cast<camel::runtime::GraphId>(first + count);
+        context.typeTable =
+            std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
+        context.preflightOnly = true;
+        const camel::runtime::GraphBlockLoad checked =
+            camel::runtime::loadGraphBlock(graph.block, context);
+        if (!checked.loaded) {
+            why = "graph " + std::to_string(i) + ": " + checked.detail;
+            return false;
+        }
+    }
+    return true;
 }
 
 /// One declared graph's post-body state, decoded and checked against the declaration before
@@ -173,6 +234,117 @@ bool prepareCachedGraphEffects(
 bool Builder::cacheAppliesToThisBuilder() const {
     return cacheProgram_ && context_ != nullptr && program_ != nullptr &&
            program_->exports_ != nullptr && program_->exports_ == &context_->programExports();
+}
+
+camel::core::type::StableTypeContext Builder::stableTypeContext() const {
+    camel::core::type::StableTypeContext context;
+    context.named = [this](
+                        bool isEnum,
+                        std::string_view moduleName,
+                        std::string_view name,
+                        std::span<camel::core::type::Type *const>
+                            args,
+                        std::string &detail) -> camel::core::type::Type * {
+        const std::string typeName(name);
+        const Reference reference(typeName);
+        std::size_t moduleMatches = 0;
+        for (ModuleUnit *unit : program_->unitOrder_) {
+            if (unit != nullptr && unit->module != nullptr && unit->module->name() == moduleName) {
+                ++moduleMatches;
+            }
+        }
+        if (moduleMatches == 0) {
+            detail = std::format("module '{}' is not one of this program's units", moduleName);
+            return nullptr;
+        }
+        if (moduleMatches > 1) {
+            detail = std::format(
+                "more than one unit of this program is named '{}', so a type of it has no one "
+                "declaration to name",
+                moduleName);
+            return nullptr;
+        }
+        for (ModuleUnit *unit : program_->unitOrder_) {
+            if (unit == nullptr || unit->module == nullptr || unit->module->name() != moduleName) {
+                continue;
+            }
+            camel::core::type::Type *declared = nullptr;
+            const auto found                  = unit->typeDecls.find(reference);
+            if (found != unit->typeDecls.end()) {
+                declared = found->second;
+            } else if (const auto exported = unit->module->getExportedType(reference)) {
+                declared = *exported;
+            }
+            if (declared == nullptr) {
+                detail = std::format("module '{}' declares no type '{}'", moduleName, name);
+                return nullptr;
+            }
+            if (isEnum) {
+                camel::core::type::EnumType *enumType = camel::core::type::asEnumType(declared);
+                if (enumType == nullptr || enumType->decl() == nullptr) {
+                    detail = std::format(
+                        "module '{}' names '{}' as an enum and declares another kind of type",
+                        moduleName,
+                        name);
+                    return nullptr;
+                }
+                if (enumType->decl()->params().size() != args.size()) {
+                    detail = std::format(
+                        "enum '{}::{}' takes {} type argument(s) and the description gives {}",
+                        moduleName,
+                        name,
+                        enumType->decl()->params().size(),
+                        args.size());
+                    return nullptr;
+                }
+                if (enumType->decl()->generic() && args.empty()) {
+                    detail = std::format(
+                        "enum '{}::{}' is generic and the description names its prototype, not an "
+                        "instance",
+                        moduleName,
+                        name);
+                    return nullptr;
+                }
+                return camel::core::type::EnumType::get(enumType->decl(), args);
+            }
+            if (declared->code() != camel::core::type::TypeCode::Struct) {
+                detail = std::format(
+                    "module '{}' names '{}' as a struct and declares another kind of type",
+                    moduleName,
+                    name);
+                return nullptr;
+            }
+            auto *structType = static_cast<camel::core::type::StructType *>(declared);
+            if (structType->decl() == nullptr) {
+                detail = std::format(
+                    "struct '{}::{}' has no declaration to instantiate",
+                    moduleName,
+                    name);
+                return nullptr;
+            }
+            if (structType->decl()->params().size() != args.size()) {
+                detail = std::format(
+                    "struct '{}::{}' takes {} type argument(s) and the description gives {}",
+                    moduleName,
+                    name,
+                    structType->decl()->params().size(),
+                    args.size());
+                return nullptr;
+            }
+            if (structType->decl()->generic() && args.empty()) {
+                detail = std::format(
+                    "struct '{}::{}' is generic and the description names its prototype, not an "
+                    "instance",
+                    moduleName,
+                    name);
+                return nullptr;
+            }
+            return camel::core::type::StructType::get(structType->decl(), args);
+        }
+        detail = std::format("module '{}' is not one of this program's units", moduleName);
+        return nullptr;
+    };
+    return context;
 }
 
 std::vector<camel::runtime::GraphId> Builder::declaredFunctionGraphs(const ModuleUnit &unit) const {
@@ -411,6 +583,13 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         break;
                     }
                 }
+                if (why.empty()) {
+                    const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+                    std::string preflightWhy;
+                    if (!preflightCachedBody(reading.body, typeContext, preflightWhy)) {
+                        why = "the cached body cannot be read in this program: " + preflightWhy;
+                    }
+                }
                 std::vector<PreparedGraphEffect> prepared;
                 if (why.empty() && !prepareCachedGraphEffects(
                                        unit.module->name(),
@@ -541,6 +720,12 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
     if (!cacheAppliesToThisBuilder() || program.root() == nullptr) {
         return;
     }
+    const auto failLoad = [](const std::string &unitName, const std::string &why) -> void {
+        camel::compile::cache::recordCacheMiss(
+            unitName,
+            "the cached body could not be loaded: " + why);
+        throw CacheBodyLoadFailure(why);
+    };
     for (ModuleUnit *unit : program_->unitOrder_) {
         if (unit == nullptr || unit->module == nullptr) {
             continue;
@@ -552,13 +737,15 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
         auto &info                                          = found->second;
         const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
         if (declared.empty()) {
-            throw std::runtime_error(
+            failLoad(
+                unit->module->name(),
                 "a cached unit has no declared function graph: " + unit->module->name());
         }
         const std::uint32_t first = graphNumber(declared.front());
         for (std::size_t i = 0; i < declared.size(); ++i) {
             if (graphNumber(declared[i]) != first + i) {
-                throw std::runtime_error(
+                failLoad(
+                    unit->module->name(),
                     "a cached unit's graphs are not one stretch: " + unit->module->name());
             }
         }
@@ -570,17 +757,20 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             program.bind(declared[i], nullptr);
         }
         std::vector<camel::compile::cache::UnitNumbering> otherUnits;
+        const camel::core::type::StableTypeContext typeContext = stableTypeContext();
         const auto linked = camel::compile::cache::linkUnitBodyIntoProgram(
             info.body,
             declared.front(),
             program.root()->id(),
             program,
             program_->loadedUnits_,
-            otherUnits);
+            otherUnits,
+            &typeContext);
         if (!linked.linked) {
-            throw std::runtime_error(
+            failLoad(
+                unit->module->name(),
                 "the cached body of unit '" + unit->module->name() +
-                "' cannot be loaded: " + linked.detail);
+                    "' cannot be loaded: " + linked.detail);
         }
         info.loaded = true;
     }
@@ -604,6 +794,37 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         const bool isEntry = context_->mainModule() == unit->module;
         if (isEntry) {
+            continue;
+        }
+        // A type's nominal key is its module's name. Two units of one program sharing a name leave
+        // a description of that module's type with no one declaration to name, so no unit of such
+        // a program is written: the next run compiles from source instead of guessing which unit a
+        // type table entry meant.
+        std::string duplicatedModule;
+        for (ModuleUnit *left : program_->unitOrder_) {
+            if (left == nullptr || left->module == nullptr) {
+                continue;
+            }
+            for (ModuleUnit *right : program_->unitOrder_) {
+                if (right != nullptr && right != left && right->module != nullptr &&
+                    right->module->name() == left->module->name()) {
+                    duplicatedModule = left->module->name();
+                    break;
+                }
+            }
+            if (!duplicatedModule.empty()) {
+                break;
+            }
+        }
+        if (!duplicatedModule.empty()) {
+            const std::string reason = "two units of this program are named '" + duplicatedModule +
+                                       "', so a type of theirs has no one module to name";
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: {}.",
+                unit->module->name(),
+                reason);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), reason);
             continue;
         }
         if (!unit->values.empty()) {
@@ -689,10 +910,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 unit->module->name());
             continue;
         }
+        camel::core::type::StableTypeTableWriter typeWriter;
         camel::runtime::GraphBlockEncodeContext context;
         context.unitGraphs =
             std::span<const camel::runtime::GCGraph *const>(graphs.data(), graphs.size());
-        context.unitRoot = program.root();
+        context.unitRoot  = program.root();
+        context.typeTable = &typeWriter;
         camel::compile::cache::UnitBody body;
         body.unit           = unit->module->name();
         body.interfaceBytes = info.interfaceBytes;
@@ -740,8 +963,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         if (!encodedAll) {
             CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", unit->module->name(), why);
+            camel::compile::cache::recordCacheMiss(unit->module->name(), why);
             continue;
         }
+        body.typeTable = typeWriter.entries();
         const camel::compile::cache::UnitBodyEncoding bodyEncoded =
             camel::compile::cache::encodeUnitBody(body);
         if (!bodyEncoded.encoded) {
@@ -750,6 +975,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 "Module '{}' is not cached: its body cannot be encoded: {}.",
                 unit->module->name(),
                 bodyEncoded.detail);
+            camel::compile::cache::recordCacheMiss(
+                unit->module->name(),
+                "its body cannot be encoded: " + bodyEncoded.detail);
             continue;
         }
         camel::compile::cache::UnitRecord record;
@@ -774,6 +1002,9 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
                 "Module '{}' was not cached: {}.",
                 unit->module->name(),
                 written.detail);
+            camel::compile::cache::recordCacheMiss(
+                unit->module->name(),
+                "the container was not written: " + written.detail);
             continue;
         }
         info.written = true;
