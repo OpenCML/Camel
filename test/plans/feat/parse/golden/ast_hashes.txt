@@ -5293,7 +5293,7 @@ c433aa4cc3992cea ok test/cases/opt/inline/arg_node_keeps_caller_type.cml
 ebf23ef1778772ce ok test/cases/opt/inline/body_chain_verbatim.cml
 efae2293f15543d8 ok test/cases/opt/inline/branch_arm_behavior.cml
 76596a77c2a788be ok test/cases/opt/inline/compute_node_size_at_limit.cml
-08adc398b533888d ok test/cases/opt/inline/compute_node_size_over_limit.cml
+ad97fc6a6fdd6440 ok test/cases/opt/inline/compute_node_size_over_limit.cml
 6c1ce0b28513f786 ok test/cases/opt/inline/consecutive_sync_calls.cml
 aabe3f7fc7c73e47 ok test/cases/opt/inline/empty_entry_targets_fallback.cml
 910afda976d9b058 ok test/cases/opt/inline/entry_multi_target_with_sync.cml
@@ -5559,7 +5559,7 @@ a287d3616a4fc582 ok test/cases/trans/canon_order_run.cml
 6f084205a39522cf ok test/cases/trans/jgir_loop_state_port.cml
 503d54e49ffc1de1 ok test/cases/trans/library_module.cml
 44e3d9afed4bf101 ok test/cases/trans/port_fill_metadata.cml
-38409ed5b976e2e9 ok test/cases/trans/annotated/boundaries.cml
+4dd6241854486d03 ok test/cases/trans/annotated/boundaries.cml
 b4a1ba609bcf348d ok test/cases/trans/annotated/effect_union.cml
 1a9ee2803f54a41d ok test/cases/trans/cml/arm_read.cml
 ed0278ca54460778 ok test/cases/trans/cml/arm_write.cml
