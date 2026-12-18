@@ -15,7 +15,7 @@
  * the process's stack limit (Unix) or the executable's stack size (Windows) where that is larger.
  *
  * A thread can also be given its size: the programs std::cpp writes run their `main` on one
- * whose stack has room for the recursion limit (camel/standalone/core.h). Those programs
+ * whose stack has room for the recursion limit (camel/rt/core.h). Those programs
  * include this header, so it uses the standard library and the platform's thread API only.
  */
 

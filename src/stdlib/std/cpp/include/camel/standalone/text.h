@@ -14,7 +14,9 @@
  */
 
 #pragma once
+
 #include "array.h"
+#include "camel/rt.h"
 #include "opt.h"
 #include "str.h"
 
@@ -26,6 +28,8 @@
 #include <string>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// `str:codepoints`: the code points of the text as numbers, one step a code point. A string is
 /// always valid UTF-8 (design principles 11.1), so the walk always moves forward.

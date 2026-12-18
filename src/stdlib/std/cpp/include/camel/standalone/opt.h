@@ -13,12 +13,16 @@
 
 #pragma once
 
+#include "camel/rt.h"
+
 #include "camel/standalone/str.h"
 
 #include <optional>
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The value of an expression of type `void` where one has to be kept (the payload of a `void!`).
 struct Unit {

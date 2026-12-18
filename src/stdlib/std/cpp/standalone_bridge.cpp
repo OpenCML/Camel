@@ -252,7 +252,7 @@ const Type *typeOfValue(camel::core::rtdata::Object *object) {
 ///
 /// The elements of a compact array of pure data are the bytes of the element type itself, and that
 /// type's bits are the program's too: `float`, `double`, `int32_t`, `int64_t`, `bool`, the two
-/// sixteen-bit halves (camel/standalone/half.h writes the pattern camel/core/rtdata/half.h writes)
+/// sixteen-bit halves (camel/rt/half.h writes the pattern camel/core/rtdata/half.h writes)
 /// and the complexes make the same run of bytes on either side. So the run is copied as it lies,
 /// which is the copy this conversion costs and accepts. An element the runtime traces (a string, an
 /// array, a struct) has no such bytes, and a view stores its elements behind an index table: no

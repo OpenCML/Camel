@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
+#include "camel/rt/core.h"
 #include "camel/utils/utf8.h"
 
 #include <algorithm>
@@ -34,6 +34,8 @@
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 class Str {
   public:

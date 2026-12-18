@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
+#include "camel/rt/core.h"
 
 #include <cstddef>
 #include <functional>
@@ -30,6 +30,8 @@
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// One step of a tail call: either the value an activation gives back already, or the next
 /// activation to run. Statements that tail-call a function return one of these instead of calling

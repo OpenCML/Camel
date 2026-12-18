@@ -71,7 +71,7 @@ const SOURCE_EXTENSIONS = new Set(['.c', '.cc', '.cpp', '.h', '.hpp', '.hh'])
 // `CAMEL_HOME` needs no line at all: it names the installation the run was started from.
 const LEDGER = [
     {
-        at: 'src/stdlib/std/cpp/include/camel/standalone/core.h:run',
+        at: 'src/kernel/include/camel/rt/core.h:run',
         reads: 'CAMEL_TIME',
         owner: 'the environment-variable queue, core batch',
         why: 'a std::cpp generated program reports the wall time of its own `main` when this is set (one line, `camel-time exec_ns=<n>`, off by default): the timing report the standalone program is asked for',

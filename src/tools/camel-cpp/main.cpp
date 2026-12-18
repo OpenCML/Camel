@@ -9,11 +9,11 @@
  * It runs `camel <file.cml> [passes] std::cpp std::nop` (the `camel` next to this tool), so the
  * program is translated without being run, and gets the C++ of the program. It writes it next to
  * the executable as <name>.cpp, and builds it with the C++ compiler ($CXX, else c++ / clang++)
- * and the headers of the installation ($CAMEL_HOME/include). A standalone program needs nothing
- * else; a program that uses operators of runtime modules carries a `CAMEL_LINK` manifest at the
- * top of its C++ and is linked against the kernel, the module archives of its link closure and
- * std from the installation, statically. It needs no module file and no shared Camel library when
- * it runs (docs/design/cpp-standalone/README.cn.md section 10).
+ * and the headers of the installation ($CAMEL_HOME/include). Every program carries a
+ * `CAMEL_LINK` manifest at the top of its C++ and is linked against the archives it names
+ * (the kernel, and for a program of runtime modules, the modules' link closure and std) from the
+ * installation, statically. It needs no module file and no shared Camel library when it runs
+ * (docs/design/cpp-standalone/README.cn.md section 10).
  */
 
 #include "camel/utils/install_layout.h"
@@ -125,11 +125,11 @@ std::optional<LinkManifest> readLinkManifest(const std::string &text) {
 }
 
 std::string archiveLibrary(const std::string &name, const fs::path &lib) {
-    auto archive = [&](const std::string &stem) {
+    auto archive = [&](const std::string &stem) -> std::string {
 #ifdef _WIN32
-        return lib / (stem + ".lib");
+        return (lib / (stem + ".lib")).string();
 #else
-        return lib / ("lib" + stem + ".a");
+        return (lib / ("lib" + stem + ".a")).string();
 #endif
     };
     if (name == "camel-kernel") {
@@ -207,20 +207,18 @@ int main(int argc, char *argv[]) {
     text << in.rdbuf();
     const std::string generated                = text.str();
     const std::optional<LinkManifest> manifest = readLinkManifest(generated);
-    const bool bridged = generated.find("camel/standalone/bridge.h") != std::string::npos;
-    if (bridged && !manifest) {
-        std::cerr << "[camel-cpp] " << cpp
-                  << " uses runtime modules but carries no CAMEL_LINK manifest" << std::endl;
+    if (!manifest) {
+        std::cerr << "[camel-cpp] " << cpp << " carries no CAMEL_LINK manifest" << std::endl;
         return 1;
     }
-    if (manifest && manifest->open) {
+    if (manifest->open) {
         std::cerr << "[camel-cpp] open programs (link=open) are not linked yet" << std::endl;
         return 1;
     }
 
     std::string build = compiler() + " -std=c++20 -O2 -ffp-contract=off -I" +
                         quoted(home / "include") + " " + quoted(cpp) + " -o " + quoted(executable);
-    if (manifest) {
+    {
         // The executable carries the kernel, the modules and std statically. The manifest names
         // those archives in link order; the installation holds them beside the headers.
         const fs::path lib = home / "libs";
@@ -254,8 +252,7 @@ int main(int argc, char *argv[]) {
         std::cerr << "[camel-cpp] the C++ compiler failed on " << cpp << std::endl;
         return 1;
     }
-    std::cerr << "[camel-cpp] " << executable.string()
-              << (manifest ? " (links the Camel runtime statically)" : " (standalone)")
+    std::cerr << "[camel-cpp] " << executable.string() << " (links the Camel runtime statically)"
               << std::endl;
     return 0;
 }

@@ -15,7 +15,7 @@
  *
  * A call of the function itself whose value is the function's value, with nothing after it, is
  * a jump back to the start: the body is a loop and the call assigns the parameters. Every
- * other call passes the count of open calls on (camel/standalone/core.h, rt::call), which
+ * other call passes the count of open calls on (camel/rt/core.h, rt::call), which
  * checks the recursion limit at the call.
  */
 

@@ -153,7 +153,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "integer_wraparound_cpp"
-desc = "`std::cpp` prints the program as standalone C++, and the integer arithmetic of the printed program is the wrapping helpers of the standalone runtime -- `rt::add`, `rt::sub`, `rt::mul`, `rt::neg`, `rt::div` -- not a C++ `+`, `-` or `*` on two signed values. The helpers are written in `camel/standalone/num.h` in the unsigned type and converted back, the same writing the kernels use, so the printed program computes the six values the four back ends print. The entry pins the helper calls; a printed sum of two `int64_t` would fail it."
+desc = "`std::cpp` prints the program as C++ for the kernel runtime, and the integer arithmetic of the printed program is the wrapping helpers of the kernel runtime -- `rt::add`, `rt::sub`, `rt::mul`, `rt::neg`, `rt::div` -- not a C++ `+`, `-` or `*` on two signed values. The helpers are written in `camel/rt/num.h` in the unsigned type and converted back, the same writing the kernels use, so the printed program computes the six values the four back ends print. The entry pins the helper calls; a printed sum of two `int64_t` would fail it."
 kind = "behavior"
 case = "../../../cases/linear/runtime/integer_wraparound.cml"
 args = ["${case}", "std::cpp", "std::nop"]

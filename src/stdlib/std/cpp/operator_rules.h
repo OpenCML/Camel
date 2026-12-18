@@ -77,7 +77,7 @@ class OperatorCall {
     virtual std::optional<camel::runtime::UpdateVerdict> reuseVerdict() const = 0;
 
     /// The C++ text of argument `i` to pass to an overloaded runtime function: a bare literal
-    /// is written with its type when every argument is one (camel/standalone/num.h).
+    /// is written with its type when every argument is one (camel/rt/num.h).
     std::string operand(size_t i) const;
 };
 

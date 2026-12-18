@@ -18,10 +18,14 @@
 #ifndef CAMEL_STANDALONE_FOREIGN_H
 #define CAMEL_STANDALONE_FOREIGN_H
 
+#include "camel/rt.h"
+
 #include <string>
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// A counted handle to a value the runtime owns. Copying adds a count, moving does not, destroying
 /// takes one and releases the object at zero.

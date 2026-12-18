@@ -16,6 +16,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/rt/complex.h"
 #include "camel/utils/assert.h"
 #include "camel/utils/int_div.h"
 
@@ -30,36 +31,6 @@
 #include <limits>
 
 #include "camel/core/error/runtime.h"
-
-namespace {
-
-// The four integer operations of the language wrap around at the type's width (design principles
-// 5.1): two's-complement arithmetic, computed here in the unsigned type, which C++ defines, and
-// converted back to the same bits. A signed sum that overflows is undefined in C++ -- a build may
-// answer anything, may drop the test that depends on it, and two of its back ends may disagree --
-// so no kernel of this file writes one. The `std::cpp` translation writes the same wrap into the
-// standalone program it prints (`camel/standalone/num.h`), which is where its arithmetic wraps too.
-template <std::signed_integral T> constexpr T wrappedAdd(T left, T right) {
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(static_cast<U>(left) + static_cast<U>(right));
-}
-
-template <std::signed_integral T> constexpr T wrappedSub(T left, T right) {
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(static_cast<U>(left) - static_cast<U>(right));
-}
-
-template <std::signed_integral T> constexpr T wrappedMul(T left, T right) {
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(static_cast<U>(left) * static_cast<U>(right));
-}
-
-template <std::signed_integral T> constexpr T wrappedNeg(T value) {
-    using U = std::make_unsigned_t<T>;
-    return static_cast<T>(U{0} - static_cast<U>(value));
-}
-
-} // namespace
 
 namespace mm = camel::core::mm;
 using namespace camel::core::error;
@@ -126,7 +97,7 @@ std::complex<T> complexCompute(const Complex *left, const Complex *right, Comple
     case ComplexOp::Mul:
         return a * b;
     case ComplexOp::Div:
-        return a / b;
+        return camel::rt::complexDiv(a, b);
     }
     return {};
 }
@@ -151,30 +122,10 @@ template <typename T> slot_t complexNegate(ArgsView &norm, TypeCode code) {
             mm::autoSpace()));
 }
 
-// `z ^ n` with an integer n: repeated squaring, so `z ^ 2` is exactly `z * z` and every step
-// is one of the language's multiplications. A negative n is the reciprocal of the positive
-// power; the zero base gives an infinity, as `0.0 ^ -1` does for the real types (no fault).
-template <typename T>
-std::complex<T> integerPower(const std::complex<T> &base, long long exponent) {
-    const bool negative     = exponent < 0;
-    unsigned long long rest = negative ? 0ULL - static_cast<unsigned long long>(exponent)
-                                       : static_cast<unsigned long long>(exponent);
-    std::complex<T> result{1, 0};
-    std::complex<T> factor = base;
-    while (rest != 0) {
-        if ((rest & 1ULL) != 0) {
-            result *= factor;
-        }
-        rest >>= 1U;
-        if (rest != 0) {
-            factor *= factor;
-        }
-    }
-    if (negative) {
-        result = std::complex<T>{1, 0} / result;
-    }
-    return result;
-}
+// `z ^ n` with an integer n is the shared repeated squaring (`camel/rt/complex.h`), so `z ^ 2` is
+// exactly `z * z` and every step is one of the language's multiplications. A negative n is the
+// reciprocal of the positive power; the zero base gives an infinity, as `0.0 ^ -1` does for the
+// real types (no fault).
 
 // `z ^ w`: an exponent that is a whole number (imaginary part zero, real part an integer a
 // double holds exactly) is the integer power above; every other exponent goes through
@@ -184,7 +135,7 @@ std::complex<T> complexPower(const std::complex<T> &base, const std::complex<T> 
     const T real = exponent.imag() == T{0} ? exponent.real() : std::numeric_limits<T>::quiet_NaN();
     if (std::isfinite(real) && std::trunc(real) == real &&
         real >= static_cast<T>(-9007199254740992.0) && real <= static_cast<T>(9007199254740992.0)) {
-        return integerPower<T>(base, static_cast<long long>(real));
+        return camel::rt::detail::integerPower<T>(base, static_cast<long long>(real));
     }
     return std::pow(base, exponent);
 }
@@ -197,7 +148,7 @@ std::complex<T> powerOperand(const Complex *base, ArgsView &norm, size_t index) 
     const long long exponent = norm.code(index) == TypeCode::Int32
                                    ? static_cast<long long>(norm.get<Int32>(index))
                                    : static_cast<long long>(norm.get<Int64>(index));
-    return integerPower<T>(asComplex<T>(base), exponent);
+    return camel::rt::detail::integerPower<T>(asComplex<T>(base), exponent);
 }
 
 template <typename T> slot_t complexPowBinary(ArgsView &norm, TypeCode code, bool assign) {
@@ -260,7 +211,7 @@ slot_t __builtin__assn_add_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs         = wrappedAdd(lhs, rhs);
+    lhs         = camel::utils::wrapAdd(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -269,7 +220,7 @@ slot_t __builtin__assn_add_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs         = wrappedAdd(lhs, rhs);
+    lhs         = camel::utils::wrapAdd(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -303,7 +254,7 @@ slot_t __builtin__assn_sub_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs         = wrappedSub(lhs, rhs);
+    lhs         = camel::utils::wrapSub(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -312,7 +263,7 @@ slot_t __builtin__assn_sub_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs         = wrappedSub(lhs, rhs);
+    lhs         = camel::utils::wrapSub(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -339,7 +290,7 @@ slot_t __builtin__assn_mul_i__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int32 lhs   = cell->get<Int32>(0);
     Int32 rhs   = norm.get<Int32>(1);
-    lhs         = wrappedMul(lhs, rhs);
+    lhs         = camel::utils::wrapMul(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -348,7 +299,7 @@ slot_t __builtin__assn_mul_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Tuple *cell = variableOf(norm);
     Int64 lhs   = cell->get<Int64>(0);
     Int64 rhs   = norm.get<Int64>(1);
-    lhs         = wrappedMul(lhs, rhs);
+    lhs         = camel::utils::wrapMul(lhs, rhs);
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -539,13 +490,13 @@ slot_t __builtin__ge_s__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__add_ii__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 left  = norm.get<Int32>(0);
     Int32 right = norm.get<Int32>(1);
-    return toSlot(wrappedAdd(left, right));
+    return toSlot(camel::utils::wrapAdd(left, right));
 }
 
 slot_t __builtin__add_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 left  = norm.get<Int64>(0);
     Int64 right = norm.get<Int64>(1);
-    return toSlot(wrappedAdd(left, right));
+    return toSlot(camel::utils::wrapAdd(left, right));
 }
 
 slot_t __builtin__add_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -571,13 +522,13 @@ slot_t __builtin__add_ss__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__sub_ii__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int32 lhs = norm.get<Int32>(0);
     Int32 rhs = norm.get<Int32>(1);
-    return toSlot(wrappedSub(lhs, rhs));
+    return toSlot(camel::utils::wrapSub(lhs, rhs));
 }
 
 slot_t __builtin__sub_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Int64 lhs = norm.get<Int64>(0);
     Int64 rhs = norm.get<Int64>(1);
-    return toSlot(wrappedSub(lhs, rhs));
+    return toSlot(camel::utils::wrapSub(lhs, rhs));
 }
 
 slot_t __builtin__sub_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -599,13 +550,13 @@ slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, Context &ctx) {
     case TypeCode::Int32: {
         Int32 lhs = norm.get<Int32>(0);
         Int32 rhs = norm.get<Int32>(1);
-        return toSlot(wrappedMul(lhs, rhs));
+        return toSlot(camel::utils::wrapMul(lhs, rhs));
     }
 
     case TypeCode::Int64: {
         Int64 lhs = norm.get<Int64>(0);
         Int64 rhs = norm.get<Int64>(1);
-        return toSlot(wrappedMul(lhs, rhs));
+        return toSlot(camel::utils::wrapMul(lhs, rhs));
     }
 
     case TypeCode::Float32: {
@@ -859,12 +810,12 @@ slot_t __builtin__neg__(ArgsView &with, ArgsView &norm, Context &ctx) {
     switch (t) {
     case TypeCode::Int32: {
         Int32 v = norm.get<Int32>(0);
-        return toSlot(wrappedNeg(v));
+        return toSlot(camel::utils::wrapNeg(v));
     }
 
     case TypeCode::Int64: {
         Int64 v = norm.get<Int64>(0);
-        return toSlot(wrappedNeg(v));
+        return toSlot(camel::utils::wrapNeg(v));
     }
 
     case TypeCode::Float32: {

@@ -8,6 +8,27 @@
 
 namespace camel::utils {
 
+/// Signed `+`, `-`, `*` and unary `-` as the language's integer arithmetic does them: wrap
+/// around in two's complement, so the result is the same whether or not the compiler was told
+/// signed overflow is undefined (design principles 5.1). The generated program and the builtin
+/// operators both write their arithmetic through these four.
+template <std::signed_integral T> constexpr T wrapAdd(T a, T b) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(a) + static_cast<U>(b));
+}
+template <std::signed_integral T> constexpr T wrapSub(T a, T b) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(a) - static_cast<U>(b));
+}
+template <std::signed_integral T> constexpr T wrapMul(T a, T b) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(a) * static_cast<U>(b));
+}
+template <std::signed_integral T> constexpr T wrapNeg(T a) {
+    using U = std::make_unsigned_t<T>;
+    return static_cast<T>(static_cast<U>(0) - static_cast<U>(a));
+}
+
 /// The quotient `lhs / rhs` of the language, `rhs` not zero (the caller raises DivisionByZero).
 /// One integer quotient does not fit its type: the smallest value divided by -1. The C++ `/` is
 /// undefined there and traps on x86 (SIGFPE). Here it wraps around to the smallest value, as

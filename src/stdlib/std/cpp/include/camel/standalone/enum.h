@@ -16,6 +16,8 @@
 
 #pragma once
 
+#include "camel/rt.h"
+
 #include "camel/standalone/recursive.h"
 
 #include <cstddef>
@@ -25,6 +27,8 @@
 #include <variant>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The position of the variant a value of an enum type holds.
 template <typename E> std::int64_t enumTag(const E &value) {

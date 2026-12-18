@@ -18,8 +18,8 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
-#include "camel/standalone/half.h"
+#include "camel/rt/core.h"
+#include "camel/rt/half.h"
 #include "camel/standalone/record.h"
 #include "camel/standalone/str.h"
 
@@ -38,6 +38,8 @@
 #include <vector>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The plan's answer for one update, carried into the generated code.
 ///
@@ -985,7 +987,7 @@ template <typename T> Array<T> mergeSorted(const Array<T> &xs, const Array<T> &y
 /// `argmax`, `argmin` or a sort rather than a total: `array::argmax` is a loop over
 /// `precedes(a, b) = argsort([b, a])[0] == 1`, so the element type of the array decides which
 /// argsort is called, and the answer is an index either way.
-template <typename Format> Array<int64_t> halfArgsort(const Array<Half<Format>> &xs) {
+template <HalfValue Half> Array<int64_t> halfArgsort(const Array<Half> &xs) {
     const auto order = [](float a, float b) {
         if (std::isnan(b)) {
             return !std::isnan(a);

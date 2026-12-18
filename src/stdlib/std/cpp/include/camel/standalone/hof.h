@@ -11,8 +11,8 @@
 
 #pragma once
 
+#include "camel/rt/core.h"
 #include "camel/standalone/array.h"
-#include "camel/standalone/core.h"
 #include "camel/standalone/opt.h"
 
 #include <cstdio>
@@ -22,6 +22,8 @@
 #include <vector>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The marked call a fault boundary makes (:mark/isolate, design principles 3.9): the
 /// call of `f` in which a fault becomes the failed value of the result, with the fault's kind,
