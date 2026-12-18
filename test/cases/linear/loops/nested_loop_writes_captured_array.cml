@@ -1,0 +1,28 @@
+// A state loop whose body writes a captured `var` array through an inner `loop for`.
+//
+// The outer loop carries `buffer` because the inner loop body writes it; the inner loop writes
+// `buffer[i]` one element at a time. The value the outer loop reads after the inner loop must be
+// the same array and the same elements, not a compact-element view or a value of another type.
+
+func add(a: int, b: int) => int {
+    return a + b
+}
+
+func reduce_plain(xs: int[], op: (a: int, b: int) => int, unit: int) => int {
+    let n = len(xs)
+    var buffer = [x for x in xs]
+    loop count = n while count > 1 do {
+        let pairs = (count + 1) / 2
+        let fresh = each for i in 0 .. pairs do
+            if 2 * i + 1 < count then op(buffer[2 * i], buffer[2 * i + 1]) else buffer[2 * i]
+        loop for i in range(0, pairs, 1) do buffer[i] = fresh[i]
+        pairs
+    }
+    return if n == 0 then unit else buffer[0]
+}
+
+func main() {
+    println(reduce_plain([1, 2, 3, 4], add, 0))
+    println(reduce_plain([5], add, 0))
+    println(reduce_plain([], add, 42))
+}

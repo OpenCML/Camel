@@ -1524,7 +1524,14 @@ loop_start: {
         // with its count where the call ran -- before every reader, because the edge the plan
         // has from the call to each reader is also what runs this node first
         // (camel/execute/operator_call.h, `runNode`).
-        if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+        //
+        // A branch head is the other kind that keeps its rows elsewhere: the plan leaves its
+        // position without rows (the unselected arm is released by `selectBranchArm`), and the
+        // rows a PICK carries belong to its merge, the same node at its second position. The
+        // plan can name a node at one position only, so the node-named call below would find
+        // the merge and run its rows before the chosen arm; the merge's own step runs them.
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind) &&
+            currPlan->step[i] != camel::runtime::ExecStep::BranchHead) {
             (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
                 return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
             });

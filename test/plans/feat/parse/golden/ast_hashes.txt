@@ -3549,6 +3549,7 @@ ca549178023913b0 ok test/cases/linear/loops/macro.cml
 187ab7f288051f02 ok test/cases/linear/loops/native_callback.cml
 dfd76b8e8abcd218 ok test/cases/linear/loops/native_callback_fault.cml
 fda0cd8a8d413667 ok test/cases/linear/loops/nested_loop_counter_in_index.cml
+d972e578cc245f8f ok test/cases/linear/loops/nested_loop_writes_captured_array.cml
 67e879d7bf1e3160 ok test/cases/linear/loops/onnx_exported.cml
 765c2428668269c8 ok test/cases/linear/loops/open_rank_round_iterate_round.cml
 73a917a3ce1a6648 ok test/cases/linear/loops/open_rank_round_rank1.cml
