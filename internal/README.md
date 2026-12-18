@@ -162,3 +162,19 @@
 | `2026-12-12-morning-coordinator.cn.md` | 92 | 12-12 09:26 | 删（无引用；报点页只当轮看） | 提交历史 |
 
 **数**：`internal/` 从 301 文件 / 84869 行（本页写前）降到 296 文件 / 84335 行（含本节）；`internal/reports/README.md` 索引由 `scripts/reports-index.mjs` 重生成。清完等 `fsh-dev` 的 +2 文件 / +175 行进批 → 预计 298 文件 / 84510 行左右（cap 300 / 85000，文件余 2）。
+
+## 2026-12-18 internal 留存清理：三份无引用报告 + 两份读数原件（为成本模型页让出文件上限）
+
+按「留存」表执行：按日期写的报告 14 天，六条是上限不是目标、能更早就更早。本次不是到期清理，是 `check-internal-files` 在 `f32c171f7c` 已是 301/300（超 1）——成本模型页 `internal/work/release-0-3-0/cost-model.cn.md` 随 fsh-dev 合入文档批（f32c 之后每批的守卫都会停在 cap 上；cap 是固定上限、不许抬）。今天 12-18，14 天线 12-04，7 天线 12-11。
+
+**判据读数（12-18 16:05）**：全树检索（除 reports 自身与索引）四份报告 0 命中（`2026-12-16-evening-coordinator`、`2026-12-16-load-readings-baseline`、`2026-12-17-value-repr-root-cause`、`2026-12-16-daily-all-bd548983a8`）；两份 daily-all 是读数原件（TSV 表 + record.json），按第四条进 `D:\Projects\Camel-Archive\internal\reports`（同路径，字节与 SHA256 已核）。
+
+| 文件 | 行 | 判定 | 内容所在 |
+|---|---|---|---|
+| `2026-12-16-daily-all-bd548983a8-reds.tsv` | 297 | 归档（读数原件） | Camel-Archive |
+| `2026-12-16-daily-all-bd548983a8.record.json` | 110 | 归档（读数原件） | Camel-Archive |
+| `2026-12-16-evening-coordinator.cn.md` | 143 | 删（无引用；报点页只当轮看） | 提交历史 |
+| `2026-12-16-load-readings-baseline.cn.md` | 94 | 删（无引用） | 提交历史 |
+| `2026-12-17-value-repr-root-cause.cn.md` | 92 | 删（无引用） | 提交历史 |
+
+**数**：`internal/` 从 301 文件 / 84639 行（本节写前）降到 296 文件 / 约 84000 行（含本节）；`internal/reports/README.md` 由 `scripts/reports-index.mjs` 重生成。
