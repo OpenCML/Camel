@@ -2092,8 +2092,11 @@ aae68daf15c80bc6 no test/cases/compile/static_expansion/static_access_marked.cml
 544db66cc4f69578 ok test/cases/compile/static_expansion/static_access_out_of_range.cml
 0a4835f33f770b9e ok test/cases/compile/static_expansion/static_access_shadowed_key.cml
 4c4d3e70939f273f ok test/cases/compile/static_expansion/static_access_unknown_field.cml
+1414c55e1d221ad3 ok test/cases/compile/static_expansion/static_call_generic.cml
 0865c3ec96c9c390 ok test/cases/compile/static_expansion/static_call_not_evaluable.cml
+1dc517b679c7e3ee ok test/cases/compile/static_expansion/static_call_reads_constant.cml
 46522854d74bf5ae ok test/cases/compile/static_expansion/static_call_settled.cml
+76636d260aae52f1 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
 637ee56432096ad6 ok test/cases/compile/static_expansion/static_for_not_composite.cml
 8dfdcaf31275e987 ok test/cases/compile/static_expansion/static_for_wildcard.cml
 1dd3c872d6f43543 ok test/cases/compile/static_expansion/static_loop.cml
