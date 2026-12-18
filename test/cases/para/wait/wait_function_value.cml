@@ -1,0 +1,28 @@
+/**
+ * A wait under a function-value call. In the interpreter a call through a function value pushes
+ * the callee's frame on the current activation (the JIT is the path that nests on the native
+ * stack), so the root activation stops and resumes at the wait with the function-value call still
+ * on its stack. `run` is recursive, so the optimizer does not inline it and the call stays
+ * indirect.
+ */
+
+import { now, sleep } from time
+
+func pause_and_add(x: int) => int sync {
+    sleep(0.25)
+    return x + 2
+}
+
+func run(f: (x: int) => int, x: int) => int sync {
+    return if x > 1000 then run(f, x - 1) else {
+        let value = f(x)
+        value
+    }
+}
+
+func main() sync {
+    let before = now()
+    let value = run(pause_and_add, 5)
+    let elapsed = now() - before
+    'WAIT_FN value={} elapsed={:.3f}'->format<value, elapsed>->println
+}

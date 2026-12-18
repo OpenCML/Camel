@@ -1611,6 +1611,27 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             std::cerr << "[taskflow] bytecode: off\n";
         }
     };
+    // The wait path has its own line, asked for by `wait_stats=true`: it is a diagnostic of
+    // which kernels a run stopped at and which stayed blocking, not a second gate. Release keeps
+    // the counters; every run that does not ask prints nothing.
+    const auto reportWaitStats = [this]() {
+        if (!options_.waitStats) {
+            return;
+        }
+        TaskflowBytecodeHandoff::Stats stats;
+        if (handoff_) {
+            stats = handoff_->stats();
+        }
+        std::cerr << std::format(
+            "[prl-wait] suspends={} resumes={} due_now={} fallback_nested={} "
+            "fallback_producer={} fallback_other={}\n",
+            stats.suspends,
+            stats.resumes,
+            stats.dueNow,
+            stats.fallbackNested,
+            stats.fallbackProducer,
+            stats.fallbackOther);
+    };
     try {
         slot_t result = NullSlot;
         {
@@ -1619,7 +1640,13 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             // graph is one stretch of busy time, as a task's is (`evalGraphTF`).
             const camel::profile::counters::BusyScope busy;
             TaskflowGcRegion region;
-            result = callGraph(graph, nullptr, region, [](Frame *) {});
+            result = callGraph(
+                graph,
+                nullptr,
+                region,
+                [](Frame *) {},
+                /*callerWaitsOnCall=*/false,
+                /*allowWait=*/executor_.num_workers() == 1);
         }
         context_->captureProcessExitCode(graph, result);
     } catch (Diagnostic &fault) {
@@ -1627,6 +1654,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             TaskflowGcGate::instance().reportStats(std::cerr);
             reportHandoff();
         }
+        reportWaitStats();
         // The one fault that ends the run is recorded here, after everything that had started
         // has ended (raiseFault only describes a fault). Recording gives the diagnostic back
         // to be thrown, or throws itself when the sink stops at the first error.
@@ -1640,6 +1668,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
             TaskflowGcGate::instance().reportStats(std::cerr);
             reportHandoff();
         }
+        reportWaitStats();
         throw;
     }
     if (options_.stats) {
@@ -1710,6 +1739,7 @@ TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostrea
     if constexpr (camel::profile::kProfile) {
         reportJoinWait();
     }
+    reportWaitStats();
     return nullptr;
 }
 
@@ -4050,8 +4080,8 @@ bool TaskflowExecSchedPass::opensFaultBoundary(const GCGraph *callee) {
 
 template <typename Fill>
 slot_t TaskflowExecSchedPass::callGraph(
-    GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
-    bool callerWaitsOnCall) {
+    GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill, bool callerWaitsOnCall,
+    bool allowWait) {
     if (plan == nullptr) {
         plan = planFor(target);
     }
@@ -4072,7 +4102,7 @@ slot_t TaskflowExecSchedPass::callGraph(
     // bytecode entry here is a plan this walk did not make.
     const bool boundary = opensFaultBoundary(target);
     if (!boundary && plan->bytecodeEntry != kNoBytecode) {
-        return handoff_->call(plan->bytecodeEntry, target, region, fill);
+        return handoff_->call(plan->bytecodeEntry, target, region, fill, allowWait, virtualClock());
     }
     Frame *callee = framePool_.acquire(target->frameLayout());
     fill(callee);
@@ -5053,6 +5083,7 @@ CAMEL_PASS_KERNEL(
         options.gcStress       = args.getBool("gc_stress");
         options.blockingLeaves = args.getBool("blocking_leaves");
         options.stats          = args.getBool("stats");
+        options.waitStats      = args.getBool("wait_stats");
         options.planPrint      = args.getBool("plan_print");
         auto pass              = std::make_unique<TaskflowExecSchedPass>(ctx);
         pass->setOptions(options);

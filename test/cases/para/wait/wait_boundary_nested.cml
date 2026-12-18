@@ -1,0 +1,20 @@
+/**
+ * A wait under a fault-isolation boundary. `try` runs its body through the isolation operator's
+ * callsGraphs invoker, which enters the body as a nested activation. The root hosted activation may
+ * stop at a wait, the nested one may not; the nested call therefore keeps the blocking kernel,
+ * which on the virtual clock advances it to its deadline, and the value arrives intact.
+ */
+
+import { now, sleep } from time
+
+func pause_and_add(x: int) => int sync {
+    sleep(0.25)
+    return x + 2
+}
+
+func main() sync {
+    let before = now()
+    let value = (try { pause_and_add(5) }) !! -1
+    let elapsed = now() - before
+    'WAIT_BOUNDARY value={} elapsed={:.3f}'->format<value, elapsed>->println
+}

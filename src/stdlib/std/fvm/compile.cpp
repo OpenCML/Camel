@@ -818,6 +818,9 @@ static bytecode_vec_t compileRuntimeGraph(
                     },
                     3);
                 *native->extra2() = graph->view().operatorOf(runtimeNodeIndex);
+                if (opt.emitWaits && camel::core::OperatorTable::instance().arrivesLater(operId)) {
+                    native->flags |= BytecodeHeader::kArrivesLater;
+                }
                 // What a pass recorded about this node (design principles 9.6); native_call hands
                 // it to the operator through its ArgsView.
                 *native->operAttrs() = graph->nodeAttrs(runtimeNodeIndex);

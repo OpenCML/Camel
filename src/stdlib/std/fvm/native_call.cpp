@@ -10,6 +10,55 @@
 #include "camel/runtime/exec_plan.h"
 #include "fastvm.h"
 #include <utility>
+
+bool FastVMSchedPass::invokeArrivalHook(
+    const Bytecode &bc, ctx::Frame &frame, camel::core::sem::ArrivalRequest &request) {
+    const auto oper = static_cast<camel::core::OperId>(*bc.extra2());
+    const auto hook = camel::core::OperatorTable::instance().arrivalHook(oper);
+    if (hook == nullptr) {
+        return false;
+    }
+    const data_arr_t withArgs   = bc.wargs();
+    const data_arr_t normalArgs = bc.nargs();
+    ctx::FrameArgsView withView(frame, withArgs);
+    ctx::FrameArgsView normalView(frame, normalArgs);
+    withView.setResultType(frame.typeAt<type::Type>(bc.result));
+    normalView.setResultType(withView.resultType());
+    withView.setAttrs(*bc.operAttrs());
+    normalView.setAttrs(*bc.operAttrs());
+    setCallOperator(withView, normalView, oper);
+    return hook(withView, normalView, *context_, request);
+}
+
+slot_t FastVMSchedPass::completeWaitingOperator(
+    const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival) {
+    const auto oper             = static_cast<camel::core::OperId>(*bc.extra2());
+    const data_arr_t withArgs   = bc.wargs();
+    const data_arr_t normalArgs = bc.nargs();
+    ctx::FrameArgsView withView(frame, withArgs);
+    ctx::FrameArgsView normalView(frame, normalArgs);
+    withView.setResultType(frame.typeAt<type::Type>(bc.result));
+    normalView.setResultType(withView.resultType());
+    withView.setAttrs(*bc.operAttrs());
+    normalView.setAttrs(*bc.operAttrs());
+    setCallOperator(withView, normalView, oper);
+    // The kernel does not run again: the wait's arrival is the value this node produces, and the
+    // completion rows run around that value exactly as they would have around the kernel's answer.
+    camel::execute::FunctionCallScope scope(*context_, {});
+    const bool anchorWanted = camel::core::mm::allocatorChecks().printForeignResources;
+    camel::runtime::CountedBoxesBracket boxes;
+    if (anchorWanted) {
+        boxes.begin();
+    }
+    const slot_t result = camel::execute::callOperator(
+        camel::execute::siteOfSlot(frame, bc.result, camel::execute::planOf(frame)),
+        [&] { return camel::core::rtdata::toSlot(arrival); });
+    if (anchorWanted) {
+        camel::runtime::noteCountedCreationAt(frame.graph(), pc, boxes.sinceBegin());
+    }
+    return result;
+}
+
 slot_t FastVMSchedPass::invokeNativeOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc) {
     const auto oper             = static_cast<camel::core::OperId>(*bc.extra2());
     const auto function         = bc.extra()->func;

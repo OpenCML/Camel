@@ -28,6 +28,12 @@ struct CompileStrategy {
     /// back ends run.
     bool emitForkPoints = false;
 
+    /// Mark each `arrivesLater` OPER with the wait flag its interpreter may stop on. Only the
+    /// single-threaded parallel image asks for it (P = 1): a threaded host and a sequential back
+    /// end keep the blocking kernel, and the old walkers never dispatch the bytecode loop at all.
+    /// The flag is a per-opcode byte in the header, not a new opcode or a mirror-image difference.
+    bool emitWaits = false;
+
     // optimization strategies to apply
     OptimizationStrategyCode optimizationStrategies = OptimizationStrategyCode::None;
     /// The pass this compile is done for, so a refusal it raises says who refused: a refusal that

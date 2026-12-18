@@ -743,7 +743,7 @@ fb507eac8fad0501 ok src/stdlib/opt.cml
 4c21905b0c17cc1c ok src/stdlib/sim.cml
 a466d30397e7b5b4 ok src/stdlib/state.cml
 e065061c9e91b782 ok src/stdlib/statistics.cml
-f6a0962fbbd641cb ok src/stdlib/std.cml
+b10e2bab4c0ed198 ok src/stdlib/std.cml
 2ad54fed3e50ba84 ok src/stdlib/str.cml
 baac65e0d83f7eca ok src/stdlib/tensor.cml
 7d8c115b6d04a863 ok src/stdlib/tensor_definitions.cml
@@ -5454,6 +5454,11 @@ b114d0fc607401e3 ok test/cases/para/exec_pred/sync_block.cml
 e2cbb9a190f7b828 ok test/cases/para/handoff/handoff_prl_poison.cml
 9aa31cddd57e7620 ok test/cases/para/handoff/shapes.cml
 89638b574a9531da ok test/cases/para/prl/nested_three_deep.cml
+51cbe7e719dcc2e9 ok test/cases/para/wait/wait_boundary_nested.cml
+173244798e79b619 ok test/cases/para/wait/wait_function_value.cml
+cc1e2565d3da0cc2 ok test/cases/para/wait/wait_loop_direct.cml
+946889d64322248b ok test/cases/para/wait/wait_single_resume.cml
+00779b6a3a1cf0f5 ok test/cases/para/wait/wait_sleep_in_callee.cml
 f233dab17ba5f189 ok test/cases/runtime/attempt_in_loop.cml
 7adee91fe5732141 ok test/cases/runtime/empty_program.cml
 97e6ecd7c1e51ffe ok test/cases/runtime/imports_nothing.cml

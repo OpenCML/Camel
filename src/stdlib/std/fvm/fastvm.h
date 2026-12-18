@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "camel/core/arrival_request.h"
+#include "camel/core/arrival_table.h"
 #include "camel/core/context/frame.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
@@ -13,6 +15,7 @@
 #include "camel/runtime/graph.h"
 #include "compile.h"
 #include <array>
+#include <condition_variable>
 #include <cstdlib>
 #include <functional>
 #include <map>
@@ -204,6 +207,49 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
         // it), and running it yields the result. The interpreter hands the call back rather
         // than making it, so that a tail call never nests on the native stack.
         void *tailFn = nullptr;
+        // True when the activation stopped at an `arrivesLater` operator and is held in the
+        // interpreter's single pending activation. `result` then says nothing and `tailFn` is
+        // null; `rootFrame` is still held and the caller must not release the frame or restore the
+        // call stack. The host resumes it through resumeHostedWait() after the wait arrives.
+        bool waiting = false;
+    };
+
+    /// Where a hosted activation stopped at a wait. The interpreter's call stack stays where it
+    /// was; resuming re-enters the loop at the same OPER pc, which then runs the node's completion
+    /// once with the arrival the table took.
+    struct HostedResume {
+        ctx::Frame *rootFrame       = nullptr;
+        ctx::Frame *rootActiveFrame = nullptr;
+        ctx::Frame *currFrame       = nullptr;
+        size_t pc                   = 0;
+        size_t stackDepthBase       = 0;
+        size_t nestedCallsBase      = 0;
+    };
+
+    struct WaitActivation {
+        enum class State { Waiting, Arrived };
+        camel::execute::ArrivalTable::WaitId id = camel::execute::ArrivalTable::kNoWait;
+        double deadline                         = 0.0;
+        double arrival                          = 0.0;
+        State state                             = State::Waiting;
+        HostedResume resume;
+        camel::execute::ArrivalTable *table = nullptr;
+        std::mutex mutex;
+        std::condition_variable cv;
+        ~WaitActivation();
+    };
+
+    struct HostedCallState {
+        ctx::Frame *rootFrame    = nullptr;
+        size_t callerSavedDepth  = 0;
+        size_t callerSavedNested = 0;
+        // The nested-call count at which the hosted root activation was entered. A nested
+        // activation (a function-value call or a higher-order element) adds to nestedCalls_, so
+        // only the root activation sees this value and may stop; the rest keep their blocking
+        // kernel.
+        size_t waitBaseNested = 0;
+        bool active           = false;
+        bool waitAllowed      = false;
     };
 
   private:
@@ -290,6 +336,20 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     std::vector<IndirectSite> indirectSites_;
     // Frame pool used by the interpreter and JIT trampolines.
     ctx::FramePool framePool_;
+    // The one wait a hosted activation can hold. The interpreter's frames and call stack stay
+    // untouched while it is Waiting; the host resumes the same activation after the arrival.
+    std::shared_ptr<WaitActivation> activeWait_;
+    // The hosted activation the interpreter is running for the host, when it may stop at a wait.
+    HostedCallState hostedCall_;
+    /// Counters of the hosted wait path, for `std::prl wait_stats=true` (Release too, off by
+    /// default). They describe the path this run took, not a second gate: a candidate that does
+    /// not satisfy the wait conditions runs its blocking kernel as before.
+    uint64_t waitSuspends_         = 0;
+    uint64_t waitResumes_          = 0;
+    uint64_t waitDueNow_           = 0;
+    uint64_t waitFallbackNested_   = 0;
+    uint64_t waitFallbackProducer_ = 0;
+    uint64_t waitFallbackOther_    = 0;
 
     // The bytecode this interpreter runs. It is the pass's own (ownBytecodes_, compiled by
     // apply) unless the pass was constructed over the image of a host (hosted.cpp): then it is
@@ -642,6 +702,11 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// pulled by a consumer and not by the run the construct stands in (`streams note 2.3`).
     CallResult
     callBorrowed(size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    /// The same loop resumed at the OPER pc an activation stopped at. `resume` is the state the
+    /// wait took before it yielded; the loop's frames and call stack were never unwound.
+    CallResult callBorrowed(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait = false);
     /// What one pull of a producer's activity answered: the element a round handed out and the pc
     /// the next pull goes on from, or that the construct has no round left.
     struct ProducerPull {
@@ -661,12 +726,44 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// boundary, with the hooks on (`inspectvm.cpp` compiles this file again under that name).
     CallResult callBorrowedInspected(
         size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing);
+    /// The observer's loop with the hosted resume state: the same signature as the waiting loop,
+    /// compiled a second time under another name (`inspectvm.cpp`).
+    CallResult callBorrowedInspected(
+        size_t pc, ctx::Frame *rootFrame, const camel::runtime::ExecLoop *producing,
+        const HostedResume *resume, bool mayWait = false);
     slot_t call(size_t pc, ctx::Frame *rootFrame);
 
     // Shared by interpreted and JIT native-operator paths. `pc` is the instruction this operator
     // is, in the image the caller executes: the anchor names the node it belongs to through it
     // (native_call.cpp), so it is stated rather than found.
     slot_t invokeNativeOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc);
+    /// Forms the arrival request of an `arrivesLater` operator without running its kernel. The
+    /// views are the ones invokeNativeOperator builds, so the declaration sees the same call.
+    bool invokeArrivalHook(
+        const Bytecode &bc, ctx::Frame &frame, camel::core::sem::ArrivalRequest &request);
+    /// Runs the completion rows of a waiting operator once, with the arrival its slot now holds.
+    /// The kernel is not run a second time; the rows see the value the arrival produced.
+    slot_t
+    completeWaitingOperator(const Bytecode &bc, ctx::Frame &frame, size_t pc, double arrival);
+
+    /// Wait counters of this interpreter, for the host's `wait_stats` line.
+    struct WaitStats {
+        uint64_t suspends         = 0;
+        uint64_t resumes          = 0;
+        uint64_t dueNow           = 0;
+        uint64_t fallbackNested   = 0;
+        uint64_t fallbackProducer = 0;
+        uint64_t fallbackOther    = 0;
+    };
+    WaitStats waitStats() const {
+        return {
+            waitSuspends_,
+            waitResumes_,
+            waitDueNow_,
+            waitFallbackNested_,
+            waitFallbackProducer_,
+            waitFallbackOther_};
+    }
 
     // ---- Hosted interpreters (hosted.cpp) --------------------------------------------------
     //
@@ -689,7 +786,22 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// its own calls on top of them, so the recursion limit is reached at the same call as in
     /// the host. A fault leaves as a located Diagnostic, as from call(); whether it is recorded
     /// is the host's choice (camel::core::error::DescribedFaultScope).
-    slot_t callHosted(size_t pc, ctx::Frame *frame, size_t hostOpenCalls);
+    /// `allowWait`: the host is the root call of a single-threaded parallel run, so an
+    /// `arrivesLater` operator may stop the activation instead of blocking the thread. With
+    /// `waiting` in the answer, the frame and call stack are kept for resumeHostedWait(); every
+    /// other outcome has already released the frame and restored the caller's depth.
+    CallResult
+    callHosted(size_t pc, ctx::Frame *frame, size_t hostOpenCalls, bool allowWait = false);
+    /// Waits for the pending activation of a waiting hosted call. A real-clock run sleeps on the
+    /// activation's condition until the table takes the arrival; a virtual-clock run has no other
+    /// runnable work, so it moves the clock with advanceVirtualClock() and expects that arrival.
+    /// Neither path calls the blocking kernel: the activation is the only wait the interpreter
+    /// holds.
+    void waitForHostedWait(bool virtualMode);
+    /// Resumes the activation waitForHostedWait() released, on the host thread that owns the
+    /// interpreter. Returns the call's answer when the activation finished, or another wait when
+    /// the resumed code reaches a second `arrivesLater` operator.
+    CallResult resumeHostedWait();
 
     /// Runs a chain segment entered at `pc` on `frame` (which belongs to another activation of
     /// this interpreter's pool or to the scheduler) until the segment's ENDCHAIN, and returns

@@ -46,7 +46,7 @@ class TaskflowBytecodeHandoff {
     /// `allowRuntimeGraphs`, the image may also append a graph created at run time.
     void build(
         const camel::runtime::Program &program, std::span<camel::runtime::GCGraph *const> graphs,
-        bool allowRuntimeGraphs = false);
+        bool allowRuntimeGraphs = false, bool emitWaits = false);
     /// Graph -> entry pc, for the graphs build() compiled.
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return image_.entries();
@@ -79,7 +79,9 @@ class TaskflowBytecodeHandoff {
     ///               needs the scheduler, never waits for a task and is never entered twice on
     ///               a thread.
     template <typename Fill>
-    slot_t call(size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill) {
+    slot_t call(
+        size_t pc, camel::runtime::GCGraph *graph, TaskflowGcRegion &region, Fill &&fill,
+        bool allowWait = false, bool virtualClock = false) {
         Interpreter &interpreter = interpreterOfThisThread();
         region.enter();
         ctx::Frame *frame = interpreter.vm.acquireHostedFrame(graph);
@@ -87,7 +89,18 @@ class TaskflowBytecodeHandoff {
         ++interpreter.calls;
         const FastVmSafepointScope safepoints({&pollSafepoint, &region});
         const camel::core::error::DescribedFaultScope describedFaults;
-        return interpreter.vm.callHosted(pc, frame, region.thread().callDepth);
+        FastVMSchedPass::CallResult result =
+            interpreter.vm.callHosted(pc, frame, region.thread().callDepth, allowWait);
+        while (result.waiting) {
+            // The activation's frames are GC roots and stay on this thread; leaving the region
+            // lets the collector run while the host thread waits, and entering it again makes
+            // the resumed interpreter a leaf of this scheduler once more.
+            region.leave();
+            interpreter.vm.waitForHostedWait(virtualClock);
+            region.enter();
+            result = interpreter.vm.resumeHostedWait();
+        }
+        return result.result;
     }
 
     /// Hosted calls made and interpreters created so far. Exact only once the run has ended
@@ -100,6 +113,15 @@ class TaskflowBytecodeHandoff {
         /// Graphs compiled and appended by an interpreter at run time (0 when the run never
         /// executes a graph created while it runs).
         size_t appended = 0;
+        /// Counts of the hosted wait path (`wait_stats=true`); all zero when no operator stopped
+        /// the activation. `fallbackOther` includes a non-root call, an operator without a hook
+        /// declaration and a table that refused to hold the wait.
+        uint64_t suspends         = 0;
+        uint64_t resumes          = 0;
+        uint64_t dueNow           = 0;
+        uint64_t fallbackNested   = 0;
+        uint64_t fallbackProducer = 0;
+        uint64_t fallbackOther    = 0;
     };
     Stats stats();
 

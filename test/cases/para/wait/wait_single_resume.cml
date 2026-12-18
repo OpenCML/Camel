@@ -1,0 +1,15 @@
+/**
+ * One root wait stops the run's only activation and resumes it at the same operator: on the
+ * virtual clock the moment before the wait is zero, `until` answers its deadline, and the moment
+ * after it is that same deadline. The printed moments are exact so every back end gives the same
+ * bytes; the parallel scheduler's wait must not change the result.
+ */
+
+import { now, until } from time
+
+func main() sync {
+    let start = now()
+    let arrived = until(start + 2.5)
+    let end = now()
+    'WAIT_SINGLE started={:.3f} arrived={:.3f} end={:.3f}'->format<start, arrived, end>->println
+}
