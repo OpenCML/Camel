@@ -39,6 +39,7 @@
  * brings.
  */
 import { spawnSync } from './child-process.mjs'
+import { raisedByRuling } from './guard-count.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -124,6 +125,7 @@ export function ratchet({ before, after }) {
             red.push({ name, count: now, baseline: base, phase: 'not-at-the-tip' })
             continue
         }
+        if (now > was[name] && raisedByRuling(after.baseline, name, was[name], now)) continue
         if (now > was[name]) {
             red.push({ name, count: now, before: was[name], baseline: base, by: now - was[name], phase: 'rose' })
             continue

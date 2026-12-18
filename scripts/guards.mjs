@@ -82,7 +82,7 @@
  */
 
 import { spawnSync } from './lib/child-process.mjs'
-import { parseGuardCount } from './lib/guard-count.mjs'
+import { parseGuardCount, raisedByRuling } from './lib/guard-count.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -295,7 +295,8 @@ function main(argv) {
             continue
         }
         if (mode === 'batch') {
-            const standing = compareToTip(count, tip[name], baseline[name])
+            const ruled = tip[name] !== undefined && count > tip[name] && raisedByRuling(baseline, name, tip[name], count)
+            const standing = ruled ? 'same' : compareToTip(count, tip[name], baseline[name])
             if (standing === 'rose' || standing === 'not-at-the-tip') rose.push(name)
             const note =
                 standing === 'rose'
