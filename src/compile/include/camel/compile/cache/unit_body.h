@@ -137,11 +137,12 @@ bool resolveUnitBody(
     std::vector<std::vector<UnitBodyCalleeTarget>> &resolved, std::string &detail);
 
 /// Whether this tree can turn a body into the graphs a program runs as part of its cache read: it
-/// cannot. The body's bytes are written and read here, the loading core is in `unit_body_load.h`
-/// (it decodes the blocks and renumbers a unit's function graphs into a program), but the cache
-/// read path is not wired to it, so a container that carries a body is read as its record and the
-/// unit is compiled from its source. A claim of a load here would be a claim that the graphs are
-/// ready, and they are not.
+/// cannot. The body's bytes are written and read here, and the loading core is in
+/// `unit_body_load.h` and `unit_link.h` (it decodes the blocks, numbers a unit's function graphs in
+/// a program, and links them to an existing root and to the units already loaded), but the cache
+/// read path is not wired to it: a unit's interface and top-level segment have no bytes yet, so a
+/// container that carries a body is read as its record and the unit is compiled from its source.
+/// A claim of a load here would be a claim that the graphs are ready, and they are not.
 bool unitBodyLoadable();
 
 } // namespace camel::compile::cache

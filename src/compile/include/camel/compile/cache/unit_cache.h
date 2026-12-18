@@ -21,14 +21,14 @@
  * stage that has just compiled the unit, and it never reports an error -- a cache that cannot be
  * written is a miss next time and nothing more.
  *
- * What is not here is the loading half. A unit body is written and read as the bytes
- * `unit_body.h` formats them, and no load is attempted: the loader maps the stored local ids onto
- * the program's, and that is not in this tree. A container that carries a body is therefore read as
+ * What a cache read does not do is load the body. The loading core is in `unit_body_load.h` and
+ * `unit_link.h`: it decodes a body's blocks, numbers them in a program, and links a unit's graphs
+ * to an existing root and to the units already loaded. A cache read does not call it: a unit's
+ * interface and top-level segment have no bytes yet, so a container that carries a body is read as
  * its record and the unit is compiled from its source -- see `unitBodyLoadable` -- which is why no
- * read answers `Hit`: what it proves is that the container, the record and the body survive a write
- * and a read unchanged, which is what the rest of the cache will be built on. A loader handed a
- * unit it cannot load would be worse than one that compiles the source, so the reading is decided
- * here and the load is not attempted: see `recordReadBack`.
+ * read answers `Hit`. A loader handed a unit it cannot load would be worse than one that compiles
+ * the source, so the reading is decided here and the load is not attempted: see
+ * `recordReadBack`.
  */
 #pragma once
 
