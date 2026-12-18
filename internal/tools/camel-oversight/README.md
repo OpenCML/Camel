@@ -152,4 +152,4 @@ events gets one `missed` summary instead of a replay.
 
 ## Self-checks
 
-The plugin's own checks live beside it and are run by hand when the plugin changes, not by the language's test plans: `node internal/tools/camel-oversight/stuck.test.mjs` (a dispatch queued behind the watched session's turn is news once it has waited the limit or the turn has run that long). The older ones under `test/tools/oversight-*.test.mjs` are to move here with them.
+The plugin's own checks are run by hand when the plugin changes, not by the language's test plans: `node internal/tools/camel-oversight/self-check.mjs` starts the nine checks in its list, each in its own process, and reports which failed. The checks are the eight oversight tests under `test/tools/` and `internal/tools/`, and the dispatch-stuck check beside the plugin (a dispatch queued behind the watched session's turn is news once it has waited the limit or the turn has run that long). A single check can still be run on its own, for example `node internal/tools/camel-oversight/stuck.test.mjs`.

@@ -29,9 +29,9 @@ desc = "The self-checks of the tools a merge runs on: the selection rules, the h
 #   * `test/tools/architecture-guards.test.mjs` (20.5 s), `golden-scope` (9.8 s),
 #     `promotion-record` (9.5 s), `tool-exit` (5.2 s), `selection-ast-scope` (3.7 s),
 #     `pre-push-conflict-markers` (3.1 s), `entry-without-case` (2.2 s) -- over the 2 s line.
-#   * `internal/tools/camel-oversight-refs.test.mjs` (14.4 s), `camel-oversight-reload.test.mjs`
-#     (18.4 s), `red-table-context.test.mjs` (16.8 s) -- over the 2 s line, and slow for the reason
-#     their own files state: each builds fixture repositories.
+#   * `internal/tools/red-table-context.test.mjs` (16.8 s) -- over the 2 s line, and slow for the reason
+#     its own file states: it builds fixture repositories. The oversight plugin's checks are run by
+#     hand from `internal/tools/camel-oversight/self-check.mjs`, not by this plan or the self-checks plan.
 #   * every `internal/tools/*.test.ps1` -- `camel-remote-args`, `push-hooks-guard`, `new-worktree`,
 #     `hook-integration`, `camel-remote-fetch`, `camel-remote-targets`, `camel-remote-cleanup`,
 #     `camel-cleanup`, `camel-gate-state`, `run-registry`, `git-bash`, and the two cost files. These

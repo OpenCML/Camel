@@ -179,18 +179,7 @@ expect_stdout_contains = ["selection-cases self-test ok"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 240000
 
-[[tests]]
-name = "selfchecks.oversight_reload"
-tier = "slow"
-desc = "The oversight channel's reload: the state file is replaced on disk and the reader takes the newer version without restarting, and its own log is used rather than the one the session is writing."
-kind = "behavior"
-tool = "node"
-case = "../../../../internal/tools/camel-oversight-reload.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["ok: ", " checks"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+
 
 [[tests]]
 name = "selfchecks.pass_scan"
@@ -979,33 +968,7 @@ expect_stdout_contains = ["promote-tag: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
 
-# Fast: under 1 s. The coordinator's children counted by slot: the binding table's pure parts and the
-# development-slot verdict of `lanes-below`, run without the host.
-[[tests]]
-name = "selfchecks.oversight_binding"
-tier = "slow"
-desc = "`test/tools/oversight-binding.test.mjs`: children are classified by the binding table (by id or by name, no row is buffer), counted per slot, rebinding replaces a row, a row whose child is gone stays visible as stale, and `lanes-below` fires at 7 development slots running with buffer children present and stays quiet at 8."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-binding.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-binding: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
-[[tests]]
-name = "selfchecks.oversight_redeliver"
-tier = "slow"
-desc = "`test/tools/oversight-redeliver.test.mjs`: a session that claims the channel is owed again the recent dispatches that went to another session, nobody answered and nothing replaced, oldest first; answered, replaced, old ones and its own are not delivered again."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-redeliver.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-redeliver: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 # Slow: about ten seconds. The AST record's scope is held as code (inAstScope) and as a rule in
 # test/plan-selection.json (alsoEverywhere); this keeps them one set, and reads the three routes to a
@@ -1040,21 +1003,7 @@ expect_stdout_contains = ["selection-rule-reason: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
-# Slow: a few seconds. Work items in the oversight plugin and on the command line: the item.toml reader,
-# the stage limits, the branches no item claims, the other side's helper rows, and the rules that
-# read the item table.
-[[tests]]
-name = "selfchecks.oversight_items"
-tier = "slow"
-desc = "`test/tools/oversight-items.test.mjs`: items are read from a git ref and not the working tree, the stage limits (discussion and design a day, development a day without a commit, merge two hours from the last hand-over) overrun and not before, the lane and dm branches no item claims are listed, a helper row is neither stale nor a development slot, and `item-overrun`, `branch-orphan` and the item judgement of `lanes-below` say what they should."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-items.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-items: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+
 
 [[tests]]
 name = "selfchecks.work_items"
@@ -1165,18 +1114,7 @@ expect_stdout_contains = ["review-tools: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
-[[tests]]
-name = "selfchecks.oversight_refs"
-tier = "slow"
-desc = "`internal/tools/camel-oversight-refs.test.mjs`: the refresh of the two references the watch reads, on a real repository pair in a scratch directory -- a push reaches the watched checkout's references and moves nothing else, an unreachable remote leaves them as they were and reports `stale`, a second fetch while one runs is skipped, a fetch past its limit is killed and reported, and a beat that already fetched is not fetched again."
-kind = "behavior"
-tool = "node"
-case = "../../../../internal/tools/camel-oversight-refs.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["checks passed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 180000
+
 
 [[tests]]
 name = "selfchecks.architecture_guards"
@@ -1256,18 +1194,7 @@ expect_stdout_contains = ["multi-backend-records: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
-[[tests]]
-name = "selfchecks.oversight_items_enforce"
-tier = "slow"
-desc = "`test/tools/oversight-items-enforce.test.mjs`: a dispatch the channel files must name the item it is for, that item must be on the pushed line, and a title that carries another item's number is refused -- read from the same functions the say route calls, so the status (400, 404, 202) and the line are what a client gets; the hands on an item are the binding log's rows, one row per agent, a row without an item read from its lane name; a dispatch an item's history does not record is named by the command-line reader, and is quiet once recorded; an item in development with no hand fires the watch's own rule; and an item file that does not parse is named while the rest of the table still reads."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-items-enforce.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-items-enforce: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 120000
+
 
 [[tests]]
 name = "selfchecks.work_check"
@@ -2005,10 +1932,9 @@ timeout_ms = 60000
 
 # The tool self-checks under `test/tools` that no plan started, by the subject they hold: the run
 # script a build host executes, the child-process wrapper, the commit a times table is made for, the
-# identity a scratch repository is written with, the guards ratchet, the merge batch, the oversight
-# rules, the reading groups the runner keeps text for, and the small parsers. Each entry names the
-# file and the closing line that file prints, so a red is the file's own sentence and not a match
-# failure somewhere else.
+# identity a scratch repository is written with, the guards ratchet, the merge batch, the reading
+# groups the runner keeps text for, and the small parsers. Each entry names the file and the closing
+# line that file prints, so a red is the file's own sentence and not a match failure somewhere else.
 [[tests]]
 name = "selfchecks.camel_remote_build_clock"
 tier = "slow"
@@ -2113,31 +2039,7 @@ expect_stdout_contains = ["merge-batch unread: ", " checks, 0 failed"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 300000
 
-[[tests]]
-name = "selfchecks.oversight_new_reds"
-tier = "slow"
-desc = "`test/tools/oversight-new-reds.test.mjs`: the oversight reader on a table pushed after its clone -- a table pushed after the clone is read rather than called absent, the reader starts behind the commit that carries it, and a new red arrives as a red."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-new-reds.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["oversight-new-reds: ", " checks, 0 failed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 300000
 
-[[tests]]
-name = "selfchecks.oversight_test_time"
-tier = "fast"
-desc = "`test/tools/oversight-test-time.test.mjs`: the test-time limits sit with the other limits and the rule that reads them is urgent -- a merge reading past its minutes fires with the run's own name, and the promotion limit is the one the table names."
-kind = "behavior"
-tool = "node"
-case = "../../../../test/tools/oversight-test-time.test.mjs"
-args = ["${case}"]
-expect_exit = 0
-expect_stdout_contains = ["/22 checks passed"]
-normalizers = ["normalize_newlines"]
-timeout_ms = 60000
 
 [[tests]]
 name = "selfchecks.own_reading_args"
