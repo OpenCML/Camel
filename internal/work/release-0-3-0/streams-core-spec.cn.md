@@ -378,7 +378,7 @@ nvm 是参考实现，先做；其余后端见 2.10。
 ### S6　流上的故障与 `try`（第 2 周，区②③）
 
 - 内容：2.8 全部按故障是值的机制落地：拉取回答 `Fault`、消费者那一轮得到故障值；`try` 块值是流时逐个位置转换、类型 `T!..`；活动挂在拉取它的激活下面（D6）。
-- 验收：`stream_fault_position`（S2 已有，改验故障值的传播）、`try_stream`（`try { gen(x) }` 得 `int!..`，第 3 个位置是错误、之后结束）、`try_stream_outside`（`let s = gen(x); try { s }` 故障照常往外传）、`try_stream_effects`（故障之前的效应不回滚）。
+- 验收：`stream_fault_position`（S2 已有，改验故障值的传播）、`try_stream`（`try { gen(x) }` 得 `int!..`，第 3 个位置是错误、之后结束）、`try_stream_outside`（`try { gen() }` 开流时故障：首步在配方构造时抛 → Failed 配方交一个错误元素后结束；`let s = gen(x); try { s }` 形因既有 `StreamCaptured`（流不可捕获）写不出，协调者 12-18 裁作废，D6 那句与此冲突时以本行为准；outside 传播由 `stream_fault_position` 覆盖）、`try_stream_effects`（故障之前的效应不回滚）。
 - 依赖：S2；故障是值、`try` 语法两枝合并之后。若 S2 开工时两枝已合，S6 并入 S2。
 
 ### S7　`each … by` 与 `segments`（第 2 周末至第 3 周初，区③②④）

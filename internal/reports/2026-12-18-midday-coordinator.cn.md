@@ -5,16 +5,17 @@
 ## 一、位置（14:00 落笔时）
 
 ```
-develop        4d2fb8d5a80df6cd2c85c1d6851ff26be0311f6e（**279 发布 12:09:32**；tag promotion/279；280 发布晋级在跑）
-integration    `b71af41e3aba7f489309175d32ec3d3b2f698844`（**view-readers 批 1 落点 13:33:47**，tree `ae0211c8d418`；此前 `5ddc602a11ac` 279 记录落点；再前 `4d2fb8d5a8` 11:54 190 落点、`f332471066` 11:41 278 记录、`3f2846ba2e` 11:25 186 落点、`ade85808e7` 10:16 文档补记、`a01107771a` 10:12 文档批、`c182b7bebf` 10:04 277 记录）
-queue          280 发布晋级在跑（13:34:47 起，job `20261218-053447-b71af41e`，`--publish`，publish 树，对比 279 表）；**下一批** `cmc-readback@4b356222ee`（seat-1，280 落点后起；判据：`promote` 退出 + 尖含 `record/promotion-280`）；P1 prl 补读数后排其后；C-1216-186/190 已结
-publish 树     merge-seat-1（空闲，等 280 后起 cmc-readback 批）、merge-seat-2 @ `b71af41e3a`（280 发布中）；docs @ 本页提交（单写者）
+develop        `b71af41e3aba7f489309175d32ec3d3b2f698844`（**280 发布 12:46:43 确认、13:48:53 记录落**；tag `promotion/280`；含 279 + 278 + 186 + 190 + view-readers 批 1）
+integration    `f624ea85ee32844a65e4272c164fb92ddc99ebcf`（**280 记录落点 13:48:53**，两父 `b71af41e3a`+`369c65bcb7`；此前 `b71af41e3aba` view-readers 批 1 落点 13:33:47、`5ddc602a11ac` 279 记录落点、`4d2fb8d5a8` 11:54 190 落点、`f332471066` 11:41 278 记录、`3f2846ba2e` 11:25 186 落点、`ade85808e7` 10:16 文记、`a01107771a` 10:12 文档批、`c182b7bebf` 10:04 277 记录）
+queue          无批、无晋级在跑（280 13:48:53 完）；**下一批** `cmc-readback@4b356222ee`（seat-1，待文档批推上后起）；P1 prl 补读数后排其后；C-1216-186/190 已结
+publish 树     merge-seat-1（空闲，待命起 cmc-readback 批）、merge-seat-2 @ `b71af41e3a`（空闲）；docs @ 本页提交（单写者）
 ```
 
 ## 二、晋级：278 发、279 发（共 0 新红 0 新崩）
 
 - **278 发**（11:30:28 起、11:41:26 完；job `20261218-033028-3f2846ba`，run `57272-20261218113037`，host `tangshan88`，起尖 `3f2846ba2e`，all 后端 479 plans）：**8900 例 / 8648 pass / 181 红 / 66 skip / 5 known**；`[done] no new red`；`new_reds 0`、`new_crashes 0`、`vanished 0`、`unread 0`、`unjudgeable 0`；与 277 红表逐名一致（各 182 数据行、整行 0 差异）；无 `[crash backtrace]` 行。**发布**：develop `3f2846ba2e`（11:41 确认）、tag `promotion/278`、record `a7dbb3922875`（durations `228c91b59555`）、记录落 integration `f332471066`（两父 `3f2846ba2e`+`a7dbb3922875`）；retention 丢 275、留 276/277/278；`next_promotion_compares_against` = 278 reds 表。**gpu-plans 观测**（不进红表）：12 红 / 3 记录 / 9 新未记录，与 277 同一组（归 gpu 壳与 `gpu-plans.exceptions.txt`，非本轮新事）。
 - **279 发**（11:56:05 起、12:09:32 发布；job `20261218-035605-4d2fb8d5`，run `64856-20261218115611`（读数 run `20261218_115609_64856_jv7s`），host `tangshan88`，起尖 `4d2fb8d5a8`）：**8900 / 8648 pass / 181 红 / 66 skip / 5 known**；`[records] 2026-12-18-promotion-279: 8900 cases, 181 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`new_reds 0`、`new_crashes 0`、`vanished 0`、`unread 0`、`unjudgeable 0`；与 278 红表逐名一致；无 `[crash backtrace]` 行。**发布**：develop `4d2fb8d5a8`（12:09:32）、tag `promotion/279`、record `ea3230b0830f`（durations `c1dc37dbc376`）、记录落 integration `5ddc602a11ac`；retention 丢 276、留 277/278/279；`next_promotion_compares_against` = 279 reds 表。**279 是决策者 D-1218-31 令提前起的**（原按 278 后约两小时排 13:32，两个席位空闲、190 落点已核，无别的读数在跑 → 11:56 起）。
+- **280 发**（13:34:47 起、13:46:43 开发发布、13:48:53 记录落；job `20261218-053447-b71af41e`，run `20261218_133456_24880_2yp8`，host `tangshan88`，起尖 `b71af41e3aba`，all 后端 479 plans）：**8900 / 8648 pass / 181 红 / 66 skip / 5 known**；`[records] 2026-12-18-promotion-280: 8900 cases, 181 red, 0 new, 0 new crash, 0/0 re-run timeouts green`；`[done] no new red`；对比 279 表逐名 **0 新红 0 新崩**；**本趟 load 1m 25–32 高**（`[load] WARNING` 照读）；gpu-plans 观测 12 红 / 3 记录 / 9 新未记录（与 277/279 同一组，不归红表）；`tree exit 1` 来自 181 基线红。**发布**：develop `b71af41e3a`、tag `promotion/280`、record `369c65bcb70b`（记录分支 `4ad028d08c`）、记录落 integration `f624ea85ee`（两父 `b71af41e3a`+`369c65bcb7`）；retention 丢 277、留 278/279/280；下一趟对比 280 表。
 
 ## 三、落批：186 与 190
 
@@ -90,7 +91,9 @@ publish 树     merge-seat-1（空闲，等 280 后起 cmc-readback 批）、mer
 
 ## 九、下一步
 
-1. **279 已发布**（develop `4d2fb8d5a8`、tag `promotion/279`、记录 `ea3230b0830f` 落 integration `5ddc602a11ac`；181 红 / 0 新红 / 0 新崩 / 5 known；retention 留 277/278/279）；C-1216-190 卡随 279 结。
-2. **280**：当前 integration 相对 develop 只有 279 记录、无新代码 → 等下一笔落批后即起（对比 279 表、正常环境、new crash 不发布）；若决策者/DM 要求按整点空跑或另有令，从其令。
-3. **C-1216-189** 每日整树 `MALLOC_PERTURB` 仍在工具侧；卡表旧行清理（181/183/71/185）归决策者时机；**不跑整树/压力**（负责人未点头）。
-4. 文档批在无批在编、无发布晋级在跑时推（本页 + 278/279/186/190 记录）；推前在通道说一句。
+1. **279、280 已发布**：280 = develop `b71af41e3a`、tag `promotion/280`、record `369c65bcb7`、记录落 integration `f624ea85ee`（8900 / 181 红 / 0 新红 0 新崩 / 5 known；retention 留 278/279/280）；下一趟对比 280 表。
+2. **下一批** `cmc-readback@4b356222ee`（seat-1，文档批推上后起；已判 5 新红为环境红、不刷表）；其后 **P1 prl**（等 profile 任务图数 + perf 现值补读）；再后按交回顺序进队列：#51 动作规则、#10 故障传播、S6、S3b（修测试后）、S4（libcamel）、S8（S2 计时后）、until 前半、`C-1206-518` 诊断。
+3. **规则引擎**：第 3 步 A/B/C 批、3 次 Release；#51 落前不动代码，空档 `lane-moved-witness` 做 onnx 单入口（`C-1216-205`）；B（体格式 v2 顶层段 + 接口字节）零构建清单已回，**U1–U6 设计未定条已转决策者待裁**（顶层段形、`exports` 键/签名、接口范围与指纹、版本与 `graphFormatVersion`、B 是否接生产写侧、跨进程身份表是否押后）；裁完给起手包。
+4. **语言清单**（`D-1218-39`/`D-1218-41`）：#51、#3/#4 在跑；`first_of` 首轮 null 撤正例、补 `T??` 负例（`C-1216-206` 结）；#5 等流核心、#47 等 #46、#26/#22/#48 排后；摊开尾项等 #34、§6 两遍排后。
+5. **文档批**：本页 + 278/279/280 记录 + 13:10 后的派工/裁定/审计/交回已随本页提交推 integration；C-1216-189 每日整树仍归工具侧；**不全层、不压力**（负责人未点头）。
+6. **14:00 后看**：280 后各交回（until build3 最终复跑、S6 两裁、S3b 修测试终读、#51、#10、S8 S2、libcamel S4、`C-1206-518`、prl 补读）、B 的 U1–U6 裁定、下一批落点与 281 排期。
