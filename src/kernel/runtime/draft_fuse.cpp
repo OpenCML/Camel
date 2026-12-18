@@ -405,7 +405,12 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
         producerHeader->kind != GCNodeKind::Loop || producerRef == consumerRef) {
         return std::nullopt;
     }
-    if (draft.nodeRegion(producerRef) != draft.nodeRegion(consumerRef)) {
+    // The producer and the consumer have to stand in one control region. Inline, Block and Atomic
+    // regions only record where their code came from; a producer that a call handed back lives in
+    // the inline region of that call while its consumer stands in the caller's region, and they are
+    // still the same loop pair. `controlRegionOf` is the reading of that rule the region checks and
+    // the layout use; the fused loop takes the consumer's place and its bodies are rebuilt there.
+    if (controlRegionOf(draft, producerRef) != controlRegionOf(draft, consumerRef)) {
         return std::nullopt;
     }
 
@@ -1062,6 +1067,17 @@ std::optional<gc_node_ref_t> fuseLoopConsumer(GraphDraft &draft, gc_node_ref_t c
             draft.replaceAllValueUses(consumerRef, newLoop);
         }
         draft.eraseNode(consumerRef);
+
+        // The producer a call handed back is the result of the call's transparent Inline region.
+        // That provenance name would keep the old producer and its effects alive after its consumer
+        // is fused away, beside the round that now carries the same effects; hand the inline result
+        // to the fused loop so the old producer's bodies can be erased.
+        for (uint32_t region = 1; region < draft.regionCount(); ++region) {
+            if (draft.region(region).kind == GCRegionKind::Inline &&
+                draft.region(region).result == producerRef) {
+                draft.setRegionResult(region, newLoop);
+            }
+        }
 
         const bool producerKept = draft.namesNode(producerRef) ||
                                   !draft.normUsersOf(producerRef).empty() ||

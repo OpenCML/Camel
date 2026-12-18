@@ -1,0 +1,17 @@
+// The stream producer is handed out by a function: the call is ordinary and inlines, after which
+// the stream-delivering loop and the for consumer over it are the shape the fusion stage fuses.
+// The producer's and consumer's effects run in round order, once per round, before and after.
+
+func count_from(n: int) => int.. {
+    return loop i = 0 while i < n do sync {
+        println(`p${i}`)
+        i + 1
+    }
+}
+
+func main() => int sync {
+    loop for x in count_from(3) do sync {
+        println(`c${x}`)
+    }
+    return 0
+}

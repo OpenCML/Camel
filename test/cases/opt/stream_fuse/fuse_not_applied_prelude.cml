@@ -1,0 +1,18 @@
+// The prelude's EACH chain: a sequence enters a stream, passes through map and filter, and is
+// collected back into an array. The prelude's stream map and filter are EACH nodes, which the
+// fusion stage does not fuse; the stream values therefore stay between the chain's links.
+
+func dbl(x: int) => int {
+    return x * 2
+}
+
+func divisible_by_four(x: int) => bool {
+    return x % 4 == 0
+}
+
+func main() => int sync {
+    let xs = [1, 2, 3, 4, 5, 6]
+    let ys = xs->stream->map<dbl>->filter<divisible_by_four>->collect
+    println(ys)
+    return 0
+}

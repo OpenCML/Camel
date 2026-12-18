@@ -1,0 +1,16 @@
+// A stream-delivering loop feeds a stateful for loop whose body prints, and the consumer's stream
+// goes through `take<3>` and `collect`. The fusion stage joins the pair into one loop and keeps the
+// consumer's value through an EACH projection; the limit still lets the printing body run only
+// three rounds, before and after fusion.
+
+func main() => int sync {
+    let s: int.. = loop i = 1 while i <= 10 do sync {
+        i + 1
+    }
+    let running: int.. = loop acc = 0 for x in s do sync {
+        println(`m${x}`)
+        acc + x
+    }
+    println(running->take<3>->collect)
+    return 0
+}

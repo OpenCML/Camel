@@ -5382,9 +5382,13 @@ c93b7abca81a2187 ok test/cases/opt/special_values/control.cml
 8a31844e53cef07a ok test/cases/opt/special_values/fold_nonfinite.cml
 8c6a623eccd9fb66 ok test/cases/opt/special_values/fold_source.cml
 62f71c818d9d3f68 ok test/cases/opt/special_values/propagation.cml
+610325aa57407acd ok test/cases/opt/stream_fuse/fuse_chain.cml
 d14bee6abcb0b9a4 ok test/cases/opt/stream_fuse/fuse_effects.cml
 7f478e0c2b154c59 ok test/cases/opt/stream_fuse/fuse_fanout.cml
 b6658985ea1aea74 ok test/cases/opt/stream_fuse/fuse_not_applied.cml
+9681ee1e1d0fdc14 ok test/cases/opt/stream_fuse/fuse_not_applied_prelude.cml
+173cf33ef89b49b4 ok test/cases/opt/stream_fuse/fuse_take_effects.cml
+a0b1ed390d7677bd ok test/cases/opt/stream_fuse/fuse_through_call.cml
 188e802d9bb35921 ok test/cases/opt/stream_fuse/fuse_valued.cml
 0cf1d6be262b25f5 ok test/cases/opt/stream_fuse/fuse_valued_empty.cml
 8d456a012b84976e ok test/cases/opt/struct_keyed_access/field_read.cml

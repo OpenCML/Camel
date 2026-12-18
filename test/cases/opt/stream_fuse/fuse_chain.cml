@@ -1,0 +1,11 @@
+// A stream-delivering loop hands its states to an effect-only for loop. The fusion stage joins the
+// producer and the consumer into one loop: the stream value and its consumer are gone from the
+// graph, and no T.. type or stream-typed edge remains.
+
+func main() => int sync {
+    let s: int.. = loop i = 0 while i < 4 do i + 1
+    loop for x in s do sync {
+        println(`v${x}`)
+    }
+    return 0
+}
