@@ -243,6 +243,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
         }
 #endif
         if (result.rootFrame) {
+            result.rootFrame->releaseHeldCounts(true);
             framePool_.release(result.rootFrame);
         }
         return CallResult{result.result, nullptr, nullptr, false};
@@ -276,6 +277,7 @@ FastVMSchedPass::callHosted(size_t pc, Frame *frame, size_t hostOpenCalls, bool 
             hostedCall_.waitAllowed    = false;
         }
         if (framePool_.isActive(frame)) {
+            frame->releaseHeldCounts();
             framePool_.release(frame);
         }
         throw;
