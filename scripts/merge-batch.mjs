@@ -1141,6 +1141,16 @@ function gateGuards(tip, before, lanes) {
         process.stdout.write(`merge-batch: the guard ratchet is skipped: ${before.skipped}\n`)
         return tip
     }
+    const { after, lower } = judgeGuards(tip, before, lanes)
+    return lowerGuards(tip, after, lower, before)
+}
+
+/**
+ * The ratchet's verdict on `tip`, refusing the batch when a guard rose or could not be read. The guards
+ * read sources only, so the batch's last merge answers the same before the build as the pushed tree
+ * does after it; the batch asks here before it builds, and a refusal costs no build.
+ */
+function judgeGuards(tip, before, lanes) {
     git(['checkout', '--quiet', '--detach', tip])
     const after = guardsSnapshot({ root: seat })
     if (after.skipped) {
@@ -1161,6 +1171,11 @@ function gateGuards(tip, before, lanes) {
                 : null,
         )
     }
+    return { after, lower }
+}
+
+/** Writes the counts the batch lowered into the baseline the push sends, as a merge on `tip`. */
+function lowerGuards(tip, after, lower, before) {
     if (lower.length === 0) {
         process.stdout.write(`merge-batch: the guards of the tree that is pushed: ${guardsTable(after)} -- none above the tip it merged onto, none to lower\n`)
         return tip
@@ -2063,6 +2078,9 @@ function main() {
             fail(2, `${left.length} lane(s) of the atomic batch were not merged, so nothing was pushed:\n  ${left.map((one) => `${one.branch}: ${one.reason}`).join('\n  ')}`)
         }
     }
+    // The ratchet the push will be judged by, asked of the merged sources before the build, so a guard
+    // the batch raised or cannot be read refuses it without a build spent first.
+    if (merged.length > 0 && !guardsBefore.skipped) judgeGuards(merged[merged.length - 1].sha, guardsBefore, merged)
     stopIfAsked('the build')
     // Formatting is part of making the tree the batch measures: a source file the batch left unformatted
     // is one the build reads in a shape nobody committed to, and a formatting commit written after the

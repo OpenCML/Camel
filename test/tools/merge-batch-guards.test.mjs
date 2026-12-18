@@ -218,6 +218,7 @@ check(
     `${raise.status}: ${raise.out}`,
 )
 check('and nothing was pushed', remoteIntegration() === beforeRaise, `${beforeRaise} -> ${remoteIntegration()}`)
+check('and it stopped before the build, so the refusal cost no build', !fs.existsSync(buildLog), fs.existsSync(buildLog) ? fs.readFileSync(buildLog, 'utf8') : '')
 
 // --- 3. a count it lowers: the baseline is lowered with the batch, and --enforce accepts it --------
 prepare('lane/lower', { 'scripts/guards-count.json': countsFile(3) }, 'lower the count from 6 to 3')

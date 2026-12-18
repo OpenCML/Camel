@@ -47,12 +47,65 @@ const MODULE_FLAGS = new Set([
     'COMPILER',
 ])
 
-/** The NAME, LINK_MODULES and flags of an `add_camel_module(...)` call, or null when there is none. */
+const VARIABLE = /^\$\{(\w+)\}$/
+
+/**
+ * The values each list variable of a CMakeLists.txt can hold: `set(VAR ...)` and `list(APPEND VAR ...)`
+ * add their items, and an append inside `foreach(X IN ITEMS a b c)` that names `${X}` adds every item
+ * the loop walks. A condition around an append is not evaluated: the list is every value the variable
+ * can take, which is what a check of the links a module may have needs, since a source that uses a
+ * conditional link is compiled under the same condition.
+ */
+export function cmakeListValues(text) {
+    const lists = new Map()
+    const loops = []
+    const expand = (item) => {
+        const variable = VARIABLE.exec(item)?.[1]
+        if (variable === undefined) return [item]
+        const loop = loops.find((one) => one.variable === variable)
+        if (loop) return loop.items
+        return lists.get(variable) ?? [item]
+    }
+    const add = (name, items) => {
+        const values = lists.get(name) ?? []
+        for (const value of items.flatMap(expand)) if (!values.includes(value)) values.push(value)
+        lists.set(name, values)
+    }
+    for (const match of text.matchAll(/\b(set|list|foreach|endforeach)\s*\(([^)]*)\)/gi)) {
+        const verb = match[1].toLowerCase()
+        const args = match[2]
+            .split(/\s+/)
+            .filter(Boolean)
+            .map((arg) => arg.replace(/^"|"$/g, ''))
+            .filter(Boolean)
+        if (verb === 'foreach') {
+            const at = args.indexOf('ITEMS')
+            loops.unshift({ variable: args[0], items: (at >= 0 ? args.slice(at + 1) : args.slice(1)).flatMap(expand) })
+        } else if (verb === 'endforeach') loops.shift()
+        else if (verb === 'set' && args.length > 0) add(args[0], args.slice(1).filter((arg) => arg !== 'PARENT_SCOPE'))
+        else if (verb === 'list' && args[0]?.toUpperCase() === 'APPEND' && args.length > 1) add(args[1], args.slice(2))
+    }
+    return lists
+}
+
+/**
+ * The NAME, LINK_MODULES and flags of an `add_camel_module(...)` call, or null when there is none. A
+ * `${VAR}` among its arguments is the list `cmakeListValues` reads for VAR above the call; a variable
+ * the file does not fill is left as written, so a check names it instead of reading nothing.
+ */
 export function moduleDeclaration(text) {
-    const match = /add_camel_module\s*\(([\s\S]*?)\)/i.exec(text.replace(/#[^\n]*/g, ''))
+    const source = text.replace(/#[^\n]*/g, '')
+    const match = /add_camel_module\s*\(([\s\S]*?)\)/i.exec(source)
     if (!match) return null
+    const lists = cmakeListValues(source.slice(0, match.index))
     const body = match[1]
-    const tokens = body.split(/\s+/).filter(Boolean)
+    const tokens = body
+        .split(/\s+/)
+        .filter(Boolean)
+        .flatMap((token) => {
+            const variable = VARIABLE.exec(token)?.[1]
+            return variable !== undefined && lists.has(variable) ? lists.get(variable) : [token]
+        })
     let current = null
     let name = null
     const linkModules = []
