@@ -1,0 +1,12 @@
+/**
+ * A stream `first_of` whose function gives `int?` instantiates `U?` as
+ * `int??`; the repeated mark is refused at the call.
+ */
+
+func nullable_value(x: int) => int? {
+    if x == 1 then null else x * 10
+}
+
+func main() sync {
+    println(stream([1, 2])->first_of<nullable_value>)
+}
