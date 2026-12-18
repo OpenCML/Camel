@@ -365,7 +365,7 @@ timeout_ms = 10000
 
 [[tests]]
 name = "compute_node_size.over_limit.left_a_call"
-desc = "One `println` more, nine compute nodes, is one over the limit: the inliner leaves the call of `main` in the entry graph (no inline region), and the function's own computation is nine compute nodes. The pair with the case above is the boundary of the limit."
+desc = "One compute node more, nine compute nodes, is one over the limit: the inliner leaves the call of `main` in the entry graph (no inline region), and the function's own computation is nine compute nodes. The pair with the case above is the boundary of the limit."
 kind = "behavior"
 case = "../../../cases/opt/inline/compute_node_size_over_limit.cml"
 args = ["${case}", "std::macro", "std::cxx::devirtualize", "std::cxx::inline", "std::jgir", "std::nop"]
