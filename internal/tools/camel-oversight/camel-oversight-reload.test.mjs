@@ -28,16 +28,17 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from '../../scripts/lib/child-process.mjs'
+import { fileURLToPath } from 'node:url'
+import { execFileSync } from '../../../scripts/lib/child-process.mjs'
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-reload-'))
 process.env.USERPROFILE = path.join(sandbox, 'home')
 process.env.HOME = process.env.USERPROFILE
 fs.mkdirSync(path.join(process.env.USERPROFILE, '.camel-oversight'), { recursive: true })
 
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
-const pluginDir = path.join(here, 'camel-oversight')
-const syncScript = path.join(here, 'sync-oversight-live.mjs')
+const here = path.dirname(fileURLToPath(import.meta.url))
+const pluginDir = here
+const syncScript = path.join(here, '..', 'sync-oversight-live.mjs')
 // The repository the sync reads is the checkout this file lives in, and the ref is one that exists
 // there: `origin/develop` in a developer's clone, `HEAD` on the gate host, which clones the bare
 // repository and pushes one lane branch. The old default was the developer's own checkout by its
@@ -46,7 +47,7 @@ const syncScript = path.join(here, 'sync-oversight-live.mjs')
 // first check -- "the sync puts the committed tree in the live directory" -- reported a sync
 // failure with no hint of why. The ref still names a commit, which is the property these checks
 // pin: the tree comes out of the object database, never out of a worktree.
-const repo = process.env.CAMEL_OVERSIGHT_REPO || path.resolve(here, '..', '..')
+const repo = process.env.CAMEL_OVERSIGHT_REPO || path.resolve(here, '../../..')
 const ref = (() => {
     try {
         execFileSync('git', ['-C', repo, 'rev-parse', '--verify', '--quiet', 'origin/develop^{commit}'], {

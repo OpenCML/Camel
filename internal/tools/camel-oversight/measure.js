@@ -79,13 +79,20 @@ const DELIVERY_BRANCH = /^(lane|dm)\//
 // the arrival class (scripts/lib/reading-scope.mjs, with scripts/common.js it imports) is taken from the pushed line the way the plugin
 // takes its own files: `git show`, written under the hot directory by blob hash, imported from there.
 // A blob already imported is not fetched again. When it cannot be had the reason is returned, not thrown.
+// common.js reads `cmake/components.json` at import; that table is brought along too, and a line that
+// has no table is read as having no component table rather than failing the reading.
 const SCOPE_FILES = ['scripts/lib/reading-scope.mjs', 'scripts/common.js'] // the module and what it imports
+const SCOPE_COMPONENTS = 'cmake/components.json'
 const SCOPE_MODULES = new Map() // the blobs' names -> arrivalClass
 async function readingScope(git, line) {
     try {
         const blobs = []
         for (const file of SCOPE_FILES) blobs.push((await git(['rev-parse', `${line}:${file}`])).trim())
-        const key = blobs.map((blob) => blob.slice(0, 12)).join('-')
+        const componentsBlob = await git(['rev-parse', `${line}:${SCOPE_COMPONENTS}`]).then(
+            (blob) => blob.trim(),
+            () => null,
+        )
+        const key = [...blobs.map((blob) => blob.slice(0, 12)), componentsBlob ? componentsBlob.slice(0, 12) : 'no-components'].join('-')
         if (!SCOPE_MODULES.has(key)) {
             // The two files keep their relative places under one directory named by their blobs; the
             // directory is a module scope of its own, so common.js is read as a module there.
@@ -97,6 +104,14 @@ async function readingScope(git, line) {
                     writeFileSync(path.join(dir, file), await git(['show', `${line}:${file}`]))
                 }
                 writeFileSync(path.join(dir, 'package.json'), '{"type":"module"}\n')
+            }
+            const components = path.join(dir, SCOPE_COMPONENTS)
+            if (!existsSync(components)) {
+                mkdirSync(path.dirname(components), { recursive: true })
+                writeFileSync(
+                    components,
+                    componentsBlob ? await git(['show', `${line}:${SCOPE_COMPONENTS}`]) : '{"components":[]}\n',
+                )
             }
             SCOPE_MODULES.set(key, (await import(pathToFileURL(entry).href)).arrivalClass)
         }

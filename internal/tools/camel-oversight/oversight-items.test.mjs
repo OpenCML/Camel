@@ -6,15 +6,15 @@
 // rows in slots.js, and the rules `item-overrun`, `branch-orphan` and `lanes-below`'s item judgement.
 // Run without the host, against a throw-away repository.
 
-import './git-env.mjs';
+import '../../../test/tools/git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
+const plugin = here
 const load = (file) => import(pathToFileURL(path.join(plugin, file)).href)
 const items = await load('items.js')
 const { applyEntry, classify, ITEM_SLOTS, EXTERNAL_SLOT } = await load('slots.js')
@@ -266,7 +266,7 @@ const rule = (id) => RULES.find((r) => r.id === id)
     g(['init', '--quiet', '--initial-branch=integration'])
     for (const file of ['scripts/lib/reading-scope.mjs', 'scripts/common.js']) {
         fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true })
-        fs.copyFileSync(path.resolve(here, '../..', file), path.join(repo, file))
+        fs.copyFileSync(path.resolve(here, '../../..', file), path.join(repo, file))
     }
     fs.writeFileSync(path.join(repo, 'scripts', 'generated-files.json'), '{"generated":[]}\n')
     g(['add', '-A'])
