@@ -3116,7 +3116,7 @@ std::optional<CommitViolation> atomicPlacementViolation(const GCGraph &graph) {
         .origin = record != nullptr ? record->origin : 0,
         .text   = std::format(
             "graph '{}' holds an `Atomic` region (#{}) that is not in the body of an each-family "
-            "node: `do atomic` is a property of the rounds of an `each`, `find` or `race` body "
+            "node: `do atomic` is a property of the rounds of an `each` or `each arrived` body "
             "(design concurrency, layer 4), so the locks this region names belong to those rounds, "
             "and no round of this graph takes them",
             graph.name(),

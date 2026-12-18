@@ -438,46 +438,27 @@ enum class EachJoin : uint8_t {
     /// comprehension (`[e for x in xs if c]`); `filter` is the case `e = x`. A round whose
     /// condition does not hold runs no body and contributes nothing.
     Keep = 1,
-    /// The value is the first round's result that the condition keeps (`find`).
-    First = 2,
-    /// The value is whichever round finishes first (`race`).
-    Fastest = 3,
     /// The results of the rounds whose condition holds, in the order the rounds finish: the `each
     /// arrived` numbering. A round whose condition does not hold runs no body and contributes
     /// nothing. A sequential run finishes rounds in their order and a parallel run appends each
-    /// round's result as it arrives.
+    /// round's result as it arrives. The numeric value is the one the payload has always used; the
+    /// slots of the retired one-round joins are not reused.
     Arrived = 4,
 };
 
-/// The names of an EACH's join, as the dumps and the plans write them: "collect", "keep", "first",
-/// "fastest", "arrived". One spelling for every reader of the payload, so a label, a document and a
-/// text dump name the same join with the same word.
+/// The names of an EACH's join, as the dumps and the plans write them: "collect", "keep",
+/// "arrived". One spelling for every reader of the payload, so a label, a document and a text dump
+/// name the same join with the same word.
 inline const char *eachJoinName(EachJoin join) {
     switch (join) {
     case EachJoin::Collect:
         return "collect";
     case EachJoin::Keep:
         return "keep";
-    case EachJoin::First:
-        return "first";
-    case EachJoin::Fastest:
-        return "fastest";
     case EachJoin::Arrived:
         return "arrived";
     }
     return "collect";
-}
-
-/// Whether an EACH's rounds stop as soon as one of them has kept a result. `First` and `Fastest`
-/// both make the node's value one round's result rather than all of them, so the rounds after the
-/// first kept one have nothing to add: "the first round that keeps a result ends the EACH".
-///
-/// Which of several rounds that finish together is that first one is the scheduler's question and
-/// is not answered here: a sequential run has one order of rounds, and that is the order this rule
-/// reads. The question "does this join stop?" is answered here, once, so a plan, an executor and a
-/// reader of the payload all get the same answer.
-inline bool eachJoinStopsWhenFound(EachJoin join) {
-    return join == EachJoin::First || join == EachJoin::Fastest;
 }
 
 /// Payload of an EACH node in a frozen graph: how its rounds join. The iteration space is the

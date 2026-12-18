@@ -1,20 +1,21 @@
 /**
- * `find` stops at the lowest round that answers: the rounds above it never start. The program prints
- * nothing but its answer -- the count is the scheduler's own line, `[taskflow] each '<graph>' at
- * origin <n>: <started> of <rounds> round(s) started, <blocks> block(s), first`, which
- * `std::prl diag=true` writes to stderr, and the entry that runs this case reads the stop there.
+ * An `each` read by `->first` stops at the lowest round whose condition holds: the rounds above it
+ * are not pulled. The condition counts the rounds it is asked about in `seen`, and the program
+ * prints that count beside its answer, so the stop is read from the program itself rather than from
+ * a scheduler line.
  *
- * The space is the thirty-two rounds `xs`, and round 3 is the one whose condition holds. The space is
- * wide on purpose: a block of rounds already running when the answer is published cannot be stopped,
- * so "fewer than the space" is a statement about the space being wider than what is running, and it
- * is read as a count rather than as a fixed number.
+ * The space is the thirty-two rounds `xs`, and round 3 is the one whose condition holds. The count
+ * is four -- the rounds 0, 1, 2 and 3 the condition saw -- against the space's thirty-two.
  */
+import state
 
 func asked(i: int) => bool {
     return i == 3
 }
 
 func main() sync {
+    let seen = state::ref(0)
     let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    println(find for x in xs if asked(x) do x)
+    println((each for x in xs->stream if state::fetch_add(seen, 1) >= 0 && asked(x) do x)->first)
+    println(state::get(seen))
 }

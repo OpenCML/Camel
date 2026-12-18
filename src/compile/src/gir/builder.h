@@ -3742,11 +3742,8 @@ class Builder {
     /// region's kind cannot change once it is made), and the rounds run in the rounds' order, in
     /// the shape the join asks for. `collect` and `keep` collect the rounds' values into an array
     /// -- the shape `values.cml`'s non-conflicting entries keep, the one a `for` with
-    /// `xs->append<v>` has (design principles 3.10, 4.2). `find` and `race` keep one round's result
-    /// in a `T?` and stop at the first round that gave one: `if c then v else state` with `while
-    /// state is null`, so the rounds after the hit are not started at all -- which is what a `find`
-    /// is even when the rounds are not ordered (`docs/design/repetition`), and the round an ordered
-    /// `race` meets first. A range's space is walked as the interval it is (design principles 4.2):
+    /// `xs->append<v>` has (design principles 3.10, 4.2). A range's space is walked as the interval
+    /// it is (design principles 4.2):
     /// the LOOP takes the pair its two bounds make as its first normal input and a round takes
     /// `from + round`, so no array of the range is ever built. The bounds are `intervalFrom` and
     /// `intervalTo`, read from the space's own normal inputs -- the same two facts the EACH form
@@ -3764,14 +3761,13 @@ class Builder {
     /// for` whose head declares no state makes. The rounds and their order are the same in both
     /// cases; only what the rounds' results become differs.
     node_handle_t buildCollectedLoop(
-        const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
-        node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
-        Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-        std::vector<draft_node_ref_t> &made, const std::string &orderedAs);
+        const GCT::node_ptr_t &gct, node_handle_t sequence, node_handle_t rangeValue,
+        node_handle_t intervalFrom, node_handle_t intervalTo, Type *elementType, Type *resultType,
+        const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
+        const std::string &orderedAs);
     /// The one place the written form of a repetition is mapped to the way its rounds join: `each`
     /// and the bracket comprehension collect by position (or keep, when a condition tells the
-    /// rounds apart); `find` stops at the first round whose condition holds and `race` at the
-    /// fastest round, and both take one round's result, so their value is a `T?` (W8).
+    /// rounds apart).
     struct EachCombiner {
         runtime::EachJoin join;
     };

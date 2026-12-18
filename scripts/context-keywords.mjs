@@ -64,7 +64,7 @@ export const CONTEXT_KEYWORDS = [
         group: 'expr',
         zh: '不定先后的重复的头：`each` 后面紧跟 `for`，或跟 `arrived for` 按完成先后编号（`each arrived for x in xs do e`，值是各轮的值按到达排成的数组）',
         en: 'the head of a repetition whose rounds have no order against each other: `each` directly followed by `for`, or by `arrived for` to number the rounds by the order they finish (`each arrived for x in xs do e`, whose value is the values of the rounds by arrival)',
-        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
+        evidence: ['if (atWord(0, "each") && peek(1) == TK::KwFor) {'],
     },
     {
         word: 'arrived',
@@ -75,20 +75,6 @@ export const CONTEXT_KEYWORDS = [
             'if (atWord(0, "each") && atWord(1, "arrived") && peek(2) == TK::KwFor) {',
             'if (atWord(0, "arrived") && peek(1) == TK::KwFor) {',
         ],
-    },
-    {
-        word: 'find',
-        group: 'expr',
-        zh: '早停的重复的头：`find` 后面紧跟 `for`（`find for x in xs if c do e`，值是下标最小的命中，类型是 `T?`）',
-        en: 'the head of a repetition that stops at the first hit: `find` directly followed by `for` (`find for x in xs if c do e`, whose value is the first hit by index, of type `T?`)',
-        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
-    },
-    {
-        word: 'race',
-        group: 'expr',
-        zh: '按完成取首的重复的头：`race` 后面紧跟 `for`（`race for x in xs do e`，值是最先成功完成的一轮，类型是 `T?`）',
-        en: 'the head of a repetition that takes the first round to finish: `race` directly followed by `for` (`race for x in xs do e`, whose value is the first round to finish without a fault, of type `T?`)',
-        evidence: ['if ((atWord(0, "each") || atWord(0, "find") || atWord(0, "race")) && peek(1) == TK::KwFor) {'],
     },
     {
         word: 'tag',

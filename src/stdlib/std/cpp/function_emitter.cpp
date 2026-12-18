@@ -1572,9 +1572,8 @@ void FunctionEmitter::bindRoundElement(
 }
 
 // An EACH, run in order: its rounds are the rounds of a loop that carries no state, and the value
-// is what the rounds give -- the array of their results (`Position`, and `Keep`, which leaves out
-// the rounds whose condition did not hold), or the first result that is a value (`First`,
-// `Fastest`: a sequential run's answer to "which one finished first" is the lowest round). The
+// is the array of their results (`Position`, `Keep`, which leaves out the rounds whose condition
+// did not hold, and `Arrived`, for which a sequential run's order is a legal arrival order). The
 // order is one of the orders the node allows, so what the program computes is the same.
 void FunctionEmitter::lowerEach(
     Frame &frame, gc_node_ref_t each, const std::vector<gc_node_ref_t> &order, Block &out) {
@@ -1601,8 +1600,7 @@ void FunctionEmitter::lowerEach(
     const Iteration iteration =
         openIteration(frame, each, norm.front(), interval, bounds, element, out);
 
-    // What the rounds build up: the array of their results, or the one result a search stops at.
-    const bool stopsWhenFound = camel::runtime::eachJoinStopsWhenFound(form.join);
+    // What the rounds build up: the array of their results.
     const Type *valueType     = g->node(each)->dataType();
     const std::string value   = locals_.unique(std::format("v{}_each", nextValue_++));
     out.push_back(Stmt::line(std::format("{} {};", cppType(g, each, valueType), value)));
@@ -1650,20 +1648,7 @@ void FunctionEmitter::lowerEach(
         frame.consumed.insert(n);
     }
     const std::string result = withoutParentheses(valueOf(frame, bodyResult).text);
-    if (stopsWhenFound) {
-        if (camel::core::type::asNullable(g->node(bodyResult)->dataType()) != nullptr) {
-            // A round whose body is null kept nothing, and the rounds go on.
-            const std::string held = locals_.unique(std::format("v{}_found", nextValue_++));
-            round.push_back(Stmt::line(std::format("const auto {} = {};", held, result)));
-            round.push_back(Stmt::line(std::format("if (!{}.hasValue()) {{ continue; }}", held)));
-            round.push_back(Stmt::line(std::format("{} = {};", value, held)));
-        } else {
-            round.push_back(Stmt::line(std::format("{} = {};", value, result)));
-        }
-        round.push_back(Stmt::line("break;"));
-    } else {
-        round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
-    }
+    round.push_back(Stmt::line(std::format("{}.push({});", value, result)));
     out.push_back(Stmt::loop(std::move(round)));
     frame.values[each] = CppValue{value, false};
     frame.consumed.insert(each);

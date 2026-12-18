@@ -2581,11 +2581,10 @@ void Builder::handCarriedStatesOut(
 }
 
 Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
-    // The join is the word's, and nothing else in the form decides it: an EACH says the rounds have
-    // no order among them whoever wrote it, so where the repetition came from is no part of what
-    // this builder decides. A comprehension is the one form whose rounds are ordered, and its join
-    // is the one `each` names: it collects its rounds' values in the rounds' order, which is the
-    // LOOP `visitEachNode` builds for it.
+    // The join is the form's: an `each` says the rounds have no order among them whoever wrote it,
+    // so where the repetition came from is no part of what this builder decides. A comprehension is
+    // the one form whose rounds are ordered, and its join is the one `each` names: it collects its
+    // rounds' values in the rounds' order, which is the LOOP `visitEachNode` builds for it.
     const camel::core::RepetitionForm form = gct->eachForm();
     EachCombiner combiner{runtime::EachJoin::Collect};
     // `arrived` is the one `each` modifier that changes how the kept results are numbered: by the
@@ -2595,18 +2594,7 @@ Builder::EachCombiner Builder::eachJoinOf(const GCT::node_ptr_t &gct) {
         combiner.join = runtime::EachJoin::Arrived;
         return combiner;
     }
-    switch (form) {
-    case camel::core::RepetitionForm::Each:
-    case camel::core::RepetitionForm::Comprehension:
-        combiner.join = gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect;
-        return combiner;
-    case camel::core::RepetitionForm::Find:
-        combiner.join = runtime::EachJoin::First;
-        break;
-    case camel::core::RepetitionForm::Race:
-        combiner.join = runtime::EachJoin::Fastest;
-        break;
-    }
+    combiner.join = gct->eachKeeps() ? runtime::EachJoin::Keep : runtime::EachJoin::Collect;
     return combiner;
 }
 
@@ -3080,15 +3068,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
                                               ? body->at(body->size() - 1)
                                               : body;
         if (bodyValue != nullptr && bodyValue->type() == GCT::NodeKind::SPRD) {
-            if (runtime::eachJoinStopsWhenFound(combiner.join)) {
-                // `find`/`race` take no spread: their value is one round's result, not a sequence
-                // of the rounds' runs. Those forms are removed by the front end's own work; a
-                // program that reaches here is refused with the repetition's own report.
-                diags_->of(SemanticDiag::LoopStateBodySpread)
-                    .atOrigin(bodyValue->origin())
-                    .commit();
-                throw BuildAbortException();
-            }
             spreadBody   = true;
             spreadValue_ = nullptr;
         }
@@ -3604,7 +3583,6 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         }
         return buildCollectedLoop(
             gct,
-            combiner.join,
             sequence,
             runtimeRange ? rangeValue : nullptr,
             intervalFrom,
@@ -3621,18 +3599,10 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
     // condition holds, in the rounds' order (keep) or in the order the rounds finish (arrived). The
     // join comes from the combiner, the one place this builder decides it; nothing below names a
     // second source for the same fact.
-    const runtime::EachJoin join = combiner.join;
-    // A join whose value is one round's result is a `T?`, not an array of them (W8): the value is
-    // the null slot when nothing was kept and an ordinary one-slot tuple otherwise
-    // (docs/technical/29_nullable_and_fallible_values.md:65-81), and a reader of the graph tells
-    // the two shapes apart from the node's type alone. Only `collect`, `keep` and `arrived` reach
-    // this builder in this tree -- `find`/`race` need the front end that writes them -- so the
-    // branch is the shape the rule asks for, waiting on the join that uses it.
     //
     // Delivery follows the space (design principles 5.4;
     // docs/design/release/reference/streams.cn.md section 1): the values of the rounds are taken as
-    // they arrive, so the sequence is a stream and its type is `T..`, not an array of them. A join
-    // that answers one round's result is not a sequence, so a stream space leaves it as it is.
+    // they arrive, so the sequence is a stream and its type is `T..`, not an array of them.
     Type *valueElement = spreadBody ? spreadRunElementType : resultType;
     // A round's spread can itself be a stream, and then the EACH delivers its elements as a
     // stream even over an array space: its value is the concatenation of the runs, in round order.
@@ -3670,15 +3640,13 @@ node_handle_t Builder::visitEachNode(const GCT::node_ptr_t &gct) {
         return TupleType::create(parts);
     };
     Type *valueTerminal = (streamWalk || spreadStream) ? terminalOfSpace(spaceType) : nullptr;
-    Type *valueType =
-        keepsNothing ? static_cast<Type *>(Type::Void())
-        : runtime::eachJoinStopsWhenFound(join)
-            ? static_cast<Type *>(TupleType::nullable(resultType))
-            : ((streamWalk || spreadStream) ? static_cast<Type *>(StreamType::create(
-                                                  valueElement,
-                                                  camel::core::sem::ResourceSignature{},
-                                                  valueTerminal))
-                                            : static_cast<Type *>(ArrayType::create(valueElement)));
+    Type *valueType = keepsNothing ? static_cast<Type *>(Type::Void())
+                                   : ((streamWalk || spreadStream)
+                                          ? static_cast<Type *>(StreamType::create(
+                                                valueElement,
+                                                camel::core::sem::ResourceSignature{},
+                                                valueTerminal))
+                                          : static_cast<Type *>(ArrayType::create(valueElement)));
     // A counted tuple space walks the interval `0 .. shortest - 1`, so it is the interval form of
     // the EACH too: the round's element is the round's number, and the components are read at it in
     // the body (the port is that number). A pulled tuple space is the tuple itself, so it keeps the
@@ -5698,10 +5666,10 @@ camel::core::OperId appendArrayOper() {
 }
 
 node_handle_t Builder::buildCollectedLoop(
-    const GCT::node_ptr_t &gct, runtime::EachJoin join, node_handle_t sequence,
-    node_handle_t rangeValue, node_handle_t intervalFrom, node_handle_t intervalTo,
-    Type *elementType, Type *resultType, const arm_ptr_t &bodyPart, const arm_ptr_t &condPart,
-    std::vector<draft_node_ref_t> &made, const std::string &orderedAs) {
+    const GCT::node_ptr_t &gct, node_handle_t sequence, node_handle_t rangeValue,
+    node_handle_t intervalFrom, node_handle_t intervalTo, Type *elementType, Type *resultType,
+    const arm_ptr_t &bodyPart, const arm_ptr_t &condPart, std::vector<draft_node_ref_t> &made,
+    const std::string &orderedAs) {
     {
         // The arms' regions are given up before the LOOP is made. The nodes go first (they still
         // the regions), then the regions end: a region's kind cannot change once it is made, so the
@@ -5741,45 +5709,29 @@ node_handle_t Builder::buildCollectedLoop(
             sequence = asArray;
         }
     }
-    // The join decides the state the rounds hand on and the loop's value: `collect` and `keep`
-    // append the round's value to the array of them, and `find`/`race` keep the round's result in a
-    // `T?` the loop stops at. The join is the EACH's own answer (`eachJoinOf`), so the ordered
-    // lowering gives the value the keyword names and nothing about the fallback changes it.
-    //
     // A repetition whose body gives no value keeps nothing (`resultType` is null here): there is no
     // state to hand on, no slot for one and no port naming it, and the loop's value is `void`. That
-    // is the shape a `loop for` whose head declares no state makes (visitLoopNode), and it is the
-    // collecting join's own rule about its value -- `void` when a round gives none.
+    // is the shape a `loop for` whose head declares no state makes (visitLoopNode). Otherwise the
+    // rounds' values are collected into one array, in the rounds' order.
     const bool keepsValue = resultType != nullptr;
-    const bool oneRound   = keepsValue && runtime::eachJoinStopsWhenFound(join);
-    Type *loopType = oneRound     ? static_cast<Type *>(TupleType::nullable(resultType))
-                     : keepsValue ? static_cast<Type *>(ArrayType::create(resultType))
-                                  : static_cast<Type *>(TupleType::create(std::vector<Type *>{}));
-    // The state the rounds start from: nothing kept, or nothing found. Both are static values; a
-    // collecting join's is written as an edit and read as a view (two steps, two sides), and a
-    // `null` is never written through, so one constant node serves every round.
+    Type *loopType = keepsValue ? static_cast<Type *>(ArrayType::create(resultType))
+                                : static_cast<Type *>(TupleType::create(std::vector<Type *>{}));
+    // The state the rounds start from: nothing kept is a static empty array, written as an edit and
+    // read as a view (two steps, two sides); one constant node serves every round.
     node_handle_t initial = nullptr;
-    if (!keepsValue) {
-        // A walk that keeps nothing starts no state: the rounds' only work is their own.
-    } else if (oneRound) {
-        const data_ptr_t nullValue = Data::null(loopType);
-        initial                    = currGraph_->addStaticDataNode(nullValue);
-        rememberConstant(initial, nullValue);
-    } else {
+    if (keepsValue) {
         const slot_t empty = camel::core::rtdata::toSlot(
             ::Array::create(camel::core::mm::autoSpace(), asArrayType(loopType), size_t{0}));
         initial =
             currGraph_->view().ref(currGraph_->edit().materializeStaticValue(empty, loopType));
     }
-    // The name of the state inside the body and the condition: a collecting join appends to it, a
-    // one-round join hands it the round's result.
-    const std::string stateName = oneRound ? "$hit" : "$out";
+    // The name of the state inside the body.
+    const std::string stateName = "$out";
     // The round's next state is the state with the round's value appended, and -- when the rounds
     // are told apart -- only on the rounds whose condition holds: `if c then append(out, v) else
     // out` is a branch, so a round the condition drops evaluates nothing of the body. A `select`
     // would evaluate both sides and with them the element's effects, which is the one wrong answer
-    // a value comparison cannot see. A one-round join hands the round's result on the same way, and
-    // a round the condition drops hands on what it started with.
+    // a value comparison cannot see. A round the condition drops hands on what it started with.
     node_handle_t statePort = nullptr;
     arm_ptr_t loopBody;
     {
@@ -5789,12 +5741,6 @@ node_handle_t Builder::buildCollectedLoop(
                 // The body's own value is the round's whole answer: there is no state to hand on,
                 // and nothing of the round is kept.
                 return round;
-            }
-            if (oneRound) {
-                // The round's value in the `T?` the loop's state is: the body stands in that
-                // position (a `find`'s body is a value that may be `null`, and a plain `T` is
-                // wrapped), and the round's result is the round's next state.
-                return coerceTo(round, loopType, gct->eachBody());
             }
             node_handle_t appended = currGraph_->addOperNode(loopType, appendArrayOper());
             linkNodes(LinkType::Norm, state, appended);
@@ -5912,42 +5858,15 @@ node_handle_t Builder::buildCollectedLoop(
         draft.setRegionResult(loopBody->region, nodeIdOf(nothing));
         draft.setInsertRegion(outerRegion);
     }
-    // A one-round join stops the rounds: no round begins once the state it starts from says one
-    // has found its result (`find`), so the rounds after the hit are not started at all. The
-    // condition reads the state alone -- the round's element is not a name the condition has.
-    arm_ptr_t loopCond = nullptr;
-    if (oneRound) {
-        loopCond = buildArm(
-            gct->eachBody(),
-            [&]() -> node_handle_t {
-                return applyTagOperator(camel::core::oper::TagIsNull, stateName, gct->eachBody());
-            },
-            runtime::GCRegionKind::LoopCond,
-            [&](ArmBuild &part) {
-                node_handle_t port = currGraph_->addRegionPortNode(loopType, stateName);
-                part.graph->edit().setNodeRegion(nodeIdOf(port), part.region);
-                insertNode(stateName, port);
-                part.ports.push_back(port);
-                FunctionTypeFactory params;
-                params.addNormArg(stateName, loopType, false);
-                params.setExitType(Type::Void());
-                const std::vector<runtime::gc_node_ref_t> ids{nodeIdOf(port)};
-                part.graph->edit().setRegionPorts(part.region, ids);
-                part.graph->edit().setRegionParams(part.region, params.build());
-            });
-    }
     // The state the rounds hand on is the array they are collected in, and an array that starts
     // empty and is only appended to is the collection slot the exporter and the tape autodiff read
     // (design principles 3.10). The recogniser is the hand-written `loop … append` one, so a
     // repetition and the loop it stands for are one shape and not two: the slot is internal, and
     // the access after the LOOP gives the program the array of the rounds' results, which is the
-    // value the repetition is. A one-round join (`find`/`race`) collects nothing -- its state is
-    // the `T?` -- and keeps its own shape.
+    // value the repetition is.
     const std::vector<Type *> collected =
-        keepsValue
-            ? (oneRound ? std::vector<Type *>{}
-                        : collectLoopAppends(loopBody, true, gct->eachBody(), {loopType}, {true}))
-            : std::vector<Type *>{};
+        keepsValue ? collectLoopAppends(loopBody, true, gct->eachBody(), {loopType}, {true})
+                   : std::vector<Type *>{};
     Type *loopValueType = loopType;
     if (!collected.empty()) {
         std::vector<Type *> components{loopType};
@@ -5956,12 +5875,9 @@ node_handle_t Builder::buildCollectedLoop(
         }
         loopValueType = TupleType::create(components);
     }
-    // The LOOP: the sequence it walks is the repetition's space, and its one state starts empty or
-    // `null`. A one-round join's loop asks its condition before each round -- the `while` that
-    // stops it at the hit.
-    node_handle_t loopNode = currGraph_->addRegionLoopNode(
-        oneRound ? camel::core::LoopKind::ForWhile : camel::core::LoopKind::For,
-        loopValueType);
+    // The LOOP: the sequence it walks is the repetition's space, and its one state starts empty.
+    node_handle_t loopNode =
+        currGraph_->addRegionLoopNode(camel::core::LoopKind::For, loopValueType);
     if (!collected.empty()) {
         currGraph_->edit().setLoopCollectionCount(
             nodeIdOf(loopNode),
@@ -5997,7 +5913,7 @@ node_handle_t Builder::buildCollectedLoop(
     if (initial != nullptr) {
         linkNodes(LinkType::Norm, initial, loopNode);
     }
-    attachLoopParts(loopNode, loopBody, loopCond, gct);
+    attachLoopParts(loopNode, loopBody, nullptr, gct);
     // One state is its own value, so the state is what the repetition evaluates to: the LOOP's own
     // value when there is no slot, and the state read out of a collecting LOOP's value when there
     // is one. The slot beside it is the driver's business, not the program's. A walk that keeps

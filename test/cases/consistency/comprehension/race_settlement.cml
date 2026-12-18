@@ -1,21 +1,21 @@
 /**
- * Three `race`s over the same three rounds, and what each round hands out -- the settlement rule that
- * decides a race:
+ * Three arrived `each` readings over the same three rounds, with a condition that keeps the round
+ * whose value is the offer:
  *
- * - a round that hands out `null` did not answer, so it cannot win;
+ * - a round whose condition does not hold is not kept, so it cannot answer;
  * - an error value is an ordinary value, so a round that hands one out has answered;
- * - a round that faults is not a value: it ends the race instead of answering it
+ * - a round that faults is not a value: it ends the read instead of answering it
  *   (`find_fault_propagates.cml` reads that half; `race_reports_a_fault_before_the_winner.cml`
- *   reads the `race` half, that a fault of a round that faulted before the winner ends the race).
+ *   reads the arrived half, that a fault of a round that faulted before the winner ends the read).
  *
- * Each row has exactly one round that answers, so the answer is the same on every back end, in every
- * run: the value that round handed out. The rows differ only in what that round hands out -- an error
- * value, a plain value, and nothing at all -- so a reading that took an error value for a fault, or a
- * `null` for an answer, lands on a different line.
+ * Each row has exactly one round whose condition holds, so the answer is the same on every back end,
+ * in every run: the value that round handed out. The rows differ only in what that round hands out --
+ * an error value, a plain value, and no kept round at all -- so a reading that took an error value
+ * for a fault, or a `null` for an answer, lands on a different line.
  *
- * `race`'s answer is a `T?` around the round's own `string!`, and the `??` reads it down to the
- * round's value: the fallback stands for a race where no round answered, and the sentence it hands
- * back is read as `none` rather than as a value the rounds could have handed out.
+ * The stream's `->first` is a `T?` around the round's own `string!`, and the `??` reads it down to
+ * the round's value: the fallback stands for a read where no round was kept, and the sentence it
+ * hands back is read as `none` rather than as a value the rounds could have handed out.
  */
 
 func bad() => string! {
@@ -39,7 +39,7 @@ func shown(r: string!) => string {
 
 func main() sync {
     let rounds = [0, 1, 2]
-    println(shown(((race for i in rounds do if i == 1 then bad() else null) ?? nothing()) ?? nothing()))
-    println(shown(((race for i in rounds do if i == 1 then answered() else null) ?? nothing()) ?? nothing()))
-    println(shown(((race for i in rounds do if i > 9 then bad() else null) ?? nothing()) ?? nothing()))
+    println(shown((each arrived for i in rounds->stream if i == 1 do bad())->first ?? nothing()))
+    println(shown((each arrived for i in rounds->stream if i == 1 do answered())->first ?? nothing()))
+    println(shown((each arrived for i in rounds->stream if i > 9 do bad())->first ?? nothing()))
 }

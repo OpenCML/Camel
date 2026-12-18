@@ -1,5 +1,6 @@
-// `each`, `find` and `race` are contextual keywords: a name that is not followed by `for` is
-// an ordinary name, and `find` is still the library function.
+// `each` is a contextual keyword: it opens a repetition only before `for`, so `each` not followed by
+// `for` is an ordinary name. `find` and `race` are ordinary names, and `find` is still the library
+// function.
 import { find } from array
 
 func main() sync {

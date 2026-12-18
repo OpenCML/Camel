@@ -576,14 +576,14 @@ void ParserImpl::parseStmtBlock() {
 }
 
 /// eachAtomicBody : 'atomic' ('(' dataList ')')? blockBody
-/// The body of an `each`, `find` or `race` whose rounds are indivisible (design concurrency,
-/// layer 4). `atomic` is written here and nowhere else: it belongs to the rounds and not to a
-/// piece of a body, so a program that writes `atomic { ... }` as a statement has written
-/// something the language does not have, and the parser refuses it there (the statement dispatcher
-/// and `parseBlockExpr` do not name the word). The list names the resources the rounds lock; each
-/// entry is an expression, read where the block is built.
-/// It is one production and one function: the `each` expression's `do` branch asks whether the word
-/// is `atomic` and hands the whole body to this function, which is where the production is parsed.
+/// The body of an `each` whose rounds are indivisible (design concurrency, layer 4). `atomic` is
+/// written here and nowhere else: it belongs to the rounds and not to a piece of a body, so a
+/// program that writes `atomic { ... }` as a statement has written something the language does not
+/// have, and the parser refuses it there (the statement dispatcher and `parseBlockExpr` do not name
+/// the word). The list names the resources the rounds lock; each entry is an expression, read where
+/// the block is built. It is one production and one function: the `each` expression's `do` branch
+/// asks whether the word is `atomic` and hands the whole body to this function, which is where the
+/// production is parsed.
 void ParserImpl::parseEachAtomicBody() {
     const size_t m = mark();
     eat(TK::KwAtomic);
