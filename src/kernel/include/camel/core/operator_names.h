@@ -202,6 +202,32 @@ inline constexpr std::string_view kCastOperatorUri  = "std:op/cast";
 /// the operator by id from then on, like the four above.
 inline constexpr std::string_view kConcatArrOperatorUri = "std:struct/concat_arr";
 
+/// The graph operators the compiler writes when it lowers a graph block and holds a graph: opening
+/// a draft, committing a draft into the graph it edits, and naming the graph a value belongs to.
+/// The declarations belong to the graph module, which a program may import or not; the compiler
+/// writes these calls itself and names the operators by the ids `constructedOperators` holds,
+/// never by these URIs or the names a program could write in their place.
+inline constexpr std::string_view kGraphOpenOperatorUri   = "graph:open";
+inline constexpr std::string_view kGraphCommitOperatorUri = "graph:commit";
+inline constexpr std::string_view kGraphOfOperatorUri     = "graph:graph_of";
+
+/// The rule and fact making operators the compiler writes for a rule written as a value. A rule
+/// with a guard is made by `rewrite:rule_when`, one without by `rewrite:rule`, a generic rule by
+/// `rewrite:rule_generic`, and a fact by `rewrite:fact`; the rewrite module declares them, and the
+/// compiler names the calls by the ids `constructedOperators` holds. These constants state the
+/// identities once, so the builders and the diagnostics that ask whether a call is one of them do
+/// not each spell the protocol and path.
+inline constexpr std::string_view kRuleOperatorUri        = "rewrite:rule";
+inline constexpr std::string_view kRuleWhenOperatorUri    = "rewrite:rule_when";
+inline constexpr std::string_view kRuleGenericOperatorUri = "rewrite:rule_generic";
+inline constexpr std::string_view kFactOperatorUri        = "rewrite:fact";
+
+/// The checkpoint module's operator that expands a tree into its leaves. The compiler does not
+/// call it as a library function: `builder` replaces the call with the leaves themselves, and
+/// `CallSpec::expandsTree` states that property so the compiler reads it from the operator's
+/// declaration instead of knowing the name.
+inline constexpr std::string_view kTreeLeavesOperatorUri = "ckpt:tree_leaves";
+
 /// A sequence value as a stream value: the recipe that holds the sequence and the type of its
 /// elements (`rtdata/stream.h`, `Stream::createSequence`). The operator makes no element and runs
 /// nothing -- an element of a stream exists when a consumer asks for it -- so what it answers is
@@ -248,6 +274,27 @@ std::string_view subscriptOperatorGroup();
 /// True when `group` is that group: the question "is this the subscript?" asked of an operator's
 /// own identity instead of comparing its reserved name in each place that reads a node.
 bool isSubscriptOperatorGroup(std::string_view group);
+
+/// The group a program's `==` calls: the operator's reserved name, read from the table above.
+const char *equalityOperatorGroup();
+
+/// The group a program's `!=` calls.
+const char *inequalityOperatorGroup();
+
+/// The group a program's `!` calls.
+const char *negationOperatorGroup();
+
+/// The group a program's `for` calls.
+const char *iterationOperatorGroup();
+
+/// True when `group` is the group `==` calls.
+bool isEqualityOperatorGroup(std::string_view group);
+
+/// True when `group` is the group `!=` calls.
+bool isInequalityOperatorGroup(std::string_view group);
+
+/// True when `group` is the group `!` calls.
+bool isNegationOperatorGroup(std::string_view group);
 
 /// How a program writes the operator behind the group `group` (`+` for `__add__`, `+=` for
 /// `__assn_add__`, `[]` for `__idx__`); nullptr for a group that is not an operator of the

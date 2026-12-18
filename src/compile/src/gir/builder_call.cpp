@@ -1169,17 +1169,20 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             normInputs.push_back({location, gct, std::nullopt});
         }
     }
-    // The with-form of the core slice (design principles 5.4): `xs->slice<axis, start, end>` and
+    // The with-form of a slice operator (design principles 5.4): `xs->slice<axis, start, end>` and
     // `<axis, start, end, step>` are the slice node the subscript and the function form build,
     // whose words after the value are the axis, the two bounds and the step. The with-arguments
     // become those ordinary words as they stand -- a with-argument the call left out is already the
     // declaration's default (a null bound, the step 1) -- so there is one node and one rule for
-    // every consumer of it (its derivative, its checks, its lowering).
+    // every consumer of it (its derivative, its checks, its lowering). The call is a slice because
+    // an operator it resolves to states that subscript form, not because its group is named.
     if (isDrefNode(targetNode)) {
         const auto &sliceTarget = nodeGraphOf(targetNode)->drefTarget(targetNode);
         if (std::holds_alternative<oper_group_ptr_t>(sliceTarget) &&
-            std::get<oper_group_ptr_t>(sliceTarget)->name() == "slice" && normInputs.size() == 1 &&
-            (withInputs.size() == 3 || withInputs.size() == 4)) {
+            groupHasSubscriptForm(
+                std::get<oper_group_ptr_t>(sliceTarget),
+                camel::ops::SubscriptForm::Slice) &&
+            normInputs.size() == 1 && (withInputs.size() == 3 || withInputs.size() == 4)) {
             for (const Argument &word : withInputs) {
                 normInputs.push_back({word.node, word.expr, std::nullopt});
             }
@@ -2546,6 +2549,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             }
         } else if (std::holds_alternative<oper_group_ptr_t>(drefTarget)) {
             auto ops = std::get<oper_group_ptr_t>(drefTarget);
+            const camel::core::ConstructedOperators &constructed =
+                camel::core::constructedOperators();
             // The name the reports use for this call. `a != b` resolves in `==`'s group
             // (operatorDrefOf) but the program wrote `!=`, and a report about a call that
             // failed names the operator that failed: for every other call this is the group's
@@ -2556,7 +2561,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
             // and what that gives is negated at the end of this call, over this one result
             // (`negateResult`, below). Its single reader is there, so the built-in path needs
             // no entry in negatedEqualities_.
-            if (negatedWhole != nullptr && ops->name() == negatedWhole) {
+            if (negatedWhole != nullptr && camel::core::isEqualityOperatorGroup(ops->name())) {
                 negateResult = true;
             }
             if (auto expanded = explicitOperatorTypes_.contains(targetNode)
@@ -2565,13 +2570,13 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 LEAVE("LINK");
                 return expanded;
             }
-            if (ops->name() == "__rule_generic") {
+            if (groupHasOperator(ops, constructed.ruleGenericMaker)) {
                 // The maker of a rule whose head declares type parameters: its sides are generic
                 // functions, which have no value, so it takes their templates and is called with
                 // the id they are registered under (design principles 5.5).
                 settleGenericRuleMaker(normInputs, normInputTypes, gct);
             }
-            if (ops->name() == "__rule") {
+            if (groupHasOperator(ops, constructed.ruleMaker)) {
                 // The maker of a rule whose head declares no type parameters: the call keeps its
                 // two function values and the rule value is an ordinary rule, but the two graphs
                 // are registered in the table of rule templates too, so a transform that picks
@@ -2580,7 +2585,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 // types). The call itself is not changed: an ordinary rule stays ordinary.
                 settleRuleMaker(normInputs, normInputTypes, gct);
             }
-            if (ops->name() == "__fact") {
+            if (groupHasOperator(ops, constructed.factMaker)) {
                 // The maker of a fact whose head declares type parameters: the functions it is made
                 // of are generic, and this call is the instance of its query, so the type arguments
                 // they are made at are the ones that instance was resolved with (rewrite design
@@ -4020,7 +4025,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                         equal != nullptr ? equal->toString() : std::string("void")));
             throw BuildAbortException();
         }
-        node_handle_t negation = applyTagOperator("__not__", bindTemporary(targetNode), gct);
+        node_handle_t negation =
+            applyTagOperator(camel::core::negationOperatorGroup(), bindTemporary(targetNode), gct);
         LEAVE("LINK");
         return negation;
     }

@@ -28,6 +28,8 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/core/operator_table.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
@@ -36,9 +38,9 @@
 #include "camel/core/type/enum.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/ref.h"
+#include "camel/ops/operator_record.h"
 
 #include <string>
-#include <string_view>
 
 using namespace std;
 using namespace camel::core::type;
@@ -123,32 +125,26 @@ bool Builder::signatureMentionsGraphHandle(const FunctionType *function) {
 
 namespace {
 
-/// The operators of the `graph` module that change a graph: the ones a view block's handles are
-/// refused (`docs/design/graph-editing/README.cn.md` 3).
-bool changesAGraph(string_view uri) {
-    static const string_view names[] = {
-        "graph:replace",
-        "graph:erase",
-        "graph:eval",
-        "graph:order",
-        "graph:inline",
-        "graph:inline_call",
-        "graph:outline",
-        "graph:fuse",
-        "graph:add_param",
-        "graph:add_constant",
-    };
-    for (const string_view name : names) {
-        if (uri == name) {
-            return true;
-        }
+/// The operators that change a graph: those whose record declares a write of the draft resource.
+/// A view block's handles are refused where one of them is written
+/// (`docs/design/graph-editing/README.cn.md` 3); the question is asked of the operator's
+/// declaration, so an operator that changes a graph is one because its record says what it writes,
+/// not because its name is on a list here.
+bool changesAGraph(camel::core::OperId id) {
+    const camel::ops::Record *record = camel::core::OperatorTable::instance().recordOf(id);
+    if (record == nullptr) {
+        return false;
     }
-    return false;
+    const camel::core::sem::Resource draft{
+        camel::core::sem::ResourceClass::Handle,
+        camel::core::sem::kGraphDraftResourceName};
+    return record->declaresWrite(&draft);
 }
 
 } // namespace
 
 void Builder::checkHandleScopes() {
+    const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
     const auto report = [&](SemanticDiag which, node_handle_t node, const string &what) {
         DiagnosticBuilder builder = diags_->of(which);
         if (node != nullptr) {
@@ -181,7 +177,7 @@ void Builder::checkHandleScopes() {
                 // it goes straight into the call of that body.
                 if (nodeKindOf(node) == runtime::GCNodeKind::Oper) {
                     if (const oper_idx_ptr_t *op = body->operTarget(node);
-                        op != nullptr && string_view((*op)->uri()) == "graph:graph_of") {
+                        op != nullptr && (*op)->oper() == constructed.graphOf) {
                         continue;
                     }
                 }
@@ -207,7 +203,7 @@ void Builder::checkHandleScopes() {
             }
             if (scope == HandleScope::View && nodeKindOf(node) == runtime::GCNodeKind::Oper) {
                 if (const oper_idx_ptr_t *op = body->operTarget(node);
-                    op != nullptr && changesAGraph((*op)->uri())) {
+                    op != nullptr && changesAGraph((*op)->oper())) {
                     report(SemanticDiag::EditNeedsEditBlock, node, (*op)->uri());
                 }
             }

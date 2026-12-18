@@ -288,15 +288,14 @@ class GraphModule final : public BuiltinModule {
             // The edit's own answer to "where does the draft live": the handle it is given. A
             // handle's identity is the value node, so the name is the one the class needs to be
             // one class of thing, not a type the language can write.
-            constexpr const char *kDraft = "graph::draft";
-            const auto drafts            = [](std::initializer_list<uint8_t> operands) {
+            const auto drafts = [](std::initializer_list<uint8_t> operands) {
                 ResourceSpec spec;
                 for (const uint8_t operand : operands) {
                     spec.accesses.push_back(operandAccess(
                         ResourceClass::Handle,
                         operand,
                         AccessMode::ReadModifyWrite,
-                        kDraft));
+                        camel::core::sem::kGraphDraftResourceName));
                 }
                 return spec;
             };
@@ -320,7 +319,9 @@ class GraphModule final : public BuiltinModule {
             // then name. It reads the function value it is handed (a value, not a resource) and
             // writes nothing outside the program, so its whole statement is what it allocates.
             ResourceSpec opensDraft;
-            opensDraft.allocates = Resource{.cls = ResourceClass::Handle, .name = kDraft};
+            opensDraft.allocates = Resource{
+                .cls  = ResourceClass::Handle,
+                .name = camel::core::sem::kGraphDraftResourceName};
             table.declareResources("graph", {{"open", opensDraft}});
             // What a query of a draft reads: the draft the handle it is handed names, when that
             // handle names one (`docs/design/graph-editing/README.cn.md` 5: queries and edits are
@@ -332,8 +333,11 @@ class GraphModule final : public BuiltinModule {
             // any edit writes, so its read conflicts with nothing and a pass may still recompute,
             // merge or move it.
             ResourceSpec readsDraft;
-            readsDraft.accesses.push_back(
-                operandAccess(ResourceClass::Handle, 0, AccessMode::Read, kDraft));
+            readsDraft.accesses.push_back(operandAccess(
+                ResourceClass::Handle,
+                0,
+                AccessMode::Read,
+                camel::core::sem::kGraphDraftResourceName));
             table.declareResources(
                 "graph",
                 {

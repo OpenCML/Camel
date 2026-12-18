@@ -273,12 +273,14 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // 2: the fallback is the head function's type; design 5: the draft remembers the function
         // it opened). Both operators are named by id: the compiler knows which operator it emits,
         // and a program that shadows the module's names cannot change what a block lowers to.
-        const auto openOper   = camel::core::OperatorTable::instance().lookup("graph:open");
+        const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
+        const camel::core::OperId openOper                   = constructed.graphOpen;
         // The compiler's commit, not the program's: a block is a declaration position, so its
         // commit is the one that answers for the declaration as well (the two questions the block's
         // type makes). `commit` stays the entry a program writes.
-        const auto commitOper = camel::core::OperatorTable::instance().lookup("graph:commit");
-        if (!openOper || !commitOper) {
+        const camel::core::OperId commitOper    = constructed.graphCommit;
+        const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+        if (table.recordOf(openOper) == nullptr || table.recordOf(commitOper) == nullptr) {
             // A block names `graph`'s operators through its head's import, so the module is
             // registered by the time a block is lowered; not finding them is a broken table, not a
             // program's mistake, and a scoped name would only hide it until a later pass.
@@ -290,7 +292,7 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         // references and this commit's argument are the same name read twice, not one node twice.
         node_ptr_t draftNameNode = tree_->makeNRef(headRoot);
         node_ptr_t openCall      = tree_->makeLink(2);
-        *openCall << tree_->makeDRef(*openOper, "open") << tree_->makeDRef(overName);
+        *openCall << tree_->makeDRef(openOper, "open") << tree_->makeDRef(overName);
         *draftNameNode << openCall;
         // The type the position outside the block declares, when it declares one: the block is a
         // declaration position, and the commit answers for the type written there (design
@@ -325,8 +327,8 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
         node_ptr_t commit = tree_->makeLink(2);
         node_ptr_t commitCallee =
             declaredTypeArgs.empty()
-                ? tree_->makeDRef(*commitOper, "commit")
-                : tree_->makeDRef(*commitOper, "commit", std::move(declaredTypeArgs));
+                ? tree_->makeDRef(commitOper, "commit")
+                : tree_->makeDRef(commitOper, "commit", std::move(declaredTypeArgs));
         // The mark the graph builder reads: this call is an edit block's commit, whatever the
         // module's names are (a program that shadows `commit` changes nothing here, and nothing
         // downstream asks for the callee's name).
@@ -413,20 +415,16 @@ node_ptr_t Builder::visitBlockHeaded(const AST::node_ptr_t &ast, Type *expected)
     // with the read-only graph; a view's root is a `Graph` like a handle.
     node_ptr_t rootHandle = nullptr;
     if (hasRootParam && headValue != nullptr) {
-        // The handle is asked of `graph` by its qualified name: that is the module the head is
-        // already read through, since the parser gives every module that writes a head the import
-        // of `graph` (parse/src/ast/builder_expr.cpp, `visitBlockHeaded`), and it is where the
-        // head's `Graph` comes from. A program that shadows `graph` gets its own module for the
-        // head and for this -- the spelling the head already had, not a second way of reaching a
-        // handle. A block's head is the only source of a handle (design
-        // `docs/design/graph-editing/README.cn.md` 64), so the user surface gains no name: the
-        // import is the head's own.
-        const auto graphOfOper = camel::core::OperatorTable::instance().lookup("graph:graph_of");
-        if (!graphOfOper) {
+        // The handle is asked for by the id the compiler resolved once: a program that shadows
+        // `graph` or its operator names gets its own module for the head and changes nothing here.
+        // The head's import still supplies the module the graph comes from.
+        const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
+        const camel::core::OperId graphOfOper                = constructed.graphOf;
+        if (camel::core::OperatorTable::instance().recordOf(graphOfOper) == nullptr) {
             throw std::runtime_error("gct: a view block is lowered without `graph`'s graph_of");
         }
         rootHandle = tree_->makeLink(1);
-        *rootHandle << tree_->makeDRef(*graphOfOper, "graph_of") << headValue;
+        *rootHandle << tree_->makeDRef(graphOfOper, "graph_of") << headValue;
         setOriginFromAst(
             context_,
             rootHandle,

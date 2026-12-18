@@ -59,6 +59,20 @@ constexpr std::array<CompoundForm, 9> kCompound = {{
     {"|", "__assn_or__", "__or__"},
 }};
 
+const std::string_view *groupOfSymbol(std::string_view symbol) {
+    for (const OverloadableForm &form : kForms) {
+        if (form.symbol == symbol) {
+            return &form.group;
+        }
+    }
+    return nullptr;
+}
+
+bool isGroupOfSymbol(std::string_view group, std::string_view symbol) {
+    const std::string_view *found = groupOfSymbol(symbol);
+    return found != nullptr && !group.empty() && group == *found;
+}
+
 } // namespace
 
 std::optional<std::string_view> binaryOperatorGroup(std::string_view symbol) {
@@ -112,6 +126,32 @@ std::string_view subscriptOperatorGroup() {
 bool isSubscriptOperatorGroup(std::string_view group) {
     return !group.empty() && group == subscriptOperatorGroup();
 }
+
+const char *equalityOperatorGroup() {
+    const std::string_view *group = groupOfSymbol("==");
+    return group != nullptr ? group->data() : nullptr;
+}
+
+const char *inequalityOperatorGroup() {
+    const std::string_view *group = groupOfSymbol("!=");
+    return group != nullptr ? group->data() : nullptr;
+}
+
+const char *negationOperatorGroup() {
+    const std::string_view *group = groupOfSymbol("!");
+    return group != nullptr ? group->data() : nullptr;
+}
+
+const char *iterationOperatorGroup() {
+    const std::string_view *group = groupOfSymbol("for");
+    return group != nullptr ? group->data() : nullptr;
+}
+
+bool isEqualityOperatorGroup(std::string_view group) { return isGroupOfSymbol(group, "=="); }
+
+bool isInequalityOperatorGroup(std::string_view group) { return isGroupOfSymbol(group, "!="); }
+
+bool isNegationOperatorGroup(std::string_view group) { return isGroupOfSymbol(group, "!"); }
 
 std::optional<std::string_view> whyNotOverloadable(std::string_view symbol) {
     // `!=` is an operator of the program, but it follows `==` (design principles 4.3):

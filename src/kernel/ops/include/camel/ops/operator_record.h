@@ -230,6 +230,9 @@ struct CallSpec {
     std::function<std::optional<std::string>(
         std::string_view pattern, std::span<type::Type *const> argumentTypes)>
         checkFormat;
+    /// Whether a call the compiler builds is replaced by the leaves of a tree instead of running
+    /// the operator.
+    bool expandsTree = false;
 };
 
 /**

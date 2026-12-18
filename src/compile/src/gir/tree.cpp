@@ -33,7 +33,10 @@ node_handle_t Builder::expandTreeCall(
     if (ops->resolvers().size() != 1)
         return nullptr;
     const std::string uri = ops->resolvers().front().first;
-    if (uri != "ckpt:tree_leaves")
+    // The call expands when its operator's declaration says it does: the property is what the
+    // compiler reads, not the operator's name.
+    const camel::core::CallSpec *spec = camel::core::OperatorTable::instance().callSpec(uri);
+    if (spec == nullptr || !spec->expandsTree)
         return nullptr;
     const auto fail = [&](const std::string &path, const std::string &why) -> void {
         diags_->of(SemanticDiag::ArgumentsRejected)

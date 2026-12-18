@@ -175,11 +175,10 @@ std::string handleOrderKeyOf(const Type *type, std::string otherwise) {
 
 } // namespace
 
-// The name the graph module gives the resource of an edit (`src/stdlib/graph/module.cpp`,
-// `kDraft`): the resource a read or a write on a handle taken from a draft is an access to
-//, which is why such an access is keyed by the draft rather than by the handle's value
-// (draftKeyOf).
-constexpr const char *kDraftResourceName = "graph::draft";
+// The resource a read or a write on a handle taken from a draft is an access to. The graph module
+// declares it and the compiler reads it, so both use the one name the resource layer states; an
+// access is keyed by that draft rather than by the handle's value (draftKeyOf).
+constexpr const char *kDraftResourceName = sem::kGraphDraftResourceName;
 
 void Builder::numberBodyPorts(
     BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,

@@ -200,6 +200,39 @@ inline bool isSubscriptOperatorNode(const GCT::Node *node) {
            camel::core::isSubscriptOperatorGroup(node->name());
 }
 
+/// True when the operator group `ops` holds an operator whose id is `id`: the question "is this
+/// call the compiler-made operator?" asked by identity rather than by the reserved name of the
+/// group. The group holds one operator per declaration, so a call is one of them when any of its
+/// resolvers is; a group a program declared may hold the same name without being that operator.
+inline bool groupHasOperator(const oper_group_ptr_t &ops, camel::core::OperId id) {
+    if (ops == nullptr || id == camel::core::kNoOper) {
+        return false;
+    }
+    for (size_t i = 0; i < ops->resolvers().size(); ++i) {
+        if (ops->operAt(i) == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// True when the operator group `ops` holds an operator whose record states the subscript form
+/// `form`: the question "is this call a slice?" asked of what the operator is, not of the name of
+/// the group a program may also declare.
+inline bool groupHasSubscriptForm(const oper_group_ptr_t &ops, camel::ops::SubscriptForm form) {
+    if (ops == nullptr) {
+        return false;
+    }
+    const camel::core::OperatorTable &table = camel::core::OperatorTable::instance();
+    for (size_t i = 0; i < ops->resolvers().size(); ++i) {
+        const camel::core::OperId id = ops->operAt(i);
+        if (id != camel::core::kNoOper && table.subscriptFormOf(id) == form) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /// True when `node` is an element of a place (`v[i]` in `v[i] = e`): the LINK a subscript makes,
 /// with three words, its first the subscript's operator word.
 inline bool isElementPlace(const GCT::Node *node) {
@@ -1509,8 +1542,8 @@ inline Type *rankZeroElementOf(Type *type) {
 // and for a call written by name. `!==` is not here: it is not an overloadable form, so no DREF
 // of it reaches these files -- the construction tree builds it as `!(===)` (gct/builder.cpp).
 inline const char *negatedWholeOf(const std::string &group) {
-    if (group == "__neq__") {
-        return "__eq__";
+    if (camel::core::isInequalityOperatorGroup(group)) {
+        return camel::core::equalityOperatorGroup();
     }
     return nullptr;
 }

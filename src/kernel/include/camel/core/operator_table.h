@@ -260,9 +260,11 @@ inline constexpr std::string_view TangentScatterTakeArr      = "std:tangent/scat
 /**
  * The operators the compiler itself writes when it lowers a construct, with the ids the table
  * gave them: a copy, a fill, an entering, a conversion, a failure, the check of an extent that a
- * call site makes, and the join that puts the pieces of an array literal with a spread together
- * (`:op/copy`, `:op/fill`, `:op/enter`, `:op/cast`, `:op/fail`, `:op/refine_extent`,
- * `:struct/concat_arr`).
+ * call site makes, the join that puts the pieces of an array literal with a spread together, the
+ * graph operators a graph block's lowering writes, and the rule and fact makers a rule value is
+ * written by (`:op/copy`, `:op/fill`, `:op/enter`, `:op/cast`, `:op/fail`, `:op/refine_extent`,
+ * `:struct/concat_arr`, `graph:open`, `graph:commit`, `graph:graph_of`, `rewrite:rule`,
+ * `rewrite:rule_when`, `rewrite:rule_generic`, `rewrite:fact`).
  *
  * **Why these and not the subscript forms.** The builder has to *make* these nodes, and making
  * one means naming the operator it runs: there is no declaration in scope to resolve when the
@@ -303,6 +305,17 @@ struct ConstructedOperators {
     /// id of the operator it writes itself, so that the pieces of a literal are joined by an
     /// operator the table names rather than by a URI spelled at the site.
     OperId concatArr;
+    /// `graph:open`, `graph:commit` and `graph:graph_of`: the graph block's opening and commit
+    /// calls and the graph a handle belongs to.
+    OperId graphOpen;
+    OperId graphCommit;
+    OperId graphOf;
+    /// `rewrite:rule`, `rewrite:rule_when`, `rewrite:rule_generic` and `rewrite:fact`: the
+    /// makers the compiler calls for a rule or fact written as a value.
+    OperId ruleMaker;
+    OperId ruleWhenMaker;
+    OperId ruleGenericMaker;
+    OperId factMaker;
 };
 
 /// The ids above, resolved on the first call and kept (see the struct's comment).
@@ -473,6 +486,10 @@ struct CallSpec {
     std::function<std::optional<std::string>(
         std::string_view pattern, std::span<type::Type *const> argumentTypes)>
         checkFormat;
+    /// Whether a call the compiler builds is replaced by the leaves of a tree instead of running
+    /// the operator: the checkpoint's tree expansion states this at its declaration, so the
+    /// builder does not know the operator by its name.
+    bool expandsTree = false;
 };
 
 class OperatorTable {
