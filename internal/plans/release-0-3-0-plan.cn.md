@@ -23,8 +23,8 @@
 核心现约 30.2 万行，参照 12–15 万（负责人 11-26：行数只是信号）。每条重构与删除枝附 `node scripts/code-size.mjs` 的增减，每轮记录写当天的总行数与当周的减量。
 
 - **第 1 周：删已被设计取代的。** 旧的流编码（步进函数、线性检查、`tee`、`race` 写的 `merge`）、`attempt`/`:mark/isolate` 与 `FaultIsolationScope`、`Device<T>`、`#reads` 与 `readBy`、属性装饰器登记、`cancellable`、死代码与零引用声明；去重（成对谓词、重复辅助函数并到 `GraphView`）。
-- **第 2 周：内核整理。** 拆 `runCommit`、五套校验合成一个入口、头文件内联体挪回 `.cpp`、搬出内核（selftest、`gc_debug`、诊断消息文本、utils）、一套优化器、onnx 单入口、JIT 死代码与慢路径、图打印器共用遍历骨架；分层与头文件（`fault_isolation.h` 回内核、facts/graph/ops 小环、`Context` 的向上依赖、stdlib→tools）。
-- **第 3 周：大删。** 编译前端按阶段重写（换完一段删一段）、去掉 `standalone`、`prl` 只留一条执行路径、C++ 优化遍与 `nn/optim` 的旧实现、C++ 求导引擎按负责人对照后的决定删。
+- **第 2 周：内核整理（12-18 审计对账）。** 拆 `runCommit`（已落 `60a3700476`）、五套校验合成一个入口（已落 `1bf319262d`，一个入口非删重）、头文件内联体挪回 `.cpp`（`C-1210-982` 已落 `759a0ef577`；剩 3 个卡在 `camel-cpp` 不链 `libcamel`，`D-1218-40`：停）、搬出内核（selftest/utils 已搬；`gc_debug` 与诊断消息按 `C-1210-983` 留内核；一套优化器已否 `D-1207-927`）、onnx 单入口（`D-1218-40`：留遍 `onnx::export_model`、删算子入口；`lane-moved-witness` 在 step 3 前空档做）、JIT 死代码（已落 `13455a7ad5`）与慢路径（未动）、图打印器共用遍历骨架（已落 `a9561f6b28`）、层环 29→22 处/18 文件（`layer-includes=0` 是定版后收尾，不是 0.3.0 缺口）。
+- **第 3 周：大删（12-18 审计对账；`D-1218-40` 口径）。** `standalone` 去除：S4 在跑、S5 待 S4，S6–S8 被值表示 V2/V3 与 `.cmc`/`#instances` 卡住，0.3.0 不宣称完成；C++ 优化遍与 C++ 求导是冻结对照（不在 core，不删；默认仍走 C++ `std::opt`，`std::opt` 切 Lang 版按三门槛）；`nn/optim` 保留（`D-1207-927`）；**未开工的都在 0.3.0 发版前要做**——`item.toml` 的"冻结前不做/不提前"所指 12-04 CC 冻结已过（`D-1218-40`）：prl 只留一条执行路径、编译期求值器收成一套、函数值不绑 `Program`、泛型函数值（设计组先写再实施）、编译前端按阶段重写（换完一段删一段；审计未见施工，留计划排后）；移出本版只有负责人能说。
 - 测试整理不等到最后：第 2 周起一条车道常驻，合并重复与手写后端展开、钉实现细节的改验语义、流程测试移出语言测试集；最后三天只收尾。
 
 ## 逐周
@@ -171,6 +171,8 @@ prl 开任务粒度按并行容量（`prl-element-grain`，原则 3.6 已改）�
 ## 第 1 周进度（12-11 12:10 现尖 `34e440a366` 读数，协调者整理）
 
 > 读数头：`origin/integration` = `34e440a366`（12-11 12:05 取），`origin/develop` = `47969f4f8e`；`node scripts/code-size.mjs` 同一次运行。**判据只用现尖树上的 `文件:行` 与点名读数**，不引车道自述。逐项核对的基线是 `work/release-0-3-0/weeks.cn.md` 的 12-08 回填（尖 `8c17e4878d`），本节是它在今天尖上的复核与增量。
+>
+> **12-18 对尖 `5ddc602a11ac` 的重核见 `internal/work/release-0-3-0/weeks.cn.md` §「12-18 重核：0.3.0 的未落项」**（本页 §第 1 周进度各表是 12-11 的读数快照，不重写；已过期的行——计时改库函数、被动的调试观察、SSA 尾巴、图视图读者迁移、规则引擎地基、流的核心、`.cmc` 读回、`#leaf`、编译期值封闭集合、`fold`/`scan` 改名——以该节为准）。
 
 ### 稳定
 
@@ -268,3 +270,13 @@ prl 开任务粒度按并行容量（`prl-element-grain`，原则 3.6 已改）�
 
 
 - **补（12-11 12:40 后）**：上块说“查不清 1”的那两条，现在只剩一条。第 19 项「秩零规则收进一处」经只读核查判 **已落**——“一处”就在类型层 `src/kernel/include/camel/core/type/composite/array.h`：`rankZeroType()`（`:148`）是唯一判定、`isRankZeroEdge()`（`:270`）是唯一拼法，`rankZeroElementOf` 与 `hasRankZeroPosition` 都只是读者；`builder_helpers.h:1391-1395` 的文档自己写着 “The rule itself is stated once, in the type layer”；引入这一处的是 `651901d2ac`，已在尖上；`src/stdlib` 里按 `rankZero` 与 `at.empty()` 两式扫，已 **0 命中**（`C-1206-491` 的症状源不在）。另：`weeks.cn.md:42` 把现状记成两处（`array.h:270` 与 `rtdata/array.cpp:121`），核过是**同一规则的两个层面**（编译期“哪条边插取元素”对运行期“值存成零维数组”，`createRankZero` 不重判形状）⇒ 记录页要把“两层”写清，不是记错。⇒ **剩下的“查不清”只有“广播的编译期错误”一条**（规格 `properties.cn.md:101` 说编译期该报，树里搜不到那条检查的任何符号）。
+
+## 12-18 车道排期与依赖（`D-1218-36` 后）
+
+- **until 格**：前半（单钟、Context 所有的 `ArrivalTable`、`WaitId`/`registerWait`/`forget`、D2 钩子、虚拟钟、nvm/prl `clock=virtual`、表 API 判据）在 `lane-exec-unify`。**PRL 的 Wait 不做另走法**，挂 **`lane-prl-each` 的 P3/P4** 之后（可恢复激活在单字节码走法上：状态是 pc+帧，Wait 让出、到点投回（帧, pc）；登记/forget/取消/根规则留用）；改法页 `internal/work/release-0-3-0/weeks.cn.md` §until`。
+- **`ticks`**（`C-1216-191`）、**`with_timeout`**（`C-1216-192`）立卡，紧接 until 前半落点派；旧 ticks 枝不在，commit 已存档 tag `archive/release-0-3-0-clock-stream-planned-instants-831968a22c`，先摘可用；`with_timeout` 旧卡判据的 `race` 写法与 S3b 删 `race`（Q8：`(each arrived …)->first` 取完成首）冲突，默认用等价完成取首写法。
+- **流的核心**：S6 在 `lane-streams`；S3b（删 `find`/`race`、`EachJoin::First/Fastest`）在 `lane-stream-s3-fuse`；S4 尾（`fuse_through_call` 真加；`fuse_chain`/`fuse_take_effects` 按 `D-1218-37` 以流交付的 `loop` 链写；`fuse_not_applied` 加 prelude EACH 链；读数同改）在 `lane-stream-type`；S8 JIT 收口（消费者图、计数断言、代价复测）在 `lane-loop-delivery`（另开一格）；S7 等 Q6；`ExecLoop::Join::First/Fastest` 进 P6 删除清单（`D-1218-37`）。
+- **libcamel 拆分**：S1–S3 已落；S4 施工在 `lane-on-place`（模块静态库、静态登记入口与 `.cmo` 拒绝、小宿主与链接读数）。默认（`D-1218-38` 认前三条）：`camel_module_abi.cpp` 只进 `.cmo`（不进模块静态库）；静态库名 `camel-module-<name>-static`（Unix `libcamel-module-<name>.a`）；静态登记入口 `registerStaticModule` 复用 `Context::acceptModule`；同一次构建即 ABI 匹配；宿主调 `camel_install_kernel` + `camel_install_builtin` + 五模块入口（不调 `camel_install_std`；设计页 455 行随 S4 枝改准）；**静态/动态是本次运行的 Context 的属性**（宿主建 Context 时带"模块只来自静态登记"一项；`loadCmoModule`/`loadModuleFrom`/`importModule` 从 Context 读它、静态下拒 `.cmo` 给具名诊断；**不设进程级标记**，`D-1218-38` 推翻 `camel_mark_static_form` 默认）；`onnx`/`foldLoopOf` 先链接读数再定是否拆对象；≤4 次构建（Release/Debug/profile + 至多 1 次复核）；S5–S8 待 S4。S4–S8 只读审计交回（`lane-on-place`，13:20）：S4 未落、S5–S8 未开始；10 条设计与尖端冲突/陈旧句见 `history.md`；设计页 451/455/4.3 在 S4 枝改准。
+- **`.cmc`**：A（链接核心）在 `lane-rule-engine-b`；后两刀依次为（B）体格式 v2 顶层段+接口字节、（C）读键+builder 跳过命中 → `unitBodyLoadable()` 为真；A 落接着派；D4 记已知缺口：带函数值/对象常量的单元不可缓存。
+- **语言清单（`D-1218-39`）**：缺的 7 项全在 0.3.0，按依赖次第派：**#51 动作规则**（rule-engine 第 8 步；`lane-kernel-tidy`，树枝 `lane/rule-engine-action-rules`）→ **#5 流 `merge`**（接流核心）→ L 件 **#47→#10→#26→#22→#48**，随车道空出；摊开尾项（范围/字符串/开区间，等 #34）与 `pick-join` §6 两遍排对应前置之后；卡 C-1216-196..204。口径（`D-1218-39`）：#3 首轮 `null` 算（取最先完成轮；`first` 取第一个元素不按值特判）；#4/#3 文档收口小批（`lane-misc`）；#50 更宽 9.11 不在本轮；#48 陈旧注释随刀改、python 链 compiler 属 #48。已落 3（#3 `first_of`、#31 IEEE、#50 语句块）；#4 已取消。
+- **图视图读者 (f)**：`C-1210-988` 的 6 行里 5 行早已迁、第 6 行 `graph_runtime_support.cpp` 批 1 `63b397b93a`；陈旧行删 6 条后 knownOutside 8→2；刀 2a = compile-gir 3 文件（33 臂）、刀 2b = stdlib 4 文件（84 臂，等 P1/until 落批）。

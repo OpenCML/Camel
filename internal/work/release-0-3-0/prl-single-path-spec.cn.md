@@ -357,6 +357,7 @@ cont:
 | 区域门 `TaskflowGcGate`、`TaskflowGcRegion`、`TaskflowFaultDomain`、`taskflowRegionEscape*` | `taskflow.h:109-292`，`taskflow.cpp:270-556` | V7 改成握手，残余 P6 |
 | Taskflow 依赖：`find_package(Taskflow)` 与链接项、`TaskflowWorkerStack.cmake`（137 行）、`conanfile.txt` 的 `taskflow/3.10.0`、`log.cpp:99` 的标签、各处注释里的 Taskflow | `CMakeLists.txt:73、258、267-268` 等 | P6 |
 | 参数 `linear`、`bytecode`、`diag`、`segments`（`gc_stats`、`gc_stress`、`blocking_leaves` 随 V7） | `std.cml:320-356`，`taskflow.h:297-327` | P6 |
+| 计划的汇合枚举 `ExecLoop::Join::First/Fastest` 与它的分支（S3b 后图/计划不再产生） | `runtime/exec_plan.h:235`（`First=3`、`Fastest=4`）、`prl/taskflow.cpp:2346-2359、2948、3163、3259-3264` | P6（`D-1218-37` 点名） |
 | 第二份编译策略 `kHostedCompileStrategy` | `hosted.cpp:15-19` | P3 |
 | 测试：变体后端 `prl_no_bytecode`、`prl_segments` 与用它们的条目；`test/cases/para/handoff/` 7 个用例与 `handoff.plan.toml`、`prl_handoff_functional.plan.toml`、`prl_stats.plan.toml`、`stress/para/handoff_prl_poison.plan.toml` 逐条判去向：验语义的改到新路径上（必要时用 `fanout_all`），钉旧机制的删 | `test/` | P6 |
 | 文档：`docs/design/parallel-scheduling/README.cn.md`（88 行；内容已在 SCH，它的"静态下限"一条与 SCH:44 冲突）；`docs/technical/06_runtime_and_execution.md` 讲 `std::prl` 的一段；`benchmarks/parallel/cases/fib.cml` 的头注释 | | P6 |
@@ -446,7 +447,7 @@ cont:
 
 ### P6　删（第 3 周 12-24 至 12-25，区②，另碰⑧⑨⑩）
 
-- **内容**：第 4 节全部；值规格 2.3 那一句改写（3.1）；测试去向表；`C-1204-258` 关卡。
+- **内容**：第 4 节全部；值规格 2.3 那一句改写（3.1）；测试去向表；`C-1204-258` 关卡。**含 `ExecLoop::Join::First/Fastest` 两个枚举值及其分支**（`D-1218-37` 点名；S3b 后图与计划不再产生它们，只剩枚举与 `prl/taskflow.cpp` 分支，随本卡删）。
 - **判据与读数**：
   - `node scripts/code-size.mjs` 的减量（预计净减约 3,000 行）。
   - 四后端快层、全层无新红；构建里不再有 Taskflow（`src/`、`cmake/`、`CMakeLists.txt`、`conanfile.txt` 搜不到）。

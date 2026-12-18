@@ -11,6 +11,7 @@
 | --- | --- |
 | 2026-12-18 | [`2026-12-18-early-coordinator.cn`](2026-12-18-early-coordinator.cn.md) — 2026-12-18 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-17 22:00 之后的这一段） |
 | 2026-12-18 | [`2026-12-18-forenoon-coordinator.cn`](2026-12-18-forenoon-coordinator.cn.md) — 2026-12-18 上午协调者报点（北京时间 10:00 落笔；覆盖 06:00 之后的这一段） |
+| 2026-12-18 | [`2026-12-18-midday-coordinator.cn`](2026-12-18-midday-coordinator.cn.md) — 2026-12-18 午后协调者报点（北京时间 14:00 落笔；覆盖 10:00 之后的这一段） |
 | 2026-12-18 | [`2026-12-18-morning-coordinator.cn`](2026-12-18-morning-coordinator.cn.md) — 2026-12-18 清晨协调者报点（北京时间 06:00 落笔；覆盖 02:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-afternoon-coordinator.cn`](2026-12-17-afternoon-coordinator.cn.md) — 2026-12-17 傍晚协调者报点（北京时间 18:00 落笔；覆盖 14:00 之后的这一段） |
 | 2026-12-17 | [`2026-12-17-early-coordinator.cn`](2026-12-17-early-coordinator.cn.md) — 2026-12-17 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-16 22:00 之后的这一段） |
@@ -23,7 +24,6 @@
 | 2026-12-16 | [`2026-12-16-evening-coordinator.cn`](2026-12-16-evening-coordinator.cn.md) — 2026-12-16 晚间协调者报点（北京时间 22:00 落笔；覆盖 10:00 之后的这一段） |
 | 2026-12-16 | [`2026-12-16-load-readings-baseline.cn`](2026-12-16-load-readings-baseline.cn.md) — S9 装载读数与基线：当前 CLI 与 standalone（Windows 工作站） |
 | 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
-| 2026-12-15 | [`2026-12-15-evening-coordinator.cn`](2026-12-15-evening-coordinator.cn.md) — 2026-12-15 晚间协调者报点（北京时间 22:55 落笔；覆盖 10:00 之后的这一段） |
 | 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |
 
