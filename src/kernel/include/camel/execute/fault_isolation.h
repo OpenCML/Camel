@@ -48,9 +48,14 @@ inline const std::string_view kFaultIsolationUri{kFaultIsolationUriText};
 /// program writes keeps it apart from the operators a program does write.
 inline constexpr const char *kFaultIsolationOperatorName = "__isolate__";
 
+/// The result of a fault boundary over a value of `calleeResult`: `T` gives `T!`, a value that
+/// already is `U!` keeps it, and a stream `T..` becomes `T!..` (its resources and terminal kept).
+/// The same answer is what the call node of a boundary is typed as, and what a boundary over a
+/// stream body hands on.
+core::type::Type *faultIsolationResultType(core::type::Type *calleeResult);
+
 /// The result type of the marked call for arguments of the types `norm` (the function value
-/// first), or nullopt when it does not apply: `f: (A...) => T` gives `T!`; a function that
-/// already returns `U!` gives `U!`.
+/// first), or nullopt when it does not apply.
 /// DESIGN-QUESTION(attempt-fallible-target)
 std::optional<core::type::Type *>
 resolveFaultIsolationType(const core::type::type_vec_t &with, const core::type::type_vec_t &norm);
@@ -78,6 +83,11 @@ slot_t wrapExitResult(slot_t value, const core::type::Type *valueType);
 /// its message, location `file:line:column` of the place it points at (the format
 /// `error(kind, message)` records).
 slot_t faultToExitError(const core::error::Diagnostic &fault);
+
+/// The value a `FaultsBecomeErrors` exit hands its caller when a fault reached it, at the type of
+/// the value the exit would have handed on (`valueType`): the error value for a value, and for a
+/// stream a `Failed` recipe that yields that error as its one element and then ends.
+slot_t faultToExitResult(const core::error::Diagnostic &fault, const core::type::Type *valueType);
 
 /// One call across a fault boundary: the call runs inside the scope, a fault the boundary turns
 /// becomes the error value of the exit, and a value the caller stores is boxed at the exit's type.
@@ -124,7 +134,7 @@ slot_t runAcrossBoundary(
             throw;
         }
         beforeError();
-        return faultToExitError(fault);
+        return faultToExitResult(fault, exitType);
     }
     return resultIsStored ? wrapExitResult(value, exitType) : value;
 }

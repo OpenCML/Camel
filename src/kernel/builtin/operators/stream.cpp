@@ -15,6 +15,7 @@
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/utils/assert.h"
 
 using namespace camel::core::rtdata;
 using camel::core::type::ArrayType;
@@ -69,6 +70,94 @@ slot_t emptyEnding() {
     return toSlot(tuple);
 }
 
+/// What draining a recipe has answered so far: the elements it delivered (a fault turned into an
+/// error element at a boundary counts as one), and the terminal when it ended normally.
+struct EndingDrain {
+    std::int64_t rounds = 0;
+    slot_t terminal     = NullSlot;
+    bool hasTerminal    = false;
+};
+
+/// Drains one opened consumption. A fault answered under a boundary is thrown as its diagnostic:
+/// the `Try` recipe that opened the boundary turns it into the error element, and a plain stream
+/// inside an outer boundary lets the consumer's boundary do the same.
+void drainActivity(camel::core::exec::StreamActivity *activity, EndingDrain &drained) {
+    std::unique_ptr<camel::core::exec::StreamActivity> held;
+    for (;;) {
+        if (activity == nullptr || activity->done()) {
+            break;
+        }
+        const camel::core::exec::StreamAnswer answer = activity->resume();
+        if (answer == camel::core::exec::StreamAnswer::Fault) {
+            camel::core::error::Diagnostic fault;
+            const bool hasFault = activity->fault(fault);
+            GUARD(
+                hasFault,
+                "A stream consumption answered Fault without the diagnostic it was carrying.");
+            throw fault;
+        }
+        if (std::unique_ptr<camel::core::exec::StreamActivity> handed = activity->handover()) {
+            held     = std::move(handed);
+            activity = held.get();
+            continue;
+        }
+        slot_t element = NullSlot;
+        if (activity->delivered(element)) {
+            ++drained.rounds;
+        }
+    }
+    slot_t terminal = NullSlot;
+    if (activity->endedWith(terminal)) {
+        drained.terminal    = terminal;
+        drained.hasTerminal = true;
+    }
+}
+
+void drainRecipe(const ::Stream &recipe, EndingDrain &drained) {
+    switch (recipe.form()) {
+    case ::Stream::Form::Sequence:
+        drained.rounds += static_cast<std::int64_t>(recipe.count());
+        return;
+    case ::Stream::Form::Failed:
+        ++drained.rounds;
+        return;
+    case ::Stream::Form::Try: {
+        camel::core::error::FaultIsolationScope boundary;
+        try {
+            if (recipe.child() != nullptr) {
+                drainRecipe(*recipe.child(), drained);
+            }
+        } catch (const camel::core::error::Diagnostic &fault) {
+            if (!camel::core::error::isIsolatedFault(fault)) {
+                throw;
+            }
+            // The fault is one element of the boundary's stream, at the position it reached.
+            ++drained.rounds;
+            drained.hasTerminal = false;
+            drained.terminal    = NullSlot;
+        }
+        return;
+    }
+    case ::Stream::Form::Region:
+    case ::Stream::Form::Join: {
+        const camel::core::exec::RegionOpener opener = camel::core::exec::regionOpener();
+        if (opener == nullptr) {
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"ending has no stream producer in this run"});
+        }
+        std::unique_ptr<camel::core::exec::StreamActivity> activity = opener(recipe);
+        if (activity == nullptr) {
+            throw camel::core::error::RuntimeFault(
+                camel::core::error::RuntimeDiag::RuntimeError,
+                {"ending opened no stream consumption"});
+        }
+        drainActivity(activity.get(), drained);
+        return;
+    }
+    }
+}
+
 /// One terminal read: the terminal value and the number of elements this consumption delivered.
 /// The record is the operator's result type `(terminal, int)`, built by the compiler.
 slot_t
@@ -112,49 +201,13 @@ slot_t __ending__(ArgsView &with, ArgsView &norm, camel::core::context::Context 
     const bool emptyTerminal =
         terminalType != nullptr && terminalType->code() == camel::core::type::TypeCode::Tuple &&
         static_cast<const camel::core::type::TupleType *>(terminalType)->size() == 0;
-    if (recipe->isSequence()) {
-        // A sequence's terminal is the empty tuple, and consuming it delivers every element it
-        // holds. Nothing was started, so its count is the whole sequence.
-        if (!emptyTerminal) {
-            throw camel::core::error::RuntimeFault(
-                camel::core::error::RuntimeDiag::RuntimeError,
-                {"the stream ended without the terminal its type states"});
-        }
-        return endingRecord(emptyEnding(), static_cast<std::int64_t>(recipe->count()), recordType);
-    }
-    const camel::core::exec::RegionOpener opener = camel::core::exec::regionOpener();
-    if (opener == nullptr) {
-        throw camel::core::error::RuntimeFault(
-            camel::core::error::RuntimeDiag::RuntimeError,
-            {"ending has no stream producer in this run"});
-    }
-    std::unique_ptr<camel::core::exec::StreamActivity> activity = opener(*recipe);
-    if (activity == nullptr) {
-        throw camel::core::error::RuntimeFault(
-            camel::core::error::RuntimeDiag::RuntimeError,
-            {"ending opened no stream consumption"});
-    }
-    for (;;) {
-        activity->resume();
-        if (std::unique_ptr<camel::core::exec::StreamActivity> handover = activity->handover()) {
-            activity = std::move(handover);
-            continue;
-        }
-        slot_t element = NullSlot;
-        if (activity->delivered(element)) {
-            continue;
-        }
-        if (activity->done()) {
-            break;
-        }
-    }
-    const std::int64_t rounds = activity->deliveredRounds();
-    slot_t terminal           = NullSlot;
-    if (activity->endedWith(terminal)) {
-        return endingRecord(terminal, rounds, recordType);
+    EndingDrain drained;
+    drainRecipe(*recipe, drained);
+    if (drained.hasTerminal) {
+        return endingRecord(drained.terminal, drained.rounds, recordType);
     }
     if (emptyTerminal) {
-        return endingRecord(emptyEnding(), rounds, recordType);
+        return endingRecord(emptyEnding(), drained.rounds, recordType);
     }
     throw camel::core::error::RuntimeFault(
         camel::core::error::RuntimeDiag::RuntimeError,

@@ -456,24 +456,97 @@ slot_t NodeVMSchedPass::call(
             class WalkActivity final : public camel::core::exec::StreamActivity {
               public:
                 WalkActivity(
-                    NodeVMSchedPass *pass, const NodeWalk &walk,
-                    std::unique_ptr<ActiveFrameStore> frames)
-                    : pass_(pass), walk_(walk), frames_(std::move(frames)) {}
-                void resume() override {
-                    outcome_ = pass_->run(walk_);
-                    if (outcome_.answer == WalkAnswer::Done) {
-                        frames_->markNormalEnd();
+                    NodeVMSchedPass *pass, camel::core::context::Context *context,
+                    const NodeWalk &walk, std::unique_ptr<ActiveFrameStore> frames)
+                    : pass_(pass), context_(context), walk_(walk), frames_(std::move(frames)) {}
+                camel::core::exec::StreamAnswer resume() override {
+                    if (faulted_) {
+                        return camel::core::exec::StreamAnswer::End;
                     }
+                    try {
+                        outcome_ = pass_->run(walk_);
+                        if (outcome_.answer == WalkAnswer::Done) {
+                            frames_->markNormalEnd();
+                        }
+                    } catch (const RuntimeFault &fault) {
+                        // The producer's round runs inside the consumer's pull, but a fault it
+                        // raises is the producer's. Inside a fault boundary it is answered here as
+                        // that boundary's fault, at the place the producer stopped; outside one it
+                        // leaves as the fault the current report path handles.
+                        ExecutionSiteHint hint = fault.hint();
+                        if (hint.cachedOrigin == camel::source::kInvalidOriginId &&
+                            walk_.runtimeGraph != nullptr &&
+                            walk_.faultNodeRef != kInvalidNodeRef) {
+                            if (const uint64_t origin =
+                                    walk_.runtimeGraph->nodeOrigin(walk_.faultNodeRef)) {
+                                hint.cachedOrigin = static_cast<camel::source::origin_id_t>(origin);
+                            }
+                        }
+                        RuntimeFault hinted(
+                            fault.diag(),
+                            fault.formatArgs(),
+                            fault.detail(),
+                            fault.cause(),
+                            hint,
+                            fault.policy(),
+                            fault.carried(),
+                            fault.kind(),
+                            fault.notes());
+                        if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
+                            auto site = makeGraphExecutionSite(
+                                context_->sourceContext(),
+                                walk_.runtimeGraph,
+                                0);
+                            if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
+                                site.cachedOrigin = hint.cachedOrigin;
+                            }
+                            fault_   = reportRuntimeFault(*context_, hinted, site);
+                            faulted_ = true;
+                            outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                            return camel::core::exec::StreamAnswer::Fault;
+                        }
+                        throw hinted;
+                    } catch (const Diagnostic &fault) {
+                        if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
+                            fault_   = fault;
+                            faulted_ = true;
+                            outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                            return camel::core::exec::StreamAnswer::Fault;
+                        }
+                        throw;
+                    }
+                    return outcome_.answer == WalkAnswer::Yielded
+                               ? camel::core::exec::StreamAnswer::Element
+                               : camel::core::exec::StreamAnswer::End;
                 }
-                bool done() const override { return outcome_.answer == WalkAnswer::Done; }
+                bool done() const override {
+                    return faulted_ || outcome_.answer == WalkAnswer::Done;
+                }
+                bool delivered(slot_t &element) const override {
+                    if (faulted_ || outcome_.answer != WalkAnswer::Yielded) {
+                        return false;
+                    }
+                    element = outcome_.value;
+                    return true;
+                }
+                bool fault(Diagnostic &diagnosed) const override {
+                    if (!faulted_) {
+                        return false;
+                    }
+                    diagnosed = fault_;
+                    return true;
+                }
 
               private:
                 NodeVMSchedPass *pass_;
+                camel::core::context::Context *context_;
                 NodeWalk walk_;
                 /// The frames this activation holds, and the collector's way to them: the store is
                 /// a root only while this object is, and letting it go frees what the walk left.
                 std::unique_ptr<ActiveFrameStore> frames_;
                 WalkOutcome outcome_{WalkAnswer::Done, slot_t{}};
+                bool faulted_ = false;
+                Diagnostic fault_;
             };
             // A producer makes no tail call (design/release/streams 2.3), so a frame a tail call
             // may take over is the pool's still.
@@ -491,7 +564,8 @@ slot_t NodeVMSchedPass::call(
                     "A suspended walk kept a frame of the frame pool: the pool is last in, first "
                     "out, and a paused producer outlives the frames opened after it.");
             });
-            streamRuntime_.open(std::make_unique<WalkActivity>(this, walk, std::move(frames)));
+            streamRuntime_.open(
+                std::make_unique<WalkActivity>(this, context_.get(), walk, std::move(frames)));
             return outcome.value;
         }
 
@@ -1647,11 +1721,15 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
     class RegionWalkActivity final : public camel::core::exec::StreamActivity {
       public:
         RegionWalkActivity(
-            std::shared_ptr<NodeVMSchedPass> owner, NodeWalk walk,
-            std::unique_ptr<ActiveFrameStore> frames)
-            : owner_(std::move(owner)), walk_(walk), frames_(std::move(frames)) {}
+            std::shared_ptr<NodeVMSchedPass> owner, camel::core::context::Context *context,
+            NodeWalk walk, std::unique_ptr<ActiveFrameStore> frames)
+            : owner_(std::move(owner)), context_(context), walk_(walk), frames_(std::move(frames)) {
+        }
 
-        void resume() override {
+        camel::core::exec::StreamAnswer resume() override {
+            if (faulted_) {
+                return camel::core::exec::StreamAnswer::End;
+            }
             ProducerDepth depth(*owner_);
             try {
                 // A round that handed out a run yields the elements of that run before the walk
@@ -1660,7 +1738,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                 if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
                     if (yieldPendingRun()) {
                         started_ = true;
-                        return;
+                        return camel::core::exec::StreamAnswer::Element;
                     }
                     pending_ = {};
                 }
@@ -1670,19 +1748,19 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
                         if (outcome_.answer != WalkAnswer::Yielded) {
                             frames_->markNormalEnd();
-                        } else {
-                            noteDelivered();
+                            return camel::core::exec::StreamAnswer::End;
                         }
-                        return;
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
                     }
                     pending_ =
                         camel::execute::detail::beginDeliveringRun(*walk_.frame, *walk_.producing);
                     if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
                         noteDelivered();
-                        return;
+                        return camel::core::exec::StreamAnswer::Element;
                     }
                     if (yieldPendingRun()) {
-                        return;
+                        return camel::core::exec::StreamAnswer::Element;
                     }
                     pending_ = {};
                 }
@@ -1700,7 +1778,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                         hint.cachedOrigin = static_cast<camel::source::origin_id_t>(origin);
                     }
                 }
-                throw RuntimeFault(
+                RuntimeFault hinted(
                     fault.diag(),
                     fault.formatArgs(),
                     fault.detail(),
@@ -1710,9 +1788,42 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
                     fault.carried(),
                     fault.kind(),
                     fault.notes());
+                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
+                    // The consumer asked for the element inside a fault boundary: this is that
+                    // boundary's fault, described at the producer's place without being recorded.
+                    auto site =
+                        makeGraphExecutionSite(context_->sourceContext(), walk_.runtimeGraph, 0);
+                    if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
+                        site.cachedOrigin = hint.cachedOrigin;
+                    }
+                    fault_   = reportRuntimeFault(*context_, hinted, site);
+                    faulted_ = true;
+                    outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                    started_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
+                }
+                throw hinted;
+            } catch (const Diagnostic &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
+                    fault_   = fault;
+                    faulted_ = true;
+                    outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                    started_ = true;
+                    return camel::core::exec::StreamAnswer::Fault;
+                }
+                throw;
             }
         }
-        bool done() const override { return started_ && outcome_.answer != WalkAnswer::Yielded; }
+        bool done() const override {
+            return faulted_ || (started_ && outcome_.answer != WalkAnswer::Yielded);
+        }
+        bool fault(Diagnostic &diagnosed) const override {
+            if (!faulted_) {
+                return false;
+            }
+            diagnosed = fault_;
+            return true;
+        }
         bool delivered(slot_t &element) const override {
             if (!started_ || outcome_.answer != WalkAnswer::Yielded) {
                 return false;
@@ -1721,7 +1832,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             return true;
         }
         bool endedWith(slot_t &value) const override {
-            if (!done() || walk_.producing == nullptr || walk_.frame == nullptr) {
+            if (faulted_ || !done() || walk_.producing == nullptr || walk_.frame == nullptr) {
                 return false;
             }
             return camel::execute::endedWithRepetition(*walk_.frame, *walk_.producing, value);
@@ -1746,6 +1857,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         }
 
         std::shared_ptr<NodeVMSchedPass> owner_;
+        camel::core::context::Context *context_;
         NodeWalk walk_;
         /// The frames this consumption holds: the walk's, kept alive and traced for as long as the
         /// activity is, so a producer that stopped between two pulls keeps what it computed.
@@ -1753,9 +1865,15 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         bool started_ = false;
         WalkOutcome outcome_{WalkAnswer::Done, NullSlot};
         camel::execute::detail::DeliveringRun pending_{};
+        bool faulted_ = false;
+        Diagnostic fault_;
     };
 
-    return std::make_unique<RegionWalkActivity>(std::move(owner), walk, std::move(frames));
+    return std::make_unique<RegionWalkActivity>(
+        std::move(owner),
+        context_.get(),
+        walk,
+        std::move(frames));
 }
 
 std::unique_ptr<camel::core::exec::StreamActivity>
@@ -1788,14 +1906,18 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
     class JoinWalkActivity final : public camel::core::exec::StreamActivity {
       public:
         JoinWalkActivity(
-            std::shared_ptr<NodeVMSchedPass> owner, camel::runtime::GCGraph *graph,
-            const camel::runtime::Program *program, const camel::runtime::ExecJoin *join,
-            uint32_t joinIndex, std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
-            : owner_(std::move(owner)), graph_(graph), program_(program), join_(join),
-              joinIndex_(joinIndex), planHolder_(graph->execPlan()), plan_(planHolder_.get()),
-              frames_(std::move(frames)), frame_(frame) {}
+            std::shared_ptr<NodeVMSchedPass> owner, camel::core::context::Context *context,
+            camel::runtime::GCGraph *graph, const camel::runtime::Program *program,
+            const camel::runtime::ExecJoin *join, uint32_t joinIndex,
+            std::unique_ptr<ActiveFrameStore> frames, Frame *frame)
+            : owner_(std::move(owner)), context_(context), graph_(graph), program_(program),
+              join_(join), joinIndex_(joinIndex), planHolder_(graph->execPlan()),
+              plan_(planHolder_.get()), frames_(std::move(frames)), frame_(frame) {}
 
-        void resume() override {
+        camel::core::exec::StreamAnswer resume() override {
+            if (faulted_) {
+                return camel::core::exec::StreamAnswer::End;
+            }
             hasElement_ = false;
             finished_   = false;
             struct Depth {
@@ -1805,123 +1927,170 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
                 ~Depth() { --owner_.currRecursionDepth_; }
                 NodeVMSchedPass &owner_;
             } depth(*owner_);
-            for (;;) {
-                if (child_ != nullptr) {
-                    child_->resume();
-                    if (std::unique_ptr<camel::core::exec::StreamActivity> handed =
-                            child_->handover()) {
-                        child_ = std::move(handed);
-                        continue;
+            try {
+                for (;;) {
+                    if (child_ != nullptr) {
+                        const camel::core::exec::StreamAnswer childAnswer = child_->resume();
+                        if (childAnswer == camel::core::exec::StreamAnswer::Fault) {
+                            Diagnostic fault;
+                            const bool hasFault = child_->fault(fault);
+                            GUARD(
+                                hasFault,
+                                "A join's stream piece answered Fault without the diagnostic it "
+                                "was carrying.");
+                            return fail(fault);
+                        }
+                        if (std::unique_ptr<camel::core::exec::StreamActivity> handed =
+                                child_->handover()) {
+                            child_ = std::move(handed);
+                            continue;
+                        }
+                        slot_t value = NullSlot;
+                        if (child_->delivered(value)) {
+                            element_    = value;
+                            hasElement_ = true;
+                            noteDelivered();
+                            return camel::core::exec::StreamAnswer::Element;
+                        }
+                        if (!child_->done()) {
+                            continue;
+                        }
+                        slot_t ended        = NullSlot;
+                        hasPendingTerminal_ = child_->endedWith(ended);
+                        pendingTerminal_    = ended;
+                        child_.reset();
                     }
-                    slot_t value = NullSlot;
-                    if (child_->delivered(value)) {
-                        element_    = value;
-                        hasElement_ = true;
-                        noteDelivered();
-                        return;
+                    if (handoverChild_ != nullptr) {
+                        return camel::core::exec::StreamAnswer::End;
                     }
-                    if (!child_->done()) {
-                        continue;
+                    if (array_ != nullptr) {
+                        if (arrayIndex_ < array_->size()) {
+                            element_ = camel::execute::loopRoundValue(array_, arrayIndex_, nullptr);
+                            ++arrayIndex_;
+                            hasElement_ = true;
+                            noteDelivered();
+                            return camel::core::exec::StreamAnswer::Element;
+                        }
+                        array_              = nullptr;
+                        hasPendingTerminal_ = false;
+                        pendingTerminal_    = NullSlot;
                     }
-                    slot_t ended        = NullSlot;
-                    hasPendingTerminal_ = child_->endedWith(ended);
-                    pendingTerminal_    = ended;
-                    child_.reset();
-                }
-                if (handoverChild_ != nullptr) {
-                    return;
-                }
-                if (array_ != nullptr) {
-                    if (arrayIndex_ < array_->size()) {
-                        element_ = camel::execute::loopRoundValue(array_, arrayIndex_, nullptr);
-                        ++arrayIndex_;
-                        hasElement_ = true;
-                        noteDelivered();
-                        return;
-                    }
-                    array_              = nullptr;
-                    hasPendingTerminal_ = false;
-                    pendingTerminal_    = NullSlot;
-                }
-                if (segment_ >= join_->segments.size()) {
-                    finished_ = true;
-                    frames_->markNormalEnd();
-                    return;
-                }
-                writeJoinTerminals(segment_);
-                const camel::runtime::ExecJoinSegment &segment = join_->segments[segment_];
-                if (segment.begin < segment.end) {
-                    NodeWalk walk;
-                    walk.runtimeGraph = graph_;
-                    walk.program      = program_;
-                    walk.frame        = frame_;
-                    walk.rootFrame    = frame_;
-                    walk.position     = segment.begin;
-                    walk.stopPosition = segment.end;
-                    walk.started      = true;
-                    (void)owner_->run(walk);
-                }
-                const slot_t result = frame_->get<slot_t>(segment.resultSlot);
-                const camel::core::type::Type *resultType =
-                    frame_->typeAt<camel::core::type::Type>(segment.resultSlot);
-                ++segment_;
-                if (!segment.spread) {
-                    element_            = result;
-                    hasElement_         = true;
-                    hasPendingTerminal_ = false;
-                    pendingTerminal_    = NullSlot;
-                    noteDelivered();
-                    return;
-                }
-                const auto *object =
-                    camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
-                const auto *stream = dynamic_cast<const ::Stream *>(object);
-                const bool isStream =
-                    resultType != nullptr && resultType->code() == TypeCode::Stream;
-                if (isStream || stream != nullptr) {
-                    GUARD(
-                        stream != nullptr,
-                        "A JOIN segment's result has a stream type but holds no stream value.");
-                    if (stream->isSequence()) {
-                        array_ = reinterpret_cast<::Array *>(stream->sequence());
-                        camel::execute::requireFirstDimension(
-                            array_,
-                            static_cast<camel::source::origin_id_t>(join_->origin));
-                        arrayIndex_ = 0;
-                        continue;
-                    }
-                    const camel::core::exec::RegionOpener opener =
-                        camel::core::exec::regionOpener();
-                    GUARD(opener != nullptr, "A join's stream piece has no producer in this run.");
-                    std::unique_ptr<camel::core::exec::StreamActivity> opened = opener(*stream);
-                    GUARD(opened != nullptr, "A join's stream piece opened no consumption.");
-                    if (segment_ == join_->segments.size()) {
-                        // The last segment is a stream: the consumer takes the child over and this
-                        // activity ends (the chain costs one activity, not one frame per join).
-                        // The child's terminal read reports the whole joined stream's count, so it
-                        // carries the elements this join delivered before the child took over.
-                        opened->addPriorRounds(deliveredRounds());
-                        handoverChild_ = std::move(opened);
+                    if (segment_ >= join_->segments.size()) {
+                        finished_ = true;
                         frames_->markNormalEnd();
-                        return;
+                        return camel::core::exec::StreamAnswer::End;
                     }
-                    child_ = std::move(opened);
-                    continue;
+                    writeJoinTerminals(segment_);
+                    const camel::runtime::ExecJoinSegment &segment = join_->segments[segment_];
+                    if (segment.begin < segment.end) {
+                        NodeWalk walk;
+                        walk.runtimeGraph = graph_;
+                        walk.program      = program_;
+                        walk.frame        = frame_;
+                        walk.rootFrame    = frame_;
+                        walk.position     = segment.begin;
+                        walk.stopPosition = segment.end;
+                        walk.started      = true;
+                        (void)owner_->run(walk);
+                    }
+                    const slot_t result = frame_->get<slot_t>(segment.resultSlot);
+                    const camel::core::type::Type *resultType =
+                        frame_->typeAt<camel::core::type::Type>(segment.resultSlot);
+                    ++segment_;
+                    if (!segment.spread) {
+                        element_            = result;
+                        hasElement_         = true;
+                        hasPendingTerminal_ = false;
+                        pendingTerminal_    = NullSlot;
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    const auto *object =
+                        camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(result);
+                    const auto *stream = dynamic_cast<const ::Stream *>(object);
+                    const bool isStream =
+                        resultType != nullptr && resultType->code() == TypeCode::Stream;
+                    if (isStream || stream != nullptr) {
+                        GUARD(
+                            stream != nullptr,
+                            "A JOIN segment's result has a stream type but holds no stream value.");
+                        if (stream->isSequence()) {
+                            array_ = reinterpret_cast<::Array *>(stream->sequence());
+                            camel::execute::requireFirstDimension(
+                                array_,
+                                static_cast<camel::source::origin_id_t>(join_->origin));
+                            arrayIndex_ = 0;
+                            continue;
+                        }
+                        std::unique_ptr<camel::core::exec::StreamActivity> opened =
+                            camel::execute::openStreamActivity(*stream);
+                        GUARD(opened != nullptr, "A join's stream piece opened no consumption.");
+                        if (segment_ == join_->segments.size()) {
+                            // The last segment is a stream: the consumer takes the child over and
+                            // this activity ends (the chain costs one activity, not one frame per
+                            // join). The child's terminal read reports the whole joined stream's
+                            // count, so it carries the elements this join delivered before the
+                            // child took over.
+                            opened->addPriorRounds(deliveredRounds());
+                            handoverChild_ = std::move(opened);
+                            frames_->markNormalEnd();
+                            return camel::core::exec::StreamAnswer::End;
+                        }
+                        child_ = std::move(opened);
+                        continue;
+                    }
+                    const bool isArray =
+                        resultType != nullptr && resultType->code() == TypeCode::Array;
+                    if (!isArray) {
+                        throw camel::core::error::RuntimeFault(
+                            camel::core::error::RuntimeDiag::RuntimeError,
+                            {"a JOIN segment's spread result is neither an array nor a stream"});
+                    }
+                    array_ = camel::core::rtdata::fromSlot<::Array *>(result);
+                    camel::execute::requireFirstDimension(
+                        array_,
+                        static_cast<camel::source::origin_id_t>(join_->origin));
+                    arrayIndex_ = 0;
                 }
-                const bool isArray = resultType != nullptr && resultType->code() == TypeCode::Array;
-                if (!isArray) {
-                    throw camel::core::error::RuntimeFault(
-                        camel::core::error::RuntimeDiag::RuntimeError,
-                        {"a JOIN segment's spread result is neither an array nor a stream"});
+            } catch (const RuntimeFault &fault) {
+                ExecutionSiteHint hint = fault.hint();
+                if (hint.cachedOrigin == camel::source::kInvalidOriginId && join_->origin != 0) {
+                    hint.cachedOrigin = static_cast<camel::source::origin_id_t>(join_->origin);
                 }
-                array_ = camel::core::rtdata::fromSlot<::Array *>(result);
-                camel::execute::requireFirstDimension(
-                    array_,
-                    static_cast<camel::source::origin_id_t>(join_->origin));
-                arrayIndex_ = 0;
+                RuntimeFault hinted(
+                    fault.diag(),
+                    fault.formatArgs(),
+                    fault.detail(),
+                    fault.cause(),
+                    hint,
+                    fault.policy(),
+                    fault.carried(),
+                    fault.kind(),
+                    fault.notes());
+                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
+                    auto site = makeGraphExecutionSite(context_->sourceContext(), graph_, 0);
+                    if (hint.cachedOrigin != camel::source::kInvalidOriginId) {
+                        site.cachedOrigin = hint.cachedOrigin;
+                    }
+                    fault_ = reportRuntimeFault(*context_, hinted, site);
+                    return fail(fault_);
+                }
+                throw hinted;
+            } catch (const Diagnostic &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
+                    return fail(fault);
+                }
+                throw;
             }
         }
-        bool done() const override { return finished_ && !hasElement_; }
+        bool done() const override { return faulted_ || (finished_ && !hasElement_); }
+        bool fault(Diagnostic &diagnosed) const override {
+            if (!faulted_) {
+                return false;
+            }
+            diagnosed = fault_;
+            return true;
+        }
         bool delivered(slot_t &element) const override {
             if (!hasElement_) {
                 return false;
@@ -1930,7 +2099,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
             return true;
         }
         bool endedWith(slot_t &value) const override {
-            if (!finished_ || hasElement_ || handoverChild_ != nullptr) {
+            if (faulted_ || !finished_ || hasElement_ || handoverChild_ != nullptr) {
                 return false;
             }
             // The last segment was an array, a sequence or a single value: the joined stream's
@@ -1946,6 +2115,13 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         }
 
       private:
+        camel::core::exec::StreamAnswer fail(const Diagnostic &fault) {
+            fault_      = fault;
+            faulted_    = true;
+            finished_   = false;
+            hasElement_ = false;
+            return camel::core::exec::StreamAnswer::Fault;
+        }
         /// The terminal a segment before this one ended with goes into the gate a terminal port
         /// named: a gate with no input reads no value of its own, so the join writes it before the
         /// segment runs. A segment whose result was an array or a single value ends with the empty
@@ -1976,6 +2152,7 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         }
 
         std::shared_ptr<NodeVMSchedPass> owner_;
+        camel::core::context::Context *context_;
         camel::runtime::GCGraph *graph_;
         const camel::runtime::Program *program_;
         const camel::runtime::ExecJoin *join_;
@@ -1994,10 +2171,13 @@ NodeVMSchedPass::openJoin(const ::Stream &recipe, std::shared_ptr<NodeVMSchedPas
         bool finished_   = false;
         slot_t pendingTerminal_  = NullSlot;
         bool hasPendingTerminal_ = false;
+        bool faulted_            = false;
+        Diagnostic fault_;
     };
 
     return std::make_unique<JoinWalkActivity>(
         std::move(owner),
+        context_.get(),
         graph,
         program,
         join,

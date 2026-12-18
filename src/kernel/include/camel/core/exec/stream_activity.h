@@ -7,10 +7,17 @@
 #include <cstdint>
 #include <memory>
 
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/rtdata/stream.h"
 #include "camel/core/slot.h"
 
 namespace camel::core::exec {
+
+/// What one pull of a stream consumption answered. `Element` is a stretch that advanced and has a
+/// value for its reader; `End` is the normal end; `Fault` is a fault of the producer, which the
+/// consumer that asked for the element owns: outside a fault boundary it is thrown, inside one it
+/// becomes the error value at that place.
+enum class StreamAnswer : uint8_t { Element = 0, End = 1, Fault = 2 };
 
 /// One consumption of a stream, and the state it keeps while it runs. A value is a recipe and
 /// nothing else: consuming it twice runs it twice, and a copy of the value starts nothing (design
@@ -26,9 +33,13 @@ class StreamActivity {
   public:
     virtual ~StreamActivity();
 
-    /// Goes on from where the run stopped, as far as it goes before it stops again.
-    virtual void resume() = 0;
-    /// Whether the run has reached the end of what it produces.
+    /// Goes on from where the run stopped, as far as it goes before it stops again. A producer
+    /// that faults inside a fault boundary answers `Fault` and keeps the described diagnostic;
+    /// outside one its fault leaves as the exception it was and the current report path handles it.
+    virtual StreamAnswer resume() = 0;
+    /// Whether the run has reached the end of what it produces and has no element left to hand
+    /// out. A pending element keeps this false, so a reader that checks the end before asking for
+    /// a value still reads the element the last pull produced.
     virtual bool done() const = 0;
     /// The element the last stretch handed out, when this consumption's elements arrive as values
     /// rather than as positions in a sequence. A consumption that reads by position hands none out:
@@ -36,6 +47,12 @@ class StreamActivity {
     /// value beside that position would be a second answer to one question.
     virtual bool delivered(slot_t &element) const {
         (void)element;
+        return false;
+    }
+    /// The diagnosed fault the last pull answered with `Fault`. False when the last pull answered
+    /// an element or the end.
+    virtual bool fault(core::error::Diagnostic &diagnosed) const {
+        (void)diagnosed;
         return false;
     }
     /// The value this consumption ends with, when it has reached its normal end and that value is
@@ -106,11 +123,13 @@ class SequenceActivity final : public StreamActivity {
         return true;
     }
     /// The common protocol's "go on": for a sequence that is one position.
-    void resume() override {
+    StreamAnswer resume() override {
         if (index_ < recipe_->count()) {
             ++index_;
             noteDelivered();
+            return StreamAnswer::Element;
         }
+        return StreamAnswer::End;
     }
     bool done() const override { return index_ >= recipe_->count(); }
     /// Where this consumption has read up to. Two activities over one recipe each answer their

@@ -1,0 +1,40 @@
+/**
+ * A fault before the stream has any element -- here the recipe's first step runs while the
+ * recipe itself is built, inside the block -- becomes a `Failed` stream: one error element and
+ * then the end. The fault did not happen at a position between two elements, so no element
+ * before it is made and none after it is.
+ */
+
+func value(n: int) => int! {
+    if n == 0 then {
+        return error('Outside', 'the first step ran while the recipe was built')
+    } else {
+        return n
+    }
+}
+
+func step(n: int) => (int, int)? {
+    let x = value(n)!
+    if x < 4 then {
+        return (x, x + 1)
+    } else {
+        return null
+    }
+}
+
+func gen() => int.. {
+    return unfold(0, step)
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let r = try { gen() }
+    loop for e in r do println(show(e))
+    println('end')
+}

@@ -15,6 +15,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/execute/entry_args.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
@@ -223,6 +224,12 @@ Type *Builder::callExitTypeOf(const compile_graph_ptr_t &callee, bool &terminalS
     }
     if (returned != nullptr) {
         exitType = narrowStreamByDeclaration(declared, returned);
+    }
+    if (callee->view().exitBehavior() == camel::runtime::GraphExitBehavior::FaultsBecomeErrors) {
+        // A stream body's boundary is on its elements: the body's graph states `T..`, and the
+        // call the boundary stands for hands on `T!..`. A value that already is fallible keeps
+        // its type, as it does for every other result.
+        exitType = camel::execute::faultIsolationResultType(exitType);
     }
     return exitType;
 }

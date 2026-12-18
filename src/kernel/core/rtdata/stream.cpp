@@ -57,6 +57,35 @@ Stream *Stream::createJoin(
     return stream;
 }
 
+Stream *Stream::createTry(
+    Stream *child, const type::Type *elemType, bool boxesNormals,
+    camel::core::mm::IAllocator &allocator) {
+    if (child == nullptr) {
+        throw std::bad_alloc();
+    }
+    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
+    if (!mem) {
+        throw std::bad_alloc();
+    }
+    Stream *stream        = new (mem) Stream(Form::Try);
+    stream->child_        = child;
+    stream->elemType_     = elemType;
+    stream->boxesNormals_ = boxesNormals;
+    return stream;
+}
+
+Stream *Stream::createFailed(
+    slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator) {
+    void *mem = allocator.alloc(sizeof(Stream), alignof(Stream));
+    if (!mem) {
+        throw std::bad_alloc();
+    }
+    Stream *stream    = new (mem) Stream(Form::Failed);
+    stream->error_    = errorElement;
+    stream->elemType_ = elemType;
+    return stream;
+}
+
 bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool deep) const {
     if (this == other) {
         return true;
@@ -75,6 +104,18 @@ bool Stream::equals(const rtdata::Object *other, const type::Type *type, bool de
         // object, and copying one would mean copying every element into a second recipe, which is
         // exactly what this form exists to avoid.
         return sequence_ == streamOther->sequence_ && count_ == streamOther->count_;
+    }
+    if (form_ == Form::Try) {
+        if (boxesNormals_ != streamOther->boxesNormals_ || elemType_ != streamOther->elemType_) {
+            return false;
+        }
+        if (!child_ || !streamOther->child_) {
+            return child_ == streamOther->child_;
+        }
+        return child_->equals(streamOther->child_, nullptr, deep);
+    }
+    if (form_ == Form::Failed) {
+        return elemType_ == streamOther->elemType_ && error_ == streamOther->error_;
     }
     if (program_ != streamOther->program_ || !(graphId_ == streamOther->graphId_) ||
         construct_ != streamOther->construct_) {
@@ -106,6 +147,9 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     copy->captureType_  = captureType_;
     copy->sequence_     = sequence_;
     copy->captures_     = captures_;
+    copy->child_        = child_;
+    copy->boxesNormals_ = boxesNormals_;
+    copy->error_        = error_;
     (void)deep;
     return reinterpret_cast<rtdata::Object *>(copy);
 }
@@ -114,6 +158,14 @@ void Stream::print(std::ostream &os, const type::Type *type) const {
     (void)type;
     if (form_ == Form::Sequence) {
         os << "stream over a sequence of " << count_ << " element(s)";
+        return;
+    }
+    if (form_ == Form::Try) {
+        os << "stream with a fault boundary";
+        return;
+    }
+    if (form_ == Form::Failed) {
+        os << "stream that failed before it began";
         return;
     }
     os << "stream recipe of graph " << static_cast<uint32_t>(graphId_) << ", construct "
@@ -146,6 +198,34 @@ void Stream::updateRefs(const rtdata::Object::RefRelocator &relocate, const type
                 .slotName  = "captures",
                 .slotIndex = rtdata::RefTraceInfo::npos,
             });
+    }
+    if (child_ != nullptr) {
+        child_ = static_cast<Stream *>(relocate(
+            child_,
+            type,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = type,
+                .ownerKind = "Stream",
+                .slotName  = "child",
+                .slotIndex = rtdata::RefTraceInfo::npos,
+            }));
+    }
+    if (error_ != NullSlot) {
+        rtdata::Object *failed = rtdata::fromSlot<rtdata::Object *>(error_);
+        failed                 = relocate(
+            failed,
+            elemType_,
+            rtdata::RefTraceInfo{
+                .owner     = this,
+                .ownerType = type,
+                .slotType  = elemType_,
+                .ownerKind = "Stream",
+                .slotName  = "failed element",
+                .slotIndex = rtdata::RefTraceInfo::npos,
+            });
+        error_ = toSlot(failed);
     }
     // The program is a non-owning reference and lives as long as the streams made in it: a stream
     // the collector reaches after the program was freed is dead and names nothing.
