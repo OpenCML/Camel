@@ -2095,14 +2095,17 @@ aae68daf15c80bc6 no test/cases/compile/static_expansion/static_access_marked.cml
 82f5e77c107966a3 ok test/cases/compile/static_expansion/static_call_bodyless.cml
 1b7bfc6ef7f6e5ab ok test/cases/compile/static_expansion/static_call_callee_unknown.cml
 f5be1c11e882fbb0 ok test/cases/compile/static_expansion/static_call_effectful.cml
+9b538131dfa5aaad ok test/cases/compile/static_expansion/static_call_effectful_not_evaluable.cml
 619ae9bda84d7542 ok test/cases/compile/static_expansion/static_call_function_value.cml
 353618788db956bb ok test/cases/compile/static_expansion/static_call_generic.cml
+279075837f68f9cb ok test/cases/compile/static_expansion/static_call_known_fault.cml
 842b293c317a07be ok test/cases/compile/static_expansion/static_call_known_part.cml
 0865c3ec96c9c390 ok test/cases/compile/static_expansion/static_call_not_evaluable.cml
 1e50329061ba2302 ok test/cases/compile/static_expansion/static_call_operator_unknown.cml
 1dc517b679c7e3ee ok test/cases/compile/static_expansion/static_call_reads_constant.cml
 1da4aeb116289700 ok test/cases/compile/static_expansion/static_call_recursion.cml
 ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
+7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
 6ce44641f0f96c2e ok test/cases/compile/static_expansion/static_call_writes_back.cml
 637ee56432096ad6 ok test/cases/compile/static_expansion/static_for_not_composite.cml

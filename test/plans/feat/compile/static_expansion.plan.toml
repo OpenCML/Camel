@@ -1400,6 +1400,83 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "static_call_known_fault"
+desc = "A `static` call is expanded where it stands: the effect of its body stays the code that does it, and a computation whose inputs the build knows is computed there. The argument the call gives is known, so the body's `10 / a` is a computation the build knows, and its failure is the marked step that cannot be done: a compile-time error where the marked call stands, naming the call and the reason -- not a run-time fault -- and the effect does not run (design principles 6.5)."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_known_fault.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallNotEvaluable"
+expect_diagnostic_line = 16
+expect_output_contains = ["The call of 'bad' cannot be evaluated at build time", "10 / a", "a division by zero"]
+expect_output_not_contains = ["EFFECT-SHOULD-NOT-RUN"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_call_effectful_not_evaluable"
+desc = "A `static` call of a function whose body does something is expanded: the effect stays the code that does it, and a marked step inside the body is settled where it is written. The expansion bound `a` to the known `0`, so every argument of the inner `static fail(a)` is known and its computation fails: a compile-time error where that inner marked step stands, naming `fail` and the reason, not the outer call; the effect does not run (design principles 6.5)."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_effectful_not_evaluable.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallNotEvaluable"
+expect_diagnostic_line = 16
+expect_output_contains = ["The call of 'fail' cannot be evaluated at build time", "a division by zero"]
+expect_output_not_contains = ["EFFECT-SHOULD-NOT-RUN", "The call of 'bad'"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_call_unknown_division"
+desc = "A `static` call whose argument the build does not know is expanded at the call; the body's `10 / x` over that argument has an input the build does not know, so it stays the run-time operation it is written as. The program gives the value the ordinary call gives, and the division by zero faults when it runs, not where the graph is built (design principles 6.5)."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_unknown_division.cml"
+args = ["${case}"]
+expect_exit = 1
+verify_script = """
+({ input, assert }) => {
+assert(input.exit_code === 1, `a division by zero at run time exits 1, got ${input.exit_code}`)
+const out = input.normalized.stdout.trim()
+assert(out === "2", `the call whose value is known printed its value first: ${JSON.stringify(input.normalized.stdout)}`)
+const err = input.normalized.stderr
+assert(/RuntimeDiag::DivisionByZero/.test(err), `the fault is the run-time division by zero: ${err}`)
+assert(!/cannot be evaluated at build time/.test(err), `the build did not refuse the division over an argument it does not know: ${err}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_call_unknown_division_graph"
+desc = "The expanded `static` call leaves no call node of `divide` in `atRunTime`, and the operand the build knows is the constant `10`; the division over `x`, which the build does not know, stays the operator it is written as (design principles 6.5)."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_call_unknown_division.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const nodes = (name) => {
+  const at = lines.findIndex((line) => line.trim() === `label="${name}";`)
+  assert(at > 0, `the graph of ${name} is missing`)
+  const indent = lines[at - 1].match(/^\s*/)[0]
+  const end = lines.findIndex((line, i) => i > at && line === indent + "}")
+  assert(end > at, `the graph of ${name} has no end`)
+  return lines.slice(at, end).filter((line) => line.match(/^\s*/)[0].length === indent.length + 4)
+}
+const atRunTime = nodes("atRunTime")
+assert(atRunTime.filter((line) => line.includes('type="FUNC"')).length === 0, `the expanded static call left a function call node`)
+const division = atRunTime.filter((line) => line.includes('type="OPER"') && line.includes("div"))
+assert(division.length >= 1, `the division over an argument the build does not know is not left as an operator: ${division.length}`)
+const ten = atRunTime.filter((line) => line.includes('label="10"') && line.includes('type="DATA"'))
+assert(ten.length === 1, `the known operand is not one DATA node holding 10: ${ten.length}`)
+}
+"""
+timeout_ms = 20000
+
+[[tests]]
 name = "static_access_marked"
 desc = "`static` marks a call the build makes; an access cannot be marked: `static p.x` is refused where it stands as an unexpected token."
 kind = "negative"
@@ -1547,6 +1624,40 @@ backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "12\n105\n11\n3\n4\n16\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_call_function_value_graph"
+desc = "The known part of a specialized `static` call is computed while the graph is built: `static f(4)` over `x * 3`, `static add(5)` over `x + 100`, `static g(4)` over the captured `b`, `static nested(10)` over `x - b` and the inline literal call `(func (x: int) => int { return x + 1 })(3)` leave one DATA node each for `12`, `105`, `11`, `3` and `4` in `main`, and no arithmetic operator of those bodies is left there; the six `println` effects stay the operators they are written as, and in `outer` the addition `sum + static inner(3)` over the `var` `sum` keeps one addition per round (design principles 6.5)."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_call_function_value.cml"
+args = ["${case}", "std::gir", "std::nop"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.stdout.split(String.fromCharCode(10))
+const nodes = (name) => {
+  const at = lines.findIndex((line) => line.trim() === `label="${name}";`)
+  assert(at > 0, `the graph of ${name} is missing`)
+  const indent = lines[at - 1].match(/^\s*/)[0]
+  const end = lines.findIndex((line, i) => i > at && line === indent + "}")
+  assert(end > at, `the graph of ${name} has no end`)
+  return lines.slice(at, end).filter((line) => line.match(/^\s*/)[0].length === indent.length + 4)
+}
+const main = nodes("main")
+for (const value of ["12", "105", "11", "3", "4"]) {
+  const folded = main.filter((line) => line.includes(`label="${value}"`) && line.includes('type="DATA"'))
+  assert(folded.length === 1, `the known computation is not one DATA node holding ${value}: ${folded.length}`)
+}
+const arithmetic = main.filter((line) => line.includes('type="OPER"') && (line.includes("mul") || line.includes("add") || line.includes("sub")))
+assert(arithmetic.length === 0, `an arithmetic operator of a known computation is left in main: ${arithmetic.length}`)
+const printed = main.filter((line) => line.includes('label="std:io/println"'))
+assert(printed.length === 6, `the six effects are not left as the println operators: ${printed.length}`)
+const additions = nodes("outer").filter((line) => line.includes('type="OPER"') && line.includes("add"))
+assert(additions.length === 2, `the addition over the var sum is not left as one operator per round: ${additions.length}`)
+}
+"""
 timeout_ms = 20000
 
 [[tests]]

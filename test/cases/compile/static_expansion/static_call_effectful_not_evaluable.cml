@@ -1,0 +1,22 @@
+/**
+ * A `static` call of a function whose body does something is expanded: the effect stays the code
+ * that does it, and a marked step inside the body is settled where it is written. Every argument
+ * of `static fail(a)` is known -- the expansion bound `a` to `0` -- and its computation fails, so
+ * the marked step cannot be done: a compile-time error where that inner marked step stands,
+ * naming its call and the reason, not the outer call; the effect is not run (design principles
+ * 6.5).
+ */
+
+func fail(x: int) => int {
+    return 10 / x
+}
+
+func bad(a: int) => int {
+    println("EFFECT-SHOULD-NOT-RUN")
+    return static fail(a)
+}
+
+func main() sync {
+    let v = static bad(0)
+    println(v)
+}

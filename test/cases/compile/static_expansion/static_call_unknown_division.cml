@@ -1,0 +1,19 @@
+/**
+ * A `static` call whose argument the build does not know is expanded at the call: the body's
+ * `10 / x` over that argument is not a computation whose inputs the build knows, so it stays the
+ * run-time operation it is written as. `atRunTime(5)` gives the value the ordinary call gives,
+ * and `atRunTime(0)` faults when it runs -- not where the graph is built (design principles 6.5).
+ */
+
+func divide(x: int) => int {
+    return 10 / x
+}
+
+func atRunTime(x: int) => int {
+    return static divide(x)
+}
+
+func main() sync {
+    println(atRunTime(5))
+    println(atRunTime(0))
+}
