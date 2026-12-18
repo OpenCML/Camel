@@ -44,6 +44,7 @@
 #include "command_line.h"
 #include "config.h"
 #include "cpu_report.h"
+#include "crash_report.h"
 #include "diag_limit.h"
 #include "module_failures.h"
 #include "src/kernel/profile/advanced/advanced_tracer.h"
@@ -1301,6 +1302,7 @@ int wmain(int argc, wchar_t *argv[]) {
 #else
 int main(int argc, char *argv[]) {
 #endif
+    installCrashReport();
     // Before the first call into libcamel: on Windows the executable loads libcamel.dll lazily
     // (/DELAYLOAD), and initialize() is what adds the directories it is found in. A call made
     // earlier ends the process with "module not found" (0xC06D007E) before any output.

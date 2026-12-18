@@ -4,9 +4,11 @@
 /**
  * The stack of a case that crashed, taken on the machine the case ran on.
  *
- * The binary has no backtrace facility, so a case that dies on SIGSEGV or SIGABRT reports an exit
- * status of 128+n and nothing else. When the run asks for it (`CAMEL_TEST_CRASH_BACKTRACE=1`, which
- * `internal/tools/camel-remote.ps1` sets for the plans it runs on the build host), the runner:
+ * A case that dies on a crash signal reports an exit status of 128+n. A Linux binary handles
+ * SIGSEGV, SIGBUS and SIGABRT itself and writes a block beginning
+ * `[crash backtrace] signal=<name>` to its stderr before it dies; the runner takes that block from
+ * the case's stderr and does not start the host helper. For a crash the binary did not report
+ * (another crash signal, another platform, or a handler that could not run), the runner falls back:
  *
  *   * starts each case through `bash -c 'ulimit -S -c unlimited; exec "$@"'`, so the case's core
  *     limit is raised for that case alone and a crash writes a core;
@@ -60,6 +62,20 @@ export function crashSignalOf(status, signal) {
         }
     }
     return null
+}
+
+/**
+ * The stack the case's own crash handler wrote, exactly as it stands in the child's stderr, or ''
+ * when stderr has no such block. The handler writes the block immediately before the default action
+ * ends the process, so the block runs to the end of the stream.
+ */
+export function crashBacktraceFromStderr(stderr) {
+    if (typeof stderr !== 'string') return ''
+    const marker = '[crash backtrace] signal='
+    const at = stderr.lastIndexOf(marker)
+    if (at < 0) return ''
+    if (!/^SIG[A-Z0-9]+\b/.test(stderr.slice(at + marker.length))) return ''
+    return stderr.slice(at)
 }
 
 /** The command and arguments that start the case with its own core limit raised. */
