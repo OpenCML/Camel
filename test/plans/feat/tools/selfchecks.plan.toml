@@ -2075,6 +2075,19 @@ normalizers = ["normalize_newlines"]
 timeout_ms = 60000
 
 [[tests]]
+name = "selfchecks.source_roots"
+tier = "fast"
+desc = "`test/tools/source-roots.test.mjs`: the links a module names through a list variable are the list the file fills, every item of a `foreach` that appends conditionally, and a variable the file does not fill is left as written for the boundary checks to name."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/source-roots.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 60000
+
+[[tests]]
 name = "selfchecks.merge_batch_durations"
 tier = "slow"
 desc = "`test/tools/merge-batch-durations.test.mjs`: `scripts/merge-batch.mjs` takes any times table a merged lane adds out of the tree it pushes -- the times are a reading and not a record, so the merge keeps the record and the red list and does not put the table in the tree."
