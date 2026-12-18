@@ -1,0 +1,5 @@
+// `race` is an ordinary name: `race for` is not a repetition.
+func main() sync {
+    let xs = [1, 2]
+    println(race for x in xs do x)
+}

@@ -1988,12 +1988,12 @@ node_ptr_t Builder::visitLoopExpr(const AST::node_ptr_t &ast) {
 }
 
 /*
-EachExpr(form, names, arrived) : Data space, Optional Data condition, StmtBlock body ;
-`each`, `find` and `race` (design repetition). They build the node a bracket comprehension builds,
-the COMPREHENSION, with the form the program wrote and the `arrived` modifier when `each` wrote
-it: the iteration space, the condition's EXEC when it has one, and the body's. The space is one
-value and the node keeps it as one: a space whose rounds pair several sequences by position is a
-tuple value, and a round's element is that tuple, whose fields the names take.
+EachExpr(names, arrived) : Data space, Optional Data condition, StmtBlock body ;
+The `each` expression (design repetition). It builds the node a bracket comprehension builds, the
+COMPREHENSION, with the form `Each` and the `arrived` modifier when `each` wrote it: the iteration
+space, the condition's EXEC when it has one, and the body's. The space is one value and the node
+keeps it as one: a space whose rounds pair several sequences by position is a tuple value, and a
+round's element is that tuple, whose fields the names take.
 */
 node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
     ENTER("EachExpr");
@@ -2012,9 +2012,10 @@ node_ptr_t Builder::visitEachExpr(const AST::node_ptr_t &ast) {
         setOriginFromAst(context_, node, ast, camel::source::OriginKind::GctNode, what);
         return node;
     };
-    const bool keep     = load->form() == camel::core::RepetitionForm::Each && condAst != nullptr;
-    node_ptr_t eachNode =
-        place(tree_->makeComprehension(names, keep, load->form(), load->arrived()), "gct.each");
+    const bool keep     = condAst != nullptr;
+    node_ptr_t eachNode = place(
+        tree_->makeComprehension(names, keep, camel::core::RepetitionForm::Each, load->arrived()),
+        "gct.each");
     const ValueUseScope valueUseScope(*this);
     valueUse_ = {};
     *eachNode << visitData(spaces->at(0));

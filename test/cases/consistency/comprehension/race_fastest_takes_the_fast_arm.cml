@@ -10,13 +10,12 @@
 //
 //   -t 8  eight threads, so the rounds of one repetition have workers to run on: the fast arm wins
 //         every time, and the five lines are 987.
-//   -t 1  one thread, so there is no "fastest" to have: the rounds are read in program order, and the
-//         arm written first answers -- 1124999250000.
+//   -t 1  one thread, so there is no completion-order winner to have: the rounds are read in program
+//         order, and the arm written first answers -- 1124999250000.
 //
-// The slow arm is a plain function on purpose: a recursive one leaves a footprint the build cannot
-// name, and an arrived repetition over it is then lowered to an ordered LOOP before any scheduler
-// sees it (`race_with_a_recursive_arm_is_an_each.cml` records that shape). This case is the one that
-// reads the each the program wrote.
+// The slow arm is a plain function on purpose: a function-value arm is its own case
+// (`race_with_a_function_value_arm_stays_an_each.cml`), and this case is the array shape whose
+// arrived order the thread count decides.
 
 func spin(n: int) => int {
     let states = loop s = 0 for i in 0 .. n do s + i

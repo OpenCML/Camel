@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The EACH node: the node and its body region, the execution of both of its joins, and the
+ * The EACH node: the node and its body region, the execution of the Position and Keep joins, and the
  * condition region a comprehension's `if` becomes.
  *
  * A front end produces one when a list comprehension is lowered; this pass is the other producer
@@ -177,8 +177,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     };
     Built collect;
     Built keep;
-    Built stop;
-    Built none;
 
     // Phase one: the two nodes, their body regions, and a round that writes nothing. Committed, so
     // that the documents read below are the ones a published graph has, and so that a back end
@@ -199,21 +197,16 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         const uint32_t around = 0;
         draft.setInsertRegion(around);
 
-        // A draft here stands in for a program written with the keyword forms
-        // (`each`/`find`/`race`): an EACH says its rounds have no order among them, so the draft
-        // says nothing about order -- the payload is the join alone.
+        // A draft here stands in for a program written with `each`: an EACH says its rounds have no
+        // order among them, so the draft says nothing about order -- the payload is the join alone.
         const auto build = [&](EachJoin join, bool withCond, int32_t keepAbove, Built &out) {
             // The constant the condition compares the element with: `element > keepAbove`.
             const gc_node_ref_t limit =
                 keepAbove == 2 ? two
                                : draft.materializeStaticValue(camel::core::rtdata::toSlot<int32_t>(keepAbove), elementType);
             const bool keeps = withCond;
-            const bool oneRound = join == EachJoin::First || join == EachJoin::Fastest;
-            camel::core::type::Type *valueType = oneRound
-                                       ? static_cast<camel::core::type::Type *>(camel::core::type::TupleType::nullable(elementType))
-                                       : static_cast<camel::core::type::Type *>(arrayType);
             const gc_node_ref_t each =
-                draft.addEachNode(GCEachBody{.join = join}, valueType);
+                draft.addEachNode(GCEachBody{.join = join}, arrayType);
             draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
             const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
             // The condition region, for the join whose rounds are decided by an `if`: the case a
@@ -286,10 +279,6 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         };
         build(EachJoin::Collect, false, 2, collect);
         build(EachJoin::Keep, true, 2, keep);
-        build(EachJoin::First, true, 2, stop);
-        // The same join with a condition no round meets: the value is the null slot all the way to
-        // the statement that prints it, so `null` reaching the program is what this one pins.
-        build(EachJoin::First, true, 100, none);
 
         // The two statements are one chain -- the second waits for the first -- and the graph's
         // exit waits for both, or the layout does not hold them at all: a statement nothing waits
@@ -298,21 +287,17 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
         // chain runs before it rather than after: waiting for the exit would be the cycle
         // "1 <- 9 <- 1" the edge check refuses.
         draft.setSyncInputs(keep.shown, std::span<const gc_node_ref_t>(&collect.shown, 1));
-        draft.setSyncInputs(stop.shown, std::span<const gc_node_ref_t>(&keep.shown, 1));
-        draft.setSyncInputs(none.shown, std::span<const gc_node_ref_t>(&stop.shown, 1));
         // Where the two statements stand, asked last: the region a node is in is what the check of
         // the sync edges reads, and these two are statements of the graph's body, like the case's
         // own statement they are ordered against.
         draft.setNodeRegion(collect.shown, 0);
         draft.setNodeRegion(keep.shown, 0);
-        draft.setNodeRegion(stop.shown, 0);
-        draft.setNodeRegion(none.shown, 0);
         // The exit of the program is its own last statement, which writes the console as the printed
         // statements do: it runs after them, an order edge, and the exit gate waits for them too.
         const gc_node_ref_t last = draft.exitNode();
         const gc_node_ref_t exit = camel::passes::test::exitGateOf(session.edit(program->root()));
         if (exit != kInvalidNodeRef) {
-            for (const gc_node_ref_t shown : {collect.shown, keep.shown, stop.shown, none.shown}) {
+            for (const gc_node_ref_t shown : {collect.shown, keep.shown}) {
                 (void)draft.appendWait(exit, shown);
                 if (last != exit) {
                     (void)draft.appendOrderDependency(last, shown);
@@ -368,7 +353,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
     const bool documents = !inJgir.empty() && !inCanonical.empty() && !inDot.empty();
 
     // Phase one and a half: the payload is one word, and the join it says -- including one only a
-    // later step runs (`first`) -- is written into that word and read back out of a graph a commit
+    // later step runs (`arrived`) -- is written into that word and read back out of a graph a commit
     // published. The splice path decodes and re-encodes every payload, so a field the record keeps
     // but `GraphDraft::addEachNode` does not write would be one a splice drops without a word.
     {
@@ -378,7 +363,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             draft.materializeStaticValue(camel::core::rtdata::toSlot(spaceValue), arrayType);
         draft.setInsertRegion(0);
         const gc_node_ref_t each =
-            draft.addEachNode(GCEachBody{.join = EachJoin::First}, arrayType);
+            draft.addEachNode(GCEachBody{.join = EachJoin::Arrived}, arrayType);
         draft.setNormInputs(each, std::span<const gc_node_ref_t>(&space, 1));
         const uint32_t body = draft.addRegion(GCRegionKind::EachBody, 0, each);
         draft.setInsertRegion(body);
@@ -458,7 +443,7 @@ EachNodeTestPass::apply(const camel::runtime::Program *program, std::ostream &os
             const GCEachBody readBack = committed->root()->eachBodyOf(each);
             os << "EACH_ROUNDTRIP join=" << static_cast<int>(readBack.join)
                << " space=" << static_cast<int>(readBack.spaceForm) << " ok="
-               << (readBack.join == EachJoin::First ? "yes" : "no")
+               << (readBack.join == EachJoin::Arrived ? "yes" : "no")
                << "\n";
         } catch (const std::exception &error) {
             os << "EACH_ROUNDTRIP refused: " << error.what() << "\n";

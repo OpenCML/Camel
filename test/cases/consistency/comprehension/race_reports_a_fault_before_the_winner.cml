@@ -1,7 +1,7 @@
-// A `race` ends with a fault of a round that faulted before the winner appeared, not with a fault
-// that arrives after it: round 0 fails at once, round 1 would answer after burning, and round 2
-// would fault after burning longer. The report is round 0's fault -- round 2's would happen after
-// the round that would have answered.
+// An arrived `each` read by `->first` ends with a fault of a round that faulted before the winner
+// appeared, not with a fault that arrives after it: round 0 fails at once, round 1 would answer
+// after burning, and round 2 would fault after burning longer. The report is round 0's fault --
+// round 2's would happen after the round that would have answered.
 
 func burn(n: int) => int {
     let states = loop s = 0 for i in 0 .. n do s + 1
@@ -23,6 +23,6 @@ func fault_after() => int {
 }
 
 func main() sync {
-    println(race for x in [0, 1, 2] do
-        if x == 0 then fault_before() else if x == 1 then the_winner() else fault_after())
+    println((each arrived for x in [0, 1, 2]->stream do
+        if x == 0 then fault_before() else if x == 1 then the_winner() else fault_after())->first)
 }

@@ -4030,12 +4030,11 @@ class CmlPrinter {
     // ---- EACH ----------------------------------------------------------------------------
 
     /// The repetition the design gives one node (the table: `each for x in xs if c do e`, and
-    /// `[e for x in xs if c]` is its sugar, one EACH; `find` and `race` are the same head with a
-    /// join that stops). The payload says which result the value is -- the join -- and the text is
-    /// the word that lowers back to it: `each`, `find` or `race`. The graph keeps no word about how
-    /// the repetition was written, because an EACH says its rounds have no order among them whoever
-    /// wrote it, so the printer writes the head every EACH shares rather than a bracket form it
-    /// cannot know the node came from.
+    /// `[e for x in xs if c]` is its sugar, one EACH). The payload says which result the value is
+    /// -- the join -- and the text is the word that lowers back to it: `each` or `each arrived`.
+    /// The graph keeps no word about how the repetition was written, because an EACH says its
+    /// rounds have no order among them whoever wrote it, so the printer writes the head every EACH
+    /// shares rather than a bracket form it cannot know the node came from.
     Expr eachExpression(gc_node_ref_t ref) {
         const camel::runtime::GCEachBody each = graph_->eachBodyOf(ref);
         if (each.spaceForm != 0) {
@@ -4105,12 +4104,6 @@ class CmlPrinter {
         case camel::runtime::EachJoin::Arrived:
             // `arrived` is written on the head, before the `for`; an `if` still follows the space.
             head = "each arrived";
-            break;
-        case camel::runtime::EachJoin::First:
-            head = "find";
-            break;
-        case camel::runtime::EachJoin::Fastest:
-            head = "race";
             break;
         }
         text = std::string(head) + " for " + elementName + " in " + spaceText;

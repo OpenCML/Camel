@@ -434,7 +434,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "PassExclusiveOutsideAtomic",
                 "'{0}' committed a graph that uses an 'exclusive' resource in an each-family body outside an 'atomic' block: {1}",
-                "The rounds of an `each`, `find` or `race` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).",
+                "The rounds of an `each` or `each arrived` body are not ordered among themselves, and an `exclusive` resource does not allow its accesses to interleave between rounds. The access has to be inside an `atomic` block, which takes the resource for the whole block (design concurrency, the declaration of what a resource allows).",
             },
         },
         {
@@ -442,7 +442,7 @@ const std::unordered_map<RuntimeDiag, DiagInfo> &getRuntimeDiagInfoMap() {
             {
                 "PassAtomicOutsideEachBody",
                 "'{0}' committed a graph that holds an 'Atomic' region outside the body of an each-family node: {1}",
-                "`do atomic` is written after the `do` of an `each`, `find` or `race` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).",
+                "`do atomic` is written after the `do` of an `each` or `each arrived` body, and the graph keeps it as an `Atomic` region inside that body's region: the region names the locks the rounds of that body take, and no round outside the body takes them. A region anywhere else holds locks nothing releases and orders nothing. Put the block in the body whose rounds it belongs to, or take the block out (design concurrency, layer 4: `Atomic` 区域只出现在 `EACH` 的体里).",
             },
         },
         {

@@ -1,0 +1,5 @@
+// `find` is an ordinary name: `find for` is not a repetition.
+func main() sync {
+    let xs = [1, 2]
+    println(find for x in xs if x > 1 do x)
+}

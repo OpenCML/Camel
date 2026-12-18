@@ -1696,28 +1696,20 @@ Value Builder::visitLoopExpr(cst::LoopExpr context) {
 }
 
 /*
-eachExpr : ('each' 'arrived'? | 'find' | 'race') eachFor eachIf? ('do' (eachAtomicBody |
-blockExpr))? ; The children of the node are described at EachExprLoad. One head names one iteration
-space, and a space whose rounds pair several sequences by position is one tuple value whose names
-the head takes as a tuple pattern: the names are the pattern's leaves, and a leaf that binds nothing
-(`_`) leaves its position unnamed. The body after `do` is a block either way: the atomic body is a
-block carrying the word and the list of resources its rounds lock (visitStmtBlock reads them), and a
-body that is not written is the loop variable read as a value, in a block of its own, as the body of
-`do x` would be.
+eachExpr : 'each' 'arrived'? eachFor eachIf? ('do' (eachAtomicBody | blockExpr))? ; The
+children of the node are described at EachExprLoad. One head names one iteration space, and a space
+whose rounds pair several sequences by position is one tuple value whose names the head takes as a
+tuple pattern: the names are the pattern's leaves, and a leaf that binds nothing (`_`) leaves its
+position unnamed. The body after `do` is a block either way: the atomic body is a block carrying the
+word and the list of resources its rounds lock (visitStmtBlock reads them), and a body that is not
+written is the loop variable read as a value, in a block of its own, as the body of `do x` would be.
 */
 Value Builder::visitEachExpr(cst::EachExpr context) {
     ENTER("EachExpr");
-    using camel::core::RepetitionForm;
-    const std::string word = context->firstToken().text();
-    const RepetitionForm form =
-        word == "find" ? RepetitionForm::Find
-                       : (word == "race" ? RepetitionForm::Race : RepetitionForm::Each);
     // The head's second name token is the contextual `arrived`; `for` is a keyword and the body is
-    // a node, so no other direct identifier stands between `each` and it. `find` and `race` have no
-    // arrived form.
+    // a node, so no other direct identifier stands between `each` and it.
     const syn::TokenRef arrivedToken = context->tok(TK::Identifier, 1);
-    const bool arrived =
-        form == RepetitionForm::Each && arrivedToken && arrivedToken.text() == "arrived";
+    const bool arrived               = arrivedToken && arrivedToken.text() == "arrived";
     std::vector<Reference> names;
     node_ptr_t spaces = createNodeAs<RepeatedLoad>("Data");
     setNodeTokenRangeByContext(spaces, context);
@@ -1742,7 +1734,7 @@ Value Builder::visitEachExpr(cst::EachExpr context) {
         }
         *spaces << any2node(visitExpr(clause->expr()));
     }
-    node_ptr_t eachNode = createNodeAs<EachExprLoad>(form, names, arrived);
+    node_ptr_t eachNode = createNodeAs<EachExprLoad>(names, arrived);
     setNodeTokenRangeByContext(eachNode, context);
     *eachNode << spaces;
     node_ptr_t condition = createNodeAs<OptionalLoad>("Data");

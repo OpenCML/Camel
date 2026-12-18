@@ -694,20 +694,12 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
             // `if` -- a condition region of its own, and the join its payload names. The rounds'
             // results fill the node's value instead of carrying it. `Arrived` is its own plan join:
             // it appends the kept results by arrival, while `Position` writes each at its round's
-            // place and `Keep` appends by round order. The two joins whose value is one round's
-            // result read the one rule that answers whether a join stops
-            // (`eachJoinStopsWhenFound`), so the plan keeps no second opinion about it.
+            // place and `Keep` appends by round order. A sequence read by `->first` stops at the
+            // needed position by demand, so the plan needs no join of its own for that read.
             const EachJoin join = graph.eachBodyOf(ref).join;
-            loop.join           = join == EachJoin::Arrived      ? ExecLoop::Join::Arrived
-                                  : join == EachJoin::Keep       ? ExecLoop::Join::Keep
-                                  : eachJoinStopsWhenFound(join) ? ExecLoop::Join::First
-                                                                 : ExecLoop::Join::Position;
-            // `Race` is the same one-round rule; the plan says which name the payload used so a
-            // reader of the plan can tell the two apart (`first` is the lowest index, `fastest` is
-            // whichever finishes first, and a sequential run's answer is the same order).
-            if (join == EachJoin::Fastest) {
-                loop.join = ExecLoop::Join::Fastest;
-            }
+            loop.join           = join == EachJoin::Arrived ? ExecLoop::Join::Arrived
+                                  : join == EachJoin::Keep  ? ExecLoop::Join::Keep
+                                                            : ExecLoop::Join::Position;
             loop.iterates = true;
             loop.hasCond  = condRegion != 0;
         } else {

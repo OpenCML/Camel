@@ -1,0 +1,40 @@
+/**
+ * The fault an arrived `each` reports is the lowest-index fault, not the one that arrives first.
+ * The space is 840 rounds: round 0 burns and then faults, round 421 faults at once, round 422 would
+ * answer 7, and the condition keeps only those three rounds.
+ *
+ * All three run in blocks: round 421's fault arrives while round 0 is still burning, and round 422
+ * answers, but the report is round 0's `LowestRound` -- `each` reports the lowest-index fault (design
+ * principles 3.6), whichever round reached its fault first. The block width at B blocks is 840/B,
+ * which is 420, 280, 210, 168, 140, 120 or 105 for B = 2..8; no block boundary falls between 421 and
+ * 422, so the would-be winner and the fast fault are in one block and both run. Round 0's burn only
+ * keeps its fault from arriving first, which is what makes this a reading of the index rule rather
+ * than of completion order.
+ *
+ * The scheduler line `std::prl diag=true` writes names the blocks; the entry that runs this case
+ * reads that the repetition ran in blocks with the arrived join, not how many blocks it was given.
+ */
+func burn(n: int) => int {
+    let states = loop s = 0 for i in 0 .. n do s + i
+    return states->last_or<0>
+}
+
+func fault_late() => int {
+    let b = burn(1000000)
+    return fail('LowestRound', 'the lowest round faults last after ' + string(b))
+}
+
+func fault_before() => int {
+    return fail('BeforeWinner', 'the fault before the winner')
+}
+
+func the_winner() => int {
+    return 7
+}
+
+func main() sync {
+    let xs = loop for i in 0 .. 840 do i
+    println((each arrived for x in xs
+        if x == 0 || x == 421 || x == 422
+        do if x == 0 then fault_late() else if x == 421 then fault_before() else the_winner())->first)
+}

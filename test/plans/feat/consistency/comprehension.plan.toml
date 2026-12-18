@@ -183,7 +183,7 @@ golden = "golden/each_forms.txt"
 
 [[tests]]
 name = "each.names_stay_names"
-desc = "`each` and `race` as names and `find` as the library function: the words open a repetition only before `for`."
+desc = "`each` as a name and `find` and `race` as ordinary names, with `find` still the library function: `each` opens a repetition only before `for`."
 case = "../../../cases/consistency/comprehension/each_names_stay_names.cml"
 args = ["${case}", "std::nvm"]
 backends = ["nvm"]
@@ -266,17 +266,17 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_is_one_each_with_the_fastest_join"
-desc = "`race for` is one EACH whose join is the fastest round, and its value is one round's result or null. Which round wins is the run's, so the case reads the node: its join and its value type."
+desc = "An arrived `each` is one EACH whose join is arrival order, and its value is the array of the rounds' results. Which round arrives first is the run's, so the case reads the node: `EACH[arrived]`, `int[]`, and no nullable join value on the EACH itself; `->first` is a read outside it."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_for_fastest_node.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
-expect_output_contains = ['EACH[fastest]', 'value_type="int?"']
+expect_output_contains = ['EACH[arrived]', 'value_type="int[]"']
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_reports_a_fault_before_the_winner"
-desc = "A `race for` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. `race` takes the first round to finish successfully (design principles 3.6); a round that faults before the winner appears ends the race with that fault, and which fault is reported when several are seen at once is not specified (docs/design/release/evaluation/concurrency.cn.md section 7)."
+desc = "An arrived `each` read by `->first` ends with the fault of a round that faulted before the winner appeared, not with a fault that arrives after the winner: round 0 fails at once, round 1 would answer after burning, round 2 would fault after burning longer, and the report is round 0's message. An arrived `each` takes the first round to finish (design principles 3.6); a round that faults before the winner appears ends the read with that fault, and which fault is reported when several are seen at once is not specified (docs/design/release/evaluation/concurrency.cn.md section 7)."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
 args = ["${case}", "std::nvm"]
@@ -288,7 +288,7 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 name = "each.race_reports_a_fault_before_the_winner.fvm"
-desc = "The same `race for` with the bytecode back end running it: the report is round 0's fault, as it is on nvm -- a fault that arrived before the answering round, not the one that arrives after it."
+desc = "The same arrived `each` with the bytecode back end running it: the report is round 0's fault, as it is on nvm -- a fault that arrived before the answering round, not the one that arrives after it."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/race_reports_a_fault_before_the_winner.cml"
 args = ["${case}", "std::fvm"]
@@ -300,19 +300,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 
 [[tests]]
 cores = 8
-name = "each.race_reports_the_fault_before_the_winner_not_the_lowest_round.parallel"
-desc = "The rule at eight threads, where round order and completion order disagree. A race over 840 rounds runs in blocks of contiguous rounds: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and all other rounds hand out null. Round 421 and round 422 fall in the same block for every block count from two to eight, and a block runs its rounds in round order, so the fault is structurally before the answer 422 would give; round 0's burn only drags the lowest round's fault behind it. The report is round 421's message -- the fault before the winner -- not round 0's, which arrives after it (design principles 3.6; docs/design/release/evaluation/concurrency.cn.md section 7)."
+name = "each.race_the_lowest_fault_wins.parallel"
+desc = "The lowest-index fault wins at eight threads, where round order and completion order disagree. An arrived `each` over 840 rounds runs in blocks of contiguous rounds: round 0 burns and then faults, round 421 faults at once, round 422 would answer 7, and the condition keeps only those three rounds. All three run: round 421's fault arrives while round 0 is still burning, and round 422 answers, yet the report is round 0's message -- the lowest-index fault -- because `each` reports the lowest-index fault whichever round reached its fault first (design principles 3.6). Round 0's burn is what makes the report a reading of the index rule and not of completion order."
 kind = "negative"
-case = "../../../cases/consistency/comprehension/race_reports_the_fault_before_the_winner_not_the_lowest_round.cml"
+case = "../../../cases/consistency/comprehension/race_the_lowest_fault_wins.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
 backends = ["prl"]
 expect_exit = 1
-expect_output_contains = ["the fault before the winner"]
-expect_output_not_contains = ["the lowest round faults last", "Segmentation fault", "dumped core"]
+expect_output_contains = ["the lowest round faults last"]
+expect_output_not_contains = ["the fault before the winner", "Segmentation fault", "dumped core"]
 verify_script = """
 ({ input, assert }) => {
 // The structure this case relies on is read off the scheduler's own line: the repetition ran in
-// blocks (not the linear way) and its join is the fastest. The line also reports how many blocks
+// blocks (not the linear way) and its join is arrived. The line also reports how many blocks
 // the pool gave this run; the rule is structural for every block count from two to eight, so the
 // case reads that there was more than one block and does not pin the count.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
@@ -330,7 +330,7 @@ const blockCount = Number(parts[3])
 const join = parts[4]
 assert(rounds === 840, `the line names a space of ${rounds} round(s), expected the 840 this case walks`)
 assert(blockCount >= 2, `the line names ${blockCount} block(s): the block order is read only on a pool that splits the space`)
-assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+assert(join === 'arrived', `the line names the join '${join}', expected 'arrived'`)
 }
 """
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -345,6 +345,28 @@ backends = ["nvm"]
 expect_exit = 1
 expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
 expect_output_contains = ["err_each_without_for.cml:4"]
+
+[[tests]]
+name = "each.err_find_for"
+desc = "`find` is an ordinary name, so `find for` is not a repetition: the parser reads `find` as an expression and refuses the `for` that follows it."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_find_for.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_find_for.cml:4"]
+
+[[tests]]
+name = "each.err_race_for"
+desc = "`race` is an ordinary name, so `race for` is not a repetition: the parser reads `race` as an expression and refuses the `for` that follows it."
+kind = "negative"
+case = "../../../cases/consistency/comprehension/err_race_for.cml"
+args = ["--diag-format", "short", "${case}"]
+backends = ["nvm"]
+expect_exit = 1
+expect_output_not_contains = ["Segmentation fault", "dumped core", "internal error"]
+expect_output_contains = ["err_race_for.cml:4"]
 
 [[tests]]
 name = "each.err_do_omitted_two_names"
@@ -484,13 +506,13 @@ expect_output_not_contains = ["Segmentation fault", "dumped core", "internal err
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 30000
 # The join a repetition is written under, for the rounds that print: an EACH says its rounds have no
-# order among them, and nothing else, so a repetition written with one of the four words keeps that
-# shape whatever its rounds write, and the word alone decides what the rounds' results become. The
-# two `each` words print one line per round in no promised order, so this entry reads their lines as
-# one set rather than as a sequence; the values are the join's and are read exactly.
+# order among them, and nothing else, so a repetition written with one of the three shapes keeps
+# that shape whatever its rounds write, and the join alone decides what the rounds' results become.
+# The two collecting `each` shapes print one line per round in no promised order, so this entry reads
+# their lines as one set rather than as a sequence; the values are the join's and are read exactly.
 [[tests]]
 name = "each.effectful_rounds_value_follows_the_join"
-desc = "The four words with a round that prints: find answers the element of the round whose condition holds (the condition holds for one round only, so which round answers first does not show), race answers one of the rounds' values, each with a condition keeps the rounds that hold, and each collects every round by position. An EACH says its rounds have no order among them, so the two each words' printed lines are read as one set: one line per round, never a sequence, and the back ends are compared on their exit codes only, because a parallel round's print can reach the output while the join is still waiting for the others. Every assertion holds on the ordered lowering as well."
+desc = "Three joins with a round that prints: a first-kept read answers the element of the round whose condition holds (the condition holds for one round only, so which round answers first does not show), an arrived read answers one of the rounds' values, `each` with a condition keeps the rounds that hold, and `each` collects every round by position. An EACH says its rounds have no order among them, so the two collecting shapes' printed lines are read as one set: one line per round, never a sequence, and the back ends are compared on their exit codes only, because a parallel round's print can reach the output while the join is still waiting for the others. Every assertion holds on the ordered lowering as well."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/each_effect_joins.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -502,15 +524,15 @@ verify_script = """
 // print are one set: one line per round, in no promised order -- on a parallel back end a round's
 // print reaches the output while the join is still waiting for the others, so a line's position says
 // nothing and only its presence and count do. Everything else here is a value the join fixes, and
-// find's condition holds for one round only, so its answer does not depend on which round the
-// scheduler lets answer first.
+// the first-kept read's condition holds for one round only, so its answer does not depend on which
+// round the scheduler lets answer first.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map((l) => l.trim()).filter((l) => l.length > 0)
 const count = (value) => lines.filter((l) => l === value).length
 assert(lines.length === 9, `${lines.length} line(s), expected 9: ${lines.join(' | ')}`)
-assert(count('3') === 1, `find's answer, expected 3 once: ${lines.join(' | ')}`)
+assert(count('3') === 1, `the first-kept answer, expected 3 once: ${lines.join(' | ')}`)
 const races = lines.filter((l) => ['10', '20', '30', '40'].includes(l))
 assert(races.length === 1, `race answered ${races.join(' / ') || 'nothing'}, expected one round's value: ${lines.join(' | ')}`)
-assert(count('note 3') === 2, `note 3, expected once from find's kept round and once from the full each: ${lines.join(' | ')}`)
+assert(count('note 3') === 2, `note 3, expected once from the first-kept round and once from the full each: ${lines.join(' | ')}`)
 assert(count('note 1') === 1 && count('note 2') === 1 && count('note 4') === 1, `the full each printed one line per round, 1..4: ${lines.join(' | ')}`)
 assert(count('[30]') === 1, `each ... if, expected [30]: ${lines.join(' | ')}`)
 assert(count('[10, 20, 30, 40]') === 1, `each, expected the rounds' values by position: ${lines.join(' | ')}`)
@@ -564,7 +586,7 @@ timeout_ms = 30000
 # program at two thread counts: the arm written first spins for tens of milliseconds in a plain
 # (non-recursive) function and answers its sum, the arm written second answers 987 at once, and the
 # run repeats five times so a winner that is only sometimes the fast arm shows as a mixed column. The
-# arm is plain on purpose: one that calls a function *value* keeps the old race form's `EACH[fastest]`
+# arm is plain on purpose: one that calls a function *value* keeps its `EACH[arrived]`
 # too -- the reach of an arm does not make a repetition give its EACH up -- and the
 # `race_with_a_function_value_arm_*` entries below read that shape.
 [[tests]]
@@ -594,7 +616,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_fastest_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: there is no worker to finish a round early, so the rounds are read in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot win at this thread count, and accepting it would pass a run whose program-order fallback took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the fastest would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
+desc = "The same program on one thread: there is no worker to finish a round early, so the rounds arrive in program order -- the arm written first -- and all five lines are `1124999250000`. The fast arm's value here is the round that cannot arrive first at this thread count, and accepting it would pass a run whose arrival order took the other arm. What makes it red: any line that is not `1124999250000`, which is what a broken fallback or a join that still looked for the earliest arrival would print. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_fastest_takes_the_fast_arm.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -615,18 +637,18 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 120000
 
 # A recursive arm is not an unnameable one: `fib` closes a cycle whose least fixed point is the empty
-# set, so the `race` that calls it keeps its `EACH[fastest]` and nothing is reported. The graph is
+# set, so the arrived `each` that calls it keeps its `EACH[arrived]` and nothing is reported. The graph is
 # also one the scheduler keeps: a repetition whose rounds may run in blocks is not a single
 # sequential run, so the rounds are given blocks and the winner answers to the thread count.
 [[tests]]
 name = "each.race_with_a_recursive_arm_is_an_each"
-desc = "A `race` whose arm calls a recursive function keeps its `EACH[fastest]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[fastest]`, no `LOOP for-while`, no `repetition.ordered` mark -- and no warning is printed."
+desc = "An arrived `each` whose arm calls a recursive function keeps its `EACH[arrived]`: the reach of a recursive body is the least fixed point of the cycle it closes, and `fib` being pure that point is the empty set, so no resource is unnameable. The graph says so -- an `EACH[arrived]`, no `LOOP for-while`, no `repetition.ordered` mark -- and no warning is printed."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ["EACH[fastest]"]
+expect_output_contains = ["EACH[arrived]"]
 expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -636,7 +658,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_with_a_recursive_arm_takes_the_fast_arm_at_eight_threads"
-desc = "The same `race` of recursive arms run with workers: the arm written second (`fib(16)` = 987) answers at once while the first one (`fib(26)` = 121393) is still computing, so the line is `987`. The entry pins that value and not the pair: the first arm's answer is the round that cannot win at eight threads, and accepting it would pass a run whose join took the slow arm. What makes it red: a line other than `987` -- what a fallback to `first` would print -- and the nvm entry beside it asserts the shape is an `EACH[fastest]`, so a graph that had degraded the repetition away would have no such reading at all."
+desc = "The same arrived `each` of recursive arms run with workers: the arm written second (`fib(16)` = 987) answers at once while the first one (`fib(26)` = 121393) is still computing, so the line is `987`. The entry pins that value and not the pair: the first arm's answer is the round that cannot arrive first at eight threads, and accepting it would pass a run whose arrival order took the slow arm. What makes it red: a line other than `987` -- what program-order arrival would print -- and the nvm entry beside it asserts the shape is an `EACH[arrived]`, so a graph that had degraded the repetition away would have no such reading at all."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -659,7 +681,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 1
 name = "each.race_with_a_recursive_arm_falls_back_to_first_on_one_thread"
-desc = "The same program on one thread: no round can finish before the round started earlier, so `fastest` falls back to `first`, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose fallback took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
+desc = "The same program on one thread: no round can finish before the round started earlier, so arrival order is program order, the arm written first (`fib(26)` = 121393), and the line is `121393`. The fast arm's 987 is the value this thread count cannot produce, and accepting it would pass a run whose arrival order took the other arm. What makes it red: a line other than `121393`. The `-t 8` half of the pair pins `987`. The one thread is this entry's own width (`cores = 1`), and `-Jobs` does not narrow it: a run's `-Jobs` decides how many entries run at once and how many slots an entry holds, while the `--threads` this entry passes stays one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_recursive_arm_is_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl"]
@@ -667,7 +689,7 @@ backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// One thread: `first` decides, and the arm written first is `fib(26)` = 121393.
+// One thread: arrival order is program order, and the arm written first is `fib(26)` = 121393.
 const lines = input.normalized.stdout.trim().split(String.fromCharCode(10)).map(l => l.trim()).filter(l => l.length > 0)
 assert(lines.length === 1, `${lines.length} result(s), expected 1`)
 const allowed = ['121393']
@@ -678,18 +700,18 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 120000
 
-# A `race` whose arm calls a function value: the repetition keeps its `EACH[fastest]`. An arm's reach
-# does not make a repetition give its EACH up, so the shape is the one a plain arm keeps; the
-# eight-thread entry below reads the value that shape gives -- one of the arms', whoever finishes first.
+# An arrived `each` whose arm calls a function value: the repetition keeps its `EACH[arrived]`. An
+# arm's reach does not make a repetition give its EACH up, so the shape is the one a plain arm keeps;
+# the eight-thread entry below reads the value that shape gives -- one of the arms', whoever finishes first.
 [[tests]]
 name = "each.race_with_a_function_value_arm_stays_an_each"
-desc = "A `race` whose arm calls a function *value* keeps its `EACH[fastest]`: the rounds of a repetition the program wrote have no order against each other whatever their arms reach, so no shape falls back on the reach of an arm. This entry reads that shape off the graph."
+desc = "An arrived `each` whose arm calls a function *value* keeps its `EACH[arrived]`: the rounds of a repetition the program wrote have no order against each other whatever their arms reach, so no shape falls back on the reach of an arm. This entry reads that shape off the graph."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
-expect_output_contains = ['EACH[fastest]']
+expect_output_contains = ['EACH[arrived]']
 expect_output_not_contains = ["LOOP for-while", "repetition.ordered", "[Error]", "error[", "Segmentation fault", "dumped core"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
@@ -697,7 +719,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_with_a_function_value_arm_takes_one_of_the_arms"
-desc = "The same program at `-t 8`: `race` answers with the round that hands out a non-null value first (design 6.8.7, `race for m in models do ask(m, q)   // 最先交出非空值的那一轮`), and which round that is is not promised -- the rounds of a repetition have no order -- so each of its five lines is one of the two arms' values (986 or 1124999250000). The entry pins neither round nor sameness, and reads on all four back ends: on the ordered lowering one arm answers at once and every line is that arm's, on the parallel one either arm may. The claim is that an arm answers, and not that each back end has one fixed answer, so both values are accepted and the two values are not split into one per back end: pinning one value per back end would check which arm a lowering picks, which is a different claim, and this entry would stop reading the one it is here for. What it replaced pinned \"an ordered loop gives the first round's result\": that is the ordered lowering read as a rule, and the ordered lowering is gone (a repetition carries no byte saying how it was spelled, so nothing degenerates a `race` into a LOOP that hands back its first round). The graph shape is read by the nvm entry `each.race_with_a_function_value_arm_stays_an_each`, which is an `EACH[fastest]`."
+desc = "The same program at `-t 8`: an arrived `each` answers with the round that arrives first, and which round that is is not promised -- the rounds of a repetition have no order -- so each of its five lines is one of the two arms' values (986 or 1124999250000). The entry pins neither round nor sameness, and reads on all four back ends: on an ordered back end one arm arrives first and every line is that arm's, on the parallel one either arm may. The claim is that an arm answers, and not that each back end has one fixed answer, so both values are accepted and the two values are not split into one per back end: pinning one value per back end would check which arm a back end picks, which is a different claim, and this entry would stop reading the one it is here for. The graph shape is read by the nvm entry `each.race_with_a_function_value_arm_stays_an_each`, which is an `EACH[arrived]`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_with_a_function_value_arm_stays_an_each.cml"
 args = ["--threads", "${cores}", "${case}", "${backend}"]
@@ -721,7 +743,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 8
 name = "each.race_answers_the_non_null_arm"
-desc = "The non-null half of `race` (design 6.8.7): a round that hands out `null` is a round that did not answer, so it cannot win however early it finishes, and the answer is the other arm's -- a `find` whose condition no element meets hands out a real `null` beside an arm that computes its value at run time. The entry pins that value and not which arm finished first: that half is the timing, and `each.race_with_a_function_value_arm_takes_one_of_the_arms` is the entry that leaves it open. Four back ends, because the rule is the join's and not a scheduler's."
+desc = "An arrived `each` whose condition keeps only the non-null offer: a round that offers `null` is not kept, so it cannot answer however early it finishes, and the answer is the other arm's -- a first-kept read whose condition no element meets hands out a real `null` beside an arm that computes its value at run time. The entry pins that value and not which arm finished first: that half is the timing, and `each.race_with_a_function_value_arm_takes_one_of_the_arms` is the entry that leaves it open. Four back ends, because the rule is the join's and not a scheduler's."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_non_null_arm_wins.cml"
 args = ["--threads", "${cores}", "${case}", "${backend}"]
@@ -1053,12 +1075,12 @@ expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
-# The settlement of a join that answers with one round, and the stop it makes: what a round hands out
-# decides whether it answered (`null` does not, an error value does), and how far the walk went is the
+# The settlement of an arrived read that answers with one round, and the stop it makes: the condition
+# decides which round is kept and an error value is a value, and how far the walk went is the
 # scheduler's own count, read as a number of rounds rather than as a time.
 [[tests]]
 name = "race.settlement"
-desc = "Three `race`s over the same three rounds, and what each round hands out: a round that hands out `null` did not answer, an error value is an ordinary value and answers, and a space where no round answers has none. Each row has exactly one answering round, so the answer does not depend on which round finishes first. The four back ends give one output, and it is read back as what the round handed out -- the error's kind, the plain value, and `none`. What makes it red: any line other than those three, and the exit code with them -- an error value read as a fault exits 1 instead of printing `error Bad`, and a round that handed out `null` winning row 2 would print `none` where round 1's value belongs (row 2 has a `null` round before its answering round, which is the row that reads that rule; row 3 alone cannot, because a space with no answer and a space whose `null` round won both print `none`)."
+desc = "Three arrived `each` readings over the same three rounds, with a condition that keeps the round whose value is the offer: a round the condition drops is not kept, an error value is an ordinary value and answers, and a read whose condition keeps no round has none. Each row has exactly one kept round, so the answer does not depend on which round finishes first. The four back ends give one output, and it is read back as what the round handed out -- the error's kind, the plain value, and `none`. What makes it red: any line other than those three, and the exit code with them -- an error value read as a fault exits 1 instead of printing `error Bad`, and row 2 keeping a round other than round 1 would print `none` or an error where round 1's value belongs."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_settlement.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1073,7 +1095,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "find.fault_propagates"
-desc = "A round that faults ends the `find`: the fault is not a `null` answer, it is reported. Round 3 is the round whose condition holds and its body fails, so the program exits with that fault; the rounds above it never run, and a condition that never holds keeps the fault away. The four back ends report the same fault. What makes it red: exit 0 with `null` printed, which is the fault taken for an answer; an exit whose message is not the round's; or a back end that stops on a signal instead of reporting the fault, which `expect_output_not_contains` and the agreed exit code both catch."
+desc = "A round that faults ends the `each` read by `->first`: the fault is not a `null` answer, it is reported. Round 3 is the round whose condition holds and its body fails, so the program exits with that fault; the rounds above it never run, and a condition that never holds keeps the fault away. The four back ends report the same fault. What makes it red: exit 0 with `null` printed, which is the fault taken for an answer; an exit whose message is not the round's; or a back end that stops on a signal instead of reporting the fault, which `expect_output_not_contains` and the agreed exit code both catch."
 kind = "negative"
 case = "../../../cases/consistency/comprehension/find_fault_propagates.cml"
 skip_unless = ["node", "test/tools/have-native-jit.mjs"]
@@ -1088,56 +1110,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "find.early_stop_is_counted"
-desc = "Two `find`s over the same thirty-two rounds, and the two stops they make: the first holds at round 3, so the rounds above it never start, and the second holds only at round 31, so the whole space is walked. Both print the same two lines, so the printed text cannot tell the two apart -- the count can: the scheduler's own line reports one stop as fewer rounds started than the space names and the other as the space's own size. What makes it red: both stops reading 32 (no early stop happened), both reading fewer (the space was not walked), or the early stop reading fewer rounds than the four up to the answering round, which is a stop before the answer. The entry reads the counts and requires them to differ in exactly that way, which is what the printed text alone cannot do."
+desc = "Two `each`s read by `->first` over the same thirty-two rounds, and the two stops they make: the first holds at round 3, so the stream stops being pulled after that condition is asked, and the second holds only at round 31, so all thirty-two rounds are pulled. Both print `found` twice, so the words alone cannot tell them apart; each condition counts its asks in its own `state::ref`, and the program prints the counts after the words. The first count is 4 -- the rounds 0 through 3 the condition saw -- and the second is 32, the space's own size. What makes it red: the first count reading 32 (no early stop happened), the second reading fewer than 32 (the space was not walked), or the first reading fewer than 4 (a stop before the answering round). The stream is pulled one round at a time, so the counts are the same at eight threads as at one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_early_stop_and_full_walk.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
-// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
-// only N free worker(s) of M"). The stop is the block line's count, so it is read there.
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
-const ranInBlocks = lines.filter((one) => blocks.test(one))
-const ranLinear = lines.filter((one) => linear.test(one))
-const printed = input.normalized.stdout.split(String.fromCharCode(10)).map((one) => one.trim()).filter((one) => one.length > 0)
-assert(printed.length === 2 && printed[0] === 'found' && printed[1] === 'found', `the two lines are ${JSON.stringify(printed)}, expected 'found' twice: the printed text names that a round held, not which one`)
-assert(ranInBlocks.length + ranLinear.length === 2, `the repetitions' paths are named ${ranInBlocks.length + ranLinear.length} time(s), expected twice -- one line per find: ${input.normalized.stderr}`)
-if (ranLinear.length === 2) {
-  // Both walked: the pool had one worker, so the count of rounds is not on the line and this run is
-  // not a reading of the stop. The path is still asserted, with its numbers.
-  for (const one of ranLinear) {
-    const parts = linear.exec(one)
-    assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
-  }
-  assert(false, 'both repetitions ran the linear way: no block line names the rounds started, so this run does not read the stop -- run it on a pool of more than one worker')
-}
-const starts = []
-for (const one of ranInBlocks) {
-  const parts = blocks.exec(one)
-  const started = Number(parts[1])
-  const rounds = Number(parts[2])
-  const join = parts[3]
-  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-  assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-  assert(started > 0, 'the line says no round started')
-  starts.push(started)
-}
-assert(starts.length === 2, `${starts.length} block line(s) name the rounds started, expected one per find`)
-// The reading: one stop skipped the rounds above it, the other walked the space.
-const stopped = starts.filter((n) => n < 32)
-const walked = starts.filter((n) => n === 32)
-assert(stopped.length === 1 && walked.length === 1, `the two stops read ${JSON.stringify(starts)} round(s) started: expected one fewer than the 32 the space names (the early stop) and one of all 32 (the walk), so a reading of the round count is what tells them apart`)
-// Fewer than 32 is not enough: the answering round is round 3, so the walk had to start rounds 0
-// through 3 before it could stop. A line reading 1, 2 or 3 started is a stop before the answering
-// round, which neither the printed text nor "some number below 32" can tell apart from this reading.
-assert(stopped[0] >= 4, `the early stop read ${stopped[0]} round(s) started, but the answering round is round 3: a stop that started fewer than the four rounds up to it cannot be the answering round's stop`)
-}
-"""
+expect_stdout_exact = "found\nfound\n4\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1145,53 +1124,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "race.early_stop_is_counted"
-desc = "Two `race`s over the same thirty-two rounds, and the two stops they make: the first has one answering round at round 0 and every round above it hands out `null`, so the walk stops there; the second has no answer until round 31, so the whole space is walked. Both print the same two lines, so the printed text cannot tell the two apart -- the count can: the scheduler's own line reports one stop as fewer rounds started than the space names and the other as the space's own size. What makes it red: both reading 32 (no stop happened), both reading fewer (the space was not walked), or the line naming the other join -- the second race's whole-space walk is also what reads the `null` rule, because a `null` round taken for an answer would stop the walk early and read fewer than 32."
+desc = "Two arrived `each` readings over the same thirty-two rounds, and the two stops they make: the first condition keeps only round 0, so the stream stops being pulled there; the second keeps no round before round 31, so the whole space is pulled. Both print `answered` twice, so the words alone cannot tell them apart; each condition counts its asks in its own `state::ref`, and the program prints the counts after the words. The first count is 1 -- round 0's condition held and no later round was pulled -- and the second is 32, the space's own size. What makes it red: both reading 32 (no stop happened), both reading fewer (the space was not walked), or the second reading fewer than 32 because a round the condition does not keep was taken for an answer. The stream is pulled one round at a time, so the counts are the same at eight threads as at one."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_early_stop_and_full_walk.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// The repetition ran one of two ways and the scheduler names which, in the run's stderr: the rounds
-// in blocks on the pool ("N of M round(s) started") or in the linear walk ("runs the linear way:
-// only N free worker(s) of M"). The stop is the block line's count, so it is read there.
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
-const ranInBlocks = lines.filter((one) => blocks.test(one))
-const ranLinear = lines.filter((one) => linear.test(one))
-const printed = input.normalized.stdout.split(String.fromCharCode(10)).map((one) => one.trim()).filter((one) => one.length > 0)
-assert(printed.length === 2 && printed[0] === 'answered' && printed[1] === 'answered', `the two lines are ${JSON.stringify(printed)}, expected 'answered' twice: the printed text names that a round answered, not which one`)
-assert(ranInBlocks.length + ranLinear.length === 2, `the repetitions' paths are named ${ranInBlocks.length + ranLinear.length} time(s), expected twice -- one line per race: ${input.normalized.stderr}`)
-if (ranLinear.length === 2) {
-  for (const one of ranLinear) {
-    const parts = linear.exec(one)
-    assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
-  }
-  assert(false, 'both repetitions ran the linear way: no block line names the rounds started, so this run does not read the stop -- run it on a pool of more than one worker')
-}
-const starts = []
-for (const one of ranInBlocks) {
-  const parts = blocks.exec(one)
-  const started = Number(parts[1])
-  const rounds = Number(parts[2])
-  const join = parts[3]
-  assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
-  assert(started > 0, 'the line says no round started')
-  starts.push(started)
-}
-assert(starts.length === 2, `${starts.length} block line(s) name the rounds started, expected one per race`)
-// A race stops wherever a round answers, so what the count names is which rounds were already
-// started when the answer was published; a race that answered did stop the walk, so the line that
-// answers at round 0 reports fewer rounds than the space, and no line reports more than the space.
-assert(starts[0] < 32, `the first stop reads ${starts[0]} round(s) started of the 32 the space names: the answer at round 0 did not stop the walk`)
-for (const n of starts) {
-  assert(n <= 32, `a stop reads ${n} round(s) started of a space of 32`)
-}
-}
-"""
+expect_stdout_exact = "answered\nanswered\n1\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1240,15 +1179,15 @@ expect_output_not_contains = ["to_array", "range/ints", "[Error]", "error[", "Se
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 60000
 
-# The two stops of the one-round joins, as values and as counts. `race` answers the first round that
-# hands out a value, and an error value is a value: a fault is the one thing that is not one, and
-# `each.race_reports_a_fault_before_the_winner` reads that half. `find` and `race` also stop *starting*
-# rounds once a round has answered; the count below is the program's own, so the reading is of the
-# program rather than of the clock.
+# The stops of an arrived read, as values and as counts. An arrived `each` over an array answers with
+# the rounds' values in arrival order, and an error value is a value: a fault is the one thing that
+# is not one, and `each.race_reports_a_fault_before_the_winner` reads that half. An arrived `each`
+# over a stream read by `->first` stops being pulled after the first round hands over its value; the
+# counts below are the program's own, so the reading is of the program rather than of the clock.
 [[tests]]
 cores = 1
 name = "each.race_an_error_value_is_a_value"
-desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it wins the race when it is the first answer. The first line puts the error at round 0 and the slow number at round 1, so on one thread the error at round 0 answers at once and the number never answers; the second puts the slow number at round 0 and the error at round 1, so on one thread the number at round 0 answers before round 1 starts and the error never answers. The two lines are read back as what the round handed out: the error's kind, and the number. `race` takes one round's result, so its value is a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. On one thread `fastest` falls back to `first`, so the lowest-index answer wins; a run that read an error value as no answer would print the number on the first line. The `.parallel` entry reads the second line at eight threads, where the error at round 1 answers before the slow number at round 0 and wins; this entry pins the error value as an ordinary answered value and the one-thread fallback."
+desc = "A round that hands out an error value has answered: the error value is an ordinary value, so it can win when it is the first arrival. The arrived `each` collects its array and `->first` reads the first element; on one thread the rounds hand over in program order. The first line puts the error at round 0 and the slow number at round 1, so the error at round 0 arrives first and is the first element; the second puts the slow number at round 0 and the error at round 1, so the number at round 0 arrives first and is the first element. The two lines are read back as what the round handed out: the error's kind, and the number. The array's `->first` gives a `T?`; `T` is `int!` here and the value is an `int!?`, whose outer form is the null and whose inner one is the error. A run that read an error value as no answer would print the number on the first line. The `.parallel` entry reads the second line at eight threads, where the error at round 1 answers before the slow number at round 0 and wins; this entry pins the error value as an ordinary answered value and the one-thread arrival order."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
 backends = ["nvm", "fvm", "prl"]
@@ -1262,7 +1201,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_an_error_value_is_a_value.parallel"
-desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 both have a worker, the error at round 1 completes first, and the race answers `error Late`; on one thread the entry above answers `value 7999998000007` because round 0's number wins before round 1 starts. The first line's error at round 0 answers first at both widths. The error value is an ordinary value; `race` takes the first round that completes, so an error at a larger index wins when it answers before the lower-index number. The entry runs only `prl` with `cores = 8`; the scheduler's `[taskflow]` line names `fastest` and the two rounds run in two blocks, so this reads completion order and not the program's index order."
+desc = "At eight threads the second line answers differently: the slow number at round 0 and the error at round 1 both have a worker, the error at round 1 arrives first, and the arrived read answers `error Late`; on one thread the entry above answers `value 7999998000007` because round 0's number arrives before round 1 starts. The first line's error at round 0 arrives first at both widths. The error value is an ordinary value; an arrived `each` takes the first round to arrive, so an error at a larger index wins when it arrives before the lower-index number. The entry runs only `prl` with `cores = 8`; the scheduler's `[taskflow]` line names `arrived` and the two rounds run in two blocks, so this reads arrival order and not the program's index order."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_error_value_is_a_value.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
@@ -1271,17 +1210,17 @@ expect_exit = 0
 expect_stdout_exact = "error Early\nerror Late\n"
 verify_script = """
 ({ input, assert }) => {
-// The two races are the only repetitions in the program. The scheduler names each repetition's
-// path and join; both must be the rounds-in-blocks path with the fastest join, so the run reads
-// completion order and not the linear walk. Each race has two rounds in two blocks; a run that
+// The two arrived readings are the only repetitions in the program. The scheduler names each
+// repetition's path and join; both must be the rounds-in-blocks path with the arrived join, so the
+// run reads arrival order and not the linear walk. Each read has two rounds in two blocks; a run that
 // took the linear way has no block line and is not the reading this entry claims to take.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, ([0-9]+) block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
 const ranInBlocks = lines.filter((one) => blocks.test(one))
 const ranLinear = lines.filter((one) => linear.test(one))
-assert(ranInBlocks.length === 2, `the two races are named on the rounds-in-blocks line ${ranInBlocks.length} time(s), expected twice: ${input.normalized.stderr}`)
-assert(ranLinear.length === 0, `a repetition ran the linear way: no block line names the rounds started, so this run does not read the completion order at eight threads: ${input.normalized.stderr}`)
+assert(ranInBlocks.length === 2, `the two arrived readings are named on the rounds-in-blocks line ${ranInBlocks.length} time(s), expected twice: ${input.normalized.stderr}`)
+assert(ranLinear.length === 0, `a repetition ran the linear way: no block line names the rounds started, so this run does not read the arrival order at eight threads: ${input.normalized.stderr}`)
 for (const line of ranInBlocks) {
   const parts = blocks.exec(line)
   const started = Number(parts[1])
@@ -1290,7 +1229,7 @@ for (const line of ranInBlocks) {
   const join = parts[4]
   assert(rounds === 2, `the line names a space of ${rounds} round(s), expected the 2 this case walks`)
   assert(blockCount === 2, `the line names ${blockCount} block(s), expected the 2 blocks the two rounds need to run at once`)
-  assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
+  assert(join === 'arrived', `the line names the join '${join}', expected 'arrived'`)
   assert(started >= 1, 'the line says no round started')
 }
 }
@@ -1302,13 +1241,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.find_counts_the_rounds_it_starts"
-desc = "`find` stops at the lowest round that answers, so the rounds above it never start. The program prints its answer and nothing else; on one thread every back end is ordered, round 3 is the one whose condition holds, and the answer is `3`. The count of started rounds is the scheduler's own line, and the `.parallel` entry below reads it."
+desc = "An `each` read by `->first` stops at the lowest round that answers, so the rounds above it are not pulled. The condition counts its asks in a `state::ref`, and the program prints its answer and then the count; on one thread every back end is ordered, round 3 is the one whose condition holds, and the answer is `3` with count `4`. The `.parallel` entry below reads the same count at eight threads."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "3\n"
+expect_stdout_exact = "3\n4\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1316,41 +1255,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.find_counts_the_rounds_it_starts.parallel"
-desc = "The same program at eight threads: which rounds had already begun when the answer was published is the scheduler's, so the entry reads the count from the scheduler's own line and not from the program. The line names the space (32 rounds), the join (`first`) and how many rounds started; fewer of them started than the space names, and the answer is `3`."
+desc = "The same program at eight threads. A stream is pulled one round at a time, so the condition is asked about rounds 0, 1, 2 and 3, the answer is `3`, and the count is `4` against the space's thirty-two. The count is in the program's own output, not on a scheduler line: the first number is the value of round 3, and the second is fewer than the space names and exactly the four rounds through the answering round."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// The count of the stop is on the rounds-in-blocks line and nowhere else. The linear-way line names
-// the pool reading that took the blocks away, which is the subject of `each.linear_way_on_one_worker`
-// and not of this entry: a run that took the linear way does not read the stop at all, and it says so
-// instead of passing on a reading it never took.
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
-const ranInBlocks = lines.filter((one) => blocks.test(one))
-const ranLinear = lines.filter((one) => linear.test(one))
-assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
-if (ranLinear.length === 1) {
-  const parts = linear.exec(ranLinear[0])
-  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
-  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
-}
-const answer = input.normalized.stdout.trim()
-assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
-const parts = blocks.exec(ranInBlocks[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-assert(started > 0, 'the line says no round started')
-assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
-}
-"""
+expect_stdout_exact = "3\n4\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1358,13 +1269,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.race_counts_the_rounds_it_starts"
-desc = "`race` stops once a round has answered, and the rounds it did not start are abandoned. The program prints its answer and nothing else; on one thread `fastest` falls back to `first`, so round 0 answers at once and the answer is `100`. The count of started rounds is the scheduler's own line, and the `.parallel` entry below reads it."
+desc = "An arrived `each` read by `->first` stops after the first round hands over its value: the rounds above it are not pulled. The body counts the rounds it started in a `state::ref`, and the program prints its answer and then the count. A stream is pulled one round at a time, so round 0 answers `100` and the count is `1`; the `.parallel` entry below reads the same count at eight threads."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
 backends = ["nvm", "fvm", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
-expect_stdout_exact = "100\n"
+expect_stdout_exact = "100\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1372,44 +1283,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.race_counts_the_rounds_it_starts.parallel"
-desc = "The same program at eight threads. The answer is not promised to be round 0's: 6.8.7 makes a `race` answer with the round that first hands a value over (`docs/language/06_expressions.md`), a fact about time and not about the index, so the answer is that round's `i + 100` and any value of the space's rounds is right. What the entry pins is the stop, and it pins it to the scheduler's own line: `fastest` names the join, the space is the 32 rounds the case walks, and fewer of them started than the space names."
+desc = "The same program at eight threads. A stream is pulled one round at a time, so the body starts one round, answers `100`, and the count is `1` against the space's thirty-two. The count is in the program's own output, not on a scheduler line: the first number is the value of round 0, and the second says only one of the thirty-two rounds started."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/race_counts_the_rounds_it_starts.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// Which way the repetition ran is the scheduler's answer and it names it: the rounds in blocks ("N of
-// M round(s) started") or in the linear walk ("runs the linear way: only N free worker(s) of M"). The
-// count of the stop is on the block line only; the linear-way line is the pool reading that took the
-// blocks away, which `each.linear_way_on_one_worker` reads. A run that took the linear way does not
-// read the stop, and it says so instead of passing on a reading it never took.
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
-const ranInBlocks = lines.filter((one) => blocks.test(one))
-const ranLinear = lines.filter((one) => linear.test(one))
-assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
-if (ranLinear.length === 1) {
-  const parts = linear.exec(ranLinear[0])
-  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
-  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
-}
-// The answer is the value of a round the space has: which round that is is the scheduler's.
-const answer = Number(input.normalized.stdout.trim())
-assert(Number.isInteger(answer), `the answer is not a number: ${input.normalized.stdout}`)
-assert(answer >= 100 && answer < 100 + 32, `the answer is ${answer}, not the value of a round of the space`)
-const parts = blocks.exec(ranInBlocks[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'fastest', `the line names the join '${join}', expected 'fastest'`)
-assert(started > 0, 'the line says no round started')
-assert(started < rounds, `${started} round(s) started, which is not fewer than the ${rounds} the space names: the stop did not happen`)
-}
-"""
+expect_stdout_exact = "100\n1\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1417,40 +1297,13 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.find_runs_every_round"
-desc = "The same scheduler line where nothing is abandoned: the answer is the last round of the space, so no round is left above it to skip and the count is the space's own size. Paired with `each.find_counts_the_rounds_it_starts.parallel`, which reads the same line for the same 32 rounds with the answer at round 3: the count says where the stop happened, and `N of N` says the space was walked."
+desc = "The same condition count where nothing is left to skip: the answer is the last round of the space, so the condition is asked about all thirty-two rounds and the count is the space's own size. Paired with `each.find_counts_the_rounds_it_starts.parallel`, which reads the same count for the same 32 rounds with the answer at round 3: the count says where the stop happened, and `32` says the space was walked. The answer is `31` and the count is `32`."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_runs_every_round.cml"
-args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
+args = ["--threads", "${cores}", "${case}"]
 backends = ["prl"]
 expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-// The same block line the early-stopping entries read, on a space that is walked whole: it names the
-// space and the join and how many rounds started, and `N of N` is the whole space walked. The
-// linear-way line names the pool reading that took the blocks away -- `each.linear_way_on_one_worker`
-// reads it -- so a run that took the linear way reads nothing about the count and says so.
-const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
-const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
-const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
-const ranInBlocks = lines.filter((one) => blocks.test(one))
-const ranLinear = lines.filter((one) => linear.test(one))
-assert(ranInBlocks.length + ranLinear.length === 1, `the repetition's path is named ${ranInBlocks.length + ranLinear.length} time(s), expected once -- one of the rounds-in-blocks line and the linear-way line: ${input.normalized.stderr}`)
-if (ranLinear.length === 1) {
-  const parts = linear.exec(ranLinear[0])
-  assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): the linear way is taken only when the pool has one`)
-  assert(false, `the repetition ran the linear way: no block line names the rounds started, so this run does not read the count -- run it on a pool of more than one worker: ${input.normalized.stderr}`)
-}
-const answer = input.normalized.stdout.trim()
-assert(answer === '31', `the answer is '${answer}', expected the last round's value`)
-const parts = blocks.exec(ranInBlocks[0])
-const started = Number(parts[1])
-const rounds = Number(parts[2])
-const join = parts[3]
-assert(rounds === 32, `the line names a space of ${rounds} round(s), expected the 32 this case walks`)
-assert(join === 'first', `the line names the join '${join}', expected 'first'`)
-assert(started === rounds, `${started} round(s) started of ${rounds}: the last round answers, so no round is left to skip`)
-}
-"""
+expect_stdout_exact = "31\n32\n"
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
@@ -1458,17 +1311,17 @@ timeout_ms = 60000
 [[tests]]
 cores = 1
 name = "each.linear_way_on_one_worker"
-desc = "The other sentence the scheduler writes for a repetition: it could not be cut into blocks, and the line names the pool reading that took them away -- `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. The scheduler's node-by-node walk is the one that writes it; on the single-threaded path `std::prl` runs the same bytecode as `std::fvm` (`docs/design/release/internals/prl.cn.md`) and writes no such sentence, so this entry turns the bytecode hand-off off with `bytecode=false`, the opt-out the hand-off keeps, to read the scheduler's walk. `--threads 1` is what makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one. The answer is `3`, as in `each.find_counts_the_rounds_it_starts.parallel`: the walk still stops at the round that answers, the count of started rounds simply is not what a linear run names -- that entry and `each.find_runs_every_round` read the count on the block line."
+desc = "The sentence the scheduler writes when a repetition could not be cut into blocks because the pool has only one worker: `[taskflow] each '<graph>' runs the linear way: only 1 free worker(s) of 1`. The scheduler's node-by-node walk is the one that writes it; on the single-threaded path `std::prl` would hand the graph to the same bytecode as `std::fvm` (`docs/design/release/internals/prl.cn.md`) and write no such sentence, so this entry turns the bytecode hand-off off with `bytecode=false`, the opt-out the hand-off keeps, to read the scheduler's walk. The case is an `each arrived` over an array of four rounds, so its rounds are a space the scheduler can cut into blocks; with one worker it runs them in program order and answers `900`. `--threads 1` makes that the only way this repetition can run, so the entry reads the same line on a build host of one core and on one of sixteen, and a run that goes into blocks instead is red rather than quietly read as a pass. What it pins is that retreat and the numbers the decision read: one free worker of a pool of one."
 kind = "behavior"
-case = "../../../cases/consistency/comprehension/find_counts_the_rounds_it_starts.cml"
+case = "../../../cases/consistency/comprehension/first_arrived_array.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl bytecode=false diag=true"]
 backends = ["prl"]
 expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
-// The side of the decision the counted entries refuse: the repetition could not be cut, and the line
-// says the pool is what took the blocks away. The bytecode hand-off is off so the scheduler's walk
-// runs; `--threads 1` makes the pool reading certain on every machine.
+// The repetition could not be cut, and the line says the pool is what took the blocks away. The
+// bytecode hand-off is off so the scheduler's walk runs; `--threads 1` makes the pool reading
+// certain on every machine.
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map(l => l.trim())
 const blocks = /^\[taskflow\] each '[^']+' at origin [0-9]+: ([0-9]+) of ([0-9]+) round[(]s[)] started, [0-9]+ block[(]s[)], ([a-z]+)$/
 const linear = /^\[taskflow\] each '[^']+' runs the linear way: only ([0-9]+) free worker[(]s[)] of ([0-9]+)$/
@@ -1480,7 +1333,7 @@ const parts = linear.exec(ranLinear[0])
 assert(Number(parts[1]) === 1, `the line says ${parts[1]} free worker(s): a pool of one worker has one, and the linear way is taken when it is the only one`)
 assert(Number(parts[2]) === 1, `the line says ${parts[2]} worker(s) of the pool: --threads 1 asks for one, and the pool is never wider than the machine`)
 const answer = input.normalized.stdout.trim()
-assert(answer === '3', `the answer is '${answer}', expected the value of round 3`)
+assert(answer === '900', `the answer is '${answer}', expected 900, the first element when the rounds run in program order`)
 }
 """
 expect_output_not_contains = ["[Error]", "error[", "Segmentation fault", "dumped core", "internal error"]
@@ -1579,13 +1432,13 @@ timeout_ms = 60000
 
 # A repetition written as a statement of a body is one of the writes of the region it stands in when
 # the region it owns writes (design principles 3.1), so the rounds of the repetition are part of what
-# that region owes: a nested `each` in the answering round of a `find` adds to the box its rounds are
-# given, and the box holds every round's write. The two entries below read that from the values the
-# program prints, and the third from the graph: the nested repetition and the write are nodes of the
-# dump, which is what says the rounds run rather than only the values agreeing by accident.
+# that region owes: a nested `each` in the answering round of a first-kept `each` adds to the box its
+# rounds are given, and the box holds every round's write. The two entries below read that from the
+# values the program prints, and the third from the graph: the nested repetition and the write are
+# nodes of the dump, which is what says the rounds run rather than only the values agreeing by accident.
 [[tests]]
 name = "each.nested_repetition_in_a_find_round"
-desc = "The answering round of a `find` runs the `each` written in it: the condition holds for one round of four, so the nested repetition runs its three rounds once and the box holds 1 + 2 + 3. A round whose element expression is the round's own value and whose statements are a repetition and that value is the shape: the repetition has no value anybody reads, and what it owes the region is the write its rounds make."
+desc = "The answering round of an `each` read by `->first` runs the `each` written in it: the condition holds for one round of four, so the nested repetition runs its three rounds once and the box holds 1 + 2 + 3. A round whose element expression is the round's own value and whose statements are a repetition and that value is the shape: the repetition has no value anybody reads, and what it owes the region is the write its rounds make."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
 args = ["--threads", "${cores}", "${case}", "${backend}"]
@@ -1610,13 +1463,13 @@ timeout_ms = 60000
 
 [[tests]]
 name = "each.nested_repetition_in_a_find_round.graph"
-desc = "The dump of the same program names both repetitions and the write: `EACH[first]` is the `find`, `EACH[collect]` is the `each` written in its answering round, and `state:fetch_add` is a node of that repetition's body. A graph that kept the outer repetition and dropped the nested one prints neither of the last two."
+desc = "The dump of the same program names both repetitions and the write: `EACH[keep]` is the outer first-kept `each`, `EACH[collect]` is the `each` written in its answering round, and `state:fetch_add` is a node of that repetition's body. A graph that kept the outer repetition and dropped the nested one prints neither of the last two."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_round_runs_its_nested_each.cml"
 args = ["${case}", "std::gir", "std::nop"]
 backends = ["nvm"]
 expect_exit = 0
-expect_stdout_contains = ["EACH[first]", "EACH[collect]", "state:fetch_add"]
+expect_stdout_contains = ["EACH[keep]", "EACH[collect]", "state:fetch_add"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 60000
 
@@ -1641,7 +1494,7 @@ timeout_ms = 60000
 [[tests]]
 cores = 8
 name = "each.nested_each_marks_from_every_round"
-desc = "Two layers of unordered repetition, the inner one counting itself into a resource: the count is every round's (`48` = 8 outer rounds × `1+2+3`), and the back end names the path it took -- `[taskflow] graph 'main' is serial: runs as bytecode`, and no block line for either repetition. At eight threads a single repetition of the same shape is cut into blocks, so this program's line is a reading of the nesting and not of the machine. No early stop is anywhere in it: the entry beside it is the one that puts a stopping `find` around a repeating round."
+desc = "Two layers of unordered repetition, the inner one counting itself into a resource: the count is every round's (`48` = 8 outer rounds × `1+2+3`), and the back end names the path it took -- `[taskflow] graph 'main' is serial: runs as bytecode`, and no block line for either repetition. At eight threads a single repetition of the same shape is cut into blocks, so this program's line is a reading of the nesting and not of the machine. No early stop is anywhere in it: the entry beside it is the one that puts a stopping first-kept read around a repeating round."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/nested_each_marks_from_every_round.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
@@ -1664,7 +1517,7 @@ timeout_ms = 120000
 [[tests]]
 cores = 8
 name = "each.find_around_a_round_that_prints_and_marks"
-desc = "The same two layers with a stopping `find` around the repeating round, and the inner round printing each element before it counts it: the print says the rounds ran (`1 2 3`), the answer is the round's value (`3`), and the resource reads `6` -- what `1+2+3` of the answering round's repetition comes to. The back end names the same serial path here as in the entry above. What this entry pins, is the shape in which the count does come back; the entry that keeps the same program without the print reads the same path and the same count."
+desc = "The same two layers with a stopping first-kept `each` around the repeating round, and the inner round printing each element before it counts it: the print says the rounds ran (`1 2 3`), the answer is the round's value (`3`), and the resource reads `6` -- what `1+2+3` of the answering round's repetition comes to. The outer `each` reads a stream, so the back end names the stream path here: `[taskflow] graph 'main' stays on the scheduler: a repetition of it reads a stream, one pull per round`, and no block line for either repetition. What this entry pins, is the shape in which the count does come back; the entry that keeps the same program without the print reads the same path and the same count."
 kind = "behavior"
 case = "../../../cases/consistency/comprehension/find_over_a_round_that_prints_and_marks.cml"
 args = ["--threads", "${cores}", "${case}", "std::prl diag=true"]
@@ -1674,9 +1527,9 @@ expect_stdout_exact = "1\n2\n3\n3\n6\n"
 verify_script = """
 ({ input, assert }) => {
 const lines = input.normalized.stderr.split(String.fromCharCode(10)).map((line) => line.trim())
-const serial = lines.some((line) => line === "[taskflow] graph 'main' is serial: runs as bytecode")
+const streamPath = lines.some((line) => line === "[taskflow] graph 'main' stays on the scheduler: a repetition of it reads a stream, one pull per round")
 const blocks = lines.filter((line) => line.includes("each 'main' at origin"))
-assert(serial, `the back end did not name the serial path: ${input.normalized.stderr}`)
+assert(streamPath, `the back end did not name the stream path: ${input.normalized.stderr}`)
 assert(blocks.length === 0, `a repetition of this program was cut into blocks: ${blocks.join(' | ')}`)
 }
 """
@@ -1696,7 +1549,7 @@ expect_exit = 0
 verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout.split(String.fromCharCode(10)).map((line) => line.trim()).filter((line) => line.length > 0)
-assert(out[0] === "3", `the stopping find answered ${out[0]}, expected the answering round's value 3`)
+assert(out[0] === "3", `the stopping read answered ${out[0]}, expected the answering round's value 3`)
 assert(out[1] === "counted", `the answering round's repetition left nothing behind: the last line is ${out[1]}`)
 }
 """

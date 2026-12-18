@@ -377,10 +377,9 @@ class Node {
     /// the questions it answers are the ones the shape the graph builder picks from it will ask.
     ///
     /// The tag holds three things: bit 0 is `keep` (the repetition wrote an `if`); bits 1 and 2 are
-    /// the written form (`core::RepetitionForm`: `each`, `find`, `race` or the bracket
-    /// comprehension); bit 3 is `arrived` (the rounds are numbered by the order they finish). Only
-    /// the graph builder reads the form and `arrived`, and it is the one place that decides what a
-    /// form lowers to.
+    /// the written form (`core::RepetitionForm`: `each` or the bracket comprehension); bit 3 is
+    /// `arrived` (the rounds are numbered by the order they finish). Only the graph builder reads
+    /// the form and `arrived`, and it is the one place that decides what a form lowers to.
     bool eachKeeps() const {
         checkRepetition();
         return (tag_ & kEachKeepBit) != 0;

@@ -1,15 +1,20 @@
 /**
- * A `find` whose answer is the last round of the space: nothing is left above it to abandon, so the
- * scheduler's count is the space's own size -- `32 of 32` where `find_counts_the_rounds_it_starts`
- * reads `N of 32`. The pair is what makes the count a reading of the stop and not of the space: the
- * same line, the same space, and only the answer's place changes.
+ * An `each` whose condition holds only at the last round of the space, read by `->first`: nothing is
+ * left above it to skip, so the condition is asked about all thirty-two rounds. The condition counts
+ * its asks in `seen` and the program prints the count beside its answer, so the full walk is read
+ * from the program itself rather than from a scheduler line. The pair with
+ * `find_counts_the_rounds_it_starts` is what makes the count a reading of the stop and not of the
+ * space: the same space, and only the answer's place changes.
  */
+import state
 
 func asked(i: int) => bool {
     return i == 31
 }
 
 func main() sync {
+    let seen = state::ref(0)
     let xs = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]
-    println(find for x in xs if asked(x) do x)
+    println((each for x in xs->stream if state::fetch_add(seen, 1) >= 0 && asked(x) do x)->first)
+    println(state::get(seen))
 }

@@ -2023,7 +2023,7 @@ void Builder::buildFuncBody(
             // reads is the fixed point's current one -- bottom, this early -- so the call is a fact
             // about a cycle rather than an unknown resource (design principles 3.3: the reach of a
             // component is the least fixed point of its walk). Without the entry a pure recursive
-            // function was measured as reaching an unnamed resource, and a `race` whose arm called
+            // function was measured as reaching an unnamed resource, and an EACH whose arm called
             // it fell to an ordered loop.
             camel::core::sem::ResourceSignature bottom;
             bottom.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
