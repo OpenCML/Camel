@@ -1,0 +1,15 @@
+/**
+ * A `static` call with every argument known is done while the graph is built, and a
+ * computation that fails cannot be done: the division by zero inside `failing` is reported
+ * where the marked call stands, not left as a run-time call that fails later (design
+ * principles 6.5).
+ */
+
+func failing() => int {
+    return 10 / 0
+}
+
+func main() {
+    let v = static failing()
+    println(v)
+}

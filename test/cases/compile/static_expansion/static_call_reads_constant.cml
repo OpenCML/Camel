@@ -1,0 +1,22 @@
+/**
+ * A `static` call is settled where the graph is built, and a name its body reads is answered
+ * in the module that declared the function: a top-level constant is a value the build knows
+ * (design principles 6.5). The same function called at run time and marked `static` gives the
+ * same value, and an argument naming the top-level constant is known too.
+ */
+
+let base = 100
+
+func add_base(a: int) => int {
+    return a + base
+}
+
+func atRunTime(a: int) => int {
+    return add_base(a)
+}
+
+func main() sync {
+    println(atRunTime(7))
+    println(static add_base(7))
+    println(static add_base(base))
+}

@@ -1,0 +1,60 @@
+/**
+ * A `static` call is settled while the graph is built (design principles 6.5). The same
+ * function, called at run time and called with `static` over the same constants, gives the
+ * same value: integer quotient and remainder, a float quotient, a comparison and a power.
+ * An argument the build does not know leaves the call as code, so the program still runs it;
+ * a call over constants leaves no call node in the graph it was written in.
+ */
+
+func blend(a: int, b: int) => int {
+    let s = a * 3 + b
+    return s / 2 - s % 2
+}
+
+func quotient(a: int, b: int) => int {
+    return a / b
+}
+
+func remainder(a: int, b: int) => int {
+    return a % b
+}
+
+func ratio(a: float, b: float) => float {
+    return a / b
+}
+
+func above(a: int, b: int) => bool {
+    return a / b > 3
+}
+
+func power(a: int, b: int) => int {
+    return a ^ b
+}
+
+func atRunTime(a: int, b: int) => int {
+    return blend(a, b)
+}
+
+func unknownArguments(a: int, b: int) => int {
+    return static blend(a, b)
+}
+
+func atBuildTime() => int {
+    return static blend(7, 11)
+}
+
+func main() sync {
+    println(atRunTime(7, 11))
+    println(unknownArguments(7, 11))
+    println(atBuildTime())
+    println(quotient(-7, 2))
+    println(static quotient(-7, 2))
+    println(remainder(-7, 2))
+    println(static remainder(-7, 2))
+    println(ratio(7.0, 4.0))
+    println(static ratio(7.0, 4.0))
+    println(above(7, 2))
+    println(static above(7, 2))
+    println(power(2, 10))
+    println(static power(2, 10))
+}

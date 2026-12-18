@@ -1,0 +1,11 @@
+/**
+ * `static` marks a step the build does, and only a call is such a step. Marking an access
+ * says nothing the builder could do with it: `static p.x` is not a form of the language, and
+ * the parser refuses it where it stands.
+ */
+
+func main() {
+    let p = { x: 1 }
+    let v = static p.x
+    println(v)
+}
