@@ -1,14 +1,19 @@
 /**
- * A wait nothing uses is not executed (design principles 3.3), and that is visible on the virtual
- * clock: the unused `until(now() + 10.0)` would move the run's clock to 10, so an `after` read
- * that is still zero is the proof it never ran. The compiler reports `UnusedWait` on stderr.
+ * A wait that nothing uses is reported and not executed, so a virtual clock stays where it is:
+ * `waste_ten_seconds` ends with a wait but gives `void`, and no value reads the moment it would
+ * give. Its last statement is the body's own end, which is why no effect orders it. The compiler
+ * reports `UnusedWait`; the caller's next reading is 0.000, not 10.000.
  */
 
 import { now, until } from time
 
+func waste_ten_seconds() => void {
+    until(now() + 10.0)
+}
+
 func main() {
     let before = now()
-    until(now() + 10.0)
+    waste_ten_seconds()
     let after = now()
     'UNUSED before={:.3f} after={:.3f}'->format<before, after>->println
 }
