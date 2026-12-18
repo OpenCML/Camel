@@ -732,7 +732,7 @@ fb507eac8fad0501 ok src/stdlib/opt.cml
 49015cbc4407a506 ok src/stdlib/optim.cml
 066d7c2af2869946 ok src/stdlib/para.cml
 8b2a79d7ea5441d5 ok src/stdlib/perf.cml
-40dc1566800f1481 ok src/stdlib/prelude.cml
+803c19cdbffc6b41 ok src/stdlib/prelude.cml
 5382c13a91964a5f ok src/stdlib/process.cml
 0626c9a2e4aa86d2 ok src/stdlib/pyplot.cml
 017d3f1485f9eddd ok src/stdlib/python.cml
@@ -4682,6 +4682,9 @@ cd437fe01088fc9e ok test/cases/modules/stdlib/split_empty_string.cml
 8a117d3455303ee7 ok test/cases/modules/stdlib/utf8_string.cml
 68824b3983644401 ok test/cases/modules/stream/fold_and_foreach.cml
 a6ace02ce1e6ea6d ok test/cases/modules/stream/library.cml
+f44e9d6c49470ee4 ok test/cases/modules/stream/merge_controlled_arrival.cml
+c75b2d7037878b9c ok test/cases/modules/stream/merge_early_stop_pulls.cml
+c9e15d75294c9d08 ok test/cases/modules/stream/merge_values.cml
 06fccf7a93a57aa9 ok test/cases/modules/stream/segments.cml
 87d251ec3943db04 ok test/cases/modules/stream/zip_arrays_prelude.cml
 010995159d95f632 ok test/cases/modules/stream/zip_streams_unqualified.cml

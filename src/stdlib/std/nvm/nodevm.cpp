@@ -1731,6 +1731,7 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             std::shared_ptr<NodeVMSchedPass> owner, camel::core::context::Context *context,
             NodeWalk walk, std::unique_ptr<ActiveFrameStore> frames)
             : owner_(std::move(owner)), context_(context), walk_(walk), frames_(std::move(frames)) {
+            windowed_ = walk.producing != nullptr && walk.producing->runWindow > 1;
         }
 
         camel::core::exec::StreamAnswer resume() override {
@@ -1739,6 +1740,9 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
             }
             ProducerDepth depth(*owner_);
             try {
+                if (windowed_) {
+                    return resumeWindowed();
+                }
                 // A round that handed out a run yields the elements of that run before the walk
                 // runs another round: the walk already stands at the round after it, and the run
                 // lives in the round value the frame keeps until the next round overwrites it.
@@ -1846,6 +1850,57 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         }
 
       private:
+        /// One pull of an Arrived EACH over a counted space: each round's stream run is opened as
+        /// the round ends, up to the window, and the live runs are read round-robin. A run that
+        /// ends leaves the window and the next round's run takes its place.
+        camel::core::exec::StreamAnswer resumeWindowed() {
+            for (;;) {
+                while (!exhausted_ && window_.active < camel::runtime::kEachRunWindow) {
+                    const uint32_t slot = window_.freeSlot();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    outcome_ = owner_->run(walk_);
+                    started_ = true;
+                    if (outcome_.answer != WalkAnswer::Yielded || walk_.producing == nullptr) {
+                        exhausted_ = true;
+                        break;
+                    }
+                    const uint32_t activation = walk_.producing->runCursorSlot + slot;
+                    const camel::execute::detail::DeliveringRun run =
+                        camel::execute::detail::beginDeliveringRunAt(
+                            *walk_.frame,
+                            *walk_.producing,
+                            activation);
+                    if (run.kind == camel::execute::detail::DeliveringRun::Kind::Stream) {
+                        window_.open(slot, run);
+                    }
+                }
+                while (window_.active > 0) {
+                    const uint32_t slot = window_.nextActive();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    slot_t element = NullSlot;
+                    if (camel::execute::detail::nextDeliveringRunElement(
+                            *walk_.frame,
+                            *walk_.producing,
+                            window_.runs[slot],
+                            element)) {
+                        outcome_ = WalkOutcome{WalkAnswer::Yielded, element};
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    window_.drop(slot);
+                }
+                if (exhausted_) {
+                    frames_->markNormalEnd();
+                    outcome_ = WalkOutcome{WalkAnswer::Done, NullSlot};
+                    return camel::core::exec::StreamAnswer::End;
+                }
+            }
+        }
+
         /// Hands the next element of the round's run, or clears it when the run has no element
         /// left.
         bool yieldPendingRun() {
@@ -1872,7 +1927,10 @@ NodeVMSchedPass::openRegion(const ::Stream &recipe, std::shared_ptr<NodeVMSchedP
         bool started_ = false;
         WalkOutcome outcome_{WalkAnswer::Done, NullSlot};
         camel::execute::detail::DeliveringRun pending_{};
-        bool faulted_ = false;
+        camel::execute::detail::EachRunWindow window_;
+        bool windowed_  = false;
+        bool exhausted_ = false;
+        bool faulted_   = false;
         Diagnostic fault_;
     };
 

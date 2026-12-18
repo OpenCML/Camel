@@ -1813,6 +1813,9 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
                     camel::execute::loopBegin(*frame_, *loop_);
                     started_ = true;
                 }
+                if (loop_->runWindow > 1) {
+                    return resumeWindowed();
+                }
                 // A round that handed out a run yields that run's elements before the producer
                 // pulls another round; the run lives in the round value the frame keeps until the
                 // next round overwrites it.
@@ -1886,6 +1889,57 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         }
 
       private:
+        /// One pull of an Arrived EACH over a counted space: each round's stream run is opened as
+        /// the round ends, up to the window, and the live runs are read round-robin. A run that
+        /// ends leaves the window and the next round's run takes its place.
+        camel::core::exec::StreamAnswer resumeWindowed() {
+            for (;;) {
+                pull_.delivered = false;
+                while (!exhausted_ && window_.active < camel::runtime::kEachRunWindow) {
+                    const uint32_t slot = window_.freeSlot();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    pull_ = owner_->pullProducer(*frame_, pc_, *loop_);
+                    if (!pull_.delivered) {
+                        exhausted_ = true;
+                        break;
+                    }
+                    pc_                       = pull_.resumePc;
+                    const uint32_t activation = loop_->runCursorSlot + slot;
+                    const camel::execute::detail::DeliveringRun run =
+                        camel::execute::detail::beginDeliveringRunAt(*frame_, *loop_, activation);
+                    if (run.kind == camel::execute::detail::DeliveringRun::Kind::Stream) {
+                        window_.open(slot, run);
+                    }
+                }
+                pull_.delivered = false;
+                while (window_.active > 0) {
+                    const uint32_t slot = window_.nextActive();
+                    if (slot == UINT32_MAX) {
+                        break;
+                    }
+                    slot_t element = NullSlot;
+                    if (camel::execute::detail::nextDeliveringRunElement(
+                            *frame_,
+                            *loop_,
+                            window_.runs[slot],
+                            element)) {
+                        pull_.delivered = true;
+                        pull_.element   = element;
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    window_.drop(slot);
+                }
+                if (exhausted_) {
+                    frames_->markNormalEnd();
+                    pull_.delivered = false;
+                    return camel::core::exec::StreamAnswer::End;
+                }
+            }
+        }
+
         bool yieldPendingRun() {
             slot_t element = NullSlot;
             if (!camel::execute::detail::nextDeliveringRunElement(
@@ -1913,7 +1967,9 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         bool started_ = false;
         ProducerPull pull_{};
         camel::execute::detail::DeliveringRun pending_{};
-        bool faulted_ = false;
+        camel::execute::detail::EachRunWindow window_;
+        bool exhausted_ = false;
+        bool faulted_   = false;
         Diagnostic fault_;
     };
 

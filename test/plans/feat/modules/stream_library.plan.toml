@@ -2,7 +2,7 @@ id = "modules.stream_library"
 order = 1001
 tier = "fast"
 tags = ["feat", "modules", "stream"]
-desc = "The sequence library over streams in the prelude: the producers (unfold, empty, iterate), take, chunks, segments and zip, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan, collect, fold and foreach are exercised from the prelude"
+desc = "The sequence library over streams in the prelude: the producers (unfold, empty, iterate), take, chunks, segments, zip and merge, with every example the declarations carry and the edges, then one stream value consumed from two places; map, filter, scan, collect, fold and foreach are exercised from the prelude"
 
 [[tests]]
 name = "stream_library.values"
@@ -74,5 +74,44 @@ backends = ["nvm", "fvm", "jit", "prl"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "10\ntrue\n17\n7\n1\n2\n3\n4\ndone\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_library.merge_values"
+desc = "`merge` of two streams hands their elements out interleaved by round: equal runs give [1, 10, 2, 20, 3, 30], one empty side gives the other's elements, both empty give [], and a shorter first source leaves the second's remaining element to follow; the Map `merge` called with two Maps still takes its own overload and gives {a: 1, b: 20, c: 30}. Four schedulers."
+kind = "behavior"
+case = "../../../cases/modules/stream/merge_values.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 10, 2, 20, 3, 30]\n[1, 2]\n[7, 8]\n[]\n[1, 10, 2, 20, 30]\n{a: 1, b: 20, c: 30}\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_library.merge_early_stop_pulls"
+desc = "`merge` reads the two sources' runs round-robin and a consumer that stops stops reading them: with sources that count every element they hand out, `take<2>` gives [100, 200] with each source pulled once, and `take<1>` gives [300] with the first source pulled once and the second opened but not pulled. Four schedulers."
+kind = "behavior"
+case = "../../../cases/modules/stream/merge_early_stop_pulls.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[100, 200]\n1 1\n[300]\n1 0\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream_library.merge_controlled_arrival"
+desc = "`merge` of two effectful sources whose elements become ready at different times: one source sleeps before each element and the other does not. Every element of both is collected, the sorted multiset is the same on every scheduler, and each source is pulled exactly four times; the arrival order itself is not pinned. Four schedulers."
+kind = "behavior"
+case = "../../../cases/modules/stream/merge_controlled_arrival.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "[1, 2, 3, 4, 11, 12, 13, 14]\n4 4\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000

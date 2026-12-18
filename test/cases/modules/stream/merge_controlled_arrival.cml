@@ -1,0 +1,25 @@
+/// `merge` of two effectful sources whose elements become ready at different times: the first
+/// source sleeps before each element, the second hands its elements out at once. Both runs are
+/// driven to their end and every element is collected; the answer is compared as a multiset,
+/// because which source arrives first is the scheduler's answer, and the two pull counters are
+/// the count each source actually had to produce.
+import array
+import state
+import { sleep } from time
+
+func timed(first: int, n: int, delay: float, pulls: state::Ref<int>) => int.. sync {
+    let states: (int, int).. = loop st = (first, 0) while st.1 < n do sync {
+        sleep(delay)
+        state::fetch_add(pulls, 1)
+        (st.0 + 1, st.1 + 1)
+    }
+    return each for st in states do st.0 - 1
+}
+
+func main() sync {
+    let a = state::ref::<int>(0)
+    let b = state::ref::<int>(0)
+    let got = merge(timed(1, 4, 0.02, a), timed(11, 4, 0.0, b))->collect
+    println(array::sort(got))
+    println(state::get(a), state::get(b))
+}

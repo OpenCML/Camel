@@ -971,7 +971,18 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 }
             }
             if (runType != nullptr && runType->code() == camel::core::type::TypeCode::Stream) {
-                loop.runCursorSlot = streamLoops++;
+                // An Arrived EACH over a counted space keeps a window of its rounds' stream runs
+                // live together: the runs are opened as the rounds end and read round-robin, so
+                // consecutive elements come from different rounds until one ends. A stream space
+                // is pulled one round at a time and keeps the one run.
+                if (each && loop.join == camel::runtime::ExecLoop::Join::Arrived && loop.delivers &&
+                    loop.cursorSlot == UINT32_MAX) {
+                    loop.runWindow     = camel::runtime::kEachRunWindow;
+                    loop.runCursorSlot = streamLoops;
+                    streamLoops += loop.runWindow;
+                } else {
+                    loop.runCursorSlot = streamLoops++;
+                }
             }
         }
         if (loop.hasCond) {

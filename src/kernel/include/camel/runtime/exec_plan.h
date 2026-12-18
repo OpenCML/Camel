@@ -132,6 +132,13 @@ struct ExecJoin {
     std::vector<gc_data_idx_t> inputSlots;
 };
 
+/// The number of a delivering EACH's rounds whose stream runs may be live at once when its rounds
+/// are an arrived set over a counted space. The runs in the window are round-robined on the
+/// sequential back ends; a run that ends leaves the window and the next round's run takes its
+/// place until the space is spent. A stream space is read one round at a time and keeps a window
+/// of one.
+inline constexpr uint32_t kEachRunWindow = 4;
+
 /// A LOOP node whose condition and body are regions of the graph, as a back end runs it in the
 /// frame of the graph (docs/technical/39_loops.md). In `topo` the nodes of the condition are one
 /// range, those of the body the next, and the LOOP node follows them: [begin, condEnd) is the
@@ -209,6 +216,13 @@ struct ExecLoop {
     /// of that run's consumption while the round hands its elements on. It is a place in the same
     /// dense table as `cursorSlot`; `UINT32_MAX` when the run is an array or the round hands none.
     uint32_t runCursorSlot = UINT32_MAX;
+    /// How many of the rounds' stream runs are live together while the repetition hands them out.
+    /// One when a round is read to its end before the next starts, and `kEachRunWindow` for an
+    /// Arrived EACH over a counted space: `runCursorSlot` is then the first of that many
+    /// consecutive activations, one per live round. The runs are read round-robin, so the first
+    /// element of the first round is followed by the first of the second and not by the second of
+    /// the first.
+    uint32_t runWindow = 1;
     /// How many stream components the space has: 1 for a space that is one stream, and the number
     /// of stream fields for a space written as several sequences (see `cursorSlot`).
     uint32_t cursorCount = 1;

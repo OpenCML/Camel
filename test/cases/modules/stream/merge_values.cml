@@ -1,0 +1,13 @@
+/// `merge` over two streams: the two rounds hand their elements out interleaved, each source
+/// ending on its own. The finite streams below cover two equal runs, one empty side, both empty,
+/// and a source that ends before the other; the last call is the Map `merge`, whose two Map
+/// arguments keep that overload and do not select the stream function.
+
+func main() sync {
+    println(merge(stream([1, 2, 3]), stream([10, 20, 30]))->collect)
+    println(merge(stream([1, 2]), empty::<int>())->collect)
+    println(merge(empty::<int>(), stream([7, 8]))->collect)
+    println(merge(empty::<int>(), empty::<int>())->collect)
+    println(merge(stream([1, 2]), stream([10, 20, 30]))->collect)
+    println(merge([('a', 1), ('b', 2)] as Map<string, int>, [('b', 20), ('c', 30)] as Map<string, int>))
+}
