@@ -123,6 +123,17 @@ class NameResolver {
     void record(camel::source::origin_id_t occurrence, NameResolution resolution) {
         records_.push_back(ResolvedName{occurrence, std::move(resolution)});
     }
+    /// Replaces the last resolution recorded at `occurrence`, for a lookup whose candidates are
+    /// assembled after the row answered (`builtinLayerNamed`). The use point still has one record.
+    void replace(camel::source::origin_id_t occurrence, NameResolution resolution) {
+        for (auto it = records_.rbegin(); it != records_.rend(); ++it) {
+            if (it->occurrence == occurrence) {
+                it->resolution = std::move(resolution);
+                return;
+            }
+        }
+        records_.push_back(ResolvedName{occurrence, std::move(resolution)});
+    }
     const std::vector<ResolvedName> &records() const { return records_; }
     /// The last resolution recorded at `occurrence`, for a reader that asks by use point rather
     /// than walking every record. Null when the occurrence was not resolved.

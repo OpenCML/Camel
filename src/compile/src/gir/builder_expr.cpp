@@ -1057,6 +1057,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             oneLayer = builtinLayerNamed(name, e);
         }
         if (oneLayer.has_value()) {
+            recordOverloadSet(gct, *oneLayer, lookup.resolution.layer, true);
             node_handle_t drefNode{graph->addDrefNode(
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{oneLayer->ops})};
             registerNodeOrigin(context_, drefNode, gct, "gir.dref");

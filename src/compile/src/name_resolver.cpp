@@ -619,6 +619,38 @@ void Builder::recordOperatorResolution(
     nameResolver_.record(at->origin(), std::move(resolution));
 }
 
+void Builder::recordOverloadSet(
+    const GCT::node_ptr_t &at, const OperatorOverloads &set, NameRow layer, bool replace) {
+    std::vector<NameBinding> bindings;
+    for (const auto &graph : set.graphs) {
+        bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
+    }
+    for (const auto &tmpl : set.templates) {
+        bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
+    }
+    if (set.ops) {
+        appendOperatorRules(set.ops.get(), layer, bindings);
+    }
+    for (NameBinding &binding : bindings) {
+        annotateBinding(binding);
+    }
+    NameResolution resolution;
+    resolution.layer      = layer;
+    resolution.holds      = true;
+    resolution.candidates = bindings;
+    if (bindings.size() == 1) {
+        resolution.kind        = bindings.front().kind;
+        resolution.declaration = bindings.front().declaration;
+    } else if (bindings.size() > 1) {
+        resolution.kind = NameKind::OverloadSet;
+    }
+    if (replace) {
+        nameResolver_.replace(at->origin(), std::move(resolution));
+    } else {
+        nameResolver_.record(at->origin(), std::move(resolution));
+    }
+}
+
 Builder::ValueLookup Builder::resolveValueName(
     const std::string &written, const std::string &preludeName, const GCT::node_ptr_t &at) {
     using EntityAccess                      = camel::core::module::detail::EntityAccess;

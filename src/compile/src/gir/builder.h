@@ -4265,6 +4265,10 @@ class Builder {
     /// reads, keyed by the DREF `dref` that holds them.
     void recordOperatorResolution(
         const std::string &written, const GCT::node_ptr_t &at, node_handle_t dref);
+    /// Records an overload set assembled after its row answered (`builtinLayerNamed`), replacing
+    /// the row's preliminary candidates so the use point has the set actually offered.
+    void recordOverloadSet(
+        const GCT::node_ptr_t &at, const OperatorOverloads &set, NameRow layer, bool replace);
     /// The type an imported name stands for. A type declaration is the module's own and the
     /// same in every program, so this does not consult the program's table.
     std::optional<Type *> importedType(
