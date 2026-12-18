@@ -125,7 +125,10 @@ required_graph = {
     "normalPorts", "contextPorts", "capturePorts", "exit",
 }
 required_node = {"id", "kind", "type", "inputs"}
-allowed_node = required_node | {"region", "attrs", "perms", "param", "callee", "loop", "value", "payload"}
+# EACH is not LOOP: its payload says how the rounds join, where the elements come from, and the
+# regions it owns (gir_canonical.cpp#eachJson). Two EACH nodes that differ there are different
+# documents, so the payload is part of the canonical form and its shape is checked below.
+allowed_node = required_node | {"region", "attrs", "perms", "param", "callee", "loop", "value", "payload", "each"}
 allowed_graph = required_graph | optional
 assert set(base) == {
     "format", "version", "canonical", "root", "entry", "decls", "tags", "types", "graphs"
@@ -149,6 +152,12 @@ for graph in base["graphs"]:
         assert "outputType" not in node, "types are table entries, not display strings"
         assert isinstance(node["type"], int) and 0 <= node["type"] < type_count
         assert isinstance(node["kind"], str) and node["kind"] not in ("ARGS", "EXIT")
+        if "each" in node:
+            assert node["kind"] == "EACH", node["kind"]
+            payload = node["each"]
+            assert set(payload) <= {"join", "space", "conditionRegion", "bodyRegion"}, payload
+            assert payload.get("join") in {"collect", "keep", "arrived"}, payload
+            assert payload.get("space") in {"array", "range"}, payload
         slots = {}
         for item in node["inputs"]:
             assert set(item) == {"kind", "slot", "source"}, item
