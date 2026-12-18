@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 277,
-  "tip": "7f37739de40ada528fba734d737018eb2be46347",
+  "promotion": 280,
+  "tip": "b71af41e3aba7f489309175d32ec3d3b2f698844",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/cxx/opt/generic/generic.cpp (cxx), src/kernel/execute/pass.cpp (exec), src/kernel/core/context/frame_activities.cpp (shared), src/kernel/core/error/diagnostics/messages/runtime.cpp (shared) changed)",
+    "why": "all (because src/stdlib/std/exec/graph_runtime_support.cpp (exec) changed)",
     "note": "1227 entries of the fast layer declare more than one back end (4154 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1227,
     "copies": 4154,
@@ -511,7 +511,7 @@
     "hash": "889de8e836e4ec1b793025061c34faba1769fce00e67d7bc1df189cccb4eb153"
   },
   "jobs": 8,
-  "measured_at": "2026-12-18T02:03:20.268Z",
+  "measured_at": "2026-12-18T05:45:44.184Z",
   "readings": {
     "total": 8900,
     "pass": 8648,
@@ -530,7 +530,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-18-promotion-276-reds.tsv",
+    "against": "2026-12-18-promotion-279-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -546,7 +546,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-18-promotion-277-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-18-promotion-280-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -557,19 +557,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-18-promotion-277-reds.tsv",
+  "red_table": "internal/reports/2026-12-18-promotion-280-reds.tsv",
   "red_table_rows": 181,
-  "durations_file": "internal/reports/2026-12-18-promotion-277-durations.tsv",
-  "durations_on": "record/promotion-277-7f37739de40a",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-277-reds.tsv",
-  "cards_read_at": "7f37739de40ada528fba734d737018eb2be46347",
+  "durations_file": "internal/reports/2026-12-18-promotion-280-durations.tsv",
+  "durations_on": "record/promotion-280-b71af41e3aba",
+  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-280-reds.tsv",
+  "cards_read_at": "b71af41e3aba7f489309175d32ec3d3b2f698844",
   "cards_at_publish": {
-    "read_at": "7f37739de40ada528fba734d737018eb2be46347",
+    "read_at": "b71af41e3aba7f489309175d32ec3d3b2f698844",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9c3177d2a5730fc8848c1e9aef0439862b7dfeb5",
-  "pushed_develop_sha": "7f37739de40ada528fba734d737018eb2be46347",
+  "develop_before": "4d2fb8d5a80df6cd2c85c1d6851ff26be0311f6e",
+  "pushed_develop_sha": "b71af41e3aba7f489309175d32ec3d3b2f698844",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
