@@ -138,3 +138,7 @@ B 第 7 稿交回，覆盖 `designs/proposal.cn.md` 与 `designs/proposal-questi
 ## 2026-12-18 负责人：裁定（第 9 节第 8 条）
 
 `rewrite` 的挑选参数 `cost:` 改名 `charge:`：它记的是"改这一处花掉多少预算"（与 `score`、`budget`、`key` 一组，像背包问题），不是程序的运行代价；"代价"只留给 `extract` 与 `by:` 收的代价函数（如 `std::cost`）。不取 `weight:`，因为 AI 领域里它会被读成模型权重。
+
+## 2026-12-18 负责人：裁定（第 9 节第 4 条）
+
+取 (a)：标准库里一个调度模块声明 `#unroll`、`#tile`、`#fuse` 并给读它们的遍，这个遍是 `std::opt` 的一步，默认优化流水线里标签就起作用。负责人补一句：`tiles` 不归 `std::opt` 管，它是 AI 领域库的事。由此写明：`tiles` 是领域库，是这组标签的另一个读者——它导入调度模块的标签声明来读，调度模块与 `std::opt` 都不认识 `tiles`，依赖只从领域库指向标准库；`std::opt` 不包含 `tiles::compile`。
