@@ -173,8 +173,13 @@ std::string leftHeadOf(syntax::Node left, std::string &shape, uint32_t &arity) {
             if (!expr) {
                 break;
             }
+            // A name operand is a `RefData` holding the token it was written with, not a node
+            // with no children: the kind is what says the expression is just a name.
+            if (std::string_view(syntax::nodeKindName(expr->kind())) != "RefData") {
+                break;
+            }
             const std::string name = expr->text();
-            if (name.empty() || expr->childCount() != 0) {
+            if (name.empty()) {
                 break;
             }
             syntax::Node bound = letInitializerOf(block, name);
