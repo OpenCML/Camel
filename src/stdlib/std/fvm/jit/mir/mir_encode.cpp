@@ -4,6 +4,7 @@
 #include "mir_encode.h"
 #include "../regalloc/regalloc.h"
 #include "camel/core/context/frame.h"
+#include "camel/profile/build_mode.h"
 
 #include <climits>
 #include <vector>
@@ -669,6 +670,149 @@ void encodeMirBuffer(
             }
 #endif
             recordedFaultRels.push_back(enc.jccRel32(Encoder::kCondNE, 0));
+            break;
+        }
+        case MirOp::JitCountAction: {
+            // A counted slot's one reference, added or given back without leaving the code
+            // unless the value is shared, zero, foreign or the last reference. The row's own
+            // helpers are the slow path, so the count and the frame's copies stay the ones
+            // applyRefActions keeps.
+            const bool giveBack      = m.r0 == kJitCountGiveBack;
+            const bool releaseSlot   = (m.r1 & kJitCountReleaseSlot) != 0;
+            const bool addCopies     = (m.r1 & kJitCountAddCopies) != 0;
+            const bool consumeCopies = (m.r1 & kJitCountConsumeCopies) != 0;
+            auto patchToHere         = [&](const std::vector<size_t> &positions) {
+                for (const size_t pos : positions) {
+                    enc.patchRel32At(pos, static_cast<int32_t>(enc.here() - (pos + 4)));
+                }
+            };
+            std::vector<size_t> toDone;
+            std::vector<size_t> toSlow;
+            std::vector<size_t> toAfterRc;
+            std::vector<size_t> toAfterCounter;
+            std::vector<size_t> toAfterConsume;
+            enc.movRegFromFrame(kRegRax, m.disp);
+            {
+                size_t at = enc.here();
+                enc.emitBytes({0x48, 0x85, 0xc0}); // test rax, rax
+                enc.asmLineAt(at, "test rax, rax  ; no value in the slot");
+            }
+            toDone.push_back(enc.jccRel32(Encoder::kCondE, 0));
+            if (addCopies || consumeCopies) {
+                const int32_t tailDisp = static_cast<int32_t>(m.imm32);
+                if (addCopies) {
+                    size_t at = enc.here();
+                    enc.emitBytes({0x83, 0x87});
+                    enc.emitDisp32(tailDisp);
+                    enc.emitBytes({0x01});
+                    enc.asmLineAt(
+                        at,
+                        "add dword [rdi+" + std::to_string(tailDisp) + "], 1  ; unreturned copies");
+                } else {
+                    size_t at = enc.here();
+                    enc.emitBytes({0x83, 0xbf});
+                    enc.emitDisp32(tailDisp);
+                    enc.emitBytes({0x01});
+                    enc.asmLineAt(
+                        at,
+                        "cmp dword [rdi+" + std::to_string(tailDisp) + "], 1  ; unreturned copies");
+                    toAfterConsume.push_back(enc.jccRel32(Encoder::kCondB, 0));
+                    at = enc.here();
+                    enc.emitBytes({0x83, 0xaf});
+                    enc.emitDisp32(tailDisp);
+                    enc.emitBytes({0x01});
+                    enc.asmLineAt(
+                        at,
+                        "sub dword [rdi+" + std::to_string(tailDisp) + "], 1  ; unreturned copies");
+                    patchToHere(toAfterConsume);
+                }
+            }
+            {
+                size_t at = enc.here();
+                enc.emitBytes(
+                    {0x80,
+                     0x78,
+                     0x0c,
+                     static_cast<uint8_t>(camel::core::rtdata::ValueKind::Foreign)});
+                enc.asmLineAt(at, "cmp byte [rax+12], Foreign  ; keeps its own count");
+            }
+            toSlow.push_back(enc.jccRel32(Encoder::kCondE, 0));
+            {
+                size_t at = enc.here();
+                enc.emitBytes({0x8b, 0x48, 0x08}); // mov ecx, [rax+8]
+                enc.asmLineAt(at, "mov ecx, [rax+8]  ; holder count");
+            }
+            {
+                size_t at = enc.here();
+                if (giveBack) {
+                    enc.emitBytes({0x83, 0xf9, 0x01}); // cmp ecx, 1
+                    enc.asmLineAt(at, "cmp ecx, 1  ; the last reference takes the slow path");
+                } else {
+                    enc.emitBytes({0x85, 0xc9}); // test ecx, ecx
+                    enc.asmLineAt(at, "test ecx, ecx  ; a shared count takes the slow path");
+                }
+            }
+            toSlow.push_back(enc.jccRel32(Encoder::kCondLE, 0));
+            {
+                size_t at = enc.here();
+                if (giveBack) {
+                    enc.emitBytes({0x83, 0xe9, 0x01}); // sub ecx, 1
+                    enc.asmLineAt(at, "sub ecx, 1");
+                } else {
+                    enc.emitBytes({0x83, 0xc1, 0x01}); // add ecx, 1
+                    enc.asmLineAt(at, "add ecx, 1");
+                }
+                enc.emitBytes({0x89, 0x48, 0x08}); // mov [rax+8], ecx
+                enc.asmLineAt(at, "mov [rax+8], ecx  ; write the count back");
+            }
+            if constexpr (camel::profile::kProfile) {
+#if defined(_WIN32) || defined(_WIN64)
+                enc.emitBytes(
+                    {0x4c, 0x8b, 0x5e, static_cast<uint8_t>(kJitCtxInlineRcCounterOffset)});
+                enc.asmLine("mov r11, [rsi+56]  ; inline count counter");
+#else
+                enc.emitBytes(
+                    {0x4d, 0x8b, 0x5d, static_cast<uint8_t>(kJitCtxInlineRcCounterOffset)});
+                enc.asmLine("mov r11, [r13+56]  ; inline count counter");
+#endif
+                size_t at = enc.here();
+                enc.emitBytes({0x4d, 0x85, 0xdb}); // test r11, r11
+                enc.asmLineAt(at, "test r11, r11");
+                toAfterCounter.push_back(enc.jccRel32(Encoder::kCondE, 0));
+                at = enc.here();
+                enc.emitBytes({0x49, 0xff, 0x03}); // inc qword [r11]
+                enc.asmLineAt(at, "inc qword [r11]  ; count the inline row");
+                patchToHere(toAfterCounter);
+            }
+            toAfterRc.push_back(enc.jmpRel32Patchable());
+            patchToHere(toSlow);
+#if defined(_WIN32) || defined(_WIN64)
+            enc.emitBytes({0x48, 0x89, 0xc1}); // mov rcx, rax
+            enc.asmLine("mov rcx, rax  ; value");
+            enc.emitBytes({0xba, 0x01, 0x00, 0x00, 0x00}); // mov edx, 1
+            enc.asmLine("mov edx, 1  ; one reference");
+            enc.movRaxImm64(m.imm64);
+            enc.callRax();
+#else
+            enc.pushRdi();
+            enc.emitBytes({0x48, 0x89, 0xc7}); // mov rdi, rax
+            enc.asmLine("mov rdi, rax  ; value");
+            enc.emitBytes({0xbe, 0x01, 0x00, 0x00, 0x00}); // mov esi, 1
+            enc.asmLine("mov esi, 1  ; one reference");
+            enc.movRaxImm64(m.imm64);
+            enc.callRax();
+            enc.popRdi();
+#endif
+            patchToHere(toAfterRc);
+            if (releaseSlot) {
+                size_t at = enc.here();
+                enc.emitBytes({0x31, 0xc0}); // xor eax, eax
+                enc.asmLineAt(at, "xor eax, eax");
+                enc.emitBytes({0x48, 0x89, 0x87});
+                enc.emitDisp32(m.disp);
+                enc.asmLine("mov [rdi+" + std::to_string(m.disp) + "], rax  ; slot released");
+            }
+            patchToHere(toDone);
             break;
         }
         case MirOp::ExitToDriver:

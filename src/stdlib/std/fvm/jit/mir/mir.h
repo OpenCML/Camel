@@ -165,8 +165,24 @@ enum class MirOp : uint8_t {
     // If the collector asked for a safepoint (the byte at address imm64 is not zero), leave to
     // the driver with JitExitKind::Tail for the self tail call at pc; otherwise fall through.
     SafepointPoll,
+    // One count row of the bytecode at pc, applied inline when its value can take it: a plain
+    // positive count is added to or subtracted from in the header, and a shared, zero or foreign
+    // value calls the row's own helper. r0 = kind (kJitCountRetain/kJitCountGiveBack); r1 = flags
+    // (kJitCountReleaseSlot/kJitCountAddCopies/kJitCountConsumeCopies); disp = the value's slot
+    // in the frame; imm32 = the unreturned-copies entry of that slot in the frame's tail;
+    // imm64 = the slow helper `bool helper(Object *)`. A count row reaches this only when it is
+    // one reference and its slot is not the result (the result was stored before the rows) and no
+    // row of the position empties a slot a later row still names.
+    JitCountAction,
     Nop,
 };
+
+// The kind and flags a MirOp::JitCountAction carries in r0/r1.
+constexpr uint32_t kJitCountRetain        = 0;
+constexpr uint32_t kJitCountGiveBack      = 1;
+constexpr uint32_t kJitCountReleaseSlot   = 1u << 0u;
+constexpr uint32_t kJitCountAddCopies     = 1u << 1u;
+constexpr uint32_t kJitCountConsumeCopies = 1u << 2u;
 
 // Faults compiled code can leave with. Compiled code calls no C++ and has no unwind
 // information, so it cannot throw: a fault site stores the kind and its bytecode pc in the
@@ -208,13 +224,14 @@ enum class JitExitKind : uint32_t {
 };
 
 // Where compiled code finds the fields of JitContext (runtime/trampoline.h asserts them).
-constexpr int32_t kJitCtxFaultKindOffset   = 16;
-constexpr int32_t kJitCtxFaultPcOffset     = 20;
-constexpr int32_t kJitCtxDepthBudgetOffset = 24;
-constexpr int32_t kJitCtxStackLimitOffset  = 32;
-constexpr int32_t kJitCtxExitKindOffset    = 40;
-constexpr int32_t kJitCtxExitPcOffset      = 44;
-constexpr int32_t kJitCtxResumeAddrOffset  = 48;
+constexpr int32_t kJitCtxFaultKindOffset       = 16;
+constexpr int32_t kJitCtxFaultPcOffset         = 20;
+constexpr int32_t kJitCtxDepthBudgetOffset     = 24;
+constexpr int32_t kJitCtxStackLimitOffset      = 32;
+constexpr int32_t kJitCtxExitKindOffset        = 40;
+constexpr int32_t kJitCtxExitPcOffset          = 44;
+constexpr int32_t kJitCtxResumeAddrOffset      = 48;
+constexpr int32_t kJitCtxInlineRcCounterOffset = 56;
 
 // A native self call puts a frame of the graph on the machine stack, up to the interpreter's
 // recursion limit deep. A graph whose frame is larger than this is left to the interpreter, so

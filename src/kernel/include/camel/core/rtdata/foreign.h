@@ -195,8 +195,10 @@ class ForeignResourceObject final : public Object {
 // has just run at (`camel/runtime/exec_plan.h`); its own caller is
 // `camel::execute::callOperator` (`camel/execute/operator_call.h`), the one place a back end calls
 // an operator. Nothing else calls them except `Frame::releaseHeldCounts`, which returns the slots
-// a leaving frame still holds. A count applied in more than one place is a count whose balance no
-// single table can be read against.
+// a leaving frame still holds, and the JIT's inline count path, which calls one of them only for a
+// row that cannot take the inline step (a shared or zero count, a foreign value, or the last
+// reference). A count applied in more than one place is a count whose balance no single table can
+// be read against.
 bool retainCountNow(Object *value) noexcept;
 bool giveBackCountNow(Object *value) noexcept;
 bool retainTracedCount(Object *value) noexcept;

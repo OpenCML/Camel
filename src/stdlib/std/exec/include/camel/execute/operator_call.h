@@ -120,10 +120,11 @@ inline void printExecPlanCountsIfWanted() {
         const camel::profile::counters::ThreadCounts total = camel::profile::counters::totals();
         std::fprintf(
             stderr,
-            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu\n",
+            "COUNTS execPlanOf=%llu cacheHits=%llu ownerSwitches=%llu jitInlineRc=%llu\n",
             static_cast<unsigned long long>(total.execPlanOf),
             static_cast<unsigned long long>(total.execPlanCacheHits),
-            static_cast<unsigned long long>(total.planOwnerSwitches));
+            static_cast<unsigned long long>(total.planOwnerSwitches),
+            static_cast<unsigned long long>(total.jitInlineRc));
     }
 }
 
@@ -298,6 +299,18 @@ template <typename Run> slot_t runNode(const OperatorCallSite &site, Run &&run) 
     const slot_t produced = std::forward<Run>(run)();
     camel::runtime::applyRefEntriesForNode(site.plan, &site.frame, site.node, produced);
     return produced;
+}
+
+/// The same call for a back end that runs the position's count rows itself: an input failure is
+/// still written into the node's slot and answered, and the rows are left to the caller either
+/// way. The JIT's inline count path uses this so a row is applied once -- by the compiled code
+/// when it can be expanded, and by `runNode` above for every other call.
+template <typename Run> slot_t runNodeWithoutRows(const OperatorCallSite &site, Run &&run) {
+    if (const auto failed = faultOfInputs(site); failed.has_value()) {
+        site.frame.set(failed->first, failed->second);
+        return failed->second;
+    }
+    return std::forward<Run>(run)();
 }
 
 /// Runs `call`, then the rows the plan has at the call's position, and answers what the operator

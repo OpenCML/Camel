@@ -17,6 +17,7 @@
 #include "camel/execute/pass/registration.h"
 #include "camel/graph/graph_view.h"
 #include "camel/profile/build_mode.h"
+#include "camel/profile/counters.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/call_handoff.h"
 #include "camel/runtime/exec_plan.h"
@@ -1015,6 +1016,9 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         }
     }
     JitContext jitCtx{this, bytecodes_.data()};
+    if constexpr (camel::profile::kProfile) {
+        jitCtx.inlineRcCounter = &camel::profile::counters::thread().jitInlineRc;
+    }
     currentJitCtx_ = &jitCtx;
     statsBegin();
     EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
@@ -1054,6 +1058,7 @@ FastVMSchedPass::apply(const camel::runtime::Program *program, std::ostream &os)
         opperf::stop();
         opperf::report(std::cout);
         context_->captureProcessExitCode(runtimeRoot, result);
+        camel::execute::printExecPlanCountsIfWanted();
         return nullptr;
     }
     CAMEL_LOG_INFO_S(

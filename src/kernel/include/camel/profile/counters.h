@@ -70,6 +70,11 @@ struct ThreadCounts {
     /// Times this thread waited for the collector to release the world (`std::prl`): the gate's one
     /// blocking point.
     std::uint64_t gcGateWaits = 0;
+    /// Count rows the JIT applied inline on the frame instead of through its helper: the fast
+    /// path that reads a positive count, adds or subtracts one and writes it back. A row that
+    /// met a shared or zero count, or a foreign value, goes through the helper and is not counted
+    /// here.
+    std::uint64_t jitInlineRc = 0;
 };
 
 namespace detail {
@@ -118,6 +123,7 @@ inline ThreadCounts totals() {
         sum.frameListEmpty += counts->frameListEmpty;
         sum.frameListOver += counts->frameListOver;
         sum.gcGateWaits += counts->gcGateWaits;
+        sum.jitInlineRc += counts->jitInlineRc;
     }
     return sum;
 }
@@ -154,6 +160,7 @@ inline ThreadCounts since(const ThreadCounts &before, const ThreadCounts &now) {
     delta.frameListEmpty    = now.frameListEmpty - before.frameListEmpty;
     delta.frameListOver     = now.frameListOver - before.frameListOver;
     delta.gcGateWaits       = now.gcGateWaits - before.gcGateWaits;
+    delta.jitInlineRc       = now.jitInlineRc - before.jitInlineRc;
     return delta;
 }
 

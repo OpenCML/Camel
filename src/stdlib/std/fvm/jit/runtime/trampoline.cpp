@@ -235,7 +235,7 @@ inline void syncHelperOrigin(FastVMSchedPass *vm, const Frame *frame, size_t pc)
 } // namespace
 } // extern "C++"
 
-slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
+static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
     return runJitHelper(ctx, [&]() -> slot_t {
         auto *jc     = static_cast<JitContext *>(ctx);
         auto *vm     = jc->vm;
@@ -251,7 +251,7 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
         }
         slot_t result;
         try {
-            result = vm->invokeNativeOperator(bc, *frame, pc);
+            result = vm->invokeNativeOperator(bc, *frame, pc, runRows);
         } catch (const RuntimeFault &fault) {
             // The fault of the operator, at this bytecode: what the interpreter reports.
             throw reportRuntimeFault(
@@ -271,14 +271,22 @@ slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
         }
         const auto &plan = camel::execute::planOf(*frame);
         const auto site  = camel::execute::siteOfSlot(*frame, bc.result, plan);
-        if (!camel::execute::nodeReleasesProducedValue(plan, site.node, frame)) {
+        if (!runRows || !camel::execute::nodeReleasesProducedValue(plan, site.node, frame)) {
             frame->set(bc.result, result);
         }
         return result;
     });
 }
 
-slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
+slot_t jitHelperOper(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperOperImpl(slots, ctx, pc, true);
+}
+
+slot_t jitHelperOperInline(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperOperImpl(slots, ctx, pc, false);
+}
+
+static slot_t jitHelperIndexReadImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
     auto *jc           = static_cast<JitContext *>(ctx);
     const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -294,14 +302,25 @@ slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
             frame->set(bc.result, value);
             // An element read of a counted value is a further holder: the plan's rows at this
             // position take its reference, and the give-back belongs where the value is last read.
-            (void)camel::execute::runNode(site, [&] { return value; });
+            if (runRows)
+                (void)camel::execute::runNode(site, [&] { return value; });
+            else
+                (void)camel::execute::runNodeWithoutRows(site, [&] { return value; });
             return value;
         }
     }
-    return jitHelperOper(slots, ctx, pc);
+    return jitHelperOperImpl(slots, ctx, pc, runRows);
 }
 
-slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
+slot_t jitHelperIndexRead(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperIndexReadImpl(slots, ctx, pc, true);
+}
+
+slot_t jitHelperIndexReadInline(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperIndexReadImpl(slots, ctx, pc, false);
+}
+
+static slot_t jitHelperIndexWriteImpl(slot_t *slots, void *ctx, size_t pc, bool runRows) {
     auto *jc           = static_cast<JitContext *>(ctx);
     const Bytecode &bc = static_cast<const Bytecode *>(jc->base)[pc];
     Frame *frame       = reinterpret_cast<Frame *>(slots[0]);
@@ -326,11 +345,22 @@ slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
             frame->set(bc.result, result);
             // The in-place form answers the array it was given; its rows run at the write's
             // position like the operator's, so the result's and the operand's counts agree.
-            (void)camel::execute::runNode(site, [&] { return result; });
+            if (runRows)
+                (void)camel::execute::runNode(site, [&] { return result; });
+            else
+                (void)camel::execute::runNodeWithoutRows(site, [&] { return result; });
             return result;
         }
     }
-    return jitHelperOper(slots, ctx, pc);
+    return jitHelperOperImpl(slots, ctx, pc, runRows);
+}
+
+slot_t jitHelperIndexWrite(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperIndexWriteImpl(slots, ctx, pc, true);
+}
+
+slot_t jitHelperIndexWriteInline(slot_t *slots, void *ctx, size_t pc) {
+    return jitHelperIndexWriteImpl(slots, ctx, pc, false);
 }
 
 slot_t jitHelperDirectCall(slot_t *slots, void *ctx, size_t pc) {
