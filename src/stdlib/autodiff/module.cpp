@@ -7,7 +7,10 @@
 
 #include "module.h"
 
+#include "builtin_rules.h"
 #include "operators.h"
+
+#include <mutex>
 
 #include "camel/core/context/context.h"
 #include "camel/core/node_attrs.h"
@@ -37,6 +40,10 @@ class AutodiffExecutor : public Executor {
 } // namespace
 
 AutodiffModule::AutodiffModule(context_ptr_t ctx) : BuiltinModule("autodiff", ctx) {
+    // The reverse rules of the builtin arithmetic are the engine's: a context that never loads
+    // this module does not change the shared registry.
+    static std::once_flag rulesRegistered;
+    std::call_once(rulesRegistered, [] { registerBuiltinVjpRules(); });
     camel::autodiff::registerOperatorMetadata();
     for (const auto &group : camel::autodiff::operatorGroups()) {
         exportEntity(group->name(), group);

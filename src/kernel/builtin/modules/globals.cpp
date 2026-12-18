@@ -6,13 +6,13 @@
 #include "builtin/operators/array.h"
 #include "builtin/operators/array_convert.h"
 #include "builtin/operators/collection.h"
-#include "builtin/operators/derivative.h"
 #include "builtin/operators/enum.h"
 #include "builtin/operators/mem.h"
 #include "builtin/operators/ops.h"
 #include "builtin/operators/set_value.h"
 #include "builtin/operators/struct.h"
 #include "builtin/operators/tagged.h"
+#include "builtin/operators/tangent_spaces.h"
 #include "camel/core/context/context.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/tagged.h"
@@ -2237,11 +2237,12 @@ GlobalsBuiltinModule::GlobalsBuiltinModule(context_ptr_t ctx) : BuiltinModule(""
     // The built-in operators' traits are the built-in entry's (`camel_install_builtin`): a trait is
     // a record in the operator table, not something this module exports, and it has to be there
     // before any context asks for an operator.
-    // The derivative registry is the process's: the rules and the tangent spaces are registered
-    // once, as the tensor module registers its own. Registered again by the next context they
-    // would replace the rules a later module put there and clear the tangent spaces it added.
-    static std::once_flag derivativesRegistered;
-    std::call_once(derivativesRegistered, [] { registerBuiltinDerivatives(); });
+    // The derivative registry is the process's: the tangent spaces are registered once here, as
+    // the tensor module registers its own. Registered again by the next context they would replace
+    // the rules a later module put there and clear the tangent spaces it added. The builtin VJP
+    // rules belong to the C++ autodiff engine and are registered when that module is built.
+    static std::once_flag tangentSpacesRegistered;
+    std::call_once(tangentSpacesRegistered, [] { registerBuiltinTangentSpaces(); });
     // The operators over Map and Set (design principles 11.3). Those named like a group of
     // this module (`len`, `contains`, `__idx__`, `__eq__`, `__neq__`) are further overloads
     // of it: one group is exported per name, the existing overloads first. The groups are this

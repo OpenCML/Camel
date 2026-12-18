@@ -8,9 +8,7 @@
  * none: their values have no tangent, so no gradient ever reaches them.
  */
 
-#include "derivative.h"
-
-#include "array_convert.h"
+#include "builtin_rules.h"
 
 #include "camel/core/derivative.h"
 #include "camel/core/forward.h"
@@ -56,21 +54,6 @@ struct F32 {
     static constexpr std::string_view div = "std:op/div_f";
     static constexpr std::string_view neg = "std:op/neg_f";
     static constexpr std::string_view pow = "std:op/pow_f";
-};
-
-// The two narrow widths are floats too, and a float's tangent space is itself: a space asks them
-// only for an addition and a zero. The zero does not go through `toSlot`, which has no narrow
-// conversion; half precision has its own, `halfFromFloat`, and that is the one used here.
-struct BF16 {
-    static Type *type() { return Type::BFloat16(); }
-    static slot_t value(double v) { return halfFromFloat<BFloat16>(static_cast<float>(v)); }
-    static constexpr std::string_view add = "std:op/add_bf";
-};
-
-struct F16 {
-    static Type *type() { return Type::Float16(); }
-    static slot_t value(double v) { return halfFromFloat<Float16>(static_cast<float>(v)); }
-    static constexpr std::string_view add = "std:op/add_f6";
 };
 
 template <typename F>
@@ -753,13 +736,6 @@ template <typename F> void registerFloatRules(DerivativeRegistry &registry) {
     registry.setRule(F::pow, powVjp<F>);
 }
 
-template <typename F> TangentSpace floatTangentSpace() {
-    TangentSpace space;
-    space.addUri = std::string(F::add);
-    space.zero   = F::value(0.0);
-    return space;
-}
-
 } // namespace
 
 /// The forward, transpose and batching rules of the float arithmetic are written down in the
@@ -768,7 +744,7 @@ template <typename F> TangentSpace floatTangentSpace() {
 /// because `:op/add_d` is written `+` with two operands and that is what `add` means. The one
 /// operator whose key is not derivable is named, with its reason, in `ruleKeyExceptions()`.
 
-void registerBuiltinDerivatives() {
+void registerBuiltinVjpRules() {
     auto &registry = DerivativeRegistry::instance();
     registerFloatRules<F64>(registry);
     registerFloatRules<F32>(registry);
@@ -812,10 +788,9 @@ void registerBuiltinDerivatives() {
     registry.setRule("std:struct/last_arr", lastArrayVjp);
     // The tangent operators a first-order array gradient is built from: their rules are the
     // second-order rules of the array kind (see the block above). `:tangent/zeros_arr` has no
-    // gradient to pass on: its values are the zero tangents of the elements of its input, so the
-    // only thing it takes from that input is its length.
+    // gradient to pass on; the transform library reads that marker without loading this engine,
+    // so the kernel registers it beside the tangent spaces.
     registry.setRule("std:tangent/add_arr", addTangentArrayVjp);
-    registry.setRule("std:tangent/zeros_arr", noGradient);
     registry.setRule("std:tangent/scatter_add_arr", scatterAddArrayVjp);
     registry.setRule("std:tangent/scatter_slice_arr", scatterSliceArrayVjp);
     registry.setRule("std:tangent/scatter_take_arr", scatterTakeArrayVjp);
@@ -825,21 +800,4 @@ void registerBuiltinDerivatives() {
     // member by the constant operand the call was written with, not by which URI it holds.
     registry.setRule("std:op/access", memberReadVjp);
     registry.setRule("std:op/access_key", memberReadVjp);
-
-    registry.setTangentSpace(TypeCode::Float64, floatTangentSpace<F64>());
-    registry.setTangentSpace(TypeCode::Float32, floatTangentSpace<F32>());
-    registry.setTangentSpace(TypeCode::BFloat16, floatTangentSpace<BF16>());
-    registry.setTangentSpace(TypeCode::Float16, floatTangentSpace<F16>());
-    // Arrays have no entry of their own either: their tangent is the array of their elements'
-    // tangents, and adding two of them is elementwise (design principles 9.9).
-    TangentSpace arraySpace;
-    arraySpace.addUri       = "std:tangent/add_arr";
-    arraySpace.zerosLikeUri = "std:tangent/zeros_arr";
-    // One position's gradient goes back to its place by slot: the core's arrays hold their
-    // elements one slot each, and a position on a deeper dimension takes the slab along it, which
-    // the same scatter places (`:tangent/scatter_add_arr(base, i, delta[, axis])`, save that the
-    // reverse loop scatters the element a round took, the first dimension's, so it writes no
-    // axis).
-    arraySpace.scatterUri = "std:tangent/scatter_add_arr";
-    registry.setTangentSpace(TypeCode::Array, std::move(arraySpace));
 }

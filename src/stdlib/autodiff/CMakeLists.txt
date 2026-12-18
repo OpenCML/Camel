@@ -10,6 +10,7 @@ add_camel_module(
     operators.cpp
     pullback.cpp
     rules.cpp
+    builtin_rules.cpp
   LINK_MODULES
     transforms
 )
