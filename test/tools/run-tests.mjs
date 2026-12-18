@@ -10,7 +10,7 @@ import { performance } from 'perf_hooks'
 import { spawn, spawnSync } from '../../scripts/lib/child-process.mjs'
 import { fileURLToPath } from 'url'
 import { killProcessTree } from './kill-tree.mjs'
-import { crashBacktraceAsked, crashSignalOf, readCrashBacktrace, withCoresEnabled } from './crash-backtrace.mjs'
+import { crashBacktraceAsked, crashBacktraceFromStderr, crashSignalOf, readCrashBacktrace, withCoresEnabled } from './crash-backtrace.mjs'
 import { excludedFromWholeTree, planKindOf } from './plan-kinds.mjs'
 import { Slots } from './slots.mjs'
 import { CorePool, narrowMaskReason, parseCpuList, pinnableCores, pinnedLaunch, readAllowedCores, readOnlineCores } from './core-mask.mjs'
@@ -1580,9 +1580,15 @@ function runProcess(command, args, { cwd, env, timeoutMs, marks, cpuReport = fal
                 stderrBytes,
                 cpuReport: cpuReportText,
             }
-            // A case that crashed gets its stack from the machine it ran on, appended to its own
-            // stderr; the case is already over, so this adds a reading and changes no verdict.
+            // A case that crashed already carries the stack its own handler wrote, when it wrote one;
+            // the block is in the case's stderr. Only when no such block is there does the runner fall
+            // back to the machine's core and gdb and append that text to stderr. The case is over, so
+            // this adds a reading and changes no verdict.
             if (backtraceAsked && !timedOut && !error && crashSignalOf(result.status, result.signal)) {
+                if (crashBacktraceFromStderr(result.stderr)) {
+                    resolve(result)
+                    return
+                }
                 readCrashBacktrace({ command, cwd, startedMs, pid: child && child.pid }).then((text) => {
                     const gap = result.stderr && !result.stderr.endsWith('\n') ? '\n' : ''
                     if (text) result.stderr += gap + text
