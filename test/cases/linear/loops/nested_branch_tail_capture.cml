@@ -1,0 +1,32 @@
+// A state loop folds a captured `var` array through `each`. After the loop, a branch inside a branch
+// arm reads the folded value, and each arm ends in a tail call. The four back ends and the parallel
+// scheduler's fanout and scheduler-only variants print the same values.
+
+func tail_add(a: int, b: int, c: int) => int {
+    return a + b + c
+}
+
+func reduce_nested(xs: int[], flag: bool) => int {
+    let n = len(xs)
+    var buffer = [x for x in xs]
+    loop count = n while count > 1 do {
+        let pairs = (count + 1) / 2
+        let fresh = each for i in 0 .. pairs do
+            if 2 * i + 1 < count then buffer[2 * i] + buffer[2 * i + 1] else buffer[2 * i]
+        loop for i in range(0, pairs, 1) do buffer[i] = fresh[i]
+        pairs
+    }
+    return if n == 0 then 42
+    else if flag then {
+        if buffer[0] > 20 then tail_add(buffer[0], 1, 1) else buffer[0] * 2
+    } else {
+        tail_add(buffer[0], 0, 1)
+    }
+}
+
+func main() {
+    println(reduce_nested([1, 2, 3, 4], true))
+    println(reduce_nested([1, 2, 3, 4], false))
+    println(reduce_nested([5], true))
+    println(reduce_nested([], true))
+}

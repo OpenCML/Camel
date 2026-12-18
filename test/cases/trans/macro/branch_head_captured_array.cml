@@ -1,0 +1,27 @@
+// A macro function folds a captured `var` array through a state loop whose body chooses between two
+// elements with `if`. The branch after the loop reads the array the loop left; std::macro evaluates
+// the three constant calls ahead of time, and every backend prints the folded values.
+
+#macro
+func macro_reduce(n: int, unit: int) => int {
+    var buffer: int[] = []
+    loop for k in 0 .. n do
+        buffer = buffer->append<k + 1>
+    return if n == 0 then unit else {
+        loop count = n for round in 0 .. n do {
+            if count > 1 then {
+                let pairs = (count + 1) / 2
+                loop for i in 0 .. pairs do
+                    buffer[i] = (if 2 * i + 1 < count then buffer[2 * i] + buffer[2 * i + 1] else buffer[2 * i])
+                pairs
+            } else count
+        }
+        buffer[0]
+    }
+}
+
+func main() {
+    println(macro_reduce(4, 0))
+    println(macro_reduce(1, 0))
+    println(macro_reduce(0, 42))
+}
