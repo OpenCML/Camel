@@ -1289,6 +1289,22 @@ void OperatorTable::declareArrivesLater(
     }
 }
 
+void OperatorTable::declareArrivalHook(std::string_view uri, sem::ArrivalHook hook) {
+    // The hook is a declaration like traits, not a fact in the semantics record: it rewrites
+    // nothing the graph reads and no version moves. Load time only, under the same lock as every
+    // other declaration; reclaim is a store so a reader never sees a partially published hook.
+    std::unique_lock lock(mutex_);
+    entries_[internLocked(uri)].arrivalHook.store(hook, std::memory_order_release);
+}
+
+void OperatorTable::declareArrivalHook(
+    std::string_view protocol,
+    std::initializer_list<std::pair<std::string_view, sem::ArrivalHook>> operators) {
+    for (const auto &[name, hook] : operators) {
+        declareArrivalHook(std::string(protocol) + ":" + std::string(name), hook);
+    }
+}
+
 void OperatorTable::declareFaults(std::string_view uri, std::vector<sem::FaultSpec> faults) {
     // The table joins the operator's facts the way a trait does: one record, one step further, and
     // no version of its own (a fault table is what the operator can raise, not a new release of

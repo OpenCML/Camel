@@ -59,6 +59,11 @@ class FunctionType;
 class Executor;
 class ExecutorManager;
 
+namespace camel::execute {
+/// The run's clock and the waits it holds, owned by the context (camel/core/arrival_table.h).
+class ArrivalTable;
+} // namespace camel::execute
+
 namespace camel::core::context {
 
 class Frame;
@@ -105,10 +110,16 @@ struct EntryConfig {
 };
 
 class Context : public std::enable_shared_from_this<Context> {
+    /// The run's clock and the waits it holds. It belongs to the context and is destroyed with
+    /// it, as the loop activities are: two contexts in one process are two clocks and two sets of
+    /// waits, and a context's waits never see another's. Declared first so it is the last member
+    /// destroyed; the destructor stops its driver before the frames and graphs go, because a
+    /// callback that outlived them would be handed storage this context made.
+    std::unique_ptr<camel::execute::ArrivalTable> arrivalTable_;
     /// The loop activities of the frames this context runs. The table belongs to the context and
-    /// is destroyed with it; declared first so it is the last member destroyed, after the graph
-    /// manager and every frame the context made have gone. A pass execution scope enters and
-    /// leaves this table, and every frame of the context reaches it through its graph record.
+    /// is destroyed with it; declared after the clock so that frames are gone before the clock
+    /// that could wake on them. A pass execution scope enters and leaves this table, and every
+    /// frame of the context reaches it through its graph record.
     std::unique_ptr<FrameActivities> frameActivities_;
     EntryConfig entryConfig_;
     error::DiagsConfig diagConfig_;
@@ -307,6 +318,11 @@ class Context : public std::enable_shared_from_this<Context> {
     /// scope never drops the other's activities. A frame reaches this table through the graph
     /// record its pool or active-frame store fills when acquiring the frame.
     FrameActivities &frameActivities() { return *frameActivities_; }
+
+    /// This context's clock and arrival table. Every wait and every `now()` of the run reads this
+    /// table; another context's run has another.
+    camel::execute::ArrivalTable &arrivalTable() { return *arrivalTable_; }
+    const camel::execute::ArrivalTable &arrivalTable() const { return *arrivalTable_; }
 
     bool requireEntry() const { return entryConfig_.requireEntry; }
     /// The command that does not execute the program (an inspection or a translation pass)

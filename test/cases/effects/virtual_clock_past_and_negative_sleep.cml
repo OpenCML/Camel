@@ -1,0 +1,16 @@
+/**
+ * A deadline that is already behind the run's clock answers the current moment at once, and a
+ * negative sleep names just such a moment (`sleep(d)` is `until(now() + d)`). On the virtual clock
+ * the run starts at zero, so both reads stay at zero: neither wait advances the run's clock.
+ */
+
+import { now, sleep, until } from time
+
+func main() sync {
+    let before = now()
+    let past = until(-1.0)
+    let after_past = now()
+    sleep(-2.0)
+    let after_sleep = now()
+    'PAST before={:.3f} past={:.3f} after_past={:.3f} after_sleep={:.3f}'->format<before, past, after_past, after_sleep>->println
+}

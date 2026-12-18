@@ -1,0 +1,16 @@
+/**
+ * A run on the virtual clock reads the run's own moments and waits on them: the clock starts at
+ * zero, `until` answers the moment it was given, and `sleep` adds its interval to that moment.
+ * The case prints exact intervals so the same run gives the same bytes; no real time is spent.
+ */
+
+import { now, sleep, until } from time
+
+func main() sync {
+    let start = now()
+    let arrived = until(2.5)
+    let middle = now()
+    sleep(0.5)
+    let end = now()
+    'VIRTUAL start={:.3f} arrived={:.3f} middle={:.3f} end={:.3f}'->format<start, arrived, middle, end>->println
+}

@@ -1,0 +1,14 @@
+/**
+ * A wait nothing uses is not executed (design principles 3.3), and that is visible on the virtual
+ * clock: the unused `until(now() + 10.0)` would move the run's clock to 10, so an `after` read
+ * that is still zero is the proof it never ran. The compiler reports `UnusedWait` on stderr.
+ */
+
+import { now, until } from time
+
+func main() {
+    let before = now()
+    until(now() + 10.0)
+    let after = now()
+    'UNUSED before={:.3f} after={:.3f}'->format<before, after>->println
+}

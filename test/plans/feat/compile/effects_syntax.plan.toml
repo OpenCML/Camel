@@ -842,6 +842,121 @@ verify_script = '''
 }
 '''
 
+[[tests]]
+name = "clock.virtual_clock_reads_its_own_moments_nvm"
+desc = "On `std::nvm clock=virtual` the run's clock starts at zero, `until(2.5)` answers 2.5, and `sleep(0.5)` moves it to 3.0: the printed moments are exact and the run spends no real time. The same entry is run twice below; the identical expected bytes are the determinism reading."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_reads_its_own_moments_nvm_repeat"
+desc = "The same virtual-clock case again: two runs of one program must print the same bytes, which a clock read from the machine could not promise."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_reads_its_own_moments_prl"
+desc = "The same run on `std::prl clock=virtual`: the run's clock is the one source the parallel scheduler's `now` and waits read, and a single wait answers its deadline without real time."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["${case}", "std::prl", "clock=virtual"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_reads_its_own_moments_fvm"
+desc = "The same virtual run on `std::fvm clock=virtual`: the bytecode back end reads the run's clock through the same Context table."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["${case}", "std::fvm", "clock=virtual"]
+backends = ["fvm"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_reads_its_own_moments_jit"
+desc = "The same virtual run on `std::jit clock=virtual`: the JIT back end reads the run's clock through the same Context table."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_reads_its_own_moments.cml"
+args = ["${case}", "std::jit", "clock=virtual"]
+backends = ["jit"]
+expect_exit = 0
+expect_stdout_exact = "VIRTUAL start=0.000 arrived=2.500 middle=2.500 end=3.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.unused_wait_does_not_advance_virtual_clock"
+desc = "A wait nothing uses is not executed, read on the virtual clock: `until(now() + 10.0)` as a statement nothing reads would move the run's clock to 10, so `after` reading zero is the proof it never ran. The compiler still reports `UnusedWait`."
+kind = "behavior"
+case = "../../../cases/effects/unused_wait_does_not_advance_virtual_clock.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_diagnostic_name = "SemanticDiag::UnusedWait"
+expect_diagnostic_code = "0x031001C5"
+expect_output_contains = ["This wait is used by nothing"]
+expect_stdout_exact = "UNUSED before=0.000 after=0.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_past_and_negative_sleep_nvm"
+desc = "A deadline behind the run's clock answers the current moment at once, and `sleep(-2.0)` is just such a wait: on `std::nvm clock=virtual` the run starts at zero, so both the past wait and the negative sleep leave the clock at zero."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_past_and_negative_sleep.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "PAST before=0.000 past=0.000 after_past=0.000 after_sleep=0.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.virtual_clock_past_and_negative_sleep_prl"
+desc = "The same negative-deadline reading on `std::prl clock=virtual`: a wait already behind the run's clock is over when it starts and does not move the clock."
+kind = "behavior"
+case = "../../../cases/effects/virtual_clock_past_and_negative_sleep.cml"
+args = ["${case}", "std::prl", "clock=virtual"]
+backends = ["prl"]
+expect_exit = 0
+expect_stdout_exact = "PAST before=0.000 past=0.000 after_past=0.000 after_sleep=0.000\n"
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.until_nan_is_invalid_argument"
+desc = "`until(nan)` is not a moment: the wait raises `RuntimeDiag::InvalidArgument` naming `time.until`, and the line after the call never prints. The virtual clock does not change the check."
+kind = "negative"
+case = "../../../cases/effects/until_nan_is_invalid_argument.cml"
+args = ["${case}", "std::nvm", "clock=virtual"]
+backends = ["nvm"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_output_contains = ["Invalid argument of 'time.until'", "it must be a number"]
+expect_output_not_contains = ["unreachable"]
+timeout_ms = 30000
+
+[[tests]]
+name = "clock.arrival_table_api"
+desc = "The run's arrival table read through the API a stopping scheduler will use: a virtual run starts at zero, `registerWait(2.0)` holds a wait and answers its callback only when the table takes the earliest deadline, `forget` takes a later wait back so it is never called and never advances the clock, and `waitFor(3.25)` answers its deadline. A second context's table is empty while the first holds a wait and its own clock starts at zero; after the run the clock is real again. `time:until`'s arrival hook is registered."
+kind = "behavior"
+case = "../../../cases/effects/used_wait_is_silent.cml"
+args = ["${case}", "test::arrival_table", "std::nvm"]
+backends = ["nvm"]
+expect_exit = 0
+expect_stdout_exact = "ARRIVAL held0=0 held1=1 advanced=1 arrived_c=200 held2=0 advanced2=0 waited_c=325 now2_c=325 waits=4 arrivals=2 hook=1 other_held=0 other_now_c=0 held_before_end=1 held3=0 reset=1 calls=1 forgotten=0 pending=0\nafter the wait\ntrue\n"
+timeout_ms = 30000
+
 # ---- What `pure` promises: no write ----
 #
 # `pure` promises no write and not an empty set (design principles 3.3: an effect is a write, and a

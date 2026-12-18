@@ -7,6 +7,7 @@
 #include "camel/execute/loop_frame.h"
 #include "handoff.h"
 
+#include "camel/core/arrival_table.h"
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm/blocking.h"
@@ -1488,6 +1489,9 @@ const camel::runtime::Program *
 TaskflowExecSchedPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     auto *graph = program->root();
     GUARD(graph != nullptr, "Taskflow requires a non-null runtime root graph.");
+    // The run's clock: this pass's virtual mode is the run's until the run ends. The fallback to
+    // the node VM below runs inside this scope, so it inherits the mode instead of inventing one.
+    camel::execute::ClockRunScope clockScope(context_->arrivalTable(), virtualClock());
     // A JOIN's segments are run by the consumer that pulls the join, one segment at a time and
     // with a stop at the segment's end. This scheduler has no join activity yet, so a program whose
     // reachable graphs hold one runs on the node VM's interpreter: the same program, the same
@@ -5015,5 +5019,6 @@ CAMEL_PASS_KERNEL(
         options.planPrint      = args.getBool("plan_print");
         auto pass              = std::make_unique<TaskflowExecSchedPass>(ctx);
         pass->setOptions(options);
+        pass->setVirtualClock(args.getString("clock") == "virtual");
         return pass;
     });

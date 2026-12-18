@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The clock and its text forms. `now` reads the system clock and `until` waits for a moment of it;
+ * The clock and its text forms. `now` reads the run's clock and `until` waits for a moment of it;
  * `strftime` writes a timestamp as text and `strptime` turns text into a timestamp, both in UTC and
  * both pure.
  *
@@ -16,6 +16,7 @@
 #include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "executor.h"
+#include "operators.h"
 #include "registrations.gen.h"
 
 using namespace camel::core::context;
@@ -70,6 +71,12 @@ bool TimeModule::load() {
     camel::core::OperatorTable::instance().declareArrivesLater(
         "time",
         std::initializer_list<std::string_view>{"until"});
+    // What a scheduler that stops at the node reads without running the blocking kernel: the
+    // deadline the call writes, formed by the same argument check the kernel makes.
+    camel::core::OperatorTable::instance().declareArrivalHook(
+        "time",
+        std::initializer_list<std::pair<std::string_view, camel::core::sem::ArrivalHook>>{
+            {"until", &__time_arrival__}});
     loaded_ = true;
     return true;
 }

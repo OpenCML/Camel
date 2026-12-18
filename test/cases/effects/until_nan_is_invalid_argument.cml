@@ -1,0 +1,12 @@
+/**
+ * A moment that is not a number is refused where the wait is made: `until(nan)` raises
+ * `InvalidArgument`, naming the operator, and the line after it never prints.
+ */
+
+import { until } from time
+import { nan } from math
+
+func main() {
+    let arrived = until(nan)
+    println('unreachable', arrived)
+}
