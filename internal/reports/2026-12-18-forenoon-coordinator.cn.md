@@ -45,6 +45,7 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 
 - 让崩溃自己报栈、不靠 apport：camel 主程序装 `SIGSEGV`/`SIGBUS`/`SIGABRT` 处理器，`backtrace()` + `backtrace_symbols_fd` 直写 fd 2（只用异步信号安全调用、静态缓冲、首行标记）、写完恢复 `SIG_DFL` 再 `raise`（退出码照旧 139/135/134）；**所有构建都在、不挂 `CAMEL_PROFILE`、正常路径零开销**；`test/tools/run-tests.mjs` 的 `[crash backtrace]` 直接读 stderr 这段（决策者本条授权）。
 - 派 `lane-misc`（`lane/misc-crash-stack-handler`，树 `crash-stack-handler`，基 `990dfe6962`，事项 misc）；卡 **C-1216-188**；不跑整层/压力、不重起 277。目的：下一趟正常晋级（带静态车道的修或这件）若再撞上就有栈——不是重跑碰运气，是带着取证手段的下一趟。
+- **lane-misc 交回（`lane/misc-crash-stack-handler @ 7349b0d6b7`，基 `990dfe6962`，7 文件 +167/−10，树净、未推）**：`crash_report.{cpp,h}`（Linux 下 SIGSEGV/SIGBUS/SIGABRT → `write()` 写 `[crash backtrace] signal=<name>` + `backtrace()`/`backtrace_symbols_fd` 到 fd 2；64 帧静态数组 + 主线程 64 KiB `sigaltstack`；`sigaction(SIG_DFL)`+`raise(signo)`；非 Linux 编译期 no-op；无 `CAMEL_PROFILE`；启动时三条信号任一已被其他运行时接管则三条都留给原处理器）；`main.cpp +2`（在 `camelHomeProblem()`/`initialize()` 之前装）；`CMakeLists.txt +1/−1`；`crash-backtrace.mjs` 加块提取、`run-tests.mjs` 有块即跳过 core/gdb helper（无块保留 fallback）、5 条断言。Release 构建 30.2 s；**真实 SIGABRT**（`runtime.invariants.node_body_of_a_node_without_one_is_refused`，run `20261218_091141_47736_jc33`）：handler 块+符号帧进 stderr、无 apport/gdb 追加；`-RunCamel` 仍走 core fallback（exit 134）；正常 `loops.fault.cml std::fvm` rc=1、stderr 327 B、无 handler 标记；`loops.fault` 四后端 pass（run `20261218_091431_748_uxdt`，5.5 s）。风险：只实测 SIGABRT 134（139/135 同路径未单独触发）；`sigaltstack` 仅主线程；sanitizer 接管的构建跳过自报；`backtrace()` 首调可能分配；`-RunCamel`/`host-core-backtrace.sh` 旧注释未动。`run-tests`/`crash-backtrace` diff 已发决策者过目。
 
 ## 六、文档批与记录
 
@@ -62,6 +63,6 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 ## 八、下一步
 
 1. **lane-loop-delivery（D-1218-27）**：所有权修（pass 作用域守卫 / 收手写 clear / `ClearActivitiesAtExit` 调试断言 + Release 不析构）+ ③探针 + 修后定向读；验收加 `MALLOC_PERTURB_=165` 探针修后 rc=1（seat-1 的 ①② 已回：0/300、300/300、同栈、276 同崩）；交回后证据+修一起合成 → 合并批（1 条）→ 下一趟正常晋级（277 重起；崩溃自报栈若也落了更好）。
-2. **lane-misc**：崩溃自报栈（D-1218-26）交回 → 进批。
+2. **lane-misc**：崩溃自报栈已交回 `7349b0d6b7` → 合并批（1 条，seat-1 在办）；落点后清树/枝 + archive；落地后下一趟正常晋级带着取证手段。
 3. 277 保持未发布：develop `9c3177d2a5`、无 tag/record、integration 跟随文档批；**不重跑碰运气、不起压力层、不重起 277**（D-1218-25/26/27）；下一趟晋级按正常节奏起。
 4. C-1216-186（D-1218-22）待排；C-1216-187/188/189 随在办；卡表旧行清理（181/183/71/185）归决策者时机。
