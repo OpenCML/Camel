@@ -346,7 +346,7 @@ type Particle = { x: float, v: float }
 **读法只有两种**，引擎不为标签加能力：
 
 - 规则的 `when` 条件：`unfold` 写 `when !tagged::<noinline>(h)`；调度库的规则写 `when tagged::<unroll>(e)`。
-- 挑选参数里的 `cost`：`#inline` 的调用在内联预算里记为零（2.11 甲）。
+- 挑选参数里的 `charge`：`#inline` 的调用在内联预算里记为零（2.11 甲）。
 
 调度库按标签展开的规则，份数从标签的实参取：
 
@@ -440,11 +440,11 @@ rule layout_elementwise::<T>(x: T, op: (a: T) => T) when elementwise(op) { to_nh
 **甲、`rewrite` 的挑选参数**：常见的"按收益排、预算内取、同一键只计一次"，写成参数，引擎原生做。
 
 ```camel
-f->rewrite<rules, by: std::cost, score: s, cost: c, budget: b, key: k>
+f->rewrite<rules, by: std::cost, score: s, charge: c, budget: b, key: k>
 ```
 
 - `by:` 是代价函数，与 `extract` 收的同一种（由目标的库给出），只用来在不同规则于同一处撞上、全是添加型时挑（2.12）；缺省时撞上就报错。
-- `score: (m: Match<rules>) => N`（`N` 是 `int` 或 `float`），缺省时各匹配同分；`cost: (m: Match<rules>) => int` 是每个匹配花掉的预算，缺省为 1；`key: (m: Match<rules>) => K`，缺省时每个匹配各计一次；`budget` 缺省为不限，`budget: 1` 就是"只改一处"。`by:` 回答"这一处换成哪一种写法"，`cost:` 与 `score`、`budget`、`key` 回答"改哪些地方"。
+- `score: (m: Match<rules>) => N`（`N` 是 `int` 或 `float`），缺省时各匹配同分；`charge: (m: Match<rules>) => int` 是每个匹配花掉的预算，缺省为 1；`key: (m: Match<rules>) => K`，缺省时每个匹配各计一次；`budget` 缺省为不限，`budget: 1` 就是"只改一处"。`by:` 回答"这一处换成哪一种写法"，`charge:` 与 `score`、`budget`、`key` 回答"改哪些地方"。
 - `Match<r>` 是规则 `r` 的形参组成的记录：值形参与体变量是能查事实的句柄，常量形参是值，函数形参是函数值（函数按图的内容比，原则 2.3、9.5）。规则集上的 `Match<rules>` 是各条规则的 `Match` 组成的 `enum`，变体以规则名为名，用 `match` 分开；只有一条规则时就是那条规则的 `Match`。
 - 一轮：在当前的图上按规范顺序找出全部匹配；按 2.12 让不同规则撞上的每一处只剩一个候选；剩下的各算一次度量，按 `score` 从大到小排，同分按规范顺序；依次取，剩下的预算够 `cost` 就选，写了 `key` 时同一个键只在第一次选中时扣预算；选中的依次施加，施加前重新核对它仍然匹配，不匹配就跳过、下一轮再找。同一条规则在同一个根上的几种绑定不算撞上，也照这里按规范顺序依次施加：前一种施加后根已换掉，后一种核对不通过，下一轮在新的写法上再找。预算跨轮扣减；一轮一个都没选、预算花完或到了 `rounds`，就结束。
 - 挑选不影响正确性：每个候选都是一条检查过的规则的实例，排序与取舍只影响快慢；结果确定。
@@ -455,7 +455,7 @@ with <growth: int = 4096>
 export func inline::<F>(f: F) => F! when is_function::<F>() {
     return f->rewrite<[unfold],
         score: func (m: Match<unfold>) => int { 0 - size(m.h) },
-        cost:  func (m: Match<unfold>) => int { if tagged::<inline>(m.h) then 0 else size(m.h) },
+        charge: func (m: Match<unfold>) => int { if tagged::<inline>(m.h) then 0 else size(m.h) },
         budget: growth>
 }
 
@@ -985,5 +985,5 @@ rule common_prefix::<P, T>(c: bool, body v => P, body a(k: P) => T, body b(k: P)
 5. **原则 9.12"饱和中的编辑"那一句（已定：按推荐改，原则 9.12 已改）**。改成："饱和里只能添写法与并类；饱和之外带多种写法的函数上，还可以去掉一个值的多余写法。删值、新增访问、删写、改接别处、加顺序在带多种写法的函数上没有定义，当场失败：失败落在离它最近的那次规则应用上，这次应用作废；没有包在规则应用里的，`edit` 块失败，并提示先 `extract`。"理由：去掉一种写法不改任何值与读者，`rewrite` 因此在两种状态下只有"被匹配的写法换成右边"一个可观察的含义；"删除"只指删值与删写，读与纯计算没人用了不算。另一个选择是不改原则，多写法上 `rewrite`、`apply` 只添不去，那么 `rewrite` 在单写法上是换、在多写法上是添。
 6. **加编辑算子 `equate(a, b)`**（名字可改）。推荐加：多写法上的 `edit` 要能添写法与并类（原则 9.12）；超优化、外部求解器一类的变换要把找到的写法交给提取。
 7. **一条规则在同一处的几种绑定按规范顺序依次施加，不算撞上（已定：按推荐）**；"撞上"只在不同规则之间。推荐如此：12-07 的裁定针对作者写下的几条规则在一处冲突，一条规则的几种绑定来自匹配器的自由，与它在不同位置的几次匹配是同一件事；若与几条规则同样处理，`hoist`、`fuse_loops`、`strength` 在带效应的循环上是改写型、一律报歧义，而只有一条规则，诊断给的补救都无效。代价：手写 `rewrite` 时一条规则的几种绑定不按代价挑。
-8. **`rewrite` 的挑选参数 `cost:` 改名 `charge:`**，让"代价"只指 `extract` 与 `by:` 收的代价函数。推荐改。
+8. **`rewrite` 的挑选参数 `cost:` 改名 `charge:`（已定：改）**，让"代价"只指 `extract` 与 `by:` 收的代价函数。推荐改。
 9. **程序变换只读单写法的函数**，不逐写法各做一遍。推荐如此（第 4 节）：`jvp` 逐写法做会拆坏类，`transpose`、`split` 会重复计数，只为 `vmap`、`represent` 开例外不值得。
