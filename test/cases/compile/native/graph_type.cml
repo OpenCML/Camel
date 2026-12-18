@@ -1,11 +1,11 @@
 /**
- * An integer where the declaration says a function: the call is refused, because the declaration's
+ * Integers where the declaration says functions: the call is refused, because the declaration's
  * `when` condition (`is_function::<F>()`) is false for it, and the message prints the declaration's
- * own parameter name (`f`): the one source is `stdlib/graph.cml`, not the C++ module.
+ * own parameter names (`before`, `after`): the one source is `stdlib/graph.cml`, not the C++ module.
  */
 
-import { probe_handle } from graph
+import { check_pass_boundary } from graph
 
 func main() sync {
-    println(probe_handle(42))
+    println(check_pass_boundary(42, 43))
 }

@@ -109,8 +109,8 @@ export rule neg_t::<T>(x: T) when is_float::<T>() { -x => func (ct: T) {
 /// into the width of `x`. One law for every float width, the way `jvp_float_from_float`
 /// (`lib/rulesets/jvp.cml`) is one law for every float width. `float`'s own case is the cotangent
 /// itself, because `std:op/dtod` converts a value to the width it already has and the pullback the core
-/// writes for it is the identity (`lib/std/builtin/operators/derivative.cpp`:
-/// `registry.setRule("std:op/dtod", identityVjp)`).
+/// writes for it is the identity (`src/stdlib/autodiff/builtin_rules.cpp`:
+/// `registry.setRule(DoubleToDouble, identityVjp)` and `FloatToFloat`).
 ///
 /// It was written for `float` alone (`dtod_t::<T>(x: T) when is_same::<T, float>()`), and a program
 /// that converts an `f32` to a double -- `float(sum(err * err))`, the loss in every
@@ -1295,7 +1295,7 @@ export rule min_axis_stated_t::<T, X, M, A, K, E>(
 // keeps no public name for it, because the only caller is the rule and a public name would be one more
 // shape the registry has to hold in step for no other user.
 //
-// The operator takes three or four operands: `axis` is optional (lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp)
+// The operator takes three or four operands: `axis` is optional (src/stdlib/autodiff/builtin_rules.cpp#scatterAddArrayVjp)
 // and omitting it means the operand's last axis, which is the axis an index of this shape reads.
 
 /// `x[i]`: what `:op/idx_arr` means, and the left side this rule is filed under.
@@ -1372,7 +1372,7 @@ export rule idx_arr_t::<T, X, I, A>(xs: X, i: I, at: A) when is_float::<T>() { i
 // cotangent of that read belongs to that same position of that same dimension: an array of zeros in
 // `xs`'s shape with `ct` added at `i` along `axis`. The write is the core's scatter, whose own
 // gradient is the axis read back along the same dimension
-// (`lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp`), so this is the adjoint of the
+// (`src/stdlib/autodiff/builtin_rules.cpp#scatterAddArrayVjp`), so this is the adjoint of the
 // read rather than a second implementation of it.
 //
 // The shape comes from `extents` -- the extents the walk states from the operand's type -- because a
@@ -1415,7 +1415,7 @@ export rule idx_arr_axis_t::<T, I, A, E>(xs: T[...], i: I, axis: A, extents: E)
 // operator. The laws name one type, the cotangent's element type, because one law answers each
 // key and the walk asks the fallback at that one type when the operands' full types cannot fill a
 // longer list; the ports `T[]`, `T[...]`, `int` and `T` check the operands' own types. The
-// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp`.
+// engine's own reverse is `src/stdlib/autodiff/builtin_rules.cpp#scatterAddArrayVjp`.
 //
 // The forward halves are `rulesets/jvp.cml`'s `jvp_scatter_into` and `jvp_scatter_into_axis`.
 
@@ -1452,7 +1452,7 @@ export rule scatter_into_axis_t::<T>(base: T[...], i: int, delta: T[...], at: in
 // ports; the trailing axis and bounds are discrete and take no cotangent.
 //
 // The forward halves are `rulesets/jvp.cml`'s `jvp_scatter_rows` and `jvp_scatter_slice`; the
-// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterTakeArrayVjp` and
+// engine's own reverse is `src/stdlib/autodiff/builtin_rules.cpp#scatterTakeArrayVjp` and
 // `#scatterSliceArrayVjp`.
 
 /// The permutation that moves axis `at` to the front, in `permute`'s own order: output axis 0 is
@@ -1565,7 +1565,7 @@ export rule concat_t::<T>(a: T[...], b: T[...], axis: int) when is_float::<T>() 
 
 /// The cotangents of `concat_arr(a, b)`: the join of two rank-1 arrays (`:struct/concat_arr`), so
 /// the whole cotangent is cut at `a`'s length along the one axis there is. The engine's
-/// `concatArrayVjp` (`lib/builtin/operators/derivative.cpp`) cuts it the same way.
+/// `concatArrayVjp` (`src/stdlib/autodiff/builtin_rules.cpp`) cuts it the same way.
 export rule concat_arr_t::<T>(a: T[], b: T[]) when is_float::<T>() { concat_arr(a, b) => func (ct: T[]) {
     let firstStop: int? = shape(a)[0]
     let secondStop: int? = shape(a)[0] + shape(b)[0]
@@ -1636,7 +1636,7 @@ export rule slice_four_t::<T, X, A, B, E, L>(t: X, axis: A, start: int?, end: in
 // A take picks rows, so its adjoint puts each row's cotangent back where that row came from and
 // sums where an index repeats -- `take(t, [1, 1])` reads one row twice, and its cotangent is the sum
 // of the two. The write is `:tangent/scatter_take_arr(base, indices, delta[, axis])`
-// (lib/std/builtin/operators/derivative.cpp): the core's scatter for a read along a named axis, whose
+// (src/stdlib/autodiff/builtin_rules.cpp): the core's scatter for a read along a named axis, whose
 // own gradient is the take back along the same axis -- which is why it is the adjoint and not a
 // second implementation of one.
 //
@@ -1961,7 +1961,7 @@ export rule pow_d_t(x: float, y: float) { pow_d(x, y) => func (ct: float) {
 // check listed `^@2` as a key the library answered in one direction.
 //
 // The engine's rule for this operator is not the same rule as the array one and it is narrower:
-// `lib/std/builtin/operators/derivative.cpp#powVjp` refuses a non-constant exponent by name
+// `src/stdlib/autodiff/builtin_rules.cpp#powVjp` refuses a non-constant exponent by name
 // ("Derivative of 'std:op/pow_d' requires a constant exponent") and answers the base's cotangent
 // only -- `dy * (n * a ^ (n - 1))`. The grouping is that one: the slope `w * x ^ (w - 1)` is
 // built first and the cotangent multiplies it, which is the same product `pow_d_t` writes above

@@ -21,6 +21,25 @@ include(${PROJECT_SOURCE_DIR}/cmake/camel_module.cmake)
 set(_camel_test_pass_sources "")
 file(GLOB _camel_test_pass_sources CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
 list(REMOVE_ITEM _camel_test_pass_sources "${CMAKE_CURRENT_SOURCE_DIR}/module.cpp")
+# Three moved passes drive modules that a package may leave out; the pass and its call into the
+# module are compiled only when that module is part of this build.
+set(_camel_test_links "")
+set(_camel_test_definitions "")
+foreach(_module IN ITEMS tensor graph tiles)
+    if(${_module} IN_LIST _camel_modules)
+        list(APPEND _camel_test_links ${_module})
+        string(TOUPPER ${_module} _upper)
+        list(APPEND _camel_test_definitions CAMEL_TEST_WITH_${_upper}=1)
+    else()
+        if(_module STREQUAL "tensor")
+            list(REMOVE_ITEM _camel_test_pass_sources "${CMAKE_CURRENT_SOURCE_DIR}/index_eval_test.cpp")
+        elseif(_module STREQUAL "graph")
+            list(REMOVE_ITEM _camel_test_pass_sources "${CMAKE_CURRENT_SOURCE_DIR}/graph_probe_test.cpp")
+        elseif(_module STREQUAL "tiles")
+            list(REMOVE_ITEM _camel_test_pass_sources "${CMAKE_CURRENT_SOURCE_DIR}/tiles_region_test_pass.cpp")
+        endif()
+    endif()
+endforeach()
 if(NOT _camel_test_pass_sources)
     message(FATAL_ERROR
         "test/passes/test has no pass source beside its module.cpp: the `test::` passes would be missing from "
@@ -32,5 +51,11 @@ add_camel_module(
     NAME test
     SOURCES ${_camel_test_pass_sources} module.cpp
     EXTRA_INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/include
+    LINK_MODULES ${_camel_test_links}
     COMPILER
 )
+# The module helper only forwards EXTRA_DEFINITIONS on Windows; the test module needs these on every
+# platform, so the object target carries them directly.
+if(_camel_test_definitions)
+    target_compile_definitions(test_cmo_objects PRIVATE ${_camel_test_definitions})
+endif()

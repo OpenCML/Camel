@@ -212,7 +212,7 @@ export func strip_debug_prints::<F>(f: F) => F! when is_function::<F>() {
 - `src/stdlib/graph.cml`：公开面已删除 `graph_of`、`graphs_of`、`open`、`commit`、`abort`、`Txn<F>`；`add_constant` 暂留（`inline(at, () => v)` 是它的一般形式）。块的降级仍要取块根、开草稿与提交，它们是 `graph.cml` 里不导出的内部算子，降级按算子 id 查表调用，程序写不出它们的名字。查询与编辑算子的签名不变；`inline`、`outline`、`order`、`exit`、`fuse` 已落地。
   - 句柄的块作用域不进类型：编译器在构建函数体时记下每个函数图写在哪种作用域里（`view` 块体、`edit` 块体、签名里提到句柄类型的帮助函数、其他函数；lambda 取它所在的作用域），类型检查之后按这份记录报三条命名错误：`HandleLeavesBlock`（`view` 块的值或块值里的闭包带着句柄）、`HandleOutsideBlock`（非块、签名里也没有句柄的函数里出现句柄类型的值）、`EditNeedsEditBlock`（改图算子写在 `view` 块里）。记录只在编译器里，不进类型、不进图。已知的缺口：经由帮助函数传递的句柄不区分来自哪个块，所以两个块的句柄混用、`edit` 块的句柄交给 `view` 块里调用的帮助函数再去改，这两种不报错。
 - 用 Camel 写的遍（`lib/opt/opt.cml` 的 `fold`/`cse`/`dce`、`examples/case-study/edits.cml`、`test/cases/modules/graph_pass/*`）：`open … commit` 改写成 `edit d = f { … }`；只读分析改写成 `view`。遍的形状不变，仍是 `(f: F) => F!`。
-- `probe_handle`、`check_pass_boundary` 保持函数形式：它们取函数值而不取句柄。
+- `check_pass_boundary` 保持函数形式：它取函数值而不取句柄。`probe_handle` 是测试专用的遍（`test::probe_handle`），不再作为 graph 模块的函数导出。
 - 测试：每条现有的 `Txn` 用例改写；另加反例，各报一条具名诊断：句柄作为块的值交出、存进块外的 `Ref`、被离开的闭包带走、图算子写在块外、`view` 的节点交给 `replace`。
 
 ## 12. 示例：报错的样子

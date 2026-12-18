@@ -2814,8 +2814,7 @@ size_t GraphDraft::dissolveUnorderedGates() {
             // A GATE waits on the sync chain's tail (docs/design/effects/edges.cn.md 5.3): its wait
             // is a **sync predecessor**, and 5.3 keeps a GATE with one -- it "may not be deleted,
             // and may not be replaced by its input, unless its sync predecessor is already gone".
-            // A gate whose wait is a control input keeps the old condition. A gate with
-            // neither waits on nothing, and is plain forwarding.
+            // A gate with no sync predecessor waits on nothing, and is plain forwarding.
             if (!syncInputsOf(id).empty()) {
                 continue;
             }

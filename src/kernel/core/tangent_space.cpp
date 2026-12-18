@@ -101,7 +101,8 @@ TangentSpaceAnswer answerOf(const Type *primal) {
     }
     if (type::isFloatingScalar(primal->code())) {
         // `float`, `f32`, and the two reduced-precision floats: a narrow float is a float, so its
-        // tangent is a value of the same type (derivative.cpp registers the same two that way).
+        // tangent is a value of the same type (the builtin tangent spaces register all four that
+        // way).
         return {TangentSpaceKind::Self, const_cast<Type *>(primal)};
     }
     if (DerivativeRegistry::instance().isDiscrete(primal)) {

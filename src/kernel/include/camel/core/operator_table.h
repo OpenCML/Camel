@@ -149,6 +149,8 @@ inline constexpr OperId kWellKnownCount = 16; // kNoOper included
 namespace uri {
 inline constexpr std::string_view StructAppendArr      = "std:struct/append_arr";
 inline constexpr std::string_view StructAppendArrOwned = "std:struct/append_arr_owned";
+inline constexpr std::string_view StructCopyArr        = "std:struct/copy_arr";
+inline constexpr std::string_view StructLastArr        = "std:struct/last_arr";
 inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
 /// The length of a string's code points and the one character at a code point: the same pair of
 /// names a string needs that `StructLenArr` and `IndexArr` are for an array. A reader that walks a
@@ -156,6 +158,7 @@ inline constexpr std::string_view StructLenArr         = "std:struct/len_arr";
 /// table for both, and its own file spells neither (architecture, section 7).
 inline constexpr std::string_view StructLenStr         = "std:struct/len_str";
 inline constexpr std::string_view IndexStr             = "std:op/idx_str";
+inline constexpr std::string_view TangentAddArr        = "std:tangent/add_arr";
 inline constexpr std::string_view TangentScatterAddArr = "std:tangent/scatter_add_arr";
 inline constexpr std::string_view TangentInitArr       = "std:tangent/init_arr";
 inline constexpr std::string_view TangentLastArr       = "std:tangent/last_arr";
@@ -174,6 +177,8 @@ inline constexpr std::string_view IntToFloat      = "std:op/ltod";
 /// not the backend's. `IntToFloat` above is the same kind of name for `std:op/ltod`.
 inline constexpr std::string_view FloatToDouble  = "std:op/ftod";
 inline constexpr std::string_view DoubleToFloat  = "std:op/dtof";
+inline constexpr std::string_view DoubleToDouble = "std:op/dtod";
+inline constexpr std::string_view FloatToFloat   = "std:op/ftof";
 inline constexpr std::string_view MultiplyDouble = "std:op/mul_d";
 inline constexpr std::string_view SubtractDouble = "std:op/sub_d";
 inline constexpr std::string_view AddInt64       = "std:op/add_l";
@@ -209,6 +214,8 @@ inline constexpr std::string_view DivideFloat16              = "std:op/div_f6";
 inline constexpr std::string_view DivideBFloat16             = "std:op/div_bf";
 inline constexpr std::string_view DivideInt32                = "std:op/div_i";
 inline constexpr std::string_view DivideInt64                = "std:op/div_l";
+inline constexpr std::string_view PowerDouble                = "std:op/pow_d";
+inline constexpr std::string_view PowerFloat                 = "std:op/pow_f";
 inline constexpr std::string_view NegateDouble               = "std:op/neg_d";
 inline constexpr std::string_view NegateFloat                = "std:op/neg_f";
 inline constexpr std::string_view NegateFloat16              = "std:op/neg_f6";

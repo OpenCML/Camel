@@ -15,7 +15,7 @@ from camel_arg import camel_from_argv  # noqa: E402
 EXE, ARGV = camel_from_argv(ROOT)
 env = dict(os.environ)
 p = subprocess.run([EXE, str(Path(__file__).with_name("region_execution.cml")),
-                    "tiles::test_outline_resident", "std::jgir"],
+                    "test::test_outline_resident", "std::jgir"],
                    cwd=ROOT, env=env, capture_output=True, text=True)
 assert p.returncode == 0, p.stderr
 prefix, payload = p.stdout.split("\n", 1)

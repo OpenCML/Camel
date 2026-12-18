@@ -685,14 +685,16 @@ int runCommand(int argc, char *argv[]) {
                 std::vector<camel::runtime::fact::KindId> wantedOlder;
                 const bool allKinds = Inspect::dumpFacts;
                 if (!allKinds) {
-                    const camel::facts::KindId kind = camel::facts::findKind(Inspect::factKind);
-                    if (kind != camel::facts::kNoKind) {
-                        wantedFacts.push_back(kind);
-                    } else if (
-                        const camel::runtime::fact::KindId older =
+                    // Both registries answer the shared key table; a kind id names one store's
+                    // record, so the older store answers first and the framework answers the rest.
+                    if (const camel::runtime::fact::KindId older =
                             camel::runtime::fact::findKind(Inspect::factKind);
                         older != camel::runtime::fact::kNoKind) {
                         wantedOlder.push_back(older);
+                    } else if (
+                        const camel::facts::KindId kind = camel::facts::findKind(Inspect::factKind);
+                        kind != camel::facts::kNoKind) {
+                        wantedFacts.push_back(kind);
                     } else {
                         os << factKindAbsent(
                                   Inspect::factKind,

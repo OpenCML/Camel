@@ -727,16 +727,6 @@ export native func operator ==(a: TypeRef, b: TypeRef) => bool from 'graph:eq'
 export native func operator ==(a: Op, b: Op) => bool from 'graph:eq'
 export native func operator ==(a: Tag, b: Tag) => bool from 'graph:eq'
 
-/// The self-test of two checks that answer "a node the program has": makes a handle that claims a
-/// node the program does not have and reports whether the claim was refused where the handle was
-/// made; then asks `nodeRegion` of the same wrong ref, after printing the body region of a node
-/// that is there. It is a test, in no pipeline, and naming it is the whole switch: `HANDLE_PROBE
-/// allowed a node that is there` (the control), `HANDLE_PROBE refused: ...` for the node that is
-/// not, then `REGION_PROBE body region of node 0: 0` and, instead of a third answer, the abort the
-/// region guard raises -- 0 is the body, so a node that is not there has no region to be given.
-/// @example probe_handle(func (x: int) => int { x + 1 })    // the self-test, as a function a pipeline can name
-export func probe_handle::<F>(f: F) => F! when is_function::<F>()
-
 /// Explicitly checks standard ambient resource/access-mode support and matched effect ordering
 /// between two functions, plus the normal port, entry/exit and effect-credential admission checks.
 /// Returns `after` on success. This comparison is not an observational-equivalence proof:

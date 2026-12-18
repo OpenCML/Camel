@@ -1230,13 +1230,6 @@ Context::installRuntimeProgram(const camel::runtime::Program *program) {
     return program;
 }
 
-const camel::runtime::Program *
-Context::adoptRuntimeProgram(const camel::runtime::Program *program) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->adoptRoot(program);
-    return program;
-}
-
 bool Context::installRuntimeProgramIfCurrent(
     const camel::runtime::Program *expected, const camel::runtime::Program *program) {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
@@ -1249,11 +1242,6 @@ bool Context::installRuntimeProgramIfCurrent(
 const camel::runtime::Program *Context::currentRuntimeProgram() const {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     return runtimeGraphMgr_->root();
-}
-
-void Context::clearRuntimeGraphs() {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->clear();
 }
 
 camel::runtime::Program *Context::reserveProgram() {
@@ -1303,11 +1291,6 @@ void Context::enterRun() {
 void Context::leaveRun() {
     GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
     runtimeGraphMgr_->leaveRun();
-}
-
-void Context::releaseRuntimeGraph(camel::runtime::GCGraph *graph) {
-    GUARD(runtimeGraphMgr_ != nullptr, "Runtime graph manager is not initialized.");
-    runtimeGraphMgr_->release(graph);
 }
 
 void Context::noteUnboundRuntimeGraph(camel::runtime::GCGraph *graph) {

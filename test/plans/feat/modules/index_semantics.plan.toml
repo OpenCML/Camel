@@ -124,10 +124,10 @@ has(one('pooled', 'nn:max_pool2d'), 'norm 0   (d0, d1, stride*d2 + d4 - pad, str
 # declaration with. The core's slice is covered by the queries below and by the core's own cases.
 [[tests]]
 name = "declaration_evaluator"
-desc = "tensor::test_index_eval (test-only), the declaration evaluator of design section 12: for every declared tensor operator and nn's pooling, deterministic pseudo-random calls (empty, size-1 and broadcast axes, negative axes, absent optional arguments, NaN, infinities, signed zeros, subnormals, int64 and bool elements) are executed from the declaration alone (domain, access maps with their validity policies, write map, reduction law) and compared with the CPU kernel: the same bits (exp and log within their declared 2 ulp), or both faulting. Every map is checked for soundness on the way (reads in range, writes inside the result, a unique write written exactly once). The facts that give no instance are queried too: unknown rank, Q9 broadcasts, constants that are not constant, a slice step of 0, a slice bound out of range or negative (a fault, design principles 3.9), mixed matmul dtypes. The core's own slice node, `:op/slice_sub`, has no module kernel left to be executed here (the module's slice is gone with its operator, and the query list below is what covers its declaration): a slice whose axis extent is not known still has an instance, its written bounds entering the declaration as checks against [0, n], and so does a backward one, which the core's reading accepts."
+desc = "test::test_index_eval (test-only), the declaration evaluator of design section 12: for every declared tensor operator and nn's pooling, deterministic pseudo-random calls (empty, size-1 and broadcast axes, negative axes, absent optional arguments, NaN, infinities, signed zeros, subnormals, int64 and bool elements) are executed from the declaration alone (domain, access maps with their validity policies, write map, reduction law) and compared with the CPU kernel: the same bits (exp and log within their declared 2 ulp), or both faulting. Every map is checked for soundness on the way (reads in range, writes inside the result, a unique write written exactly once). The facts that give no instance are queried too: unknown rank, Q9 broadcasts, constants that are not constant, a slice step of 0, a slice bound out of range or negative (a fault, design principles 3.9), mixed matmul dtypes. The core's own slice node, `:op/slice_sub`, has no module kernel left to be executed here (the module's slice is gone with its operator, and the query list below is what covers its declaration): a slice whose axis extent is not known still has an instance, its written bounds entering the declaration as checks against [0, n], and so does a backward one, which the core's reading accepts."
 kind = "behavior"
 case = "../../../cases/modules/tensor/index_semantics.cml"
-args = ["${case}", "tensor::test_index_eval"]
+args = ["${case}", "test::test_index_eval"]
 
 expect_exit = 0
 timeout_ms = 60000
@@ -174,7 +174,7 @@ for (const l of [
 [[tests]]
 name = "evaluator_is_not_in_a_pipeline"
 tier = "slow"
-desc = "tensor::test_index_eval is a test-only pass: the tensor module contributes it, but no pipeline adds it, so a run that names no pass prints no evaluation."
+desc = "test::test_index_eval is a test-only pass: the test module contributes it, but no pipeline adds it, so a run that names no pass prints no evaluation."
 kind = "behavior"
 case = "../../../cases/modules/tensor/index_semantics.cml"
 args = ["${case}"]

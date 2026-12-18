@@ -25,13 +25,11 @@
  *   DraftNodeHeader::origin                  originOf
  *   DraftNodeHeader::region                  regionOf
  *   DraftNodeView::normInputs/withInputs     inputs(ref, Normal) / inputs(ref, Context)
- *   DraftNodeHeader::ctrlInputCount          nothing: a control input is not an edge of its own.
- *                                            What it said first is the region the node is in;
- *                                            what it said second is a wait, which
- *                                            predecessors(ref, Wait) answers
- *   normUsersOf / withUsersOf                users(ref, Normal) / users(ref, Context)
- *   (both input groups at once)              predecessors(ref, Data) / successors(ref, Data)
- *   DraftNodeView::syncInputs                predecessors(ref, Sync)
+ *   (there is no control-input group)        nothing: "this node belongs to that arm" is the region
+ *                                            the node is in, and "this one runs after that one" is
+ * a wait, which predecessors(ref, Wait) answers normUsersOf / withUsersOf                users(ref,
+ * Normal) / users(ref, Context) (both input groups at once)              predecessors(ref, Data) /
+ * successors(ref, Data) DraftNodeView::syncInputs                predecessors(ref, Sync)
  *   DraftNodeView::orderInputs               predecessors(ref, Order)
  *   DraftNodeView::syncUsers/orderUsers      successors(ref, Sync) / successors(ref, Order)
  *   DraftNodeView::waitInputs/waitUsers      predecessors(ref, Wait) / successors(ref, Wait)

@@ -27,8 +27,8 @@
  * the area has (`staticSlotCount`) without the array itself.
  *
  * The vocabulary is nine kinds, four kinds of edge and "which region a node is in" (section 1); the
- * fourth kind is the wait, which the vocabulary lists as one reading of two forms (the
- * control-input paragraph below).
+ * fourth kind is the wait, which is the sync predecessors now that control inputs are gone (the
+ * wait paragraph below).
  * Four readings differ from today's graph, and every reader still using the old reading is what the
  * first migration deletes:
  *  - FILL and ACCS are not kinds: they are operators, declared in `lib/std` like any other (plan
@@ -49,15 +49,13 @@
  *  - there is no node for the merge of a branch: a PICK owns one region per arm and its value is
  *    the selected arm's result.
  *  - DEAD does not appear: a dead place is a tombstone of the numbering, not a node.
- *  - a control input is not an edge of its own. What it said first -- "this node belongs to that
- *    arm" -- is said by the region a node belongs to. What it said second -- "this one runs after
- *    that one" -- is a wait, and a wait is written in either of two forms: a representation keeps
- *    the third run of the node's input table beside its sync edges, which is why
- *    `GCGraph::waitInputsOf` unions the two rather than answering either one. This face answers the
- *    union as one edge kind, `EdgeKind::Wait`: a reader asking "does this node wait for that one"
- *    asks once and gets the same answer whichever form the wait was written in
- *    (docs/design/effects/edges.cn.md 1, 1.5). `predecessors(Sync)` stays the sync half alone, for
- *    the reader that wants the chain rather than the wait. What the face does answer is the other
+ *  - there is no control-input edge group. "This node belongs to that arm" is said by the region a
+ *    node belongs to. "This one runs after that one" is a sync edge (the statement written before
+ *    it in its `sync` block, which carries "used") or an order edge (orders two nodes where both
+ *    run, and carries no "used"). The control inputs are gone, so a wait is the sync predecessors:
+ *    `GCGraph::waitInputsOf` and `GraphDraft::waitInputsOf` answer that list, and this face answers
+ *    it as `EdgeKind::Wait`; `predecessors(Sync)` is the same list and `predecessors(Order)` is the
+ *    order predecessors (docs/design/effects/edges.cn.md 1). What the face does answer is the other
  *    half of the old reading: a GATE's value is its single data input, so nothing counts "the first
  *    input is the value" any more.
  *
@@ -171,11 +169,9 @@ enum class EdgeKind : std::uint8_t {
     Sync = 1,
     /// Orders the two nodes where both run, and carries no "used".
     Order = 2,
-    /// Everything that makes `ref` run after another node, in either form a wait is written in:
-    /// the sync half above and the control input a representation keeps in the third run of the
-    /// node's input table (file comment). A pair the two forms both name is answered once. This is
-    /// `GCGraph::waitInputsOf` / `GraphDraft::waitInputsOf` as one kind, so a reader that asks
-    /// "does this node wait for that one" does not have to know which form the program wrote.
+    /// The sync predecessors: what makes `ref` run after another node and be used with it. The
+    /// control inputs are gone, so this answers the same list as `Sync`; it stays as the reader's
+    /// question "does this node wait for that one" (file comment).
     Wait = 3,
 };
 
@@ -502,20 +498,20 @@ class GraphView {
     /// One query for the three kinds, because section 1 makes an edge one notion: a liveness walk
     /// that follows a data port and a sync edge asks the same question twice rather than calling
     /// two APIs. `Sync` is the frozen graph's `syncInputsOf` and the draft's, and it
-    /// is also what a node waits for -- the control inputs are gone (file comment), so nothing has
-    /// to union two kinds. `Order` is the frozen graph's `orderInputsOf`, the one kind no reader of
-    /// the old face could ask for at all.
+    /// is also what a node waits for -- the control inputs are gone (file comment), so `Wait`
+    /// answers the same list. `Order` is the frozen graph's `orderInputsOf`, the one kind no reader
+    /// of the old face could ask for at all.
     ///
-    /// A vector, where a port list is a span: the answer for `Wait` joins two groups, and a draft
-    /// keeps its lists in its own tail, so the list cannot be handed out where it lies.
+    /// A vector, where a port list is a span: a draft keeps its lists in its own tail, so the list
+    /// cannot be handed out where it lies.
     virtual std::vector<NodeRef> predecessors(NodeRef ref, EdgeKind kind) const = 0;
     /// The nodes `ref` must run before, along one kind of edge -- the same four kinds read the
     /// other way, and the answer `predecessors` does not give: the readers of this stage walk a
     /// graph forwards, and a scheduler, a chain membership test and "who follows this statement"
     /// all ask for the other end. `successors(ref, Data)` is `users(ref, Normal)` followed by
     /// `users(ref, Context)`; `Sync` and `Order` are the users the two groups name; `Wait` is
-    /// the union of the wait forms, as `predecessors` answers it (file comment). A vector for the
-    /// same reason `predecessors` is one.
+    /// the sync users, as `predecessors` answers it (file comment). A vector for the same reason
+    /// `predecessors` is one.
     virtual std::vector<NodeRef> successors(NodeRef ref, EdgeKind kind) const = 0;
     /// Every edge of one kind, as (pred, user) pairs, in the order the representation stores them
     /// -- a `sync` block's chain read as one table, and the order edges beside it. Replaces the

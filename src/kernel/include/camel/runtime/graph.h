@@ -1081,7 +1081,8 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::span<const std::byte> nodePayloadBytes(gc_node_ref_t ref) const;
     /**
      * The version of node `ref`, as a hash of what it is: its record (kind, flags, slot, type),
-     * the nodes it consumes (Norm, then With, then Ctrl, in order) and its payload. Two versions
+     * the nodes it consumes (Norm, then With, in order), its order and sync predecessors, and its
+     * payload. Two versions
      * of a graph that carry the same node at the same place hash the same, whatever else of the
      * graph changed, and a node whose record moved to another chunk hashes the same as well (the
      * offsets it holds are read as counts). 0 for a ref that is not a node.

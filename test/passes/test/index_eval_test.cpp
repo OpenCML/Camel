@@ -2,22 +2,22 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * TEST-ONLY: the declaration evaluator (see index_eval.h).
+ * TEST-ONLY: the declaration evaluator (see index_eval_test.h).
  *
  * The scalar functions of the elementwise operators and the folding of the reduction laws are
  * written here independently of the kernels (no call into minmax.h or the kernels' loops): an
  * evaluator that shared the kernels' code would agree with them by construction.
  */
 
-#include "index_eval.h"
+#include "index_eval_test.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/utils/int_div.h"
 
-#include "../interop.h"
-#include "../ops/indexing.h"
-#include "../ops/registry.h"
-#include "../ops/support.h"
-#include "../type.h"
+#include "src/stdlib/tensor/interop.h"
+#include "src/stdlib/tensor/ops/indexing.h"
+#include "src/stdlib/tensor/ops/registry.h"
+#include "src/stdlib/tensor/ops/support.h"
+#include "src/stdlib/tensor/type.h"
 #include "camel/core/mm.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/array.h"
@@ -31,6 +31,7 @@
 #include <format>
 #include <functional>
 #include <map>
+#include <memory>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -1395,6 +1396,12 @@ IndexEvalTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         entries.size(), total.cases, total.agree, total.faults, total.points, total.unsound,
         total.mismatches, total.missing);
     return program;
+}
+
+void registerTensorIndexEvalTestPass() {
+    registerModulePass("test:test_index_eval", [](const core::context::context_ptr_t &ctx) {
+        return std::make_unique<IndexEvalTestPass>(ctx);
+    });
 }
 
 } // namespace camel::tensor::passes

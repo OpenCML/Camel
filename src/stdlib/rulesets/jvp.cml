@@ -1174,7 +1174,7 @@ export rule jvp_divide::<T>(x: T[...], w: T[...]) when is_float::<T>() { divide(
 // module's private function, and this one is not `export`ed.
 //
 // The core binds this key in its forward table (`:op/idx_arr` -> `rulesets.jvp`, `index_into` at two
-// operands, lib/std/builtin/operators/derivative.cpp), and the binding and this rule have to land
+// operands, src/kernel/core/forward.cpp), and the binding and this rule have to land
 // together: a binding with no rule answers "no rule", and a rule with no binding is a key no
 // transform asks for.
 
@@ -1277,7 +1277,7 @@ export rule jvp_idx_arr_axis::<T>(xs: T[...], i: int, at: int) { index_into_axis
 // index and axis are integers, which have no tangent and do not enter the right side.
 //
 // The reverse halves are `rulesets/transpose.cml`'s `scatter_into_t` and `scatter_into_axis_t`;
-// the engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterAddArrayVjp`.
+// the engine's own reverse is `src/stdlib/autodiff/builtin_rules.cpp#scatterAddArrayVjp`.
 
 /// `d(scatter_into(base, i, delta)) = scatter_into(dbase, i, ddelta)`: the write is linear and
 /// the index has no tangent.
@@ -1307,7 +1307,7 @@ export rule jvp_scatter_into_axis::<T>(base: T[...], i: int, delta: T[...], at: 
 // `jvp_slice` state.
 //
 // The reverse halves are `rulesets/transpose.cml`'s `scatter_rows_t` and `scatter_slice_t`; the
-// engine's own reverse is `lib/std/builtin/operators/derivative.cpp#scatterTakeArrayVjp` and
+// engine's own reverse is `src/stdlib/autodiff/builtin_rules.cpp#scatterTakeArrayVjp` and
 // `#scatterSliceArrayVjp`.
 
 /// `d(scatter_rows(xs, indices, delta, axis)) = scatter_rows(dxs, indices, ddelta, axis)`: the

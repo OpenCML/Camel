@@ -1,7 +1,7 @@
 /**
  * Both halves of `scatter_into` and its axis call form (`lib/rulesets/jvp.cml`,
  * `lib/rulesets/transpose.cml`), read against the engine's own reverse
- * (`scatterAddArrayVjp`, `lib/std/builtin/operators/derivative.cpp`) and against arithmetic
+ * (`scatterAddArrayVjp`, `src/stdlib/autodiff/builtin_rules.cpp`) and against arithmetic
  * worked out by hand.
  *
  * `scatter_into(base, i, delta)` adds `delta` at position `i`; the forward tangent is the same

@@ -387,7 +387,7 @@ RewriteStats DraftWritings::rewrite(
         };
 
         // One rule's first match at a root, with everything the application of it needs: the
-        // bindings, the control inputs the match read (what the replacement has to wait for), the
+        // bindings, the waits the match read (what the replacement has to wait for), the
         // operator terms the left side read below its root (what may leave the chain with it) and
         // the remainder of the last match taken, which the caller's deletion guards ask about.
         struct RootMatch {
@@ -683,12 +683,11 @@ RewriteStats DraftWritings::rewrite(
             // block's chain with it (below, before the place is handed over).
             std::vector<gc_node_ref_t> matchedTerms;
             // A statement of a `sync` block is ordered by the statement written before it, and
-            // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); a control input
-            // is the other kind of wait such a statement carries, and one taken from the node
-            // already sits in `matchedWaits`. Both are "everything the match read that ordered
-            // it" (below): a law over data inputs
-            // is sound whatever the node is ordered after, and the writing that replaces it
-            // must not be moved across an effect, whichever kind of wait named that effect.
+            // that edge is a sync edge (docs/design/effects/edges.cn.md 1.5); that is the wait
+            // such a statement carries, and each one taken from the node already sits in
+            // `matchedWaits`. It is "everything the match read that ordered it" (below): a law over
+            // data inputs is sound whatever the node is ordered after, and the writing that
+            // replaces it must not be moved across an effect.
             for (gc_node_ref_t wait : draft_.waitInputsOf(node)) {
                 if (std::find(matchedWaits.begin(), matchedWaits.end(), wait) ==
                     matchedWaits.end()) {
@@ -1506,11 +1505,11 @@ RewriteStats DraftWritings::rewrite(
                             }
                         }
                     }
-                    // Everything the match read that ordered it: the root's own control inputs and
-                    // those of the operator terms the law stops reading. A law over data inputs is
-                    // sound whatever the node is ordered after, but the engine must not move the
-                    // computation across an effect, so the writing that replaces it waits for all of
-                    // them (design principles 3.3, 3.4).
+                    // Everything the match read that ordered it: the root's own waits and those of
+                    // the operator terms the law stops reading. A law over data inputs is sound
+                    // whatever the node is ordered after, but the engine must not move the
+                    // computation across an effect, so the writing that replaces it waits for all
+                    // of them (design principles 3.3, 3.4).
                     const std::vector<gc_node_ref_t> &waits = chosenWaits;
                     // A node that already existed cannot be made to wait without risking a cycle. A
                     // statement block's chain is rebuilt below instead of moving the root's waits.

@@ -4,7 +4,7 @@
  * type leaves open stays a parameter without a value, an unknown rank or a broadcast where an
  * extent may or may not be 1 gives none (design Q9). A reduction shows the freedom its law
  * leaves, with the node's permission tags.
- * The declaration evaluator (tensor::test_index_eval) runs on this program too: it needs the
+ * The declaration evaluator (test::test_index_eval) runs on this program too: it needs the
  * tensor and nn modules loaded.
  */
 

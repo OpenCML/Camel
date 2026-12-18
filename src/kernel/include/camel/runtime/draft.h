@@ -1304,11 +1304,11 @@ class GraphDraft : public camel::graph::Graph {
     /// `replaceAllValueUses`'s.
     void replaceCompletionRefs(gc_node_ref_t oldId, gc_node_ref_t newId);
     void replaceAllValueUses(gc_node_ref_t oldId, gc_node_ref_t newId);
-    /// Removes GATEs that wait on nothing (no control input): such a gate only forwards its value,
-    /// so its users read the value directly. Rewrites that remove what a gate waited on (a pruned
-    /// branch, a constant an inlined gate was ordered after) leave them behind. A gate that is the
-    /// head or tail of a branch arm is kept; when it waits on nothing it is made to wait on its
-    /// PICK. Returns the number removed.
+    /// Removes GATEs that wait on nothing (no sync predecessor): such a gate only forwards its
+    /// value, so its users read the value directly. Rewrites that remove what a gate waited on (a
+    /// pruned branch, a constant an inlined gate was ordered after) leave them behind. A gate that
+    /// is the head or tail of a branch arm is kept; when it waits on nothing it is made to wait on
+    /// its PICK. Returns the number removed.
     size_t dissolveUnorderedGates();
     /// Writes every order edge that reaches into a control region on the node that owns that
     /// region (docs/design/effects/edges.cn.md 4.6): an arm or a part of a loop runs as a whole
@@ -1952,22 +1952,22 @@ bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape = fals
 
 /// Whether a node carries the program's order instead of being a value a pass may compute for
 /// itself: a call runs a graph, a branch, join, sync or loop runs (or orders) what it holds, a gate
-/// waits -- for its control inputs, or for the sync edge the chain of a `sync` block is written as
-/// (docs/design/effects/edges.cn.md 5.3) -- and every other node that is not freely schedulable (an
+/// waits -- for the sync edge the chain of a `sync` block is written as (docs/design/effects/
+/// edges.cn.md 5.3) -- and every other node that is not freely schedulable (an
 /// operator with an effect, one that may fault, one that must run where the program writes it, a
 /// conversion that can fail). The rewrite engine and the generic passes refuse to reorder, drop or
 /// recompute such a node.
 bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node);
 
 /// Whether a node is a pure computation that no statement waits for and that waits for none: an
-/// operator that may be recomputed, or a conversion, with no control, order or sync edge on either
+/// operator that may be recomputed, or a conversion, with no order or sync edge on either
 /// side. Nothing anchors it, so when nothing reads its value it is not run and not kept, even if it
 /// may fault (design principles 3.1: a node runs iff the run uses it); a node on a chain is a
 /// statement and stays.
 bool isUnanchoredPure(const GraphDraft &draft, gc_node_ref_t node);
 
 /// Whether the node is a closure definition nothing can call: a FUNC node the graph does not export
-/// (`closureNodes`), with no control, order or sync edge on either side. A FUNC node is a value,
+/// (`closureNodes`), with no order or sync edge on either side. A FUNC node is a value,
 /// not a statement (design principles 3.1): what runs is the CALL of it, so an unread definition
 /// runs nothing, drops no effect and faults nothing. What it captured is read only by its body,
 /// which is why letting it go is what leaves a write nothing else reads a dead write (9.7).

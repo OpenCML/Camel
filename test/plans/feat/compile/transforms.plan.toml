@@ -513,7 +513,7 @@ timeout_ms = 20000
 #     The array code is shared by two kinds whose zeros are different operators -- a numeric array's
 #     is `tensor:zeros_like` (`modules/tensor/ops/gradient_ops.cpp#registerTensorTangentSpace`) and an
 #     array of values the core holds one slot each is `:tangent/zeros_arr`
-#     (`src/kernel/builtin/operators/derivative.cpp#registerBuiltinDerivatives`) -- so a `float[...]` value
+#     (`src/stdlib/autodiff/builtin_rules.cpp#registerBuiltinVjpRules`) -- so a `float[...]` value
 #     reached a kernel that answers only the second kind and threw
 #     "autodiff: a zero tangent array needs an array with a tangent".
 #   * and it handed that operator `ports[port]`, a node of the **source** graph. A parameter a

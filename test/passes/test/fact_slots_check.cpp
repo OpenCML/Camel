@@ -222,19 +222,22 @@ FactSlotsTestPass::apply(const camel::runtime::Program *program, std::ostream &o
                 capacity < kPastAFixedTable);
         }
 
-        // A fixed table stopped below thirty-two kinds. The registry is raised past that number
-        // here, so that a slot published for a kind at or past `kPastAFixedTable` is a slot a
-        // fixed table could not have had, whatever the core registered before this pass ran.
+        // A fixed table stopped below thirty-two kinds. The registry is raised past that id here,
+        // so that a slot published for a kind at or past `kPastAFixedTable` is a slot a fixed table
+        // could not have had, whatever the core registered before this pass ran. The shared kind
+        // directory numbers the runtime fact store's kinds too, so the highest id is not the
+        // number of this store's kinds.
         std::uint32_t registered = 0;
         const auto nextProbe     = [&registered]() {
             const std::string key = std::format("test.fact_slots_probe_{}", registered);
             ++registered;
             return registerProbeKind(key);
         };
-        while (camel::facts::registeredKinds().size() <= kPastAFixedTable) {
+        while (camel::facts::registeredKinds().empty() ||
+               camel::facts::registeredKinds().back() < kPastAFixedTable) {
             (void)nextProbe();
         }
-        const KindId pastAFixedTable = static_cast<KindId>(camel::facts::registeredKinds().size() - 1);
+        const KindId pastAFixedTable = camel::facts::registeredKinds().back();
         check(os, counts, "kind_registered_past_thirty_two", pastAFixedTable >= kPastAFixedTable);
 
         for (size_t index = 0; index < graphs.size(); ++index) {

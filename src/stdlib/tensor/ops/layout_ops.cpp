@@ -647,7 +647,7 @@ void takeVjp(VjpBuilder &b, const VjpCall &call) {
 // cotangent of the element goes back to the position that was read, and every other position keeps
 // a zero (design principles 9.9: the reverse of a gather is a scatter-add). That is the adjoint the
 // core files for the same read under its own spelling
-// (`src/kernel/builtin/operators/derivative.cpp#idxArrayVjp`), and the position is the node's own
+// (`src/stdlib/autodiff/builtin_rules.cpp#idxArrayVjp`), and the position is the node's own
 // operand.
 //
 // The zeros are `:tangent/zeros_arr` of `t` and not an array built from `length`: a pullback rule

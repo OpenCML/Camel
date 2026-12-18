@@ -55,7 +55,8 @@ enum class GCNodeKind : uint8_t {
     // node of that kind; the number is not reused.
     // A loop (design principles 3.10; docs/design/graph-model 3.5, the LOOP card):
     // Norm inputs the array (For, ForWhile) then the k first values of the state; With inputs
-    // the results of its two regions and the round port; Ctrl inputs ordering. Its condition
+    // the results of its two regions and the round port; its order predecessors carry
+    // ordering. Its condition
     // and body are regions of this graph (GCRegionKind::LoopCond and LoopBody) whose ports are
     // the state (see camel/runtime/loop.h). Its value is the
     // last state: the value when k = 1, the k-tuple when k > 1. A producer may also give it s
@@ -66,12 +67,13 @@ enum class GCNodeKind : uint8_t {
     // A repetition whose rounds have no order against each other: the node and its body region.
     // Norm inputs are the
     // iteration space: one or more equally long collections (an array or a range; the length rule
-    // is the one `zip` uses). With inputs are the value the body region yields for the round. Ctrl
-    // inputs are ordering. Its body is a region of this graph (GCRegionKind::EachBody) whose ports
-    // are the round's elements and its index, and when a comprehension wrote an `if` it has a
-    // condition region too (GCRegionKind::EachCond) whose ports are the same two and whose result
-    // decides whether the round's result is kept; the payload (`GCEachRef` in
-    // camel/runtime/graph.h) says how the rounds' results join: by position (`map` --
+    // is the one `zip` uses). With inputs are the value the body region yields for the round. Its
+    // order predecessors carry ordering. Its body is a region of this graph
+    // (GCRegionKind::EachBody) whose ports are the round's elements and its index, and when a
+    // comprehension wrote an `if` it has a condition region too (GCRegionKind::EachCond) whose
+    // ports are the same two and whose result decides whether the round's result is kept; the
+    // payload (`GCEachRef` in camel/runtime/graph.h) says how the rounds' results join: by position
+    // (`map` --
     // `[e for x in xs]`), kept by position where the round's condition holds (`[e for x in xs if
     // c]`, of which `filter` is the case `e = x`). The kind is the one place "the rounds are
     // independent" stands on the graph: nothing may be ordered by which round ran first, so a write

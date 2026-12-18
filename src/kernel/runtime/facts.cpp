@@ -15,6 +15,7 @@
 #include "camel/runtime/facts.h"
 
 #include "camel/core/operator_table.h"
+#include "camel/facts/kind_registry.h"
 #include "camel/runtime/reachable.h"
 #include "camel/utils/escape.h"
 
@@ -30,9 +31,7 @@ namespace camel::runtime::fact {
 namespace {
 
 struct Registry {
-    std::shared_mutex mutex;
     std::deque<KindInfo> kinds;
-    std::unordered_map<std::string, KindId> byKey;
 };
 
 Registry &registry() {
@@ -239,61 +238,23 @@ std::vector<std::pair<GraphId, gc_node_ref_t>> anchorKeys(std::span<const Anchor
 
 KindId registerKind(KindInfo info) {
     checkKind(info);
-    Registry &r = registry();
-    std::unique_lock lock(r.mutex);
-    if (auto it = r.byKey.find(info.key); it != r.byKey.end()) {
-        const KindInfo &known = r.kinds[it->second];
-        if (known.version != info.version || known.payload != info.payload ||
-            known.cls != info.cls || known.scope != info.scope) {
-            reject(info.key, "registered before as another kind (version, value type, class or scope)");
-        }
-        return it->second;
-    }
-    const KindId id = static_cast<KindId>(r.kinds.size());
-    r.byKey.emplace(info.key, id);
-    r.kinds.push_back(std::move(info));
-    return id;
+    return fact_detail::registerKindIn(
+        fact_detail::KindLibrary::Runtime,
+        registry().kinds,
+        std::move(info));
 }
 
-KindId findKind(std::string_view key) {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    auto it = r.byKey.find(std::string(key));
-    return it == r.byKey.end() ? kNoKind : it->second;
-}
+KindId findKind(std::string_view key) { return fact_detail::findKindIn(registry().kinds, key); }
 
 const KindInfo &kindInfo(KindId kind) {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    if (kind >= r.kinds.size()) {
-        throw std::out_of_range(std::format("no fact kind has the id {}", kind));
-    }
-    return r.kinds[kind]; // a deque never moves its elements
+    return fact_detail::kindInfoIn(registry().kinds, kind, fact_detail::KindLibrary::Runtime);
 }
 
 std::vector<KindId> registeredKinds() {
-    Registry &r = registry();
-    std::shared_lock lock(r.mutex);
-    std::vector<KindId> ids(r.kinds.size());
-    for (KindId id = 0; id < ids.size(); ++id) {
-        ids[id] = id;
-    }
-    return ids;
+    return fact_detail::registeredKindsIn(registry().kinds, fact_detail::KindLibrary::Runtime);
 }
 
-std::string_view statusName(Status status) {
-    switch (status) {
-    case Status::Absent:
-        return "absent";
-    case Status::Valid:
-        return "valid";
-    case Status::Revalidated:
-        return "revalidated";
-    case Status::Stale:
-        return "stale";
-    }
-    return "?";
-}
+std::string_view statusName(Status status) { return fact_detail::statusNameFor(status); }
 
 // ---- Store ---------------------------------------------------------------------------------
 
