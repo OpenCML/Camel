@@ -574,6 +574,20 @@ std::optional<size_t> unstatedParameterForExtentsLaw(
     const WalkContext &ctx, std::string_view uri, std::span<const gc_node_ref_t> operands,
     const std::vector<size_t> &portParameter);
 
+/// One operand's law answer that came back without a cotangent: the refusal the arm walk and the
+/// member walk both report, from the parameter-shape and extents questions through the rank
+/// reading, with each walk's own differences as arguments. `offersExtentsLaw` is the arm walk's
+/// extents question, which the member walk does not ask; `ranksNameNode` is the member walk's
+/// `node=` on the rank refusal. `askForParameterValue` and `portParameter` are the caller's.
+/// Always stops, so the caller returns the failure it answers.
+void refuseOperandCotangent(
+    WalkContext &ctx, gc_node_ref_t ref, std::string_view uri,
+    std::span<const gc_node_ref_t> inputs, size_t position, std::string_view rule,
+    std::string_view why, bool noInstance, std::optional<size_t> unboundSlot, bool refusedAtTheLaw,
+    bool offersExtentsLaw, bool ranksNameNode,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter);
+
 /// Builds the transposed member of one function into state's group and answers whether it did.
 bool buildTransposeMember(
     TransposeState &state, camel::runtime::GCGraph *function, const GraphId member,

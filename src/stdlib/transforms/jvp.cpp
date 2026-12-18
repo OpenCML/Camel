@@ -506,7 +506,7 @@ bool fail(JvpGraph &refusal, JvpGraph &&why) {
 bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
-    JvpGraph &refusal, uint32_t movingWith = 0);
+    JvpGraph &refusal, uint32_t movingWith = 0, bool helpersInlined = false);
 
 bool liftDeclaredReverse(
     LiftState &state, const camel::runtime::GCGraph &function, camel::runtime::GraphId self,
@@ -6095,7 +6095,7 @@ bool JvpLift::run() {
 bool liftGraph(
     LiftState &state, const camel::runtime::GCGraph &function, std::string_view name,
     camel::runtime::GraphId source, camel::runtime::GraphId member, std::ostream &os,
-    JvpGraph &refusal, uint32_t movingWith) {
+    JvpGraph &refusal, uint32_t movingWith, bool helpersInlined) {
     // A function with a `var` parameter answers its result and then the final value of each such
     // parameter, which the caller rebinds. The lifted signature is the pair of the declared result,
     // so the lift would answer a different shape than the graph, and the type a gradient function
@@ -6207,13 +6207,15 @@ bool liftGraph(
         }
     }
     // A branch holds no call to a helper function: the arithmetic of the helper stands in the arm,
-    // as the same arithmetic written there would (`inlinedHelpersOf`).
-    if (TailLoop inlined = inlinedHelpersOf(state.context, state.program, function);
+    // as the same arithmetic written there would (`inlinedHelpersOf`). The lift of a body whose
+    // helpers were just inlined does not inline them again: the flag says so, not the graph's name.
+    if (TailLoop inlined =
+            helpersInlined ? TailLoop{} : inlinedHelpersOf(state.context, state.program, function);
         inlined.graph != nullptr) {
         os << "REINTERP jvp function=" << name << " helpers=inlined\n";
         const camel::runtime::GCGraph &body = *inlined.graph;
         state.loopForms.push_back(std::move(inlined.program));
-        return liftGraph(state, body, name, source, member, os, refusal, movingWith);
+        return liftGraph(state, body, name, source, member, os, refusal, movingWith, true);
     }
     // The one lifted signature: `f`'s `with` list stays its own in every lift, so the graph a
     // callee gets and the type a call site fills in are the same list.

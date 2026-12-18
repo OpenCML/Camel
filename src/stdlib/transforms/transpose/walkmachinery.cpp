@@ -112,6 +112,73 @@ void noteUnstatedParameterOf(WalkContext &ctx, size_t param) {
     ctx.state.refusal.paramType = type;
 }
 
+// The arm walk and the member walk report the same operand failure with two differences: the
+// extents question only the arm asks, and the `node=` only the member prints.
+void refuseOperandCotangent(
+    WalkContext &ctx, gc_node_ref_t ref, std::string_view uri,
+    std::span<const gc_node_ref_t> inputs, size_t position, std::string_view rule,
+    std::string_view why, bool noInstance, std::optional<size_t> unboundSlot, bool refusedAtTheLaw,
+    bool offersExtentsLaw, bool ranksNameNode,
+    const std::function<bool(gc_node_ref_t)> &askForParameterValue,
+    const std::vector<size_t> &portParameter) {
+    if (refusedAtTheLaw) {
+        return;
+    }
+    std::optional<size_t> unstated;
+    if (!noInstance && unboundSlot.has_value() && *unboundSlot < inputs.size()) {
+        const camel::graph::FrozenGraphAdapter face(*ctx.function);
+        unstated = unstatedParameterBehind(
+            &face,
+            inputs[*unboundSlot],
+            portParameter,
+            ctx.function->funcType()->normTypesCount(),
+            ctx.function->nodeCount());
+    }
+    if (!unstated.has_value() && offersExtentsLaw && noInstance) {
+        unstated = unstatedParameterForExtentsLaw(ctx, uri, inputs, portParameter);
+    }
+    if (unstated.has_value()) {
+        refuseMember(ctx, TransposeRefusalCause::ParameterShape, *unstated);
+        noteUnstatedParameterOf(ctx, *unstated);
+        ctx.os << " uri=" << uri << " node=" << ref << " position=" << position
+               << " param=" << *unstated << " param-type=" << ctx.state.refusal.paramType << '\n';
+        return;
+    }
+    if (!noInstance) {
+        if (unboundSlot.has_value() && *unboundSlot < inputs.size() &&
+            askForParameterValue(inputs[*unboundSlot])) {
+            return;
+        }
+        refuseMember(ctx, TransposeRefusalCause::LawReadsAValue);
+        ctx.os << " uri=" << uri << " position=" << position << " unbound-operand="
+               << (unboundSlot.has_value() ? std::to_string(*unboundSlot) : "-")
+               << " operand-types=";
+        for (size_t operand = 0; operand < inputs.size(); ++operand) {
+            const camel::runtime::GCNode *const inputNode = ctx.function->node(inputs[operand]);
+            ctx.os << (operand == 0 ? "" : ",")
+                   << (inputNode != nullptr ? camel::core::type::typeToString(inputNode->dataType())
+                                            : std::string("?"));
+        }
+        ctx.os << " reason=" << why << '\n';
+        return;
+    }
+    refuseMember(ctx, TransposeRefusalCause::RuleRanks);
+    ctx.state.refusal.node = ref;
+    ctx.state.refusal.uri  = std::string(uri);
+    ctx.state.refusal.rule = std::string(rule);
+    {
+        const camel::graph::FrozenGraphAdapter face(*ctx.function);
+        ctx.state.refusal.ranks = operandRanksText(&face, inputs);
+    }
+    ctx.state.refusal.expansion = std::string(why);
+    ctx.os << " uri=" << uri << " rule=" << rule;
+    if (ranksNameNode) {
+        ctx.os << " node=" << ref;
+    }
+    ctx.os << " position=" << position << " ranks=" << ctx.state.refusal.ranks
+           << " operands=" << inputs.size() << " reason=" << why << '\n';
+}
+
 // The cotangent space of a type and of a value, and the two zeros. All four are asked by name from
 // more than one place in the walk, and all four answer a question about a type rather than about a
 // node, which is why they are here and not a family's.

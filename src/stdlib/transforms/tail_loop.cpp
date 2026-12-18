@@ -282,8 +282,7 @@ TailLoop tailLoopOf(
 TailLoop inlinedHelpersOf(
     const camel::core::context::context_ptr_t &context, const rt::Program *program,
     const rt::GCGraph &function) {
-    if (program == nullptr || function.funcType() == nullptr || !function.closureNodes().empty() ||
-        function.name().starts_with("inlined_of_")) {
+    if (program == nullptr || function.funcType() == nullptr || !function.closureNodes().empty()) {
         return notRewritten("");
     }
     // Only a body with a branch has an arm that cannot hold a call: a straight-line body keeps its
@@ -307,7 +306,7 @@ TailLoop inlinedHelpersOf(
     }
     const camel::graph::GraphView &view = function.view();
     rt::GraphDraftGroup group(context, program);
-    const std::string name = "inlined_of_" + std::string(function.name());
+    const std::string name = function.name();
     const GraphId member   = group.reserve(name, name, function.nameComesFromSource());
     auto &draft            = group.transaction(member).edit();
     draft.setFuncType(function.funcType());
