@@ -31,6 +31,8 @@
 #include "builder.h"
 #include "builder_helpers.h"
 
+#include "const_eval.h"
+
 #include "camel/utils/log.h"
 
 #define DEBUG_LEVEL -1
@@ -44,114 +46,7 @@ using namespace camel::core::type;
 
 namespace camel::compile::gir {
 
-namespace {
-
-/// The operators whose value over literals is computed here. `&&`, `||` and the branches are
-/// not calls. `~` is the one bitwise operator of the language (`&` and `|` are the eager
-/// logical operators, `^` is a power, and `bit_and`, `shl` and the rest are functions of the
-/// `math` module): its value over an integer literal is `-x - 1` whatever the width is
-/// (`~5` is `-6` in an `int` and in an `i32`), so it is exact and folds like `-`.
-bool isFoldedOperator(const std::string &group) {
-    static const std::unordered_set<std::string> kGroups = {
-        "__add__",
-        "__sub__",
-        "__mul__",
-        "__div__",
-        "__mod__",
-        "__pow__",
-        "__neg__",
-        "__inv__",
-        "__eq__",
-        "__neq__",
-        "__lt__",
-        "__le__",
-        "__gt__",
-        "__ge__"};
-    return kGroups.contains(group);
-}
-
-bool isComparisonOperator(const std::string &group) {
-    return group == "__eq__" || group == "__neq__" || group == "__lt__" || group == "__le__" ||
-           group == "__gt__" || group == "__ge__";
-}
-
-/// The exact value of `group` over `values` (the operands, left to right); nothing when the
-/// operator has no value here (integer division or a remainder by zero, a power that runs
-/// away, a remainder with a float operand).
-std::optional<literal::Value>
-foldedValueOf(const std::string &group, const std::vector<literal::Value> &values) {
-    if (values.size() == 1) {
-        if (group == "__neg__") {
-            return literal::Value::negate(values[0]);
-        }
-        if (group == "__inv__" && values[0].kind() == literal::Kind::Integer) {
-            // `~x` is `-x - 1` in two's complement, at every width: exact, and independent of
-            // the type the literal will take.
-            std::optional<literal::Value> negated = literal::Value::negate(values[0]);
-            if (!negated.has_value()) {
-                return std::nullopt;
-            }
-            return literal::Value::sub(*negated, literal::Value::fromInt64(1));
-        }
-        return std::nullopt;
-    }
-    if (values.size() != 2) {
-        return std::nullopt;
-    }
-    if (group == "__add__") {
-        return literal::Value::add(values[0], values[1]);
-    }
-    if (group == "__sub__") {
-        return literal::Value::sub(values[0], values[1]);
-    }
-    if (group == "__mul__") {
-        return literal::Value::mul(values[0], values[1]);
-    }
-    if (group == "__div__") {
-        return literal::Value::div(values[0], values[1]);
-    }
-    if (group == "__mod__") {
-        return literal::Value::mod(values[0], values[1]);
-    }
-    if (group == "__pow__") {
-        return literal::Value::pow(values[0], values[1]);
-    }
-    return std::nullopt;
-}
-
-/// The value a comparison of two exact values gives; nothing for any other group.
-std::optional<bool> foldedComparison(
-    const std::string &group, const literal::Value &left, const literal::Value &right) {
-    // A complex number has no order: `<`, `<=`, `>` and `>=` over an imaginary value are
-    // not folded (and the operator table has no overload for them either).
-    if (left.hasImaginaryPart() || right.hasImaginaryPart()) {
-        if (group != "__eq__" && group != "__neq__") {
-            return std::nullopt;
-        }
-    }
-    const int order = left.compare(right);
-    if (group == "__eq__") {
-        return order == 0;
-    }
-    if (group == "__neq__") {
-        return order != 0;
-    }
-    if (group == "__lt__") {
-        return order < 0;
-    }
-    if (group == "__le__") {
-        return order <= 0;
-    }
-    if (group == "__gt__") {
-        return order > 0;
-    }
-    if (group == "__ge__") {
-        return order >= 0;
-    }
-    return std::nullopt;
-}
-
-} // namespace
+using namespace camel::compile::const_eval;
 
 const literal::Value *Builder::literalValueOfGct(const GCT::node_ptr_t &gct) {
     if (gct == nullptr || gct->type() != GCT::NodeKind::DATA) {
@@ -220,37 +115,11 @@ Builder::makeLiteralNode(const literal::Value &value, Type *type, const GCT::nod
 }
 
 std::optional<literal::Value> Builder::foldedLiteralValue(const GCT::node_ptr_t &gct) {
-    if (gct == nullptr) {
-        return std::nullopt;
-    }
-    // A literal written in the program, exactly as written.
-    if (const literal::Value *written = literalValueOfGct(gct); written != nullptr) {
-        return *written;
-    }
-    if (gct->type() != GCT::NodeKind::LINK || gct->size() < 2) {
-        return std::nullopt;
-    }
-    const GCT::node_ptr_t &callee = gct->at(0);
-    if (callee->type() != GCT::NodeKind::DREF) {
-        return std::nullopt;
-    }
-    const std::string &group = callee->name();
-    if (!isFoldedOperator(group) || hasProgramOperatorOverloads(group)) {
-        return std::nullopt;
-    }
-    std::vector<literal::Value> values;
-    for (size_t i = 1; i < gct->size(); ++i) {
-        std::optional<literal::Value> operand = foldedLiteralValue(gct->at(i));
-        if (!operand.has_value()) {
-            return std::nullopt;
-        }
-        values.push_back(std::move(*operand));
-    }
-    // A comparison is a boolean, not a number; only its own call can fold it.
-    if (isComparisonOperator(group)) {
-        return std::nullopt;
-    }
-    return foldedValueOf(group, values);
+    // The exact value of an expression of literals only; the folder is the evaluator's, so
+    // the walk and this entry read the same operators and the same values.
+    return const_eval::foldLiteralExpression(gct, [this](const std::string &group) {
+        return hasProgramOperatorOverloads(group);
+    });
 }
 
 node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expected) {
@@ -277,7 +146,7 @@ node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expecte
         if (values.size() != 2) {
             return nullptr;
         }
-        const std::optional<bool> folded = foldedComparison(group, values[0], values[1]);
+        const std::optional<bool> folded = compareExact(group, values[0], values[1]);
         if (!folded.has_value()) {
             return nullptr;
         }
@@ -286,7 +155,7 @@ node_handle_t Builder::foldLiteralCall(const GCT::node_ptr_t &gct, Type *expecte
         literal->setOrigin(gct->origin());
         return visitDataNode(literal);
     }
-    const std::optional<literal::Value> value = foldedValueOf(group, values);
+    const std::optional<literal::Value> value = applyExactOperator(group, values);
     if (!value.has_value()) {
         return nullptr;
     }

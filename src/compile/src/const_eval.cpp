@@ -1,0 +1,295 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The compiler's compile-time evaluator (see const_eval.h): the shared operator dispatch over
+ * exact literal values, the helpers the walk and the builder's constant faces share, and the
+ * exact folder of literal expressions.
+ */
+
+#include "const_eval.h"
+
+#include "camel/core/operator_names.h"
+
+#include <unordered_set>
+
+namespace camel::compile::const_eval {
+
+using namespace camel::core::data;
+using namespace camel::core::type;
+using camel::core::kBuiltinPrefix;
+
+/// `$builtin::not` and `not` name the same operator; a name a module qualified is that
+/// module's own. The prefix is `kBuiltinPrefix`, stated once in `camel/core/operator_names.h`.
+std::string plainName(const std::string &written) {
+    if (written.starts_with(kBuiltinPrefix)) {
+        return written.substr(kBuiltinPrefix.size());
+    }
+    return written;
+}
+
+data_ptr_t makeBool(bool value) { return std::make_shared<PrimaryData<bool>>(value); }
+
+bool asBool(const data_ptr_t &data, bool &value) {
+    auto primary = std::dynamic_pointer_cast<PrimaryData<bool>>(data);
+    if (primary == nullptr) {
+        return false;
+    }
+    value = primary->data();
+    return true;
+}
+
+/// Whether a value of this type can be a compile-time constant at all: a number, a bool or a
+/// string. A composite, a function or a handle cannot (nothing would hold its identity).
+bool isConstantKind(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::Bool:
+    case TypeCode::String:
+        return true;
+    default:
+        return false;
+    }
+}
+
+/// A tag argument is a place (`Place`) or another closed value of the design: a struct or a
+/// tuple of constant leaves. Only the tag-argument evaluation opts into this; a `when` condition
+/// and a constant call still read a scalar.
+bool isCompositeConstantKind(Type *type) {
+    return type != nullptr &&
+           (type->code() == TypeCode::Struct || type->code() == TypeCode::Tuple) &&
+           GCT::isConstValue(type);
+}
+
+std::optional<literal::Value> literalOf(const data_ptr_t &data) {
+    if (data == nullptr || data->type() == nullptr) {
+        return std::nullopt;
+    }
+    switch (data->type()->code()) {
+    case TypeCode::Int32:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
+    case TypeCode::Int64:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
+    case TypeCode::Float32:
+        return literal::Value::fromDouble(
+            static_cast<double>(std::dynamic_pointer_cast<PrimaryData<float>>(data)->data()));
+    case TypeCode::Float64:
+        return literal::Value::fromDouble(
+            std::dynamic_pointer_cast<PrimaryData<double>>(data)->data());
+    default:
+        return std::nullopt;
+    }
+}
+
+std::optional<std::string> stringOf(const data_ptr_t &data) {
+    if (data == nullptr || data->type() == nullptr || data->type()->code() != TypeCode::String) {
+        return std::nullopt;
+    }
+    return std::dynamic_pointer_cast<StringData>(data)->data();
+}
+
+uint16_t extraTypeShapes(const Type *type) {
+    using TypeCode = camel::core::type::TypeCode;
+    using Kind     = GCT::TypeCaseKind;
+    if (type == nullptr) {
+        return 0;
+    }
+    switch (type->code()) {
+    case TypeCode::Array:
+        return GCT::typeCaseBit(Kind::Array);
+    case TypeCode::Function:
+        return GCT::typeCaseBit(Kind::Func);
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+        if (tuple->isNullable()) {
+            return GCT::typeCaseBit(Kind::Nullable);
+        }
+        return tuple->isFallible() ? GCT::typeCaseBit(Kind::Fallible) : 0;
+    }
+    default:
+        break;
+    }
+    if (const auto *collection = camel::core::type::asCollectionType(type)) {
+        return GCT::typeCaseBit(collection->isMap() ? Kind::Map : Kind::Set);
+    }
+    return 0;
+}
+
+bool isArithmeticOperator(const std::string &name) {
+    return name == "__add__" || name == "__sub__" || name == "__mul__" || name == "__div__" ||
+           name == "__mod__" || name == "__pow__" || name == "__neg__";
+}
+
+bool isOrderingOperator(const std::string &name) {
+    return name == "__lt__" || name == "__le__" || name == "__gt__" || name == "__ge__";
+}
+
+/// The operators the evaluator computes itself: a comparison, a logical operator, arithmetic.
+bool isBuiltinOperatorName(const std::string &name) {
+    return name == "__eq__" || name == "__ne__" || name == "__neq__" || name == "__not__" ||
+           name == "__and__" || name == "__or__" || isOrderingOperator(name) ||
+           isArithmeticOperator(name);
+}
+
+/// The operators whose value over literals is computed here. `&&`, `||` and the branches are
+/// not calls. `~` is the one bitwise operator of the language (`&` and `|` are the eager
+/// logical operators, `^` is a power, and `bit_and`, `shl` and the rest are functions of the
+/// `math` module): its value over an integer literal is `-x - 1` whatever the width is
+/// (`~5` is `-6` in an `int` and in an `i32`), so it is exact and folds like `-`.
+bool isFoldedOperator(const std::string &group) {
+    static const std::unordered_set<std::string> kGroups = {
+        "__add__",
+        "__sub__",
+        "__mul__",
+        "__div__",
+        "__mod__",
+        "__pow__",
+        "__neg__",
+        "__inv__",
+        "__eq__",
+        "__neq__",
+        "__lt__",
+        "__le__",
+        "__gt__",
+        "__ge__"};
+    return kGroups.contains(group);
+}
+
+bool isComparisonOperator(const std::string &group) {
+    return group == "__eq__" || group == "__neq__" || group == "__lt__" || group == "__le__" ||
+           group == "__gt__" || group == "__ge__";
+}
+
+/// The exact value of `group` over `values` (the operands, left to right); nothing when the
+/// operator has no value here (integer division or a remainder by zero, a power that runs
+/// away, a remainder with a float operand).
+std::optional<literal::Value>
+applyExactOperator(const std::string &group, const std::vector<literal::Value> &values) {
+    if (values.size() == 1) {
+        if (group == "__neg__") {
+            return literal::Value::negate(values[0]);
+        }
+        if (group == "__inv__" && values[0].kind() == literal::Kind::Integer) {
+            // `~x` is `-x - 1` in two's complement, at every width: exact, and independent of
+            // the type the literal will take.
+            std::optional<literal::Value> negated = literal::Value::negate(values[0]);
+            if (!negated.has_value()) {
+                return std::nullopt;
+            }
+            return literal::Value::sub(*negated, literal::Value::fromInt64(1));
+        }
+        return std::nullopt;
+    }
+    if (values.size() != 2) {
+        return std::nullopt;
+    }
+    if (group == "__add__") {
+        return literal::Value::add(values[0], values[1]);
+    }
+    if (group == "__sub__") {
+        return literal::Value::sub(values[0], values[1]);
+    }
+    if (group == "__mul__") {
+        return literal::Value::mul(values[0], values[1]);
+    }
+    if (group == "__div__") {
+        return literal::Value::div(values[0], values[1]);
+    }
+    if (group == "__mod__") {
+        return literal::Value::mod(values[0], values[1]);
+    }
+    if (group == "__pow__") {
+        return literal::Value::pow(values[0], values[1]);
+    }
+    return std::nullopt;
+}
+
+/// The value a comparison of two exact values gives; nothing for any other group.
+std::optional<bool>
+compareExact(const std::string &group, const literal::Value &left, const literal::Value &right) {
+    // A complex number has no order: `<`, `<=`, `>` and `>=` over an imaginary value are
+    // not folded (and the operator table has no overload for them either).
+    if (left.hasImaginaryPart() || right.hasImaginaryPart()) {
+        if (group != "__eq__" && group != "__neq__") {
+            return std::nullopt;
+        }
+    }
+    const int order = left.compare(right);
+    if (group == "__eq__") {
+        return order == 0;
+    }
+    if (group == "__neq__") {
+        return order != 0;
+    }
+    if (group == "__lt__") {
+        return order < 0;
+    }
+    if (group == "__le__") {
+        return order <= 0;
+    }
+    if (group == "__gt__") {
+        return order > 0;
+    }
+    if (group == "__ge__") {
+        return order >= 0;
+    }
+    return std::nullopt;
+}
+
+namespace {
+
+/// The exact value written at this GCT node, when it is a data node that carries one.
+const literal::Value *literalValueIn(const GCT::node_ptr_t &gct) {
+    if (gct == nullptr || gct->type() != GCT::NodeKind::DATA) {
+        return nullptr;
+    }
+    return GCT::Tree::of(gct)->literalValueOf(gct);
+}
+
+} // namespace
+
+std::optional<literal::Value> foldLiteralExpression(
+    const GCT::node_ptr_t &gct,
+    const std::function<bool(const std::string &)> &hasProgramOverloads) {
+    if (gct == nullptr) {
+        return std::nullopt;
+    }
+    // A literal written in the program, exactly as written.
+    if (const literal::Value *written = literalValueIn(gct); written != nullptr) {
+        return *written;
+    }
+    if (gct->type() != GCT::NodeKind::LINK || gct->size() < 2) {
+        return std::nullopt;
+    }
+    const GCT::node_ptr_t &callee = gct->at(0);
+    if (callee->type() != GCT::NodeKind::DREF) {
+        return std::nullopt;
+    }
+    const std::string &group = callee->name();
+    if (!isFoldedOperator(group) || hasProgramOverloads(group)) {
+        return std::nullopt;
+    }
+    std::vector<literal::Value> values;
+    for (size_t i = 1; i < gct->size(); ++i) {
+        std::optional<literal::Value> operand =
+            foldLiteralExpression(gct->at(i), hasProgramOverloads);
+        if (!operand.has_value()) {
+            return std::nullopt;
+        }
+        values.push_back(std::move(*operand));
+    }
+    // A comparison is a boolean, not a number; only its own call can fold it.
+    if (isComparisonOperator(group)) {
+        return std::nullopt;
+    }
+    return applyExactOperator(group, values);
+}
+} // namespace camel::compile::const_eval
