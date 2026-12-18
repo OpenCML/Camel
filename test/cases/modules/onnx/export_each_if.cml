@@ -9,7 +9,7 @@
  * so one model runs all three.
  */
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape } from tensor
 
 func filtered(xs: f32[4], keep: f32[1]) => f32[...] {
@@ -24,8 +24,8 @@ func main() => string! sync {
     println(filtered(xs, nothing))
     println(filtered(xs, everything))
     println(filtered(xs, half))
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
-        func (xs: f32[4], keep: f32[1]) => f32[...] { filtered(xs, keep) }, (xs, half)) {
+    return match model(
+        func (xs: f32[4], keep: f32[1]) => f32[...] { filtered(xs, keep) }, (xs, half))->save<out: get_env('ONNX_OUT') ?? ''> {
         case error e => {
             return e
         }

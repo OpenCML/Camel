@@ -39,7 +39,7 @@
 
 import { with_grad } from autodiff
 import { get_env } from env
-import { export_model, model, run } from onnx
+import { model, run, save } from onnx
 import { save_params, sgd, softmax_cross_entropy } from nn
 import { load_npy, max, mean, numel, relu, reshape, save_npy, sqrt, sum, take } from tensor
 import { timed } from time
@@ -260,7 +260,7 @@ func onnx_share(forward: (x: f32[...]) => f32[...], x: f32[...], enabled: int) =
     }
 }
 func export_infer(f: (x: f32[...]) => f32[...], x: f32[...], path: string) => int sync {
-    let r = export_model<out: path>(f, x)
+    let r = model(f, x)->save<out: path>
     return match r {
         case error e => sync {
             println(e)

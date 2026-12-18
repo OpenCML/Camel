@@ -7,8 +7,6 @@
  * a `Gather` of its only extent, a `Sub` of one, and the `Slice` whose end that value is. The
  * plan pins that chain and the slice's constant start, axis and step.
  */
-import { get_env } from env
-import { export_model } from onnx
 import { init_of } from std::kernels
 
 
@@ -17,17 +15,6 @@ func kept(w: float[?]) => float[?] {
     return init_of(w)
 }
 
-func main() => string! sync {
-    let w = [1.0, 2.0, 3.0] as float[?]
-    return match export_model<out: get_env('ONNX_OUT') ?? '', dynamic_axes: [0]>(
-        func (w: float[?]) => float[?] {
-            kept(w)
-        },
-        (w)
-    ) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+func main(w: float[?]) => float[?] {
+    return kept(w)
 }

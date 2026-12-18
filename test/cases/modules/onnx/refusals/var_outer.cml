@@ -3,15 +3,15 @@
  * where the function was made, so the model has it as a constant.
  */
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape } from tensor
 
 func main() sync {
     let x = reshape<[2, 2]>([1.0, -2.0, 3.0, 4.0])
     var state = reshape<[2, 2]>([10.0, 10.0, 10.0, 10.0])
-    let r = export_model<out: get_env('ONNX_OUT') ?? ''>(func (x: float[...]) => float[...] {
+    let r = model(func (x: float[...]) => float[...] {
         x + state
-    }, x)
+    }, x)->save<out: get_env('ONNX_OUT') ?? ''>
     match r {
         case error e => sync {
             println(e)

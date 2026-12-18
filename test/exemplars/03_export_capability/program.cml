@@ -12,7 +12,7 @@
  */
 
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { reshape, relu } from tensor
 
 func counts(t: f32[...]) => i64[...] {
@@ -22,7 +22,7 @@ func counts(t: f32[...]) => i64[...] {
 func main() => void! sync {
     let x = reshape<[2, 2]>([1.0, 2.0, 3.0, 4.0] as f32[])
     println(counts(x))
-    let unchecked = export_model<out: get_env('ONNX_OUT_UNCHECKED') ?? '', dynamic_axes: [], target: 'none'>(counts, x)
+    let unchecked = model<target: 'none'>(counts, x)->save<out: get_env('ONNX_OUT_UNCHECKED') ?? ''>
     return match unchecked {
         case error e => sync {
             println(e)
@@ -30,7 +30,7 @@ func main() => void! sync {
         }
         case _ => sync {
             println('written without the check')
-            export_model<out: get_env('ONNX_OUT') ?? ''>(counts, x)
+            model(counts, x)->save<out: get_env('ONNX_OUT') ?? ''>
         }
     }
 }

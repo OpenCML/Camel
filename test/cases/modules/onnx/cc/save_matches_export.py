@@ -1,10 +1,9 @@
-"""C7: `save` and `export_model` write one file, byte for byte.
+"""C7: two saves of one function write one file, byte for byte.
 
 save_matches_export.cml writes two files from the same function and the same example: one through
-`model(fn, example)->save<out: p>` (the function form the program uses) and one through
-`export_model<out: p>(fn, example)` (the export stage). This script runs the program, then reads
-both files back and reports, in this order: their sizes, their SHA-256, whether the bytes are equal,
-and onnx.checker's full check on each.
+`model(fn, example)->save<out: p>` and one through the same save with the function wrapped in a
+closure. It reads both files back and reports, in this order: their sizes, their SHA-256, whether the
+bytes are equal, and onnx.checker's full check on each.
 
 Usage: python save_matches_export.py   (needs onnx; numpy comes with it)
 """
@@ -56,21 +55,21 @@ def main() -> int:
         stdout = camel(tmp)
         print(f"program: {stdout.strip()!r}")
         saved = tmp / "via_save.onnx"
-        exported = tmp / "via_export.onnx"
-        for path in (saved, exported):
+        repeated = tmp / "via_repeat.onnx"
+        for path in (saved, repeated):
             if not path.is_file():
                 raise SystemExit(f"the program wrote no {path.name}")
-        saved_bytes, exported_bytes = saved.read_bytes(), exported.read_bytes()
-        print(f"sizes: save {len(saved_bytes)}, export_model {len(exported_bytes)}")
-        print(f"sha256: save {digest(saved)}, export_model {digest(exported)}")
-        same = saved_bytes == exported_bytes
+        saved_bytes, repeated_bytes = saved.read_bytes(), repeated.read_bytes()
+        print(f"sizes: save {len(saved_bytes)}, repeat {len(repeated_bytes)}")
+        print(f"sha256: save {digest(saved)}, repeat {digest(repeated)}")
+        same = saved_bytes == repeated_bytes
         print(f"bytes equal: {same}")
-        for name, path in (("save", saved), ("export_model", exported)):
+        for name, path in (("save", saved), ("repeat", repeated)):
             model = onnx.load(str(path))
             onnx.checker.check_model(model, full_check=True)
             print(f"onnx.checker full_check ok for {name}: {len(model.graph.node)} node(s)")
         ok = same and len(saved_bytes) > 0
-    print("save matches export_model: " + ("PASS" if ok else "FAIL"))
+    print("save matches repeat: " + ("PASS" if ok else "FAIL"))
     return 0 if ok else 1
 
 

@@ -15,8 +15,6 @@
  * start, axis and step. The cotangent's length is the array's, so the three elements are a stated
  * length here and a length only the run knows in `export_tangent_init_arr_dynamic.cml`.
  */
-import { get_env } from env
-import { export_model } from onnx
 import { init_of } from std::kernels
 
 
@@ -25,17 +23,6 @@ func kept(w: float[3]) => float[?] {
     return init_of(w)
 }
 
-func main() => string! sync {
-    let w = [1.0, 2.0, 3.0] as float[3]
-    return match export_model<out: get_env('ONNX_OUT') ?? ''>(
-        func (w: float[3]) => float[?] {
-            kept(w)
-        },
-        (w)
-    ) {
-        case error e => {
-            return e
-        }
-        case v => 'exported'
-    }
+func main(w: float[3]) => float[?] {
+    return kept(w)
 }

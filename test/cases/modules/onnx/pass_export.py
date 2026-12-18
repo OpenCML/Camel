@@ -1,6 +1,6 @@
-"""The onnx::export_model translation pass against the onnx.export_model convenience entry.
+"""The onnx::export_model translation pass, and the program-side `model`/`save` pair.
 
-  equiv    each program is exported twice: by the operator (`camel m.cml` runs
+  equiv    each program is exported twice: by the program (`camel m.cml` runs
            the program, which saves the model it asked `model` for) and by the
            pipeline `camel m.cml std::macro std::opt onnx::export_model` (its
            parameter out names the file; the program is not executed). A program
@@ -10,7 +10,7 @@
            models must pass onnx.checker.check_model(full_check=True) and give
            bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal).
   bytes    the two doors into one translation -- the program the pass translates, and the
-           program that saves the same function through the operator -- write the same
+           program that saves the same function through an operator -- write the same
            model file, byte for byte.
   refuse   pipelines that lack a required simplification are refused: non-zero
            exit, the diagnostic RuntimeDiag::TranslationRefused raised in stage
@@ -44,42 +44,22 @@ INSTALL = str(Path(EXE).resolve().parents[1])
 # the pipeline ends in `std::nop`: it says that nothing is left to run, and the pipeline does not fall
 # through to the default scheduling pass.
 PIPELINE = ["std::macro", "std::opt", "onnx::export_model", "std::nop"]
-# Plain forward export (closure over the weights, unrolled recursion, shape arithmetic) and a
-# training-step export (with_grad + sgd, parameters as graph inputs).
-# The rest widen the coverage: an If, dynamic axes, and Adam / batch-norm / conv training steps.
+# Only programs whose `main` is the model are here: the pass translates the function it is
+# handed, so a program that runs `main` itself has no pass door. Each of these has a companion
+# named in SAVED_DOORS, which is the other door, and the pair is compared as it always was.
 PROGRAMS = [
     "export_fold.cml",
-    "export_train_step.cml",
     # The branch is asked twice about the same function: by the pass, through the program that is
-    # nothing but that function (`export_branch_pass.cml`), and by the operator, through the
+    # nothing but that function (`export_branch_pass.cml`), and by the other door, through the
     # companion that saves it from inside (`export_branch_pass_save.cml`, in SAVED_DOORS). The old
     # `export_branch.cml` is a program that does more than compute -- `main` prints and writes the
     # model with `onnx:save` -- so the pass refuses it by name (`TranslationRefused, 0x0400000B`),
     # which is the rule of the pass; it keeps its own entry in `modules.onnx`, where it is a run.
     "export_branch_pass.cml",
-    "export_dynamic.cml",
-    "export_train_step_dynamic.cml",
-    "export_train_step_adam.cml",
-    "export_train_step_bn.cml",
-    "export_train_step_conv.cml",
-    "export_train_step_frozen.cml",
     "export_dynamic_recursion.cml",
-    "export_loop.cml",
-    "export_slice_loop.cml",
     "export_var_compound.cml",
-    "export_train_step_branch.cml",
-    "export_train_step_branch_disjoint.cml",
-    "export_train_step_branch_scalar.cml",
-    "export_train_step_branch_tensor.cml",
-    "export_gated_gru_forward.cml",
-    "export_gated_gru_step.cml",
-    "export_train_step_dynamic_mean.cml",
     "export_var_local.cml",
     "export_float_array.cml",
-    "export_grad_mean.cml",
-    "export_grad_matmul_vector.cml",
-    "export_linear_recursion.cml",
-    "export_loop_values.cml",
 ]
 # A program whose `main` is the function the pass translates (the form the `Model<F>` migration put
 # every program in) has no run of its own: running it would need `input`, which the pass supplies.
@@ -98,8 +78,8 @@ SAVED_DOORS = {
 
 # (program, passes, expected fragment of the message, expected 1-based line of the position)
 REFUSALS = [
-    ("export_train_step.cml", ["onnx::export_model"], "run std::opt before onnx::export_model", 28),
-    ("export_train_step.cml", ["std::opt", "onnx::export_model"], "run std::macro", 24),
+    ("export_train_step_model.cml", ["onnx::export_model"], "run std::macro", 23),
+    ("export_train_step_model.cml", ["std::opt", "onnx::export_model"], "run std::macro", 23),
     ("export_nontail_recursion.cml", PIPELINE, "several branches decide whether a function calls itself", None),
 ]
 DTYPES = {"tensor(float)": "float32", "tensor(double)": "float64", "tensor(int64)": "int64"}
@@ -130,11 +110,11 @@ def equiv(out: Path) -> bool:
     for program in PROGRAMS:
         stem = Path(program).stem
         by_op, by_pass = out / f"{stem}.export_model.onnx", out / f"{stem}.pass.onnx"
-        # The operator door: the program itself, or the companion that saves the same function.
+        # The program door: the program itself, or the companion that saves the same function.
         door = SAVED_DOORS.get(program, program)
         proc = camel([rel(door)], {"ONNX_OUT": str(by_op)})
         if proc.returncode != 0 or not by_op.exists():
-            raise SystemExit(f"{door}: export_model run failed:\n{proc.stdout}\n{proc.stderr}")
+            raise SystemExit(f"{door}: model/save run failed:\n{proc.stdout}\n{proc.stderr}")
         proc = camel([rel(program), *with_out(PIPELINE, by_pass)], {"ONNX_OUT": ""})
         if proc.returncode != 0:
             raise SystemExit(f"{program}: pipeline failed:\n{proc.stdout}\n{proc.stderr}")
@@ -189,15 +169,12 @@ def equiv(out: Path) -> bool:
 
 
 # The two doors into one translation: the program the pass translates, and the door that saves the
-# same function through the operator. Which door a caller uses must not decide which model it gets
-# -- one rule table, not two -- so the two files are compared byte for byte. `export_train_step.cml`
-# still makes the request itself, so its operator door is the program (the pass then translates the
-# function the request names); the other two were moved to the pass form and their door is the
-# companion next door.
+# same function through the model/save pair. Which door a caller uses must not decide which model it
+# gets -- one rule table, not two -- so the two files are compared byte for byte. Every pair is a
+# pass-main program and its companion next door.
 BYTE_PAIRS = [
     ("export_minimal.cml", "export_minimal_save.cml"),
     ("export_fold.cml", "export_fold_save.cml"),
-    ("export_train_step.cml", "export_train_step.cml"),
     ("export_dynamic_recursion.cml", "export_dynamic_recursion_save.cml"),
     ("export_var_compound.cml", "export_var_compound_save.cml"),
     ("export_var_local.cml", "export_var_local_save.cml"),

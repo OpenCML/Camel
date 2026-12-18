@@ -19,7 +19,7 @@ import { stop_gradient } from laws
 import { weight } from camel_bench
 import { get_env } from env
 import { sgd, save_params } from nn
-import { export_model } from onnx
+import { model, save } from onnx
 import { relu, mean, sum, log_softmax, load_npy } from tensor
 
 type LoraMlp = {
@@ -103,12 +103,12 @@ func do_export_ce(m: LoraMlp) => int sync {
     let x = load_npy::<f32>(dir + '/batch_0.npy')
     let t = load_npy::<f32>(dir + '/target_0.npy')
     let lr = ce_lr()
-    let r = export_model<out: get_env('CAMEL_BENCH_EXPORT') ?? ''>(
+    let r = model(
         func (mm: LoraMlp, xx: f32[...], tt: f32[...]) => (float, LoraMlp) {
             step_ce(mm, xx, tt, lr)
         },
         (m, x, t)
-    )
+    )->save<out: get_env('CAMEL_BENCH_EXPORT') ?? ''>
     return match r {
         case error e => sync {
             println(e)

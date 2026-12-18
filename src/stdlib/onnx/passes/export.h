@@ -6,15 +6,14 @@
  *
  *   camel m.cml std::macro std::opt onnx::export_model
  *
- * The export request is the program's own `onnx.export_model(fn, example,
- * path[, dynamic_axes[, target]])` call: the pass looks for it in the entry
- * graph the preceding passes left, where its arguments must be constants (the
- * function, with constant captures; the example values; the options). The
- * output path may instead be given as the pass's parameter `out`,
- * `onnx::export_model out="model.onnx"`, which overrides the call's path argument.
+ * The pass translates the function it is handed: the program's entry function
+ * (`main`), as the preceding passes left its graph. It finds nothing else to
+ * export -- a program has no second place to name what to export, and a function
+ * other than `main` is exported by transforming it first. The output file is the
+ * pass's parameter `out`, `onnx::export_model out="model.onnx"`.
  *
- * The pass translates the function's graph as the preceding passes left it
- * (exporter.h, translateFunction). It does not expand macros, devirtualize,
+ * The pass translates the entry graph as the preceding passes left it
+ * (exporter.h, translateEntryGraph). It does not expand macros, devirtualize,
  * specialize calls, inline or unroll: a function graph that still contains a
  * call or an unexpanded macro operator is refused with the diagnostic
  * RuntimeDiag::TranslationRefused at the node, naming the pass that should
@@ -30,7 +29,7 @@
  * receives it and after its own simplification. A run that asks for nothing
  * prints nothing but the file it wrote.
  *
- * Nothing is written when any request is refused, and the program is not
+ * Nothing is written when the translation is refused, and the program is not
  * executed (the pass consumes the graph).
  */
 

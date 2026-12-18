@@ -12,7 +12,7 @@
 
 import { get_env } from env
 import { with_grad } from vjp
-import { export_model } from onnx
+import { model, save } from onnx
 
 with <w: float>
 func loss(x: float) => float {
@@ -35,12 +35,12 @@ func main() => float! sync {
     let w1 = step(1.5)
     let w2 = step(w1)
     let value = chain(w2)
-    let exported = export_model<out: get_env('COMMIT_CHECK_ONNX_OUT') ?? ''>(
+    let exported = model(
         func (x: f32[1]) => f32[1] {
             let a = x[0] - 4.0
             return [a * a + 1.5] as f32[1]
         },
-        [2.0] as f32[1])
+        [2.0] as f32[1])->save<out: get_env('COMMIT_CHECK_ONNX_OUT') ?? ''>
     return match exported {
         case error e => e
         case _ => value

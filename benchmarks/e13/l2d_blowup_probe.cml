@@ -13,7 +13,7 @@
  */
 
 import { get_env } from env
-import { export_model } from onnx
+import { model, save } from onnx
 import { sigmoid, tanh, reshape, shape, zeros, mean, abs } from tensor
 
 type Gru = {
@@ -85,7 +85,7 @@ func load() => Gru {
 func main() sync {
     let m = load()
     let x = if (get_env('STEPS') ?? '') == '6' then zeros::<f32>([2, 6, 2]) else zeros::<f32>([2, 4, 2])
-    let r = export_model<out: get_env('ONNX_OUT') ?? ''>(fwd, (m, x))
+    let r = model(fwd, (m, x))->save<out: get_env('ONNX_OUT') ?? ''>
     match r {
         case error e => sync {
             println(e)

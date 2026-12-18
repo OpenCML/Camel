@@ -1,13 +1,11 @@
-// Exports a small two-layer model to an ONNX file with `onnx.export_model`: the function to
-// export, an example input (its type and shape become the model input) and the file path.
+// Exports a small two-layer model to an ONNX file with `onnx.model` and `onnx.save`: the
+// function to export, an example input (its type and shape become the model input) and the
+// file path.
 // Run: camel examples/ml/export_onnx.cml
-//      camel examples/ml/export_onnx.cml std::macro std::opt onnx::export
-// The first command runs the program; the second translates it without running it and
-// writes the same model.
 
 import { get_env } from env
 import { mkdirs, file_size } from fs
-import { export_model } from onnx
+import { model, save } from onnx
 import { tanh, reshape } from tensor
 
 type Weights = { hidden: f32[...], out: f32[...] }
@@ -36,9 +34,9 @@ func main() sync {
     let _ = dir->mkdirs
     // The closure captures the weights, so they are stored in the model; `[0]` leaves the
     // first axis (the batch size) open.
-    match export_model<out: path, dynamic_axes: [0]>(func (t: f32[...]) => f32[...] {
+    match model<dynamic_axes: [0]>(func (t: f32[...]) => f32[...] {
         forward(t, w)
-    }, x) {
+    }, x)->save<out: path> {
         case error e => println('export refused:', e)
         case _ => println('model file written:', (path->file_size !! 0) > 0)
     }

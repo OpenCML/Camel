@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * onnx module wiring: the `export_model` operator group and its executor. `supported_operators`
- * has a fixed signature and is declared in stdlib/onnx.cml; the module keeps its
- * kernel in the executor below.
+ * onnx module wiring: the operators and their executor. The declarations are in
+ * stdlib/onnx.cml; the module keeps their kernels in the executor below and registers the export
+ * pass.
  */
 
 #include "module.h"
@@ -56,11 +56,6 @@ using camel::core::rtdata::makeOk;
 
 namespace {
 
-/// The name an error value carries when the operator itself made it: an operator does not know
-/// its call site, so a report of such a value names the operator instead of a position
-/// (docs/technical/29_nullable_and_fallible_values.md 8).
-constexpr std::string_view kExportOperator = "<onnx::export_model>";
-
 /// The name an error value carries when `onnx::model` itself made it.
 constexpr std::string_view kModelOperator = "<onnx::model>";
 
@@ -77,11 +72,6 @@ TupleType *fallibleVoid() {
     return type;
 }
 
-// The stage form of the export (`onnx::export_model` as a pass): the same translation
-// `onnx::model` makes, with the file written out. A program that wants the value writes
-// `model(fn, example)->save<out: path>` instead; this entry stays for the pass, which names the
-// stage and gets its path from the pipeline's `out` parameter.
-//
 // The names and the defaults of the `with` parameters are the declaration's
 // (`stdlib/onnx.cml`), which is the one source of the operator's signature (design principles
 // 6.4): a call names them, skips one that has a default, and the value it left out arrives here
@@ -90,8 +80,8 @@ TupleType *fallibleVoid() {
 // A refusal to translate the function and a file that cannot be written are error values
 // (`ExportUnsupported`, `IOError`): exporting is a tool, and the caller decides how to report
 // what it could not do.
-/// The examples a call gives the export: the argument of a one-parameter function, or a tuple with
-/// one example per parameter. The export and the model entry read them the same way.
+/// The examples a call gives the model: the argument of a one-parameter function, or a tuple with
+/// one example per parameter.
 std::vector<camel::onnx::Example> examplesOf(::Function *fn, ArgsView &norm) {
     std::vector<camel::onnx::Example> examples;
     const size_t params = fn && fn->graph() ? fn->graph()->normPorts().size() : 0;
@@ -107,53 +97,11 @@ std::vector<camel::onnx::Example> examplesOf(::Function *fn, ArgsView &norm) {
     return examples;
 }
 
-slot_t exportKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
-    auto *fn   = norm.get<::Function *>(0);
-    auto *path = with.get<::String *>(0);
-    camel::onnx::ExportOptions options;
-    if (with.size() > 1) {
-        options.dynamicAxes = camel::tensor::parseIntArray(with.get<::Array *>(1), with.type(1));
-    }
-    if (with.size() > 2) {
-        options.target = with.get<::String *>(2)->toString();
-    }
-    std::vector<camel::onnx::Example> examples = examplesOf(fn, norm);
-    try {
-        // The export simplifies the function with the passes of the pipeline, macro expansion
-        // included, and the macro evaluator reaches safepoints. This kernel and the exporter
-        // hold the function, the examples, the path and every constant they translate as raw
-        // slots (and key tables by their addresses), so nothing may move until it is done.
-        // Its allocation is bounded by the size of the exported graph.
-        camel::core::mm::NoCollectionScope noCollection;
-        const camel::onnx::Model model = camel::onnx::exportFunction(ctx, fn, examples, options);
-        camel::onnx::writeModelFile(model, camel::utils::pathFromUtf8(path->toString()));
-    } catch (const camel::onnx::ExportError &e) {
-        // The refusal names the construct it is about, and that position travels in the error
-        // value: a value nobody handles is reported where the export stopped (design
-        // principles 3.9; entry_args.cpp#reportUnhandledError). The message stays what the
-        // exporter said -- the kind says it was the export, so it is not repeated.
-        return makeError(
-            "ExportUnsupported",
-            e.what(),
-            e.location().empty() ? kExportOperator : e.location());
-    } catch (const camel::onnx::FileWriteError &e) {
-        // The file could not be written: everything else about the request was accepted.
-        return makeError("IOError", e.what(), kExportOperator);
-    } catch (const std::runtime_error &e) {
-        // A refusal the runtime made in the graph's own terms (a loop whose shape this export
-        // cannot read, for one): nothing about the file, so it is answered as a refusal of the
-        // export rather than as a write that failed.
-        return makeError("ExportUnsupported", e.what(), kExportOperator);
-    }
-    return makeOk(NullSlot, fallibleVoid());
-}
-
 // model<dynamic_axes: int[] = [], target: string = 'onnxruntime-cpu'>(fn, example) => Model<F>!
 //
-// The translation itself is the export's: this entry and `export_model` call the same
-// `camel::onnx::exportFunction`, against the same lowering table, and refuse with the same
-// diagnostics. What differs is where the result goes: the file form writes it, this one answers
-// it as a value so `save` and `run` can take it.
+// The translation is the export's: this entry calls `camel::onnx::exportFunction`, against the
+// lowering table, and refuses with the same diagnostics. The result is a value so `save` and `run`
+// can take it.
 //
 // What the value holds is the serialized bytes and nothing else (see model.h): the export reads
 // the function, the examples and the constants inside a `NoCollectionScope`, and this value
@@ -188,8 +136,8 @@ slot_t modelKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
 // save<out: string>(m: Model<F>) => void!
 //
 // Writes the bytes a model holds and nothing else: the file is the model, and it is the same file
-// `export_model` wrote, because both write the bytes of one translation. `out` is a `with`
-// parameter for the same reason `export_model`'s is: it decides which file, not what is written.
+// the export pass writes, because both write the bytes of one translation. `out` is a `with`
+// parameter because it decides which file, not what is written.
 slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     auto *model = norm.get<camel::onnx::ModelValue *>(0);
@@ -708,8 +656,7 @@ class OnnxExecutor : public Executor {
   public:
     explicit OnnxExecutor(context_ptr_t ctx)
         : Executor(
-              std::move(ctx), {{"export_model", &exportKernel},
-                               {"run", &runKernel},
+              std::move(ctx), {{"run", &runKernel},
                                {"model", &modelKernel},
                                {"save", &saveKernel},
                                {"supported_operators", &supportedOperatorsKernel}}) {}
@@ -718,11 +665,10 @@ class OnnxExecutor : public Executor {
 } // namespace
 
 OnnxModule::OnnxModule(context_ptr_t ctx) : BuiltinModule("onnx", ctx) {
-    // No operator group: `export_model`'s signature is the declaration in `stdlib/onnx.cml`
-    // (`with <out: string, dynamic_axes: int[]? = null, target: string? = null>` and two ordinary
-    // parameters), and the module keeps the kernel, the executor and the purity. When the
-    // declaration is compiled it replaces the group of this name, so a group here would be one
-    // signature in two places (design principles 6.4).
+    // No operator group: the signatures are the declarations in `stdlib/onnx.cml`, and the module
+    // keeps the kernels, the executor and the purity. When a declaration is compiled it replaces
+    // the group of this name, so a group here would be one signature in two places (design
+    // principles 6.4).
     camel::onnx::passes::registerOnnxPasses();
 }
 
@@ -736,7 +682,7 @@ bool OnnxModule::load() {
     // The purity of every operator (design principles 3.3). `model` translates a function value and
     // answers the result as a value, so it writes nothing outside the program;
     // supported_operators only reads the lowering table compiled into the module, which is why
-    // stdlib/onnx.cml declares it pure. The file-writing form is the `export_model` *pass* below,
+    // stdlib/onnx.cml declares it pure. The file-writing form is the `onnx::export_model` pass,
     // whose purity is set with its traits.
     camel::core::OperatorTable::instance().declare(
         "onnx",
@@ -754,8 +700,8 @@ bool OnnxModule::load() {
     camel::core::OperatorTable::instance().set(
         "onnx:model",
         {.pure = true, .readsGraphs = true, .foldable = false});
-    // `onnx::save` writes the model's bytes to a file: the effect `export_model` had, without the
-    // translation that made the bytes. `readsGraphs = false` because what it reads is the bytes
+    // `onnx::save` writes the model's bytes to a file: the file effect, without the translation
+    // that made the bytes. `readsGraphs = false` because what it reads is the bytes
     // the model value already owns, not a graph: the translation happened in `onnx::model`, and
     // this entry only writes the result down.
     camel::core::OperatorTable::instance().set("onnx:save", {.pure = false, .readsGraphs = false});
@@ -778,23 +724,6 @@ bool OnnxModule::load() {
         camel::core::sem::externalAmbient("fs", camel::core::sem::AccessMode::ReadModifyWrite));
     // The type `Model<F>` the module's values have (see model.h).
     camel::core::type::registerNativeType("onnx", "Model", camel::onnx::ModelType::get());
-    // export_model translates the graph of the function value it receives: it is handed the
-    // program's own graph, also on a back end that lowered loops in a private copy
-    // (OperatorTraits::readsGraphs; op-semantics 11.4).
-    camel::core::OperatorTable::instance().set(
-        "onnx:export_model",
-        {.pure = false, .readsGraphs = true});
-    // What it touches: the model file it writes. `exportKernel` translates the function value it
-    // is handed and then writes the result with `writeModelFile`, so the resource is the file
-    // system, named the way `modules/fs` names it (`fs`, read-modify-written), and the effect is
-    // outside the program, as the traits above say. The graph it translates is a value it is
-    // handed, not a resource. Left undeclared, every operand read conservatively, so a body that
-    // called it reached a resource no clause could name and could prove nothing about its own
-    // effect.
-    camel::core::OperatorTable::instance().declareResources(
-        "onnx:export_model",
-        camel::core::sem::externalAmbient(
-            "fs", camel::core::sem::AccessMode::ReadModifyWrite));
     // Where an export would stop: an operator the ONNX backend has no lowering for.
     camel::runtime::NodeRoleRegistry::instance().add(
         {"export-capability", "export capability (no ONNX lowering)", "#cfe2f3"},
