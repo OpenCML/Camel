@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 281,
-  "tip": "a112ae6690058b2f39c80b7888c77b7c478a37dd",
+  "promotion": 284,
+  "tip": "42104ae140b02379b550afb3c967435c874f0cca",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/runtime/trampoline.cpp (fvm), src/stdlib/std/prl/taskflow.cpp (prl) and 13 more changed)",
-    "note": "1227 entries of the fast layer declare more than one back end (4154 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1227,
-    "copies": 4154,
+    "why": "all (because src/kernel/runtime/draft_fuse.cpp (shared) changed)",
+    "note": "1234 entries of the fast layer declare more than one back end (4182 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1234,
+    "copies": 4182,
     "names": [
       "fvm",
       "inline_fvm",
@@ -317,6 +317,7 @@
       "test/plans/feat/modules/resources.plan.toml",
       "test/plans/feat/modules/rewrite_function.plan.toml",
       "test/plans/feat/modules/rules.plan.toml",
+      "test/plans/feat/modules/rules_actions.plan.toml",
       "test/plans/feat/modules/rules_calls.plan.toml",
       "test/plans/feat/modules/rules_conditions.plan.toml",
       "test/plans/feat/modules/rules_differential.plan.toml",
@@ -507,14 +508,14 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 479,
-    "hash": "69a3f15e8ea18c17878fa03f9413164be73b0c62b5fdb1e94407d0400848ecf5"
+    "count": 480,
+    "hash": "bf4614cd6b22be3c0587be05f0038cae672976e8b071e29beecaad4684b6d672"
   },
   "jobs": 8,
-  "measured_at": "2026-12-18T07:19:16.033Z",
+  "measured_at": "2026-12-18T09:41:54.087Z",
   "readings": {
-    "total": 8914,
-    "pass": 8662,
+    "total": 8964,
+    "pass": 8712,
     "fail": 181,
     "red": 181,
     "not_run": 0,
@@ -530,7 +531,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-18-promotion-280-reds.tsv",
+    "against": "2026-12-18-promotion-283-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -546,7 +547,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-18-promotion-281-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-18-promotion-284-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -557,19 +558,19 @@
     "green": [],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-18-promotion-281-reds.tsv",
+  "red_table": "internal/reports/2026-12-18-promotion-284-reds.tsv",
   "red_table_rows": 181,
-  "durations_file": "internal/reports/2026-12-18-promotion-281-durations.tsv",
-  "durations_on": "record/promotion-281-a112ae669005",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-281-reds.tsv",
-  "cards_read_at": "a112ae6690058b2f39c80b7888c77b7c478a37dd",
+  "durations_file": "internal/reports/2026-12-18-promotion-284-durations.tsv",
+  "durations_on": "record/promotion-284-42104ae140b0",
+  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-284-reds.tsv",
+  "cards_read_at": "42104ae140b02379b550afb3c967435c874f0cca",
   "cards_at_publish": {
-    "read_at": "a112ae6690058b2f39c80b7888c77b7c478a37dd",
+    "read_at": "42104ae140b02379b550afb3c967435c874f0cca",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "b71af41e3aba7f489309175d32ec3d3b2f698844",
-  "pushed_develop_sha": "a112ae6690058b2f39c80b7888c77b7c478a37dd",
+  "develop_before": "45e48ecf12e6163a521820351a2e8de0a08773fd",
+  "pushed_develop_sha": "42104ae140b02379b550afb3c967435c874f0cca",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
