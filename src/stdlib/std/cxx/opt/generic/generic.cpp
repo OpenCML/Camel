@@ -258,6 +258,41 @@ bool isFoldable(const camel::runtime::GraphTransaction &transaction, gc_node_ref
     return valueAnchor && !isWrittenInPlace(draft, id) && readsNoWrittenSlot(transaction, id);
 }
 
+/// The value inputs a fold leaves unread go the way the Camel rewrite's `eraseUnused` takes the
+/// operands a rule no longer writes out: a value that is dead when unread, has no normal, `with`
+/// or chain reader, and is not one the graph names is erased, and its own inputs are asked again.
+/// An effect, a wait, a named value or the replacement itself stays.
+void eraseUnusedFoldInputs(
+    camel::runtime::GraphTransaction &transaction, std::span<const gc_node_ref_t> first,
+    gc_node_ref_t replacement) {
+    auto &draft = transaction.edit();
+    std::vector<gc_node_ref_t> work(first.rbegin(), first.rend());
+    while (!work.empty()) {
+        const gc_node_ref_t node = work.back();
+        work.pop_back();
+        if (node == kInvalidNodeRef || node == replacement || !draft.alive(node) ||
+            draft.namesNode(node) || isWrittenInPlace(draft, node) ||
+            !isDeadWhenUnread(transaction, node) || !draft.normUsersOf(node).empty() ||
+            !draft.withUsersOf(node).empty() || !draft.syncUsersOf(node).empty()) {
+            continue;
+        }
+        std::vector<gc_node_ref_t> inputs;
+        inputs.insert(
+            inputs.end(),
+            draft.normInputsOf(node).begin(),
+            draft.normInputsOf(node).end());
+        inputs.insert(
+            inputs.end(),
+            draft.withInputsOf(node).begin(),
+            draft.withInputsOf(node).end());
+        for (gc_node_ref_t wait : draft.waitInputsOf(node)) {
+            inputs.push_back(wait);
+        }
+        draft.eraseNode(node);
+        work.insert(work.end(), inputs.begin(), inputs.end());
+    }
+}
+
 /// The place a folded node held, given to the statement that takes its place.
 ///
 /// A statement of a chain holds its place from both sides (see `holdsChainPlace`, rewrite.h): the
@@ -295,6 +330,12 @@ void replaceFoldResult(
     const bool wasOutput = draft.outputNode() == id;
     const bool wasReturn = draft.returnNode() == id;
     const auto kind      = draft.returnKind();
+    std::vector<gc_node_ref_t> inputs;
+    inputs.insert(inputs.end(), draft.normInputsOf(id).begin(), draft.normInputsOf(id).end());
+    inputs.insert(inputs.end(), draft.withInputsOf(id).begin(), draft.withInputsOf(id).end());
+    for (gc_node_ref_t wait : draft.waitInputsOf(id)) {
+        inputs.push_back(wait);
+    }
     replaceNode(transaction, id, replacement);
     // The place `id` held in the chain is not the replacement's (`placeLostStatements`, what
     // `foldDraft` runs once the round's folds are done: a statement that lost its place is given
@@ -314,6 +355,7 @@ void replaceFoldResult(
     if (wasReturn && draft.returnNode() == kInvalidNodeRef) {
         draft.setReturnNode(replacement, kind);
     }
+    eraseUnusedFoldInputs(transaction, inputs, replacement);
 }
 
 std::optional<StaticArgsView> staticArgs(
@@ -1657,8 +1699,8 @@ size_t foldDraft(
     // The worklist: every node slot is seeded once, and a fold puts back the nodes that read what
     // was folded, so a node is asked again only when something it reads changed. The graph order is
     // almost always a topological one, in which case the seed alone settles every node in one pass;
-    // the push is what settles an order that is not (`fold_round` of the Camel side does the same
-    // with the node order, and keeps its round as the belt).
+    // the push is what settles an order that is not (the Camel rule fold reaches the same fixpoint
+    // by asking its rules again until a round changes nothing).
     std::deque<gc_node_ref_t> work;
     for (gc_node_ref_t seed = 0; seed < draft.nodeSlotCount(); ++seed) {
         work.push_back(seed);

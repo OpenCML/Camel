@@ -221,46 +221,6 @@
           "label": "GATE",
           "outputType": "int",
           "roles": []
-        },
-        {
-          "id": "g1n6",
-          "kind": "DATA",
-          "label": "2",
-          "name": "x",
-          "origin": "<ORIGIN>",
-          "outputType": "int",
-          "roles": [],
-          "source": {
-            "end": {
-              "character": 13,
-              "line": 8
-            },
-            "file": "<ROOT>/test/cases/opt/camel_passes/fold_fault.cml",
-            "start": {
-              "character": 12,
-              "line": 8
-            }
-          }
-        },
-        {
-          "id": "g1n7",
-          "kind": "DATA",
-          "label": "3",
-          "name": "y",
-          "origin": "<ORIGIN>",
-          "outputType": "int",
-          "roles": [],
-          "source": {
-            "end": {
-              "character": 13,
-              "line": 9
-            },
-            "file": "<ROOT>/test/cases/opt/camel_passes/fold_fault.cml",
-            "start": {
-              "character": 12,
-              "line": 9
-            }
-          }
         }
       ],
       "normalPorts": [],
