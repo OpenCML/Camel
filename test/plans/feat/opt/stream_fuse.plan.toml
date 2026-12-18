@@ -6,9 +6,14 @@ tags = ["feat", "opt", "stream", "fuse"]
 # `std::opt` now runs the library's `opt::fuse` after inlining and before folding. The entries
 # below read the shapes the current front end can write: a stateful stream-producing loop and an
 # effect-only or stateful for loop that ranges over it. The stateful/valued form fuses into one
-# loop and an EACH projection keeps the consumer's value; the chain and other valued forms
-# (map/filter over a stream, `fuse_chain`) wait for later shapes. An EACH producer is not a loop
-# producer and stays separate from its for consumer.
+# loop and an EACH projection keeps the consumer's value. The chain and other valued forms
+# (map/filter over a stream) wait for later shapes: the prelude's stream `map`, `filter` and
+# `take` are EACH nodes, and an EACH is neither a loop producer nor a fusion consumer, so their
+# stream values stay. The `chain` and `take_effects` entries below therefore pin only the
+# observable behavior of those programs and do not claim a fusion; the named chain's reading
+# without a stream value waits for a sequence library that delivers loops. An EACH producer is not
+# a loop producer and stays separate from its for consumer. A function that hands out a stream is
+# an ordinary function: inlining it first leaves the loop pair that `through_call` fuses.
 #
 # `opt::fuse` is the driver; `graph::fuse` is the primitive that rewrites the graph. The graph
 # entries read the pass alone, so a change in the stage's order or a missing C++ call cannot hide
@@ -211,6 +216,83 @@ if (loops !== 1) throw new Error("opt::fuse not applied: expected 1 LOOP, got " 
 if (eaches < 2) throw new Error("opt::fuse not applied: expected the EACH producer and a cast EACH, got " + eaches)
 if (loopOverLoop !== 0) throw new Error("opt::fuse not applied: a loop still reads another loop, " + loopOverLoop)
 """
+
+[[tests]]
+name = "stream_fuse.chain.nvm"
+desc = "The named stream chain `xs->stream->map<f>->filter<p>->collect`, with no optimization: the sequence is mapped, filtered and collected in order. The prelude's stream `map` and `filter` are EACH nodes, which the fusion stage does not fuse, so this entry reads the chain's output only and makes no claim that its stream values are gone."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "[4, 8, 12]\n0\n"
+
+[[tests]]
+name = "stream_fuse.chain.opt_nvm"
+desc = "The same named chain through `std::opt` and the node VM: the output matches the unoptimized run byte for byte. `map` and `filter` stay EACH nodes, so this is a behavioral reading and not a fusion claim; the chain's reading without stream values waits for a sequence library that delivers loops."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_chain.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.chain.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.take_effects.nvm"
+desc = "The named take program `xs->stream->map<mark>->take<3>->collect`, with no optimization: `take<3>` keeps the mapping callback from running past the third item, so only three marks print while the collected value holds three items. The prelude's stream `map` and `take` are EACH nodes and are not fused, so this entry pins the effect count and the value, not a fused graph."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "m1\nm2\nm3\n[2, 4, 6]\n0\n"
+
+[[tests]]
+name = "stream_fuse.take_effects.opt_nvm"
+desc = "The same take program through `std::opt` and the node VM: the same three marks print and the collected value is the unoptimized one; no fusion of the EACH nodes is claimed."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_take_effects.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.take_effects.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.through_call.nvm"
+desc = "A function hands out a stream-delivering loop, with no optimization: the call runs the producer and the for consumer as separate loops whose effects interleave in round order."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
+args = ["${case}", "${run_nvm}"]
+expect_exit = 0
+expect_stdout_exact = "p0\nc1\np1\nc2\np2\nc3\n0\n"
+
+[[tests]]
+name = "stream_fuse.through_call.opt_nvm"
+desc = "The same function-through-call program through `std::opt` and the node VM: inlining removes the call and the fusion stage joins the producer and its consumer into one loop, and the effects and exit match the unoptimized run."
+kind = "differential"
+case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
+args = ["${case}", "${run_opt_nvm}"]
+expect_exit = 0
+compare_to = "stream_fuse.through_call.nvm"
+compare_fields = ["exit_code", "stdout_normalized"]
+
+[[tests]]
+name = "stream_fuse.through_call.graph"
+desc = "`opt::inline` then `opt::fuse` on the function that hands out a stream: main has one loop, no call and no EACH projection, so the producer and the consumer are the fused loop."
+kind = "behavior"
+case = "../../../cases/opt/stream_fuse/fuse_through_call.cml"
+args = ["${case}", "opt::inline", "opt::fuse", "std::jgir canonical=true", "std::nop"]
+expect_exit = 0
+verify_script = """
+const doc = JSON.parse(input.normalized.stdout)
+const main = (doc.graphs || []).find(g => g.name === "main") || (doc.graphs || []).find(g => g.name.endsWith("main"))
+if (!main) throw new Error("opt::fuse through call: expected the main graph, got " + (doc.graphs || []).map(g => g.name).join(", "))
+const loops = (main.nodes || []).filter(n => n.kind === "LOOP").length
+const calls = (main.nodes || []).filter(n => n.kind === "CALL" || n.kind === "FUNC").length
+const eaches = (main.nodes || []).filter(n => n.kind === "EACH").length
+if (loops !== 1) throw new Error("opt::fuse through call: expected 1 LOOP in main, got " + loops)
+if (calls !== 0) throw new Error("opt::fuse through call: expected the inlined call to be gone, got " + calls)
+if (eaches !== 0) throw new Error("opt::fuse through call: expected no EACH projection in main, got " + eaches)
+"""
+
 # ---- the `compile/stream` runtime readings, unoptimized and through `std::opt` ----
 #
 # Each pair runs the same program on the back end the compile/stream plan uses for it, once

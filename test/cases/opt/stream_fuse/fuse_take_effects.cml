@@ -1,0 +1,16 @@
+// A map with a printing callback feeds a `take<3>`, which feeds `collect`. The prelude's stream
+// `map` and `take` are EACH nodes, which the fusion stage leaves alone; the limit is still what
+// keeps the callback from running for the sequence past its third item. The program reads only the
+// printed calls and the collected value, not a fused graph.
+
+func mark(x: int) => int {
+    println(`m${x}`)
+    return x * 2
+}
+
+func main() => int sync {
+    let xs = [1, 2, 3, 4, 5]
+    let got = xs->stream->map<mark>->take<3>->collect
+    println(got)
+    return 0
+}
