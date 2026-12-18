@@ -273,7 +273,7 @@ prl 开任务粒度按并行容量（`prl-element-grain`，原则 3.6 已改）�
 
 ## 12-18 车道排期与依赖（`D-1218-36` 后）
 
-- **until 格**：前半（单钟、Context 所有的 `ArrivalTable`、`WaitId`/`registerWait`/`forget`、D2 钩子、虚拟钟、nvm/prl `clock=virtual`、表 API 判据）在 `lane-exec-unify`。**PRL 的 Wait 不做另走法**，挂 **`lane-prl-each` 的 P3/P4** 之后（可恢复激活在单字节码走法上：状态是 pc+帧，Wait 让出、到点投回（帧, pc）；登记/forget/取消/根规则留用）；改法页 `internal/work/release-0-3-0/until-design.cn.md`。
+- **until 格**：前半（单钟、Context 所有的 `ArrivalTable`、`WaitId`/`registerWait`/`forget`、D2 钩子、虚拟钟、nvm/prl `clock=virtual`、表 API 判据）在 `lane-exec-unify`。**PRL 的 Wait 不做另走法**，挂 **`lane-prl-each` 的 P3/P4** 之后（可恢复激活在单字节码走法上：状态是 pc+帧，Wait 让出、到点投回（帧, pc）；登记/forget/取消/根规则留用）；改法页 `internal/work/release-0-3-0/weeks.cn.md` §until`。
 - **`ticks`**（`C-1216-191`）、**`with_timeout`**（`C-1216-192`）立卡，紧接 until 前半落点派；旧 ticks 枝不在，commit 已存档 tag `archive/release-0-3-0-clock-stream-planned-instants-831968a22c`，先摘可用；`with_timeout` 旧卡判据的 `race` 写法与 S3b 删 `race`（Q8：`(each arrived …)->first` 取完成首）冲突，默认用等价完成取首写法。
 - **流的核心**：S6 在 `lane-streams`；S3b（删 `find`/`race`、`EachJoin::First/Fastest`）在 `lane-stream-s3-fuse`；S4 尾（`fuse_chain`/`fuse_take_effects`/`fuse_through_call`）在 `lane-stream-type`；S8 JIT 收口（消费者图、计数断言、代价复测）在 `lane-loop-delivery`（另开一格）；S7 等 Q6。
 - **`.cmc`**：A（链接核心）在 `lane-rule-engine-b`；后两刀依次为（B）体格式 v2 顶层段+接口字节、（C）读键+builder 跳过命中 → `unitBodyLoadable()` 为真；A 落接着派；D4 记已知缺口：带函数值/对象常量的单元不可缓存。
