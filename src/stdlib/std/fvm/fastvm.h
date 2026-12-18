@@ -373,11 +373,13 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     slot_t producerElement_  = NullSlot;
     size_t producerResumePc_ = 0;
     /// A stream consumption the fast interpreter opened and the pulls it made of that producer,
-    /// for the run's account of which back end ran the stream. They are reset at the start of each
-    /// run, and `statsAtExit` reports them beside the other readings under `gc_stats`.
+    /// for the run's account of which back end ran the stream. A profile build resets them at the
+    /// start of each run and reports them in `statsAtExit` under `gc_stats`; a Release build
+    /// carries neither the reset, the addition nor the report (`camel/profile/build_mode.h`).
     size_t streamRegionOpens_   = 0;
     size_t streamProducerPulls_ = 0;
     /// Runs whose reachable graphs held a JOIN, and which the node VM ran instead (see apply).
+    /// Counted and reported only by a profile build; a Release build leaves it at zero.
     size_t nodeVmFallbacks_ = 0;
     /// A run entered at a chain's head on a borrowed frame (callChainEntry): ENDCHAIN ends it at
     /// that frame without releasing it. Cleared on return and on any exception.
@@ -428,6 +430,7 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     /// and the reading says so rather than guessing one.
     std::unordered_map<camel::runtime::GCGraph *, JitRefusal> jitRefusals_;
     /// Compile attempts refused because the graph's loops deliver a stream, in this run.
+    /// Counted and reported only by a profile build; a Release build leaves it at zero.
     size_t jitStreamRefusals_ = 0;
     jit::JitConfig jitConfig_{};
     jit::TierPolicy tierPolicy_{jitConfig_};

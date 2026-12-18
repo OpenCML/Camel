@@ -18,6 +18,7 @@
 #include "camel/execute/loop_frame.h"
 #include "camel/execute/operator_call.h"
 #include "camel/execute/stream_recipe.h"
+#include "camel/profile/build_mode.h"
 #include "camel/runtime/call_handoff.h"
 #include "runtime_support.h"
 #include <array>
@@ -1679,7 +1680,9 @@ FastVMSchedPass::pullProducer(Frame &frame, size_t pc, const camel::runtime::Exe
     producerElement_   = NullSlot;
     producerResumePc_  = 0;
     callBorrowed(pc, &frame, &producing);
-    ++streamProducerPulls_;
+    if constexpr (camel::profile::kProfile) {
+        ++streamProducerPulls_;
+    }
     ProducerPull pull;
     pull.delivered = producerDelivered_;
     pull.element   = producerElement_;
@@ -1859,7 +1862,9 @@ FastVMSchedPass::openRegion(const ::Stream &recipe) {
         Diagnostic fault_;
     };
 
-    ++streamRegionOpens_;
+    if constexpr (camel::profile::kProfile) {
+        ++streamRegionOpens_;
+    }
     return std::make_unique<InterpreterRegionActivity>(
         this,
         context_.get(),

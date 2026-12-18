@@ -37,8 +37,9 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.grad_in_a_loop_fvm"
 tier = "slow"
-desc = "The same 4000 gradients under FastVM: the bytecode of a graph version the collector frees is given back and the next gradient is compiled into it, so the bytecode vector stays at about 11000 entries (all 4000 gradients kept would take more than 140000)."
+desc = "The same 4000 gradients under FastVM: the bytecode of a graph version the collector frees is given back and the next gradient is compiled into it, so the bytecode vector stays at about 11000 entries (all 4000 gradients kept would take more than 140000). The bytecode count is carried only by a profile build: a Release build prints no fvm_* line, so this entry runs only on the profile build."
 kind = "behavior"
+build = ["profile"]
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::fvm"]
 
@@ -98,8 +99,9 @@ timeout_ms = 30000
 [[tests]]
 name = "graph_space.jit_entries_of_freed_versions"
 tier = "slow"
-desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. A build without the JIT prints no such line, and the check is skipped (the JIT is compiled on x86-64 only)."
+desc = "The JIT compiles the graph of a run-time specialization the first time it is called and keeps the version it compiled for, by entry, so that the interpreter can find the graph of an entry. A version the collector frees has its entry erased (its address can be given to another graph, and the map would otherwise grow with every specialization). 4000 gradients are 12000 graph versions; with their entries kept it names 4000 versions (the JIT compiles lazily, once per version), with them erased only the versions alive at the end remain: 306. The fvm_* readings are carried only by a profile build: a Release build prints none, and a profile build without the JIT prints no such line, where the check is skipped (the JIT is compiled on x86-64 only)."
 kind = "behavior"
+build = ["profile"]
 case = "../../../cases/mm/gc/graph_space_grad.cml"
 args = ["--gc", "graph_mb=1", "${case}", "std::profile gc_stats=1 report=false hints=false", "std::jit"]
 
