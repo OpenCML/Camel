@@ -19,7 +19,7 @@ Source: `docs/stdlib-reference.md`, generated from the declarations in `stdlib/*
 `node scripts/stdlib-reference.mjs --write`.
 
 <!-- camel-for-ai region: stdlib-signatures (generated from docs/stdlib-reference.md; node scripts/camel-for-ai.mjs --write) -->
-**`Built-in functions`** — no import — 118 name(s)
+**`Built-in functions`** — no import — 119 name(s)
 
 ```text
 host: Place
@@ -161,6 +161,7 @@ take: <n: int> (s: T..) => T..
 chunks: <k: int> (s: T..) => T[]..
 segments: <key: (x: T) => K> (s: T..) => (K, T[])..
 zip: (a: T.., b: U..) => (T, U)..
+merge: (a: T.., b: T..) => T..
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: T[]) => T[] panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: string) => string panic
 slice: <axis: int, start: int? = null, end: int? = null, step: int = 1> (x: Bytes) => Bytes panic
