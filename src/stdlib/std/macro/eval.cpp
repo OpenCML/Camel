@@ -1358,8 +1358,9 @@ struct MacroEvaluator::NodePolicy {
         // the program does not keep) can empty the slot the plan holds it in, and the rows after
         // would see what the plan left. The call is the one hook every back end uses
         // (camel/execute/operator_call.h).
-        slot_t result =
-            camel::execute::callOperator({*runtimeGraph.execPlan(), frame, runtimeNodeIndex}, [&] {
+        slot_t result = camel::execute::callOperator(
+            {*runtimeGraph.execPlan(), frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
+            [&] {
                 slot_t value = owner.callNativeOperator(op, body->oper, withView, normView);
                 frame.set(node->dataIndex, value);
                 return value;
@@ -1418,9 +1419,11 @@ slot_t MacroEvaluator::executeGraph(Frame *frame, GCGraph *runtimeGraph) {
         // the loop driver reaches; every other node's after the node stored its value.
         if (node->kind != camel::runtime::GCNodeKind::Oper &&
             !camel::runtime::rowsRunAtRegionExit(node->kind)) {
-            (void)camel::execute::runNode({execPlan, *frame, runtimeNodeIndex}, [&] {
-                return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-            });
+            (void)camel::execute::runNode(
+                {execPlan, *frame, runtimeNodeIndex, static_cast<uint32_t>(at)},
+                [&] {
+                    return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
+                });
         }
     };
 

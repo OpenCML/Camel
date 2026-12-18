@@ -861,12 +861,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (!heldPlan) {
             return false;
         }
-        const camel::runtime::ExecPlan &plan     = *heldPlan;
-        const camel::runtime::gc_node_ref_t node = plan.refNodeOfSlot(oper.result);
-        if (node == camel::runtime::kInvalidNodeRef || node >= plan.topoIndexByRef.size()) {
-            return false;
-        }
-        const size_t position = plan.topoIndexByRef[node];
+        const camel::runtime::ExecPlan &plan = *heldPlan;
+        const uint32_t position              = plan.refPositionOfSlot(oper.result);
         if (position == camel::runtime::ExecPlan::kNotInPlan) {
             return false;
         }
@@ -988,12 +984,8 @@ X64Backend::LowerResult X64Backend::compileBytecodeWith(
         if (!heldPlan) {
             return false;
         }
-        const camel::runtime::ExecPlan &plan     = *heldPlan;
-        const camel::runtime::gc_node_ref_t node = plan.refNodeOfSlot(join.result);
-        if (node == camel::runtime::kInvalidNodeRef || node >= plan.topoIndexByRef.size()) {
-            return false;
-        }
-        const size_t position = plan.topoIndexByRef[node];
+        const camel::runtime::ExecPlan &plan = *heldPlan;
+        const uint32_t position              = plan.refPositionOfSlot(join.result);
         return position != camel::runtime::ExecPlan::kNotInPlan &&
                !plan.refActionsAt(position).empty();
     };

@@ -271,7 +271,8 @@ static slot_t jitHelperOperImpl(slot_t *slots, void *ctx, size_t pc, bool runRow
         }
         const auto &plan = camel::execute::planOf(*frame);
         const auto site  = camel::execute::siteOfSlot(*frame, bc.result, plan);
-        if (!runRows || !camel::execute::nodeReleasesProducedValue(plan, site.node, frame)) {
+        if (!runRows ||
+            !camel::execute::positionReleasesProducedValue(plan, site.position, frame)) {
             frame->set(bc.result, result);
         }
         return result;

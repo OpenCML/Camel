@@ -1385,11 +1385,13 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
         member[n] = regions.within(regions.controlOf(n), armRegion);
     }
     const auto joinInputs = graph->view().armResultsOf(pickIndex);
+    const auto plan       = graph->execPlan();
     RuntimeBranchArmRegion arm{
         .tailIndex =
             armIndex < joinInputs.size() ? joinInputs[armIndex] : graph->region(armRegion)->result,
         .joinIndex   = branchValue,
         .topoIndices = {},
+        .positions   = {},
     };
     // In the order the nodes depend on one another: from the tail, then the nodes nothing in the
     // arm depends on (effects).
@@ -1405,6 +1407,9 @@ RuntimeBranchArmRegion collectRuntimeBranchArmRegion(
             }
         }
         arm.topoIndices.push_back(n);
+        arm.positions.push_back(
+            plan && n < plan->topoIndexByRef.size() ? plan->topoIndexByRef[n]
+                                                    : camel::runtime::ExecPlan::kNotInPlan);
     };
     visit(arm.tailIndex);
     for (gc_node_ref_t n = 0; n < member.size(); ++n) {

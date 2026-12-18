@@ -777,7 +777,7 @@ class ExecPlan {
     // back end follows. What follows is that analysis's output. It is laid out from the "position
     // of the last use" column below, and the four back ends execute it through one call --
     // `camel::execute::callOperator` (include/camel/execute/operator_call.h), which runs
-    // `applyRefEntriesForNode` at the site where the node's operator has run and is that function's
+    // `applyRefEntriesAtPosition` at the position where the operator has run and is that function's
     // only caller -- so that the count a run keeps and the count the plan printed are one table and
     // not two that agree.
     // What a count releases is the *resource*: the block's memory still belongs to the wrappers
@@ -841,7 +841,7 @@ class ExecPlan {
     // reads, and the node whose use ends for every other row (`planRefRows`). Every back end runs
     // a node's rows when that node has run: the operator's through `callOperator`, every other
     // kind's through the same hook at the place that node is executed
-    // (`applyRefEntriesForNode`, include/camel/execute/operator_call.h). A CALL and a FILL are
+    // (`applyRefEntriesAtPosition`, include/camel/execute/operator_call.h). A CALL and a FILL are
     // nodes of that kind: they make values and they read values, so their positions carry rows
     // as an operator's do. The holds are the producer's, because the edge from a producer to
     // each of its readers is the only edge that orders a hold before every reader; a row moved
@@ -1044,23 +1044,24 @@ class ExecPlan {
     /// answer, used by the action that returns the base and by the unwind.
     std::vector<uint8_t> refFrameHeldBase;
     std::span<const uint8_t> frameHeldBase() const { return refFrameHeldBase; }
-    /// By data slot: the node whose rows run where the instruction that writes the slot runs, and
-    /// `kInvalidNodeRef` for a slot no such node writes. A back end that runs bytecode has the
-    /// instruction's destination slot where the node-form back ends have the node, and the rows are
-    /// keyed by the node; this is that translation, filled once with the rows, so that all four
-    /// back ends reach the count through the same one function. Filled for the kinds that have an
-    /// instruction of their own writing their own slot -- the operator, the two calls, a FILL, a
-    /// COPY, an ACCS and a merge -- and never for a port or a GATE: both only carry another node's
-    /// slot, so a lookup that landed on one of them would apply a row at the wrong place.
-    std::vector<uint32_t> refRowNodeBySlot;
-    /// The node whose rows run where the instruction that writes `slot` runs; `kInvalidNodeRef`
-    /// when no such node writes it (including every static slot, which the negative index says is a
-    /// constant).
-    gc_node_ref_t refNodeOfSlot(gc_data_idx_t slot) const {
-        if (slot <= 0 || static_cast<size_t>(slot) >= refRowNodeBySlot.size()) {
-            return kInvalidNodeRef;
+    /// By data slot: the position in `topo` of the node whose rows run where the instruction that
+    /// writes the slot runs, and `kNotInPlan` for a slot no such node writes. A back end that runs
+    /// bytecode has the instruction's destination slot where the node-form back ends have the
+    /// position, and the rows are keyed by the position; this is that translation, filled once with
+    /// the rows, so that all four back ends reach the count through the same one function. Filled
+    /// for the kinds that have an instruction of their own writing their own slot -- the operator,
+    /// the two calls, a FILL, a COPY, an ACCS and a merge -- and never for a port or a GATE: both
+    /// only carry another node's slot, so a lookup that landed on one of them would apply a row at
+    /// the wrong place.
+    std::vector<uint32_t> refRowPositionBySlot;
+    /// The position in `topo` whose rows run where the instruction that writes `slot` runs;
+    /// `kNotInPlan` when no such node writes it (including every static slot, which the negative
+    /// index says is a constant).
+    uint32_t refPositionOfSlot(gc_data_idx_t slot) const {
+        if (slot <= 0 || static_cast<size_t>(slot) >= refRowPositionBySlot.size()) {
+            return kNotInPlan;
         }
-        return refRowNodeBySlot[static_cast<size_t>(slot)];
+        return refRowPositionBySlot[static_cast<size_t>(slot)];
     }
     /// How many entries of each kind the plan holds, which is the balance read row by row:
     /// `produced + retains == giveBacks + kept`.
@@ -1263,12 +1264,13 @@ void noteCountedCreationAt(const void *graph, size_t pc, uint64_t boxes) noexcep
 //
 // This is the one entry point, and it is the same one for all four back ends -- no back end derives
 // which rows are due from what it knows about the instruction it is running. The two things a back
-// end supplies are the node it has just run and the value that run made; a back end that holds a
-// slot and not a node asks the plan which node's rows run at that slot (`refNodeOfSlot`), and that
-// lookup is the plan's table and not a second reading of the program. Its callers are
-// `camel::execute::callOperator` for the operator kind and `camel::execute::runNode` for every
-// other node kind a back end runs (include/camel/execute/operator_call.h): both reach this one
-// function, so a place that runs a node has no way to skip the rows and no way to run them twice.
+// end supplies are the position it has just run and the value that run made; a back end that holds
+// a slot and not a position asks the plan which position's rows run at that slot
+// (`refPositionOfSlot`), and that lookup is the plan's table and not a second reading of the
+// program. Its callers are `camel::execute::callOperator` for the operator kind and
+// `camel::execute::runNode` for every other node kind a back end runs
+// (include/camel/execute/operator_call.h): both reach this one function, so a place that runs a
+// node has no way to skip the rows and no way to run them twice.
 /// Whether the rows at a node of this kind are not run where the node runs but where its
 /// repetition ends: an operator runs its own inside the call, and a LOOP's or an EACH's run once,
 /// when the repetition leaves (`applyRefEntriesForLoopExit`), because the node stands at the end of
@@ -1278,23 +1280,27 @@ constexpr bool rowsRunAtRegionExit(GCNodeKind kind) noexcept {
     return kind == GCNodeKind::Oper || kind == GCNodeKind::Loop || kind == GCNodeKind::Each;
 }
 
-void applyRefEntriesForNode(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node,
+/// The rows at `position` that run after the node there has run, with the value that run made.
+/// The position is the one the back end ran; a position no node occupies (`kNotInPlan`) runs
+/// nothing. This is the post-call half at an operator or call position and the whole of every other
+/// kind's rows.
+void applyRefEntriesAtPosition(
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position,
     slot_t produced) noexcept;
 
 /// The rows of a call position that run before the call: the retains that take a copy for a
 /// constant, a capture or a per-round argument, and the handoffs that move references into the
-/// callee's formals. The caller is the frame of the call node; the node lets the plan find the
-/// position. A give-back at the same position is left to `applyRefEntriesForNode` after the call.
+/// callee's formals. The caller is the frame of the call position's node. A give-back at the same
+/// position is left to `applyRefEntriesAtPosition` after the call.
 void applyRefEntriesBeforeCall(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
 
 /// The rows of a tail call at its source position: the pre-call rows, then the post-call rows of
 /// every value except the call's own result (which the target graph produces and returns). The
 /// caller then transfers its frame to the target; the target's incoming formals are applied by
 /// `applyRefIncomingFormals` after the arguments are bound.
 void applyRefEntriesAtCallForTail(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept;
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept;
 
 /// The rows of every incoming formal of the callee frame, run once when the callee enters: the
 /// prefetched copies of a formal that is read more than once, and the give-back of a formal that is

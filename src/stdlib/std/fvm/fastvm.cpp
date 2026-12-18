@@ -1899,7 +1899,7 @@ bool FastVMSchedPass::tryDirectFramelessCall(Bytecode &bc, Frame *frame, void *j
     const auto callSite  = camel::execute::siteOfSlot(*frame, bc.result, callPlan);
     // The caller's slots still hold the references the arguments came from; the handoffs move
     // them into the callee's formals (the block) now that the block has read them.
-    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.node);
+    camel::runtime::applyRefEntriesBeforeCall(callPlan, frame, callSite.position);
     auto *jc          = static_cast<JitContext *>(jitCtx);
     const size_t room = maxRecursionDepth_ + camel::execute::kEntryCalls;
     jc->depthBudget   = room - std::min(stackDepth_ + nestedCalls_, room);

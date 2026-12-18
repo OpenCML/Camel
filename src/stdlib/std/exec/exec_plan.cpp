@@ -3031,9 +3031,9 @@ void planRefRows(
         }
         widest = std::max(widest, node->dataIndex);
     }
-    plan.refRowNodeBySlot.assign(
+    plan.refRowPositionBySlot.assign(
         static_cast<size_t>(widest) + 1,
-        static_cast<uint32_t>(kInvalidNodeRef));
+        static_cast<uint32_t>(ExecPlan::kNotInPlan));
     for (size_t idx = 0; idx < count; ++idx) {
         if (plan.refEntryOffsets[idx] == plan.refEntryOffsets[idx + 1]) {
             continue;
@@ -3043,7 +3043,8 @@ void planRefRows(
             node->dataIndex <= 0) {
             continue;
         }
-        plan.refRowNodeBySlot[static_cast<size_t>(node->dataIndex)] = plan.topo[idx];
+        plan.refRowPositionBySlot[static_cast<size_t>(node->dataIndex)] =
+            static_cast<uint32_t>(idx);
     }
 
     // What a branch's unselected arm leaves behind. A value made before the head and used only
@@ -3434,9 +3435,9 @@ bool rowsOfValueAreExecuted(const ExecPlan &plan, gc_node_ref_t value) noexcept 
 }
 
 /// The rows of one position of `topo`: the holds a value taken at that position and the references
-/// that come back there. `applyRefEntriesForNode` is the published entry point; this is the work,
-/// and it is one function so that a back end holding a slot and a back end holding a node cannot
-/// drift apart in what they apply.
+/// that come back there. `applyRefEntriesAtPosition` is the published entry point; this is the
+/// work, and it is one function so that a back end holding a slot and a back end holding a position
+/// cannot drift apart in what they apply.
 ///
 /// The rows it walks are the plan's action table: which slot, whether that slot or the position's
 /// own value, how many holds and which kind. Every question the plan alone could answer was
@@ -3553,7 +3554,7 @@ void applyRefActions(
     }
 }
 
-void applyRefEntriesAtPosition(
+void applyRefRowsAtPosition(
     const ExecPlan &plan, camel::core::context::Frame *frame, size_t position, slot_t produced,
     bool preCallOnly = false, bool postCallOnly = false, bool skipProduced = false) noexcept {
     if (frame == nullptr || plan.graph == nullptr) {
@@ -3574,45 +3575,33 @@ void applyRefEntriesAtPosition(
 
 } // namespace
 
-void applyRefEntriesForNode(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node,
+void applyRefEntriesAtPosition(
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position,
     slot_t produced) noexcept {
-    if (node >= plan.topoIndexByRef.size()) {
-        return;
-    }
-    const size_t position = plan.topoIndexByRef[node];
-    if (position == ExecPlan::kNotInPlan) {
+    if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
         return;
     }
     // The pre-call rows of this position (a handoff or a call-site retain) are run by the caller
     // before it enters the callee; what runs when the node has run is the post-call part.
-    applyRefEntriesAtPosition(plan, frame, position, produced, false, true);
+    applyRefRowsAtPosition(plan, frame, position, produced, false, true);
 }
 
 void applyRefEntriesBeforeCall(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept {
-    if (frame == nullptr || node >= plan.topoIndexByRef.size()) {
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept {
+    if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
         return;
     }
-    const size_t position = plan.topoIndexByRef[node];
-    if (position == ExecPlan::kNotInPlan) {
-        return;
-    }
-    applyRefEntriesAtPosition(plan, frame, position, NullSlot, true, false);
+    applyRefRowsAtPosition(plan, frame, position, NullSlot, true, false);
 }
 
 void applyRefEntriesAtCallForTail(
-    const ExecPlan &plan, camel::core::context::Frame *frame, gc_node_ref_t node) noexcept {
-    if (frame == nullptr || node >= plan.topoIndexByRef.size()) {
-        return;
-    }
-    const size_t position = plan.topoIndexByRef[node];
-    if (position == ExecPlan::kNotInPlan) {
+    const ExecPlan &plan, camel::core::context::Frame *frame, uint32_t position) noexcept {
+    if (position == ExecPlan::kNotInPlan || position >= plan.topo.size()) {
         return;
     }
     // Both parts run at the source; only the call's own result is not a value of this frame (the
     // target graph produces and returns it), so its row is skipped.
-    applyRefEntriesAtPosition(plan, frame, position, NullSlot, false, false, true);
+    applyRefRowsAtPosition(plan, frame, position, NullSlot, false, false, true);
 }
 
 void applyRefIncomingFormals(const ExecPlan &plan, camel::core::context::Frame *frame) noexcept {
@@ -3741,7 +3730,7 @@ void applyRefEntriesForDeliveredValue(
     if (frame == nullptr || plan.graph == nullptr || position >= plan.topo.size()) {
         return;
     }
-    applyRefEntriesAtPosition(plan, frame, position, produced);
+    applyRefRowsAtPosition(plan, frame, position, produced);
 }
 
 void applyRefEntriesOfOpenLoops(camel::core::context::Frame *frame) noexcept {

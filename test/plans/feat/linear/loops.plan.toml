@@ -1069,3 +1069,15 @@ expect_exit = 0
 expect_stdout_exact = "10\n5\n42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
+
+[[tests]]
+name = "loops.nested_branch_tail_capture"
+desc = "A state loop folds a captured `var` array through `each`; after it, a branch inside a branch arm reads the folded value, and each arm ends in a tail call. The four back ends, and the parallel scheduler with fanout and without bytecode, print 20 for [1, 2, 3, 4] with a true flag, 11 for the same array with a false flag, 10 for [5] and 42 for the empty array."
+kind = "behavior"
+case = "../../../cases/linear/loops/nested_branch_tail_capture.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl", "prl_fanout_all", "prl_no_bytecode"]
+expect_exit = 0
+expect_stdout_exact = "20\n11\n10\n42\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

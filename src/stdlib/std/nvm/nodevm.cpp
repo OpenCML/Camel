@@ -762,9 +762,9 @@ struct NodeVMSchedPass::NodePolicy {
         // what it read, and the plan holds it at this node's position
         // (`takesTheReferenceForItsValue`). Run outside the hook, the hold never ran and the
         // give-back at the reader released a box a second read still named.
-        (void)camel::execute::callOperator({*walk.plan, *walk.frame, nodeRef}, [&] {
-            return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame);
-        });
+        (void)camel::execute::callOperator(
+            {*walk.plan, *walk.frame, nodeRef, static_cast<uint32_t>(i)},
+            [&] { return camel::execute::runShapedOperator(*walk.runtimeGraph, en, *walk.frame); });
         return NodeOutcome::Continue;
     }
 
@@ -883,7 +883,7 @@ struct NodeVMSchedPass::NodePolicy {
             // source slot for it is cleared without a count so releasing the frame cannot read a
             // value it never produced.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -949,7 +949,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::prepareCallFrame(
                         *currPlan,
                         currFrame,
-                        nodeRef,
+                        static_cast<uint32_t>(i),
                         *funcRuntimeGraph->execPlan(),
                         calleeFrame);
                     return owner.call(funcRuntimeGraph, calleeFrame, func->program());
@@ -964,7 +964,7 @@ struct NodeVMSchedPass::NodePolicy {
             camel::execute::prepareCallFrame(
                 *currPlan,
                 currFrame,
-                nodeRef,
+                static_cast<uint32_t>(i),
                 *funcRuntimeGraph->execPlan(),
                 funcFrame);
             callResult = owner.call(funcRuntimeGraph, funcFrame, func->program());
@@ -1037,7 +1037,7 @@ struct NodeVMSchedPass::NodePolicy {
             // run after the staged arguments are in their ports. The call's own result belongs to
             // the target, so its source slot is cleared without a count.
             const camel::runtime::ExecPlan *sourcePlan = currPlan;
-            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, nodeRef);
+            camel::execute::applyTailCallRows(*sourcePlan, lastFrame, static_cast<uint32_t>(i));
             if (n->dataIndex != 0) {
                 lastFrame->set(n->dataIndex, NullSlot);
             }
@@ -1108,7 +1108,7 @@ struct NodeVMSchedPass::NodePolicy {
                     camel::execute::prepareCallFrame(
                         *currPlan,
                         currFrame,
-                        nodeRef,
+                        static_cast<uint32_t>(i),
                         *layout,
                         calleeFrame);
                     return owner.call(runtimeTarget, calleeFrame, currProgram);
@@ -1116,7 +1116,12 @@ struct NodeVMSchedPass::NodePolicy {
         } else {
             funcFrame = framePool_.acquire(runtimeTarget->frameLayout());
             bindDirectCallFrameSlots(currFrame, funcFrame, layout, argSlots, callArgScratch_);
-            camel::execute::prepareCallFrame(*currPlan, currFrame, nodeRef, *layout, funcFrame);
+            camel::execute::prepareCallFrame(
+                *currPlan,
+                currFrame,
+                static_cast<uint32_t>(i),
+                *layout,
+                funcFrame);
             callResult = owner.call(runtimeTarget, funcFrame, currProgram);
         }
 
@@ -1163,10 +1168,17 @@ struct NodeVMSchedPass::NodePolicy {
                     // The marked evaluator writes this node's output itself, so the value the
                     // count's rows get is the slot it left. The rows are the hook's
                     // (camel/execute/operator_call.h), like every other operator call's.
-                    camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-                        owner.evalMarkedOperator(body->oper, currRuntimeGraph, nodeRef, *currFrame);
-                        return n->dataIndex == 0 ? slot_t{0} : currFrame->get<slot_t>(n->dataIndex);
-                    });
+                    camel::execute::callOperator(
+                        {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+                        [&] {
+                            owner.evalMarkedOperator(
+                                body->oper,
+                                currRuntimeGraph,
+                                nodeRef,
+                                *currFrame);
+                            return n->dataIndex == 0 ? slot_t{0}
+                                                     : currFrame->get<slot_t>(n->dataIndex);
+                        });
                     return NodeOutcome::Continue;
                 }
                 throwRuntimeFault(
@@ -1192,9 +1204,12 @@ struct NodeVMSchedPass::NodePolicy {
         // that come back once it has run, run whether or not the anchor above was asked for --
         // counting is what releases a box (design principles 10.5) and the flag only says whether
         // the process reports what it released.
-        const slot_t result = camel::execute::callOperator({*currPlan, *currFrame, nodeRef}, [&] {
-            return owner.evalNativeOperator(currRuntimeGraph, en, *currPlan, *currFrame, opFunc);
-        });
+        const slot_t result = camel::execute::callOperator(
+            {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+            [&] {
+                return owner
+                    .evalNativeOperator(currRuntimeGraph, en, *currPlan, *currFrame, opFunc);
+            });
         if (anchorWanted) {
             camel::runtime::noteCountedCreationForNode(
                 currRuntimeGraph,
@@ -1209,7 +1224,10 @@ struct NodeVMSchedPass::NodePolicy {
         // construction and marked paths write the slot before the rows; their final give-back
         // clears it there. The rows are inert for a value the count does not own; its type in the
         // frame, not merely the presence of a row, decides whether the last reference went back.
-        if (!camel::execute::nodeReleasesProducedValue(*currPlan, nodeRef, currFrame)) {
+        if (!camel::execute::positionReleasesProducedValue(
+                *currPlan,
+                static_cast<uint32_t>(i),
+                currFrame)) {
             currFrame->set(n->dataIndex, result);
         }
         return NodeOutcome::Continue;
@@ -1577,7 +1595,11 @@ loop_start: {
         // way -- its frame replacement in `onFunc`/`onCall` never happens -- and the failure is
         // the graph's answer, the tail value.
         if (n->kind == GCNodeKind::Func || n->kind == GCNodeKind::Call) {
-            const camel::execute::OperatorCallSite site{*currPlan, *currFrame, nodeRef};
+            const camel::execute::OperatorCallSite site{
+                *currPlan,
+                *currFrame,
+                nodeRef,
+                static_cast<uint32_t>(i)};
             if (camel::execute::faultOfInputs(site).has_value()) {
                 (void)camel::execute::runNode(site, [] { return NullSlot; });
                 continue;
@@ -1644,16 +1666,18 @@ loop_start: {
         // has from the call to each reader is also what runs this node first
         // (camel/execute/operator_call.h, `runNode`).
         //
-        // A branch head is the other kind that keeps its rows elsewhere: the plan leaves its
-        // position without rows (the unselected arm is released by `selectBranchArm`), and the
-        // rows a PICK carries belong to its merge, the same node at its second position. The
-        // plan can name a node at one position only, so the node-named call below would find
-        // the merge and run its rows before the chosen arm; the merge's own step runs them.
-        if (!camel::runtime::rowsRunAtRegionExit(n->kind) &&
-            currPlan->step[i] != camel::runtime::ExecStep::BranchHead) {
-            (void)camel::execute::runNode({*currPlan, *currFrame, nodeRef}, [&] {
-                return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
-            });
+        // A branch head is this loop's node too: the plan leaves its position without rows (the
+        // unselected arm is released by the branch selector), and the rows a PICK carries belong
+        // to its merge, the same node at its second position. Running this position's rows before
+        // the arm applies nothing; the merge's own step runs its rows. The failure question in
+        // `runNode` is still asked here, so an input failure the branch does not see stops it at
+        // the head as it does at every other node.
+        if (!camel::runtime::rowsRunAtRegionExit(n->kind)) {
+            (void)camel::execute::runNode(
+                {*currPlan, *currFrame, nodeRef, static_cast<uint32_t>(i)},
+                [&] {
+                    return n->dataIndex == 0 ? NullSlot : currFrame->get<slot_t>(n->dataIndex);
+                });
         }
         EXEC_WHEN_DEBUG(CAMEL_LOG_DEBUG_S(
             "NodeVM",
