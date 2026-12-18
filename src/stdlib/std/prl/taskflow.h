@@ -481,6 +481,10 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     enum class ItemKind : uint8_t { Leaf, Call, Mark, NativeCall, Branch };
     struct PlanItem {
         camel::runtime::gc_node_ref_t node = camel::runtime::kInvalidNodeRef;
+        // The topo position the item starts at: the node's own for a leaf, call, mark or native
+        // call, and the branch head for a branch item (whose items of the chosen arm run from
+        // there and whose merge runs at the branch's merge position).
+        uint32_t position                  = camel::runtime::ExecPlan::kNotInPlan;
         uint32_t branch                    = 0; // index into GraphPlan::branches (Branch items)
         ItemKind kind                      = ItemKind::Leaf;
         // FUNC in tail position: evaluated by the loop of evalGraph, not by a nested call.
@@ -512,8 +516,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     };
     struct FlowInstance {
         tf::Taskflow flow;
-        ctx::Frame *frame               = nullptr;
-        std::atomic<uint32_t> *tailNode = nullptr;
+        ctx::Frame *frame                   = nullptr;
+        std::atomic<uint32_t> *tailNode     = nullptr;
+        std::atomic<uint32_t> *tailPosition = nullptr;
         std::mutex errorMutex;
         std::exception_ptr error;
         // A task of the flow has failed: its tasks that have not started do not start (they
@@ -889,7 +894,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         camel::runtime::GCGraph *graph, ctx::Frame *frame, TaskflowGcRegion &region,
         GraphPlan *plan = nullptr, bool callerWaitsOnCall = false);
     // The three below take the calling thread's region in whatever state it is and leave it in
-    // whatever state their last step needed. `tailNode` receives the FUNC node of a tail call.
+    // whatever state their last step needed. `tailNode` receives the FUNC node of a tail call and
+    // `tailPosition` the position it was chosen at; the position is stored before the node, so a
+    // reader that sees the node also sees the position.
     // `callerWaitsOnThisItem`: for a graph's entry scope, whether the step the calling thread runs
     // after the call that entered it waits for this scope. It is the entry scope's own answer and
     // is not handed on to the scopes inside the activation: the caller of a branch's arm has the
@@ -897,14 +904,16 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // thread's own work whatever it has after the arm.
     void runScope(
         GraphPlan &plan, PlanScope &scope, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
-        TaskflowGcRegion &region, bool callerWaitsOnThisItem = false);
+        std::atomic<uint32_t> &tailPosition, TaskflowGcRegion &region,
+        bool callerWaitsOnThisItem = false);
     // `walkIsScopeItems`: the span is a scope's own item list, in the order the plan ordered it, so
     // an item's `nextWaits` is about the item the walk reaches next. A chain's list is a
     // subsequence of it and the answer would be about another item, so a chain walk hands nothing
     // out.
     void runItems(
         GraphPlan &plan, std::span<const PlanItem> items, ctx::Frame *frame,
-        std::atomic<uint32_t> &tailNode, TaskflowGcRegion &region, bool walkIsScopeItems = false);
+        std::atomic<uint32_t> &tailNode, std::atomic<uint32_t> &tailPosition,
+        TaskflowGcRegion &region, bool walkIsScopeItems = false);
     // A call the walk handed to a worker while the caller runs the item after it (design principles
     // 3.6). The walk holds two of them, because the two child calls of a node are independent
     // pieces of the same rule: handing out the first and running the second in place makes a thread
@@ -950,7 +959,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// no round left ends the run with `walk->yielded` false, which is the stream's end.
     void runLinearBody(
         GraphPlan &plan, ctx::Frame *frame, std::atomic<uint32_t> &tailNode,
-        TaskflowGcRegion &region, size_t from = 0, PrlRegionWalk *walk = nullptr);
+        std::atomic<uint32_t> &tailPosition, TaskflowGcRegion &region, size_t from = 0,
+        PrlRegionWalk *walk = nullptr);
     /// Runs the repeating chain of `plan` that starts at `loop.begin` on the pool: the rounds are
     /// given out in blocks, each block runs in a frame of its own, and the join the loop's payload
     /// names decides what the rounds' results become (exec_plan.h, ExecLoop::Join). `false` when
@@ -975,11 +985,11 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// `executePreparedOperator` the first time the node runs (the operator is looked up by URI
     /// then). The region is the caller's: this enters none.
     slot_t runLinearOperator(
-        const GraphPlan &plan, const LinearStep &step, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame);
+        const GraphPlan &plan, const LinearStep &step, uint32_t position,
+        camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
     void executeCallNode(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        TaskflowGcRegion &region, bool callerWaitsOnCall = false);
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, TaskflowGcRegion &region, bool callerWaitsOnCall = false);
     /// The call *and* the rows the plan has at its node's position: `executeCallNode` is the call
     /// itself, and a FUNC or a CALL is a node like every other one whose position may hold rows --
     /// the give-back of a box a closure carries is laid where the closure is last read, which is a
@@ -987,8 +997,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// these two kinds; this is the same answer for the two paths that run a plan (see the
     /// definition). A tail call never reaches here: it does not come back to run anything.
     slot_t executeCallNodeWithRows(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        TaskflowGcRegion &region, bool callerWaitsOnCall = false);
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, TaskflowGcRegion &region, bool callerWaitsOnCall = false);
     slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of
@@ -999,14 +1009,14 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     // it for the wait and enters again after it: a thread never waits for another task while it
     // holds a region (taskflow.h, "Regions and the gate"), so the wait is made with none.
     slot_t executeLinearNode(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
         const camel::runtime::ExecPlan *execPlan = nullptr);
     /// The node itself, with no count around it: `executeLinearNode` runs its position's rows after
     /// it, the way `executePreparedNode` does for the task path.
     slot_t executeLinearNodeBody(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, const GraphPlan *plan = nullptr, TaskflowGcRegion *region = nullptr,
         const camel::runtime::ExecPlan *execPlan = nullptr);
     /// Runs a marked operator by the way its declaration says it calls its function; the value of
     /// `attempt` (which the scheduler runs itself), nullopt for the others (their result is in
@@ -1014,12 +1024,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     std::optional<slot_t> runMarkedOperator(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame);
     slot_t executeLinearMarkedOperator(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const camel::runtime::ExecPlan *execPlan = nullptr);
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, const camel::runtime::ExecPlan *execPlan = nullptr);
 
     ctx::Frame *acquirePreparedRuntimeCallFrame(
         camel::runtime::GCGraph *targetGraph, camel::runtime::gc_node_ref_t callNodeRuntimeIndex,
-        ctx::Frame *sourceFrame);
+        uint32_t callPosition, ctx::Frame *sourceFrame);
     ctx::Frame *acquirePreparedClosureCallFrame(
         camel::runtime::GCGraph *targetGraph, ::Tuple *closure, std::span<const slot_t> args);
     /// Writes the arguments `args` and the captured values of `closure` into `dest`, a frame of
@@ -1029,18 +1039,19 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         std::span<const slot_t> args);
 
     slot_t executePreparedOperator(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        const GraphPlan *plan = nullptr, const camel::runtime::ExecPlan *execPlan = nullptr);
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, const GraphPlan *plan = nullptr,
+        const camel::runtime::ExecPlan *execPlan = nullptr);
     slot_t executePreparedNode(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
         const camel::runtime::ExecPlan *execPlan = nullptr);
     /// The node itself, with no count around it: `executePreparedNode` runs its position's rows
     /// after it (camel/execute/operator_call.h, `runNode`), and this is what one node does when it
     /// runs.
     slot_t executePreparedNodeBody(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, ctx::Frame *frame,
-        tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
+        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
+        ctx::Frame *frame, tf::Subflow &sf, const RuntimeBuildInfo *buildInfo,
         const camel::runtime::ExecPlan *execPlan = nullptr);
     slot_t executePreparedBranchArm(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t pickRef, size_t armIndex,
@@ -1081,23 +1092,26 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     template <typename FlowT>
     tf::Task buildShapedTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame, const char *operatorName,
+        uint32_t position, ctx::Frame *frame, const char *operatorName,
         std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildFuncTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
+        uint32_t position, ctx::Frame *frame,
+        std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildCallTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
+        uint32_t position, ctx::Frame *frame,
+        std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     tf::Task buildOperTask(
         FlowT &flowLike, camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef,
-        ctx::Frame *frame, std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
+        uint32_t position, ctx::Frame *frame,
+        std::shared_ptr<const camel::runtime::ExecPlan> execPlan = nullptr);
 
     template <typename FlowT>
     void buildRuntimeBranchJoinRegion(
