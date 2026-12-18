@@ -5,6 +5,7 @@
 
 #include "camel/utils/int_div.h"
 #include "fastvm.h"
+#include "hosted.h"
 
 #include "camel/core/effect_trace.h"
 #include "camel/core/error/runtime.h"
@@ -532,8 +533,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         return 0;
                     }
                     const auto *faultGraph = currFrame->runtimeGraph();
-                    const auto *faultProgram =
-                        faultGraph != nullptr ? &programs_.of(faultGraph) : nullptr;
+                    const camel::runtime::Program *faultProgram = nullptr;
+                    if (faultGraph != nullptr) {
+                        const auto *hostProgram =
+                            hostImage_ != nullptr ? hostImage_->program() : nullptr;
+                        // A hosted interpreter of an image that takes no run-time graphs has no
+                        // run of its own; the image names the program its graphs belong to. A
+                        // registered run still answers by the graph, which is what a graph created
+                        // during the run needs.
+                        faultProgram = hostProgram != nullptr && !programs_.hasRunFor(hostProgram)
+                                           ? hostProgram
+                                           : &programs_.of(faultGraph);
+                    }
                     if (faultGraph == nullptr || faultProgram == nullptr) {
                         return 0;
                     }
@@ -584,6 +595,12 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                         pc = ignoredEnd;
                         bc = &bytecodes_[pc];
                         return 1;
+                    }
+                    if (hostImage_ != nullptr) {
+                        // A hosted activation's exit belongs to its host: the fault leaves as a
+                        // located diagnostic nothing has recorded (handoff.h, "Faults"), and the
+                        // scheduler chooses among concurrent faults.
+                        throw camel::execute::describeFrameFault(*context_, selectedFault);
                     }
                     if (boundary) {
                         auto diagnostic =
