@@ -19,6 +19,11 @@ tier = "fast"
 name = "prl.plan_chains_are_runs"
 kind = "behavior"
 tier = "fast"
+# A Profile build prints its own readings on stderr (`[prl-join]`, `[taskflow] threads`), so the
+# prl stderr is not the program's diagnostics there. The four-back-end stderr agreement this entry
+# reads is meaningful on Release; the plan lines themselves are still checked per back end by the
+# verify script below. See docs/test-plans.md, "An entry that asserts a whole stream".
+build = ["release"]
 desc = "`test::plan_chains` prints one `PLANCHAINS` line per region and one per chain. Every region of this program names its chains in runs: the plan's linear order is arranged chain by chain where the graph's edge order allows it, and these regions allow it. Read on the four back ends, which all walk that one plan and all end the same way. The program's own printed lines are not part of the reading: its element functions run concurrently on `prl`, so the case's header says the order of their effects is not defined there, and a comparison of the whole stdout is a reading of the scheduler rather than of the plan."
 case = "../../../cases/para/core/map_ordered_effects.cml"
 args = ["${case}", "test::plan_chains", "${backend}"]
