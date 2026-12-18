@@ -34,8 +34,10 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 - **单核争抢时序也不复现**（D-1218-25）：`taskset -c 0` + `-t 4` + `gdb -batch`（`bt full`/`info threads`/`thread apply all bt`/`info registers`）循环 500 次，**500/500 无崩溃**（279 s，≈0.56 s/次）；`Cpus_allowed_list: 0` 已核；循环时 load 10.65→8.52，串行单进程。
 - **277 那次的环境**：`-Kind promote -Reserved` 整快层 all 后端、jobs 8、**load 15.24**；该例 `child_ms 525.6 / slot_ms 537.8`（单例 ~32 ms 的 ~16×；同 plan `.nvm 31.8 / .jit 48.2 / .prl 52.9` 正常）；host_fate 判 `crashed`。
 - **区间改动排除**：180 的 `RangeWithoutEnd` 显式码 `0x00022A`、无挪位（D-1218-24 撤该嫌疑）；184 只动 opt 路径（该例只跑 fvm）；175 是 case/test；余 docs。→ 定性为**潜伏/负载相关或宿主/runner 环境**。
-- **D-1218-25/26 口径**：等静态车道交回、**不再加定点读**；不起压力层、不重起 277、host_fate/工具不改（负载下的崩溃仍是我们的崩溃）。首要假设给静态车道：故障路径报完 DivisionByZero 后进程开始退出（exit/静态析构），而 fvm worker 线程还在跑、读到已析构对象——负载越高 worker 越晚停；看故障退出是否先 join/停掉 worker pool。
-- **在办**：`lane-loop-delivery`（`lane/release-0-3-0-fvm-fault-crash`，树 `fvm-fault-crash`，基 `990dfe6962`，事项 release-0-3-0）只读读全链，交候选机理 + 最便宜判别读 + 最小修复形状。
+- **D-1218-25/26 口径**：等静态车道交回、不再加定点读；不起压力层、不重起 277、host_fate/工具不改（负载下的崩溃仍是我们的崩溃）。当时给静态车道的首要假设（故障报完后 fvm worker 线程仍在跑、读到析构对象）**已被交回推翻**：`std::fvm` 无 worker pool，`-t 4` 只填 `Context::maxThreads`、只有 tensor/`std::prl` 消费（gdb `No threads.` 与代码一致）；gdb 默认关 ASLR、500 次串行不能排除布局敏感 UAF；529 ms 是负载下墙钟，不是因果证据。
+- **静态车道交回（`lane-loop-delivery`，只读；树 clean、未提交）**：主候选（高信心、代码确定；栈未证）——CLI runtime sink 的 `Error` 限 0（`src/tools/camel-cli/main.cpp:307-311`）→ 首条 runtime fault 经 `RuntimeErrorReporter::report()` → `checkLimits()` 抛 `DiagnosticsLimitExceededException`（不是 `Diagnostic`）；`pass.cpp:2932-2937` 的 `Diagnostic` catch 才 `FrameActivities::clear()`，`2939` 的 limit catch 只 `throw;` 不清 → loop 未关闭的 activity/悬挂 frame 活到静态退出；main 打印诊断后 `return 1`，`Context`/`GCGraph` 已析构，`ClearActivitiesAtExit`（`frame_activities.cpp:30-45,59`）才清表 → `ActiveFrameStore` → `Frame::releaseHeldCounts`（`exec_plan_store.cpp:257-299`）读已销毁 layout/execPlan 或给已 finalize 对象还计数 → SIGSEGV。历史上 `420a138ac8`/`fc8c1d58eb`/`1700997bd1` 均为“某条退出路径没清 activities”，`fc8c1d58eb` 的 `catch(Diagnostic)` 在 CLI Error=0 下收不到；1/8900 的地址布局敏感 UAF 与“8 并发时出现”不矛盾。
+- **D-1218-27（决策者，改口径）**：不做 catch 补行（同族第四次）→ 改所有权：pass 入口作用域守卫析构即 `FrameActivities::clear()`，覆盖正常/各类异常/limit 等所有退出路径；收掉 `2932`/`2939` 等手写 clear；`ClearActivitiesAtExit` 调试构建对残留表项断言（又有寿命越界持有者）、Release 不再析构它们；判别读 ① 无 gdb 串行 200–500 次（默认 ASLR）② valgrind/ASan 或 `MALLOC_PERTURB` ③ 探针（exit/limit catch 表项数）；证据与修一起交回；落后下一趟正常晋级。
+- **在办**：`lane-loop-delivery`（`lane/release-0-3-0-fvm-fault-crash`，树 `fvm-fault-crash`，基 `990dfe6962`）按 D-1218-27 做所有权修 + ③探针 + 修后定向读；`merge-seat-1` 在未修二进制 `a968001fdb11` 上做 ①②（无 gdb 串行 300、`MALLOC_PERTURB_=165`、valgrind、gdb `set disable-randomization off`）。
 
 ## 五、崩溃自报栈（D-1218-26，lane-misc）
 
@@ -56,7 +58,7 @@ publish 树     Camel-wt\publish @ 3cd8293b66（276 记录）；merge-seat-1 @ 9
 
 ## 八、下一步
 
-1. **等 lane-loop-delivery 交回**（277 新崩根因：worker pool 退出/join 次序与静态析构竞态）；按它给的判别读安排（需并发/整层的标“需负责人点头”）。
-2. **等 lane-misc 交回**（崩溃自报栈）；落地后下一趟正常晋级带着取证手段。
-3. 277 保持未发布：develop `9c3177d2a5`、无 tag/record、integration 跟随文档批；下一趟晋级（277 重起或 278）待根因/崩溃自报栈有结果后按正常节奏起，**不重跑碰运气、不起压力层**。
+1. **lane-loop-delivery（D-1218-27）**：所有权修（pass 作用域守卫 / 收手写 clear / `ClearActivitiesAtExit` 调试断言 + Release 不析构）+ ③探针 + 修后定向读；`seat-1` 并行 ①②（无 gdb 串行、`MALLOC_PERTURB`、valgrind、gdb ASLR 开）；交回后证据+修一起合成 → 合并批（1 条）→ 下一趟正常晋级（277 重起；崩溃自报栈若也落了更好）。
+2. **lane-misc**：崩溃自报栈（D-1218-26）交回 → 进批。
+3. 277 保持未发布：develop `9c3177d2a5`、无 tag/record、integration 跟随文档批；**不重跑碰运气、不起压力层、不重起 277**（D-1218-25/26/27）；下一趟晋级按正常节奏起。
 4. C-1216-186（D-1218-22）待排；C-1216-187/188 随在办；卡表旧行清理（181/183/71/185）归决策者时机。
