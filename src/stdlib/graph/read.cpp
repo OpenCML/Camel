@@ -803,7 +803,7 @@ slot_t isPureKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         if (handle->transaction() == nullptr) {
             const camel::runtime::GCGraph &graph = graphOf(handle, "graph.is_pure");
             pure                                 = camel::runtime::fact::operatorEffectsOf(
-                                                       ctx.facts(),
+                                                       ctx.factsStore(),
                                                        *handle->program(),
                                                        graph,
                                                        handle->index())

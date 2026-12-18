@@ -122,7 +122,7 @@ enum class NodeBody : uint8_t {
 /// `PayloadBytes` is the common answer and it is the narrow one: two implementations of a content
 /// identity disagree today on what a payload's *reference* resolves to (a callee's content or its
 /// name), so the table states the part they share and the disagreement is recorded where the
-/// readers are (`block_form.cpp`, `fact_persist.cpp`); the readers are not switched to this column
+/// readers are (`block_form.cpp`, `graph_hash.cpp`); the readers are not switched to this column
 /// until the question is decided.
 enum class ContentIdentity : uint8_t {
     /// Nothing of its own: a gate, a dead place.

@@ -37,10 +37,6 @@ class Program;
 class DefinitionStore;
 } // namespace camel::runtime
 
-namespace camel::runtime::fact {
-class FactStore;
-} // namespace camel::runtime::fact
-
 namespace camel::facts {
 class Store;
 } // namespace camel::facts
@@ -156,8 +152,6 @@ class Context : public std::enable_shared_from_this<Context> {
     /// `forgetGraph` is written for.
     std::unique_ptr<camel::facts::Store> factsStore_;
     camel::runtime::GraphIdAllocator graphIds_;
-    /// See facts(). Created on first use.
-    std::unique_ptr<camel::runtime::fact::FactStore> facts_;
     /// See definitions(). Created on first use.
     std::unique_ptr<camel::runtime::DefinitionStore> definitions_;
     /// See blockPrograms(). Created on first use.
@@ -423,20 +417,15 @@ class Context : public std::enable_shared_from_this<Context> {
     /// The allocator of the program's GraphIds (camel/core/graph_id.h): every graph the
     /// front end builds and every graph a rewrite creates takes its id from here.
     camel::runtime::GraphIdAllocator &graphIds() { return graphIds_; }
-    /// The program's graph facts (camel/runtime/facts.h): what passes and back ends derived
-    /// about its graphs, each with a stamp that a read checks. Lives as long as the context;
-    /// a fact survives rewrites of the program and reads as absent once it no longer holds.
-    camel::runtime::fact::FactStore &facts();
-    /// The same store, through a context a caller holds only for reading: a fact store is a cache,
-    /// and asking it changes nothing the context is. A reader that has the program and nothing else
-    /// (a printer, a query) asks it this way.
-    camel::runtime::fact::FactStore &facts() const { return const_cast<Context *>(this)->facts(); }
     /// The facts of this context's frozen graphs (camel/facts/facts.h): one store for the whole
     /// context, keyed by the graph as a value, made here rather than by whoever asks first so that
     /// the graph manager can tell it about every graph the context makes. A graph's facts end with
-    /// the graph (`forgetGraph`), not with the store; `facts()` is the older per-program store
-    /// beside it, and the two do not know each other yet.
+    /// the graph (`forgetGraph`), not with the store.
     camel::facts::Store &factsStore();
+    /// The same store, through a context a caller holds only for reading: a fact store is a cache,
+    /// and asking it changes nothing the context is. A reader that has the program and nothing else
+    /// (a printer, a query) asks it this way.
+    camel::facts::Store &factsStore() const { return const_cast<Context *>(this)->factsStore(); }
     /// The definition graphs of operators built in this context (camel/runtime/definitions.h):
     /// their libraries are compiled the first time a definition is asked for, and their
     /// graphs kept (pinned) for as long as the context.

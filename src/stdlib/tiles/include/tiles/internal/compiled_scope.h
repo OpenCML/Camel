@@ -14,20 +14,20 @@ class GCGraph;
 
 namespace camel::tiles {
 Program compileRegionTemplate(
-    Function *function, runtime::fact::FactStore &facts,
+    Function *function, camel::facts::Store &facts,
     std::span<core::type::Type *const> parameterTypes = {});
 void bindRegionArguments(
-    Program &program, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts);
+    Program &program, const std::vector<Argument> &arguments, camel::facts::Store &facts);
 Program prepareProgram(
-    Function *function, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts,
+    Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
     bool staticRegion = false);
 // Per-thread diagnostic for contract tests; never emits runtime output.
 size_t compilationExtractions();
-bool hasCompiledScope(Function *function, runtime::fact::FactStore &facts);
-bool canCompileRegionTemplate(Function *function, runtime::fact::FactStore &facts);
+bool hasCompiledScope(Function *function, camel::facts::Store &facts);
+bool canCompileRegionTemplate(Function *function, camel::facts::Store &facts);
 void markShapeParameters(
-    Function *function, runtime::fact::FactStore &facts, std::vector<size_t> positions);
-std::vector<size_t> shapeParameters(Function *function, runtime::fact::FactStore &facts);
-void markQueuedRegion(Function *function, runtime::fact::FactStore &facts);
-bool isQueuedRegion(Function *function, runtime::fact::FactStore &facts);
+    Function *function, camel::facts::Store &facts, std::vector<size_t> positions);
+std::vector<size_t> shapeParameters(Function *function, camel::facts::Store &facts);
+void markQueuedRegion(Function *function, camel::facts::Store &facts);
+bool isQueuedRegion(Function *function, camel::facts::Store &facts);
 } // namespace camel::tiles

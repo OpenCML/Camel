@@ -473,7 +473,7 @@ static bool sameOperandTypes(
 class Compiler {
   public:
     Program program;
-    rt::fact::FactStore &facts;
+    camel::facts::Store &facts;
     /// The program the graphs being compiled are of; null for a compiler that reads no graph.
     // program-holder-exempt: borrow-or-foreign-type -- the graphs compiled are of a program the
     // caller holds for the compile.
@@ -484,7 +484,7 @@ class Compiler {
     /// arguments and asks no rule.
     std::shared_ptr<camel::core::context::Context> context_;
     Compiler(
-        rt::fact::FactStore &store, const rt::Program *graphs,
+        camel::facts::Store &store, const rt::Program *graphs,
         const std::shared_ptr<camel::core::context::Context> &context)
         : facts(store), runtimeProgram(graphs), context_(context) {}
     std::unordered_set<rt::GCGraph *> active;
@@ -1038,11 +1038,12 @@ class Compiler {
         auto *body = frame.graph;
         auto region    = std::make_shared<LoopRegion>();
         if (!counted) {
-            const rt::fact::Anchor anchors[]{
-                {runtimeProgram, frame.graph, id},
-                {runtimeProgram, body, *view.bodyElementParam()}};
-            const auto domain =
-                facts.obtain<rt::fact::LoopDomain>(rt::fact::coreKinds().loopDomain, anchors);
+            const camel::facts::Anchor anchors[]{
+                {frame.graph, static_cast<camel::facts::NodeId>(id)},
+                {body, static_cast<camel::facts::NodeId>(*view.bodyElementParam())}};
+            const auto domain = facts.obtain<rt::fact::LoopDomain>(
+                camel::facts::loopDomainKind(),
+                std::span<const camel::facts::Anchor>(anchors));
             if (!domain || !domain->extent || *domain->extent < 0 ||
                 body->node(*view.bodyElementParam())->dataType()->code() != ty::TypeCode::Int64)
                 throw UnsupportedComputation("tiles loop requires a static int[] domain");
@@ -2810,7 +2811,7 @@ std::optional<size_t> runtimeShapeOperand(
 
 std::string operatorEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool invocationShapes,
+    camel::facts::Store &facts, bool invocationShapes,
     std::span<const rt::gc_node_ref_t> metadataInputs) {
     using Kind           = LoweringKind;
     const auto *lowering = operatorLowering(graph.nodeBodyAs<rt::GCOperBody>(id)->oper);
@@ -2978,7 +2979,7 @@ std::string operatorEligibility(
 // boundary inputs. It creates no graph, function, CUDA context, or retained GC reference.
 std::string loopEligibility(
     const rt::Program &program, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts) {
+    camel::facts::Store &facts) {
     try {
         Compiler compiler(facts, &program, program.context());
         Frame frame{.graph = const_cast<rt::GCGraph *>(&graph)};
@@ -3001,7 +3002,7 @@ std::string loopEligibility(
 }
 
 static Program compileInputs(
-    Function *function, const std::vector<Argument> &arguments, rt::fact::FactStore &facts,
+    Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts,
     bool fromTypes, std::span<ty::Type *const> parameterTypes = {}) {
     if (!function || !function->graph())
         throw std::runtime_error("expected a function graph");
@@ -3102,16 +3103,16 @@ static Program compileInputs(
     return std::move(c.program);
 }
 Program
-compile(Function *function, const std::vector<Argument> &arguments, rt::fact::FactStore &facts) {
+compile(Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts) {
     return compileInputs(function, arguments, facts, false);
 }
 size_t compilationExtractions() { return extractions; }
 Program compileRegionTemplate(
-    Function *function, rt::fact::FactStore &facts, std::span<ty::Type *const> parameterTypes) {
+    Function *function, camel::facts::Store &facts, std::span<ty::Type *const> parameterTypes) {
     return compileInputs(function, {}, facts, true, parameterTypes);
 }
 void bindRegionArguments(
-    Program &program, const std::vector<Argument> &arguments, rt::fact::FactStore &facts) {
+    Program &program, const std::vector<Argument> &arguments, camel::facts::Store &facts) {
     if (arguments.size() != program.parameterInputCounts.size())
         throw std::runtime_error("compiled region argument count changed");
     // Reuse the ordinary input snapshot implementation; no graph node, operator

@@ -9,13 +9,13 @@
  * sees it: that is what "the kind table did not change" is measured on.
  *
  * Only the kind names are read. An `anchors` entry is about the graph the tool compiled, a `library`
- * says which store answers the kind, and a value is the fact itself -- none of them belongs in a
- * golden of the table. The golden holds one kind name per line, in that order.
+ * names the one store that answers the kind, and a value is the fact itself -- none of them belongs
+ * in a golden of the table. The golden holds one kind name per line, in that order.
  *
  * Both commands name the same table. `--facts` prints one line per fact of every kind that has one,
- * and `--fact <kind>` prints the lines of the single kind it is asked for: a kind the older store
- * answers is asked for by name like any other, so `core.effects` answers both ways. So this case
- * reads the printed lines; no command lists the whole table.
+ * and `--fact <kind>` prints the lines of the single kind it is asked for: every kind, including
+ * `core.effects`, is asked for by name the same way. So this case reads the printed lines; no
+ * command lists the whole table.
  *
  * Usage: node fact_kind_names.mjs --camel <path> [--write]
  *

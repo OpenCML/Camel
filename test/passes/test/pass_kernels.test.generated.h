@@ -83,15 +83,14 @@ void camelRegisterPass_execPlanKernel(); // test/passes/test/exec_plan.cpp
 void camelRegisterPass_exhaustPermSpaceKernel(); // test/passes/test/exhaust_perm_space.cpp
 void camelRegisterPass_expandDefinitionsKernel(); // test/passes/test/definitions.cpp
 void camelRegisterPass_factCheckKernel(); // test/passes/test/facts.cpp
+void camelRegisterPass_factClosureKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factLoadRulesKernel(); // test/passes/test/facts.cpp
-void camelRegisterPass_factNodeKernel(); // test/passes/test/facts.cpp
-void camelRegisterPass_factPersistKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factSeedKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factSlotsKernel(); // test/passes/test/fact_slots_check.cpp
-void camelRegisterPass_factStoreKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factUpstreamCheckKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factUpstreamSeedKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_factsCompareKernel(); // test/passes/test/facts_compare.cpp
+void camelRegisterPass_factsKernel(); // test/passes/test/facts.cpp
 void camelRegisterPass_failsWithValueKernel(); // test/passes/test/broken_boundary.cpp
 void camelRegisterPass_foldFunctionTypeKernel(); // test/passes/test/commit_checks.cpp
 void camelRegisterPass_frameBytesKernel(); // test/passes/test/frame_bytes.cpp

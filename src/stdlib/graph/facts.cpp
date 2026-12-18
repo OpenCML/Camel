@@ -3,18 +3,16 @@
 
 /*
  * The facts of the graph module: what the core knows of a graph or a node without the pass
- * computing it again (design 10). Reads go through a fact store -- the framework's for the kinds
- * that moved there (`camel/facts/core_kinds.h`) and the context's for the others -- so a fact
- * asked for twice is computed once and dropped when a rewrite changes what it read.
+ * computing it again (design 10). Reads go through the context's one fact store
+ * (`camel/facts/facts.h`, `camel/facts/core_kinds.h`), so a fact asked for twice is computed once
+ * and dropped when a rewrite changes what it read.
  *
  * A fact about a *draft* is the exception, and it is why every operator here starts at `viewOf`
- * (resolve.h) and not at the store. The store's anchor holds a published `GCGraph`
- * (camel/runtime/facts.h, Anchor) and a draft is not one, and the store decides staleness from
- * `(GraphId, revision)` -- a draft has no revision column to read. So a fact asked about a draft
- * node is answered by the draft at the operator that asks, and not kept: a cache of a draft's
- * facts would need a second answer to "when is this stale", which is the one thing this module
- * must not have two of. A published graph and a published node keep going to the store exactly as
- * before.
+ * (resolve.h) and not at the store. The store's anchor names a published graph, and a draft is not
+ * one, so a fact asked about a draft node is answered by the draft at the operator that asks, and
+ * not kept: a cache of a draft's facts would need a second answer to "when is this stale", which is
+ * the one thing this module must not have two of. A published graph and a published node keep going
+ * to the store exactly as before.
  *
  * `effects` is the one query with no draft answer at all: `effectwalk` walks a published GCGraph
  * (camel/runtime/effect_walk.h), so it is refused on a draft rather than answered about the graph
@@ -44,7 +42,7 @@
 using namespace camel::core::context;
 using namespace camel::core::type;
 using namespace camel::core::rtdata;
-using camel::runtime::fact::Anchor;
+using camel::facts::Anchor;
 using camel::runtime::EffectSummary;
 using camel::runtime::kInvalidNodeRef;
 
@@ -64,7 +62,9 @@ Anchor publishedAnchor(const Handle *handle, const char *site, bool node) {
                  graph.node(handle->index())->kind == camel::runtime::GCNodeKind::Dead)) {
         err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, site, "the handle names nothing");
     }
-    return Anchor{handle->program(), &graph, node ? handle->index() : kInvalidNodeRef};
+    return Anchor{
+        &graph,
+        node ? static_cast<camel::facts::NodeId>(handle->index()) : camel::facts::kWholeGraph};
 }
 
 /// What running the graph once does besides computing its value: an effect outside the
@@ -82,9 +82,10 @@ slot_t effectsKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             "graph.effects",
             "the effects of a draft are not computed: a draft has no published graph to walk");
     }
-    const Anchor anchor    = publishedAnchor(handle, "graph.effects", false);
-    const Anchor anchors[] = {anchor};
-    const auto summary = ctx.facts().obtain<EffectSummary>(fact::coreKinds().effects, anchors);
+    const Anchor published = publishedAnchor(handle, "graph.effects", false);
+    const camel::facts::Anchor anchor{published.graph, camel::facts::kWholeGraph};
+    const auto summary =
+        ctx.factsStore().obtain<EffectSummary>(camel::facts::effectsKind(), anchor);
     if (!summary) {
         err::throwRuntimeFault(err::RuntimeDiag::InvalidArgument, "graph.effects", "no summary");
     }
@@ -201,8 +202,8 @@ slot_t rangeKernel(ArgsView &, ArgsView &norm, Context &ctx) {
         nodeId = static_cast<camel::facts::NodeId>(sourceRef);
     } else {
         const Anchor anchor = publishedAnchor(handle, "graph.range", true);
-        graph               = anchor.graph;
-        nodeId              = static_cast<camel::facts::NodeId>(anchor.node);
+        graph               = &graphOf(handle, "graph.range");
+        nodeId              = anchor.node;
     }
 
     // The base program is frozen while a rewrite applies: the scope is solved once at the start

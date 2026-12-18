@@ -52,12 +52,13 @@
  * dumped: facts are process-local, they are not copied into a graph and they change no document a
  * program prints.
  *
- * What is registered today: `core.arrangeable` (one node) and `core.controlRegions` (one graph).
- * The effect summary, the use index, the execution plan and the writing extraction are not kinds
- * yet: each still keeps its own cache where its computation lives, because a kind is a promise
- * that the computation runs through the store with the store's view, and moving those
- * computations is a change of its own that no answer depends on yet. A reader of one of them
- * today asks the code that owns it, not this framework.
+ * The core registers its kinds here: `core.arrangeable`, `core.controlRegions`, `core.shape`,
+ * `core.constant`, `core.permissions`, `core.instance`, `core.reorder`, `core.targets`,
+ * `core.calls`, `core.sequenceUse`, `core.range`, and the effect, resource and loop kinds
+ * (`core.effects`, `core.nodeEffects`, `core.regionEffects`, `core.operatorEffects`,
+ * `core.loopDomain`, `core.resources`, `core.portNeedsWholeSequence`). Modules register their own
+ * kinds under their owner: the tiles module registers its five target kinds, and no kind but the
+ * seven core ones is in the kernel's analysis table.
  *
  * Thread-safety: every member of the registry and of a store may be called from any thread. A
  * kind is registered while modules load; a value is computed at most once per stamp, even when
@@ -155,12 +156,28 @@ struct SummaryRead {
     bool operator==(const SummaryRead &) const = default;
 };
 
+/// One graph a fact read, as the stamp carries it: the graph's identity on its version line and the
+/// revision of its content at the time. The identity and not the address, because a fact outlives
+/// the object: a commit encodes another version of the same identity, and the stamp has to compare
+/// against *that* graph when the fact is asked about again. A stamp holding the address of a graph
+/// that has ended would name a dead object, which is the defect the re-key removes.
+struct VersionMark {
+    std::uint64_t identity = 0;
+    std::uint64_t revision = 0;
+
+    bool operator==(const VersionMark &) const = default;
+};
+
 /// What a computation read: the record its stamp is made of.
 struct Reads {
     /// The nodes whose own content it read (a node's version, not its graph's).
     std::vector<NodeId> nodes;
     /// The regions whose membership it read.
     std::vector<RegionId> regions;
+    /// The graphs it read beyond the graphs its anchors name (`ReadLog::graph`). A graph read is
+    /// stamped by identity and revision and covered by the same closure as an anchored graph: a
+    /// change in a read graph, or in a graph it reaches, makes the fact stale.
+    std::vector<VersionMark> graphs;
     /// The names it resolved.
     std::vector<NameRead> names;
     /// The operator records it asked, in the order it asked them.
@@ -182,6 +199,15 @@ struct Reads {
     /// It read a record: the stamp holds the operator registry's epoch as well, since a record
     /// completed after the fact was computed may change the answer.
     bool declarations() const { return !records.empty(); }
+};
+
+/// The function value a graph belongs to and the environment table binding the names it refers to,
+/// as the owner of the store names it. The facts framework never interprets this token: it hands
+/// the same token back to the computations registered by that owner. A store made without one
+/// leaves `state` null (a draft, a test, an owner with no binding); a computation that needs the
+/// binding reports that it cannot answer rather than reading through a null state.
+struct FunctionBinding {
+    const void *state = nullptr;
 };
 
 /**
@@ -230,15 +256,14 @@ struct GraphAccess {
     ///
     /// This is the owner's answer and not the view's, because a graph does not know the program
     /// that holds it: `GraphView::calleeOf` can only tell which id a call names, and an adapter
-    /// without the owner's resolver refuses rather than answer "no callee" (graph/callee_graph_of.h).
-    /// Asking the owner by identity is what lets a fact walk from a graph to its callee at all.
+    /// without the owner's resolver refuses rather than answer "no callee"
+    /// (graph/callee_graph_of.h). Asking the owner by identity is what lets a fact walk from a
+    /// graph to its callee at all.
     ///
-    /// No registered kind reads it today: `core.arrangeable` walks a branch's arms and a loop's
-    /// regions and declines at a call, because a callee's body is another graph's content and the
-    /// four terms are about the node's own place (facts.cpp, ArrangeWalk; arrangeable.h). The hook
-    /// stays declared because it is the owner's answer and not the view's -- a kind that is about
-    /// a callee's body (`core.effects` over a call, an inline's reach) reads it here, and one made
-    /// without it can only report that it cannot.
+    /// The effect and resource computations read it at a call, and the closure walk uses it to
+    /// follow a caller's reach; `core.arrangeable` remains about the node's own place and declines
+    /// at a call (facts.cpp, ArrangeWalk; arrangeable.h). The hook is the owner's answer and not
+    /// the view's, because only the owner can resolve a callee id to the graph it holds.
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee;
 
     /// The graph the function value at `NodeId` of `graph` denotes, when the program names it
@@ -250,6 +275,21 @@ struct GraphAccess {
     /// unknown.
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget;
 
+    /// The owner's function value/environment table binding for `graph`, as an opaque token
+    /// (`FunctionBinding`). The owner's computations know what `state` names; the facts layer only
+    /// forwards it, so the interface does not name the runtime object that implements the binding
+    /// today. Empty when the owner has no binding (a draft, a test): a computation that needs one
+    /// reports that it cannot answer and never dereferences a null state.
+    std::function<FunctionBinding(const graph::Graph &)> functionBinding;
+
+    /// The graphs `graph` directly references outside its calls -- a function value's graph, a
+    /// nested body's entry, a declaration tag's rule -- as the owner resolves them. The owner of
+    /// the graphs answers from the graph's reference table; a store made without this hook walks
+    /// only the calls (`callee`) and graph values it can see, which is narrower. A closure fact
+    /// (`Dependence::Anchors`) walks these edges transitively too, so a change in a graph the
+    /// anchored graph refers to invalidates the fact.
+    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references;
+
     /// Where the graph keeps a fact of `kind`, so that a reader that has the graph reaches it with
     /// one indexed load (`camel/runtime/fact_slots.h`, `GCGraph::factSlot`). The store writes the
     /// slot when it stores the fact and clears it before it releases the value; a graph that keeps
@@ -260,14 +300,49 @@ struct GraphAccess {
 };
 
 /**
+ * `graph` and every graph it reaches through references and calls, at any depth, each once. The
+ * store uses it for the closure a `Dependence::Anchors` fact is stamped with and for the closure
+ * a graph read reported through `ReadLog::graph` depends on.
+ */
+std::vector<const graph::Graph *>
+graphsReachedFrom(const graph::Graph &graph, const GraphAccess &graphs);
+
+/**
  * What a computation writes its Reads into while it runs. A computation that reports nothing has
  * read nothing, and a fact computed from it is stale as soon as anything it is anchored on
  * changes; that is why a kind states its dependence as well as reporting.
  */
 class ReadLog {
   public:
+    ReadLog() = default;
+    /// The store makes the log with its access, so a read of a graph beyond the anchors can be
+    /// stamped by that graph's identity and revision. A log made without an access cannot stamp
+    /// such a read and marks the fact uncovered.
+    explicit ReadLog(const GraphAccess *graphs) : graphs_(graphs) {}
     void node(NodeId id) { reads_.nodes.push_back(id); }
     void region(RegionId id) { reads_.regions.push_back(id); }
+    /// The computation read `graph` beyond the graphs its anchors name (a callee, a function
+    /// value's target). The stamp holds its identity and revision; a change in it, or in a graph
+    /// it reaches, makes the fact stale. Without an access that states identity and version the
+    /// read keeps the conservative rule.
+    void graph(const graph::Graph &graph) {
+        if (graphs_ == nullptr || !graphs_->identity || !graphs_->version) {
+            // Without an owner that stamps graphs, a graph read cannot be validated beyond the
+            // anchors; the sentinel keeps a stored answer from ever passing as current.
+            reads_.graphs.push_back(VersionMark{0, 0});
+            reads_.uncovered = true;
+            return;
+        }
+        for (const graph::Graph *reached : graphsReachedFrom(graph, *graphs_)) {
+            const std::uint64_t identity = graphs_->identity(*reached);
+            if (identity == 0) {
+                reads_.graphs.push_back(VersionMark{0, 0});
+                reads_.uncovered = true;
+                continue;
+            }
+            reads_.graphs.push_back(VersionMark{identity, graphs_->version(*reached)});
+        }
+    }
     void name(const graph::Graph &in, std::string_view name, const graph::Graph *holds) {
         reads_.names.push_back(NameRead{&in, std::string(name), holds});
     }
@@ -300,6 +375,7 @@ class ReadLog {
 
   private:
     Reads reads_;
+    const GraphAccess *graphs_ = nullptr;
     bool deferred_ = false;
 };
 
@@ -367,6 +443,12 @@ struct KindInfo {
     /// with the object instead, because the version it would move to is another object and the
     /// pointer would name memory that is freed. The execution plan is one.
     bool perObject = false;
+    /// Whether the value is stale when the declaration epoch moved even though the computation
+    /// reported no operator record. A target fact written with `put`, or a computation that used
+    /// declarations without logging the records, has no record to carry the epoch; a kind that
+    /// reads declarations states this so its stamp holds the epoch unconditionally. A kind that
+    /// reports records is already covered (`Reads::declarations`).
+    bool readsDeclarations = false;
     /// Whether the value is a program-level answer: one that needs the call structure and the
     /// functions a scope reaches, not the anchored graph alone. A read outside a scope computes it
     /// in the default scope rooted at the anchored graph (`Store::beginProgramScope`).
@@ -411,10 +493,11 @@ struct KindInfo {
     std::function<std::optional<std::string>(const void *)> encode;
     std::function<std::shared_ptr<const void>(std::string_view)> decode;
 
-    /// The anchors in the view at which the kind has a fact to compute, for `computeAll`: by
+    /// The anchors in `graph` at which the kind has a fact to compute, for `computeAll`: by
     /// default every node (Node scope) or the graph (Graph scope); a CrossNode or CrossGraph kind
-    /// that wants to be computed in bulk says where.
-    std::function<std::vector<std::vector<Anchor>>(const graph::GraphView &)> anchorsIn;
+    /// that wants to be computed in bulk says where. The owner's access is handed over too.
+    std::function<std::vector<std::vector<Anchor>>(const graph::Graph &, const GraphAccess &)>
+        anchorsIn;
 };
 
 /**
@@ -445,6 +528,8 @@ template <typename T> struct Kind {
     Scope scope           = Scope::Node;
     Dependence dependence = Dependence::Reported;
     bool monotone         = false;
+    bool perObject         = false;
+    bool readsDeclarations = false;
     bool program          = false;
     std::function<std::optional<T>(std::span<const Anchor>, const GraphAccess &, ReadLog &)>
         compute;
@@ -455,7 +540,12 @@ template <typename T> struct Kind {
     std::function<std::optional<T>(const T &previous, const T &candidate)> narrow;
     std::function<std::optional<T>()> top;
     std::function<std::string(const T &)> print;
-    std::function<std::vector<std::vector<Anchor>>(const graph::GraphView &)> anchorsIn;
+    /// Where the kind has facts in `graph`: by default every node (Node) or the graph (Graph).
+    /// The owner's access is passed too, so a custom anchor can read what the computation needs
+    /// (a callee for the resource filter, or the binding a computation walks). The facts layer
+    /// itself interprets neither the graph's representation nor the binding.
+    std::function<std::vector<std::vector<Anchor>>(const graph::Graph &, const GraphAccess &)>
+        anchorsIn;
     std::function<std::optional<std::string>(const T &)> encode;
     std::function<std::optional<T>(std::string_view)> decode;
 };
@@ -469,17 +559,19 @@ KindId registerKind(KindInfo info);
 
 template <typename T> KindId registerKind(Kind<T> kind) {
     KindInfo info{
-        .key        = std::move(kind.key),
-        .owner      = std::move(kind.owner),
-        .version    = kind.version,
-        .payload    = typeid(T),
-        .cls        = kind.cls,
-        .scope      = kind.scope,
-        .dependence = kind.dependence,
-        .merges     = bool(kind.merge),
-        .monotone   = kind.monotone,
-        .program    = kind.program,
-        .anchorsIn  = std::move(kind.anchorsIn),
+        .key               = std::move(kind.key),
+        .owner             = std::move(kind.owner),
+        .version           = kind.version,
+        .payload           = typeid(T),
+        .cls               = kind.cls,
+        .scope             = kind.scope,
+        .dependence        = kind.dependence,
+        .merges            = bool(kind.merge),
+        .monotone          = kind.monotone,
+        .perObject         = kind.perObject,
+        .readsDeclarations = kind.readsDeclarations,
+        .program           = kind.program,
+        .anchorsIn         = std::move(kind.anchorsIn),
     };
     if (kind.compute) {
         info.compute = [compute = std::move(kind.compute)](
@@ -585,18 +677,6 @@ std::string_view statusName(Status status);
 /// Counts since the store was created (or since resetCounts).
 struct Counts {
     size_t puts = 0, hits = 0, misses = 0, stale = 0, revalidated = 0, computed = 0;
-};
-
-/// One graph a fact read, as the stamp carries it: the graph's identity on its version line and the
-/// revision of its content at the time. The identity and not the address, because a fact outlives
-/// the object: a commit encodes another version of the same identity, and the stamp has to compare
-/// against *that* graph when the fact is asked about again. A stamp holding the address of a graph
-/// that has ended would name a dead object, which is the defect the re-key removes.
-struct VersionMark {
-    std::uint64_t identity = 0;
-    std::uint64_t revision = 0;
-
-    bool operator==(const VersionMark &) const = default;
 };
 
 /// One stored fact, as forEach shows it.
@@ -735,6 +815,10 @@ class Store {
     ~Store();
     Store(const Store &)            = delete;
     Store &operator=(const Store &) = delete;
+
+    /// The access this store was made with. A bulk computation (`computeAll`) passes it to a
+    /// kind's `anchorsIn`, which may need the owner's binding or callee answer to find its anchors.
+    const GraphAccess &access() const { return graphs_; }
 
     /// Gets the value at `anchors`, computing and storing it when there is none: the question
     /// every reader asks. Null when the kind's computation has no value there.
@@ -898,6 +982,9 @@ class Store {
     void clearSlotsOfLocked(KindId kind, const Entry &entry);
     /// Whether the store still believes `graph` is alive. Caller holds `mutex_`.
     bool aliveLocked(const graph::Graph *graph) const;
+    /// Whether every graph read the computation reported still has the revision it was stamped
+    /// with. Caller holds `mutex_`.
+    bool graphReadsHoldLocked(const Reads &reads) const;
     /// Whether this store was ever told about a graph. A store told about one is told when each
     /// ends (graphGone) and clears only through the graphs it still knows are alive; a store nobody
     /// told (a check's own, in `test/plans/feat/tools/facts.plan.toml`) owns the graphs it reads,
@@ -953,10 +1040,17 @@ void computeAll(
  * passes its runtime graph manager's (`Context::programOfRuntimeGraph` + `Program::calleeOf`);
  * a store made without one is narrower, and the one fact that walks calls reports that it cannot
  * rather than guessing (facts.cpp, ArrangeWalk).
+ *
+ * `functionBinding` is the owner's function value/environment table binding, an opaque token the
+ * facts layer only forwards to computations registered by that owner. The interface names neither
+ * the runtime object that implements it today nor the graph representation; a store made without
+ * the hook leaves it empty.
  */
 GraphAccess frozenGraphs(
-    std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee         = {},
-    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget = {});
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee          = {},
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget  = {},
+    std::function<FunctionBinding(const graph::Graph &)> functionBinding              = {},
+    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references = {});
 
 /**
  * The access a store reads a *draft* through -- the graph an editing session is building or
@@ -1031,9 +1125,8 @@ void forgetGraph(const graph::Graph *graph, std::uint64_t identity);
 
 /**
  * `camel inspect --facts`: one line `FACT {json}` per fact about `root` (the graph the tool
- * compiled, read through `rootView`). Fields: "library" (which store answered: `facts` for this
- * one, `runtime.facts` for the older store of `camel/runtime/facts.h` -- a tool that prints both
- * has to say which line came from where, because the two agree on kind names), "kind", "version",
+ * compiled, read through `rootView`). Fields: "library" (`facts`, the one store that answers),
+ * "kind", "version",
  * "class" ("content", "derived", "target"), "anchors" (a list of {"graph", "node"}, the node
  * omitted for a graph as a whole), "value" (the kind's print), "stamp" ({"versions": [...],
  * "reads": {"nodes", "regions", "names", "records"}, "epoch", "target"}; null for a Content

@@ -181,10 +181,9 @@ CAMEL_FACT_KIND(
         // No anchorsIn override: the default for a Node kind is every node of the view, and every
         // node of a graph has a type, so every node is a place to ask.
         .anchorsIn = {},
-        // The portable text form (`test::facts_persist` exports it): the one the runtime kind
-        // stated, now stated here too, because a fact's text must not depend on the registry that
-        // wrote it. The functions are the value's (`camel/runtime/core_facts.h`), not the
-        // registration's -- one spelling, two registrations, until the older one is retired.
+        // The portable text form: the one the runtime kind stated, now stated here, because a
+        // fact's text must not depend on the registry that wrote it. The functions are the value's
+        // (`camel/runtime/core_facts.h`), not the registration's -- one spelling, one registration.
         .encode =
             [](const TensorShape &shape) {
                 return std::optional<std::string>(camel::runtime::fact::encodeShape(shape));

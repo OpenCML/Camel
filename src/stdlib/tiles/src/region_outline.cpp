@@ -721,7 +721,7 @@ static const runtime::Program *outlineRegionsAttempt(
         auto analysis = analyzeRegions(
             *program,
             *graph,
-            context.facts(),
+            context.factsStore(),
             &analysisScopes,
             refuseGpuScopes ? RegionSelection::PlacedDevice : RegionSelection::Capabilities);
         if (placement && analysis.runtimeShape) {
@@ -1122,10 +1122,10 @@ static const runtime::Program *outlineRegionsAttempt(
                     if (std::ranges::find(region.metadataInputs, extracted.parameters[i]) !=
                         region.metadataInputs.end())
                         shapePositions.push_back(i);
-                markShapeParameters(fn, context.facts(), std::move(shapePositions));
+                markShapeParameters(fn, context.factsStore(), std::move(shapePositions));
             }
             const bool deferShapes =
-                required && !canCompileRegionTemplate(fn, context.facts()) &&
+                required && !canCompileRegionTemplate(fn, context.factsStore()) &&
                 std::ranges::all_of(extracted.parameters, [&](size_t input) {
                     return supportsRuntimeParameter(graph->node(input)->dataType());
                 });
@@ -1133,7 +1133,7 @@ static const runtime::Program *outlineRegionsAttempt(
                 // Publish the owned compiled template as a graph fact. Draft commit
                 // preserves this unedited callee's id and revision, including copies.
                 try {
-                    (void)compileTypes(fn, context.facts());
+                    (void)compileTypes(fn, context.factsStore());
                 } catch (const UnsupportedComputation &e) {
                     // Once the boundary types suffice, a template refusal is a real refusal
                     // of this use. Untagged regions still use the ordinary host graph.
@@ -1171,7 +1171,7 @@ static const runtime::Program *outlineRegionsAttempt(
             if (regionRefused)
                 break;
             if (refuseGpuScopes && device)
-                markQueuedRegion(fn, context.facts());
+                markQueuedRegion(fn, context.factsStore());
             auto fnNode =
                 draft.materializeStaticValue(core::rtdata::toSlot(fn), callee->funcType());
             // The function constant just written names the callee's graph, so the graph is a

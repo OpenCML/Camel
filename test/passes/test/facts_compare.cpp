@@ -607,13 +607,12 @@ void compareDraft(
 /// What the effects of a graph answer, and whether the graph's own answer agrees with the union of
 /// its nodes' answers: a per-node reader that disagreed with the graph-level one has nothing else
 /// watching it. Both sides are the reads that exist today (`camel::runtime::fact::graphEffects` and
-/// `::nodeEffects`, over the store the program's context holds), so this compares two readings and
-/// computes no effect of its own.
+/// `::nodeEffects`, over the context's one fact store), so this compares two readings and computes
+/// no effect of its own.
 ///
 /// A graph whose program runs outside a context has no store to read, so the comparison counts it
-/// and moves on rather than inventing a value. The store of the new fact layer answers no
-/// `core.effects` yet, so that side is not read: `no_new` is pinned at 0, and it becomes the count
-/// of graphs the new store cannot answer for once the kind is registered there.
+/// and moves on rather than inventing a value. `no_new` stays in the line as a reading of graphs
+/// the store could not answer for; it is pinned at 0.
 struct EffectCounts {
     uint64_t graphs    = 0;
     uint64_t same      = 0;
@@ -635,15 +634,15 @@ void compareEffects(
         ++counts.noContext;
         return;
     }
-    camel::runtime::fact::FactStore &old = context->facts();
+    camel::facts::Store &store = context->factsStore();
     const camel::runtime::EffectSummary whole =
-        camel::runtime::fact::graphEffects(old, program, &graph);
+        camel::runtime::fact::graphEffects(store, program, &graph);
     camel::runtime::EffectSummary unioned;
     for (gc_node_ref_t ref = 0; ref < static_cast<gc_node_ref_t>(graph.nodeCount()); ++ref) {
         if (graph.node(ref) == nullptr) {
             continue;
         }
-        unioned |= camel::runtime::fact::nodeEffects(old, program, graph, ref);
+        unioned |= camel::runtime::fact::nodeEffects(store, program, graph, ref);
     }
     if (whole == unioned) {
         ++counts.same;

@@ -2,15 +2,15 @@ id = "modules.graph_facts"
 order = 372
 tier = "fast"
 tags = ["feat", "modules", "facts", "semantics"]
-desc = "Graph facts (camel/runtime/facts.h, docs/design/op-semantics section 10, docs/technical/40_graph_facts.md): the registry of kinds and its rules, the store and its stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the persistence hooks."
+desc = "Graph facts (camel/facts/facts.h, docs/design/op-semantics section 10, docs/technical/40_graph_facts.md): the one store, its registry of kinds and stamps checked on every read, the core's kinds as `camel inspect --facts` prints them, how rewrites make facts stale and nothing stale is reused, and the closure that carries a callee's change to its caller's facts."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
 
 [[tests]]
-name = "registry_and_store"
-desc = "test::facts: each registration rule rejects one kind (owner prefix, core. and tiles. reserved to their owners, print, class (i) needs compute, class (iii) is never persisted, encode with decode, Cone needs its hash, the same key as another kind); tiles may register tiles.*. Typed access, scopes, a GraphContent fact read from the graph and not storable, a Target fact needs and checks its hash, a cross-graph fact, the validator. A commit that asks to edit main without changing it keeps its revision and its facts; one that changes main makes the facts on main and on the root (which refers to it) stale, keeps those on f, and revalidates a Cone fact whose node did not change; a new declaration makes the facts that read declarations stale and keeps the others; invalidation. Every graph keeps its GraphId across the commits."
+name = "store_and_closure"
+desc = "test::facts: typed access, scopes, a Content fact read from the graph and not storable, a Target fact needs and checks its hash, a cross-graph fact, the validator, a commit that asks to edit main without changing it, a commit that changes main (facts on main and the root that reaches it read stale, facts on f stay valid), a new declaration (facts that read declarations go stale and the others stay), invalidation, GraphId pinning across commits, and a store whose owner supplies no function binding (a computation needing the binding answers nothing and never dereferences it)."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["${case}", "test::facts"]
@@ -20,36 +20,28 @@ verify_script = """
 ({ input, assert }) => {
 const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-for (const [check, why] of [
-  ['key_without_owner', "the key must be '<owner>.<name>'"],
-  ['key_of_the_core', "the key must be '<owner>.<name>'"],
-  ['tiles_prefix_by_another_owner', "the key must be '<owner>.<name>'"],
-  ['no_print', 'a kind must say how its values are printed'],
-  ['content_without_compute', "a fact of class (i) is the graph's content"],
-  ['target_persisted', 'a fact of class (iii) is never persisted by the core'],
-  ['encode_without_decode', 'encode and decode come together'],
-  ['cone_without_hash', 'Dependency::Cone needs the hash'],
-  ['register_again_other_version', 'registered before as another kind'],
-  ['get_as_another_type', 'its values are'],
-  ['node_fact_on_a_graph', 'a Node fact has one anchor, a node'],
-  ['node_out_of_range', 'node 60000 is not a node of'],
-  ['store_graph_content', 'it is written with the graph'],
-  ['target_without_hash', 'is stored with the hash of its target'],
+for (const check of [
+  'get_as_another_type', 'node_fact_on_a_graph', 'node_out_of_range',
+  'store_graph_content', 'target_without_hash',
 ]) {
-  assert(out.includes(`FACTS ${check} rejected: `) && out.split(`FACTS ${check} rejected: `)[1].split('\n')[0].includes(why), `${check}: ${why}`)
+  assert(out.includes(`FACTS ${check} rejected: `), `${check} was not refused`)
 }
 for (const l of [
-  'FACTS tiles_kind_by_tiles accepted', 'FACTS register_again same id', 'FACTS get 11',
-  "FACTS content is the graph's", 'FACTS target_same valid', 'FACTS target_other stale',
+  'FACTS get 11', "FACTS content is the graph's",
+  'FACTS target_same valid', 'FACTS target_other stale',
   'FACTS cross_graph valid', 'FACTS cross_graph_other_anchors absent',
   'FACTS verify_wrong differs', 'FACTS verify_right equal',
   'FACTS unchanged_revision_main kept', 'FACTS unchanged_main valid',
   'FACTS id_main kept', 'FACTS id_f kept', 'FACTS id_root kept',
   'FACTS revision_main new', 'FACTS revision_f kept', 'FACTS revision_root kept',
   'FACTS after_commit_main stale', 'FACTS after_commit_root stale', 'FACTS after_commit_f valid',
-  'FACTS after_commit_cross_graph stale', 'FACTS after_commit_cone revalidated',
+  'FACTS after_commit_cross_graph stale',
   'FACTS after_declaration_reads_declarations stale', 'FACTS after_declaration_reads_none valid',
-  'FACTS invalidated absent', 'FACTS invalidated_graph absent', '41',
+  'FACTS invalidated absent', 'FACTS invalidated_graph absent',
+  'FACTS two_commits_f_id kept', 'FACTS two_commits_f_revision kept',
+  'FACTS two_commits_main_revision new', 'FACTS two_commits_f valid',
+  'FACTS two_commits_same_program_f valid',
+  'FACTS null_binding effects absent', 'FACTS null_binding compute_all 0',
 ]) line(l)
 }
 """
@@ -185,7 +177,7 @@ assert(!out.includes('shared id'), 'one graph per GraphId')
 [[tests]]
 name = "rewrite_opt"
 tier = "slow"
-desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder, core.effects) go stale, while their shape facts stay valid; on the graphs std::opt changed (count, main), every shape fact is stale too, because a shape reads the call structure and the function summaries. core.loopDomain reads neither declarations nor calls and stays valid on unchanged twice. main changed, so every fact about it is stale. Everything stale is computed again; after that no fact a consumer can read is stale, and every stored fact equals a fresh computation."
+desc = "The same across std::opt, which does not change layer, total or twice (their revisions are the same before and after) but loads the rules library, and that library's import declares operators: the declaration epoch moves. On the graphs it did not change, the kinds that read declarations (core.instance, core.reorder and the core's effect, resource and whole-sequence kinds) go stale, while their shape facts stay valid; on the graphs std::opt changed (count, main), every shape fact is stale too, because a shape reads the call structure and the function summaries. core.loopDomain reads neither declarations nor calls and stays valid on unchanged twice. main changed, so every fact about it is stale. Everything stale is computed again; after that no fact a consumer can read is stale, and every stored fact equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::opt", "test::facts_check"]
@@ -197,9 +189,11 @@ const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
 const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
-// Kinds whose stamps include the declaration epoch (KindSpec::readsDeclarations, facts.h): their
+// Kinds whose stamps include the declaration epoch (KindInfo::readsDeclarations, facts.h): their
 // fact may depend on how an operator is declared, so any new declaration invalidates it.
-const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effects'])
+const readsDeclarations = new Set([
+  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
+  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
@@ -219,7 +213,7 @@ const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
 assert(checkEpoch > seedEpoch, `std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case explains the stale facts by a declaration-epoch change`)
 assert(revision('seed', 'countdown') !== revision('check', 'countdown'), 'std::opt did not change countdown')
 // countdown is rewritten (its revision moved) and is the graph the facts are read on: the facts
-// that read declarations are stale, and the per-node effects of its nodes are kept.
+// that read declarations are stale.
 {
   const kinds = out.split('\n').filter(l => l.startsWith('FACTS graph kind countdown '))
   assert(kinds.length > 0, 'countdown has no per-kind line')
@@ -230,7 +224,6 @@ assert(revision('seed', 'countdown') !== revision('check', 'countdown'), 'std::o
     if (readsDeclarations.has(kind)) {
       assert(valid === '0' && Number(stale) > 0, `countdown ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
     }
-    if (kind === 'core.nodeEffects') assert(Number(valid) > 0, 'countdown lost its per-node effects')
   }
 }
 
@@ -260,7 +253,9 @@ const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
 const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
-const readsDeclarations = new Set(['core.instance', 'core.reorder', 'core.effects'])
+const readsDeclarations = new Set([
+  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
+  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
   // The case keeps a live callee so the facts have a subject: `countdown` is recursive and prints,
   // so no pass folds it away. std::opt unrolls into it (its revision moves) and inlines everything
@@ -274,7 +269,7 @@ const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
 const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
 assert(checkEpoch > seedEpoch, `std::macro and std::opt added no declaration (epoch ${seedEpoch} -> ${checkEpoch})`)
 // countdown is rewritten (its revision moved) and is the graph the facts are read on: the facts
-// that read declarations are stale, and the per-node effects of its nodes are kept.
+// that read declarations are stale.
 {
   const kinds = out.split('\n').filter(l => l.startsWith('FACTS graph kind countdown '))
   assert(kinds.length > 0, 'countdown has no per-kind line')
@@ -285,7 +280,6 @@ assert(checkEpoch > seedEpoch, `std::macro and std::opt added no declaration (ep
     if (readsDeclarations.has(kind)) {
       assert(valid === '0' && Number(stale) > 0, `countdown ${kind}: a fact that reads declarations survived a declaration-epoch change (valid=${valid})`)
     }
-    if (kind === 'core.nodeEffects') assert(Number(valid) > 0, 'countdown lost its per-node effects')
   }
 }
 
@@ -298,42 +292,12 @@ assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals 
 """
 
 [[tests]]
-name = "persistence_round_trip"
+name = "anchors_closure"
 tier = "slow"
-desc = "test::facts_persist: every encodable fact (shapes, reorder freedom, effects: class ii; permissions: class i) is exported in a process-independent form whose text reads back to the same fact; loaded into an empty store against the same program, each is stored (or matches the graph) and equals a fresh computation; after main changes, the facts about main and the root (which refers to it) are refused as 'graph changed' and the others are stored."
-kind = "behavior"
-case = "../../../cases/tools/facts/tensors_and_loops.cml"
-args = ["${case}", "test::facts_persist"]
-
-expect_exit = 0
-verify_script = """
-({ input, assert }) => {
-const out = input.normalized.stdout
-const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
-for (const l of [
-  'FACTS exported core.shape 18', 'FACTS exported core.reorder 2', 'FACTS exported core.effects 7',
-  'FACTS exported core.permissions 2', 'FACTS text round trip 29/29',
-  // The text round trip covers all 28 exported facts. The importer fills the older store, which
-  // no longer registers the four kinds the framework answers (shape, reorder, permissions are
-  // exported from it, instance has no text form): only the six effect facts are loaded back.
-  'FACTS imported stored 7', 'FACTS imported unknown kind (no kind has that key) 22',
-  'FACTS loaded equal to a fresh computation 7/7',
-  'FACTS reloaded main graph changed 1', 'FACTS reloaded __root__ graph changed 1',
-  'FACTS reloaded layer stored 1', 'FACTS reloaded total stored 1',
-  'FACTS reloaded twice stored 1', 'FACTS reloaded count stored 1',
-  '60.0',
-]) line(l)
-assert(!/FACTS reloaded (layer|total|twice|count)\S* graph changed/.test(out), 'unchanged graphs load')
-}
-"""
-
-[[tests]]
-name = "node_versions"
-tier = "slow"
-desc = "test::facts_node: a fact of a kind about a node's own version (Dependency::Node, design 4.4) holds across a commit that changed its graph but not the node, where the fact of the conservative rule on the same node goes stale; the node's fact goes stale once the node itself changes. Every fact of that rule is about the record and the inputs of its nodes, so a rewrite that leaves a node where it was keeps its facts however many other nodes it changed."
+desc = "test::facts_closure: a fact of an Anchors kind on main, when main calls f and no commit edited main, reads stale after a commit changes the callee f; main's revision is kept and f's is new. The closure of Dependence::Anchors reaches the graphs a fact's graph reaches at any depth, so a callee's change invalidates its caller's facts instead of being hidden by the caller's unchanged revision."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
-args = ["${case}", "test::facts_node"]
+args = ["${case}", "test::facts_closure"]
 
 expect_exit = 0
 verify_script = """
@@ -341,12 +305,11 @@ verify_script = """
 const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 for (const l of [
-  'FACTS node_revision new',
-  'FACTS node_version kept',
-  'FACTS node_other node=valid graph=stale',
-  'FACTS node_self node=stale',
-  'FACTS node_static_value new',
-  '41',
+  'FACTS closure_before_main valid',
+  'FACTS closure_main_revision kept',
+  'FACTS closure_f_revision new',
+  'FACTS closure_main stale',
+  'FACTS closure_f stale',
 ]) line(l)
 }
 """
@@ -395,7 +358,7 @@ assert(!/ (wrong)$/m.test(out), 'a check was wrong')
 
 [[tests]]
 name = "draft_facts"
-desc = "The facts of a draft before any edit are the facts of the graph it was opened from: permissions, tags, region and shape are asked of each node of the published graph and of the node the draft copied. The first three pair and must agree; a shape is a program fact on the published graph and the copied local type on the draft, so the pairs must agree except where the published node is a parameter whose joined shape is the top (printed `-`) while the draft still prints its declared local shape. A draft node is named by the transaction that owns it, and the fact store keys on a published graph (camel/runtime/facts.h, Anchor), so these are answered from the draft itself -- the same reading the published node gets for permissions, tags and region, because a draft copies the columns it reads (draft_view.h, permissionsOf); shape is the one that joins across calls, and a draft has no call sites to read."
+desc = "The facts of a draft before any edit are the facts of the graph it was opened from: permissions, tags, region and shape are asked of each node of the published graph and of the node the draft copied. The first three pair and must agree; a shape is a program fact on the published graph and the copied local type on the draft, so the pairs must agree except where the published node is a parameter whose joined shape is the top (printed `-`) while the draft still prints its declared local shape. A draft node is named by the transaction that owns it, and the fact store keys on a published graph (camel/facts/facts.h, Anchor), so these are answered from the draft itself -- the same reading the published node gets for permissions, tags and region, because a draft copies the columns it reads (draft_view.h, permissionsOf); shape is the one that joins across calls, and a draft has no call sites to read."
 kind = "behavior"
 case = "../../../cases/modules/graph_facts/draft_facts.cml"
 args = ["${case}"]

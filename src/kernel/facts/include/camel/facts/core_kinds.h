@@ -6,10 +6,9 @@
  * one file of hooks per kind, registered through `registerKind<T>`, so that a kind says what it
  * computes, what makes two of its values one, how it prints, and where the answer is anchored.
  *
- * The kinds are moving here from `camel/runtime/core_facts.h` one at a time; this header names the
- * ones that have moved. A kind's key does not change with the move (`core.shape`), and the two
- * registries are apart -- the runtime's `FactStore` keeps answering the kinds it has while the
- * store on this side answers the ones that moved.
+ * This is the one kind table of the core: the kind keys do not change with the move
+ * (`core.shape`), and the seven effect, resource and loop kinds are registered beside the
+ * analysis kinds in the kernel's one registration table (`CAMEL_FACT_KIND`).
  */
 
 #pragma once
@@ -68,4 +67,20 @@ KindId callsKind();
 /// sequence parameter (`camel::core::SequenceUse`), derived from the function's own graph. One
 /// graph, program-level: nothing declares it by name.
 KindId sequenceUseKind();
+
+/// The effect summary of a graph, through what it calls and the loops it runs (`core.effects`).
+KindId effectsKind();
+/// What running one node does besides computing its value (`core.nodeEffects`).
+KindId nodeEffectsKind();
+/// The effects of the regions a control node runs (`core.regionEffects`).
+KindId regionEffectsKind();
+/// The effect of the operator a node runs (`core.operatorEffects`).
+KindId operatorEffectsKind();
+/// The loop domain of a LOOP node and its body graph (`core.loopDomain`).
+KindId loopDomainKind();
+/// What a node does to resources (`core.resources`).
+KindId resourcesKind();
+/// Whether the consumers of a body parameter need the whole sequence
+/// (`core.portNeedsWholeSequence`).
+KindId portNeedsWholeSequenceKind();
 } // namespace camel::facts

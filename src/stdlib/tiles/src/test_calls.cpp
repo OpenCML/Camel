@@ -39,15 +39,15 @@ slot_t testCompiledCall(ArgsView &with, ArgsView &norm, core::context::Context &
                 args.push_back({tuple->get<slot_t>(i), type->typeAt(i)});
         }
         const auto before = compilationExtractions();
-        const auto first  = prepareProgram(function, args, context.facts(), true);
-        const auto second = prepareProgram(function, args, context.facts(), true);
+        const auto first  = prepareProgram(function, args, context.factsStore(), true);
+        const auto second = prepareProgram(function, args, context.factsStore(), true);
         if (compilationExtractions() != before ||
             first.parameterInputCounts.size() != args.size() ||
             second.parameterInputs != first.parameterInputs)
             throw std::runtime_error("compiled region reread its graph after outlining");
         // An independent fresh extraction is the input oracle for this test only.
         // The production path above must have completed without any extraction.
-        const auto reference = compile(function, args, context.facts());
+        const auto reference = compile(function, args, context.factsStore());
         for (size_t i = 0; i < first.parameterInputs.size(); ++i) {
             const auto &bound = first.nodes.at(first.parameterInputs[i]);
             const auto &fresh = reference.nodes.at(reference.parameterInputs.at(i));

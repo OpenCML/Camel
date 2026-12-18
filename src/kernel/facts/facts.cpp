@@ -250,11 +250,12 @@ void checkAnchors(
     }
 }
 
-/// Where a kind has facts in `view`: `KindInfo::anchorsIn`, or its scope's default.
-std::vector<std::vector<Anchor>>
-anchorsOf(const KindInfo &kind, const graph::Graph &graph, const graph::GraphView &view) {
+/// Where a kind has facts in `graph`: `KindInfo::anchorsIn`, or its scope's default.
+std::vector<std::vector<Anchor>> anchorsOf(
+    const KindInfo &kind, const graph::Graph &graph, const graph::GraphView &view,
+    const GraphAccess &graphs) {
     if (kind.anchorsIn) {
-        return kind.anchorsIn(view);
+        return kind.anchorsIn(graph, graphs);
     }
     std::vector<std::vector<Anchor>> all;
     if (kind.scope == Scope::Node) {
@@ -267,16 +268,85 @@ anchorsOf(const KindInfo &kind, const graph::Graph &graph, const graph::GraphVie
     return all;
 }
 
-/// The identity and revision of each anchored graph, one per distinct graph, in anchor order. The
-/// distinctness is the identity's: two anchors on two versions of one graph are one graph read.
-std::vector<VersionMark> versionsOf(std::span<const Anchor> anchors, const GraphAccess &graphs) {
+/// Every graph `graph` reaches through references and calls, at any depth, each once. The graph
+/// itself is included even when no view is available: an anchor's own content is the first thing a
+/// fact depends on. A graph reached twice (a recursion, or two calls to one callee) is visited
+/// once.
+void collectReachableGraphs(
+    const graph::Graph &graph, const GraphAccess &graphs,
+    std::vector<const graph::Graph *> &reached, std::unordered_set<const graph::Graph *> &seen) {
+    if (!seen.insert(&graph).second) {
+        return;
+    }
+    reached.push_back(&graph);
+    // A graph refers to another outside its calls too: a function value's graph, a nested body's
+    // entry, a declaration tag's rule. The owner resolves those; the walk follows them at any
+    // depth, as the store's closure rule has always promised.
+    if (graphs.references) {
+        for (const graph::Graph *referenced : graphs.references(graph)) {
+            if (referenced != nullptr) {
+                collectReachableGraphs(*referenced, graphs, reached, seen);
+            }
+        }
+    }
+    const graph::GraphView *view = graphs.view ? graphs.view(graph) : &graph.view();
+    if (view == nullptr) {
+        return;
+    }
+    for (graph::NodeRef node : view->nodes()) {
+        const graph::CalleeRef callee = view->calleeOf(node);
+        if (callee.kind == graph::CalleeRef::Kind::None) {
+            continue;
+        }
+        const graph::Graph *target = graphs.callee ? graphs.callee(graph, node) : nullptr;
+        if (target == nullptr && callee.kind == graph::CalleeRef::Kind::Value) {
+            target = callee.graph;
+        }
+        if (target != nullptr) {
+            collectReachableGraphs(*target, graphs, reached, seen);
+        }
+    }
+}
+
+std::vector<const graph::Graph *>
+reachableGraphs(const graph::Graph &graph, const GraphAccess &graphs) {
+    std::vector<const graph::Graph *> reached;
+    std::unordered_set<const graph::Graph *> seen;
+    collectReachableGraphs(graph, graphs, reached, seen);
+    return reached;
+}
+
+/// Adds `graph` and every graph it reaches through calls, at any depth, to `versions`. A graph
+/// reached twice (a recursion, or two calls to one callee) is stamped once; the walk never follows
+/// an edge it has already taken.
+void collectClosure(
+    const graph::Graph &graph, const GraphAccess &graphs, std::vector<VersionMark> &versions,
+    std::unordered_set<std::uint64_t> &seen) {
+    for (const graph::Graph *reached : reachableGraphs(graph, graphs)) {
+        const std::uint64_t identity = identityOf(graphs, *reached);
+        if (!seen.insert(identity).second) {
+            continue;
+        }
+        versions.push_back(VersionMark{identity, graphs.version ? graphs.version(*reached) : 0});
+    }
+}
+
+/// The identity and revision of each anchored graph, one per distinct graph. With `closure` the
+/// stamp also holds every graph reachable from an anchor through a call, at any depth -- the
+/// conservative rule `Dependence::Anchors` promises (a callee's changed body invalidates its
+/// caller's fact). Without it only the anchored graph is stamped; a computation that reported a
+/// graph read gets the closure through this flag at the store (see `Store::find`).
+std::vector<VersionMark>
+versionsOf(std::span<const Anchor> anchors, const GraphAccess &graphs, bool closure = false) {
     std::vector<VersionMark> versions;
+    std::unordered_set<std::uint64_t> seen;
     for (const graph::Graph *graph : graphsOf(anchors)) {
+        if (closure) {
+            collectClosure(*graph, graphs, versions, seen);
+            continue;
+        }
         const std::uint64_t identity = identityOf(graphs, *graph);
-        const auto known = std::find_if(versions.begin(), versions.end(), [&](const auto &v) {
-            return v.identity == identity;
-        });
-        if (known != versions.end()) {
+        if (!seen.insert(identity).second) {
             continue;
         }
         versions.push_back(VersionMark{identity, graphs.version ? graphs.version(*graph) : 0});
@@ -392,6 +462,11 @@ std::string factJson(
 
 } // namespace
 
+std::vector<const graph::Graph *>
+graphsReachedFrom(const graph::Graph &graph, const GraphAccess &graphs) {
+    return reachableGraphs(graph, graphs);
+}
+
 // ---- Registry --------------------------------------------------------------------------------
 
 KindId registerKind(KindInfo info) {
@@ -425,6 +500,14 @@ Reads ReadLog::take() {
     taken.regions.erase(
         std::unique(taken.regions.begin(), taken.regions.end()),
         taken.regions.end());
+    std::sort(
+        taken.graphs.begin(),
+        taken.graphs.end(),
+        [](const VersionMark &left, const VersionMark &right) {
+            return std::tie(left.identity, left.revision) <
+                   std::tie(right.identity, right.revision);
+        });
+    taken.graphs.erase(std::unique(taken.graphs.begin(), taken.graphs.end()), taken.graphs.end());
     std::sort(taken.records.begin(), taken.records.end(), [](ops::OperId left, ops::OperId right) {
         return left < right;
     });
@@ -529,7 +612,9 @@ std::vector<Store *> liveStoreList() {
 
 GraphAccess frozenGraphs(
     std::function<const graph::Graph *(const graph::Graph &, NodeId)> callee,
-    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget) {
+    std::function<const graph::Graph *(const graph::Graph &, NodeId)> functionTarget,
+    std::function<FunctionBinding(const graph::Graph &)> functionBinding,
+    std::function<std::vector<const graph::Graph *>(const graph::Graph &)> references) {
     return GraphAccess{
         .view = [](const graph::Graph &graph) { return &graph.view(); },
         .identity =
@@ -551,6 +636,12 @@ GraphAccess frozenGraphs(
         // Which graph a function value denotes: the owner's answer for the same reason, because a
         // graph does not know its program (facts.h, GraphAccess::functionTarget).
         .functionTarget = std::move(functionTarget),
+        // The owner's function value/environment table binding, opaque to this layer. The owner
+        // fills it; computations it registers interpret it (facts.h, GraphAccess::functionBinding).
+        .functionBinding = std::move(functionBinding),
+        // What the graph refers to outside its calls: the owner resolves the reference table, so
+        // the closure a conservative fact stamps reaches a nested body or a function value too.
+        .references = std::move(references),
         // The graph's own slots: written and cleared by the store, read by whoever has the graph
         // (camel/runtime/fact_slots.h). A draft keeps none, and these writes land nowhere.
         .setSlot = [](const graph::Graph &graph,
@@ -697,6 +788,35 @@ bool Store::aliveLocked(const graph::Graph *graph) const {
         return true;
     }
     return alive_.find(graph) != alive_.end();
+}
+
+bool Store::graphReadsHoldLocked(const Reads &reads) const {
+    if (reads.graphs.empty()) {
+        return true;
+    }
+    if (!graphs_.version) {
+        return false;
+    }
+    for (const VersionMark &mark : reads.graphs) {
+        if (mark.identity == 0) {
+            return false;
+        }
+        const auto line = lines_.find(mark.identity);
+        if (line == lines_.end() || line->second.empty()) {
+            return false;
+        }
+        bool found = false;
+        for (const graph::Graph *graph : line->second) {
+            if (graphs_.version(*graph) == mark.revision) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return false;
+        }
+    }
+    return true;
 }
 
 void Store::publishProgramSlot(KindId kind, std::span<const Anchor> anchors, const void *value) {
@@ -893,6 +1013,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // one its fixed point used, and a different scope may have made the same function's parameter
     // unknown for a reason the hash mentions only as the scope's input.
     const KindInfo &info = kindInfo(kind);
+    const bool graphReadsHold = graphReadsHoldLocked(it->reads);
     if (info.dependence == Dependence::CallStructure) {
         std::shared_ptr<ProgramState> state = pinnedStateFor(*this, identity);
         if (!state) {
@@ -902,7 +1023,8 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
             }
         }
         bool valid = state && !state->dead && state->fresh(graphs_) && it->programRoot != 0 &&
-                     it->programRoot == state->root && state->readsHold(it->reads);
+                     it->programRoot == state->root && state->readsHold(it->reads) &&
+                     graphReadsHold;
         if (valid && scopeOwns(info)) {
             const auto snapshot =
                 state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
@@ -923,14 +1045,20 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     }
 
     // The stamp: a few integer comparisons.
-    const auto versions = versionsOf(anchors, graphs_);
-    bool current        = versions.size() == it->versions.size();
+    // The conservative rule stamps every graph reachable from the anchors through calls. A fact
+    // that reported a graph read is stamped the same way, so a change in a graph it read, or in a
+    // graph that graph reaches, invalidates it even though the anchored graph stood still.
+    const bool closure  = info.dependence == Dependence::Anchors || !it->reads.graphs.empty();
+    const auto versions = versionsOf(anchors, graphs_, closure);
+    bool current        = graphReadsHold && versions.size() == it->versions.size();
     for (size_t i = 0; current && i < versions.size(); ++i) {
         current = it->versions[i] == versions[i];
     }
-    // A fact computed from operator records is stale when a record was completed since: what it
-    // asked may have changed while the graph stood still.
-    const bool epoch = !it->reads.declarations() || it->epoch == declarationEpochNow();
+    // A fact computed from operator records, or a kind that reads declarations without reporting
+    // each record (a target fact written with `put`), is stale when a declaration epoch moved: what
+    // it asked may have changed while the graph stood still.
+    const bool epoch    = (!it->reads.declarations() && !info.readsDeclarations) ||
+                          it->epoch == declarationEpochNow();
     const bool onTarget = it->target == target;
     if (current && epoch && onTarget) {
         status = Status::Valid;
@@ -940,7 +1068,7 @@ Store::find(KindId kind, std::span<const Anchor> anchors, std::uint64_t target, 
     // reading and every one of those is unchanged, so the answer still holds. The entry keeps its
     // value and its stamp moves with the graph, so the next read is a plain hit.
     bool readsHold = false;
-    if (info.dependence == Dependence::Reported && it->readsCovered &&
+    if (info.dependence == Dependence::Reported && it->readsCovered && it->reads.graphs.empty() &&
         !(it->nodeMarks.empty() && it->regionMarks.empty())) {
         readsHold = true;
         for (const auto &[node, hash] : it->nodeMarks) {
@@ -999,9 +1127,9 @@ void Store::putValue(
     Entry entry;
     entry.anchors  = std::vector<Anchor>(anchors.begin(), anchors.end());
     entry.value    = std::move(value);
-    entry.versions = versionsOf(anchors, graphs_);
+    entry.versions = versionsOf(anchors, graphs_, info.dependence == Dependence::Anchors);
     entry.target   = target;
-    entry.epoch    = 0;
+    entry.epoch    = info.readsDeclarations ? declarationEpochNow() : 0;
     std::lock_guard lock(mutex_);
     auto &list = entries_[Key{kind, identity, anchors[0].node}];
     auto it    = std::find_if(list.begin(), list.end(), [&](const Entry &known) {
@@ -1028,7 +1156,7 @@ Store::getValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t targ
     checkAnchors(info, anchors, graphs_);
     if (info.cls == Class::Content) {
         // The graph is where it is stored: read it from the view each time.
-        ReadLog log;
+        ReadLog log(&graphs_);
         return info.compute ? info.compute(anchors, graphs_, log) : nullptr;
     }
     if (scopeOwns(info)) {
@@ -1083,7 +1211,7 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     if (!info.compute) {
         return nullptr;
     }
-    ReadLog log;
+    ReadLog log(&graphs_);
     std::shared_ptr<const void> value = info.compute(anchors, graphs_, log);
     {
         std::lock_guard lock(mutex_);
@@ -1095,7 +1223,8 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     Reads reads = log.take();
     // Stored with what it reported reading: the entry's stamp holds it, and the epoch it was
     // computed at is the registry's while those reads name records.
-    const std::uint64_t epoch = reads.declarations() ? declarationEpochNow() : 0;
+    const std::uint64_t epoch =
+        (reads.declarations() || info.readsDeclarations) ? declarationEpochNow() : 0;
     const std::uint64_t identity = identityOf(graphs_, *anchors[0].graph);
     if (identity == 0) {
         // An access without an owner has no identity either (facts.h, GraphAccess): this read still
@@ -1114,8 +1243,11 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     Entry entry;
     entry.anchors  = std::vector<Anchor>(anchors.begin(), anchors.end());
     entry.value    = value;
-    entry.versions = versionsOf(anchors, graphs_);
     entry.reads    = std::move(reads);
+    entry.versions = versionsOf(
+        anchors,
+        graphs_,
+        info.dependence == Dependence::Anchors || !entry.reads.graphs.empty());
     entry.epoch    = epoch;
     entry.target   = target;
     // The precise rule's stamp: the version of everything it said it read, when the owner states
@@ -1124,7 +1256,7 @@ Store::obtainValue(KindId kind, std::span<const Anchor> anchors, std::uint64_t t
     // operator records are covered by the epoch. One uncovered read keeps the whole fact on the
     // conservative rule.
     if (info.dependence == Dependence::Reported && entry.reads.names.empty() &&
-        !entry.reads.uncovered &&
+        entry.reads.graphs.empty() && !entry.reads.uncovered &&
         (entry.reads.nodes.empty() || graphs_.nodeVersion) &&
         (entry.reads.regions.empty() || graphs_.regionVersion)) {
         entry.readsCovered = true;
@@ -1247,7 +1379,7 @@ std::optional<bool> Store::verify(KindId kind, std::span<const Anchor> anchors) 
             state = it->second;
         }
         if (!state || state->dead || state->root != entry->programRoot || !state->fresh(graphs_) ||
-            !state->readsHold(entry->reads)) {
+            !state->readsHold(entry->reads) || !graphReadsHoldLocked(entry->reads)) {
             return std::nullopt;
         }
         const auto snapshot = state->values.find(ProgramValueKey{kind, identity, anchors[0].node});
@@ -1267,7 +1399,7 @@ std::optional<bool> Store::verify(KindId kind, std::span<const Anchor> anchors) 
     if (!stored) {
         return std::nullopt;
     }
-    ReadLog log;
+    ReadLog log(&graphs_);
     std::shared_ptr<const void> fresh = info.compute(anchors, graphs_, log);
     return fresh != nullptr && info.equal(stored.get(), fresh.get());
 }
@@ -1411,7 +1543,7 @@ void computeAll(
         if (!info.compute || info.cls == Class::Content) {
             continue;
         }
-        for (const std::vector<Anchor> &anchors : anchorsOf(info, root, rootView)) {
+        for (const std::vector<Anchor> &anchors : anchorsOf(info, root, rootView, store.access())) {
             (void)store.obtainValue(kind, anchors);
         }
     }
@@ -1462,7 +1594,7 @@ void dump(
         if (info.cls != Class::Content) {
             continue;
         }
-        for (const std::vector<Anchor> &anchors : anchorsOf(info, root, rootView)) {
+        for (const std::vector<Anchor> &anchors : anchorsOf(info, root, rootView, store.access())) {
             // A Content kind's value is the graph's: asking the store reads it from the view.
             if (std::shared_ptr<const void> value = store.getValue(kind, anchors)) {
                 os << "FACT " << factJson(info, anchors, value.get(), nullptr, labelOf) << "\n";
