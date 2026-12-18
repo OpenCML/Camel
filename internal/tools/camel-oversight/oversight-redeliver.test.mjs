@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
+const plugin = here
 const { unansweredDispatches } = await import(pathToFileURL(path.join(plugin, 'index.js')).href)
 
 let checks = 0

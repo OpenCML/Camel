@@ -250,7 +250,6 @@
             "comment": "The next two families of the rule above: the checks beside the tools of `internal/tools` and of `scripts`, and the tools they cover. `feat/tools/selfchecks` starts them; `feat/docs_links` is what the `internal/tools/` rule reached before (its citation and conflict-marker walks read those `.ps1` and `.mjs` files), and `smoke` is what the `scripts/` rule reached before.",
             "paths": [
                 "internal/tools/sync-oversight-live.mjs",
-                "internal/tools/camel-oversight-reload.test.mjs",
                 "internal/tools/camel-pass-scan.test.mjs",
                 "internal/tools/red-table-context.mjs",
                 "internal/tools/red-table-context.test.mjs"

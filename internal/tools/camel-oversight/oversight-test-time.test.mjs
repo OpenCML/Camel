@@ -9,10 +9,10 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
+const plugin = here
 const { RULES, DEFAULT_LIMITS } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
 // The runner enforces the cap and the plugin reports it: the two have to name the same number.
-const { TEST_CAP_MINUTES } = await import(pathToFileURL(path.resolve(here, 'run-tests.mjs')).href)
+const { TEST_CAP_MINUTES } = await import(pathToFileURL(path.resolve(here, '../../../test/tools/run-tests.mjs')).href)
 
 let checks = 0
 let failed = 0

@@ -8,7 +8,7 @@ import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const plugin = path.resolve(here, '../../internal/tools/camel-oversight')
+const plugin = here
 const { SLOTS, applyEntry, classify } = await import(pathToFileURL(path.join(plugin, 'slots.js')).href)
 const { RULES, DEFAULT_LIMITS } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
 

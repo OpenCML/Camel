@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The refresh of the two references the watch reads (`refreshPushedRefs` in camel-oversight/index.js).
+ * The refresh of the two references the watch reads (`refreshPushedRefs` in index.js).
  *
  * Four properties, each on a real repository pair built in a scratch directory:
  *
@@ -14,19 +14,18 @@
  *   4. a fetch that outlives its limit is killed and reported as stale;
  *   5. the measurement skips its own fetch when the beat already made one, and makes it when not.
  *
- * Usage: node internal/tools/camel-oversight-refs.test.mjs
+ * Usage: node internal/tools/camel-oversight/camel-oversight-refs.test.mjs
  */
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { execFileSync } from '../../scripts/lib/child-process.mjs'
+import { execFileSync } from '../../../scripts/lib/child-process.mjs'
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'oversight-refs-'))
 process.env.USERPROFILE = path.join(sandbox, 'home')
 process.env.HOME = process.env.USERPROFILE
 
-const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))
-const plugin = await import(new URL('./camel-oversight/index.js', import.meta.url).href)
+const plugin = await import(new URL('./index.js', import.meta.url).href)
 
 let checks = 0
 let failures = 0
@@ -111,7 +110,7 @@ check('a fetch past its limit is killed and reported', timedOut.stale === true &
 check('and the kill came at the limit, not at the end of the hang', Date.now() - before < 20000, `${Date.now() - before} ms`)
 
 // The measurement does not fetch again when the beat already did, and still does when it did not.
-const measureModule = await import(new URL('./camel-oversight/measure.js', import.meta.url).href)
+const measureModule = await import(new URL('./measure.js', import.meta.url).href)
 const fourth = commit('fourth')
 git(seed, 'push', '-q', 'origin', 'develop:other')
 const told = await measureModule.measure({ repo: watched, refsRefreshed: { at: Date.now(), error: null } })

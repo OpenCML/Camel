@@ -10,16 +10,16 @@
 // channel's status for a refused body is `sayStatus(sayProblem(...))`, the hands are
 // `handsFrom(bindingRows(log))`, and the reminder is the rule's own `check`.
 
-import './git-env.mjs';
+import '../../../test/tools/git-env.mjs';
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from '../../scripts/lib/child-process.mjs'
+import { spawnSync } from '../../../scripts/lib/child-process.mjs'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
-const root = path.resolve(here, '../..')
-const plugin = path.join(root, 'internal/tools/camel-oversight')
+const root = path.resolve(here, '../../..')
+const plugin = here
 const items = await import(pathToFileURL(path.join(plugin, 'items.js')).href)
 const { RULES } = await import(pathToFileURL(path.join(plugin, 'rules.js')).href)
 const { sayProblem, sayStatus, titleItem, bindingRows, handsFrom, unrecordedDispatches } = items

@@ -1231,34 +1231,47 @@ function moduleRoots(from) {
 // it is the defect this ledger exists for. A name in a comment, in a report or in this file is
 // prose about a test, not a run of it.
 //
-// `test/tools/selftest/` is the one directory where the name does not decide: the two files that
-// are checks in their own right are listed in SELF_CHECK_ENTRY_POINTS, and the fixtures beside
-// them (`scratch_probe.mjs`, `selftest_probe.mjs`, `backend_echo.mjs`, the
-// fixture plans) are inputs of those two rather than checks that stand alone.
+// `test/tools/selftest/` and `internal/tools/camel-oversight/` are the two directories where the
+// name does not decide which file is a check. The self-test's two entry points are checks in their
+// own right, and the fixtures beside them (`scratch_probe.mjs`, `selftest_probe.mjs`,
+// `backend_echo.mjs`, the fixture plans) are inputs of those two. The plugin's `self-check.mjs` is
+// the one entry a reader runs by hand when the plugin changes, and the `*.test.mjs` beside it are
+// the checks it starts, so only that entry is judged.
 const SELF_CHECK_ROOTS = ['test/tools', 'internal/tools', 'scripts']
+const SELF_CHECK_PLUGIN_DIR = 'internal/tools/camel-oversight/'
+const SELF_CHECK_PLUGIN_ENTRY = `${SELF_CHECK_PLUGIN_DIR}self-check.mjs`
 const SELF_CHECK_ENTRY_POINTS = new Set([
     'test/tools/selftest/run.mjs',
     'test/tools/selftest/selection-cases.mjs',
+    SELF_CHECK_PLUGIN_ENTRY,
 ])
 
-// Empty, and that is the reading this list is here to keep: the nineteen `*.test.ps1` were recorded
-// in it with one reason (`a plan cannot start it: the build host is Linux and has no pwsh`), and
-// they are now entries of `test/plans/feat/tools/selfchecks.plan.toml` instead -- each one through
-// `test/tools/pwsh-selfcheck.mjs`, with the bridge's `--probe` as its `skip_unless`, so a host
-// without a pwsh skips it **with the reason on the line** rather than leaving the file unnamed. A
-// skip is a number in `[SUMMARY]`; a name in this list is not.
+// This list is kept for self-checks that really cannot be started by any plan. The nineteen
+// `*.test.ps1` it once held are entries of `test/plans/feat/tools/selfchecks.plan.toml` now -- each
+// one through `test/tools/pwsh-selfcheck.mjs`, with the bridge's `--probe` as its `skip_unless`, so
+// a host without a pwsh skips it **with the reason on the line** rather than leaving the file
+// unnamed. A skip is a number in `[SUMMARY]`; a name in this list is not.
 //
-// The list stays because the shape is what the ledger offers a self-check that really cannot be
-// started by any plan, and an entry here is still checked both ways: a recorded file that does not
-// exist is stale, and a recorded file that a plan names must have its entry removed.
-export const SELF_CHECK_EXCEPTIONS = []
+// The one entry here is the plugin's `self-check.mjs`: the plugin's checks are run by hand when the
+// plugin changes, not by the language's test plans, so no plan names the entry and no file a plan
+// starts imports it. The `*.test.mjs` beside it are its inputs rather than checks of their own;
+// `selfCheckFiles` judges only the entry. An entry here is still checked both ways: a recorded file
+// that does not exist is stale, and a recorded file that a plan names or a started file imports must
+// have its entry removed.
+export const SELF_CHECK_EXCEPTIONS = [
+    {
+        file: SELF_CHECK_PLUGIN_ENTRY,
+        reason: 'the plugin checks are run by hand when the plugin changes; the language test plans do not start them',
+    },
+]
 
-// The files the ledger judges: a name that says "test", and the two self-test entry points. Read
-// from the tree, so a new self-check appears here by being written, not by being listed.
+// The files the ledger judges: a name that says "test", and the self-test and plugin entry points.
+// Read from the tree, so a new self-check appears here by being written, not by being listed.
 function selfCheckFiles() {
     const out = []
     for (const root of SELF_CHECK_ROOTS) {
         for (const file of walkTreeFiles(root)) {
+            if (file.startsWith(SELF_CHECK_PLUGIN_DIR) && file !== SELF_CHECK_PLUGIN_ENTRY) continue
             const name = baseOf(file)
             if (name.endsWith('.test.mjs') || name.endsWith('.test.ps1') || SELF_CHECK_ENTRY_POINTS.has(file)) {
                 out.push(file)
@@ -1294,7 +1307,7 @@ function planNamedFiles() {
 // `test/tools/lib/*.mjs`, and the two self-test entry points import the probes beside them. A
 // helper is read on every run of the file that imports it, so its red is that run's red. Judging it
 // as "no plan names it" would count one defect twice and would push a helper into
-// SELF_CHECK_EXCEPTIONS, which is the list this ledger keeps empty on purpose.
+// SELF_CHECK_EXCEPTIONS, which holds only a check no plan can start.
 //
 // So "started" is a plan's values plus the import closure of the files those values start, along
 // the real imports and not along the names: a file that mentions a helper in a comment, in a string
