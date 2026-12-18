@@ -33,6 +33,7 @@
 #include "camel/core/type/other.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/entry_args.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/facts/arrangeable.h"
 #include "camel/graph/oper_shape.h"
 #include "camel/runtime/control.h"
@@ -251,6 +252,14 @@ std::optional<size_t> accessedPartOf(node_handle_t node, const Type *type);
 /// the block's graph (GraphExitBehavior), so its type is written where the graph is built.
 inline Type *tryBlockExitType(Type *bodyResult) {
     GUARD(bodyResult != nullptr, "A block's body says what it gives.");
+    // A stream's boundary applies to its elements: the value the exit node makes is still the
+    // recipe of its body's element type (`T..`), and what the boundary declares is the same
+    // recipe with fallible elements (`T!..`), the form every caller of the block reads. The box
+    // is the exit's work at run time (`wrapExitResult`), and it reads the node's type, not this
+    // declaration, to decide whether a recipe is wrapped.
+    if (asStreamType(bodyResult) != nullptr) {
+        return camel::execute::faultIsolationResultType(bodyResult);
+    }
     if (bodyResult->code() == TypeCode::Tuple && tt::as_ptr<TupleType>(bodyResult)->isFallible()) {
         return bodyResult;
     }

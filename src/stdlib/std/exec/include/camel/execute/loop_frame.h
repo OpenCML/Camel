@@ -24,6 +24,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/execute/loop_driver.h"
+#include "camel/execute/stream_activity_impl.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/exec_plan.h"
 #include "camel/utils/assert.h"
@@ -438,18 +439,19 @@ CAMEL_ALWAYS_INLINE void bindEachRound(
 CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
     camel::core::context::Frame &frame, const camel::runtime::ExecLoop &loop, uint32_t activation,
     slot_t spaceValue) {
-    // A space that is a stream holds one of `T..`'s two encodings: a recipe, which is a sequence
-    // (the elements already exist) or a region (a producer computes them by running). There is no
-    // third encoding: the reader asks the value which it is, and the plan has said only that the
-    // space is a stream.
+    // A space that is a stream holds a recipe: a sequence (the elements already exist), a region
+    // or join (a producer makes them by running), or the recipe a fault boundary hands on over a
+    // body's stream (`Try`) or for a fault that happened before the stream began (`Failed`). The
+    // reader asks the value which it is, and the plan has said only that the space is a stream.
     auto *stream = dynamic_cast<::Stream *>(
         camel::core::rtdata::fromSlot<camel::core::rtdata::Object *>(spaceValue));
     const auto origin = static_cast<camel::source::origin_id_t>(loop.origin);
-    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion() && !stream->isJoin())) {
-        // Neither form: the space holds no stream value at all. A construction whose own value
-        // is a stream was planned to hand one over, so this value is one the plan did not make
-        // for this space -- and either way the loop has nothing to read, which is said here
-        // rather than run as a loop of no round.
+    if (stream == nullptr || (!stream->isSequence() && !stream->isRegion() && !stream->isJoin() &&
+                              !stream->isTry() && !stream->isFailed())) {
+        // No stream value at all. A construction whose own value is a stream was planned to
+        // hand one over, so this value is one the plan did not make for this space -- and either
+        // way the loop has nothing to read, which is said here rather than run as a loop of no
+        // round.
         throw camel::core::error::RuntimeFault(
             camel::core::error::RuntimeDiag::RuntimeError,
             {loop.delivers
@@ -458,34 +460,25 @@ CAMEL_ALWAYS_INLINE void openOneStreamConsumption(
             "",
             nullptr,
             camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-    } else if (stream->isRegion() || stream->isJoin()) {
-        // A region's elements are made by running the graph and the construct the recipe names,
-        // and running a graph is a back end's work: the back end that runs this loop installs
-        // the opener that starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A
-        // run whose back end opened none cannot read this space, and says so with the place the
-        // loop is written instead of pulling nothing (a loop of no round reads exactly like a
-        // stream that ended).
-        std::unique_ptr<camel::core::exec::StreamActivity> opened;
-        if (const camel::core::exec::RegionOpener opener = camel::core::exec::regionOpener()) {
-            opened = opener(*stream);
-        }
-        if (opened == nullptr) {
-            throw camel::core::error::RuntimeFault(
-                camel::core::error::RuntimeDiag::RuntimeError,
-                {"a stream loop over a region recipe has no producer in this run: its elements "
-                 "are made by running the graph the recipe names, and this back end opened no "
-                 "consumption of it"},
-                "",
-                nullptr,
-                camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
-        }
-        camel::core::context::FrameActivities::open(&frame, activation, std::move(opened));
-    } else {
-        camel::core::context::FrameActivities::open(
-            &frame,
-            activation,
-            std::make_unique<camel::core::exec::SequenceActivity>(stream));
     }
+    // A region's or join's elements are made by running the graph the recipe names, and running
+    // a graph is a back end's work: the back end that runs this loop installs the opener that
+    // starts one (`camel/core/exec/stream_activity.h`, `RegionOpener`). A run whose back end
+    // opened none cannot read this space, and says so with the place the loop is written instead
+    // of pulling nothing (a loop of no round reads exactly like a stream that ended).
+    std::unique_ptr<camel::core::exec::StreamActivity> opened =
+        camel::execute::openStreamActivity(*stream);
+    if (opened == nullptr) {
+        throw camel::core::error::RuntimeFault(
+            camel::core::error::RuntimeDiag::RuntimeError,
+            {"a stream loop over a producer recipe has no producer in this run: its elements "
+             "are made by running the graph the recipe names, and this back end opened no "
+             "consumption of it"},
+            "",
+            nullptr,
+            camel::core::error::ExecutionSiteHint{.cachedOrigin = origin});
+    }
+    camel::core::context::FrameActivities::open(&frame, activation, std::move(opened));
 }
 
 /// Opens the consumptions of the space: one for a space that is one stream, at the place the plan
@@ -582,7 +575,20 @@ CAMEL_ALWAYS_INLINE bool pullOneStreamElement(
         if (activity == nullptr || activity->done()) {
             return false;
         }
-        activity->resume();
+        const camel::core::exec::StreamAnswer answer = activity->resume();
+        if (answer == camel::core::exec::StreamAnswer::Fault) {
+            // The producer faulted inside a fault boundary. The consumer round does not run:
+            // the diagnosed fault leaves through the current activation, and a try block around
+            // it turns it into the error value of the boundary. A try stream has already turned
+            // its child's fault into an element, so a Fault here always names this consumer's
+            // own activation.
+            camel::core::error::Diagnostic fault;
+            const bool hasFault = activity->fault(fault);
+            GUARD(
+                hasFault,
+                "A stream consumption answered Fault without the diagnostic it was carrying.");
+            throw fault;
+        }
         if (std::unique_ptr<camel::core::exec::StreamActivity> child = activity->handover()) {
             // The consumption reached the stream it ends with and gave its remaining work to the
             // child: the place holds the child from here on, so a chain of joins costs one
@@ -1262,8 +1268,30 @@ inline bool loopTest(camel::core::context::Frame &frame, const camel::runtime::E
                 } else if (activity != nullptr) {
                     slot_t pulled = NullSlot;
                     bool handed   = false;
-                    while (!activity->done()) {
-                        activity->resume();
+                    for (;;) {
+                        activity =
+                            camel::core::context::FrameActivities::at(&frame, loop.cursorSlot);
+                        if (activity == nullptr || activity->done()) {
+                            break;
+                        }
+                        const camel::core::exec::StreamAnswer answer = activity->resume();
+                        if (answer == camel::core::exec::StreamAnswer::Fault) {
+                            camel::core::error::Diagnostic fault;
+                            const bool hasFault = activity->fault(fault);
+                            GUARD(
+                                hasFault,
+                                "A stream consumption answered Fault without the diagnostic it "
+                                "was carrying.");
+                            throw fault;
+                        }
+                        if (std::unique_ptr<camel::core::exec::StreamActivity> child =
+                                activity->handover()) {
+                            camel::core::context::FrameActivities::replace(
+                                &frame,
+                                loop.cursorSlot,
+                                std::move(child));
+                            continue;
+                        }
                         if (activity->delivered(pulled)) {
                             handed = true;
                             break;

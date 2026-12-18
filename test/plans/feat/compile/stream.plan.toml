@@ -1981,3 +1981,60 @@ expect_stdout_exact = "((2, 200), 4)\n4\n"
 expect_output_not_contains = ["StreamConsumedTwice", "StreamWritesUnread", "UnknownInternalError"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 20000
+
+[[tests]]
+name = "stream.stream_fault_position"
+desc = "A producer fault ends its stream at the position where it happened: the two elements before it were delivered, and the consumer's pull for the third position meets the fault instead of running a round. Plain consumption outside a fault boundary propagates the fault rather than turning it into an element. Four schedulers."
+kind = "negative"
+case = "../../../cases/compile/stream/stream_fault_position.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code"]
+expect_exit = 1
+expect_output_contains = ["0", "1", "the producer stopped at two"]
+expect_output_not_contains = ["not reached", "UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream"
+desc = "`try { gen() }` where the block's value is a stream gives `int!..`: every position is converted on its own, so the fault at the third position becomes the error element there and the stream then ends. The positions before it stay ordinary elements. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\n1\nerror:AtTwo\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_outside"
+desc = "A fault that happens before the stream has any element -- the recipe's first step runs while the recipe is built, inside the block -- becomes a `Failed` stream: one error element and then the end. Nothing before the error position is made and nothing after it is. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_outside.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "error:Outside\nend\n"
+expect_output_not_contains = ["UnknownInternalError", "not reached"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000
+
+[[tests]]
+name = "stream.try_stream_effects"
+desc = "The effects a producer performs before its fault stay performed: `try` converts the fault at the position where the stream stopped, without restarting or rolling the producer back. The producer step is `sync`, so the effect written before the failing unwrap in the faulting round is performed before that fault ends the round. Four schedulers."
+kind = "behavior"
+case = "../../../cases/compile/stream/try_stream_effects.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "0\nadvance 1\n1\nadvance 2\nerror:AtTwo\nend\n"
+expect_stdout_not_contains = ["advance 3"]
+expect_output_not_contains = ["UnknownInternalError", "[Error]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 20000

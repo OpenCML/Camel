@@ -1,0 +1,41 @@
+/**
+ * The effects a producer performs before its fault stay performed: `try` converts the fault
+ * at the position where the stream stopped, it does not restart or roll the producer back.
+ * The step is `sync`, so its own program order is an order the round keeps: `advance 2` is
+ * written before the failing unwrap, and it is performed before the fault ends that round.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func step(n: int) => (int, int)? sync {
+    if n > 0 then println('advance ' + format<n>('{}'))
+    let x = value(n)!
+    if x < 4 then {
+        return (x, x + 1)
+    } else {
+        return null
+    }
+}
+
+func gen() => int.. {
+    return unfold(0, step)
+}
+
+func show(value: int!) => string {
+    return match value {
+        case error e => 'error:' + e.kind
+        case v => format<v>('{}')
+    }
+}
+
+func main() sync {
+    let s = try { gen() }
+    loop for e in s do println(show(e))
+    println('end')
+}

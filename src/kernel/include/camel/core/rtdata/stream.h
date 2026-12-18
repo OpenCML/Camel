@@ -5,6 +5,8 @@
 
 #include "tuple.h"
 
+#include "camel/core/slot.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <new>
@@ -74,6 +76,13 @@ class Stream : public rtdata::Object {
         /// its segments. It is a producer too, but its segments are not a repetition and the plan
         /// names it in the join table.
         Join = 2,
+        /// The recipe a fault boundary hands on for a stream body: the child's elements, boxed
+        /// into the fallible element type when the body's element is not already fallible, and a
+        /// fault of the child turned into an error element at the position it was raised.
+        Try = 3,
+        /// The recipe a fault boundary hands on when its body faulted before it handed a stream
+        /// over: one failed element, then the end.
+        Failed = 4,
     };
 
     /// A stream over the sequence `source`, which is an array or a range of `count` elements laid
@@ -98,10 +107,31 @@ class Stream : public rtdata::Object {
         Tuple *captures, const type::TupleType *captureType,
         camel::core::mm::IAllocator &allocator);
 
+    /// A recipe for a fault boundary over a stream body: `child` is the body's recipe, `elemType`
+    /// is the target stream's element type (the fallible form of the body's element), and
+    /// `boxesNormals` says whether the child's elements are plain values to be boxed as success.
+    static Stream *createTry(
+        Stream *child, const type::Type *elemType, bool boxesNormals,
+        camel::core::mm::IAllocator &allocator);
+
+    /// The recipe a fault boundary hands on when the body faulted before producing a stream:
+    /// `errorElement` is one failed element of `elemType`, and the consumption yields it once.
+    static Stream *createFailed(
+        slot_t errorElement, const type::Type *elemType, camel::core::mm::IAllocator &allocator);
+
     Form form() const { return form_; }
     bool isSequence() const { return form_ == Form::Sequence; }
     bool isRegion() const { return form_ == Form::Region; }
     bool isJoin() const { return form_ == Form::Join; }
+    bool isTry() const { return form_ == Form::Try; }
+    bool isFailed() const { return form_ == Form::Failed; }
+
+    /// The body of a `Try` recipe. Null on every other form.
+    Stream *child() const { return child_; }
+    /// Whether a `Try` recipe boxes its child's plain elements into its fallible element type.
+    bool boxesNormals() const { return boxesNormals_; }
+    /// The one failed element a `Failed` recipe hands out. The null slot on every other form.
+    slot_t failedElement() const { return error_; }
 
     /// The sequence a `Sequence` recipe holds, and its layout. Null on a `Region` recipe, which
     /// holds a graph instead of data.
@@ -154,4 +184,10 @@ class Stream : public rtdata::Object {
     uint32_t construct_                 = 0;
     Tuple *captures_                    = nullptr;
     const type::TupleType *captureType_ = nullptr;
+    // `Try`: the body's recipe and whether its plain elements are boxed. `Failed`: the failed
+    // element it yields once. Both are traced by `updateRefs`; `elemType_` is the target stream's
+    // element type (the fallible form) on both.
+    Stream *child_     = nullptr;
+    bool boxesNormals_ = false;
+    slot_t error_      = NullSlot;
 };

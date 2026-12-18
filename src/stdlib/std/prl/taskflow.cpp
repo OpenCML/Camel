@@ -1370,52 +1370,85 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
     class WalkActivity final : public camel::core::exec::StreamActivity {
       public:
         WalkActivity(
-            std::shared_ptr<TaskflowExecSchedPass> owner, GraphPlan *plan, ctx::Frame *frame,
-            std::unique_ptr<ctx::ActiveFrameStore> frames, PrlRegionWalk walk,
-            const camel::runtime::ExecLoop *loop)
-            : owner_(std::move(owner)), plan_(plan), frame_(frame), frames_(std::move(frames)),
-              walk_(walk), loop_(loop) {}
+            std::shared_ptr<TaskflowExecSchedPass> owner, camel::core::context::Context *context,
+            GraphPlan *plan, ctx::Frame *frame, std::unique_ptr<ctx::ActiveFrameStore> frames,
+            PrlRegionWalk walk, const camel::runtime::ExecLoop *loop)
+            : owner_(std::move(owner)), context_(context), plan_(plan), frame_(frame),
+              frames_(std::move(frames)), walk_(walk), loop_(loop) {}
 
-        void resume() override {
+        camel::core::exec::StreamAnswer resume() override {
+            if (faulted_) {
+                return camel::core::exec::StreamAnswer::End;
+            }
             // The region is the producer's own and is not kept: it is entered for the round this
             // pull runs and left when the round is over, so a thread that runs a round leaves the
             // regions empty for the collector at every stop between two pulls.
             TaskflowGcRegion region;
             region.enter();
             started_ = true;
-            // A round that handed out a run yields that run's elements before the walk runs another
-            // round; the run lives in the round value the frame keeps until the next round
-            // overwrites it.
-            if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
-                if (yieldPendingRun()) {
-                    return;
+            try {
+                // A round that handed out a run yields that run's elements before the walk runs
+                // another round; the run lives in the round value the frame keeps until the next
+                // round overwrites it.
+                if (pending_.kind != camel::execute::detail::DeliveringRun::Kind::None) {
+                    if (yieldPendingRun()) {
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = {};
                 }
-                pending_ = {};
-            }
-            for (;;) {
-                walk_.yielded = false;
-                std::atomic<uint32_t> tailNode{0};
-                owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
-                if (!walk_.yielded) {
-                    frames_->markNormalEnd();
-                    return;
+                for (;;) {
+                    walk_.yielded = false;
+                    std::atomic<uint32_t> tailNode{0};
+                    owner_->runLinearBody(*plan_, frame_, tailNode, region, walk_.position, &walk_);
+                    if (!walk_.yielded) {
+                        frames_->markNormalEnd();
+                        return camel::core::exec::StreamAnswer::End;
+                    }
+                    if (!(loop_->delivers && loop_->handsOutARun)) {
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
+                    if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
+                        noteDelivered();
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    if (yieldPendingRun()) {
+                        return camel::core::exec::StreamAnswer::Element;
+                    }
+                    pending_ = {};
                 }
-                if (!(loop_->delivers && loop_->handsOutARun)) {
-                    noteDelivered();
-                    return;
+            } catch (const Diagnostic &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatedFault(fault)) {
+                    fault_        = fault;
+                    faulted_      = true;
+                    walk_.yielded = false;
+                    return camel::core::exec::StreamAnswer::Fault;
                 }
-                pending_ = camel::execute::detail::beginDeliveringRun(*frame_, *loop_);
-                if (pending_.kind == camel::execute::detail::DeliveringRun::Kind::None) {
-                    noteDelivered();
-                    return;
+                throw;
+            } catch (const camel::core::error::RuntimeFault &fault) {
+                if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
+                    auto site = makeGraphExecutionSite(
+                        context_->sourceContext(),
+                        frame_ != nullptr ? frame_->runtimeGraph() : nullptr,
+                        0,
+                        "taskflow");
+                    fault_        = reportRuntimeFault(*context_, fault, site);
+                    faulted_      = true;
+                    walk_.yielded = false;
+                    return camel::core::exec::StreamAnswer::Fault;
                 }
-                if (yieldPendingRun()) {
-                    return;
-                }
-                pending_ = {};
+                throw;
             }
         }
-        bool done() const override { return started_ && !walk_.yielded; }
+        bool done() const override { return faulted_ || (started_ && !walk_.yielded); }
+        bool fault(Diagnostic &diagnosed) const override {
+            if (!faulted_) {
+                return false;
+            }
+            diagnosed = fault_;
+            return true;
+        }
         bool delivered(slot_t &element) const override {
             if (!walk_.yielded) {
                 return false;
@@ -1424,7 +1457,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
             return true;
         }
         bool endedWith(slot_t &value) const override {
-            if (!done() || frame_ == nullptr || loop_ == nullptr) {
+            if (faulted_ || !done() || frame_ == nullptr || loop_ == nullptr) {
                 return false;
             }
             return camel::execute::endedWithRepetition(*frame_, *loop_, value);
@@ -1448,6 +1481,7 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         }
 
         std::shared_ptr<TaskflowExecSchedPass> owner_;
+        camel::core::context::Context *context_;
         GraphPlan *plan_   = nullptr;
         ctx::Frame *frame_ = nullptr;
         /// The frames this consumption holds: the walk's, kept alive and traced for as long as the
@@ -1457,10 +1491,13 @@ std::unique_ptr<camel::core::exec::StreamActivity> TaskflowExecSchedPass::openRe
         const camel::runtime::ExecLoop *loop_ = nullptr;
         bool started_ = false;
         camel::execute::detail::DeliveringRun pending_{};
+        bool faulted_ = false;
+        Diagnostic fault_;
     };
 
     return std::make_unique<WalkActivity>(
         std::move(owner),
+        context_.get(),
         plan,
         held,
         std::move(frames),

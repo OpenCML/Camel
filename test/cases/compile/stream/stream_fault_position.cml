@@ -1,0 +1,33 @@
+/**
+ * A producer's fault ends its stream at the position it happened: the two elements before it
+ * were delivered, and the consumer's pull for the third position meets the fault instead of
+ * running a round with an element. Plain consumption outside a fault boundary propagates the
+ * fault; it is not turned into an element.
+ */
+
+func value(n: int) => int! {
+    if n == 2 then {
+        return error('AtTwo', 'the producer stopped at two')
+    } else {
+        return n
+    }
+}
+
+func step(n: int) => (int, int)? {
+    let x = value(n)!
+    if x < 4 then {
+        return (x, x + 1)
+    } else {
+        return null
+    }
+}
+
+func gen() => int.. {
+    return unfold(0, step)
+}
+
+func main() sync {
+    let s = gen()
+    loop for x in s do println(x)
+    println('not reached')
+}
