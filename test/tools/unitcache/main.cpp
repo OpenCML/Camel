@@ -470,6 +470,9 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
     const auto operatorSignatures = [](camel::runtime::GCGraph &graph) {
         std::vector<std::string> signatures;
         for (const camel::runtime::gc_node_ref_t ref : graph.view().nodes()) {
+            if (graph.view().kindOf(ref) != camel::graph::NodeKind::Oper) {
+                continue;
+            }
             const auto *body = graph.nodeBodyAs<camel::runtime::GCOperBody>(ref);
             if (body == nullptr) {
                 continue;
