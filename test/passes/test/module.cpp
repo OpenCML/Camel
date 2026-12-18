@@ -85,6 +85,10 @@ class TestPassesModule final : public BuiltinModule {
         camel::graphmod::registerGraphProbeTestPass();
 #endif
 #if defined(CAMEL_TEST_WITH_TILES)
+        // The region passes outline calls to callbacks that the tiles module owns, and the
+        // scheduler resolves those calls through that module's executor. The module has to be
+        // loaded before the run, not discovered while executing an outlined call.
+        context_->importModule("tiles");
         camel::tiles::registerTilesRegionTestPasses();
 #endif
         // The executor factories this module's passes answer protocols with, from the table the
