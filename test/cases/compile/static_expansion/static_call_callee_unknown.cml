@@ -1,0 +1,14 @@
+/**
+ * `static` marks a call the build makes. A call through a function value the build cannot
+ * know -- here a parameter of the function the call stands in -- has no body the build can
+ * expand at the call, so the marked step cannot be done and is a compile-time error where it
+ * stands (design principles 6.5).
+ */
+
+func apply(f: (x: int) => int) => int {
+    return static f(3)
+}
+
+func main() sync {
+    println(apply(func (x: int) => int { return x + 1 }))
+}

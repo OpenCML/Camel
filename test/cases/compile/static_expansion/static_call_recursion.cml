@@ -1,0 +1,15 @@
+/**
+ * `static` marks a call the build makes. A `static` call inside the body of the function it
+ * calls is expanded again where that body is built, and the build stops when the expansions
+ * nest deeper than it allows: the marked step cannot be done for an argument the build never
+ * knows, so it is a compile-time error where the innermost one stands (design principles 6.5).
+ */
+
+func down(n: int) => int {
+    return static down(n - 1)
+}
+
+func main() sync {
+    var n = 3
+    println(down(n))
+}

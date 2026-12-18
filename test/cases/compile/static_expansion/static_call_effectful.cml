@@ -1,0 +1,23 @@
+/**
+ * A `static` call of a function whose body does something is expanded too: what it does stays
+ * the code that does it, where it is written and in that order, and the part the build does
+ * know -- `static twice(21)` -- is computed while the graph is built. The label is printed
+ * first, then the doubled value, then the value the call hands its caller (design principles
+ * 6.5).
+ */
+
+func twice(a: int) => int {
+    return a * 2
+}
+
+func report(label: string, v: int) => int {
+    println(label)
+    let doubled = static twice(v)
+    println(doubled)
+    return doubled
+}
+
+func main() sync {
+    let a = static report("one", 21)
+    println(a)
+}

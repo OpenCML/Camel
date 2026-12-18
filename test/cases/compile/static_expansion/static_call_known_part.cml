@@ -1,0 +1,24 @@
+/**
+ * A `static` call whose argument the build does not know is expanded where it stands: the
+ * argument stays the code that computes it, and the part of the body the build does know --
+ * `static twice(b)` over the constant `7` -- is computed while the graph is built (design
+ * principles 6.5).
+ */
+
+func twice(a: int) => int {
+    return a * 2
+}
+
+func pick(a: int, b: int) => int {
+    let known = static twice(b)
+    return a * 10 + known
+}
+
+func atRunTime(a: int) => int {
+    return static pick(a, 7)
+}
+
+func main() sync {
+    println(atRunTime(4))
+    println(static pick(4, 7))
+}

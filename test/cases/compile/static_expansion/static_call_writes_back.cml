@@ -1,0 +1,16 @@
+/**
+ * `static` marks a call the build makes. A function whose parameter it writes back (`var`)
+ * gives the caller's variable a value when the call returns; a call expanded where it stands
+ * has no return to hand that value back through, so the marked step cannot be done and is a
+ * compile-time error where it stands (design principles 6.5).
+ */
+
+func add(x: int, var total: int) => int sync {
+    total = total + x
+    return total
+}
+
+func main() sync {
+    var total = 0
+    println(static add(5, total))
+}

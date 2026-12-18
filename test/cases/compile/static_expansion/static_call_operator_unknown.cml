@@ -1,0 +1,15 @@
+/**
+ * `static` marks a step the build does, and only a call with a body can be expanded around a
+ * value the build does not know. `len` is a body-less declaration (what runs is its kernel), so
+ * the marked call has to be computed at build time from the values it is given; the array `t`
+ * is not one of them, and the step that cannot be done is a compile-time error where it stands
+ * (design principles 6.5).
+ */
+
+func count(t: int[]) => int {
+    return static len(t)
+}
+
+func main() {
+    println(count([1, 2, 3]))
+}

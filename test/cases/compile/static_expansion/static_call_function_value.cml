@@ -1,0 +1,41 @@
+/**
+ * A `static` call does not need a declaration's name: a function literal and a function value
+ * are specialized -- the body the value holds is built at the call, over the values the call
+ * gives it, its captured names included. `f` is a literal, `add` a named function kept in a
+ * value, `g` a literal closed over a value, `nested` a nested declaration closed over one, and
+ * `outer` calls a nested function from inside a `static for` that binds the captured name
+ * itself: the body reads the value the closure captured, not the caller's compile-time name
+ * (design principles 6.5).
+ */
+
+func base_add(x: int) => int {
+    return x + 100
+}
+
+func outer() => int {
+    let n = 5
+    func inner(x: int) => int {
+        return x + n
+    }
+    var sum = 0
+    static for n, F in fields { a: int, b: int } do {
+        sum = sum + static inner(3)
+    }
+    return sum
+}
+
+func main() sync {
+    let f = func (x: int) => int { return x * 3 }
+    println(static f(4))
+    let add = base_add
+    println(static add(5))
+    let b = 7
+    let g = func (x: int) => int { return x + b }
+    println(static g(4))
+    func nested(x: int) => int {
+        return x - b
+    }
+    println(static nested(10))
+    println(static (func (x: int) => int { return x + 1 })(3))
+    println(outer())
+}
