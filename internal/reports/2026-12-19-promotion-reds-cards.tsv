@@ -1,0 +1,32 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. `item` is the work item that owns the fix (a
+# `C-...` card), never a decision number. The promotion and the review plugin read the newest table
+# of this name from the tip they measure, and nothing else.
+#
+# Measured tip 31794d669b (reading 2026-12-19-promotion-292): 19 new reds, 0 new crashes.
+# 17 of the 19 are one defect introduced when the two fact stores got one shared kind directory
+# (dc7759cdce, 04e386044d in the 292 lane kernel-slim): the directory record was given a moved key,
+# so every FACT line prints an empty `kind`, and `--fact <framework kind>` is routed to the older
+# store by its findKind and prints nothing. Owned by C-1216-229; the fix is a Release lane from the
+# next landing. The other 2 are C-1216-225 (compiled region reread after kernel-slim's tiles move);
+# its fix (X2) is in the next batch.
+modules.graph_facts	inspect_facts	C-1216-229
+tools.facts	facts.inspect_both_libraries	C-1216-229
+tools.facts	facts.inspect_kind_by_name	C-1216-229
+tools.facts	facts.the_kind_list_is_one_set_in_one_order	C-1216-229
+tools.program_facts	program_facts.constant_value	C-1216-229
+tools.program_facts	program_facts.escaping_value	C-1216-229
+tools.program_facts	program_facts.kind_by_name_calls	C-1216-229
+tools.program_facts	program_facts.kind_by_name_moved	C-1216-229
+tools.program_facts	program_facts.kind_by_name_targets	C-1216-229
+tools.program_facts	program_facts.known_targets	C-1216-229
+tools.program_facts	program_facts.range_integer_ops	C-1216-229
+tools.program_facts	program_facts.range_kind_by_name	C-1216-229
+tools.program_facts	program_facts.range_narrowing	C-1216-229
+tools.program_facts	program_facts.range_value	C-1216-229
+tools.program_facts	program_facts.range_value_elements	C-1216-229
+tools.program_facts	program_facts.range_widen	C-1216-229
+tools.program_facts	program_facts.shape_value	C-1216-229
+modules.tiles	compiled_region_i64_leaf_reads_back	C-1216-225
+modules.tiles	compiled_region_invalidation_and_ownership	C-1216-225
