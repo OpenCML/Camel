@@ -454,7 +454,8 @@ void mergeRecord(Record &into, const Record &from) {
             return !a.has_value() ||
                    (a->callSiteAtArity == b->callSiteAtArity &&
                     a->callSiteAtArityFrom == b->callSiteAtArityFrom &&
-                    a->formatWithArg == b->formatWithArg && a->formatNormArg == b->formatNormArg);
+                    a->formatWithArg == b->formatWithArg && a->formatNormArg == b->formatNormArg &&
+                    a->expandsTree == b->expandsTree);
         },
         [](const std::optional<CallSpec> &v) {
             return v.has_value()

@@ -86,6 +86,11 @@ struct Resource {
     bool operator==(const Resource &) const = default;
 };
 
+/// The handle resource a graph's draft is: every operator that opens, changes or commits a graph
+/// says so by writing this resource of class `Handle`. The graph module declares those accesses
+/// and the compiler reads them from the records, so both sides share this one name.
+inline constexpr char kGraphDraftResourceName[] = "graph::draft";
+
 /// Which value names the resource an access is to.
 struct ResourceBinding {
     enum class Kind : uint8_t {

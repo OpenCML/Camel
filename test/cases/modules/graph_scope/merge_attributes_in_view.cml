@@ -1,0 +1,15 @@
+// The handles of a view block read a graph that is not being edited: the operator that writes the
+// merged attributes of two nodes is written in an edit block.
+import { nodes, merge_attributes } from graph
+
+func f(x: int) => int {
+    return (x + 0) * 2
+}
+
+func main() sync {
+    view d = f {
+        let a = nodes(d)[0]
+        let b = nodes(d)[1]
+        merge_attributes(a, b)
+    }
+}

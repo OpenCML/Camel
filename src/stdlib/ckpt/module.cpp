@@ -12,6 +12,8 @@
 #include "../tensor/ops/registry.h"
 #include "camel/core/context/context.h"
 #include "camel/core/module/builtin.h"
+#include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/resolver.h"
 #include "camel/execute/executor.h"
@@ -47,12 +49,17 @@ class CkptModule final : public BuiltinModule {
         exportEntity(
             "tree_leaves",
             OperatorGroup::create(
-                "tree_leaves", {{"ckpt:tree_leaves", std::make_shared<TreeLeavesResolver>()}}));
+                "tree_leaves",
+                {{std::string(camel::core::kTreeLeavesOperatorUri),
+                  std::make_shared<TreeLeavesResolver>()}}));
     }
     bool load() override {
         ::camel::registrations::ckpt::installExecutorFactories(context_);
         camel::ckptlib::declareCheckpointResources();
         camel::core::OperatorTable::instance().declare("ckpt", {{"tree_leaves", true}});
+        camel::core::OperatorTable::instance().declareCallSpec(
+            camel::core::kTreeLeavesOperatorUri,
+            {.expandsTree = true});
         loaded_ = true;
         return true;
     }

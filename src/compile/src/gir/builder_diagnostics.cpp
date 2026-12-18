@@ -1597,16 +1597,18 @@ std::vector<Builder::RuleCondition> Builder::ruleConditionsIn(
         if (op == nullptr) {
             continue;
         }
-        const bool conditional = (*op)->uri() == "rewrite:rule_when";
+        const camel::core::ConstructedOperators &constructed = camel::core::constructedOperators();
+        const camel::core::OperId maker                      = (*op)->oper();
+        const bool conditional                               = maker == constructed.ruleWhenMaker;
         // A rule with no condition: its maker is `rewrite:rule`. A rule whose right side is an
         // action block (`=> edit { … }`) has a block whose effect type is checked here, the same
         // way a condition's is; the plain maker is therefore read too.
-        const bool plain = (*op)->uri() == "rewrite:rule";
+        const bool plain = maker == constructed.ruleMaker;
         // `__rule_generic(name, two_way, needs, consts, <the id of its templates>)`: a rule whose
         // head declares type parameters has no condition function to look at here, because what
         // its sides are is decided per type tuple. Its template's body is scanned instead, and the
         // instance it was asked for is checked where it is made.
-        const bool generic = (*op)->uri() == "rewrite:rule_generic";
+        const bool generic = maker == constructed.ruleGenericMaker;
         if (!conditional && !plain && !generic) {
             continue;
         }
@@ -1885,7 +1887,7 @@ bool actionWritesOutsideDraft(const sem::ResourceSignature &signature) {
         if (!sem::writes(use.mode)) {
             continue;
         }
-        if (use.cls == ResourceClass::Handle && use.name == "graph::draft") {
+        if (use.cls == ResourceClass::Handle && use.name == sem::kGraphDraftResourceName) {
             continue;
         }
         if (use.cls == ResourceClass::Handle || use.cls == ResourceClass::Variable ||
@@ -1917,7 +1919,7 @@ std::string describeActionEffect(const sem::ResourceSignature &signature) {
     }
     for (const sem::ResourceSignature::ParamUse &use : signature.params) {
         if (!sem::writes(use.mode) ||
-            (use.cls == ResourceClass::Handle && use.name == "graph::draft")) {
+            (use.cls == ResourceClass::Handle && use.name == sem::kGraphDraftResourceName)) {
             continue;
         }
         return "it writes a value it was handed that the draft does not own";

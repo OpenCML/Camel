@@ -70,15 +70,22 @@ const ConstructedOperators &constructedOperators() {
     static const ConstructedOperators ids = [] {
         OperatorTable &table = OperatorTable::instance();
         return ConstructedOperators{
-            .copy         = table.intern(kCopyOperatorUri),
-            .fill         = table.intern(kFillOperatorUri),
-            .enter        = table.intern(kEnterOperatorUri),
-            .cast         = table.intern(kCastOperatorUri),
-            .fail         = table.intern(kFailOperatorUri),
-            .refineExtent = table.intern(kRefineExtentOperatorUri),
-            .access       = table.intern(kAccessOperatorUri),
-            .accessKey    = table.intern(kAccessKeyOperatorUri),
-            .concatArr    = table.intern(kConcatArrOperatorUri),
+            .copy             = table.intern(kCopyOperatorUri),
+            .fill             = table.intern(kFillOperatorUri),
+            .enter            = table.intern(kEnterOperatorUri),
+            .cast             = table.intern(kCastOperatorUri),
+            .fail             = table.intern(kFailOperatorUri),
+            .refineExtent     = table.intern(kRefineExtentOperatorUri),
+            .access           = table.intern(kAccessOperatorUri),
+            .accessKey        = table.intern(kAccessKeyOperatorUri),
+            .concatArr        = table.intern(kConcatArrOperatorUri),
+            .graphOpen        = table.intern(kGraphOpenOperatorUri),
+            .graphCommit      = table.intern(kGraphCommitOperatorUri),
+            .graphOf          = table.intern(kGraphOfOperatorUri),
+            .ruleMaker        = table.intern(kRuleOperatorUri),
+            .ruleWhenMaker    = table.intern(kRuleWhenOperatorUri),
+            .ruleGenericMaker = table.intern(kRuleGenericOperatorUri),
+            .factMaker        = table.intern(kFactOperatorUri),
         };
     }();
     return ids;

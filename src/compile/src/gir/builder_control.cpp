@@ -1382,7 +1382,7 @@ std::optional<NullTest> nullTestOf(const GCT::node_ptr_t &expr) {
         return std::nullopt;
     }
     const std::string op = expr->at(0)->name();
-    if (op != "__eq__" && op != "__neq__") {
+    if (!camel::core::isEqualityOperatorGroup(op) && !camel::core::isInequalityOperatorGroup(op)) {
         return std::nullopt;
     }
     const bool nullFirst     = isNullLiteral(expr->at(1));
@@ -1391,7 +1391,12 @@ std::optional<NullTest> nullTestOf(const GCT::node_ptr_t &expr) {
     if (!isNullLiteral(comparedWith) || subject->type() != GCT::NodeKind::DREF) {
         return std::nullopt;
     }
-    return NullTest{subject->name(), expr, subject, op == "__neq__", true};
+    return NullTest{
+        subject->name(),
+        expr,
+        subject,
+        camel::core::isInequalityOperatorGroup(op),
+        true};
 }
 
 /// Every comparison of a name with `null` the condition `expr` is made of, looking through
@@ -1404,7 +1409,8 @@ void collectNullTests(const GCT::node_ptr_t &expr, bool negated, std::vector<Nul
         tests.push_back(std::move(*test));
     } else if (
         expr->type() == GCT::NodeKind::LINK && expr->size() == 2 &&
-        expr->at(0)->type() == GCT::NodeKind::DREF && expr->at(0)->name() == "__not__") {
+        expr->at(0)->type() == GCT::NodeKind::DREF &&
+        camel::core::isNegationOperatorGroup(expr->at(0)->name())) {
         collectNullTests(expr->at(1), !negated, tests);
     } else if (
         isLogicalBranch(expr, GCT::BranchKind::LogicalAnd) ||
@@ -1449,7 +1455,9 @@ bool mentionsName(const GCT::node_ptr_t &node, const std::string &name) {
 node_handle_t Builder::nullComparison(
     const std::string &group, const GCT::node_ptr_t &gct, const std::vector<Argument> &operands,
     const type_vec_t &types) {
-    if ((group != "__eq__" && group != "__neq__") || operands.size() != 2) {
+    if ((!camel::core::isEqualityOperatorGroup(group) &&
+         !camel::core::isInequalityOperatorGroup(group)) ||
+        operands.size() != 2) {
         return nullptr;
     }
     const bool nullFirst = isNullLiteral(operands[0].expr);
@@ -1468,7 +1476,7 @@ node_handle_t Builder::nullComparison(
         if (subjectType == nullptr || subjectType->code() == TypeCode::Void) {
             return nullptr;
         }
-        const bool fixed      = group == "__neq__";
+        const bool fixed      = camel::core::isInequalityOperatorGroup(group);
         const auto &written   = operands[subject].expr;
         const std::string who = written->type() == GCT::NodeKind::DREF
                                     ? std::format("'{}'", written->name())
@@ -1483,7 +1491,9 @@ node_handle_t Builder::nullComparison(
     }
     node_handle_t isNull =
         applyTagOperator(camel::core::oper::TagIsNull, bindTemporary(operands[subject].node), gct);
-    return group == "__eq__" ? isNull : applyTagOperator("__not__", bindTemporary(isNull), gct);
+    return camel::core::isEqualityOperatorGroup(group)
+               ? isNull
+               : applyTagOperator(camel::core::negationOperatorGroup(), bindTemporary(isNull), gct);
 }
 
 bool Builder::isNarrowedName(const GCT::node_ptr_t &expr) {
@@ -1974,7 +1984,7 @@ node_handle_t Builder::buildGuardedMatch(const GCT::node_ptr_t &gct, node_handle
                 throw BuildAbortException();
             }
             caseStep.condition = applyInternalOperator(
-                "__eq__",
+                camel::core::equalityOperatorGroup(),
                 nullptr,
                 {tree_->makeDRef(name), operand},
                 caseNode);
@@ -2828,7 +2838,8 @@ Type *Builder::iterableElements(
         // exactly as `func operator []` lands in `__idx__`. What it declares is taken first, as the
         // more specific overload (4.3), from the module the repetition is written in and from what
         // it imports.
-        for (const compile_graph_ptr_t &graph : operatorOverloadsOf("__iter__").graphs) {
+        for (const compile_graph_ptr_t &graph :
+             operatorOverloadsOf(camel::core::iterationOperatorGroup()).graphs) {
             if ((elements = camelIterableOf(graph)) != nullptr) {
                 break;
             }
@@ -2837,7 +2848,8 @@ Type *Builder::iterableElements(
         // own types: several overloads with no one OperId naming them, so the group is looked up by
         // its name.
         if (elements == nullptr) {
-            if (const auto iter = importedEntity("__iter__"); iter.has_value()) {
+            if (const auto iter = importedEntity(camel::core::iterationOperatorGroup());
+                iter.has_value()) {
                 if (iter->isOperGroup()) {
                     resolved = iter->operGroup()->resolve({}, {type}, statics);
                 } else {
@@ -2858,8 +2870,9 @@ Type *Builder::iterableElements(
             // and a program that walks a range imports neither. The module is the one the type's
             // declaration records, so nothing is searched for by name.
             for (const auto &[module, typeName] : declaringModulesOf({}, {type})) {
-                for (const auto &overload :
-                     program_->exports_->exportedOperatorOverloads(*module, "__iter__")) {
+                for (const auto &overload : program_->exports_->exportedOperatorOverloads(
+                         *module,
+                         camel::core::iterationOperatorGroup())) {
                     if ((elements = camelIterableOfEntity(overload.overloads)) != nullptr) {
                         break;
                     }

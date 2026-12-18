@@ -4053,6 +4053,7 @@ c2d2177e9dfe63bd ok test/cases/modules/graph_pass/unused_target.cml
 337fd253d7f0b25e ok test/cases/modules/graph_scope/edit_in_view.cml
 44d7681f19dc7fb7 ok test/cases/modules/graph_scope/held_outside.cml
 69d8e3613cfe413c ok test/cases/modules/graph_scope/leaves_as_value.cml
+f63b42a5825a3aa4 ok test/cases/modules/graph_scope/merge_attributes_in_view.cml
 84085f0c6aa90a9f ok test/cases/modules/graph_values/attempt_holders.cml
 4cc0767e2869e5c4 ok test/cases/modules/graph_values/discard_pass.cml
 ada8b9602c901b09 ok test/cases/modules/graph_values/discard_target.cml
