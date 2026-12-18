@@ -1377,15 +1377,6 @@ void FastVMSchedPass::raiseJitFault(void *jitCtx, Frame *frame) {
                   std::format(
                       "compiled code reported an unknown fault ({})",
                       static_cast<uint32_t>(kind)));
-    // A fault of compiled code that reaches an open fault boundary belongs to that boundary, not
-    // to the report path: it must stay a described fault so `runAcrossBoundary` turns it into the
-    // boundary's error value (the same conversion an interpreted fault gets). Reporting it here
-    // made a JIT-compiled `map` round's closure fault bypass the enclosing `try` in `attempt`.
-    if (faultIsolationDepth() != 0 && isIsolatableFault(fault.diag())) {
-        throw camel::execute::describeFrameFault(
-            *context_,
-            camel::core::error::ActivatedFault{fault, site, ~uint32_t{0}, 0});
-    }
     throw reportRuntimeFault(*context_, fault, site);
 }
 

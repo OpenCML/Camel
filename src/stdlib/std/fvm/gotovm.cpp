@@ -370,6 +370,40 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
     const size_t jitSaveBase = s_jit_save_depth;
 #endif
 
+    // A tail call to compiled code replaced this activation's frame before the target ran, and the
+    // target's frame went back with the exception. The caller entry this activation was entered
+    // from is still on the call stack; hand a propagated fault to that caller at its call node, as
+    // a returning faulted frame would, instead of reading the tail call's own bytecode against a
+    // gone frame. A boundary above the activation then sees a faulted root and converts it.
+    const auto handTailJitFaultToCaller =
+        [&](const RuntimeFault &fault, const camel::core::error::ExecutionSite *carriedSite) {
+            Frame *callerFrame = nullptr;
+            size_t callerPc    = 0;
+            if (stackDepth_ > 0) {
+                callerPc    = pcStack_[stackDepth_ - 1];
+                callerFrame = frameStack_[stackDepth_ - 1];
+            }
+            size_t nodeEnd      = 0;
+            const auto callNode = callerFrame != nullptr
+                                      ? faultNodeAtPc(callerFrame, callerPc, nodeEnd)
+                                      : camel::runtime::kInvalidNodeRef;
+            if (callNode == camel::runtime::kInvalidNodeRef) {
+                return false;
+            }
+            const auto site = carriedSite != nullptr ? *carriedSite
+                                                     : camel::execute::makeNodeFaultSite(
+                                                           context_.get(),
+                                                           callerFrame->runtimeGraph(),
+                                                           callNode,
+                                                           stackDepth_ + nestedCalls_);
+            (void)pop();
+            currFrame = callerFrame;
+            camel::execute::recordFrameFault(*currFrame, fault, site, callNode);
+            pc = nodeEnd;
+            bc = &bytecodes_[pc];
+            return true;
+        };
+
     try {
         // A fault does not unwind the interpreter: its instruction's handler throws, this catch
         // records the fault at the node the instruction belongs to and goes on at the instruction
@@ -1175,7 +1209,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     return CallResult{NullSlot, funcFrame, reinterpret_cast<void *>(fn)};
                 }
                 currFrame                = funcFrame;
-                slot_t result            = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+                slot_t result;
+                try {
+                    result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+                } catch (const camel::execute::PropagatedFault &passed) {
+                    if (!handTailJitFaultToCaller(passed.fault, &passed.site)) {
+                        throw;
+                    }
+                    continue;
+                } catch (const RuntimeFault &fault) {
+                    if (!camel::core::error::isIsolatableFault(fault.diag()) ||
+                        !handTailJitFaultToCaller(fault, nullptr)) {
+                        throw;
+                    }
+                    continue;
+                }
                 auto [lastPC, lastFrame] = pop();
                 pc                       = lastPC;
                 bc                       = &bytecodes_[pc];
@@ -1399,7 +1447,18 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 bc->result,
                 *runtimeTarget->execPlan(),
                 funcFrame);
-            slot_t result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+            slot_t result;
+            try {
+                result = invokeOwnedJitFrame(fn, funcFrame, currentJitCtx_);
+            } catch (...) {
+                // The call pushed its own frame entry before the compiled activation began. A
+                // throw from that activation, including a fault it hands back, leaves the entry
+                // to be taken off here; otherwise the caller's return would read the call's own
+                // site as its caller and the fault would be recorded on the wrong frame.
+                (void)pop();
+                JIT_RESTORE_PC_BC();
+                throw;
+            }
             (void)pop();
             JIT_RESTORE_PC_BC();
             if (bc->result != 0) {
@@ -1630,7 +1689,21 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                 return CallResult{NullSlot, newFrame, reinterpret_cast<void *>(fn)};
             }
             currFrame                = newFrame;
-            slot_t result            = invokeOwnedJitFrame(fn, newFrame, currentJitCtx_);
+            slot_t result;
+            try {
+                result = invokeOwnedJitFrame(fn, newFrame, currentJitCtx_);
+            } catch (const camel::execute::PropagatedFault &passed) {
+                if (!handTailJitFaultToCaller(passed.fault, &passed.site)) {
+                    throw;
+                }
+                continue;
+            } catch (const RuntimeFault &fault) {
+                if (!camel::core::error::isIsolatableFault(fault.diag()) ||
+                    !handTailJitFaultToCaller(fault, nullptr)) {
+                    throw;
+                }
+                continue;
+            }
             auto [lastPC, lastFrame] = pop();
             pc                       = lastPC;
             bc                       = &bytecodes_[pc];
