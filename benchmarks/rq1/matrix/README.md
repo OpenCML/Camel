@@ -78,9 +78,10 @@ CAMEL_HOME=<build>/out/latest bash benchmarks/rq1/matrix/run_cell.sh a1 nvm 0 ch
   `reference.py` writes that file into `expected/` -- inside the tree. Everything is in `expected/`,
   so a cell for an existing id writes nothing; run from a copy when you are adding a size.
 - A `cpp` cell also needs a C++20 compiler (`clang++`, or `CXX`) and the include directory
-  (`CPP_INCLUDES`, default `$CAMEL_HOME/include`); it adds `-lcamel` from `$CAMEL_HOME/libs` only
-  when the build log says `TranslationLinksRuntime`, and `CPP_LIBS` (library directories plus an
-  explicit `-lstdc++`) when the host's own libstdc++ is older than the one `libcamel.so` wants.
+  (`CPP_INCLUDES`, default `$CAMEL_HOME/include`); it links the archives the generated source's
+  `CAMEL_LINK` manifest names from `$CAMEL_HOME/libs` (the kernel, and for a bridged program `std`,
+  `fmt` and its module archives). `CPP_LIBS` (library directories plus an explicit `-lstdc++`) is
+  for a host whose own libstdc++ is older than the one the static archives want.
 - `CELL_TIMEOUT` (600 s) bounds every cell, `OPT_CHECK_TIMEOUT` (60 s) the `opt=1 size=check`
   cells.
 - The four time columns are read from the `--time-phases=<file>` timeline the cell passes on every

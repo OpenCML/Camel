@@ -111,7 +111,7 @@ std::string cppIntLiteral(int64_t value) {
         return "std::numeric_limits<int64_t>::min()";
     }
     // A bare literal: the helpers of the standalone runtime are overloaded so that an int64
-    // operand next to a literal selects the int64 form (camel/standalone/num.h).
+    // operand next to a literal selects the int64 form (camel/rt/num.h).
     return std::to_string(value);
 }
 
@@ -426,14 +426,14 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
     case TypeCode::Float64:
         return "double";
     // A reduced-precision number: sixteen bits of storage, computed on as f32 and rounded once on
-    // store (include/camel/standalone/half.h, design principles 7.3).
+    // store (include/camel/rt/half.h, design principles 7.3).
     case TypeCode::BFloat16:
         return "rt::BF16";
     case TypeCode::Float16:
         return "rt::F16";
     case TypeCode::Bool:
         return "bool";
-    // A complex number is std::complex of its parts' width (include/camel/standalone/complex.h).
+    // A complex number is std::complex of its parts' width (include/camel/rt/complex.h).
     case TypeCode::Complex64:
         return "std::complex<float>";
     case TypeCode::Complex128:
@@ -443,7 +443,7 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
     case TypeCode::Void:
         return "void";
     // The bottom type `never` (design principles 3.9): the type nothing inhabits, which stands
-    // where any type is wanted (camel/standalone/core.h). A call that never returns is emitted as
+    // where any type is wanted (camel/rt/core.h). A call that never returns is emitted as
     // one that returns it, so the value of a `fail` can be an arm, a `let`'s right or an argument.
     case TypeCode::Never:
         return "rt::Never";

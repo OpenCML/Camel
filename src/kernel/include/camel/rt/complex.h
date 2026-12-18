@@ -3,10 +3,8 @@
 
 /*
  * Complex numbers in the programs std::cpp writes: `c64` is `std::complex<float>` and `c128` is
- * `std::complex<double>`.
- *
- * The functions here do what the runtime's operators do (src/kernel/builtin/operators/ops.cpp and
- * modules/math/operators.cpp), including where that is a fault:
+ * `std::complex<double>`. The generated program and the builtin complex operators both compute
+ * through these functions, so the arithmetic and the integer power are one copy.
  *
  *   - +, -, * and unary - are std::complex's, the same arithmetic the runtime's
  *     complexBinary computes in the width of the parts;
@@ -25,7 +23,6 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
 #include "camel/utils/number_text.h"
 
 #include <cmath>
@@ -33,7 +30,7 @@
 #include <limits>
 #include <string>
 
-namespace camel::standalone {
+namespace camel::rt {
 
 /// The text of a complex number (`3+4i`): what println writes without a format.
 inline void appendText(std::string &out, const std::complex<float> &value) {
@@ -52,7 +49,8 @@ template <typename T> std::complex<T> complexDiv(std::complex<T> a, std::complex
 namespace detail {
 
 /// `z ^ n` with an integer n: repeated squaring, as the runtime's integerPower.
-template <typename T> std::complex<T> integerPower(const std::complex<T> &base, long long exponent) {
+template <typename T>
+std::complex<T> integerPower(const std::complex<T> &base, long long exponent) {
     const bool negative     = exponent < 0;
     unsigned long long rest = negative ? 0ULL - static_cast<unsigned long long>(exponent)
                                        : static_cast<unsigned long long>(exponent);
@@ -78,8 +76,8 @@ template <typename T> std::complex<T> integerPower(const std::complex<T> &base, 
 /// `z ^ w` (std:op/pow_c, std:op/pow_z): an integer exponent is repeated squaring, every other
 /// exponent is std::pow of the two parts (the runtime's complexPower).
 inline std::complex<float> pow(std::complex<float> base, std::complex<float> exponent) {
-    const float real = exponent.imag() == 0.0f ? exponent.real()
-                                               : std::numeric_limits<float>::quiet_NaN();
+    const float real =
+        exponent.imag() == 0.0f ? exponent.real() : std::numeric_limits<float>::quiet_NaN();
     if (std::isfinite(real) && std::trunc(real) == real && real >= -9007199254740992.0f &&
         real <= 9007199254740992.0f) {
         return detail::integerPower(base, static_cast<long long>(real));
@@ -87,8 +85,8 @@ inline std::complex<float> pow(std::complex<float> base, std::complex<float> exp
     return std::pow(base, exponent);
 }
 inline std::complex<double> pow(std::complex<double> base, std::complex<double> exponent) {
-    const double real = exponent.imag() == 0.0 ? exponent.real()
-                                               : std::numeric_limits<double>::quiet_NaN();
+    const double real =
+        exponent.imag() == 0.0 ? exponent.real() : std::numeric_limits<double>::quiet_NaN();
     if (std::isfinite(real) && std::trunc(real) == real && real >= -9007199254740992.0 &&
         real <= 9007199254740992.0) {
         return detail::integerPower(base, static_cast<long long>(real));
@@ -130,4 +128,4 @@ inline double complexAbs(std::complex<double> value) {
     return std::hypot(value.real(), value.imag());
 }
 
-} // namespace camel::standalone
+} // namespace camel::rt

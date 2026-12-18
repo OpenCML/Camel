@@ -1,0 +1,27 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The kernel side of the runtime a generated program uses: faults and the recursion limit, the
+ * number rules, the two reduced-precision types, complex arithmetic, the entry arguments and the
+ * scalar formatter. The heap values are still the standard library's and are included through
+ * camel/standalone/heap.h until they move into the kernel.
+ *
+ * The facade only gathers the kernel headers and forwards the heap names the standard library
+ * still owns, so a generated program can write `rt::` for both.
+ */
+
+#pragma once
+
+#include "camel/rt/complex.h"
+#include "camel/rt/core.h"
+#include "camel/rt/entry.h"
+#include "camel/rt/format.h"
+#include "camel/rt/half.h"
+#include "camel/rt/num.h"
+
+namespace camel::standalone {}
+
+namespace camel::rt {
+using namespace camel::standalone;
+}

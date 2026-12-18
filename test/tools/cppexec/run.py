@@ -11,11 +11,12 @@
     python3 test/tools/cppexec/run.py --standalone <program.cml>...
 
 For every program: `camel <program> [passes] std::cpp` writes a C++ file; the C++ compiler
-($CXX, else clang++, g++ or c++) builds it with the headers of the repository (src/stdlib/std/cpp/include/camel/standalone,
-where camel/standalone/ lives); the executable runs; `camel <program> [passes] std::fvm` runs too
-(after the same passes, so on the same graph). The two agree when their standard output and
-exit code are the same (a fault's report is on standard output in both, design note
-docs/design/cpp-standalone/README.cn.md 7.1).
+($CXX, else clang++, g++ or c++) builds it with the headers of the repository (the kernel facade
+camel/rt.h under src/kernel/builtin/include and the heap headers camel/standalone/ under
+src/stdlib/std/cpp/include) and the archives its `CAMEL_LINK` manifest names; the executable
+runs; `camel <program> [passes] std::fvm` runs too (after the same passes, so on the same graph).
+The two agree when their standard output and exit code are the same (a fault's report is on
+standard output in both, design note docs/design/cpp-standalone/README.cn.md 7.1).
 
 Each program ends in one of these outcomes:
 
@@ -36,33 +37,34 @@ listed several times with different arguments (or none: the report of the missin
 
 --have-compiler exits 0 when a C++ compiler is found (the plan's precondition), 1 otherwise.
 
-A bridged program is linked with the core's libraries and with the standard library those were
-built with: the `libstdc++.so.6` the install ships beside them when there is one, else the
+Every program is linked with the archives its manifest names and with the standard library those
+were built with: the `libstdc++.so.6` the install ships beside them when there is one, else the
 directory of `libstdc++.so` that the compiler itself reports, on the link line and in the
 program's rpath. The host's default search order (and a compiler older than the build's) can find
 an older libstdc++ than the one they were built with, and the link then fails with `undefined
 reference to std::__detail::__wait_impl(...)@GLIBCXX_3.4.35`. When neither is there (MSVC,
 libc++, a driver that prints the name back), the link line is the one it was.
 
---link-line prints the command a bridged program is linked with and checks that it names that
+--link-line prints the command a program is linked with and checks that it names that
 directory: exit 0 if it does, or if the compiler names none (nothing to name), 1 if the link line
 lost it.
 
 --standalone <program>... builds each program the way agree_with_fvm builds it -- with the link
-line its generated code asks for -- and checks the opposite of the same thing: the program must
-name no operator of the bridge (camel/standalone/bridge.h) and its built executable must need no
-Camel library, which `ldd` answers. "Standalone" is therefore a claim about the artifact, not
-about the writer's intentions: a value the bridge cannot carry (a bf16, an f16) that is emitted
-as a bridged call is caught here, and the link line that names the core's libraries is printed
-with it.
+line its generated code asks for -- and checks that the program has no `camel-std` or
+`camel-module-*` archive in its manifest, names no operator of the bridge (camel/standalone/bridge.h)
+and that its built executable needs no Camel library, which `ldd` answers. The kernel archive and
+fmt may be in its manifest: every program links the kernel. "Standalone" is therefore a claim
+about the artifact, not about the writer's intentions: a value the bridge cannot carry (a bf16, an
+f16) that is emitted as a bridged call is caught here, and the link line that names the core's
+libraries is printed with it.
 
 A program that never reaches the link line did not answer the question, and which way it fell
 short is a finding of its own: `not a program` (the front end refused it), `did not translate`
 (`std::cpp` refused the graph it was handed), `std::cpp failed` (the pass failed otherwise), and
 `does not build` (the C++ compiler rejected what `std::cpp` wrote). Those are counted in their
-own columns and are never compared with the baseline -- the baseline names programs that link the
-runtime, and none of these is one -- but the run is red while any of them is there: leaving the
-list is not a way out of the question.
+own columns and are never compared with the baseline -- the baseline names programs that link std
+or a module archive, and none of these is one -- but the run is red while any of them is there:
+leaving the list is not a way out of the question.
 
 Exit 0 when every program is standalone, 1 otherwise.
 """
@@ -88,16 +90,17 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 IN_PLACE = re.compile(r"^\s*[\w.\[\]]+->(append|extend)<.*>\s*$", re.M)
 # Where the C++ headers a generated program includes live, newest layout first. The tree was laid
 # out again ("move: the tree is laid out as the map says"): the one include/ root that held every
-# camel/ header was split into one include directory per component, so camel/standalone/ (a header
-# set of the standard library) is under src/stdlib/std/cpp/include and camel/utils/, which those
-# headers include, under src/kernel/include. The move put every block under src/, which is
-# why those two carry the prefix now; the spellings from before it stay readable, because a checkout of
-# that layout is a tree this harness can still compile against, and include/ is the root of the layout
-# before both. One written-down path is what went stale here before, so every spelling is tried and
-# the ones that are there are the ones passed.
+# camel/ header was split into one include directory per component, so the kernel's scalar facade
+# and headers are under src/kernel/builtin/include and src/kernel/include, and the standard
+# library's heap headers (camel/standalone/) are under src/stdlib/std/cpp/include. The move put
+# every block under src/, which is why those carry the prefix now; the spellings from before it
+# stay readable, because a checkout of that layout is a tree this harness can still compile
+# against, and include/ is the root of the layout before both. One written-down path is what went
+# stale here before, so every spelling is tried and the ones that are there are the ones passed.
 CPP_INCLUDE_ROOTS = (
     "src/stdlib/std/cpp/include",
     "src/kernel/include",
+    "src/kernel/builtin/include",
     "lib/std/cpp/include",
     "kernel/include",
     "include",
@@ -108,8 +111,8 @@ def cpp_include_dirs():
     """The directories the generated programs are compiled against, found rather than assumed: the
     roots above that are there. One written-down path is what went stale here -- the tests went on
     feeding the compiler a directory the move had emptied. All of them are passed, because the
-    headers reach across the split: a program's camel/standalone/runtime.h includes
-    camel/utils/big_stack_thread.h, which no longer sits beside it."""
+    headers reach across the split: a program's camel/rt.h includes kernel headers, and its
+    camel/standalone/heap.h includes the heap headers beside it."""
     roots = [os.path.join(ROOT, *rel.split("/")) for rel in CPP_INCLUDE_ROOTS]
     found = [root for root in roots if os.path.isdir(root)]
     # None of them is there: name the newest anyway, so the compiler's own "file not found" carries
@@ -118,9 +121,9 @@ def cpp_include_dirs():
 
 
 def cpp_header_root():
-    """The root the generated programs' own includes are relative to (camel/standalone/)."""
+    """The root the generated programs' kernel facade is relative to (camel/rt.h)."""
     for root in cpp_include_dirs():
-        if os.path.isfile(os.path.join(root, "camel", "standalone", "runtime.h")):
+        if os.path.isfile(os.path.join(root, "camel", "rt.h")):
             return root
     return cpp_include_dirs()[0]
 
@@ -155,7 +158,7 @@ def core_library_names():
 
 
 def link_manifest(out):
-    """The machine-readable line std::cpp writes for a bridged program:
+    """The machine-readable line std::cpp writes for every program:
     `// CAMEL_LINK: modules=<names>; libraries=<names>; open=<0|1>`. None when it has none."""
     match = re.search(r"^// CAMEL_LINK:\s*(.*)$", out, re.MULTILINE)
     if not match:
@@ -196,22 +199,37 @@ def static_libraries(manifest, lib):
     return [static_archive(name, lib) for name in names]
 
 
-def build_command(compiler, msvc, source, target, bridged, camel_home, pch=None, manifest=None):
-    """A program that uses operators of runtime modules (bridged) links the archives its
-    `CAMEL_LINK` manifest names, statically; a standalone program links nothing of Camel. `pch` is
-    a precompiled camel/standalone/runtime.h (clang only): most of a compilation is spent in the
-    standard library's headers it includes."""
+def links_std_or_modules(manifest):
+    """Whether a manifest names the standard library or a module archive. Every program links the
+    kernel; these are what make it a program of the runtime's modules and std."""
+    if manifest is None:
+        return False
+    return bool(manifest["modules"]) or any(
+        name == "camel-std" or name.startswith("camel-module-") for name in manifest["libraries"])
+
+
+def is_standalone(manifest):
+    """No std or module archive in the manifest, and no shared libcamel in the artifact. Both are
+    checked: the manifest says what the link line asks for, `ldd` says what the executable needs."""
+    return manifest is not None and not links_std_or_modules(manifest)
+
+
+def build_command(compiler, msvc, source, target, camel_home, pch=None, manifest=None):
+    """Every program links the archives its `CAMEL_LINK` manifest names, statically (the kernel,
+    and for a program of runtime modules, the modules' link closure, std and fmt). `pch` is a
+    precompiled camel/rt.h (clang only): most of a compilation is spent in the kernel headers it
+    includes."""
     lib = os.path.join(camel_home, "libs")
     links = static_libraries(manifest, lib) if manifest is not None else None
     if msvc:
         cmd = [compiler, "/nologo", "/std:c++20", "/O2", "/EHsc"] + include_flags(True) + [
             source, "/Fe" + target]
-        return cmd + (links if links else [])
+        if links is None:
+            raise ValueError("a program has no CAMEL_LINK manifest")
+        return cmd + links
     cmd = [compiler, "-std=c++20", "-O2", "-ffp-contract=off", "-w"] + include_flags() +         (["-include-pch", pch] if pch else []) + [source, "-o", target]
-    if not bridged:
-        return cmd
     if links is None:
-        raise ValueError("a bridged program has no CAMEL_LINK manifest")
+        raise ValueError("a program has no CAMEL_LINK manifest")
     # The standard library the core's archives need, ahead of the linker's defaults: they can be
     # built with a newer libstdc++ than the one a host's default search order finds (measured:
     # GLIBCXX_3.4.35 and 3.4.36), and the link then fails with "undefined reference to
@@ -273,12 +291,12 @@ def stdlib_dir(compiler):
 
 
 def check_link_line(compiler, msvc):
-    """The command a bridged program is linked with, printed and checked: it must name the
+    """The command a program is linked with, printed and checked: it must name the
     standard library the core's archives need -- the one the install ships beside them, else the
     compiler's. Deleting either from build_command turns this red (the plan's case
     link_line_keeps_the_compilers_stdlib)."""
     camel_home = os.path.join(ROOT, "out", "latest")
-    cmd = build_command(compiler, msvc, "PROGRAM.cpp", "PROGRAM" + EXE, True, camel_home,
+    cmd = build_command(compiler, msvc, "PROGRAM.cpp", "PROGRAM" + EXE, camel_home,
                         manifest={"modules": [], "libraries": ["camel-kernel", "camel-std", "fmt"],
                                   "open": False})
     print("link: " + " ".join(cmd))
@@ -305,14 +323,15 @@ def check_link_line(compiler, msvc):
 
 
 def build_pch(workdir, args):
-    """Precompile runtime.h for clang: every generated program includes it, and compiling it once
-    is most of the difference between a two-second build and a three-second one."""
+    """Precompile camel/rt.h for clang: every generated program includes it first, and compiling
+    the kernel headers once is most of the difference between a two-second build and a three-second
+    one."""
     compiler, _ = find_compiler()
     args.pch = None
     if args.no_pch or not compiler or "clang" not in os.path.basename(compiler).lower():
         return None
-    pch = os.path.join(workdir, "runtime.pch")
-    header = os.path.join(cpp_header_root(), "camel", "standalone", "runtime.h")
+    pch = os.path.join(workdir, "rt.pch")
+    header = os.path.join(cpp_header_root(), "camel", "rt.h")
     code, _, _, _ = run([compiler, "-std=c++20", "-O2", "-ffp-contract=off"]
                          + include_flags()
                          + ["-x", "c++-header", header, "-o", pch], 600)
@@ -412,7 +431,7 @@ def check_artifact_names(paths, args):
     twice asks one question twice, and the two entries are then built in one pool. The count is
     taken here, on the paths as written, with the identity normalized by this function rather than
     by the tool's key -- so that the answer does not depend on how the tool deduplicates. Before
-    this, Windows read that list as 175 entries for 174 programs and Linux as 174 for 174: the same
+    this, Windows read that list as one entry more than it had, and Linux as its count: the same
     list, two answers, and no gate could see either."""
     listed = expand(paths + (read_expect(args.expect) if args.expect else []), dedupe=False)
     if not listed:
@@ -479,16 +498,21 @@ def check_artifact_names(paths, args):
     return 0
 
 
-# The reasons that answer the baseline's question: the built artifact still needs the runtime.
-# Every other reason means the program never got as far as the link line, so it says nothing about
-# the runtime and is counted on its own.
-RUNTIME_REASONS = ("needs the Camel runtime", "the link line names the Camel libraries")
+# The reasons that answer the baseline's question: the built artifact still needs the runtime
+# beyond the kernel every program links. Every other reason means the program never got as far as
+# the link line, so it says nothing about the runtime and is counted on its own.
+RUNTIME_REASONS = (
+    "links std or a module archive",
+    "the built program needs a shared Camel library",
+    "the link line names the Camel libraries",
+)
 
 
 def check_standalone(paths, args):
     """Every program written by std::cpp must be one the Camel runtime does not have to be part
-    of: the generated code names no bridge, and the executable built from it needs no Camel
-    library. The verdict is the artifact's (`ldd`), not the writer's.
+    of beyond the kernel: its manifest names no std or module archive, the generated code names no
+    bridge, and the executable built from it needs no shared Camel library. The verdict is the
+    manifest's and the artifact's (`ldd`), not the writer's.
 
     `--expect` gives it a list, which is how the whole list is asked rather than one program: a
     property that holds for one case and is checked on that case is a property of the case."""
@@ -532,32 +556,32 @@ def check_standalone(paths, args):
             rec["lines"] = ["  FAIL: " + rec["reason"], detail]
             return rec
         manifest = link_manifest(out)
-        bridges = manifest is not None or "camel/standalone/bridge.h" in out
-        if bridges and manifest is None:
-            rec["lines"] = ["  FAIL: a bridged program has no CAMEL_LINK manifest"]
+        if manifest is None:
+            rec["lines"] = ["  FAIL: the program has no CAMEL_LINK manifest"]
             rec["reason"] = "does not build"
             return rec
-        if manifest and manifest["open"]:
+        if manifest["open"]:
             rec["lines"] = ["  FAIL: open programs are not linked yet"]
             rec["reason"] = "does not build"
             return rec
+        std_or_modules = links_std_or_modules(manifest)
         stem = artifact_stem(shown)
         source = os.path.join(workdir, stem + ".cpp")
         target = os.path.join(workdir, stem + EXE)
         with open(source, "w", encoding="utf-8", newline="\n") as f:
             f.write(out)
-        cmd = build_command(compiler, msvc, source, target, bridges, env["CAMEL_HOME"], args.pch,
+        cmd = build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
                             manifest=manifest)
-        rec["bridge"], rec["link"] = bridges, " ".join(cmd)
+        rec["bridge"], rec["link"] = std_or_modules, " ".join(cmd)
         code, cout, cerr, _ = run(cmd, 600, env, cwd=workdir)
         if code != 0:
             errors = [l for l in (cout + cerr).splitlines() if "error" in l]
             rec["lines"] = ["  FAIL: does not build: " + (errors[0] if errors else "")[:200]]
             rec["reason"] = "does not build"
             return rec
-        if bridges:
-            rec["reason"] = "needs the Camel runtime"
-            rec["lines"] = ["  needs: statically linked kernel, modules and std"]
+        if std_or_modules:
+            rec["reason"] = "links std or a module archive"
+            rec["lines"] = ["  needs: statically linked std and module archives"]
             return rec
         needs = needs_of(target, env)
         names = core_library_names()
@@ -572,7 +596,7 @@ def check_standalone(paths, args):
         camel = sorted({l.strip() for l in needs.splitlines()
                         if any(name in l for name in names)})
         if camel:
-            rec["lines"] = ["  FAIL: the built program needs the Camel runtime:"] + \
+            rec["lines"] = ["  FAIL: the built program needs a shared Camel library:"] + \
                            ["    " + line for line in camel]
             # What crossed: the bridge calls the written program makes, which is the reason the
             # link line has to name the runtime at all.
@@ -581,10 +605,10 @@ def check_standalone(paths, args):
                 rec["lines"] += ["  crosses: " + crossed[0][:160]]
                 for line in crossed[1:4]:
                     rec["lines"] += ["           " + line.strip()[:160]]
-            rec["reason"] = "needs the Camel runtime"
+            rec["reason"] = "the built program needs a shared Camel library"
             return rec
         rec["ok"] = True
-        rec["lines"] = ["  needs: none of the Camel runtime"]
+        rec["lines"] = ["  needs: no std/module archive and no shared libcamel"]
         return rec
 
     try:
@@ -627,7 +651,7 @@ def check_standalone(paths, args):
     if args.baseline:
         # A list of the programs allowed to link the runtime, and nothing else allowed: the whole
         # list is asked, and the answer has to be exactly the list -- a fifth program that links
-        # it is red, and so is one of these four becoming standalone (the list is then wrong).
+        # it is red, and so is one of these becoming standalone (the list is then wrong).
         # Only the records that reached the link line answer that question, though: what the front
         # end refused, what `std::cpp` refused and what the C++ compiler rejected are not
         # crossings, and counting them as crossings claimed a bridge call where there was none.
@@ -638,13 +662,13 @@ def check_standalone(paths, args):
         extra = sorted(actual - baseline)
         missing = sorted(baseline - actual)
         for name in extra:
-            print("  links the runtime and is not in the baseline: " + name)
+            print("  links std or a module archive and is not in the baseline: " + name)
         for name in missing:
-            print("  is in the baseline and no longer links the runtime: " + name)
+            print("  is in the baseline and no longer links std or a module archive: " + name)
         if extra or missing or unasked:
             if extra or missing:
-                print("FAIL: the programs that link the runtime are not the ones the baseline "
-                      "names (%d extra, %d gone)" % (len(extra), len(missing)))
+                print("FAIL: the programs that link std or a module archive are not the ones the "
+                      "baseline names (%d extra, %d gone)" % (len(extra), len(missing)))
             if unasked:
                 counts = collections.Counter(rec["reason"] for rec in unasked)
                 print("FAIL: %d program(s) never reached the link line, so they answer nothing "
@@ -653,13 +677,14 @@ def check_standalone(paths, args):
                          ", ".join("%d %s" % (count, reason)
                                    for reason, count in sorted(counts.items()))))
             return 1
-        print("PASS: %d of %d program(s) need no Camel runtime; %d link it, all in the baseline"
-              % (len(records) - len(actual), len(records), len(actual)))
+        print("PASS: %d of %d program(s) link no std/module archive and no shared libcamel; %d do, "
+              "all in the baseline" % (len(records) - len(actual), len(records), len(actual)))
         return 0
     if failed:
         print("FAIL: %d of %d program(s) are not standalone" % (len(failed), len(records)))
         return 1
-    print("PASS: %d of %d program(s) need no Camel runtime" % (len(records), len(records)))
+    print("PASS: %d of %d program(s) link no std/module archive and no shared libcamel"
+          % (len(records), len(records)))
     return 0
 
 
@@ -709,19 +734,19 @@ def check(entry, workdir, args):
     with open(source, "w", encoding="utf-8", newline="\n") as f:
         f.write(out)
     manifest = link_manifest(out)
-    if manifest is None and "camel/standalone/bridge.h" in out:
+    if manifest is None:
         rec["outcome"] = "pass failed"
-        rec["detail"] = "a bridged program has no CAMEL_LINK manifest"
+        rec["detail"] = "the program has no CAMEL_LINK manifest"
         return rec
-    if manifest and manifest["open"]:
+    if manifest["open"]:
         rec["outcome"] = "pass failed"
         rec["detail"] = "open programs are not linked yet"
         return rec
-    rec["standalone"] = manifest is None
+    rec["standalone"] = is_standalone(manifest)
     compiler, msvc = find_compiler()
     code, cout, cerr, seconds = run(
-        build_command(compiler, msvc, source, target, manifest is not None, env["CAMEL_HOME"],
-                      args.pch, manifest=manifest),
+        build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
+                      manifest=manifest),
         600, env, cwd=workdir)
     rec["compile_seconds"] = round(seconds, 2)
     if code != 0:
@@ -787,13 +812,12 @@ def back_end_run(program, entry_args, args, env, workdir, back_end):
         f.write(out)
     compiler, msvc = find_compiler()
     manifest = link_manifest(out)
-    if manifest is None and "camel/standalone/bridge.h" in out:
-        return 1, "a bridged program has no CAMEL_LINK manifest"
-    if manifest and manifest["open"]:
+    if manifest is None:
+        return 1, "the program has no CAMEL_LINK manifest"
+    if manifest["open"]:
         return 1, "open programs are not linked yet"
-    bridged = manifest is not None
     code, cout, cerr, _ = run(
-        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch,
+        build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
                       manifest=manifest),
         600, env, cwd=workdir)
     if code != 0:
@@ -905,17 +929,16 @@ def check_fault(entry, workdir, args):
         f.write(out)
     compiler, msvc = find_compiler()
     manifest = link_manifest(out)
-    if manifest is None and "camel/standalone/bridge.h" in out:
+    if manifest is None:
         rec["outcome"] = "does not build"
-        rec["detail"] = "a bridged program has no CAMEL_LINK manifest"
+        rec["detail"] = "the program has no CAMEL_LINK manifest"
         return rec
-    if manifest and manifest["open"]:
+    if manifest["open"]:
         rec["outcome"] = "does not build"
         rec["detail"] = "open programs are not linked yet"
         return rec
-    bridged = manifest is not None
     code, cout, cerr, _ = run(
-        build_command(compiler, msvc, source, target, bridged, env["CAMEL_HOME"], args.pch,
+        build_command(compiler, msvc, source, target, env["CAMEL_HOME"], args.pch,
                       manifest=manifest),
         600, env, cwd=workdir)
     if code != 0:
@@ -930,7 +953,7 @@ def check_fault(entry, workdir, args):
     rec["fvm_exit"], rec["cpp_exit"] = fcode, ccode
     if fcode == ccode and ftext == ctext:
         rec["outcome"] = "same"
-        rec["standalone"] = not bridged
+        rec["standalone"] = is_standalone(manifest)
     else:
         rec["outcome"] = "differs"
         rec["detail"] = ("exit fvm %s, cpp %s; " % (fcode, ccode)) + (
@@ -1055,14 +1078,15 @@ def main():
     ap.add_argument("--keep", help="keep the C++ files and executables in this directory")
     ap.add_argument("--have-compiler", action="store_true")
     ap.add_argument("--link-line", action="store_true",
-                    help="print the command a bridged program is linked with, and check that it "
+                    help="print the command a program is linked with, and check that it "
                          "names the compiler's own standard library")
     ap.add_argument("--standalone", action="store_true",
-                    help="check that the named programs are built without the Camel runtime: no "
-                         "bridge in the generated code, no Camel library in what it needs")
+                    help="check that the named programs link no std or module archive and need no "
+                         "shared libcamel (the kernel archive may be in the manifest)")
     ap.add_argument("--baseline",
-                    help="with --standalone: a file of the programs allowed to link the runtime; "
-                         "the answer has to be exactly that list, in both directions")
+                    help="with --standalone: a file of the programs allowed to link std or a "
+                         "module archive; the answer has to be exactly that list, in both "
+                         "directions")
     ap.add_argument("--check-names", action="store_true",
                     help="check that no two entries of the list write the same file: entries that "
                          "differ in the program or in its arguments must get different names")
@@ -1081,7 +1105,7 @@ def main():
                     help="with --faults: a file of the fault programs whose words are known to "
                          "differ, and why; the answer has to be exactly that list")
     ap.add_argument("--no-pch", action="store_true",
-                    help="do not precompile camel/standalone/runtime.h (clang)")
+                    help="do not precompile camel/rt.h (clang)")
     args = ap.parse_args()
     args.passes = args.passes.split()
 
@@ -1118,8 +1142,8 @@ def main():
     os.makedirs(workdir, exist_ok=True)
     args.pch = None
     if not args.no_pch and "clang" in os.path.basename(compiler).lower():
-        pch = os.path.join(workdir, "runtime.pch")
-        header = os.path.join(cpp_header_root(), "camel", "standalone", "runtime.h")
+        pch = os.path.join(workdir, "rt.pch")
+        header = os.path.join(cpp_header_root(), "camel", "rt.h")
         code, _, _, _ = run([compiler, "-std=c++20", "-O2", "-ffp-contract=off"]
                             + include_flags()
                             + ["-x", "c++-header", header, "-o", pch], 600)
@@ -1140,7 +1164,7 @@ def main():
     for outcome, n in counts.most_common():
         print("%6d  %5.1f%%  %s" % (n, 100.0 * n / len(records), outcome))
     same = [r for r in records if r["outcome"] == "same"]
-    print("of the %d that agree, %d are standalone (no runtime linked)"
+    print("of the %d that agree, %d are standalone (no std/module archive and no shared libcamel)"
           % (len(same), sum(1 for r in same if r.get("standalone"))))
     times = [r["compile_seconds"] for r in records if "compile_seconds" in r]
     if times:

@@ -6,8 +6,8 @@
 # diagnostic) | timeout. Needs CAMEL_HOME (a build's out/latest), python3 only for a missing
 # expected file. The expected output of a size is expected/<id>-<size>.txt.
 # Environment: CAMEL (the executable), CXX (the C++ compiler), CPP_INCLUDES (include directories)
-# and CPP_LIBS (library directories for a host whose libstdc++ is older than libcamel.so's; see the
-# cpp branch) override the defaults; CELL_TIMEOUT / OPT_CHECK_TIMEOUT bound a run.
+# and CPP_LIBS (library directories for a host whose libstdc++ is older than the static archives';
+# see the cpp branch) override the defaults; CELL_TIMEOUT / OPT_CHECK_TIMEOUT bound a run.
 # Times (milliseconds; see README "Time columns" for the whole table):
 #   exec_ms   the in-process execution: the scheduling stage's `pass` row of the `camel
 #             --time-phases` timeline, or the `camel-time` line a std::cpp program writes with
@@ -59,36 +59,62 @@ exec_ms=NA; frontend_ms=NA; passes_ms=NA; startup_ms=NA; wall_ms=NA; translate_m
 if [ "$be" = cpp ]; then
   # std::cpp writes C++ source and hands the graph on; std::nop ends the pipeline there. The
   # source is built, and the program takes its arguments at run time.
-  # CPP_INCLUDES overrides the include directories (default: the installation's include/). A
-  # program that calls an operator with no standalone translation (the warning
-  # TranslationLinksRuntime; B1 and C2 use math::bit_xor) is linked with libcamel.
+  # CPP_INCLUDES overrides the include directories (default: the installation's include/). The
+  # generated source's CAMEL_LINK manifest names the archives to link: every program has the
+  # kernel archive, and a bridged program (B1 and C2 use math::bit_xor) also names std, fmt and its
+  # module archives. They are static, so the executable needs no loader path for Camel.
   inc=(); for d in ${CPP_INCLUDES:-$CAMEL_HOME/include}; do inc+=(-I"$d"); done
   # CPP_LIBS (space separated) adds library search directories and an explicit -lstdc++ in front of
-  # the compiler's own choice. It is for a host whose system libstdc++ is older than the one
-  # libcamel.so was built against: with GLIBCXX_3.4.30 in /usr/lib and libcamel.so needing 3.4.36,
-  # the link dies with "undefined reference to ...@GLIBCXX_3.4.36" and the cell is recorded as
-  # refused. Empty (the default) leaves the link line exactly as it was.
+  # the compiler's own choice. It is for a host whose system libstdc++ is older than the one the
+  # static archives were built against: with GLIBCXX_3.4.30 in /usr/lib and an archive needing
+  # 3.4.36, the link dies with "undefined reference to ...@GLIBCXX_3.4.36" and the cell is recorded
+  # as refused. Empty (the default) leaves the link line exactly as it was.
   libs=(); [ -n "${CPP_LIBS:-}" ] && { for d in $CPP_LIBS; do libs+=(-L"$d"); done; libs+=(-lstdc++); }
   if "$camel" "$file" "${passes[@]}" std::cpp std::nop --time-phases="$work/tp.json" > "$work/prog.cpp" 2> "$work/build.log"; then
     phases "$work/tp.json"; frontend_ms=$fe; passes_ms=$ps; translate_ms=$tr
-    link=(); grep -q TranslationLinksRuntime "$work/build.log" && link=(-L"$CAMEL_HOME/libs" -lcamel -Wl,-rpath,"$CAMEL_HOME/libs")
+    link=()
+    manifest=$(sed -n 's|^// CAMEL_LINK: \(.*\)|\1|p' "$work/prog.cpp" | head -1)
+    libraries=$(printf '%s\n' "$manifest" | sed -n 's/.*libraries=\([^;]*\).*/\1/p')
+    link_ok=1
+    if [ -z "$libraries" ]; then
+      echo "the generated C++ has no CAMEL_LINK libraries" >> "$work/build.log"
+      link_ok=0
+    else
+      IFS=',' read -r -a libnames <<< "$libraries"
+      for libname in "${libnames[@]}"; do
+        case "$libname" in
+          camel-kernel) archive="$CAMEL_HOME/libs/libcamel-kernel.a" ;;
+          camel-std) archive="$CAMEL_HOME/libs/libcamel-std.a" ;;
+          fmt) archive="$CAMEL_HOME/libs/libfmt.a" ;;
+          camel-module-*) archive="$CAMEL_HOME/libs/lib${libname}.a" ;;
+          *) echo "the CAMEL_LINK manifest names an unknown library '$libname'" >> "$work/build.log"; link_ok=0; continue ;;
+        esac
+        if [ ! -f "$archive" ]; then
+          echo "the CAMEL_LINK manifest names $archive, which is not installed" >> "$work/build.log"
+          link_ok=0
+          continue
+        fi
+        link+=("$archive")
+      done
+    fi
     # The copy that gets built is the instrumented one: it prints the `main` body interval at exit
     # and is otherwise the cell's program (same stdout). A translation with no `int main(` fails
     # here rather than silently building the uninstrumented source, which would leave startup_ms
     # measuring something else.
     node "$here/main-body.mjs" "$work/prog.cpp" "$work/prog-timed.cpp" >> "$work/build.log" 2>&1; irc=$?
     t0=$(now)
-    [ "$irc" = 0 ] && ${CXX:-clang++} -std=c++20 -O2 -ffp-contract=off "${inc[@]}" "$work/prog-timed.cpp" "${link[@]}" "${libs[@]}" -o "$work/prog" >> "$work/build.log" 2>&1; crc=$?
-    [ "$irc" != 0 ] && crc=$irc
+    if [ "$irc" = 0 ] && [ "$link_ok" = 1 ]; then
+      ${CXX:-clang++} -std=c++20 -O2 -ffp-contract=off "${inc[@]}" "$work/prog-timed.cpp" "${link[@]}" "${libs[@]}" -o "$work/prog" >> "$work/build.log" 2>&1; crc=$?
+    else
+      crc=1
+      [ "$irc" != 0 ] && crc=$irc
+    fi
     t1=$(now); compile_ms=$(ms $t0 $t1)
   else crc=1; fi
   if [ "$crc" = 0 ]; then
     t0=$(now)
-    # A linked programme loads libcamel from $CAMEL_HOME/libs. The link line carries an rpath, but a
-    # build tree that was moved or a programme copied elsewhere loses it, and the failure is instant
-    # and unhelpful (on Windows 0xC0000135): keep the directory on the loader's path as well.
-    LD_LIBRARY_PATH="$CAMEL_HOME/libs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
-      CAMEL_TIME=1 timeout "$limit" "$work/prog" "${argv[@]}" > "$work/out" 2> "$work/err"; rc=$?
+    # The archives are static; the executable needs no loader path for Camel.
+    CAMEL_TIME=1 timeout "$limit" "$work/prog" "${argv[@]}" > "$work/out" 2> "$work/err"; rc=$?
     t1=$(now); wall_ms=$(ms $t0 $t1)
     ns=$(sed -n 's/^camel-time exec_ns=//p' "$work/err" | tail -1)
     [ -n "$ns" ] && exec_ms=$(awk -v n="$ns" 'BEGIN{printf "%.1f", n/1e6}')

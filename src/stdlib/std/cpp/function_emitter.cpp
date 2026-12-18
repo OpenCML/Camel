@@ -1371,7 +1371,8 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                     typeName(node->dataType())));
         }
         // No standalone translation: the operator of the runtime module runs through the
-        // bridge (camel/standalone/bridge.h), and the program links libcamel.
+        // bridge (camel/standalone/bridge.h), and the program links the module and std archives
+        // statically.
         const std::string accessor = bridgeOperator(g, ref, uri);
         auto values                = [&](const std::vector<CppValue> &args,
                                          const std::vector<const Type *> &types) {
@@ -1380,7 +1381,7 @@ void FunctionEmitter::lowerOperator(Frame &frame, gc_node_ref_t ref, Block &out)
                 const bool wide =
                     args[i].literal && types[i]->code() == camel::core::type::TypeCode::Int64;
                 out += std::format(
-                    "{}rt::bridge::arg({})",
+                    "{}camel::standalone::bridge::arg({})",
                     i ? ", " : "",
                     wide ? std::format("int64_t{{{}}}", args[i].text) : args[i].text);
             }
@@ -2526,7 +2527,7 @@ void FunctionEmitter::lowerCast(Frame &frame, gc_node_ref_t ref, Block &out) {
         (camel::core::type::isNumericScalar(toType->code()) || toType->code() == TypeCode::Bool)) {
         // A conversion between numbers is the C++ conversion of their values. The two
         // reduced-precision types are among them: a static_cast into one of them is the store
-        // rounding, and one out of one is exact (include/camel/standalone/half.h).
+        // rounding, and one out of one is exact (include/camel/rt/half.h).
         text = std::format("static_cast<{}>({})", to, value.text);
     } else {
         refuse(

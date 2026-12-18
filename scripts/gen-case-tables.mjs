@@ -175,7 +175,7 @@ const standaloneText = `// Copyright (c) the OpenCML Organization
 
 #pragma once
 
-#include "camel/standalone/core.h"
+#include "camel/rt/core.h"
 #include "camel/standalone/str.h"
 #include "camel/utils/utf8.h"
 
@@ -187,6 +187,8 @@ const standaloneText = `// Copyright (c) the OpenCML Organization
 #include <string_view>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 namespace detail {
 

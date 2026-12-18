@@ -80,6 +80,21 @@ function Get-Phases([string]$tp) {
   return ($o -split '\s+')
 }
 function Read-Text([string]$p) { if (Test-Path $p) { return [IO.File]::ReadAllText($p) } return '' }
+function Get-LinkLibraries([string]$source) {
+  $line = [IO.File]::ReadAllLines($source) | Where-Object { $_ -like '// CAMEL_LINK: *' } | Select-Object -First 1
+  if (-not $line) { throw 'the generated C++ has no CAMEL_LINK manifest' }
+  $m = [regex]::Match($line, 'libraries=([^;]*)')
+  if (-not $m.Success) { throw 'the CAMEL_LINK manifest names no libraries' }
+  $names = @($m.Groups[1].Value -split ',' | Where-Object { $_ })
+  if ($names.Count -eq 0) { throw 'the CAMEL_LINK manifest names no libraries' }
+  return $names
+}
+function Resolve-Archive([string]$name, [string]$libs) {
+  $stem = if ($name -eq 'camel-kernel') { 'camel-kernel-static' } elseif ($name -eq 'camel-std') { 'camel-std-static' } elseif ($name -eq 'fmt') { 'fmt' } elseif ($name.StartsWith('camel-module-')) { "$name-static" } else { throw "the CAMEL_LINK manifest names an unknown library '$name'" }
+  $archive = Join-Path $libs ($stem + '.lib')
+  if (-not (Test-Path $archive)) { throw "the CAMEL_LINK manifest names $archive, which is not installed" }
+  return $archive
+}
 function Normalize([string]$p) {
   if (-not (Test-Path $p)) { return '' }
   $t = (Get-Content $p -Raw) -replace "`r", '' -replace '[ \t]+(\r?\n)', '$1' -replace '\s+$', ''
@@ -97,11 +112,7 @@ function Normalize([string]$p) {
   return $t
 }
 # Runs a process pinned and at high priority; returns @{ Exit; WallMs; Stdout; Stderr }
-# -PrependPath is the Windows stand-in for the `-Wl,-rpath` that run_cell.sh passes on POSIX:
-# a program built from `std::cpp` output that links libcamel (the runtime bridge for an operator
-# with no standalone translation) must find libcamel.dll at run time, and the only place Windows
-# looks for it beyond the install dirs is PATH.
-function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]$errFile, [string]$envName, [string]$envValue, [int]$limitSec, [string]$prependPath = '') {
+function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]$errFile, [string]$envName, [string]$envValue, [int]$limitSec) {
   $psi = New-Object System.Diagnostics.ProcessStartInfo
   $psi.FileName = $exe
   $psi.ArgumentList.Clear()
@@ -111,10 +122,6 @@ function Invoke-Pinned([string]$exe, [string[]]$argv, [string]$outFile, [string]
   $psi.RedirectStandardError = $true
   $psi.WorkingDirectory = $here
   if ($envName) { $psi.EnvironmentVariables[$envName] = $envValue }
-  if ($prependPath) {
-    $base = $psi.EnvironmentVariables['Path']
-    $psi.EnvironmentVariables['Path'] = if ($base) { "$prependPath;$base" } else { $prependPath }
-  }
   $proc = [System.Diagnostics.Process]::Start($psi)
   try { $proc.PriorityClass = [System.Diagnostics.ProcessPriorityClass]::High } catch { }
   if ($Cores) {
@@ -180,14 +187,16 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
     if ($rc.Exit -eq 0) {
       $progExe = Join-Path $work "prog-$rep.exe"
       $inc = @('-I', (Join-Path $home_ 'include'))
+      # The generated source's CAMEL_LINK manifest names the archives to link: every program has
+      # camel-kernel-static, and a bridged program also names camel-std-static, fmt and its module
+      # archives. They are static, so the executable needs no PATH entry for libcamel.
       $link = @()
-      $runPath = ''
-      $log = [IO.File]::ReadAllText($buildLog)
-      if ($log -match 'TranslationLinksRuntime') {
-        $link = @('-L', (Join-Path $home_ 'libs'), '-llibcamel')
-        # The generated file says it too: "add $CAMEL_HOME/libs to PATH". Without it the program
-        # fails in the loader with 0xC0000135, printing nothing, which reads as a backend fault.
-        $runPath = Join-Path $home_ 'libs'
+      try {
+        foreach ($libName in (Get-LinkLibraries $progCpp)) {
+          $link += (Resolve-Archive $libName (Join-Path $home_ 'libs'))
+        }
+      } catch {
+        Add-Content -Path $buildLog -Value $_.Exception.Message
       }
       $progTimed = Join-Path $work "prog-$rep.timed.cpp"
       # The copy that gets built is the instrumented one: its stderr carries the `main` body
@@ -197,7 +206,7 @@ for ($rep = 1; $rep -le $Reps; $rep++) {
       if ($instrument.Exit -ne 0) { $cl = @{ Exit = 'build'; WallMs = 0 }; Copy-Item (Join-Path $work "instrument-$rep.err") (Join-Path $work "clang-$rep.err") -ErrorAction SilentlyContinue }
       $compile_ms = ('{0:F1}' -f $cl.WallMs)
       if ($cl.Exit -eq 0) {
-        $run = Invoke-Pinned $progExe $argv $outFile $errFile 'CAMEL_TIME' '1' $TimeoutSec $runPath
+        $run = Invoke-Pinned $progExe $argv $outFile $errFile 'CAMEL_TIME' '1' $TimeoutSec
         $wall_ms = ('{0:F1}' -f $run.WallMs)
         $rc = $run
         if ($run.Exit -eq 0) {

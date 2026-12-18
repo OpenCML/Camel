@@ -278,16 +278,20 @@ def run_cpp(path: Path, passes: list, env_values: dict, expected: list, cache: d
     exe = path.parent / f"x_{digest[:10]}{EXE}"
     cpp.write_text(source, encoding="utf-8")
     env = child_env(env_values)
-    # The written C++ says whether it uses an operator of a runtime module: bridged means it links
-    # libcamel, and `cppexec`'s build line is the one that gets that link right on this host and on
-    # the other (include/, the library directory, an rpath). No second copy of those flags here.
+    # The written C++ carries the manifest of the archives it links; `cppexec`'s build line is the
+    # one that gets that link right on this host and on the other (include/, the library directory,
+    # an rpath). No second copy of those flags here.
     compiler, msvc = COMPILER
+    manifest = CPP.link_manifest(source)
     if compiler is None:
         result = dict(outcome="CPP_COMPILE_ERROR", detail="no C++ compiler found",
                       cpp_sha1=digest[:10])
+    elif manifest is None:
+        result = dict(outcome="CPP_COMPILE_ERROR", detail="the program has no CAMEL_LINK manifest",
+                      cpp_sha1=digest[:10])
     else:
-        build = CPP.build_command(compiler, msvc, str(cpp), str(exe),
-                                  "camel/standalone/bridge.h" in source, str(install_root()))
+        build = CPP.build_command(compiler, msvc, str(cpp), str(exe), str(install_root()),
+                                  manifest=manifest)
         bcode, bout, berr, _ = CPP.run(build, CPP_BUILD_TIMEOUT, env, cwd=str(path.parent))
         if bcode != 0:
             result = dict(outcome="CPP_COMPILE_ERROR", detail=(berr or bout).strip()[:300],

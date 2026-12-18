@@ -222,7 +222,7 @@ OperatorRule identity() {
 }
 
 /// A number as a complex value of the width `to` (`c64(x)`, `c128(x)`):
-/// `rt::complexFromReal<float>(x)` (include/camel/standalone/complex.h).
+/// `rt::complexFromReal<float>(x)` (include/camel/rt/complex.h).
 OperatorRule complexFromReal(const char *to) {
     return {
         [to](OperatorCall &c) -> std::optional<std::string> {
@@ -418,7 +418,7 @@ Rules buildRules() {
         r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
     }
 
-    // ---- Reduced-precision arithmetic (half_ops.cpp; include/camel/standalone/half.h) ----
+    // ---- Reduced-precision arithmetic (half_ops.cpp; include/camel/rt/half.h) ----
     // The operators of the standalone type compute in f32 and round once on store, which is the one
     // arithmetic path of the element type (design principles 7.3), so `+`, `-`, `*` and unary `-`
     // are written as the f32 ones are. `/` is rt::div for the same reason: it computes in f32 and
@@ -1937,7 +1937,7 @@ Rules buildRules() {
     // The shifts (math:shl_i, math:shr_l, ...): the count is the declaration's angle-bracket
     // argument, so it is the one `with` value, and a count outside 0..width-1 is a fault the
     // interpreter raises as InvalidArgument naming the operator and the count (modules/math/
-    // numeric.cpp, shiftByWith). rt::intShl / rt::intShr (standalone/num.h) do the same shift --
+    // numeric.cpp, shiftByWith). rt::intShl / rt::intShr (camel/rt/num.h) do the same shift --
     // the left one through the unsigned value, the right one arithmetic -- and raise the same
     // report, the count being the one value in it.
     for (const char *t : {"i", "l"}) {

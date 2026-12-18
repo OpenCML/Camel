@@ -22,8 +22,8 @@
 
 #pragma once
 
+#include "camel/rt/core.h"
 #include "camel/standalone/array.h"
-#include "camel/standalone/core.h"
 #include "camel/standalone/foreign.h"
 #include "camel/standalone/str.h"
 
@@ -44,6 +44,8 @@ class Module;
 }
 
 namespace camel::standalone::bridge {
+
+using namespace camel::rt;
 
 /// The entry of a module whose code is linked into the generated program.
 using ModuleFactory = camel::core::module::Module *(*)(camel::core::context::Context *);

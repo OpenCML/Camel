@@ -1,7 +1,9 @@
-# The programs of test/tools/cppexec/expect.txt that still link the Camel runtime when std::cpp
-# writes them, and why. The check (run.py --standalone --expect=... --baseline=...) asks the whole
-# list and requires exactly this set: a new name is red, and so is a name here that stops linking
-# it -- in that case the line is deleted, because a list that can only grow says nothing.
+# The programs of test/tools/cppexec/expect.txt that still link std or a module archive when
+# std::cpp writes them, and why. (Every program links camel-kernel; that is not what this list
+# names.) The check (run.py --standalone --expect=... --baseline=...) asks the whole list and
+# requires exactly this set: a new name is red, and so is a name here that stops linking std or a
+# module archive -- in that case the line is deleted, because a list that can only grow says
+# nothing.
 #
 # Every line says whether it is a GAP (a rule the writer is missing, so the next person should
 # write it and then delete the line) or an EXCEPTION (the bridge is the answer, and the next

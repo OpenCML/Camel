@@ -15,8 +15,9 @@
  */
 
 #pragma once
+
 #include "array.h"
-#include "core.h"
+#include "camel/rt.h"
 #include "opt.h"
 #include "str.h"
 
@@ -26,6 +27,8 @@
 #include <string>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// `bytes:encode`: the UTF-8 bytes of the text. A string is always valid UTF-8 (design principles
 /// 11.1), so nothing can fail.

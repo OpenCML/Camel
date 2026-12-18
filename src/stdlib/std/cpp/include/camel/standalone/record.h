@@ -9,13 +9,15 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
+#include "camel/rt/core.h"
 #include "camel/standalone/opt.h"
 
 #include <string>
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The range as the value of its own type (`:range/to_range` and `:struct/range` -- `a..b` and
 /// `range(a, b, s)`, one value; design principles 4.2, 5.4): the record of the standard library's

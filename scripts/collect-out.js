@@ -464,12 +464,14 @@ function collect(config, tag) {
     ].find((dir) => fs.existsSync(dir))
     // The headers are not in one tree any more: the layout move took the top-level `include/` apart,
     // and which trees hold the public headers is decided by
-    // `docs/design/architecture/layout-map.cn.md`. A standalone-exported program needs these two:
-    // `camel/standalone/` and the `camel/utils/` headers it includes from the kernel.
+    // `docs/design/architecture/layout-map.cn.md`. An exported program needs the facade and the
+    // scalar headers of the kernel, the heap headers of the standard library and the kernel's
+    // public headers they include.
     const includeSrcs = [
         path.join(BASEDIR, 'src', 'stdlib', 'std', 'cpp', 'include'),
         path.join(BASEDIR, 'src', 'stdlib', 'std', 'include'),
-        path.join(BASEDIR, 'src', 'kernel', 'include')
+        path.join(BASEDIR, 'src', 'kernel', 'include'),
+        path.join(BASEDIR, 'src', 'kernel', 'builtin', 'include')
     ]
     const stdlibSrc = path.join(BASEDIR, 'stdlib')
 
@@ -689,7 +691,7 @@ function collect(config, tag) {
         if (!fs.existsSync(includeSrc)) {
             // Said out loud: a tree that is not there is named here, because a build that lost it
             // fails later on
-            // `camel/standalone/runtime.h` with no hint of why.
+            // `camel/rt.h` with no hint of why.
             logWarn(`[collect-out] include tree missing: ${includeSrc}`)
             continue
         }

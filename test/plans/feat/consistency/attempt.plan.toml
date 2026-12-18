@@ -449,7 +449,7 @@ expect_exit = 0
 # program's own runtime carries -- is the cpp backend's change, and until it lands this entry
 # judges the two things that hold either way: the program is still written (its entry and its
 # namespace are there), and the marked call of the removed operator is gone.
-expect_output_contains = ["camel::standalone::run", "namespace program"]
+expect_output_contains = ["camel::rt::run", "namespace program"]
 expect_output_not_contains = ["rt::attempt", "TranslationRefused", "Segmentation fault", "dumped core"]
 # Slow layer: over the 2 s the fast layer allows -- 6.14 s of
 # child wall clock.

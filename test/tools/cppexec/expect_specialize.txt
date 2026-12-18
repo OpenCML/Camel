@@ -5,7 +5,7 @@
 # `rc19_seed70_builds_after_specialize`.
 #
 # It is a list of its own because the pass is the trigger, and `--passes` applies to the whole list:
-# mixing one specialize program into test/tools/cppexec/expect.txt would hand that pass to the 174
+# mixing one specialize program into test/tools/cppexec/expect.txt would hand that pass to the 190
 # programs that are asked about with no pass at all, and their claim -- what the writer does to the
 # graph the front end built -- is a different reading.
 #

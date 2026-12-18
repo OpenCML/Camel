@@ -9,6 +9,8 @@
 
 #pragma once
 
+#include "camel/rt.h"
+
 #include "camel/standalone/array.h"
 #include "camel/standalone/opt.h"
 #include "camel/standalone/str.h"
@@ -23,6 +25,8 @@
 #include <utility>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// `time.now()` (time:now, modules/time/operators.cpp): seconds since the epoch.
 inline double now() {

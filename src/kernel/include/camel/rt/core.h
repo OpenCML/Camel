@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The standalone runtime of the programs std::cpp writes: faults, the recursion limit, the
- * end of a program, and the thread it runs on (docs/design/cpp-standalone/README.cn.md,
- * sections 7 and 3.3).
+ * The runtime of the programs std::cpp writes: faults, the recursion limit, the end of a
+ * program, and the thread it runs on (docs/design/cpp-standalone/README.cn.md, sections 7 and
+ * 3.3).
  *
- * Everything under include/camel/standalone/ is header-only and uses the C++20 standard
- * library and nothing else of Camel except three headers of camel/utils that are themselves
- * standard-only (number_text.h, int_div.h, utf8.h) and big_stack_thread.h. A generated program
- * compiles with `c++ -std=c++20 -I<camel>/include x.cpp` and does not link libcamel.
+ * This header belongs to the kernel's public surface (camel/rt.h) and uses the C++20 standard
+ * library and camel/utils/big_stack_thread.h only. A generated program links the kernel
+ * archive named by its link plan; the runtime entry here is the one the kernel keeps, not a
+ * second copy in the standard library.
  *
  * Faults. A place of the program where a fault can happen is a Site, a constant the generated
  * program defines. It holds the report of that fault in the two formats of `camel` (`text`, the
@@ -45,7 +45,7 @@
 #include <io.h>
 #endif
 
-namespace camel::standalone {
+namespace camel::rt {
 
 // ---- Faults ----
 
@@ -139,8 +139,13 @@ class Fault {
         replaceFirst(brief, translated, actual);
         message = std::move(actual);
     }
-    throw Fault(Fault::Texts{
-        std::move(text), std::move(brief), site.kind, std::move(message), site.location});
+    throw Fault(
+        Fault::Texts{
+            std::move(text),
+            std::move(brief),
+            site.kind,
+            std::move(message),
+            site.location});
 }
 
 /// `exit(n)`: the program ends with exit code `n` once the output is written. A C++ exception,
@@ -271,4 +276,4 @@ template <typename Entry> int run(uint32_t translatedLimit, Entry &&entry) {
     return code;
 }
 
-} // namespace camel::standalone
+} // namespace camel::rt

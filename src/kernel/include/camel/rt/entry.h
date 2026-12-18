@@ -26,8 +26,7 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
-#include "camel/standalone/str.h"
+#include "camel/rt/core.h"
 #include "camel/utils/number_text.h"
 
 #include <charconv>
@@ -39,7 +38,7 @@
 #include <string_view>
 #include <vector>
 
-namespace camel::standalone {
+namespace camel::rt {
 
 /// How the value of a parameter of `main` is read from its text. Each integer and float kind
 /// reads the text at the width the parameter is declared with: an `i32` is an int32 all the way
@@ -91,8 +90,7 @@ class EntryArguments {
     /// EntryArgumentMissing (values: "parameter" or "parameters", their names).
     EntryArguments(
         int argc, char **argv, std::initializer_list<EntryParameter> parameters,
-        std::initializer_list<EntryNumberText> numberText, const Site &invalid,
-        const Site &missing)
+        std::initializer_list<EntryNumberText> numberText, const Site &invalid, const Site &missing)
         : parameters_(parameters), numberText_(numberText), values_(parameters.size()),
           given_(parameters.size(), false) {
         std::vector<std::string> specs;
@@ -140,7 +138,7 @@ class EntryArguments {
     std::complex<float> c64(std::size_t index) const { return values_[index].complexF; }
     std::complex<double> c128(std::size_t index) const { return values_[index].complexD; }
     bool boolean(std::size_t index) const { return values_[index].boolean; }
-    Str text(std::size_t index) const { return Str(values_[index].text); }
+    std::string text(std::size_t index) const { return values_[index].text; }
 
   private:
     struct Value {
@@ -360,4 +358,4 @@ class EntryArguments {
     std::vector<bool> given_;
 };
 
-} // namespace camel::standalone
+} // namespace camel::rt

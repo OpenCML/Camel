@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The places of a translated program where a fault can happen (camel/standalone/core.h, Site).
+ * The places of a translated program where a fault can happen (camel/rt/core.h, Site).
  *
  * For each place and kind of fault, the report is rendered now, when the program is written,
  * by the compiler's own renderer (src/kernel/core/error/diagnostics/render.cpp), in both formats
@@ -72,7 +72,7 @@ class SiteTable {
         const std::string &kind);
 
     /// The name of the Place of the call of a runtime module's operator at `node` of `graph`
-    /// (camel/standalone/core.h): the source excerpt and the start of the one-line report,
+    /// (camel/rt/core.h): the source excerpt and the start of the one-line report,
     /// to which the generated program adds the runtime's diagnostic when the operator faults.
     std::string placeFor(const camel::graph::Graph *graph, camel::runtime::gc_node_ref_t node);
 

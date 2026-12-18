@@ -19,6 +19,8 @@
 
 #pragma once
 
+#include "camel/rt.h"
+
 #include <functional>
 #include <memory>
 #include <tuple>
@@ -26,6 +28,8 @@
 #include <vector>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// The boxed children of the value being destroyed, deepest last.
 inline std::vector<std::shared_ptr<void>> &destroyStack() {

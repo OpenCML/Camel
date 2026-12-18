@@ -18,7 +18,7 @@
 
 #pragma once
 
-#include "camel/standalone/core.h"
+#include "camel/rt/core.h"
 #include "camel/standalone/format.h"
 #include "camel/standalone/str.h"
 
@@ -28,6 +28,8 @@
 #include <string>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 /// `time::strftime(seconds, format)` (time:strftime): the moment written by the format, in UTC.
 inline Str
@@ -45,7 +47,9 @@ formatTime(double timestamp, const Str &format, const Site &rangeSite, const Sit
 #endif
     }
     if (!inRange) [[unlikely]] {
-        fault(rangeSite, {detail::vformat("{}", {detail::formatArg(timestamp)})});
+        fault(
+            rangeSite,
+            {camel::rt::detail::vformat("{}", {camel::rt::detail::formatArg(timestamp)})});
     }
     const std::string text = format.str();
     char buffer[128]       = {0};

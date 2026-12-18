@@ -10,8 +10,8 @@
 
 #pragma once
 
+#include "camel/rt/core.h"
 #include "camel/standalone/array.h"
-#include "camel/standalone/core.h"
 #include "camel/utils/philox.h"
 #include "camel/utils/random.h"
 
@@ -21,6 +21,8 @@
 #include <vector>
 
 namespace camel::standalone {
+
+using namespace camel::rt;
 
 namespace detail {
 /// The global stream: the key and the number of keys taken from it.
