@@ -588,6 +588,7 @@ for (const path of moduleDeclarations) {
 const CPP_PARAMETERS = new Map([
     ['src/stdlib/tensor/passes/fuse.cpp', 4], // tensor::echo, test-only
     ['test/passes/test/params.cpp', 5], // test::params, test-only
+    ['test/passes/test/tiles_region_test_pass.cpp', 2], // test::test_outline_compiled, test-only
     // Not a second declaration: built from the Camel function's `with` list, which is the
     // pass's declaration.
     ['src/kernel/execute/camel_pass.cpp', 1],
