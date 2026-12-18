@@ -1540,7 +1540,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
             }
             const auto &plan = camel::execute::planOf(*currFrame);
             const auto site  = camel::execute::siteOfSlot(*currFrame, bc->result, plan);
-            if (!camel::execute::nodeReleasesProducedValue(plan, site.node, currFrame)) {
+            if (!camel::execute::positionReleasesProducedValue(plan, site.position, currFrame)) {
                 currFrame->set(bc->result, result);
             }
         }
