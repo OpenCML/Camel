@@ -108,16 +108,18 @@ function container(fields) {
     )
 }
 
+// Cache bytes are binary: a body is read and written byte for byte, so the test reads the file as
+// latin1 (one character per byte) rather than UTF-8, which would rewrite bytes it cannot decode.
 function putCache(text) {
     const directory = path.join(work, '__cmc__')
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, 'lib.cmc'), text)
+    fs.writeFileSync(path.join(directory, 'lib.cmc'), text, 'latin1')
 }
 
 function putNamedCache(stem, text) {
     const directory = path.join(work, '__cmc__')
     fs.mkdirSync(directory, { recursive: true })
-    fs.writeFileSync(path.join(directory, `${stem}.cmc`), text)
+    fs.writeFileSync(path.join(directory, `${stem}.cmc`), text, 'latin1')
 }
 
 function clearCache() {
@@ -165,7 +167,7 @@ function cacheFile(stem = 'lib') {
 }
 
 function readCache(stem = 'lib') {
-    return fs.readFileSync(cacheFile(stem), 'utf-8')
+    return fs.readFileSync(cacheFile(stem), 'latin1')
 }
 
 /** The header fields of a container the test read, as the reader parses them. */
@@ -396,7 +398,7 @@ check(
     `exit ${graphMoved.status}, rows ${describe(cacheRows(graphMoved.stderr))}`
 )
 
-putCache(withHeader({ options: 'ffffffff' }))
+putCache(withHeader({ options: String(BigInt(realFields.options) + 1n) }))
 const optionsMoved = run(['--time-phases'])
 check(
     'front-end options that moved are a key mismatch',

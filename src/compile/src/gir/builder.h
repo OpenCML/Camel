@@ -5094,8 +5094,19 @@ class Builder {
             camel::compile::cache::UnitCacheKeys keys;
             std::string interfaceBytes;
             std::string interfaceFingerprint;
+            /// The interface the unit's declarations had before their bodies were built: what a
+            /// hit compares with, and the first half of what the writer stores. The exit type each
+            /// declared graph had then is kept by its mangle (empty when it had none), so the
+            /// writer can say whether a body moved it.
+            std::string declaredInterfaceFingerprint;
+            std::vector<std::string> declaredExitMangles;
+            /// What the bodies made of the exported graphs, one per interface entry, for the
+            /// record a hit reads before it applies them to the declarations.
+            std::vector<camel::compile::cache::UnitGraphEffect> effects;
             camel::compile::cache::UnitBody body;
+            bool declaredReady  = false;
             bool interfaceReady = false;
+            bool effectsReady   = false;
             bool graphShape     = false;
             bool hit            = false;
             bool loaded         = false;

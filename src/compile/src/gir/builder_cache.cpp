@@ -22,6 +22,8 @@
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/core/rule_index.h"
+#include "camel/core/type/composite/func.h"
+#include "camel/core/type/intern.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
@@ -45,6 +47,125 @@ std::uint32_t graphNumber(const camel::runtime::GraphId id) {
 
 std::string interfaceFingerprintOf(const std::string &bytes) {
     return "sha256:" + camel::utils::sha256Hex(bytes);
+}
+
+/// The post-body exit type as a mangle, or empty when the signature has none. The cached body's
+/// interface keeps the signature and the record keeps this when the body moved the exit type; a
+/// hit finds the type by the same mangle in the process's type table.
+std::string exitMangleOf(const camel::core::type::FunctionType *type) {
+    if (type == nullptr || !type->hasExitType()) {
+        return {};
+    }
+    return type->exitType()->mangle();
+}
+
+/// One declared graph's post-body state, decoded and checked against the declaration before
+/// anything is applied to the graph.
+struct PreparedGraphEffect {
+    DraftGraphBuilder *graph = nullptr;
+    camel::core::sem::ResourceSignature resources;
+    bool setExit                      = false;
+    camel::core::type::Type *exitType = nullptr;
+};
+
+/// Checks the record's per-graph effects against the declarations a hit has now, and prepares what
+/// to apply. The check builds the signature each graph would have and compares it with the one the
+/// body froze, so a record whose effect data does not reproduce the body's signature refuses the
+/// hit before any declaration is changed. The comparison for an exit the body inferred looks for a
+/// type of that mangle already in this process's table (the body's type was interned by the build
+/// that wrote it; a type whose body inferred it is rebuilt here by `withExitType`).
+bool prepareCachedGraphEffects(
+    const std::string &moduleName, const camel::compile::cache::UnitInterface &iface,
+    const camel::compile::cache::UnitRecord &record,
+    const std::vector<const DraftGraphBuilder *> &graphs,
+    std::vector<PreparedGraphEffect> &prepared, std::string &why) {
+    using camel::compile::cache::UnitGraphEffect;
+    using camel::core::sem::ResourceSignature;
+    prepared.clear();
+    std::vector<const UnitGraphEffect *> byId(graphs.size(), nullptr);
+    for (const UnitGraphEffect &effect : record.effects) {
+        if (effect.localId >= graphs.size()) {
+            why = "the record carries an effect for graph " + std::to_string(effect.localId) +
+                  ", which the unit does not declare";
+            return false;
+        }
+        if (byId[effect.localId] != nullptr) {
+            why = "the record carries two effects for graph " + std::to_string(effect.localId);
+            return false;
+        }
+        byId[effect.localId] = &effect;
+    }
+    for (std::size_t i = 0; i < graphs.size(); ++i) {
+        const UnitGraphEffect *effect = byId[i];
+        if (effect == nullptr) {
+            why = "the record carries no effect for graph " + std::to_string(i);
+            return false;
+        }
+        if (graphs[i] == nullptr || graphs[i]->funcType() == nullptr) {
+            why = "graph " + std::to_string(i) + " has no declared function type";
+            return false;
+        }
+        PreparedGraphEffect entry;
+        entry.graph = const_cast<DraftGraphBuilder *>(graphs[i]);
+        std::string detail;
+        if (!camel::compile::cache::decodeUnitResources(
+                effect->resources,
+                entry.resources,
+                detail)) {
+            why = "the effect of graph " + std::to_string(i) + " cannot be read: " + detail;
+            return false;
+        }
+        const camel::core::type::FunctionType *base = graphs[i]->funcType();
+        camel::core::type::FunctionType *candidate  = base->withResources(entry.resources);
+        if (effect->exitTypeChanged) {
+            if (effect->exitType.empty()) {
+                why = "the effect of graph " + std::to_string(i) + " removes an exit type";
+                return false;
+            }
+            camel::core::type::TypeTable &types = camel::core::type::TypeTable::instance();
+            const std::uint32_t typeCount       = types.size();
+            for (std::uint32_t id = 1; id < typeCount; ++id) {
+                camel::core::type::Type *candidateExit =
+                    types.get(static_cast<camel::core::type::TypeId>(id));
+                if (candidateExit == nullptr || candidateExit->mangle() != effect->exitType) {
+                    continue;
+                }
+                camel::core::type::FunctionType *withExit = candidate->withExitType(candidateExit);
+                if (withExit->closed()->toString() == effect->signature) {
+                    entry.setExit  = true;
+                    entry.exitType = candidateExit;
+                    break;
+                }
+            }
+            if (!entry.setExit) {
+                why = "the exit type of graph " + std::to_string(i) +
+                      " is not one this program can rebuild";
+                return false;
+            }
+        } else if (candidate->closed()->toString() != effect->signature) {
+            why = "the effect of graph " + std::to_string(i) +
+                  " does not make the signature its body wrote";
+            return false;
+        }
+        prepared.push_back(std::move(entry));
+    }
+    for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
+        if (entry.module != moduleName) {
+            why = "the cached interface names module '" + entry.module + "'";
+            return false;
+        }
+        if (entry.localId >= graphs.size() || byId[entry.localId] == nullptr) {
+            why = "the cached interface names graph " + std::to_string(entry.localId) +
+                  ", which the unit does not declare";
+            return false;
+        }
+        if (byId[entry.localId]->signature != entry.signature) {
+            why = "the cached interface's signature for '" + entry.name +
+                  "' is not the one its body wrote";
+            return false;
+        }
+    }
+    return true;
 }
 
 } // namespace
@@ -197,16 +318,55 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         record();
         return false;
     }
+    auto &info                                          = program_->cacheUnits_[&unit];
+    const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    const std::vector<const DraftGraphBuilder *> owned  = ownedGraphs(unit);
+    bool same                                           = owned.size() == declared.size();
+    for (std::size_t i = 0; same && i < declared.size(); ++i) {
+        same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
+    }
+    const std::uint32_t first = declared.empty() ? 0 : graphNumber(declared.front());
+    bool contiguous           = !declared.empty();
+    for (std::size_t i = 0; i < declared.size(); ++i) {
+        contiguous = contiguous && graphNumber(declared[i]) == first + i;
+    }
+    if (same) {
+        info.declaredExitMangles.resize(owned.size());
+        for (std::size_t i = 0; i < owned.size(); ++i) {
+            info.declaredExitMangles[i] = exitMangleOf(owned[i]->funcType());
+        }
+    }
+    // The interface the declarations have now, before any body is built. A hit compares this
+    // fingerprint with the record's; the cached body's interface is the one after the bodies, so it
+    // is not the same bytes. Its signature is the effect data's check that a hit reproduces what
+    // the bodies wrote.
+    camel::compile::cache::UnitInterface declaredIface;
+    std::string declaredDetail;
+    if (camel::compile::cache::unitInterfaceFromExports(
+            *unit.module,
+            exports(),
+            declared,
+            declaredIface,
+            declaredDetail)) {
+        const camel::compile::cache::UnitInterfaceEncoding encoded =
+            camel::compile::cache::encodeUnitInterface(declaredIface);
+        if (encoded.encoded) {
+            info.declaredInterfaceFingerprint = interfaceFingerprintOf(encoded.bytes);
+            info.declaredReady                = true;
+        } else {
+            declaredDetail = "the declaration interface cannot be encoded: " + encoded.detail;
+        }
+    } else {
+        declaredDetail = "the declaration interface cannot be built: " + declaredDetail;
+    }
     camel::compile::cache::UnitCacheKeys keys =
         camel::compile::cache::keysForUnit(unit.module->path());
     keys.importsFingerprint = imports;
     keys.graphFormatVersion = camel::compile::cache::graphFormatVersion();
     reading                 = camel::compile::cache::readUnitCache(keys);
-    auto &info              = program_->cacheUnits_[&unit];
     info.keys               = keys;
     bool accepted           = reading.outcome == camel::compile::cache::UnitCacheOutcome::Hit;
     std::string why;
-    std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
     if (accepted) {
         if (!reading.recordPresent || !reading.bodyPresent) {
             why = "the container carries no record and body";
@@ -226,44 +386,46 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             reading.record.interfaceFingerprint !=
             interfaceFingerprintOf(reading.body.interfaceBytes)) {
             why = "the record's interface fingerprint is not its interface's";
+        } else if (!info.declaredReady) {
+            why = declaredDetail;
+        } else if (!same || !contiguous) {
+            why = "the unit's graphs are not its declared function graphs in one stretch";
+        } else if (reading.record.declaredInterfaceFingerprint.empty()) {
+            why = "the record names no interface its declarations had";
+        } else if (
+            reading.record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint) {
+            why = "the cached declaration interface is not the interface this source declares";
         } else {
-            const std::vector<const DraftGraphBuilder *> owned = ownedGraphs(unit);
-            bool same                                          = owned.size() == declared.size();
-            for (std::size_t i = 0; same && i < declared.size(); ++i) {
-                same = graphNumber(owned[i]->graphId()) == graphNumber(declared[i]);
-            }
-            const std::uint32_t first = graphNumber(declared.front());
-            bool contiguous           = true;
-            for (std::size_t i = 0; i < declared.size(); ++i) {
-                contiguous = contiguous && graphNumber(declared[i]) == first + i;
-            }
-            if (!same || !contiguous) {
-                why = "the unit's graphs are not its declared function graphs in one stretch";
+            camel::compile::cache::UnitInterface cachedIface;
+            std::string ifaceDetail;
+            if (!camel::compile::cache::decodeUnitInterface(
+                    reading.body.interfaceBytes,
+                    cachedIface,
+                    ifaceDetail)) {
+                why = "the body's interface cannot be read: " + ifaceDetail;
             } else {
-                camel::compile::cache::UnitInterface iface;
-                std::string detail;
-                if (!camel::compile::cache::unitInterfaceFromExports(
-                        *unit.module,
-                        exports(),
-                        declared,
-                        iface,
-                        detail)) {
-                    why = "the source's interface cannot be built: " + detail;
-                } else {
-                    const camel::compile::cache::UnitInterfaceEncoding encoded =
-                        camel::compile::cache::encodeUnitInterface(iface);
-                    if (!encoded.encoded) {
-                        why = "the source's interface cannot be encoded: " + encoded.detail;
-                    } else if (encoded.bytes != reading.body.interfaceBytes) {
-                        why = "the cached interface is not the interface this source exports";
-                    } else {
-                        for (std::size_t i = 0; i < reading.body.graphs.size(); ++i) {
-                            const auto &graph = reading.body.graphs[i];
-                            if (graph.localId != i || graph.segment != 0) {
-                                why = "a body graph is not numbered " + std::to_string(i) +
-                                      " of segment 0";
-                                break;
-                            }
+                for (std::size_t i = 0; i < reading.body.graphs.size(); ++i) {
+                    const auto &graph = reading.body.graphs[i];
+                    if (graph.localId != i || graph.segment != 0) {
+                        why = "a body graph is not numbered " + std::to_string(i) + " of segment 0";
+                        break;
+                    }
+                }
+                std::vector<PreparedGraphEffect> prepared;
+                if (why.empty() && !prepareCachedGraphEffects(
+                                       unit.module->name(),
+                                       cachedIface,
+                                       reading.record,
+                                       owned,
+                                       prepared,
+                                       why)) {
+                    // `why` names what refused the record.
+                }
+                if (why.empty()) {
+                    for (PreparedGraphEffect &effect : prepared) {
+                        effect.graph->setResources(effect.resources);
+                        if (effect.setExit) {
+                            effect.graph->setExitType(effect.exitType);
                         }
                     }
                 }
@@ -331,6 +493,48 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         contiguous = contiguous && graphNumber(declared[i]) == first + i;
     }
     info.graphShape = same && contiguous;
+    info.effectsReady = false;
+    info.effects.clear();
+    if (!info.interfaceReady || !info.declaredReady || !info.graphShape ||
+        info.declaredExitMangles.size() != declared.size()) {
+        return;
+    }
+    std::vector<camel::compile::cache::UnitGraphEffect> effects;
+    effects.reserve(owned.size());
+    for (std::size_t i = 0; i < owned.size(); ++i) {
+        const camel::core::type::FunctionType *type = owned[i]->funcType();
+        if (type == nullptr) {
+            return;
+        }
+        camel::compile::cache::UnitGraphEffect effect;
+        effect.localId = static_cast<std::uint32_t>(i);
+        std::string resourceDetail;
+        if (!camel::compile::cache::encodeUnitResources(
+                type->resources(),
+                effect.resources,
+                resourceDetail)) {
+            return;
+        }
+        const std::string postExit = exitMangleOf(type);
+        const std::string preExit  = info.declaredExitMangles[i];
+        if (postExit != preExit) {
+            if (postExit.empty()) {
+                return;
+            }
+            effect.exitTypeChanged = true;
+            effect.exitType        = postExit;
+        }
+        effect.signature = type->closed()->toString();
+        effects.push_back(std::move(effect));
+    }
+    for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
+        if (entry.localId >= effects.size() ||
+            effects[entry.localId].signature != entry.signature) {
+            return;
+        }
+    }
+    info.effects      = std::move(effects);
+    info.effectsReady = true;
 }
 
 void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
@@ -418,6 +622,14 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
             CAMEL_LOG_INFO_S(
                 "Module",
                 "Module '{}' is not cached: its interface cannot be built from its exports.",
+                unit->module->name());
+            continue;
+        }
+        if (!info.effectsReady || info.declaredInterfaceFingerprint.empty()) {
+            CAMEL_LOG_INFO_S(
+                "Module",
+                "Module '{}' is not cached: its bodies' signatures and effects cannot be "
+                "recorded.",
                 unit->module->name());
             continue;
         }
@@ -543,8 +755,10 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         camel::compile::cache::UnitRecord record;
         record.unit                 = unit->module->name();
         record.interfaceFingerprint = info.interfaceFingerprint;
+        record.declaredInterfaceFingerprint = info.declaredInterfaceFingerprint;
         record.topLevelSegments     = 0;
         record.functionGraphs       = static_cast<std::uint32_t>(graphs.size());
+        record.effects                      = info.effects;
         if (unit->diags != nullptr) {
             for (const camel::core::error::Diagnostic *warning : unit->diags->warnings()) {
                 if (warning != nullptr) {

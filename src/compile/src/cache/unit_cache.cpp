@@ -316,6 +316,277 @@ bool unescapeField(const std::string &text, std::string &field) {
     return true;
 }
 
+constexpr std::uint32_t kResourceCountCeiling  = 1u << 20;
+constexpr std::uint32_t kResourceStringCeiling = 1u << 24;
+
+void appendByte(std::string &out, std::uint8_t value) { out.push_back(static_cast<char>(value)); }
+
+void appendWord(std::string &out, std::uint32_t value) {
+    out.push_back(static_cast<char>(value & 0xFFu));
+    out.push_back(static_cast<char>((value >> 8) & 0xFFu));
+    out.push_back(static_cast<char>((value >> 16) & 0xFFu));
+    out.push_back(static_cast<char>((value >> 24) & 0xFFu));
+}
+
+bool takeByte(std::string_view &in, std::uint8_t &value) {
+    if (in.empty()) {
+        return false;
+    }
+    value = static_cast<std::uint8_t>(in.front());
+    in.remove_prefix(1);
+    return true;
+}
+
+bool takeWord(std::string_view &in, std::uint32_t &value) {
+    if (in.size() < 4) {
+        return false;
+    }
+    value = static_cast<std::uint32_t>(static_cast<std::uint8_t>(in[0])) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(in[1])) << 8) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(in[2])) << 16) |
+            (static_cast<std::uint32_t>(static_cast<std::uint8_t>(in[3])) << 24);
+    in.remove_prefix(4);
+    return true;
+}
+
+bool appendCount(std::string &out, std::size_t count, std::string &detail) {
+    if (count > kResourceCountCeiling) {
+        detail = "a resource list is larger than a resource signature may carry";
+        return false;
+    }
+    appendWord(out, static_cast<std::uint32_t>(count));
+    return true;
+}
+
+bool appendText(std::string &out, const std::string &text, std::string &detail) {
+    if (text.size() > kResourceStringCeiling) {
+        detail = "a resource name is larger than a resource signature may carry";
+        return false;
+    }
+    appendWord(out, static_cast<std::uint32_t>(text.size()));
+    out.append(text);
+    return true;
+}
+
+bool takeText(std::string_view &in, std::string &text, std::string &detail) {
+    std::uint32_t size = 0;
+    if (!takeWord(in, size) || size > kResourceStringCeiling || in.size() < size) {
+        detail = "a resource name runs past the resources";
+        return false;
+    }
+    text.assign(in.data(), size);
+    in.remove_prefix(size);
+    return true;
+}
+
+bool takeCount(std::string_view &in, std::uint32_t &count, std::string &detail) {
+    if (!takeWord(in, count) || count > kResourceCountCeiling) {
+        detail = "a resource list count is not one this encoding writes";
+        return false;
+    }
+    return true;
+}
+
+bool encodeResourceBytes(
+    const camel::core::sem::ResourceSignature &resources, std::string &out, std::string &detail) {
+    using camel::core::sem::ResourceSignature;
+    out.clear();
+    appendByte(out, static_cast<std::uint8_t>(resources.mode));
+    if (!appendCount(out, resources.params.size(), detail)) {
+        return false;
+    }
+    for (const auto &use : resources.params) {
+        appendByte(out, use.index);
+        appendByte(out, static_cast<std::uint8_t>(use.cls));
+        if (!appendText(out, use.name, detail)) {
+            return false;
+        }
+        appendByte(out, static_cast<std::uint8_t>(use.mode));
+    }
+    if (!appendCount(out, resources.captures.size(), detail)) {
+        return false;
+    }
+    for (const std::uint8_t capture : resources.captures) {
+        appendByte(out, capture);
+    }
+    if (!appendCount(out, resources.ambient.size(), detail)) {
+        return false;
+    }
+    for (const auto &use : resources.ambient) {
+        if (!appendText(out, use.name, detail)) {
+            return false;
+        }
+        appendByte(out, static_cast<std::uint8_t>(use.mode));
+        std::uint8_t words = 0;
+        for (std::size_t index = 0; index < 6; ++index) {
+            if (use.modifiers.hasModifier(index)) {
+                words = static_cast<std::uint8_t>(words | (1u << index));
+            }
+        }
+        appendByte(out, words);
+    }
+    if (!appendCount(out, resources.anyOf.size(), detail)) {
+        return false;
+    }
+    for (const auto cls : resources.anyOf) {
+        appendByte(out, static_cast<std::uint8_t>(cls));
+    }
+    appendByte(out, static_cast<std::uint8_t>(resources.result.kind));
+    appendByte(out, resources.result.operand);
+    appendByte(out, resources.allocates ? 1 : 0);
+    if (resources.allocates) {
+        appendByte(out, static_cast<std::uint8_t>(resources.allocates->cls));
+        if (!appendText(out, resources.allocates->name, detail)) {
+            return false;
+        }
+    }
+    appendByte(out, resources.external ? 1 : 0);
+    appendByte(out, resources.spelling ? 1 : 0);
+    return true;
+}
+
+bool decodeResourceBytes(
+    std::string_view bytes, camel::core::sem::ResourceSignature &resources, std::string &detail) {
+    using camel::core::sem::AccessMode;
+    using camel::core::sem::ResourceClass;
+    using camel::core::sem::ResourceSignature;
+    using camel::core::sem::ResultAlias;
+    resources           = ResourceSignature{};
+    std::string_view in = bytes;
+    std::uint8_t mode   = 0;
+    if (!takeByte(in, mode) ||
+        mode > static_cast<std::uint8_t>(ResourceSignature::Mode::Concrete)) {
+        detail = "the resources' mode is not one this encoding writes";
+        return false;
+    }
+    resources.mode      = static_cast<ResourceSignature::Mode>(mode);
+    std::uint32_t count = 0;
+    if (!takeCount(in, count, detail)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        ResourceSignature::ParamUse use;
+        std::uint8_t cls    = 0;
+        std::uint8_t access = 0;
+        if (!takeByte(in, use.index) || !takeByte(in, cls) || !takeText(in, use.name, detail) ||
+            !takeByte(in, access) || cls > static_cast<std::uint8_t>(ResourceClass::Handle) ||
+            access > static_cast<std::uint8_t>(AccessMode::AtomicUpdate)) {
+            detail = "a parameter use is not one this encoding writes";
+            return false;
+        }
+        use.cls  = static_cast<ResourceClass>(cls);
+        use.mode = static_cast<AccessMode>(access);
+        resources.params.push_back(std::move(use));
+    }
+    if (!takeCount(in, count, detail)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::uint8_t capture = 0;
+        if (!takeByte(in, capture)) {
+            detail = "the captures run past the resources";
+            return false;
+        }
+        resources.captures.push_back(capture);
+    }
+    if (!takeCount(in, count, detail)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        ResourceSignature::AmbientUse use;
+        std::uint8_t access = 0;
+        std::uint8_t words  = 0;
+        if (!takeText(in, use.name, detail) || !takeByte(in, access) || !takeByte(in, words) ||
+            access > static_cast<std::uint8_t>(AccessMode::AtomicUpdate) || (words & 0xC0u) != 0) {
+            detail = "an ambient use is not one this encoding writes";
+            return false;
+        }
+        use.mode = static_cast<AccessMode>(access);
+        for (std::size_t bit = 0; bit < 6; ++bit) {
+            use.modifiers.setModifier(bit, (words & (1u << bit)) != 0);
+        }
+        resources.ambient.push_back(std::move(use));
+    }
+    if (!takeCount(in, count, detail)) {
+        return false;
+    }
+    for (std::uint32_t index = 0; index < count; ++index) {
+        std::uint8_t cls = 0;
+        if (!takeByte(in, cls) || cls > static_cast<std::uint8_t>(ResourceClass::Handle)) {
+            detail = "an `any` resource class is not one this encoding writes";
+            return false;
+        }
+        resources.anyOf.push_back(static_cast<ResourceClass>(cls));
+    }
+    std::uint8_t kind    = 0;
+    std::uint8_t operand = 0;
+    if (!takeByte(in, kind) || !takeByte(in, operand) ||
+        kind > static_cast<std::uint8_t>(ResultAlias::Kind::Unknown)) {
+        detail = "a result alias is not one this encoding writes";
+        return false;
+    }
+    resources.result.kind    = static_cast<ResultAlias::Kind>(kind);
+    resources.result.operand = operand;
+    std::uint8_t allocates   = 0;
+    if (!takeByte(in, allocates) || allocates > 1) {
+        detail = "the allocation flag is not one this encoding writes";
+        return false;
+    }
+    if (allocates != 0) {
+        std::uint8_t cls = 0;
+        camel::core::sem::Resource resource;
+        if (!takeByte(in, cls) || !takeText(in, resource.name, detail) ||
+            cls > static_cast<std::uint8_t>(ResourceClass::Handle)) {
+            detail = "an allocated resource is not one this encoding writes";
+            return false;
+        }
+        resource.cls        = static_cast<ResourceClass>(cls);
+        resources.allocates = std::move(resource);
+    }
+    std::uint8_t external = 0;
+    std::uint8_t spelling = 0;
+    if (!takeByte(in, external) || !takeByte(in, spelling) || external > 1 || spelling > 1) {
+        detail = "the external or spelling flag is not one this encoding writes";
+        return false;
+    }
+    resources.external = external != 0;
+    resources.spelling = spelling != 0;
+    if (!in.empty()) {
+        detail = "the resources have bytes after their last field";
+        return false;
+    }
+    return true;
+}
+
+std::string hexOfBytes(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const unsigned value = static_cast<unsigned char>(bytes[index]);
+        out[index * 2]       = digits[(value >> 4) & 0x0Fu];
+        out[index * 2 + 1]   = digits[value & 0x0Fu];
+    }
+    return out;
+}
+
+bool bytesOfHex(std::string_view text, std::string &bytes) {
+    if (text.size() % 2 != 0) {
+        return false;
+    }
+    bytes.clear();
+    bytes.reserve(text.size() / 2);
+    for (std::size_t index = 0; index < text.size(); index += 2) {
+        const int high = hexDigit(text[index]);
+        const int low  = hexDigit(text[index + 1]);
+        if (high < 0 || low < 0) {
+            return false;
+        }
+        bytes.push_back(static_cast<char>(high * 16 + low));
+    }
+    return true;
+}
+
 /// A suffix that tells two writes of the same unit apart, so the temporary file one of them is
 /// writing is never the one the other renames into place.
 std::uint64_t temporarySuffix() {
@@ -331,6 +602,16 @@ std::uint64_t temporarySuffix() {
 constexpr std::int64_t kBodyCeiling = 1LL << 30;
 
 } // namespace
+
+bool encodeUnitResources(
+    const camel::core::sem::ResourceSignature &resources, std::string &bytes, std::string &detail) {
+    return encodeResourceBytes(resources, bytes, detail);
+}
+
+bool decodeUnitResources(
+    std::string_view bytes, camel::core::sem::ResourceSignature &resources, std::string &detail) {
+    return decodeResourceBytes(bytes, resources, detail);
+}
 
 std::string_view outcomeName(UnitCacheOutcome outcome) {
     switch (outcome) {
@@ -597,8 +878,20 @@ std::string renderUnitRecord(const UnitRecord &record) {
          << (record.interfaceFingerprint.empty() ? std::string("-")
                                                  : escapeField(record.interfaceFingerprint))
          << '\n';
+    if (!record.declaredInterfaceFingerprint.empty()) {
+        text << "declared-interface " << escapeField(record.declaredInterfaceFingerprint) << '\n';
+    }
     text << "top-segments " << record.topLevelSegments << '\n';
     text << "function-graphs " << record.functionGraphs << '\n';
+    for (const UnitGraphEffect &effect : record.effects) {
+        const auto field = [](const std::string &bytes) {
+            const std::string hex = hexOfBytes(bytes);
+            return hex.empty() ? std::string("-") : hex;
+        };
+        text << "effect " << effect.localId << ' ' << (effect.exitTypeChanged ? 1 : 0) << ' '
+             << field(effect.signature) << ' ' << field(effect.exitType) << ' '
+             << field(effect.resources) << '\n';
+    }
     std::vector<std::string> instances = record.genericInstances;
     std::sort(instances.begin(), instances.end());
     instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
@@ -652,6 +945,46 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 parsed.interfaceFingerprint = std::move(field);
             }
             sawInterface = true;
+        } else if (name == "declared-interface") {
+            if (value != "-") {
+                if (!unescapeField(value, field)) {
+                    return false;
+                }
+                parsed.declaredInterfaceFingerprint = std::move(field);
+            }
+        } else if (name == "effect") {
+            std::istringstream fields(value);
+            std::string idText;
+            std::string movedText;
+            std::string signatureHex;
+            std::string exitHex;
+            std::string resourcesHex;
+            std::string extra;
+            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex) ||
+                (fields >> extra)) {
+                return false;
+            }
+            std::int64_t localId = 0;
+            if (!parseNumber(idText, localId) || localId < 0 ||
+                localId > static_cast<std::int64_t>(0xFFFFFFFFu) ||
+                (movedText != "0" && movedText != "1")) {
+                return false;
+            }
+            const auto hexField = [](const std::string &token, std::string &bytes) {
+                if (token == "-") {
+                    bytes.clear();
+                    return true;
+                }
+                return bytesOfHex(token, bytes);
+            };
+            UnitGraphEffect effect;
+            effect.localId         = static_cast<std::uint32_t>(localId);
+            effect.exitTypeChanged = movedText == "1";
+            if (!hexField(signatureHex, effect.signature) || !hexField(exitHex, effect.exitType) ||
+                !hexField(resourcesHex, effect.resources)) {
+                return false;
+            }
+            parsed.effects.push_back(std::move(effect));
         } else if (name == "top-segments" || name == "function-graphs") {
             std::int64_t number = 0;
             if (!parseNumber(value, number) || number < 0) {

@@ -34,6 +34,7 @@
 #pragma once
 
 #include "camel/compile/cache/unit_body.h"
+#include "camel/core/resource_semantics.h"
 
 #include <cstdint>
 #include <string>
@@ -95,12 +96,48 @@ struct UnitCacheKeys {
 /// The warnings are carried because a load from the cache must print them exactly as the compile
 /// that filled the cache did; a library that warned once and then went silent would make the
 /// cache's presence observable (`docs/design-principles.cn.md` §10.3).
+/// What one of a unit's declared function graphs became after its body was built, for the facts a
+/// declaration does not already carry: the resources the body was measured to reach and the exit
+/// type its body inferred. The declaration's interface is what a hit compares with; these are what
+/// the hit applies to the unit's declarations before anyone reads them, so a caller sees the same
+/// signatures after a hit as after a cold compile, and a body graph whose function signature the
+/// body changed finds its type in the process's type table when the body is loaded.
+///
+/// The resources are `encodeUnitResources`' bytes, opaque to the record; `signature` is the
+/// post-body closed signature the body's graph block names; `exitType` is the mangled post-body
+/// exit type, kept only when it differs from the declaration's. One entry is written for every
+/// declared function graph, exported or not.
+struct UnitGraphEffect {
+    /// The graph's id inside the unit's body, as the interface names it.
+    std::uint32_t localId = 0;
+    bool exitTypeChanged  = false;
+    std::string signature;
+    std::string exitType;
+    std::string resources;
+};
+
+/// The resource signature as bytes, one canonical encoding that only this file reads. It is a
+/// record field, not part of the interface format; a value that is not one this encoding writes is
+/// refused by the decoder.
+bool encodeUnitResources(
+    const camel::core::sem::ResourceSignature &resources, std::string &bytes, std::string &detail);
+bool decodeUnitResources(
+    std::string_view bytes, camel::core::sem::ResourceSignature &resources, std::string &detail);
+
 struct UnitRecord {
     /// The unit's name: the file's stem, which is the module's name -- the only source of it.
     std::string unit;
     /// The interface's fingerprint: the one number an importer's cache is valid under, and the
     /// same number this unit's importers store as their `imports` key.
     std::string interfaceFingerprint;
+    /// The fingerprint of the interface the unit's declarations had before their bodies were
+    /// built. A hit compares this with the interface the source declares now; the interface in the
+    /// body is the one after the bodies, and its fingerprint is `interfaceFingerprint`.
+    std::string declaredInterfaceFingerprint;
+    /// What the unit's declared function graphs became after their bodies were built, one per
+    /// declared graph in local id order. A container that names neither this nor the declaration
+    /// fingerprint is a record-only container from before the read-back side and is not a hit.
+    std::vector<UnitGraphEffect> effects;
     /// How many top-level segments and function graphs the unit's body holds. Both are counts of
     /// the body this record describes, and both are 0 until the body is written.
     std::uint32_t topLevelSegments = 0;
@@ -114,9 +151,11 @@ struct UnitRecord {
     std::vector<std::string> warnings;
 };
 
-/// The record as the container stores it: one `name value` line per field, then one `instance` line
-/// per generic instance and one `warning` line per warning. A warning's `%`, newlines and carriage
-/// returns are written as `%25`, `%0A` and `%0D`, so a record always occupies whole lines.
+/// The record as the container stores it: one `name value` line per field, one `effect` line per
+/// declared function graph, then one `instance` line per generic instance and one `warning` line
+/// per warning. A warning's `%`, newlines and carriage returns are written as `%25`, `%0A` and
+/// `%0D`, and the effect's signature, exit mangle and resource bytes as hex, so a record always
+/// occupies whole lines.
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller
