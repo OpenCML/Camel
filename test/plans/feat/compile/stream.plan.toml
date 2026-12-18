@@ -417,7 +417,7 @@ timeout_ms = 10000
 [[tests]]
 name = "stream.interval_loop_not_materialised"
 tier = "slow"
-desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with RuntimeDiag::MemoryExhausted. This is the observable half of `a loop over two million rounds builds no array`. The counted range now hands the sequence of its states as an array (`docs/design/release/reference/repetition.cn.md`), so this case walks the stream its rounds make and reads the count one state leaves."
+desc = "Two million rounds under an 8 MB heap cap: the rounds are the integers a repetition hands out one at a time, so no array of the interval is built, where an `int[]` of it (16 MB) is refused with RuntimeDiag::MemoryExhausted. This is the observable half of `a loop over two million rounds builds no array`. A loop over a counted range hands the sequence of its states as an array (`docs/design/release/reference/repetition.cn.md`), so this case walks the stream its rounds make and reads the final state the carried `var` holds after the loop."
 kind = "behavior"
 case = "../../../cases/compile/stream/interval_loop_not_materialised.cml"
 args = ["--gc", "heap_limit_mb=8", "${case}", "std::nvm"]
