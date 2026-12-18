@@ -3,9 +3,9 @@
 // to answer g's call with `split_of_jvp_of_h_forward` -- a cut of a cut.
 //
 // What travelled used to be only the graphs a nested build **made**. The two halves of `jvp_of_h` are
-// graphs that build *adopted*, and `Program::adoptMissing` copies only the graphs the program it
-// reads owns, so the outer program held one level and not two: its call to the deeper forward half
-// named a graph the program did not have, and the VM stopped at `runtimeTarget != nullptr` ("a direct
+// graphs that build *adopted*, and an adoption that copies only the graphs the program it read added
+// itself leaves the outer program holding one level and not two: its call to the deeper forward half
+// names a graph the program did not have, and the VM stops at `runtimeTarget != nullptr` ("a direct
 // call names a function whose graph is not in the program's graph table").
 //
 // `SplitGraph::nestedPrograms` is collected transitively now -- this build's programs, and the ones

@@ -28,6 +28,30 @@ assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `un
 timeout_ms = 10000
 
 [[tests]]
+name = "export_model_minimal_gc_stress"
+desc = "The minimal export with a collection at every safepoint: the private program the export commits has no installed program to hold it, so the guard must keep it alive from the commit through the translation and release it without breaking the entry program."
+kind = "behavior"
+case = "../../../cases/modules/onnx/export_minimal.cml"
+backends = false
+args = ["--gc-stress", "safepoint=1", "${case}", "std::macro", "std::opt", 'onnx::export_model out="${test_tmp}/export_minimal_gc_stress.onnx"', "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["onnx::export_model: wrote ${test_tmp}/export_minimal_gc_stress.onnx"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+async ({ input, assert }) => {
+const path = await import('path')
+const url = await import('url')
+const helper = path.join(input.repo_root, 'test/cases/modules/onnx/onnx_ops.mjs')
+const { readOnnxModel } = await import(url.pathToFileURL(helper).href)
+const model = readOnnxModel(path.join(input.test_tmp, 'export_minimal_gc_stress.onnx'))
+const count = (op) => model.ops.filter((o) => o === op).length
+assert(count('Mul') === 1 && model.ops.length === 2, `a single product and its output are the whole model, got ${model.ops}`)
+assert(model.inputs.join() === 'input' && model.outputs.join() === 'output', `unexpected graph io ${model.inputs} -> ${model.outputs}`)
+}
+"""
+timeout_ms = 30000
+
+[[tests]]
 name = "export_not_equal"
 desc = "`!==` on two arrays is `!(===)`, so its model holds the equality and the negation: one ONNX `Equal` and one ONNX `Not`, no `NotEqual` node. The negation is the tensor module's elementwise `not` on a bool array, which is a row of the lowering registry in its own right -- a comparison whose negation has no export is a comparison the model cannot express."
 kind = "behavior"

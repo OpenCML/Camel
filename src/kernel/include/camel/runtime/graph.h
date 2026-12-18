@@ -1405,8 +1405,8 @@ inline GCLoopBody loopBodyOf(const GCGraph &graph, gc_node_ref_t ref) {
 /// are freed when nothing reaches them: a graph version when no live Program holds it, a Program
 /// when no root, no function value and no Program that copies it names it.
 ///
-/// What roots a Program: being the installed program of the context, a detached program a back
-/// end is running (trackDetached), a pinned one (an operator definition, a draft group while the
+/// What roots a Program: being the entry program of the context, a program a caller tracks as
+/// detached (trackDetached), a pinned one (an operator definition, a draft group while the
 /// group lives), a program the pipeline has made and not yet settled (reserve ... settle), and a
 /// program a running call was entered through (rootForRun). Everything else is reached from
 /// those: a Program traces its graphs, a graph its static values, a function value its Program.
@@ -1467,27 +1467,22 @@ class GCGraphManager {
     /// A new, empty Program of the graph space, owned by the manager and rooted until settle();
     /// the caller binds its graphs (Program::bind) while it builds them.
     Program *reserve();
-    /// Installs `program` as the program of the context, the first one or a replacement; what
-    /// the previous program held and nothing else holds is freed.
-    void adoptRoot(const Program *program);
-    void replaceRoot(const Program *program);
-    /// replaceRoot, but only while `expected` is still the installed program: a commit that
-    /// rewrote a program that is no longer the context's publishes only if nothing overtook it
-    /// (design 4.3.1, which asks for one compare-and-swap instead of a lock). Answers whether it
-    /// replaced it.
-    bool replaceRootIfCurrent(const Program *expected, const Program *program);
-    /// The installed program, nullptr when there is none.
-    const Program *root() const;
+    /// Installs `program` as the entry program the module's load made: it is the first and only
+    /// one, rooted for the life of the manager; a commit hands its caller a new program and does
+    /// not replace this one.
+    void adoptEntry(const Program *program);
+    /// The entry program, nullptr when there is none.
+    const Program *entry() const;
     // The collector reads this stable vector only when collections are allowed.
-    // Runtime publishers hold NoCollectionScope while changing it.
+    // Runtime owners hold NoCollectionScope while changing it.
     std::vector<camel::core::rtdata::Object *> &gcRoots() { return gcRoots_; }
     const std::vector<camel::core::rtdata::Object *> &gcRoots() const { return gcRoots_; }
 
-    /// Drops the installed program.
+    /// Drops the entry program.
     void clear();
 
-    /// Keeps a program that a rewrite of a detached root produced (a function being exported,
-    /// see RuntimeGraphDraftSession::commit) alive until releaseDetached().
+    /// Keeps a private program alive until releaseDetached(): a function being exported, a pass's
+    /// private program, or a program a commit returned to a caller that does not install it.
     void trackDetached(const Program *program);
     /// Lets go of the tracked detached programs.
     void releaseDetached();
@@ -1601,7 +1596,7 @@ class GCGraphManager {
     /// built carries none, and the facts store keys its line of versions by it, so freeing such a
     /// block tells the store this identity.
     std::unordered_map<const GCGraph *, GraphId> boundIds_;
-    const Program *current_ = nullptr;
+    const Program *entry_ = nullptr;
     /// The context's fact store (see setFactsStore). Not owned: the context outlives its manager.
     camel::facts::Store *factsStore_ = nullptr;
     std::vector<const Program *> detached_;
@@ -1620,7 +1615,7 @@ class GCGraphManager {
     void collectIfGrown();
     void noteSwept();
     /// Profile builds only: who holds the graphs a sweep leaves alive. Counted per root list the
-    /// manager keeps (the current program, the detached, pinned, provisional and run roots) and for
+    /// manager keeps (the entry program, the detached, pinned, provisional and run roots) and for
     /// what no list reaches, which only the heap holds (a function value, a fact).
     void reportLiveVersionHolders() const;
 };

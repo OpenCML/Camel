@@ -29,17 +29,16 @@ std::size_t installAll() {
     camelRegisterPass_camelCommitChecksKernel();
     camelRegisterPass_chunksKernel();
     camelRegisterPass_commitAncestorKernel();
-    camelRegisterPass_commitConflictKernel();
     camelRegisterPass_commitCycleKernel();
     camelRegisterPass_commitDanglingInputKernel();
     camelRegisterPass_commitEffectKernel();
     camelRegisterPass_commitExitRegionKernel();
     camelRegisterPass_commitInPlaceKernel();
+    camelRegisterPass_commitIndependentKernel();
     camelRegisterPass_commitLegalSpliceKernel();
     camelRegisterPass_commitLoopBodyReadKernel();
     camelRegisterPass_commitMadeGraphOrderKernel();
     camelRegisterPass_commitMadeGraphPortsKernel();
-    camelRegisterPass_commitMergeKernel();
     camelRegisterPass_commitOrderKernel();
     camelRegisterPass_commitPortTypeKernel();
     camelRegisterPass_commitSiblingArmKernel();

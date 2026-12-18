@@ -456,60 +456,14 @@ EdgesOrderReplaceTestPass::apply(const camel::runtime::Program *program, std::os
 }
 
 const camel::runtime::Program *
-CommitMergeTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+CommitIndependentTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     using namespace camel::runtime;
     if (program == nullptr || program->root() == nullptr) {
         return program;
     }
-    // A graph of the program the sessions reach, other than the root: the first session writes
-    // the root, the second another graph, so the two edits do not meet.
-    GCGraph *other = nullptr;
-    {
-        RuntimeGraphDraftSession probe(context_, program);
-        for (auto *graph : probe.collectReachableRuntimeGraphs()) {
-            if (graph != program->root()) {
-                other = graph;
-                break;
-            }
-        }
-    }
-    if (other == nullptr) {
-        os << "MERGE skip=1\n";
-        return program;
-    }
-    const GraphId rootId    = program->root()->id();
-    const auto *rootBefore  = program->graph(rootId);
-    const auto *otherBefore = program->graph(other->id());
-    RuntimeGraphDraftSession first(context_, program);
-    RuntimeGraphDraftSession second(context_, program);
-    blankNode(first.edit(program->root()));
-    blankNode(second.edit(other));
-    const Program *one = first.commit();
-    os << "MERGE stale=" << (context_->currentRuntimeProgram() == one ? 1 : 0) << "\n";
-    // The second session started from the program the first replaced; its graph (and nothing it
-    // wrote) changed in the program of the context, so the commit merges instead of forking.
-    const Program *two   = second.commit();
-    const bool installed = context_->currentRuntimeProgram() == two;
-    // The root the first commit made has one more node than the program it started from; the
-    // merge keeps that version (or a version of the same content) and adds the second's graph.
-    const auto *mergedRoot  = two->graph(rootId);
-    const auto *mergedOther = two->graph(other->id());
-    const bool keptFirst    = mergedRoot != nullptr && one->graph(rootId) != nullptr &&
-                              mergedRoot->nodeCount() == one->graph(rootId)->nodeCount() &&
-                              mergedRoot->nodeCount() > rootBefore->nodeCount();
-    const bool keptSecond   = mergedOther != nullptr && mergedOther != otherBefore;
-    os << "MERGE installed=" << (installed ? 1 : 0) << " first_kept=" << (keptFirst ? 1 : 0)
-       << " second_kept=" << (keptSecond ? 1 : 0)
-       << " root_edited=" << (mergedRoot != rootBefore ? 1 : 0) << "\n";
-    return two;
-}
-
-const camel::runtime::Program *
-CommitConflictTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
-    using namespace camel::runtime;
-    if (program == nullptr || program->root() == nullptr) {
-        return program;
-    }
+    // Three sessions over one program. The first two edit the same graph (the root), the third
+    // another one: every commit makes a program of its own, none of them refuses, and the program
+    // they started from is as it was.
     GCGraph *other = nullptr;
     for (auto *graph : program->graphs()) {
         if (graph != program->root()) {
@@ -517,25 +471,32 @@ CommitConflictTestPass::apply(const camel::runtime::Program *program, std::ostre
             break;
         }
     }
+    const GraphId rootId        = program->root()->id();
+    const GCGraph *rootBefore   = program->graph(rootId);
+    const size_t rootNodesStart = rootBefore->nodeCount();
     RuntimeGraphDraftSession first(context_, program);
     RuntimeGraphDraftSession second(context_, program);
     RuntimeGraphDraftSession third(context_, program);
     blankNode(first.edit(program->root()));
     blankNode(second.edit(program->root()));
+    blankNode(second.edit(program->root()));
     if (other != nullptr) {
         third.edit(other).edit();
     }
-    os << "CONFLICTS before=" << second.conflicts().size() << "\n";
-    const Program *next = first.commit();
-    os << "CONFLICTS same_graph=" << second.conflicts().size()
-       << " other_graph=" << (other != nullptr ? third.conflicts().size() : 0) << "\n";
-    try {
-        second.commitChecked();
-        os << "CHECKED accepted\n";
-    } catch (const GraphCommitConflict &conflict) {
-        os << "CHECKED refused: " << conflict.graphs().size() << " graph(s)\n";
-    }
-    return next;
+    const Program *one = first.commit();
+    const Program *two = second.commit();
+    const Program *tre = other != nullptr ? third.commit() : nullptr;
+    const bool distinct = one != two && one != program && two != program;
+    const auto *rootOne = one->graph(rootId);
+    const auto *rootTwo = two->graph(rootId);
+    os << "INDEPENDENT distinct=" << (distinct ? 1 : 0)
+       << " one_nodes=" << (rootOne->nodeCount() - rootNodesStart)
+       << " two_nodes=" << (rootTwo->nodeCount() - rootNodesStart)
+       << " start_untouched=" << (program->graph(rootId) == rootBefore &&
+                                  rootBefore->nodeCount() == rootNodesStart ? 1 : 0)
+       << " third_root_shared="
+       << (tre != nullptr && tre->graph(rootId) == rootBefore ? 1 : 0) << "\n";
+    return two;
 }
 
 const camel::runtime::Program *
@@ -1003,7 +964,7 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         const bool wrote    = draft.setSyncPredecessor(user, pred);
         const size_t before = base->syncEdgeCount();
         try {
-            const Program *next = session.commit(true);
+            const Program *next = session.commit();
             const auto *after   = next->graph(targetId);
             const auto preds    = after->view().predecessors(user, camel::graph::EdgeKind::Sync);
             os << "EDITONLY sync wrote=" << (wrote ? 1 : 0) << " before=" << before
@@ -1024,7 +985,7 @@ EdgesEditOnlyTestPass::apply(const camel::runtime::Program *program, std::ostrea
         RuntimeGraphDraftSession session(context_, program, target);
         (void)session.edit(target);
         try {
-            const Program *next = session.commit(true);
+            const Program *next = session.commit();
             os << "EDITONLY untouched reused=" << (next->graph(targetId) == target ? 1 : 0) << "\n";
             return next;
         } catch (const std::exception &error) {
@@ -1060,8 +1021,8 @@ EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, s
     const gc_node_ref_t pred = pair.pred;
     os << "DIFF pair user=" << user << " pred=" << pred << "\n";
     // One run of the edit. `unrelated` adds the write nothing reads; everything else is the same
-    // session, the same draft and the same edge. The session commits detached, so both runs start
-    // from the program this pass was given.
+    // session, the same draft and the same edge. The session makes a new program and installs
+    // nothing, so both runs start from the program this pass was given.
     const auto run = [&](bool unrelated, std::string &error) -> std::string {
         RuntimeGraphDraftSession session(context_, program, target);
         auto &transaction = session.edit(target);
@@ -1075,7 +1036,7 @@ EdgesCommitDifferentialTestPass::apply(const camel::runtime::Program *program, s
             blankNode(transaction);
         }
         try {
-            const Program *next = session.commit(true);
+            const Program *next = session.commit();
             const auto *after   = next->graph(targetId);
             if (after == nullptr) {
                 error = "the program the commit made does not hold the graph";
@@ -1137,7 +1098,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
             return program;
         }
         try {
-            next = session.commit(true);
+            next = session.commit();
             os << "DELIVERY commit checked=" << (draftDeliveryCheckEnabled() ? 1 : 0)
                << " accepted=" << (next->graph(targetId) != nullptr ? 1 : 0) << "\n";
         } catch (const std::exception &error) {
@@ -1146,7 +1107,7 @@ EdgesDeliveryCheckTestPass::apply(const camel::runtime::Program *program, std::o
         }
     }
     // The pair that disagrees: the same edit written into a draft of the graph the commit started
-    // from, and that graph itself handed to the check as what was installed. That is exactly the
+    // from, and that graph itself handed to the check as what the commit delivered. That is exactly the
     // state an encoding that lost the edge leaves -- the draft holds it, the graph does not -- and
     // nothing commits here.
     {
@@ -1310,8 +1271,7 @@ using camel::execute::PassKernel;
 CAMEL_PASS_KERNEL(edgesCycleKernel, kEdgesCycleTestPass, camel::execute::makePass<EdgesCycleTestPass>());
 CAMEL_PASS_KERNEL(edgesTypeKernel, kEdgesTypeTestPass, camel::execute::makePass<EdgesTypeTestPass>());
 CAMEL_PASS_KERNEL(edgesOkKernel, kEdgesOkTestPass, camel::execute::makePass<EdgesOkTestPass>());
-CAMEL_PASS_KERNEL(commitConflictKernel, kCommitConflictTestPass, camel::execute::makePass<CommitConflictTestPass>());
-CAMEL_PASS_KERNEL(commitMergeKernel, kCommitMergeTestPass, camel::execute::makePass<CommitMergeTestPass>());
+CAMEL_PASS_KERNEL(commitIndependentKernel, kCommitIndependentTestPass, camel::execute::makePass<CommitIndependentTestPass>());
 CAMEL_PASS_KERNEL(edgesOrderOkKernel, kEdgesOrderOkTestPass, camel::execute::makePass<EdgesOrderOkTestPass>());
 CAMEL_PASS_KERNEL(edgesOrderPureKernel, kEdgesOrderPureTestPass, camel::execute::makePass<EdgesOrderPureTestPass>());
 CAMEL_PASS_KERNEL(edgesOrderScheduleKernel, kEdgesOrderScheduleTestPass, camel::execute::makePass<EdgesOrderScheduleTestPass>());

@@ -512,14 +512,14 @@ void requireSingleWriting(
     std::string_view reader);
 
 /// The program with one writing per value in every graph that has several, chosen by `model`
-/// (the program itself when it has none). `detached` for a caller that holds the result as a
-/// value (the Camel `extract`): the commit then leaves the context's program as it is (design
-/// principles 9.1); the pipeline's own extraction installs it.
+/// (the program itself when it has none). The commit returns the program to the caller; it does
+/// not install it in the context (design principles 9.1): a pass hands it on, a function value
+/// holds it.
 /// `root`, when given, limits the extraction to the graphs reachable from it (the function a
 /// Camel `extract` is applied to), and the committed program is the one of that function.
 const Program *extractWritings(
     const std::shared_ptr<camel::core::context::Context> &context, const Program *program,
-    const CostModel &model, bool detached = false, GCGraph *root = nullptr);
+    const CostModel &model, GCGraph *root = nullptr);
 
 /// The writings of the values of a draft: the classes (WritingStore) and the congruence closure
 /// over them. Nodes that compute the same thing from the same classes are one value, so

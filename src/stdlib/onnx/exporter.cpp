@@ -6195,6 +6195,9 @@ Model exportBound(
             captureTypes,
             !captures.empty());
         prepared = session.commit();
+        // The commit returns the program without installing it; the guard below is what lets go of
+        // it when the export is done, so register it here while the session still holds it.
+        ctx.trackDetachedRuntimeProgram(prepared);
     }
     std::unordered_map<slot_t, std::string> names;
     for (const Example &capture : captures) {
@@ -6295,6 +6298,9 @@ Model translatePrepared(
     std::span<const Value> inputs, std::unordered_map<slot_t, std::string> names,
     const ExportOptions &options, Preparation preparation) {
     const auto context = ctx.shared_from_this();
+    // The function the export translates is private: no context holds it, and the simplification
+    // below makes a program of its own. Hold each one while the export reads it.
+    camel::runtime::ProgramHold preparedHold(ctx, program);
     auto *root      = program->root();
     std::ostringstream log;
     // The pass entry (ShapesOnly): the preceding passes simplified the program without two
@@ -6335,6 +6341,7 @@ Model translatePrepared(
             preparation == Preparation::ShapesOnly
                 ? simplifyGraph(context, program, exportConfig, log, kMaxExportRounds)
                 : simplifyFully(context, program, log);
+        preparedHold = camel::runtime::ProgramHold(ctx, program);
         if (program == nullptr) {
             // The engine gave up without an exception: it committed its diagnostic and returned
             // no program. A program that is refused for a reason of its own is refused here (the
@@ -6346,6 +6353,9 @@ Model translatePrepared(
                 camel::source::kInvalidOriginId,
                 ExportError::Kind::Other);
         }
+        // The simplified program is the export's private program: no context installs it, so the
+        // guard that owns this export keeps it alive until the translation is done.
+        ctx.trackDetachedRuntimeProgram(program);
         root = program->root();
         collectProgramNames(*program, names);
         // The folds the simplified function holds are the loops they are: ONNX has a `Loop` and no

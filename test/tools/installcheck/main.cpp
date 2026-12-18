@@ -456,7 +456,7 @@ int useCompilerOnly(const std::string &programPath) {
             prelude->diagnostics()->dump(std::cout, /*json=*/false);
         }
         std::cout << "prelude: " << (preludeCompiled ? "compiled" : "missing") << "\n";
-        const camel::runtime::Program *program = context->runtimeProgram();
+        const camel::runtime::Program *program = context->entryProgram();
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";
@@ -496,7 +496,7 @@ int applyCamelPassWithoutExecutor(
             module->diagnostics()->dump(std::cout, /*json=*/false);
             return 1;
         }
-        const camel::runtime::Program *program = context->runtimeProgram();
+        const camel::runtime::Program *program = context->entryProgram();
         std::cout << "program: "
                   << (program != nullptr && program->root() != nullptr ? "encoded" : "absent")
                   << "\n";

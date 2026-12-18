@@ -4278,7 +4278,7 @@ SplitGraph buildSplitGraph(
     std::unordered_map<GraphId, CutMember> calleeCuts;
     // **The programs whose graphs this build stands on.** A nested build's two halves are graphs
     // its own program owns, so adopting that program brings them. One entry per direct callee cut,
-    // in the order they were taken and without repeats: `Program::adoptMissing` binds what the
+    // in the order they were taken and without repeats: the session's adoption binds what the
     // program it reads hands on and skips what is already bound, so the order says which program
     // answers for an id and the repeat would only bump a version.
     std::vector<rt::ProgramHold> nestedPrograms;
@@ -4343,13 +4343,13 @@ SplitGraph buildSplitGraph(
             // whole answer when that half is itself answered by a call of *its* callee's forward
             // half: the nested build made that second cut, and its two halves are graphs its own
             // program holds. The graphs of the second callee's cut are in that program as well, and
-            // as **taken** graphs rather than added ones -- `Program::adoptMissing` carries `added
-            // ∪ taken`
-            // (`Program::bindTaken`), so adopting the nested program hands on the whole
-            // chain however deep it goes. That is why one entry per direct callee cut is enough
-            // here, and why `SplitGraph` carries no transitive list: `adoptMissing` is what makes a
-            // call to a grandchild's half resolve (`runtimeTarget != nullptr`, "a direct call names
-            // a function whose graph is not in the program's graph table" was the symptom of it not
+            // as **taken** graphs rather than added ones -- the session's adoption carries `added ∪
+            // taken`
+            // (`Program::bindTaken`), so adopting the nested program hands on the whole chain
+            // however deep it goes. That is why one entry per direct callee cut is enough here, and
+            // why `SplitGraph` carries no transitive list: that adoption is what makes a call to a
+            // grandchild's half resolve (`runtimeTarget != nullptr`, "a direct call names a
+            // function whose graph is not in the program's graph table" was the symptom of it not
             // doing so). `test/cases/runtime/adopt_chain/split_three_calls.cml` is the case that
             // shows it.
             calleeCuts.emplace(callee->id(), member);
