@@ -81,32 +81,30 @@ Model exportFunction(
     const ExportOptions &options = {});
 
 /**
- * The export of the onnx::export_model pass (passes/export.h): translates the graph of `fn` as the
- * preceding passes left it. `captures` binds the closure slots of a function whose closure the
- * program builds from constants (empty when `fn` carries its own closure or has none).
+ * The export of a function with the examples' exact types, without macro expansion: `captures`
+ * binds the closure slots of a function whose closure the program builds from constants (empty
+ * when `fn` carries its own closure or has none).
  *
- * Unlike exportFunction this does not simplify the function: no macro expansion, no
- * devirtualization, no call specialization, no inlining, no unrolling. A call that remains is
- * an ExportError of kind CallRemains. The one thing no earlier pass can do is done here,
- * because it needs the examples: the parameters take the examples' exact types (dtype and
- * shape), node types are re-inferred, and what those types make constant (the shape of an
- * input and the arithmetic on it) is folded and the dead nodes are dropped, i.e. the
- * std::cxx::fold / std::cxx::dce fixpoint with every call-rewriting phase off.
+ * It runs the export simplification (inlining calls that are not recursive, unrolling recursion
+ * the types make static, folding) without expanding macros: a call that remains is an ExportError
+ * of kind CallRemains. The parameters take the examples' types (dtype and shape), node types are
+ * re-inferred, and what those types make constant (the shape of an input and the arithmetic on
+ * it) is folded and the dead nodes are dropped.
  */
 Model translateFunction(
     core::context::Context &ctx, ::Function *fn, std::span<const Example> captures,
     std::span<const Example> examples, const ExportOptions &options = {});
 
 /**
- * The export of a program that makes no export request: translates the entry graph `root`
- * itself, that is the computation of `main`. Each parameter the entry graph still has becomes
- * model inputs declared from its type (`with` parameters first; a tensor needs its element
- * type and shape, a negative extent is a dynamic axis; a number is a rank-0 input; a struct or
- * tuple gives one input per leaf). Parameters that were given a value from outside
- * (camel/execute/entry_args.h) are constants of the graph by now and become initializers named
- * after the parameter. The result of `main` becomes the outputs as in exportFunction. The
- * graph is simplified like translateFunction simplifies its function; the program itself is
- * left as it is. Throws ExportError.
+ * The export of the entry function, `main`: translates the entry graph `root` as the preceding
+ * passes left it. Each parameter the entry graph still has becomes model inputs declared from its
+ * type (`with` parameters first; a tensor needs its element type and shape, a negative extent is
+ * a dynamic axis; a number is a rank-0 input; a struct or tuple gives one input per leaf).
+ * Parameters that were given a value from outside (camel/execute/entry_args.h) are constants of
+ * the graph by now and become initializers named after the parameter. The result of `main`
+ * becomes the outputs as in exportFunction. The graph is prepared and simplified like
+ * translateFunction prepares its function, starting from the declared types, and the program
+ * itself is left as it is. Throws ExportError.
  */
 Model translateEntryGraph(
     core::context::Context &ctx, const camel::runtime::Program *program,

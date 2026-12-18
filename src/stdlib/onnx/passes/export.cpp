@@ -227,9 +227,9 @@ void exportEntry(
     } catch (const ExportError &e) {
         std::string message = e.what();
         if (e.kind() == ExportError::Kind::CallRemains) {
-            message += "; onnx::export_model inlines what std::opt left, so this call is "
-                       "one no simplification removes (run std::macro before the pass when "
-                       "the program uses macros such as grad)";
+            message += "; onnx::export_model inlines what its export simplification can inline, "
+                       "so this call is one no simplification removes (run std::macro before the "
+                       "pass when the program uses macros such as grad)";
         }
         // What is translated is the program the command line handed the pass: say so, a driver
         // program is refused here for what it does besides computing.

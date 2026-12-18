@@ -475,9 +475,10 @@ const MODULES = [
         name: 'onnx',
         title: '`onnx`: export a program as an ONNX model',
         kind: 'cpp',
-        // Both operators are declared in stdlib/onnx.cml: `supported_operators`, and
-        // `export_model` with the `with` parameters and the defaults a call reads its arguments
-        // by (the module keeps the kernel, the executor and the purity).
+        // Its operators and its pass are declared in stdlib/onnx.cml: `supported_operators`,
+        // `model`, `save`, `run`, and the pass `export_model` with the `with` parameters and the
+        // defaults a call reads its arguments by (the module keeps the kernels, the executor, the
+        // pass kernel and the purity).
         source: 'onnx.cml',
         declaration: true,
     },

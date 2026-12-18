@@ -7,10 +7,12 @@
 > **Implementation status**: an unmet precondition can still surface as a run-time error instead of a clear located diagnostic (e.g. "branch arms must be subgraph calls" after `std::opt` on the GRU benchmark; tracking item N3 / D21).
 
 Status: implemented through phase 5 and phase 7 (§8); phase 6 (thin ONNX) is
-partly done: `onnx::export_model` exists as a module-contributed translation pass,
-but shape specialization still happens inside it and `onnx.export_model` still
-runs its own simplification (§7, "Status"). Supersedes the tape-based synthesis inside `nn.apply_gradients`, which
-has been removed together with `Parameter`.
+partly done: `onnx::export_model` exists as a module-contributed translation pass that
+translates the entry function from the declared types and shapes of its parameters, and
+`model`/`save` translate and write a function from an example; shape specialization for
+a function is `model`'s, the pass specializes the entry function from its declared parameter
+types, and the pass does not expand macros (§7, "Status"). Supersedes the tape-based
+synthesis inside `nn.apply_gradients`, which has been removed together with `Parameter`.
 
 Implementation map:
 
@@ -430,12 +432,12 @@ unrolling, branch selection, shape facts). These move to general passes:
 - **Static simplification:** `std::cxx::devirtualize` / `std::cxx::specialize` /
   `std::cxx::inline` / `std::cxx::fold` / branch pruning / `dce` until a fixpoint.
 - **`onnx::export_model` (a module-contributed translation pass):** lowers the
-  resulting graph node by node, `PICK` to `If`, reading shapes and
+  entry graph (`main`) node by node, `PICK` to `If`, reading shapes and
   dtypes from node types. It reports anything left over (calls, unsupported
   operators) instead of evaluating it.
 
-`onnx.export_model<out: path>(fn, x)` stays as a convenience that runs this pipeline
-on `fn`.
+A function other than `main` is exported from a program with `model(fn, example)->save<out: path>`:
+`model` applies the function to the example and translates it, and `save` writes the model.
 
 ### Status
 
@@ -443,40 +445,43 @@ What exists (`lib/onnx/passes/export.cpp`, `docs/cli.md`):
 
     camel m.cml std::macro std::opt 'onnx::export_model out="model.onnx"'
 
-- `onnx::export_model` is registered by the `onnx` module and is the last pass of the
-  pipeline; it hands the graph on, so write `std::nop` after it when the program is not to run. The export
-  request is the program's own `onnx.export_model<out: path>(fn, example)`
-  call, which the pass finds in the entry graph with constant arguments (no new
-  syntax, no new command-line option). the parameter `out` of the pass overrides the file.
-- It refuses, with the diagnostic `RuntimeDiag::TranslationRefused` at the node
-  and the name of the missing pass, a graph that still has a call (not inlined,
-  or the entry graph still calling `main`) or an unexpanded macro operator. It
-  never expands macros.
+- `onnx::export_model` is registered by the `onnx` module and translates the entry
+  function (`main`) with the declared types and shapes of its parameters. It hands the
+  graph on, so write `std::nop` after it when the program is not to run. The file is
+  the pass parameter `out` (required). `model(fn, example)->save<out: path>` is the
+  other entry: it translates a function from an example and writes the model from a
+  program.
+- It refuses, with `RuntimeDiag::TranslationRefused` at the offending node or at
+  `main` and the name of the missing pass, a graph that still has a call or an
+  unexpanded macro operator. It never expands macros; run `std::macro` before it. It
+  finishes the export simplification on the entry graph itself, inlining the call of
+  `main` and calls that are not recursive; `std::opt` can prepare function values before
+  the pass.
 - For the programs both entries accept, the models are equivalent: same
   checker result and bit-identical ONNX Runtime outputs
   (`test/cases/modules/onnx/pass_export.py`).
 
 What differs from the design above:
 
-- **Shape specialization is not a general pass.** There is no pass that takes
-  example input types, so the pass does that step itself: it binds the example
-  types to the function's ports, re-infers node types, and runs the export
-  simplification on its copy of the function (shape arithmetic such as
-  `shape(x)[0] * shape(x)[1]` or `numel` in a gradient can only fold then, and
-  a recursion bounded by a shape can only unroll then).
+- **Shape specialization is not a separate pass.** `model` takes the types from its
+  example; the pass takes them from the declared parameter types of `main`. Both bind
+  the types to the ports, re-infer node types, and fold what the types make constant.
+  Shape arithmetic such as `shape(x)[0] * shape(x)[1]` or `numel` in a gradient folds
+  from either set of types, and a recursion bounded by a shape unrolls from either.
 - **Shapes are not read from node types.** The lowering walks the graph as a
   value DAG and re-derives dtype and shape per value with operator inference
   (this is what carries dynamic axes); in that walk it also evaluates pure
   operators whose arguments are all constants and takes the arm of a branch on
   a constant condition, where folding left them (inside branch arms).
-- **Both export entries run the same export simplification** on the bound
+- **Both export entries run the same translation** on their bound
   function (`exportRewriteConfig`, `lib/onnx/exporter.cpp`), with settings
   `std::opt` does not have: inlining regardless of size and up to 4096
   rounds (deeper static recursion). A branch pullback needs no split across the
   branch: the arms are regions of the branch's own graph, so the closure an arm
   yields and the call of it are in one graph, and the lowering keeps the branch
   with one `If` per value it yields.
-  `onnx.export_model` also expands macros; the pass leaves that to `std::macro`.
+  `model` also expands macros; the pass leaves macro expansion to `std::macro` and
+  runs the same export simplification on the entry program.
   For twenty-six programs of `test/cases/modules/onnx` the two entries write
   models with bit-identical ONNX Runtime outputs (`pass_export.py equiv`),
   among them the four `export_train_step_branch*`, `export_gated_gru_forward`
@@ -541,7 +546,7 @@ What differs from the design above:
     output of the model, a bool a bool output. This is the usual shape of a
     data-dependent loop: `func spin(h: Tensor, k: int): (Tensor, int)`,
     stopped by a threshold on the state or a maximum count.
-  Refused, each with a diagnostic at the recursive call or the export request:
+  Refused, each with a diagnostic at the recursive call or the entry function:
   a carried value whose dtype or shape changes between calls; an argument that
   a recursive call changes and that holds a value a loop cannot carry (an
   array, a string, a function), such as a struct with an array field (the

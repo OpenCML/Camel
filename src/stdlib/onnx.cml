@@ -36,12 +36,14 @@ export func supported_operators() => string[]
 // -----------------------------------------------------------------------------
 
 /// Writes the model of the program's entry function (`main`) as an ONNX file. The pass translates
-/// the function it is handed -- the program's entry graph -- and finds nothing else to export: a
-/// program that wants a function other than `main` exported transforms it before the pass runs.
-/// `out` names the file. The three readings below print to standard error and change nothing the
-/// exporter does: `trace` every lowered call with the facts of its arguments, `dump` the
-/// simplified graph that is translated (as `std::rgir` does), `prep_stats` the size of the
-/// function when the export receives it and after the export's own simplification.
+/// the program's entry graph and finds nothing else to export: a function other than `main` is
+/// exported by a program that makes it a model and saves it (`model(fn, example)->save<out: p>`).
+/// `out` names the file. The pass finishes the export simplification of the entry graph itself;
+/// it does not expand macros, so run `std::macro` before it when the program uses them. The three
+/// readings below print to standard error and change nothing the exporter does: `trace` every
+/// lowered call with the facts of its arguments, `dump` the prepared graph that is translated (as
+/// `std::rgir` does), `prep_stats` the size of the graph when the export receives it and after
+/// its preparation.
 // Temporary, while the generator only reads one line: this declaration stays on one line because
 // scripts/stdlib-reference.mjs takes a declaration's parameters from a single line. The proper fix
 // is for the generator to read the block form. Do not

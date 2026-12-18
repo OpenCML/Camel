@@ -1,17 +1,15 @@
 """The onnx::export_model translation pass, and the program-side `model`/`save` pair.
 
-  equiv    each program is exported twice: by the program (`camel m.cml` runs
-           the program, which saves the model it asked `model` for) and by the
-           pipeline `camel m.cml std::macro std::opt onnx::export_model` (its
-           parameter out names the file; the program is not executed). A program
-           whose `main` is the function the pass translates has no run of its
-           own to be the operator door: its companion case -- named in
-           SAVED_DOORS -- is that door, and it asks for the same function. Both
-           models must pass onnx.checker.check_model(full_check=True) and give
+  equiv    each program is exported twice: by the pipeline
+           `camel m.cml std::macro std::opt onnx::export_model` (its parameter
+           out names the file; the program is not executed) and by a companion
+           that saves the same function from inside with `model` and `save`.
+           A program whose `main` is the function the pass translates has no
+           run of its own; its companion is named in SAVED_DOORS. Both models
+           must pass onnx.checker.check_model(full_check=True) and give
            bit-identical ONNX Runtime outputs on the same inputs (numpy array_equal).
-  bytes    the two doors into one translation -- the program the pass translates, and the
-           program that saves the same function through an operator -- write the same
-           model file, byte for byte.
+  bytes    the same function exported by the pass and saved by a program through
+           `model` and `save` write the same model file, byte for byte.
   refuse   pipelines that lack a required simplification are refused: non-zero
            exit, the diagnostic RuntimeDiag::TranslationRefused raised in stage
            pass:onnx::export_model at a source position, and no model file.
@@ -40,33 +38,32 @@ EXE, ARGV = camel_from_argv(REPO_ROOT)
 # The install that binary lives in: the child is given it as CAMEL_HOME, so the compiler this case
 # runs and the standard library it reads are the same install whichever one `--camel` named.
 INSTALL = str(Path(EXE).resolve().parents[1])
-# The export consumes the graph (see `equiv` below: the program's `println` must not have run), so
-# the pipeline ends in `std::nop`: it says that nothing is left to run, and the pipeline does not fall
-# through to the default scheduling pass.
+# The export pass hands the graph on (see `equiv` below: the program's `println` must not have run),
+# so the pipeline ends in `std::nop`: it says that nothing is left to run, and the pipeline does not
+# fall through to the default scheduling pass.
 PIPELINE = ["std::macro", "std::opt", "onnx::export_model", "std::nop"]
-# Only programs whose `main` is the model are here: the pass translates the function it is
-# handed, so a program that runs `main` itself has no pass door. Each of these has a companion
-# named in SAVED_DOORS, which is the other door, and the pair is compared as it always was.
+# Only programs whose `main` is the model are here: the pass translates the entry function, so a
+# program that runs `main` itself has no export through the pass. Each of these has a companion
+# named in SAVED_DOORS, which saves the same function with `model` and `save`.
 PROGRAMS = [
     "export_fold.cml",
-    # The branch is asked twice about the same function: by the pass, through the program that is
-    # nothing but that function (`export_branch_pass.cml`), and by the other door, through the
-    # companion that saves it from inside (`export_branch_pass_save.cml`, in SAVED_DOORS). The old
-    # `export_branch.cml` is a program that does more than compute -- `main` prints and writes the
-    # model with `onnx:save` -- so the pass refuses it by name (`TranslationRefused, 0x0400000B`),
-    # which is the rule of the pass; it keeps its own entry in `modules.onnx`, where it is a run.
+    # The branch is exported twice from the same function: by the pass, through the program that is
+    # nothing but that function (`export_branch_pass.cml`), and by `model`/`save`, through the
+    # companion that saves it from inside (`export_branch_pass_save.cml`, in SAVED_DOORS).
+    # `export_branch.cml` does more than compute -- `main` prints and writes the model with
+    # `onnx:save` -- so the pass refuses it by name (`TranslationRefused, 0x0400000B`); it keeps its
+    # own entry in `modules.onnx`, where it is a run.
     "export_branch_pass.cml",
     "export_dynamic_recursion.cml",
     "export_var_compound.cml",
     "export_var_local.cml",
     "export_float_array.cml",
 ]
-# A program whose `main` is the function the pass translates (the form the `Model<F>` migration put
-# every program in) has no run of its own: running it would need `input`, which the pass supplies.
-# Its operator door is the companion case that saves the same function from inside, with the same
-# weights, the same example and the same declared shape; `equiv` exports through that door and the
-# pair is compared as every other pair is. The key stays in PROGRAMS so the pipeline leg, the label
-# and the pipeline-did-not-run assertion are the ones they always were.
+# A program whose `main` is the function the pass translates has no run of its own: running it
+# would need `input`, which the pass supplies. Its program-side export is the companion case that
+# saves the same function from inside, with the same weights, the same example and the same declared
+# shape; `equiv` exports through that companion and compares the pair. The key stays in PROGRAMS so
+# the pipeline leg, the label and the pipeline-did-not-run assertion keep their names.
 SAVED_DOORS = {
     "export_fold.cml": "export_fold_save.cml",
     "export_branch_pass.cml": "export_branch_pass_save.cml",
@@ -109,12 +106,12 @@ def equiv(out: Path) -> bool:
     ok = True
     for program in PROGRAMS:
         stem = Path(program).stem
-        by_op, by_pass = out / f"{stem}.export_model.onnx", out / f"{stem}.pass.onnx"
-        # The program door: the program itself, or the companion that saves the same function.
-        door = SAVED_DOORS.get(program, program)
-        proc = camel([rel(door)], {"ONNX_OUT": str(by_op)})
-        if proc.returncode != 0 or not by_op.exists():
-            raise SystemExit(f"{door}: model/save run failed:\n{proc.stdout}\n{proc.stderr}")
+        by_save, by_pass = out / f"{stem}.save.onnx", out / f"{stem}.pass.onnx"
+        # The program side: the program itself, or the companion that saves the same function.
+        companion = SAVED_DOORS.get(program, program)
+        proc = camel([rel(companion)], {"ONNX_OUT": str(by_save)})
+        if proc.returncode != 0 or not by_save.exists():
+            raise SystemExit(f"{companion}: model/save run failed:\n{proc.stdout}\n{proc.stderr}")
         proc = camel([rel(program), *with_out(PIPELINE, by_pass)], {"ONNX_OUT": ""})
         if proc.returncode != 0:
             raise SystemExit(f"{program}: pipeline failed:\n{proc.stdout}\n{proc.stderr}")
@@ -124,12 +121,12 @@ def equiv(out: Path) -> bool:
         print(f"{program}: pipeline exit 0, program executed: {executed}")
         ok &= not executed
 
-        for label, path in (("export_model", by_op), ("pass", by_pass)):
+        for label, path in (("save", by_save), ("pass", by_pass)):
             onnx.checker.check_model(str(path), full_check=True)
             ops = [n.op_type for n in onnx.load(str(path)).graph.node]
             print(f"{program}: {label}: onnx.checker full_check ok, {len(ops)} nodes")
 
-        a = ort.InferenceSession(str(by_op), providers=["CPUExecutionProvider"])
+        a = ort.InferenceSession(str(by_save), providers=["CPUExecutionProvider"])
         b = ort.InferenceSession(str(by_pass), providers=["CPUExecutionProvider"])
         sig = lambda s: [(i.name, i.type, list(i.shape)) for i in s.get_inputs()]
         if sig(a) != sig(b) or [o.name for o in a.get_outputs()] != [o.name for o in b.get_outputs()]:
@@ -168,10 +165,10 @@ def equiv(out: Path) -> bool:
     return ok
 
 
-# The two doors into one translation: the program the pass translates, and the door that saves the
-# same function through the model/save pair. Which door a caller uses must not decide which model it
-# gets -- one rule table, not two -- so the two files are compared byte for byte. Every pair is a
-# pass-main program and its companion next door.
+# The two entries into one translation: the pass translating the program, and a program that saves
+# the same function through `model` and `save`. Which entry a caller uses must not decide which
+# model it gets -- one rule table, not two -- so the two files are compared byte for byte. Every
+# pair is a pass-main program and its companion next door.
 BYTE_PAIRS = [
     ("export_minimal.cml", "export_minimal_save.cml"),
     ("export_fold.cml", "export_fold_save.cml"),

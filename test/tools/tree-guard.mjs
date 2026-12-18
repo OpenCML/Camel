@@ -7,7 +7,7 @@
  * A plan run is supposed to write inside the two trees the runner owns (`test/results`, `tmp/test`,
  * both gitignored: test/tools/runner-output.mjs) and nowhere else. It did not hold:
  * `test/plans/feat/tools/plan_refs_sweep.plan.toml` starts one `camel` per case in the tree, and the
- * cases it handed that compiler were run from the checkout root. `export_model<out: 'affine.onnx'>`
+ * cases it handed that compiler were run from the checkout root. `save<out: 'affine.onnx'>`
  * writes the model to the process's current directory and `env_paths.cml` writes
  * `数据 文件 🐪.txt` beside its own cwd, so one gate left twelve `.onnx` files, `子 目录/嵌套 文件.txt`
  * and `数据 文件 🐪.txt` in the repository root. Three costs, and only the first two are cosmetic:
