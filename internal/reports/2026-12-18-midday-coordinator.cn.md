@@ -1,6 +1,6 @@
 # 2026-12-18 午后协调者报点（北京时间 14:00 落笔；覆盖 10:00 之后的这一段）
 
-上一页是 10:00 落笔的 `2026-12-18-forenoon-coordinator.cn.md`（随 10:12/10:16 两笔文档批落 `a01107771a`/`ade85808e7`）。本页从 10:00 之后记到 14:00：**277 记录落**（10:04:53，`c182b7bebf`）→ 文档两批（10:12 `a01107771a`、10:16 `ade85808e7`）→ **C-1216-186/190 派**（10:20；190 方案 A 10:36 确认）→ **186 交回**（10:45 `e0d13a245e`）→ **186 落**（11:25:04 `3f2846ba2e`）→ **278 发**（11:41:26；181 红表逐名不变）→ **190 交回**（11:36 `eb1a19975f`）→ **190 落**（11:54:19 `4d2fb8d5a8`）→ **D-1218-31 令立即起 279**（11:56:05）→ **279 发**（12:09:32；`no new red`）→ 14:00 本页与文档批。
+上一页是 10:00 落笔的 `2026-12-18-forenoon-coordinator.cn.md`（随 10:12/10:16 两笔文档批落 `a01107771a`/`ade85808e7`）。本页从 10:00 之后记到 14:00：**277 记录落**（10:04:53，`c182b7bebf`）→ 文档两批（10:12 `a01107771a`、10:16 `ade85808e7`）→ **C-1216-186/190 派**（10:20；190 方案 A 10:36 确认）→ **186 交回**（10:45 `e0d13a245e`）→ **186 落**（11:25:04 `3f2846ba2e`）→ **278 发**（11:41:26；181 红表逐名不变）→ **190 交回**（11:36 `eb1a19975f`）→ **190 落**（11:54:19 `4d2fb8d5a8`）→ **D-1218-31 令立即起 279**（11:56:05）→ **279 发**（12:09:32；`no new red`）→ **12:18 D-1218-32**（重核表换新、六条车道起）→ **12:26 (b) S1 已落核出**（`lane-streams` 转 S8）→ 13:20 前 P1/值表示/until 三格零构建清单回、按默认开工 → 14:00 本页与文档批。
 
 ## 一、位置（14:00 落笔时）
 
@@ -48,7 +48,19 @@ publish 树     merge-seat-1 @ 4d2fb8d5a8（空闲）、merge-seat-2 @ `5ddc602a
 - 构建机 `tangshan88` latest 配置被 190 的 Debug 探针改为 Debug（190 已说明；再要 Release 读数用 `-Build release` 重建）；merge-seat 批与晋级都用自己树的工具，未受影响。
 - **抽查（12:13，merge-seat-2 尖 `5ddc602a11ac`）**：`git grep` 旧静态深度/`FrameActivitiesAtExit`/`clearActivitiesAtExit` 族在 `src`/`test` 0 命中；`PassExecutionScope` 只在 `pass.cpp` 两处（`applyRegisteredPass`/`applyPassesDetailed`，第 2567/2884 行）；`leavePass` 在该表 `open==1` 时才清、`enterPass`/`leavePass` 只动实例 `passDepth`；`State::~State` 的 Debug 残留断言与 Release `abandonResidual` 与交回描述一致。
 
-## 八、下一步
+## 八、12:10–14:00 的补段：D-1218-32 重核表与六条车道
+
+- **12:18 D-1218-32（taken）**：① 对尖 `5ddc602a11ac` 重核 0.3.0 未落项；`weeks.cn.md` 旧「12-08 回填」四表（已落尖 14 / 部分 7 / 未落 8 / 三条大线）作废，换「12-18 重核」表（项 / 树里有的一半（文件:行）/ 没有的一半 / 规格页）；旧读数只在 git 历史，history 留一句。本地 docs 提交 `dea9a73ec0`（未推，随 14:00 文档批）。② 六格各一枝一趟，从 `5ddc602a11ac` 起。
+- **重核即发现 (b) 已落**：`lane-streams` 只读核回 S1 已在尖——`NodeWalk`（`nodevm.h:52`）、`run(NodeWalk&)`（`nodevm.cpp:1091`）、`call()` 经它走（`:402-444`）、活动帧 `ActiveFrameStore`（`frame.h:829-987`，`malloc`/`adopt`/`release`）、GC 根登记 `:862-871`、三处创建点（`nodevm.cpp:480-493/1610-1620/1775-1780`）；spec §0:13 自记 S0/S1 已合入。表把 (b) 改「已落」；`lane-streams` 转向流的核心下一处未落（先核 S2–S8 落点：S8 fvm 自己的暂停/jit 收口未落；S7 `each … by` 等 Q6），已派。
+- **六条车道**：`lane-prl-each`→`lane/release-0-3-0-prl-single-path`（P1 先）；`lane-streams`→`…streams-core-s1`（转 S8）；`lane-oper-guard`→`…value-repr`（V4a）；`lane-exec-unify`→`…until`（until 第二波）；`lane-rule-engine-b`→`…cmc-readback`；`lane-kernel-tidy`→`…view-readers`。规格不够细处先零构建清单，裁定如下（经通道报决策者，默认开工）。
+- **P1 清单与裁定**：P1 主体已在（`PlanForkPoint`/`forkPoints`/`canSplit`/`why`、`fork_points.cpp`、`plan_regions.cpp` 成链、`taskflow.cpp:1162` 只读 `shared.regions`、`plan_print` 带 `FORKPOINT`）；缺三处：`canSplit` 未对 LOOP 体问 `arrangeable`（`fork_points.cpp:160-173`）、未排除「出口为流」的 EACH（`loop.delivers` 未读）、缺 `fork_points_*` 八场景点名读数。裁定：D1 `facts::nodeIsFreelyArrangeable(graph, topo[loop.position])`（不改 facts 层）；D2 不加字段、why 文案 `"the rounds are not freely arrangeable"` / `"the sequence is delivered as a stream"`；D3 八场景点名、能沿用沿用、缺的补条目、必要时新建最小 `.cml` 并更新 AST/覆盖表；D4 范围 `fork_points.cpp`+注释+`test/plans/feat/para`/`test/passes`/生成物，不动 `prl` 路径；`each … by` 留 S7。
+- **值表示清单与裁定**：V0 量具在、读数页缺；V1/V2/V3 已落（`794a428f5d`、`4ed70ae7f7` 等、`ad39da0566` + V3-2 修复）；V4 未落（fvm 帧 `holdsCounts=false`、无 `releaseHeldCounts`、JIT rc 内联 0 命中）；V5 部分；V6/V8 未开始。裁定 V4 拆 **V4a**（帧持有/计数正确性 + Count 读数 + 泄漏/分配计数、修前/修后同树对照）先做、**V4b**（JIT 机器码内联 rc）另卡；墙钟不挡 V4a（记「待工作站」，不写「噪声内」）；不改选 V8。
+- **until 清单与裁定**：第一波在（`time.cml:31` 原生 `until`、`__time_until__`→`ArrivalTable::waitFor`、`UnusedWait` 警告、结构化计划拒绝等待节点）；第二波未落（等待仍是调用线程睡着、PRL 等待占 worker；表无 `WaitId`/`register`/`forget`；两个时钟源；无虚拟时钟/测试入口；判据只走 nvm、只测真实时间；`ticks`/`with_timeout` 无）。裁定：D1=A1 PRL Wait/续体（nvm/fvm/jit 顺序执行照旧阻塞），本车道最多 2 次 Release，先交 PRL 调度器改法；D2 算子声明可选「开始等待」钩子（不按 URI 特判）；D3 扩表（WaitId/register/forget、同锁线性化），表留进程单例、clock/虚拟态按 run 设/复位；D4 一个时钟源、虚拟起点 0.0；D5 调度遍参数 `clock=virtual`（至少 nvm+prl）；D6 `ticks`/`with_timeout` 另卡。
+- **图视图读者**：多出 `C-1210-988` 的目标集 6 行（`scripts/home-ownership.json#GCNodeKind.knownOutside` 中 `migration: "moves into the home with the SSA tail"`：`runtime/node_operator.h`、`rewrite/module.cpp`、`std/exec/graph_runtime_support.cpp`、`std/fvm/compile.cpp`、`transforms/reinterp_walk.cpp`、`std/cml/cml.cpp`）；判据 `check-node-kind-switch --changed-since` 只减不增（不取全树）。已补进车道。
+- **旧表其余项**：派 `lane-misc` 只读重核（constas/has_aux、#nondeterministic、库拆分 S1/S2、改名、#leaf、std:op/、封闭集合、fastvm_stats、计时改库函数、被动观察、规则引擎、重构瘦身、C-1206-518/520、SSA 尾巴、循环状态标注），回来把表补全。`C-1216-152`（被动观察未落）与 history 批 91 `46038964fc`（163 被动 debug 观测）对不上，一并核。
+- 值守：queue 空、无批/无晋级在跑；`lane/*` 新枝 6 条本地；不动 `integration`（无落批）；不跑整树/压力。
+
+## 九、下一步
 
 1. **279 已发布**（develop `4d2fb8d5a8`、tag `promotion/279`、记录 `ea3230b0830f` 落 integration `5ddc602a11ac`；181 红 / 0 新红 / 0 新崩 / 5 known；retention 留 277/278/279）；C-1216-190 卡随 279 结。
 2. **280**：当前 integration 相对 develop 只有 279 记录、无新代码 → 等下一笔落批后即起（对比 279 表、正常环境、new crash 不发布）；若决策者/DM 要求按整点空跑或另有令，从其令。
