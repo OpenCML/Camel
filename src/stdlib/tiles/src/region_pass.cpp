@@ -14,6 +14,7 @@
 #include "camel/runtime/reachable.h"
 #include "tiles/internal/adam_decomposition.h"
 #include "tiles/internal/closure_targets.h"
+#include "tiles/internal/compiled_scope.h"
 #include "tiles/internal/placement.h"
 #include "tiles/internal/regions.h"
 #include "tiles/internal/residency.h"
@@ -166,17 +167,34 @@ class RegionPass final : public RuntimeGraphRewritePass {
         // ambient `tiles:driver`, and the type over it still spells what the host body did. The
         // type is what a caller reads (analysis 4.1), so it is brought up to the body here -- by
         // this pass, which is the one that changed the body -- and never by widening the check.
-        const auto *compiled = settleDeclarations(*context_, result);
-        if (count)
+        // A commit delivers new graph versions; the region facts a later compile reads are
+        // carried from the versions of `result` to the versions the last commit delivered.
+        runtime::ProgramHold resultHold(*context_, result);
+        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs moved;
+        const auto *compiled = settleDeclarations(*context_, result, &moved);
+        advanceTrackedGraphs(tracked, moved);
+        runtime::ProgramHold compiledHold(*context_, compiled);
+        if (count) {
             compiled = carryRecursiveResidentInputs(
                 *context_,
                 compiled,
-                core::OperatorTable::instance().intern(preferred_.uploadUri));
-        if (count)
+                core::OperatorTable::instance().intern(preferred_.uploadUri),
+                &moved);
+            advanceTrackedGraphs(tracked, moved);
+            compiledHold = runtime::ProgramHold(*context_, compiled);
+        }
+        if (count) {
             compiled = shareHostCaptureReads(
                 *context_,
                 compiled,
-                core::OperatorTable::instance().intern(preferred_.downloadUri));
+                core::OperatorTable::instance().intern(preferred_.downloadUri),
+                &moved);
+            advanceTrackedGraphs(tracked, moved);
+            compiledHold = runtime::ProgramHold(*context_, compiled);
+        }
+        if (compiled)
+            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
         if (reportCalls_ && compiled)
             writeCallTargets(
                 *compiled,

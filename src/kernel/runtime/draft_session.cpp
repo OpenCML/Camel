@@ -877,7 +877,7 @@ bool sameStaticValue(slot_t before, slot_t after, Type *type) {
  * count. A pass that asked to edit a graph and changed nothing leaves it the same graph to the
  * fact store (GCGraph::revision). Conservative: what it cannot compare counts as a change.
  */
-bool sameContent(const GCGraph &before, const GCGraph &after) {
+bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
     const GCGraphNativePayload *a = before.nodePayload();
     const GCGraphNativePayload *b = after.nodePayload();
     if (a == nullptr || b == nullptr) {
@@ -1011,6 +1011,10 @@ bool sameContent(const GCGraph &before, const GCGraph &after) {
 }
 
 } // namespace
+
+bool sameContent(const GCGraph &before, const GCGraph &after) {
+    return sameGraphContentImpl(before, after);
+}
 
 #ifndef NDEBUG
 // ---------------------------------------------------------------------------------------------
@@ -1798,14 +1802,25 @@ void RuntimeGraphDraftSession::validateDraftPorts() const {
 }
 
 const Program *RuntimeGraphDraftSession::commit(
-    const camel::core::type::FunctionType *declaration, bool declarationStated) {
-    return runCommit(false, declaration, declarationStated);
+    const camel::core::type::FunctionType *declaration, bool declarationStated,
+    CommittedGraphs *out) {
+    if (out != nullptr) {
+        out->clear();
+    }
+    const Program *committed = runCommit(false, declaration, declarationStated);
+    if (out != nullptr && committed != nullptr) {
+        *out = committedGraphs_;
+    }
+    return committed;
 }
 
 const Program *RuntimeGraphDraftSession::prepared() { return runCommit(true); }
 
 const Program *RuntimeGraphDraftSession::runCommit(
     bool staged, const camel::core::type::FunctionType *declaration, bool declarationStated) {
+    if (!staged) {
+        committedGraphs_.clear();
+    }
     if (!runtimeRoot_) {
         return nullptr;
     }
@@ -1904,6 +1919,21 @@ const Program *RuntimeGraphDraftSession::runCommit(
 
     retractUnreachedGraphs(committed, closure, rewrittenCount, keptBeforeIds, keptAfterIds);
     pruneSpecializations(committed);
+    // The graph objects this commit replaced and delivered. A fact anchored on an old version
+    // belongs to that version; a reader carrying it to the committed one reads this pair, not the
+    // graph id, because the old and new programs hold different graphs under one id.
+    committedGraphs_.clear();
+    if (committed != nullptr) {
+        std::unordered_set<const GCGraph *> delivered;
+        for (GCGraph *graph : committed->graphs()) {
+            delivered.insert(graph);
+        }
+        for (const auto &[source, copy] : encoding.fresh) {
+            if (delivered.contains(copy)) {
+                committedGraphs_.emplace(source, copy);
+            }
+        }
+    }
     recordMadeGraphs(*committed, base);
     resetAfterCommit(committed);
     return program_;
@@ -2201,7 +2231,7 @@ void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &e
     // This is another defect met on the way and fixed here; it is not the cause of the two red
     // cases this branch follows: the staged measurement of the same program still reproduces them.
     for (const auto &[graph, copy] : encoding.fresh) {
-        const bool changed = edited_.contains(graph) && !sameContent(*graph, *copy);
+        const bool changed = edited_.contains(graph) && !sameGraphContentImpl(*graph, *copy);
         GCGraphBuildAccess::inheritRevision(copy, graph, changed);
     }
 }

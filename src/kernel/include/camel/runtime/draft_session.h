@@ -18,6 +18,7 @@
 
 #include "camel/core/context/context.h"
 #include "camel/core/mm/alloc/growable.h"
+#include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
 #include "camel/runtime/program.h"
@@ -275,10 +276,11 @@ class RuntimeGraphDraftSession {
     /// `declaration` is the type this commit answers the effect question against, when the caller
     /// states one (a block answers for the type its position declares); left null the graph's own
     /// type is the declaration. It is the one place the question is decided: no second path judges
-    /// a body against the type it happens to carry.
+    /// a body against the type it happens to carry. When `out` is non-null it receives the graph
+    /// handoff of this commit (`committedGraphs()`); a failed commit leaves it empty.
     const Program *commit(
         const camel::core::type::FunctionType *declaration = nullptr,
-        bool declarationStated                             = false);
+        bool declarationStated = false, CommittedGraphs *out = nullptr);
     /// The program the drafts of this session would produce as they stand, encoded but not judged
     /// and not delivered: the graphs `commit` judges, before any of its checks. A pass whose edit
     /// gives a body an access its type does not name (`tiles`: a device submission writes the
@@ -287,6 +289,11 @@ class RuntimeGraphDraftSession {
     /// the commit that judges it, which is how a pass declares the type its own edit needs. The
     /// commit widens nothing itself: a body whose type no caller declared is refused.
     const Program *prepared();
+    /// The graph versions the last successful commit delivered, keyed by the version it replaced:
+    /// a graph the commit left unchanged or retracted has no entry. `prepared` keeps the handoff
+    /// of the last commit; a commit that runs and fails, or has no program to encode, leaves it
+    /// empty.
+    const CommittedGraphs &committedGraphs() const { return committedGraphs_; }
     /// The runtime node id every live node of `graph`'s draft takes in the program the commit
     /// makes, indexed by draft node id (kInvalidNodeRef where the rewrite erased the node). Empty
     /// when the session holds no draft of `graph`. Read it before commit: the commit encodes the
@@ -413,6 +420,8 @@ class RuntimeGraphDraftSession {
     /// graphs the commit is about to judge: released by the next `commit` (or `prepared`), which
     /// makes a program of its own.
     ProgramHold staged_;
+    /// The graph objects the last successful commit delivered for the versions it replaced.
+    CommittedGraphs committedGraphs_;
     GCGraph *runtimeRoot_ = nullptr;
     GraphState graphState_ = GraphState::Executable;
     bool keepValueHeldFunctions_ = false;

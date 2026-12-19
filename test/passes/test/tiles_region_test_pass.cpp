@@ -13,6 +13,7 @@
 #include "camel/execute/function_call.h"
 #include "camel/execute/pass/opt.h"
 #include "camel/execute/pass/params.h"
+#include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/facts/facts.h"
 #include "src/stdlib/tensor/ops/support.h"
@@ -378,21 +379,112 @@ std::string i64LeafReport() {
         throw std::runtime_error("the readback of an i64 leaf changed a position");
     return "{\"device\":[3,5],\"host\":[3,5],\"equal\":true}";
 }
+
+void checkContentGuard(core::context::Context &context, const runtime::Program *compiled) {
+    namespace ty = core::type;
+    auto &facts  = context.factsStore();
+    const auto functionOf = [&](const runtime::Program *program, runtime::GCGraph *graph) {
+        return ::Function::create(
+            program,
+            graph->id(),
+            ty::TupleType::create(std::vector<ty::Type *>{}),
+            core::mm::autoSpace());
+    };
+    const auto operatorOf = [](runtime::GCGraph *graph) -> std::optional<runtime::gc_node_ref_t> {
+        for (runtime::gc_node_ref_t id = 0; id < graph->nodeCount(); ++id) {
+            if (graph->node(id)->kind == runtime::GCNodeKind::Oper)
+                return id;
+        }
+        return std::nullopt;
+    };
+    std::vector<runtime::GCGraph *> scoped;
+    for (auto *graph : compiled->graphs()) {
+        auto *function = functionOf(compiled, graph);
+        if (hasCompiledScope(function, facts) && operatorOf(graph))
+            scoped.push_back(graph);
+    }
+    if (scoped.size() < 2)
+        throw std::runtime_error("content guard needs two operator graphs with a compiled scope");
+    auto *changed   = scoped[0];
+    auto *unchanged = scoped[1];
+    for (auto *graph : {changed, unchanged}) {
+        auto *function = functionOf(compiled, graph);
+        markShapeParameters(function, facts, {0});
+        markQueuedRegion(function, facts);
+    }
+    const auto changedNode   = operatorOf(changed);
+    const auto unchangedNode = operatorOf(unchanged);
+    runtime::RuntimeGraphDraftSession session(context.shared_from_this(), compiled);
+    {
+        auto &draft = session.edit(changed).edit();
+        draft.setNodePermissions(
+            *changedNode, changed->nodePermissions(*changedNode) ^ core::sem::kContract);
+    }
+    {
+        auto &draft = session.edit(unchanged).edit();
+        const auto permissions = unchanged->nodePermissions(*unchangedNode);
+        draft.setNodePermissions(*unchangedNode, permissions ^ core::sem::kContract);
+        draft.setNodePermissions(*unchangedNode, permissions);
+    }
+    runtime::CommittedGraphs moved;
+    const auto *revised = session.commit(nullptr, false, &moved);
+    if (revised == nullptr)
+        throw std::runtime_error("content guard commit delivered no program");
+    runtime::ProgramHold revisedHold(context, revised);
+    const auto delivered = [&](runtime::GCGraph *before) {
+        const auto found = moved.find(before);
+        if (found == moved.end() || found->second == before)
+            throw std::runtime_error("content guard commit delivered no version of an edited graph");
+        return found->second;
+    };
+    auto *changedAfter   = delivered(changed);
+    auto *unchangedAfter = delivered(unchanged);
+    if (runtime::sameContent(*changed, *changedAfter))
+        throw std::runtime_error("content guard's changed graph encoded back to the same content");
+    if (!runtime::sameContent(*unchanged, *unchangedAfter))
+        throw std::runtime_error(
+            "content guard's unchanged graph did not encode back to its content");
+    carryTargetFacts(facts, moved);
+    auto *changedBeforeFn   = functionOf(compiled, changed);
+    auto *unchangedBeforeFn = functionOf(compiled, unchanged);
+    if (!hasCompiledScope(changedBeforeFn, facts) ||
+        shapeParameters(changedBeforeFn, facts) != std::vector<size_t>{0} ||
+        !isQueuedRegion(changedBeforeFn, facts))
+        throw std::runtime_error("content guard did not put all three facts on the old changed graph");
+    if (!hasCompiledScope(unchangedBeforeFn, facts) ||
+        shapeParameters(unchangedBeforeFn, facts) != std::vector<size_t>{0} ||
+        !isQueuedRegion(unchangedBeforeFn, facts))
+        throw std::runtime_error(
+            "content guard did not put all three facts on the old unchanged graph");
+    auto *changedAfterFn   = functionOf(revised, changedAfter);
+    auto *unchangedAfterFn = functionOf(revised, unchangedAfter);
+    if (hasCompiledScope(changedAfterFn, facts) ||
+        !shapeParameters(changedAfterFn, facts).empty() ||
+        isQueuedRegion(changedAfterFn, facts))
+        throw std::runtime_error("a content-changed graph received region facts from the commit");
+    if (!hasCompiledScope(unchangedAfterFn, facts) ||
+        shapeParameters(unchangedAfterFn, facts) != std::vector<size_t>{0} ||
+        !isQueuedRegion(unchangedAfterFn, facts))
+        throw std::runtime_error("a same-content graph lost region facts across the commit");
+}
+
 class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
     operator_t run_;
     std::optional<SegmentDeviceOps> device_;
     bool reasons_;
     bool declarations_;
     bool outlinesForDevice_;
+    bool contentGuard_;
     static inline bool i64Reported = false;
 
   public:
     RegionOutlineTestPass(
         const core::context::context_ptr_t &context, operator_t run = nullptr,
         std::optional<SegmentDeviceOps> device = {}, bool reasons = false,
-        bool declarations = false, bool outlinesForDevice = false)
+        bool declarations = false, bool outlinesForDevice = false, bool contentGuard = false)
         : RuntimeGraphRewritePass(context), run_(run), device_(device), reasons_(reasons),
-          declarations_(declarations), outlinesForDevice_(outlinesForDevice) {}
+          declarations_(declarations), outlinesForDevice_(outlinesForDevice),
+          contentGuard_(contentGuard) {}
     const runtime::Program *apply(const runtime::Program *program, std::ostream &os) override {
         size_t count = 0;
         auto *result = outlineRegions(
@@ -408,6 +500,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
             /*refuseGpuScopes=*/false,
             /*error=*/nullptr,
             outlinesForDevice_);
+        runtime::ProgramHold resultHold(*context_, result);
         // Global declaration replacement and detached graph publication happen
         // before scheduler execution, never in a PRL worker or concurrent call.
         if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
@@ -526,8 +619,21 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         // The same step `tiles::compile` takes: the outline moved host bodies to the device, and
         // the type over a body that now runs a device submission has to say so (analysis 4.1).
         // A test pass publishes the program it outlines, and a published program's types are what
-        // its callers read, so this is not a report-only path.
-        return settleDeclarations(*context_, result);
+        // its callers read, so this is not a report-only path. A commit delivers new graph
+        // versions; carry the region facts of `result` to the versions the last commit delivered.
+        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs moved;
+        const auto *compiled = settleDeclarations(*context_, result, &moved);
+        advanceTrackedGraphs(tracked, moved);
+        if (compiled) {
+            runtime::ProgramHold compiledHold(*context_, compiled);
+            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
+            if (contentGuard_) {
+                checkContentGuard(*context_, compiled);
+                os << "TILES_CONTENT_GUARD changed=absent unchanged=present\n";
+            }
+        }
+        return compiled;
     }
 };
 } // namespace
@@ -536,9 +642,9 @@ void registerTilesRegionTestPasses() {
     // passes that outline their calls keeps a test run from depending on that module being loaded.
     registerRegionTestOperators();
     const RegionTestKernels kernels = regionTestKernels();
-    // `reasons` and `declarations` are pass parameters, not environment variables: a reading a
-    // test cannot pass and assert is a reading no test pins, and a case that turns one on has to
-    // say so in its own args.
+    // `reasons`, `declarations` and `content_guard` are pass parameters, not environment variables:
+    // a reading a test cannot pass and assert is a reading no test pins, and a case that turns one
+    // on has to say so in its own args.
     {
         PassDescriptor descriptor;
         descriptor.readsTags = true;
@@ -546,12 +652,16 @@ void registerTilesRegionTestPasses() {
             PassParam{"reasons", PassParamType::Bool, false, "print per-operator region reasons"},
             PassParam{
                 "declarations", PassParamType::Bool, false,
-                "print the declarations of the operators in no region"}};
+                "print the declarations of the operators in no region"},
+            PassParam{
+                "content_guard", PassParamType::Bool, false,
+                "check that a commit carries region facts only to same-content graphs"}};
         descriptor.make = [compiled = kernels.compiledCall](
                               const core::context::context_ptr_t &ctx, const PassArgs &args) {
             return std::make_unique<RegionOutlineTestPass>(
                 ctx, compiled, std::optional<SegmentDeviceOps>{}, args.getBool("reasons"),
-                args.getBool("declarations"));
+                args.getBool("declarations"), /*outlinesForDevice=*/false,
+                args.getBool("content_guard"));
         };
         registerModulePass("test:test_outline_compiled", std::move(descriptor));
     }
