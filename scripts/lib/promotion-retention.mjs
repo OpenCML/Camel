@@ -31,7 +31,7 @@ import path from 'node:path'
 // checked out before the times moved to the record branch can still carry one, and a table left behind
 // is what the rule exists to remove -- it goes with the rest of its set.
 const SET = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)(-durations\.tsv|-reds\.tsv|\.record\.json)$/
-const KEEP = 2
+export const KEEP = 2
 
 /**
  * Removes every promotion's record set older than the kept ones (see above). Answers
