@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The publish step keeps the last three promotions' records -- the current one and the two before it
+ * The publish step keeps the last two promotions' records -- the current one and the one before it
  * -- and the rule lives in the tool rather than in whoever remembers to clean the reports directory.
  * These tests build report directories in a temporary tree, so the repository's own reports are not
  * touched, and they pin the two things a wrong retention gets wrong: which set goes, and whether a
@@ -36,26 +36,26 @@ function numbersIn(dir) {
     return [...new Set(present(dir).map((name) => Number(/-promotion-(\d+)/.exec(name)?.[1])).filter(Number.isInteger))].sort((a, b) => a - b)
 }
 
-test('five promotions and the fifth publishing: the two oldest sets go, the last three stay whole', (t) => {
+test('five promotions and the fifth publishing: the three oldest sets go, the last two stay whole', (t) => {
     const dir = scratch(t)
     for (const number of [1, 2, 3, 4, 5]) writeSet(dir, number)
     const first = dropOldPromotionRecords(dir, 5)
-    assert.deepEqual(first.dropped, [1, 2])
-    assert.deepEqual(first.kept, [5, 4, 3])
+    assert.deepEqual(first.dropped, [1, 2, 3])
+    assert.deepEqual(first.kept, [5, 4])
     for (const suffix of SUFFIXES) {
-        for (const number of [1, 2]) {
+        for (const number of [1, 2, 3]) {
             assert.equal(fs.existsSync(path.join(dir, `2026-12-05-promotion-${number}${suffix}`)), false, `promotion ${number}${suffix} is still there`)
         }
     }
-    assert.deepEqual(numbersIn(dir), [3, 4, 5])
-    // The three kept sets are whole: the timeout script reads the per-case times of exactly these
-    // three, so a set missing its durations table is a third of that reading gone.
-    for (const number of [3, 4, 5]) {
+    assert.deepEqual(numbersIn(dir), [4, 5])
+    // The two kept sets are whole: a set is one promotion, and half of one left behind is a count a
+    // reader cannot reconcile.
+    for (const number of [4, 5]) {
         for (const suffix of SUFFIXES) {
             assert.equal(fs.existsSync(path.join(dir, `2026-12-05-promotion-${number}${suffix}`)), true, `promotion ${number}${suffix} was removed`)
         }
     }
-    assert.equal(present(dir).length, 9)
+    assert.equal(present(dir).length, 6)
 })
 
 test('a second run on the same directory drops nothing and says nothing', (t) => {
@@ -65,37 +65,37 @@ test('a second run on the same directory drops nothing and says nothing', (t) =>
     const before = present(dir)
     const again = dropOldPromotionRecords(dir, 5)
     assert.deepEqual(again.dropped, [])
-    assert.deepEqual(again.kept, [5, 4, 3])
+    assert.deepEqual(again.kept, [5, 4])
     assert.deepEqual(present(dir), before)
 })
 
-test('four sets at publish: only the oldest goes', (t) => {
+test('four sets at publish: the two oldest go', (t) => {
     const dir = scratch(t)
     for (const number of [1, 2, 3, 4]) writeSet(dir, number)
     const result = dropOldPromotionRecords(dir, 4)
-    assert.deepEqual(result.dropped, [1])
-    assert.deepEqual(result.kept, [4, 3, 2])
-    assert.deepEqual(numbersIn(dir), [2, 3, 4])
+    assert.deepEqual(result.dropped, [1, 2])
+    assert.deepEqual(result.kept, [4, 3])
+    assert.deepEqual(numbersIn(dir), [3, 4])
 })
 
 test('the publish counts as present even before its record lands in this tree', (t) => {
     const dir = scratch(t)
     for (const number of [1, 2, 3, 4]) writeSet(dir, number)
     // The fifth promotion's records are committed on the measured tip, not here: the sets older than
-    // the current one and the two before it still go.
+    // the current one and the one before it still go.
     const result = dropOldPromotionRecords(dir, 5)
-    assert.deepEqual(result.dropped, [1, 2])
-    assert.deepEqual(result.kept, [5, 4, 3])
-    assert.deepEqual(numbersIn(dir), [3, 4])
+    assert.deepEqual(result.dropped, [1, 2, 3])
+    assert.deepEqual(result.kept, [5, 4])
+    assert.deepEqual(numbersIn(dir), [4])
 })
 
-test('a run behind by more than one drops every set beyond the kept three', (t) => {
+test('a run behind by more than one drops every set beyond the kept two', (t) => {
     const dir = scratch(t)
     for (const number of [1, 2, 3, 4, 5, 6]) writeSet(dir, number)
     const result = dropOldPromotionRecords(dir, 7)
-    assert.deepEqual(result.dropped, [1, 2, 3, 4])
-    assert.deepEqual(result.kept, [7, 6, 5])
-    assert.deepEqual(numbersIn(dir), [5, 6])
+    assert.deepEqual(result.dropped, [1, 2, 3, 4, 5])
+    assert.deepEqual(result.kept, [7, 6])
+    assert.deepEqual(numbersIn(dir), [6])
 })
 
 test('nothing but a promotion record set is touched, and a set missing a file still goes', (t) => {
@@ -108,7 +108,7 @@ test('nothing but a promotion record set is touched, and a set missing a file st
     // that promotion's, and half of it left behind is a count a reader cannot reconcile.
     fs.rmSync(path.join(dir, '2026-12-05-promotion-1.record.json'))
     const result = dropOldPromotionRecords(dir, 4)
-    assert.deepEqual(result.dropped, [1])
+    assert.deepEqual(result.dropped, [1, 2])
     assert.equal(fs.existsSync(path.join(dir, '2026-12-05-promotion-1-durations.tsv')), false)
     assert.equal(fs.existsSync(path.join(dir, '2026-12-05-promotion-1-reds.tsv')), false)
     assert.equal(fs.existsSync(path.join(dir, 'README.md')), true)

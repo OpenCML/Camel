@@ -3,9 +3,10 @@
 
 /**
  * The retention rule for promotion records, applied by the publish step itself instead of by whoever
- * remembers: a promotion's records are kept for the last three promotions -- the current one and the
- * two before it. The previous one is the next one's comparison, and the per-case times of those three
- * are what a timeout bound is read from; the ones before that are already out of date.
+ * remembers: a promotion's records are kept for the last two promotions -- the current one and the one
+ * before it. The next promotion compares against the current one, and the one before it stays until the
+ * current record has landed, so the tree always holds a comparison. The per-case times are on the record
+ * branches, not here, so nothing in this tree reads an older set.
  *
  * A promotion writes two files in the reports directory, both named `<date>-promotion-<n><suffix>`:
  * `-reds.tsv` (the red table the next promotion compares against) and `.record.json` (the record
@@ -16,8 +17,8 @@
  *
  * `justPublished` is the number the publish that calls this took, and it counts as present even when
  * its files are not in this tree yet -- the publish commits the record on the measured tip and the
- * merge seat lands it later. So the three sets kept are <n>, <n-1> and <n-2>, and everything older
- * goes: the steady state is three sets, and a publish never deletes its own record.
+ * merge seat lands it later. So the two sets kept are <n> and <n-1>, and everything older goes: the
+ * steady state is two sets, and a publish never deletes its own record.
  *
  * Files only: no git operation. The deletion is a tree change like any other and is carried by the
  * next commit. Nothing that is not a promotion record is touched: the dated reports of other runs
@@ -30,7 +31,7 @@ import path from 'node:path'
 // checked out before the times moved to the record branch can still carry one, and a table left behind
 // is what the rule exists to remove -- it goes with the rest of its set.
 const SET = /^\d{4}-\d{2}-\d{2}-promotion-(\d+)(-durations\.tsv|-reds\.tsv|\.record\.json)$/
-const KEEP = 3
+const KEEP = 2
 
 /**
  * Removes every promotion's record set older than the kept ones (see above). Answers
