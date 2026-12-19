@@ -288,6 +288,51 @@ check(
     `exit ${switchedOff.status}, stdout ${JSON.stringify(switchedOff.stdout)}, stderr ${JSON.stringify(switchedOff.stderr)}`
 )
 
+/** One run that prints the canonical graph instead of executing the program. */
+function runGraph(extraArgs, entry = 'main.cml') {
+    const result = spawnSync(
+        camel,
+        [...extraArgs, path.join(work, entry), 'std::jgir', 'canonical=true', 'std::nop'],
+        {
+            cwd: work,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 120000,
+        }
+    )
+    return result
+}
+
+function firstDifference(left, right) {
+    const common = Math.min(left.length, right.length)
+    let at = 0
+    while (at < common && left[at] === right[at]) at += 1
+    if (at === common && left.length === right.length) {
+        return 'the texts are equal'
+    }
+    const from = Math.max(0, at - 40)
+    return `at byte ${at}: ${JSON.stringify(left.slice(from, at + 80))} != ${JSON.stringify(right.slice(from, at + 80))}`
+}
+
+clearCache()
+const coldGraph = runGraph([])
+const warmGraph = runGraph([])
+const offGraph = runGraph(['--no-cache'])
+check(
+    'a warm run reads the graph a cold run wrote, byte for byte',
+    warmGraph.status === 0 &&
+        coldGraph.status === 0 &&
+        warmGraph.stdout === coldGraph.stdout,
+    `exit ${coldGraph.status}/${warmGraph.status}, ${coldGraph.stdout.length}/${warmGraph.stdout.length} bytes, ${firstDifference(coldGraph.stdout, warmGraph.stdout)}`
+)
+check(
+    'a run with --no-cache reads the graph a cold run wrote, byte for byte',
+    offGraph.status === 0 &&
+        coldGraph.status === 0 &&
+        offGraph.stdout === coldGraph.stdout,
+    `exit ${coldGraph.status}/${offGraph.status}, ${coldGraph.stdout.length}/${offGraph.stdout.length} bytes, ${firstDifference(coldGraph.stdout, offGraph.stdout)}`
+)
+
 // --- the phase report: the cold run misses every unit, the warm run hits the imported one -------
 
 clearCache()
