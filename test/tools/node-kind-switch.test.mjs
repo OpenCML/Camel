@@ -236,7 +236,7 @@ test('the cache answers the second run, --no-cache does not, and the reading is 
         const lanes = readTool(['--compile-commands', cc.file, '--jobs', '2'], env)
         assert.equal(lanes.code, 0, lanes.stderr)
         assert.match(lanes.stderr, /1 unit\(s\): 1 read, 0 without GCNodeKind, 0 unreadable/)
-        assert.match(lanes.stdout, /node_kind\.h: 1 switch\(es\), 11 arm\(s\)/, 'the header the unit includes is the row')
+        assert.match(lanes.stdout, /node_kind\.h: 1 switch\(es\), 12 arm\(s\)/, 'the header the unit includes is the row')
         assert.match(lanes.stdout, /cache 0 hit\(s\), 1 miss\(es\)/)
         const warm = readTool(['--compile-commands', cc.file], env)
         assert.equal(warm.code, 0, warm.stderr)
