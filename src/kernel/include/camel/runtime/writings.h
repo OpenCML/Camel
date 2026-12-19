@@ -167,12 +167,9 @@ struct Pattern {
     uint32_t var             = 0;
     bool constOnly           = false;
     /// Call (a right side, or a left side that matches a call): `args[0]` is the callee pattern,
-    /// a function value; the rest are its arguments. A right side's direct call of a declared
-    /// function has no callee value to match: `calleeGraph` names the graph the FUNC node calls,
-    /// and `args` are the arguments. `staticCall` says the call is expanded when the right side
-    /// is built.
+    /// a function value; the rest are its arguments. `staticCall` says the call is expanded when
+    /// the right side is built.
     bool staticCall          = false;
-    GraphId calleeGraph      = kInvalidGraphId;
     camel::core::OperId oper = camel::core::kNoOper;
     // Constant: the bits and the type; Var, Op, Compute: the type of the value (null: any type).
     // `value` is mutable because the patterns of a rule are compiled once and a collection during
@@ -201,10 +198,6 @@ Pattern patCompute(
     camel::core::type::Type *type, std::function<slot_t(std::span<const slot_t>)> compute,
     std::vector<Pattern> args);
 Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool staticCall = false);
-/// A right side's call of a declared function: the FUNC node `calleeGraph` names, with `args`.
-Pattern patDirectCall(
-    GraphId calleeGraph, std::vector<Pattern> args, camel::core::type::Type *type,
-    bool staticCall = false);
 
 class DraftWritings;
 

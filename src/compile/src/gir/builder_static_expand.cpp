@@ -90,10 +90,12 @@ node_handle_t Builder::expandStaticCall(
     const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs,
     FunctionType *calleeType, Type *expectedResult, bool negated) {
     (void)negated; // the caller negates the expanded value, as it negates an ordinary call's
-    // A rule's right side is expanded by the rewrite engine when the rule is applied: it has the
-    // values the match gave, and a marked step of a pattern is not done while the pattern is
-    // built. The call stays the CALL the engine reads.
-    if (buildingRuleRightSide()) {
+    // A rule's right side expands a direct `static` call of a function whose body the build holds,
+    // into the pattern, as it expands one anywhere else: when the right side is instantiated for
+    // the values the left side matched, the body is built here with those values. A call through a
+    // function parameter has no target graph to expand: it stays the CALL the rewrite engine
+    // expands with the values the match gave.
+    if (buildingRuleRightSide() && targetGraph == nullptr) {
         return nullptr;
     }
     const std::string shown  = writtenCallName(call);
