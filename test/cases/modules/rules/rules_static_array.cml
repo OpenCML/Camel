@@ -1,8 +1,8 @@
 /**
  * An array the left side matched as a `const` is a compile-time value for the right side: a
  * static call that spreads it into a literal and folds a `static loop` over the result is
- * unrolled while the replacement is built. The call and the array are gone from the rewritten
- * program, which prints the value the folded right side gives.
+ * inlined from the function-value graph the rule template holds when the rule is applied. The
+ * rewritten program prints the value the folded right side gives.
  */
 
 import { rewrite } from rewrite

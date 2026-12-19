@@ -758,7 +758,7 @@ ab4d52a751c95e25 ok src/stdlib/tree.cml
 607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
 09b7fbdbc95b6dc0 no src/stdlib/nn/signatures/nn.cml
-79ffe502b3330ff2 ok src/stdlib/rulesets/int8.cml
+dd575f8cd3173a31 ok src/stdlib/rulesets/int8.cml
 e6e7b4b634b29cae ok src/stdlib/rulesets/jvp.cml
 d4dce3ff1d451a69 ok src/stdlib/rulesets/probe_batch.cml
 e09e3ce27ad5316e ok src/stdlib/rulesets/probe_missing.cml

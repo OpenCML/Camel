@@ -290,6 +290,9 @@ struct Match {
     /// block's segment, principle 9.11); empty for an expression rule. A right-side anchor names
     /// its node by its index in this list.
     std::span<const gc_node_ref_t> segment;
+    /// The rule's parameter names, in the order of `vars`, when a right side is built or judged:
+    /// a matched value the right side reads at application time is named by this for a `why_not`.
+    std::span<const std::string> paramNames;
     /// The constant a variable's value has, if it has one.
     std::optional<std::pair<slot_t, camel::core::type::Type *>> constant(uint32_t var) const;
 };
