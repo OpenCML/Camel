@@ -48,6 +48,6 @@ tools.facts	facts.inspect_one_library	C-1216-229
 # All 8 are two entries of modules.json_value across four backends: the tests expect the
 # ConstantExpressionFaults warning a static operator fold used to emit when its kernel faults,
 # and the roll-back of a failed application (1c1907ea33) stops emitting it on that path by
-# ruling. Owned by C-1216-244; the fix is the two test entries following the ruled behaviour.
+# ruling. Owned by C-1216-244; the fix restores the warning on that fault path (tests unchanged), by D-1220-9.
 modules.json_value	json.decode_as.no_document	C-1216-244
 modules.json_value	json.kind.no_document	C-1216-244
