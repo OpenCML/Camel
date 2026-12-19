@@ -29,7 +29,6 @@
 #include "../graph/txn.h"
 
 #include "camel/compile/gir/rule_templates.h"
-#include "camel/compile/gir/static_expand.h"
 #include "camel/core/context/context.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
