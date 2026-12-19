@@ -477,7 +477,12 @@ class ConstantEvaluator {
         for (size_t i = 0; deferredRaw != nullptr && i < deferredRaw->size(); ++i) {
             deferredAt[(*deferredRaw)[i].index] = (*deferredRaw)[i].expr;
         }
-        const Type *elemType = arrayType->elemType();
+        Type *elemType = arrayType->elemType();
+        // A literal the front end leaves without an element type takes the type its known values
+        // give it. Only a literal whose element type is stated can say a spread's elements have
+        // another type than its own.
+        const bool concreteElem = elemType != nullptr && elemType->code() != TypeCode::Ref &&
+                                  elemType->code() != TypeCode::Void && !containsTypeVar(elemType);
         std::vector<data_ptr_t> values;
         values.reserve(array->raw().size());
         for (size_t i = 0; i < array->raw().size(); ++i) {
@@ -504,8 +509,8 @@ class ConstantEvaluator {
                         "a spread of the literal is an array whose length this evaluation does not "
                         "know");
                 }
-                if (elemType == nullptr || spreadType->elemType() == nullptr ||
-                    !elemType->equals(spreadType->elemType())) {
+                if (concreteElem && (spreadType->elemType() == nullptr ||
+                                     !elemType->equals(spreadType->elemType()))) {
                     fail(
                         EvalProblem::Construct,
                         {},
@@ -1397,13 +1402,17 @@ class ConstantEvaluator {
         }
 
         Type *elementType = nullptr;
-        if (Type *resultType = bound(node->dataType());
-            resultType != nullptr && resultType->code() == TypeCode::Array) {
-            const auto *arrayType = asArrayType(resultType);
-            if (arrayType != nullptr && arrayType->elemType() != nullptr &&
-                arrayType->elemType()->code() != TypeCode::Void &&
-                !containsTypeVar(arrayType->elemType())) {
-                elementType = arrayType->elemType();
+        // A repetition the front end leaves untyped carries no result type to read here; the
+        // values its rounds give say what the array's elements are then.
+        if (Type *written = node->dataType(); written != nullptr) {
+            if (Type *resultType = bound(written);
+                resultType != nullptr && resultType->code() == TypeCode::Array) {
+                const auto *arrayType = asArrayType(resultType);
+                if (arrayType != nullptr && arrayType->elemType() != nullptr &&
+                    arrayType->elemType()->code() != TypeCode::Void &&
+                    !containsTypeVar(arrayType->elemType())) {
+                    elementType = arrayType->elemType();
+                }
             }
         }
         ArrayDataFactory factory;
