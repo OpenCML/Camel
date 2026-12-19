@@ -113,4 +113,17 @@ mm.writings	rules.from_functions	C-1216-252
 # desc still says `first_of_list` holds an array (the case holds a function literal). Owned by
 # C-1216-255: report a local function value callee as such (or the body-level refusal) and update the
 # plan's expectation and desc without weakening the assertion. The 299 publish goes with this card.
+# Decision D-1220-48 (07:5x): the fix is not a message change. Per principle 6.5 a call to a known
+# function value is a pure computation with known inputs, so the evaluator folds it through the
+# closure value (first_of_list() -> 2, t.[2] = 30). The old case becomes a positive (compiles,
+# result 30); a new negative case (callee from a runtime argument or a read resource) keeps
+# FoldCallNotEvaluable and names the call and the construct it stopped at.
 compile.fold_calls	fold_calls.not_evaluable	C-1216-255
+# R1's third reading (2026-12-20 07:28, tip 19a11479e5, base ffc673bea5) has 181 reds: all 179 of
+# the 299 table, plus `runtime.range_function_value/range_function_value.element` (non-inlined prl
+# prints p=3,p=2,p=1,p=4 while nvm/fvm are `same True`; 299 passed; the second reading at load 36.7
+# failed the same way). Per D-1220-49 the prl output order must follow the graph's dependencies; an
+# order that changes with the load is a determinism defect, not a case to wave through. Owned by
+# C-1216-256 (root cause zero-build). R1's `modules.module_manifest/cache.rows` red was the test
+# expectation missing `pure`; R1's sixth commit fixes the expectation only (implementation correct).
+runtime.range_function_value	range_function_value.element	C-1216-256
