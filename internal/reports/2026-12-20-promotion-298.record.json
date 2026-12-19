@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 296,
-  "tip": "9f0408a1228f2279de3b6bd2d33a05eb1d656ede",
+  "promotion": 298,
+  "tip": "db4d4d25d6a0464f064cf779fdf7d151e3236f35",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/expression_depth.h (shared), src/compile/include/camel/compile/gct/types.h (shared), src/compile/include/camel/compile/typecheck/type_checker.h (shared), src/compile/src/gct/builder.h (shared), src/compile/src/gct/builder_expr.cpp (shared), src/compile/src/gct/types.cpp (shared) and 6 more changed)",
+    "why": "all (because src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_cache.cpp (shared), src/compile/src/gir/builder_generics.cpp (shared), src/compile/src/gir/program.cpp (shared) changed)",
     "note": "1258 entries of the fast layer declare more than one back end (4280 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1258,
     "copies": 4280,
@@ -293,6 +293,7 @@
       "test/plans/feat/modules/module_cache_numbers.plan.toml",
       "test/plans/feat/modules/module_cache_ownership.plan.toml",
       "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "test/plans/feat/modules/module_manifest.plan.toml",
       "test/plans/feat/modules/module_resolution.plan.toml",
       "test/plans/feat/modules/naive_in_expert_out.plan.toml",
       "test/plans/feat/modules/nn.plan.toml",
@@ -516,16 +517,16 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 487,
-    "hash": "38df1dcfd9e91a064ca3354bea565280cfc7601576fbe97621264da4cb28b995"
+    "count": 488,
+    "hash": "21eb689e0a3831c7e2b2be4ea9a66206137da296af0061ec4427da06a1021e61"
   },
   "jobs": 8,
-  "measured_at": "2026-12-19T20:03:49.317Z",
+  "measured_at": "2026-12-19T22:06:27.317Z",
   "readings": {
-    "total": 9147,
-    "pass": 8874,
-    "fail": 178,
-    "red": 178,
+    "total": 9150,
+    "pass": 8876,
+    "fail": 179,
+    "red": 179,
     "not_run": 0,
     "skip": 90,
     "known": 5,
@@ -539,15 +540,17 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-20-promotion-295-reds.tsv",
+    "against": "2026-12-20-promotion-297-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 6,
+    "unattributed_reds": [
+      "mm.writings rules.from_functions"
+    ],
+    "vanished_reds": 2,
     "unread_reds": 2,
     "unread_red_names": [
       "gpu.block_residency adam_three_rounds_cuda",
@@ -558,7 +561,7 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-20-promotion-296-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-20-promotion-298-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -571,19 +574,40 @@
     ],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-20-promotion-296-reds.tsv",
-  "red_table_rows": 178,
-  "durations_file": "internal/reports/2026-12-20-promotion-296-durations.tsv",
-  "durations_on": "record/promotion-296-9f0408a1228f",
-  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-296-reds.tsv",
-  "cards_read_at": "9f0408a1228f2279de3b6bd2d33a05eb1d656ede",
+  "red_table": "internal/reports/2026-12-20-promotion-298-reds.tsv",
+  "red_table_rows": 179,
+  "durations_file": "internal/reports/2026-12-20-promotion-298-durations.tsv",
+  "durations_on": "record/promotion-298-db4d4d25d6a0",
+  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-298-reds.tsv",
+  "new_red_names": [
+    "mm.writings rules.from_functions"
+  ],
+  "merges_in_range": [
+    "db4d4d25d6 generated files checked and regenerated on the merged tree",
+    "a6b5302338 Merge lane/release-0-3-0-c3-manifest into integration",
+    "c0844c4c35 Merge lane/release-0-3-0-node-kind-spellings into integration",
+    "225fed8d51 Merge fsh-dev into integration",
+    "fe5d59c31d docs: the card row's entry is the red table's test column, verbatim",
+    "eca552ca69 docs: the 06:00 report point, 297's publish, the 248 root cause and the cards",
+    "daa32ce226 generated files checked and regenerated on the merged tree",
+    "3efcfb29b9 Merge lane/release-0-3-0-unitcache-body-v4 into integration",
+    "9db51d16a7 Merge record/promotion-297-0552cbe88aa7 into integration",
+    "7e286dd15a docs: the unitcache card row names the entry with its plan prefix",
+    "aaea51c49d docs: 06:00 report point, the 297 verdict and its two cards, the work items and their branches"
+  ],
+  "cards_read_at": "57e4b7c2367e1f42f065f17c56d152fab494164c",
   "cards_at_publish": {
-    "read_at": "9f0408a1228f2279de3b6bd2d33a05eb1d656ede",
-    "known_by_card": [],
+    "read_at": "57e4b7c2367e1f42f065f17c56d152fab494164c",
+    "known_by_card": [
+      {
+        "case": "mm.writings rules.from_functions",
+        "card": "C-1216-252"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "b8c5d3710ddac7c858bde82ac1aca88f5ca00a97",
-  "pushed_develop_sha": "9f0408a1228f2279de3b6bd2d33a05eb1d656ede",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "0552cbe88aa76ea77f6f2ec2e71d1000f242d16b",
+  "pushed_develop_sha": "db4d4d25d6a0464f064cf779fdf7d151e3236f35",
+  "published_by": "promote.mjs publish, after the measurement"
 }
