@@ -20,8 +20,7 @@ void appendField(std::string &out, std::string_view field) {
 }
 
 void appendList(std::string &out, const std::vector<std::string> &fields) {
-    out += std::to_string(fields.size());
-    out += ':';
+    appendField(out, std::to_string(fields.size()));
     for (const std::string &field : fields) {
         appendField(out, field);
     }
@@ -40,13 +39,13 @@ const char *kindName(EnvEntryKind kind) {
 } // namespace
 
 std::string envEntryKey(const EnvEntryKey &key) {
-    std::string out = "env1";
+    std::string out;
     appendField(out, key.module);
     appendField(out, key.qualifiedName);
     appendField(out, key.signature);
-    appendField(out, kindName(key.kind));
     appendList(out, key.typeArguments);
     appendList(out, key.constArguments);
+    appendField(out, kindName(key.kind));
     return out;
 }
 

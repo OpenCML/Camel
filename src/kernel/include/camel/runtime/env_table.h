@@ -52,13 +52,14 @@ struct EnvEntryKey {
     bool operator==(const EnvEntryKey &other) const = default;
 };
 
-/// The stable string a by-name reference names an entry by. It is `env1` followed by four
-/// length-prefixed fields -- module, qualified name, signature, kind (`plain` or `instance`) -- and
-/// two counted lists, type arguments then constant arguments. A field is its decimal byte length,
-/// `:`, and its bytes; a list is its decimal count, `:`, and that many fields. Lengths make the
-/// string unambiguous without separators; the same function is what the by-name graph references
-/// will carry. The type and constant argument strings are the compiler's stable identities for
-/// those arguments, in declaration order; this function does not re-encode a type.
+/// The stable string a by-name reference names an entry by. It is the fields module, qualified
+/// name, signature, the type argument list, the constant argument list and the kind (`plain` or
+/// `instance`), in that order. A field is its decimal byte length, `:`, and its bytes; a list is
+/// its decimal count written as such a field, then that many argument fields. A plain function has
+/// two empty lists and ends `1:01:05:plain`; an instance ends `8:instance`. Lengths make the string
+/// unambiguous without separators. These are the manifest instance key's bytes: the type and
+/// constant argument strings are the compiler's stable identities for those arguments, in
+/// declaration order, and this function does not re-encode a type.
 std::string envEntryKey(const EnvEntryKey &key);
 
 /// One entry: its key and the graph it names. The graph is not owned; the program or its

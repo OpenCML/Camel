@@ -1,0 +1,58 @@
+id = "tools.envtable"
+order = 937
+tier = "fast"
+tags = ["feat", "tools", "module-cache", "cache"]
+
+# The environment table a load carries (`docs/design/module-cache/environment-table.cn.md` §3): one
+# immutable table per loaded module, holding the module's top-level functions and the generic
+# instances whose template it declares. Each table is read from the rows a load already has for its
+# units; a name is found in the table of its declaring module, and an import link reaches a target
+# table without copying its entries. The check compiles a fixture whose modules cover two overloads
+# and a non-exported function in a cacheable function-only module, a module with a top-level value
+# and type- and constant-argument instances requested by two modules, a type-only module with an
+# empty table, and an entry module; the loaded prelude and its types module also carry tables. It
+# reads the tables of a cold load and a cache-hit load, the links an importer follows, and the
+# graphs the entries name; the fixture's counts stop at its own five modules and the ambient tables
+# are held to the structural rules.
+#
+# The fixture and its expected counts live in `test/tools/envtable/main.cpp`; the check writes only
+# inside its scratch directory and prints counts and stable names, never a path, address or hash.
+
+[[tests]]
+name = "1a.table_membership"
+desc = "The tables of a cold load and a cache-hit load: the five fixture modules each have one table and thirteen entries in all, and the loaded ambient prelude and types modules have their tables too; purelib's table holds both overloads of `add` under one qualified name with different signatures and graphs, and its non-exported `hidden`; lib's table holds its two functions and two instances each of `scale` (differing type argument) and `keep` (same type argument, different constant argument), all under their template's name and table; a declared but unused function is a manifest row whose graph the program does not hold and is not an entry; no template declaration, top-level value or type is an entry and no instance is in a requester's table; the same tables come back from a load that takes the function-only module's body from its cache, and a builder refuses an undeclared module, a duplicate entry key, a missing graph, a module declared twice and an unknown import while allowing a self-import and a valid entry."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--membership"]
+expect_exit = 0
+expect_stdout_contains = ["envtable membership: ok tables=5 rows=13", "the program carries an environment table set", "the five fixture modules each have a table", "the ambient prelude and types modules have their tables", "the five fixture tables hold thirteen entries", "the two overloads of add are two entries in purelib's table", "the two overloads have different signatures", "a non-exported function is in its module's table", "a dead function row is not a table entry", "scale has two instances in its template's table", "the two scale instances differ by their type argument", "keep has two instances in its template's table", "the two keep instances differ by their constant argument", "a plain key is the manifest byte order with empty argument lists", "an instance key is the manifest byte order with its arguments and kind", "a template declaration is not an entry; only its instances are", "an instance is in the table of its template's module, not a requester's", "a top-level value or a type is not a table entry", "the function-only module left a container beside its source", "the cache-hit load gives the same tables as the cold load", "the cache-hit load keeps purelib's three function entries", "an entry for an undeclared module is refused", "a duplicate entry key is refused", "a module declared twice is refused", "an import to an undeclared module is refused", "a module's self-import is allowed and links nothing", "a valid entry builds a table that finds its own key"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1a.import_reads_target_table"
+desc = "An import link reaches the target module's table in the same set and copies nothing: main's table links the modules whose plain and instance entries it names and the ambient modules whose names it uses, other's table links its one imported module, and the modules with no imports have no links; an entry is found in its own table and not in the importer's, the importer reads the target's own entry through the link for a plain function, an instance of another module's template and a second requester's function, an instance stays in its template's table, links are sorted with one target per module, and an unknown key is answered by no table."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--imports"]
+expect_exit = 0
+expect_stdout_contains = ["envtable imports: ok tables=5 rows=13", "main's table links the modules whose entries it names", "main links only the modules it imports, its named targets and the ambient modules", "other's table links its one imported module", "purelib's table links nothing", "lib's table links nothing", "the type-only module's table links nothing", "import links are sorted by target module key", "a table links a target module at most once", "an import link names another table in the same set", "an import link points at the table of the module it names", "the importer's own table does not hold the target's entry", "the importer reads the target table's entry through its import link", "the importer reads a second target module's entry through its import link", "the requester reads an instance from its template's table through its import link", "an instance requested by the importer stays in its template's table", "the importer reads a second requester's function through its import link", "a target table does not answer an unknown key", "an importer does not answer an unknown key"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1a.table_build_adds_no_graph"
+desc = "A table names only graphs the load already built: every entry's graph is one the program holds at its id and has a name, the entries name distinct graphs and there are as many entries as named graphs, the program's root is not an entry, a lookup adds neither a graph nor a node, and building a table set over an existing graph adds no graph or node to the program while a lookup and the fresh set leave the load's tables unchanged."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--no-graph"]
+expect_exit = 0
+expect_stdout_contains = ["envtable no-graph: ok tables=5 rows=13", "the program has graphs and nodes to read", "every table entry names a graph the program already has", "the table entries name distinct graphs", "the number of distinct graphs named by entries is the number of entries", "a table lookup adds no graph and no node", "a table set can be built over a graph the program already has", "building a table set adds no graph to the program", "the lookup and the fresh table set do not change the load's tables"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
