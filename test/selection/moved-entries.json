@@ -4020,6 +4020,11 @@
           "plan": "test/plans/feat/modules/onnx.plan.toml",
           "split": false,
           "derived": true
+        },
+        {
+          "old": "tools.selfchecks/selfchecks.oversight_test_time",
+          "removed": true,
+          "why": "The oversight checks now run by hand through `internal/tools/camel-oversight/self-check.mjs`, so the plan no longer starts this test (66b8994c96)."
         }
       ]
 }
