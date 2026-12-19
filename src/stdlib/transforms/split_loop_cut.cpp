@@ -969,8 +969,11 @@ bool readLoopCut(
         // callee's own type says so (the one reading `jvpValueCountOf`), not a bit record on the
         // call.
         const auto callReadsTangents = [&](gc_node_ref_t node) -> bool {
-            if (node >= function->nodeCount() || function->node(node) == nullptr ||
-                function->node(node)->kind != rt::GCNodeKind::Call) {
+            if (node >= function->nodeCount() || function->node(node) == nullptr) {
+                return false;
+            }
+            const rt::GCNodeKind kind = function->node(node)->kind;
+            if (kind != rt::GCNodeKind::Func && kind != rt::GCNodeKind::Call) {
                 return false;
             }
             const auto *callee = calleeGraphOf(*function, program, node);
