@@ -1,0 +1,18 @@
+/**
+ * A function value written in a body is known while the graph is built: `step` is a function
+ * literal bound in `first_of_list`, and its call `step(1)` is a pure computation over the known
+ * value 1. The build folds it to 2 and `t.[first_of_list()]` selects the element at 2, which is
+ * 30 (design principles 6.5).
+ */
+
+func first_of_list() => int {
+    let step = func (n: int) => int {
+        return n + 1
+    }
+    return step(1)
+}
+
+func main() sync {
+    let t = (10, 20, 30)
+    println(t.[first_of_list()])
+}

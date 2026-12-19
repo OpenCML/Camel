@@ -49,6 +49,19 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
+name = "fold_calls.function_value_is_called"
+desc = "A function value written in a function body is known while the graph is built: `step` is a function literal bound in `first_of_list`, and its call `step(1)` is a pure computation over the known value 1. The build folds it to 2, so the static key `t.[first_of_list()]` selects 30. A known function value is called through its closure, not left as a call no declaration names."
+kind = "behavior"
+case = "../../../cases/compile/fold_calls/function_value_is_called.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "30\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
 name = "fold_calls.argument"
 desc = "A call whose argument is a parameter of the enclosing function is not a constant: the static key `t.[half(n)]` is refused as FoldCallArgumentNotConstant and names `half`, saying which name it reads."
 kind = "negative"
@@ -102,14 +115,14 @@ timeout_ms = 8000
 
 [[tests]]
 name = "fold_calls.not_evaluable"
-desc = "A body the build-time evaluator cannot read is not folded: `first_of_list` holds an array, which is not one of the constructs a `when` condition's evaluator handles, so the static key `t.[first_of_list()]` is FoldCallNotEvaluable, naming the call and the construct it stopped at, rather than guessing a value."
+desc = "A known function value can still read a value the build does not know: `step` is a function literal passed to `first_of_list`, which calls it, but `step` reads `g`, a parameter of `pick` that is not known while `pick` is built. The static key `t.[first_of_list(...)]` is FoldCallNotEvaluable, naming `step` and the runtime name `g` its body reads, rather than guessing a key."
 kind = "negative"
 case = "../../../cases/compile/fold_calls/not_evaluable.cml"
 args = ["${case}"]
 expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::FoldCallNotEvaluable"
 expect_diagnostic_line = 17
-expect_output_contains = ["The call of 'first_of_list' cannot be evaluated at build time", "does not read"]
+expect_output_contains = ["The call of 'step' cannot be evaluated at build time", "the callee is a function value", "reads 'g'", "not a compile-time constant"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
