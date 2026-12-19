@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 297,
-  "tip": "0552cbe88aa76ea77f6f2ec2e71d1000f242d16b",
+  "promotion": 299,
+  "tip": "ffc673bea5aade706d615a1d814893678ffd8c0d",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/compile/include/camel/compile/cache/unit_body.h (shared), src/compile/src/gir/builder.cpp (shared), src/compile/src/gir/builder.h (shared), src/compile/src/gir/builder_cache.cpp (shared), src/compile/src/gir/builder_expr.cpp (shared), src/compile/src/gir/builder_generics.cpp (shared) and 10 more changed)",
+    "why": "all (because src/kernel/execute/camel_pass_applier.cpp (exec), src/kernel/execute/pass.cpp (exec), src/compile/include/camel/compile/gct/literal_entering.h (shared), src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/src/const_eval.cpp (shared), src/compile/src/const_eval.h (shared) and 14 more changed)",
     "note": "1258 entries of the fast layer declare more than one back end (4280 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1258,
     "copies": 4280,
@@ -293,6 +293,7 @@
       "test/plans/feat/modules/module_cache_numbers.plan.toml",
       "test/plans/feat/modules/module_cache_ownership.plan.toml",
       "test/plans/feat/modules/module_cache_unit_root.plan.toml",
+      "test/plans/feat/modules/module_manifest.plan.toml",
       "test/plans/feat/modules/module_resolution.plan.toml",
       "test/plans/feat/modules/naive_in_expert_out.plan.toml",
       "test/plans/feat/modules/nn.plan.toml",
@@ -516,18 +517,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 487,
-    "hash": "b507d48e661f2b0c3e85f94ede6cd6f7644139973298b578a6266e0306df970a"
+    "count": 488,
+    "hash": "f80f04635f65975cd1f7c92b600807870fbe3cb982e285b2c8b5d8b4fe2b0721"
   },
   "jobs": 8,
-  "measured_at": "2026-12-19T20:56:02.132Z",
+  "measured_at": "2026-12-19T23:12:39.100Z",
   "readings": {
-    "total": 9148,
-    "pass": 8873,
-    "fail": 180,
-    "red": 180,
+    "total": 9161,
+    "pass": 8896,
+    "fail": 179,
+    "red": 179,
     "not_run": 0,
-    "skip": 90,
+    "skip": 81,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -539,29 +540,27 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-20-promotion-296-reds.tsv",
+    "against": "2026-12-20-promotion-298-reds.tsv",
     "baseline_note": null,
-    "new_reds": 2,
+    "new_reds": 1,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
     "unattributed_reds": [
-      "compile.tags place.values",
-      "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
+      "compile.fold_calls fold_calls.not_evaluable"
     ],
-    "vanished_reds": 0,
-    "unread_reds": 2,
+    "vanished_reds": 2,
+    "unread_reds": 1,
     "unread_red_names": [
-      "gpu.block_residency adam_three_rounds_cuda",
       "tools.facts facts.inspect_both_libraries"
     ],
-    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
+    "unread_note": "baseline read all, this reading read all; 1 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-20-promotion-297-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-20-promotion-299-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
@@ -574,42 +573,38 @@
     ],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-20-promotion-297-reds.tsv",
-  "red_table_rows": 180,
-  "durations_file": "internal/reports/2026-12-20-promotion-297-durations.tsv",
-  "durations_on": "record/promotion-297-0552cbe88aa7",
-  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-297-reds.tsv",
+  "red_table": "internal/reports/2026-12-20-promotion-299-reds.tsv",
+  "red_table_rows": 179,
+  "durations_file": "internal/reports/2026-12-20-promotion-299-durations.tsv",
+  "durations_on": "record/promotion-299-ffc673bea5aa",
+  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-299-reds.tsv",
   "new_red_names": [
-    "compile.tags place.values",
-    "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read"
+    "compile.fold_calls fold_calls.not_evaluable"
   ],
   "merges_in_range": [
-    "0552cbe88a the tree the batch pushes is checked and regenerated",
-    "b68e0c3881 Merge fsh-dev into integration",
-    "f1633111ae docs batch: the record of the promotion that found no new red, the checks after it, and the C3/A batch",
-    "a1f31c3112 Bring fsh-dev into the construction tree: the environment-table pages and the tool and records commits it carried (the pages' content is already in the tree; the two tool commits landed through the retention and pass-declaration pins; this merge makes the branch's history reachable)",
-    "aba2b4be55 generated files checked and regenerated on the merged tree",
-    "e0f00ef7b5 Merge lane/release-0-3-0-tangent-tuple into integration",
-    "d2defc7fe5 Merge lane/release-0-3-0-module-cache-c3 into integration",
-    "acd1cec658 Merge record/promotion-296-9f0408a1228f into integration"
+    "ffc673bea5 generated files checked and regenerated on the merged tree",
+    "0b42db4a0b Merge lane/release-0-3-0-fe-s1-3 into integration",
+    "3c8c3ecf67 Merge fsh-dev into integration",
+    "ea25939eb2 generated files checked and regenerated on the merged tree",
+    "154a0b4f01 Merge lane/release-0-3-0-rules-budget into integration",
+    "63523c25dd generated files checked and regenerated on the merged tree",
+    "48b7379530 Merge lane/release-0-3-0-const-array-12 into integration",
+    "94879db4e1 Merge record/promotion-298-db4d4d25d6a0 into integration",
+    "57e4b7c236 docs: the 298 reading, its new red and card, batches 19-21 and the lanes' state"
   ],
-  "cards_read_at": "7e286dd15a1311f98983b92086e19a4ea75a148e",
+  "cards_read_at": "1db3ccced4f82d358faa87550925e7a386f3d8a2",
   "cards_at_publish": {
-    "read_at": "7e286dd15a1311f98983b92086e19a4ea75a148e",
+    "read_at": "1db3ccced4f82d358faa87550925e7a386f3d8a2",
     "known_by_card": [
       {
-        "case": "compile.tags place.values",
-        "card": "C-1216-248"
-      },
-      {
-        "case": "tools.unitcache tools.unitcache.body_bytes_survive_a_write_and_a_read",
-        "card": "C-1216-246"
+        "case": "compile.fold_calls fold_calls.not_evaluable",
+        "card": "C-1216-255"
       }
     ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "9f0408a1228f2279de3b6bd2d33a05eb1d656ede",
-  "pushed_develop_sha": "0552cbe88aa76ea77f6f2ec2e71d1000f242d16b",
+  "develop_before": "db4d4d25d6a0464f064cf779fdf7d151e3236f35",
+  "pushed_develop_sha": "ffc673bea5aade706d615a1d814893678ffd8c0d",
   "published_by": "promote.mjs publish, after the measurement"
 }
