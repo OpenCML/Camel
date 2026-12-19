@@ -1,0 +1,48 @@
+/**
+ * A rule's right side may not hold a direct `static` call of a function that has an effect or
+ * touches a resource: the call is a function value there and is expanded when the rule is
+ * applied, so the effect is refused as a rule error at the rule. The engine answers with the
+ * error value `RuleInvalid` and the run ends without a crash.
+ */
+
+import { Graph, Node, nodes, add_constant } from graph
+import { rewrite } from rewrite
+import { exit } from process
+
+rule add_zero(x: int) when true { x + 0 => static publishes(x) }
+
+func publishes(x: int) => int sync {
+    let p = redex
+    let published = edit d = p {
+        add_constant(d, 1)
+        println('added node ', len(nodes(d)))
+    }
+    return match published {
+        case error e => sync {
+            println('inner error value: ', e.kind)
+            return x
+        }
+        case q => sync {
+            println('inner ok')
+            return x
+        }
+    }
+}
+
+func redex(x: int) => int {
+    return x + 0
+}
+
+func main() sync {
+    let p = redex
+    match p->rewrite<[add_zero]> {
+        case error e => sync {
+            println('outer error value: ', e.kind, ' | ', e.message)
+            exit(1)
+        }
+        case q => sync {
+            println('rewritten')
+            exit(0)
+        }
+    }
+}

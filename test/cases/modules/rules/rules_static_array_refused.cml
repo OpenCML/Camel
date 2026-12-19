@@ -1,7 +1,7 @@
 /**
- * An array whose elements are not constant leaves is not a compile-time value: a rule whose right
- * side reads such an array as a `const` abandons the application and its `why_not` names the value
- * and the reason, while the program keeps the call it could not rewrite.
+ * An array of tuples is a value, but its elements cannot be read as compile-time constants: a
+ * rule whose right side reads such an array as a `const` abandons the application and its
+ * `why_not` names the value and the reason, while the program keeps the call it could not rewrite.
  */
 
 import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph

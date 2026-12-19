@@ -1025,6 +1025,7 @@ RewriteStats DraftWritings::rewrite(
                         std::vector<gc_node_ref_t> rhsStatements;
                         gc_node_ref_t made = kInvalidNodeRef;
                         Match buildMatch{*this, node, match.bind, match.remainder, match.segment};
+                        buildMatch.paramNames = match.rule->paramNames;
                         try {
                             made = build(match.rule->rhs, buildMatch, base, &rhsStatements);
                         } catch (const RuleSkipped &) {
@@ -1158,6 +1159,7 @@ RewriteStats DraftWritings::rewrite(
                         // rewrite, and the preview goes back before the next candidate is measured.
                         greedy_ = false;
                         Match buildMatch{*this, node, match.bind, match.remainder, match.segment};
+                        buildMatch.paramNames = match.rule->paramNames;
                         made    = build(match.rule->rhs, buildMatch, base, &rhsStatements);
                         greedy_ = savedGreedy;
                         if (made == kInvalidNodeRef || made == node) {
@@ -1446,6 +1448,7 @@ RewriteStats DraftWritings::rewrite(
                     std::vector<gc_node_ref_t> rhsStatements;
                     try {
                         Match buildMatch{*this, node, chosen, chosenRemainder, again->segment};
+                        buildMatch.paramNames = rule.paramNames;
                         made = build(rule.rhs, buildMatch, base, &rhsStatements);
                     } catch (const RuleSkipped &) {
                         // The right side was abandoned partway through building it (a constant of the

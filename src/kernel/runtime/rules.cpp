@@ -377,7 +377,13 @@ class SideReader {
                 fail("has a call with a context argument");
             }
             Pattern callee = term(arguments.with[0]);
-            callee.type    = nullptr;
+            // A function value the rule template holds keeps its own function type: it is the
+            // value the right side materializes as the call's callee, and its type is what makes
+            // the collector trace (and relocate) the function graph behind it. A callee that is
+            // a parameter is matched by what the target call holds, not by a type of the rule.
+            if (callee.kind != Pattern::Kind::Constant) {
+                callee.type = nullptr;
+            }
             // A rule's right side may not hold a direct `static` call of a function that has an
             // effect or touches a resource: the call is a function value here (it is expanded
             // from the graph the value names when the rule is applied), so the effect is not

@@ -25,6 +25,7 @@
 #pragma once
 
 #include "camel/compile/gct.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
 #include "gct/const_value.h"
 
@@ -1402,9 +1403,18 @@ class ConstantEvaluator {
         }
 
         Type *elementType = nullptr;
-        // A repetition the front end leaves untyped carries no result type to read here; the
-        // values its rounds give say what the array's elements are then.
-        if (Type *written = node->dataType(); written != nullptr) {
+        // The repetition node's own type is recorded beside the tree; its payload holds the
+        // element names, not a `TYPE` node, so `node->dataType()` would read those names as a
+        // type. A repetition the front end leaves untyped carries no record; the values its
+        // rounds give say what the array's elements are then.
+        Type *written = nullptr;
+        if (const GCT::Tree *tree = GCT::Tree::of(node); tree != nullptr) {
+            const GCT::Tree::NodeId id = tree->idOf(node);
+            if (id != GCT::Tree::kInvalidNodeId) {
+                written = tree->typed().typeOf(id);
+            }
+        }
+        if (written != nullptr) {
             if (Type *resultType = bound(written);
                 resultType != nullptr && resultType->code() == TypeCode::Array) {
                 const auto *arrayType = asArrayType(resultType);
