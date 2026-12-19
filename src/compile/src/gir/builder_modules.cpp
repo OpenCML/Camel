@@ -905,13 +905,10 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
         std::move(resolver));
 }
 
-void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
-    std::unordered_set<std::string> exported;
-    if (exportList != nullptr) {
-        for (size_t i = 0; i < exportList->exportCount(); ++i) {
-            exported.insert(Reference(exportList->exportName(i)).toString());
-        }
-    }
+void Builder::exportNativeOperators() {
+    // Whether the module's export list names a group is the name table's reading of it; this
+    // builds the groups of the names it marks exported.
+    const camel::compile::name::ModuleNames *names = currentNames();
     for (auto &group : currentUnit()->nativeOperators) {
         if (group.rules.empty()) {
             continue;
@@ -923,7 +920,7 @@ void Builder::exportNativeOperators(const GCT::node_ptr_t &exportList) {
         // operator of the module, so it is registered as a private entity: `inspect --ops` lists
         // it marked private and the reference checker verifies its signature and its purity
         // against this registration, so a kernel nobody exported does not escape them.
-        const bool isExported = exported.contains(group.name);
+        const bool isExported = names != nullptr && names->isExported(group.name);
         if (context_->preludeModule() != nullptr &&
             currentUnit()->module == context_->preludeModule()) {
             // The rules of the prelude join the built-in group of their name, which every module
@@ -1562,98 +1559,49 @@ std::optional<camel::core::module::entity> Builder::ownNativeEntity(const Refere
     return module_->getNativeEntity(ref);
 }
 
-void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
-    // Whether a top-level function of this name carries decorators: its exported form is the
-    // decorated function, which exists once its body is built (the second call).
-    const auto isDecorated = [&](const std::string &name) {
-        for (const auto &declaration : currentUnit()->declarations) {
-            if (declaration->graph == nullptr || declaration->names.front() != name) {
-                continue;
-            }
-            if (!appliedDecoratorsOf(declaration->gct).empty()) {
-                return true;
-            }
-        }
-        return false;
-    };
+void Builder::exportDeclarations(bool decorated) {
+    // The name table read the export list once, at the name phase: each name's form and whether
+    // a pass becomes a value of the module were decided there. This builds the entity each entry
+    // names; it does not classify a name again. The second call (`decorated`) exports the names
+    // whose form is the decorated function, which exists once its body is built.
+    const camel::compile::name::ModuleNames *names = currentNames();
+    if (names == nullptr) {
+        return;
+    }
     bool failed = false;
-    for (size_t i = 0; i < gct->exportCount(); ++i) {
-        const Reference ref(gct->exportName(i));
-        const std::string name = ref.toString();
-        if (currentUnit()->passDeclarations.contains(name)) {
-            // A pass is a function transform (design principles 9.1), so a pass a program may call
-            // is a value of the module: `f->std::opt` names it and a call applies it through the
-            // kernel the command line's word reaches. It becomes a name the module answers for when
-            // the module answers under it and nowhere else -- this is that reading, and it is why
-            // the question is asked here: the name's whole set of declarations is known now (the
-            // graphs and the templates of the module), and a declaration read on its own cannot see
-            // the function another declaration of the same name has.
-            //
-            // Two conditions, both of the tables rather than of a list here. First, the pass's
-            // call: a pass a program may call is one its module answers a call for, and the
-            // module's answer is its registration -- the kernel it files at load
-            // (`registerModulePass`), which the executor of its protocol answers with the general
-            // pass entry (`Executor::find`, pass_call_operator.cpp). The question is asked through
-            // `findWithoutImport` and not of the operator table alone, because a pass of the core
-            // (`std:cxx::cse`) and a pass of a module of its own (`transforms:reinterp`) are
-            // answered by their own executors, and neither is a line of this file. A name no
-            // module answers is not a value: a pass nothing implements is refused as unloaded,
-            // where the declaration is read.
-            // Second, the name: `onnx::export_model` is a function that writes a model beside a
-            // pass that writes the program's, so the name belongs to the function's call form and
-            // its parameter defaults; declaring the pass as the name's operator would publish the
-            // pass's own parameters over them.
-            //
-            // The declaration this name was written as is what the entity is made from, and this
-            // list walks the module, so it is the name's recorded declaration and not this node
-            // (the module's) whose type and resources are read.
-            const std::string passUri = currentUnit()->module->name() + ":" + name;
-            const bool callable =
-                context_ != nullptr && context_->execMgr().findWithoutImport(passUri).has_value();
-            const bool nameIsThePass =
-                !graphsAt(name).has_value() && !templateScope_->get(name).has_value();
-            const auto declaration = currentUnit()->passDeclarationNodes.find(name);
-            // A pass is a value through the operator its module registered for a call of it, and
-            // that entry is the general pass call, which declares no resources of its own: what the
-            // declaration states (`uses var driver`) is therefore what the operator's type carries,
-            // and `declareNativeOperator` publishes it from the declaration (design principles 9.3,
-            // `f->tiles::compile`). So a pass that states its resources is a value like any other,
-            // and taking the name is not refused.
-            if (callable && nameIsThePass &&
-                declaration != currentUnit()->passDeclarationNodes.end() &&
-                !currentUnit()->passOperatorDeclarations.contains(name) &&
-                !module_->getNativeEntity(ref).has_value()) {
-                declareNativeOperator(declaration->second);
+    for (const camel::compile::name::ExportEntry &entry : names->exports) {
+        const Reference ref(entry.name);
+        const std::string &name = entry.name;
+        if (entry.form == camel::compile::name::ExportForm::Pass) {
+            // A pass is a value of the module through the operator its module registered for a
+            // call of it (`passExportable`, decided by the name table): the declaration it was
+            // written as is published as that operator, and its rules are exported here, where
+            // they were made.
+            if (entry.passExportable && entry.passDeclaration != nullptr &&
+                !currentUnit()->passOperatorDeclarations.contains(name)) {
+                declareNativeOperator(entry.passDeclaration);
                 currentUnit()->passOperatorDeclarations.insert(name);
-                // The module's operators were exported before this list was walked (`program.cpp`
-                // exports them first, then the declarations), so the rule recorded just now is
-                // exported here, where it was made: the list's own pass, and the one the export
-                // list names. The scan is the same one, over the groups that still hold rules.
-                exportNativeOperators(gct);
+                exportNativeOperators();
             }
             // The entity, when the declaration made one, was exported where the declaration was
             // read; this list has nothing further to say under the name.
             continue;
         }
-        if (currentUnit()->operatorOnlyNames.contains(name) && !graphsAt(name).has_value() &&
-            !templateScope_->get(name).has_value()) {
-            // A name whose rules are the built-in operator's own, and nothing else of the module's
-            // (the prelude's `#op` declarations): the module exports no entity under it. A name it
-            // also declares with a body is one overload set (design principles 6.4), so the
-            // functions of the name are exported below like any other name's -- skipping them here
-            // exported the built-in group alone and the functions were lost on import.
+        if (entry.form == camel::compile::name::ExportForm::Skip) {
+            // A name whose rules are the built-in operator's own (the prelude's `#op`
+            // declarations): the module exports no entity under it.
             continue;
         }
-        if (isDecorated(name) != decorated) {
+        if (entry.decorated != decorated) {
             continue;
         }
-        if (ref.plain() && camel::core::isOverloadableOperatorGroup(ref.ident())) {
+        if (entry.form == camel::compile::name::ExportForm::OperatorOverloads) {
             // `export func operator +`: every module that imports this one receives its
             // overloads (Module::importedOperatorOverloads).
-            exportOperatorOverloads(ref.ident(), gct);
+            exportOperatorOverloads(ref.ident(), entry.origin);
             continue;
         }
-        if (decorated) {
+        if (entry.form == camel::compile::name::ExportForm::Decorated) {
             auto optDecorated = decoratedGraphAt(name);
             if (!optDecorated.has_value()) {
                 continue; // its body is in error, which was reported
@@ -1663,7 +1611,6 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                 // The name stands for the decorated function and for the other functions of it
                 // at once -- a call chooses among them by the parameters of what the decorators
                 // returned (design principles 4.4) -- so both are exported as one entity.
-                // Exporting the decorated one alone dropped the others without a word.
                 program_->exports_->exportEntity(
                     *module_,
                     ref,
@@ -1679,34 +1626,41 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                     eraseCompileGraph(optDecorated.value())));
             continue;
         }
-        if (auto declared = module_->declaredTag(name); declared.has_value()) {
+        if (entry.form == camel::compile::name::ExportForm::Tag) {
             // A tag is a name the module exports like any other (design principles 6.2): a module
             // that imports it gets the tag itself, so a `#` use of it resolves there.
-            program_->exports_->exportEntity(
-                *module_,
-                ref,
-                camel::core::module::detail::EntityAccess::makeTag(*declared));
+            if (auto declared = module_->declaredTag(name); declared.has_value()) {
+                program_->exports_->exportEntity(
+                    *module_,
+                    ref,
+                    camel::core::module::detail::EntityAccess::makeTag(*declared));
+            }
             continue;
         }
-        if (auto optType = currentUnit()->typeDecls.find(ref);
-            optType != currentUnit()->typeDecls.end()) {
+        if (entry.form == camel::compile::name::ExportForm::Type ||
+            entry.form == camel::compile::name::ExportForm::NativeOnly ||
+            entry.form == camel::compile::name::ExportForm::Resource) {
             // A type declaration is the module's own and was exported when its construction tree
-            // was built (GCT, Module::exportType); it means the same in every program, so the
-            // program's table does not name it again.
+            // was built (GCT, Module::exportType); a body-less declaration's operator group is
+            // the module's own entity, exported when the declarations were read (step 1); a
+            // resource's export flag was set by the declaration of the module. None is written
+            // into the program's table again.
             continue;
         }
-        if (module_->getNativeEntity(ref).has_value()) {
-            // A body-less declaration: its operator group is the module's own entity, exported
-            // when the declarations of the module were read (step 1). A name that is also
-            // declared with a body is one overload set (design principles 6.4), so it does not
-            // stop here: the functions of the name are exported below, into the same name, and
-            // ProgramExports::exportedEntity answers an importer with the whole set. Stopping
-            // here exported the group alone, and the functions of the name were lost on import.
-            if (!graphsAt(name).has_value() && !templateScope_->get(name).has_value()) {
+        if (entry.form == camel::compile::name::ExportForm::Unresolved) {
+            if (isPoisonedName(name)) {
+                failed = true;
                 continue;
             }
+            diags_->of(SemanticDiag::UnresolvedReference).atOrigin(entry.origin).commit(name);
+            failed = true;
+            continue;
         }
-        if (auto value = currentUnit()->values.find(name); value != currentUnit()->values.end()) {
+        // Value, Functions or Generic: the form the name table read; the handles are the
+        // declaration's and the scopes'. The order is the declaration's: a value, then the
+        // functions' graphs, then the templates.
+        if (const auto value = currentUnit()->values.find(name);
+            value != currentUnit()->values.end()) {
             TopLevelDeclaration &declaration = *value->second;
             // A value of the top level is a node of the root graph, which every module of the
             // program builds into: the importing module captures that very node, made when
@@ -1741,19 +1695,13 @@ void Builder::exportDeclarations(const GCT::node_ptr_t &gct, bool decorated) {
                     genericTemplatePayloadOf(optTemplate.value())));
             continue;
         }
-        if (module_->resource(ref) != nullptr) {
-            // A resource the module declares is exported like a name of another kind (design
-            // principles 10.2): a module that imports it writes it bare in a clause after
-            // `import { r } from m`, or through the module (`m::r`). The clause resolution reads
-            // the resource and its export flag, which the declaration of the module already set,
-            // so nothing of it is written into the program's table.
-            continue;
-        }
+        // Nothing of the module answers under the name: the declaration that should have is in
+        // error (poisoned) or the name is unresolved.
         if (isPoisonedName(name)) {
             failed = true;
             continue;
         }
-        diags_->of(SemanticDiag::UnresolvedReference).atOrigin(gct->origin()).commit(name);
+        diags_->of(SemanticDiag::UnresolvedReference).atOrigin(entry.origin).commit(name);
         failed = true;
     }
     if (failed) {

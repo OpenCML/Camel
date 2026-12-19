@@ -143,10 +143,11 @@ expect_stdout_matches = ["^VALUE 0\\.060266254548775364$", "^ENGINE_VALUE 0\\.06
 # holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual"
-desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run. Each reading is taken after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back. `churn(30)` fills the heap that collection takes back, so the sizes that decide when a collection happens stay pinned here: the reading is the residual, not one number of collections."
+desc = "rq3 rnn_residual at n=10: the blocks the pullback keeps alive and their bytes, and none for the forward-only run. Each reading is taken after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back. `churn(30)` fills the heap that collection takes back, so the sizes that decide when a collection happens stay pinned here: the reading is the residual, not one number of collections. The scale stays until it comes down, so it runs in the slow layer for now."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
 args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "${backend}", "--arg", "n=10"]
 backends = ["fvm", "nvm", "jit", "prl"]
+tier = "slow"
 timeout_ms = 300000
 expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 
@@ -157,11 +158,11 @@ expect_stdout_matches = ["^RESIDUAL n=10 live_blocks=52 bytes=26624$", "^RESIDUA
 # program computes, and that the forward-only run holds none (`live_blocks=0 bytes=0`).
 [[tests]]
 name = "benchmarks.rq3.rnn_residual_one_round"
-desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(30)` fills the heap that collection takes back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes. The n=1 numbers are a reading of this program on a Release installation of this tree."
+desc = "rq3 rnn_residual at n=1, the smallest sequence the program admits: the same residuals read as at n=10, each after a full collection (`std::mem::collect()`), so the residual is the quantity read after a collection -- what the live objects hold, not what the collector has yet to take back -- and `churn(30)` fills the heap that collection takes back. One round is the size at which the path that keeps the tape's prefix for the pullback either advances or does not -- a path that stops advancing writes no line at all, so the reading here is the three lines below within the bound, not how long the program takes. The forward-only control holds nothing at every size, so it reads 0 blocks and 0 bytes. The n=1 numbers are a reading of this program on a Release installation of this tree. The scale stays until it comes down, so it runs in the slow layer for now."
 case = "../../../../benchmarks/rq3/autodiff/rnn_residual.cml"
 args = ["--gc", "large_budget_mb=4,growth_percent=100", "${case}", "std::profile", "gc_stats=1", "report=false", "hints=false", "${backend}", "--arg", "n=1"]
 backends = ["fvm", "nvm", "jit", "prl"]
-tier = "fast"
+tier = "slow"
 timeout_ms = 240000
 expect_stdout_matches = ["^RESIDUAL n=1 live_blocks=7 bytes=3584$", "^RESIDUAL pullback_read value=-0\\.0025599931733579114 cotangent_wo0=-0\\.0019999946666858664$", "^RESIDUAL forward_only live_blocks=0 bytes=0$"]
 

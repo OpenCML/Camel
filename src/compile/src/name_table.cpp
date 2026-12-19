@@ -1,0 +1,620 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The name table of a program: the declarations of a module's top level and the one reading of
+ * its export list. `ModuleNames::readExports` is the only place the export set is decided; the
+ * module's declaration reads the entries it produced and builds their entities.
+ */
+
+#include "name_table.h"
+
+#include "gir/builder.h"
+#include "gir/builder_support.h"
+
+#include "camel/core/context/context.h"
+#include "camel/core/data/primary.h"
+#include "camel/core/module/module.h"
+#include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
+#include "camel/execute/executor.h"
+
+#include <algorithm>
+#include <functional>
+
+using namespace camel::core;
+using namespace camel::core::module;
+using namespace camel::core::type;
+
+namespace camel::compile::name {
+
+namespace {
+
+std::vector<const Declaration *> emptyDeclarations;
+
+} // namespace
+
+void collectTopLevelBoundNames(const gct::node_ptr_t &node, std::vector<std::string> &names) {
+    if (node == nullptr) {
+        return;
+    }
+    switch (node->type()) {
+    case gct::NodeKind::NREF:
+        names.push_back(node->name());
+        break;
+    case gct::NodeKind::VARI:
+    case gct::NodeKind::EXEC:
+        for (size_t i = 0; i < node->size(); ++i) {
+            if (node->at(i) == nullptr) {
+                continue;
+            }
+            if (node->at(i)->type() == gct::NodeKind::NREF) {
+                names.push_back(node->at(i)->name());
+            } else if (node->type() == gct::NodeKind::VARI) {
+                collectTopLevelBoundNames(node->at(i), names);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+bool ModuleNames::hasValue(const std::string &name) const { return values.contains(name); }
+
+bool ModuleNames::hasFunctions(const std::string &name) const { return functions.contains(name); }
+
+bool ModuleNames::hasGenerics(const std::string &name) const { return generics.contains(name); }
+
+bool ModuleNames::hasDecorated(const std::string &name) const {
+    return decoratedNames.contains(name);
+}
+
+bool ModuleNames::declaresAtTopLevel(const std::string &name) const {
+    return hasValue(name) || hasFunctions(name) || hasGenerics(name);
+}
+
+bool ModuleNames::isExported(const std::string &name) const { return exportIndex.contains(name); }
+
+const ExportEntry *ModuleNames::exportOf(const std::string &name) const {
+    const auto it = exportIndex.find(name);
+    return it == exportIndex.end() ? nullptr : &exports[it->second];
+}
+
+const std::vector<const Declaration *> &
+ModuleNames::exportedDeclarations(const std::string &name) const {
+    const ExportEntry *entry = exportOf(name);
+    if (entry == nullptr) {
+        return emptyDeclarations;
+    }
+    switch (entry->form) {
+    case ExportForm::Functions:
+    case ExportForm::Generic:
+    case ExportForm::Value:
+    case ExportForm::Decorated:
+        return entry->declarations;
+    default:
+        return emptyDeclarations;
+    }
+}
+
+ExportAnswer ModuleNames::exportAnswer(const std::string &name) const {
+    if (module == nullptr) {
+        return ExportAnswer::NotExported;
+    }
+    const Reference ref(name);
+    const std::optional<entity> native = module->getNativeEntity(ref);
+    const ExportEntry *entry           = exportOf(name);
+    if (entry != nullptr) {
+        switch (entry->form) {
+        case ExportForm::Pass:
+            if (entry->passExportable) {
+                return ExportAnswer::Entity;
+            }
+            // A pass that does not become a value of its module exports nothing under its name;
+            // only a native entity of the module itself (a declaration of a C++ module) remains.
+            break;
+        case ExportForm::Tag:
+            return ExportAnswer::TagOnly;
+        case ExportForm::Functions:
+        case ExportForm::Generic:
+        case ExportForm::Value:
+        case ExportForm::Decorated:
+            return ExportAnswer::Entity;
+        case ExportForm::NativeOnly:
+            return native.has_value() && native->isTag() ? ExportAnswer::TagOnly
+                                                         : ExportAnswer::Entity;
+        case ExportForm::OperatorOverloads:
+            // The overload group is exported where the declaration exists; when the module
+            // writes no overload of it and has no native group, nothing answers under the name
+            // and the declaration reports it.
+            if (hasFunctions(name) || hasGenerics(name) || native.has_value()) {
+                return native.has_value() && native->isTag() && !hasFunctions(name) &&
+                               !hasGenerics(name)
+                           ? ExportAnswer::TagOnly
+                           : ExportAnswer::Entity;
+            }
+            break;
+        case ExportForm::Type:
+        case ExportForm::Resource:
+        case ExportForm::Skip:
+        case ExportForm::Unresolved:
+        case ExportForm::None:
+            break;
+        }
+    }
+    if (native.has_value()) {
+        return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
+    }
+    return ExportAnswer::NotExported;
+}
+
+void ModuleNames::readExports() {
+    exports.clear();
+    exportIndex.clear();
+    if (module == nullptr || tree == nullptr) {
+        return;
+    }
+    const gct::node_ptr_t root = tree->root();
+    if (root == nullptr) {
+        return;
+    }
+    gct::node_ptr_t expt = nullptr;
+    for (size_t i = 0; i < root->size(); ++i) {
+        if (root->at(i) != nullptr && root->at(i)->type() == gct::NodeKind::EXPT) {
+            expt = root->at(i);
+            break;
+        }
+    }
+    if (expt == nullptr) {
+        return;
+    }
+    const auto context = module->context();
+    const bool prelude =
+        context && context->preludeModule() != nullptr && context->preludeModule().get() == module;
+    for (size_t i = 0; i < expt->exportCount(); ++i) {
+        const Reference ref(expt->exportName(i));
+        ExportEntry entry;
+        entry.name                = ref.toString();
+        entry.origin              = expt->origin();
+        const std::string &name   = entry.name;
+        const auto functionsHere  = functions.find(name);
+        const auto genericsHere   = generics.find(name);
+        const bool hasFunctions   = functionsHere != functions.end();
+        const bool hasGenerics    = genericsHere != generics.end();
+        const bool nativeEntity   = module->getNativeEntity(ref).has_value();
+        const bool nativeGroup    = operators.contains(name);
+        const bool nativeExpected = nativeEntity || nativeGroup;
+        const auto passesHere     = passes.find(name);
+        const bool decorated      = hasDecorated(name);
+        entry.decorated           = decorated;
+        if (passesHere != passes.end()) {
+            // A pass: the name becomes a value of the module only through the pass's call.
+            entry.form                = ExportForm::Pass;
+            entry.passDeclaration     = passesHere->second.back()->node;
+            const std::string passUri = module->name() + ":" + name;
+            const bool callable =
+                context && context->execMgr().findWithoutImport(passUri).has_value();
+            const bool nameIsThePass = !hasFunctions && !hasGenerics;
+            entry.passExportable     = callable && nameIsThePass && !nativeExpected;
+        } else if (prelude && nativeGroup && !hasFunctions && !hasGenerics) {
+            // The prelude's own operator group joins the built-in one of the same name.
+            entry.form = ExportForm::Skip;
+        } else if (ref.plain() && camel::core::isOverloadableOperatorGroup(ref.ident())) {
+            // The overloads are exported by the pass the name is due in: a decorated name only
+            // exports them once its body is built (the declaration's gate, as before).
+            entry.form = ExportForm::OperatorOverloads;
+        } else if (decorated) {
+            // A decorated function is exported once its decorated graph exists.
+            entry.form         = ExportForm::Decorated;
+            entry.declarations = functionsHere->second;
+        } else if (module->declaredTag(name).has_value()) {
+            entry.form = ExportForm::Tag;
+        } else if (types.contains(name)) {
+            entry.form = ExportForm::Type;
+        } else if (nativeExpected && !hasFunctions && !hasGenerics) {
+            // The module's own native entity (a C++ module's declaration, or a body-less
+            // declaration's operator group) is the entity of the name.
+            entry.form = ExportForm::NativeOnly;
+        } else if (const auto valuesHere = values.find(name); valuesHere != values.end()) {
+            entry.form         = ExportForm::Value;
+            entry.declarations = valuesHere->second;
+        } else if (hasFunctions) {
+            entry.form         = ExportForm::Functions;
+            entry.declarations = functionsHere->second;
+        } else if (hasGenerics) {
+            entry.form         = ExportForm::Generic;
+            entry.declarations = genericsHere->second;
+        } else if (module->resource(ref) != nullptr) {
+            entry.form = ExportForm::Resource;
+        } else {
+            entry.form = ExportForm::Unresolved;
+        }
+        exportIndex.emplace(name, exports.size());
+        exports.push_back(std::move(entry));
+    }
+}
+
+ModuleNames &NameTable::adopt(const Module &module, std::unique_ptr<ModuleNames> names) {
+    if (names == nullptr) {
+        names         = std::make_unique<ModuleNames>();
+        names->module = &module;
+    }
+    ModuleNames &kept = *names;
+    modules_[&module] = std::move(names);
+    return kept;
+}
+
+ModuleNames *NameTable::find(const Module *module) const {
+    if (module == nullptr) {
+        return nullptr;
+    }
+    const auto it = modules_.find(module);
+    return it == modules_.end() ? nullptr : it->second.get();
+}
+
+const Module *NameTable::preludeOf(const Module &importer) const {
+    const auto context = importer.context();
+    return context ? context->preludeModule().get() : nullptr;
+}
+
+ExportAnswer NameTable::exportAnswer(const Module &module, const std::string &name) const {
+    if (const ModuleNames *names = find(&module)) {
+        return names->exportAnswer(name);
+    }
+    // A module with no table is one the program did not read as Camel (the built-in module of
+    // the prelude, a C++ module): what it exports is its own entity.
+    if (const std::optional<entity> native = module.getNativeEntity(Reference(name))) {
+        return native->isTag() ? ExportAnswer::TagOnly : ExportAnswer::Entity;
+    }
+    return ExportAnswer::NotExported;
+}
+
+ExportAnswer NameTable::headAnswer(const Module &head, const std::string &name) const {
+    return exportAnswer(head, name);
+}
+
+RowResult NameTable::importedRow(
+    const Module &importer, NameRow row, const std::string &name, bool operatorName) const {
+    RowResult result;
+    if (row == NameRow::Prelude) {
+        result.builtin        = true;
+        const Module *prelude = preludeOf(importer);
+        if (prelude == nullptr || prelude == &importer) {
+            return result;
+        }
+        const ExportAnswer answer = exportAnswer(*prelude, name);
+        if (answer == ExportAnswer::Entity) {
+            result.status = RowResult::Status::Held;
+            if (const ModuleNames *names = find(prelude)) {
+                result.declarations = names->exportedDeclarations(name);
+            }
+        }
+        return result;
+    }
+    if (row != NameRow::ImportedByName && row != NameRow::EveryImport &&
+        row != NameRow::AmbientImport) {
+        return result;
+    }
+    const ImportLayer layer =
+        row == NameRow::ImportedByName
+            ? ImportLayer::Named
+            : (row == NameRow::AmbientImport ? ImportLayer::Ambient : ImportLayer::All);
+    const auto sources = importer.importedSourcesOf(Reference(name), layer);
+    // A row holds the name when a binding's module exports an entity under it. A tag is an
+    // entity to the import rows (a name imported by name and read as a value reports that a tag
+    // is not a value, `TagNameAsValue`); only the block-head and prelude rows leave a tag out.
+    bool anyEntity = false;
+    std::vector<const Declaration *> declarations;
+    for (const auto &source : sources) {
+        const std::string remoteName = source.second.toString();
+        const ExportAnswer answer    = exportAnswer(*source.first, remoteName);
+        if (answer == ExportAnswer::Entity) {
+            anyEntity = true;
+            if (const ModuleNames *names = find(source.first.get())) {
+                const auto &remote = names->exportedDeclarations(remoteName);
+                declarations.insert(declarations.end(), remote.begin(), remote.end());
+            }
+        } else if (answer == ExportAnswer::TagOnly) {
+            anyEntity = true;
+        }
+    }
+    switch (row) {
+    case NameRow::ImportedByName:
+        result.builtin = std::any_of(sources.begin(), sources.end(), [&](const auto &source) {
+            return source.first.get() == preludeOf(importer);
+        });
+        if (!sources.empty() && anyEntity) {
+            result.status       = RowResult::Status::Held;
+            result.declarations = std::move(declarations);
+        }
+        break;
+    case NameRow::EveryImport:
+        result.builtin = !operatorName;
+        if (operatorName || !sources.empty()) {
+            result.status =
+                anyEntity ? RowResult::Status::Held : RowResult::Status::HeldWithoutExport;
+            if (anyEntity) {
+                result.declarations = std::move(declarations);
+            }
+        }
+        break;
+    case NameRow::AmbientImport:
+        result.builtin = true;
+        if (!sources.empty()) {
+            result.status =
+                anyEntity ? RowResult::Status::Held : RowResult::Status::HeldWithoutExport;
+            if (anyEntity) {
+                result.declarations = std::move(declarations);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+    return result;
+}
+
+} // namespace camel::compile::name
+
+namespace camel::compile::gir {
+
+const camel::compile::name::ModuleNames *Builder::currentNames() const {
+    return module_ != nullptr && program_ != nullptr ? program_->nameTable_.find(module_.get())
+                                                     : nullptr;
+}
+
+const camel::compile::name::ModuleNames *
+Builder::nameTableFor(const camel::core::module::Module &module) const {
+    return program_ != nullptr ? program_->nameTable_.find(&module) : nullptr;
+}
+
+const camel::compile::name::NameTable &Builder::nameTables() const {
+    static const camel::compile::name::NameTable empty;
+    return program_ != nullptr ? program_->nameTable_ : empty;
+}
+
+void Builder::declareNames(
+    const camel::core::module::module_ptr_t &module, const camel::compile::gct::Tree &tree) {
+    if (module == nullptr || program_ == nullptr) {
+        return;
+    }
+    if (program_->nameTable_.find(module.get()) != nullptr) {
+        return;
+    }
+    program_->nameTable_.adopt(*module, buildModuleNames(*module, tree));
+}
+
+std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
+    const camel::core::module::Module &module, const camel::compile::gct::Tree &tree) {
+    using namespace camel::compile::name;
+    auto names                 = std::make_unique<ModuleNames>();
+    names->module              = &module;
+    names->tree                = &tree;
+    const gct::node_ptr_t root = tree.root();
+    if (root == nullptr) {
+        names->readExports();
+        return names;
+    }
+    // Whether a body-less declaration makes the module's own operator group of the name: the
+    // declaration registers an operator rule, which is what `declareNativeOperator` decides
+    // before it keeps one, and the group is the module's own. The name phase reads that from the
+    // operator the declaration names -- the URI its `op` tag writes (`from '...'` writes the
+    // same tag), or its own `module:name` -- and the operator table, the executor's loaded rules
+    // and the module's protocols, the checks the declaration applies; the declaration's shape
+    // alone does not say it. The tag's own resolution (`tagFactsOf`) stays in the declaration; a
+    // URI given by a constant tag argument is read by the declaration and counted as the
+    // declaration's own here.
+    const auto sameNameDeclarations = [&](const std::string &name) -> size_t {
+        size_t same                                        = 0;
+        std::function<void(const gct::node_ptr_t &)> count = [&](const gct::node_ptr_t &node) {
+            if (node->type() == gct::NodeKind::DECL && node->nativeDeclaration() &&
+                node->name() == name) {
+                ++same;
+            }
+            for (size_t i = 0; i < node->size(); ++i) {
+                if (node->at(i) != nullptr) {
+                    count(node->at(i));
+                }
+            }
+        };
+        count(root);
+        return same;
+    };
+    const auto makesOperatorGroup = [&](const gct::node_ptr_t &declaration) -> bool {
+        if (!declaration->nativeDeclaration()) {
+            return false;
+        }
+        const auto context = module.context();
+        if (context != nullptr && context->preludeModule() != nullptr &&
+            context->preludeModule().get() == &module) {
+            // The prelude's body-less declarations are the built-in operators' declarations;
+            // their groups join the built-in module's, which answers every one of them.
+            return true;
+        }
+        const bool pass = isPassDeclaration(declaration);
+        bool tagged     = false;
+        bool uriKnown   = false;
+        std::string uri;
+        if (const auto *uses = tree.tagUsesOf(declaration); uses != nullptr) {
+            for (const gct::TagUse &use : *uses) {
+                const Reference ref(use.name);
+                bool isOp = ref.plain() && ref.ident() == "op";
+                if (!isOp) {
+                    for (const auto &source : module.importedSourcesOf(ref, ImportLayer::Named)) {
+                        if (source.second.ident() == "op") {
+                            isOp = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isOp) {
+                    continue;
+                }
+                tagged = true;
+                if (!use.args.empty() && use.args.front() != nullptr &&
+                    use.args.front()->type() == gct::NodeKind::DATA) {
+                    const camel::core::data::data_ptr_t data = use.args.front()->data();
+                    if (data != nullptr && data->type() != nullptr &&
+                        data->type()->code() == TypeCode::String) {
+                        uri =
+                            static_cast<const camel::core::data::StringData *>(data.get())->data();
+                        uriKnown = true;
+                    }
+                }
+            }
+        }
+        if (!tagged) {
+            uri      = module.name() + ":" + declaration->name();
+            uriKnown = true;
+        }
+        if (!uriKnown) {
+            // A `#op` argument this phase cannot read: the declaration is read as one of this
+            // module's operators, as it was when the export list was read at the declaration.
+            return true;
+        }
+        if (pass && !tagged && sameNameDeclarations(declaration->name()) > 1) {
+            // A pass-shaped declaration among declarations of the same name is an operator only
+            // when it writes `#op`; without the tag the declaration is the pass alone.
+            return false;
+        }
+        // The checks `declareNativeOperator` applies before it keeps a rule.
+        const std::string protocol = uri.substr(0, uri.find(':'));
+        if (!protocol.empty() && protocol != module.name()) {
+            const auto protocols = module.operatorProtocols();
+            if (std::find(protocols.begin(), protocols.end(), protocol) == protocols.end()) {
+                return false;
+            }
+        }
+        if (context == nullptr || !context->execMgr().findWithoutImport(uri).has_value()) {
+            return false;
+        }
+        return camel::core::OperatorTable::instance().find(uri).has_value();
+    };
+    for (size_t i = 0; i < root->size(); ++i) {
+        const gct::node_ptr_t &child = root->at(i);
+        if (child == nullptr) {
+            continue;
+        }
+        if (child->type() == gct::NodeKind::DECL) {
+            auto declaration       = std::make_unique<Declaration>();
+            declaration->name      = child->name();
+            declaration->module    = &module;
+            declaration->node      = child;
+            declaration->defaults  = tree.parameterDefaultsOf(child);
+            declaration->when      = tree.whenOf(child);
+            Type *type             = child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            declaration->signature = asFunctionType(type);
+            Declaration *record    = declaration.get();
+            if (child->nativeDeclaration()) {
+                const bool pass            = isPassDeclaration(child);
+                declaration->pass          = pass;
+                declaration->kind          = pass ? NameKind::Function : NameKind::Operator;
+                declaration->operatorGroup = makesOperatorGroup(child);
+                if (pass) {
+                    names->passes[child->name()].push_back(record);
+                }
+                if (declaration->operatorGroup) {
+                    names->operators[child->name()].push_back(record);
+                }
+            } else if (child->isFunc()) {
+                if (type != nullptr && isGenericHere(type, child)) {
+                    declaration->kind = NameKind::Generic;
+                    names->generics[child->name()].push_back(record);
+                } else {
+                    declaration->kind = NameKind::Function;
+                    names->functions[child->name()].push_back(record);
+                }
+            } else {
+                declaration->kind = NameKind::Type;
+                names->types[child->name()].push_back(record);
+            }
+            names->declarations.push_back(std::move(declaration));
+        } else if (child->type() == gct::NodeKind::FUNC) {
+            // A function with a body: decorators are the annotations after the type and name.
+            // A generic function is a template and is never a decorated declaration.
+            if (child->nativeDeclaration()) {
+                continue;
+            }
+            Type *type = child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            if (type != nullptr && isGenericHere(type, child)) {
+                continue;
+            }
+            if (!appliedDecoratorsOf(child).empty()) {
+                names->decoratedNames.insert(child->name());
+            }
+        } else if (child->type() == gct::NodeKind::EXPT) {
+            // Read once by readExports.
+        } else {
+            // A top-level value statement: the names it binds are the module's values.
+            std::vector<std::string> bound;
+            collectTopLevelBoundNames(child, bound);
+            for (const std::string &valueName : bound) {
+                auto declaration    = std::make_unique<Declaration>();
+                declaration->kind   = NameKind::Value;
+                declaration->name   = valueName;
+                declaration->module = &module;
+                declaration->node   = child;
+                Declaration *record = declaration.get();
+                names->declarations.push_back(std::move(declaration));
+                if (!names->values.contains(valueName)) {
+                    names->values[valueName].push_back(record);
+                }
+            }
+        }
+    }
+    names->readExports();
+    return names;
+}
+
+bool Builder::functionNameVisible(const std::string &name) const {
+    const ModuleUnit *unit = currentModuleUnit();
+    if (unit == nullptr || graphScope_ == nullptr) {
+        return false;
+    }
+    for (auto scope = graphScope_; scope != nullptr && scope != unit->graphScope;
+         scope      = scope->outer()) {
+        if (scope->has(name, false)) {
+            return true;
+        }
+    }
+    const camel::compile::name::ModuleNames *names = currentNames();
+    // A program with no name table for the module reads the scope alone, as it did before the
+    // table existed; every module of a program has one once it is declared.
+    return names == nullptr || names->hasFunctions(name);
+}
+
+bool Builder::decoratedNameVisible(const std::string &name) const {
+    const ModuleUnit *unit = currentModuleUnit();
+    if (unit != nullptr && decoratedScope_ != nullptr) {
+        for (auto scope = decoratedScope_; scope != nullptr && scope != unit->decoratedScope;
+             scope      = scope->outer()) {
+            if (scope->has(name, false)) {
+                return true;
+            }
+        }
+    }
+    const camel::compile::name::ModuleNames *names = currentNames();
+    return names == nullptr || names->hasDecorated(name);
+}
+
+std::optional<generic_ref_t> Builder::genericAt(const std::string &name) const {
+    const ModuleUnit *unit = currentModuleUnit();
+    bool local             = false;
+    if (unit != nullptr && templateScope_ != nullptr) {
+        for (auto scope = templateScope_; scope != nullptr && scope != unit->templateScope;
+             scope      = scope->outer()) {
+            if (scope->has(name, false)) {
+                local = true;
+                break;
+            }
+        }
+    }
+    const camel::compile::name::ModuleNames *names = currentNames();
+    if (!local && names != nullptr && !names->hasGenerics(name)) {
+        return std::nullopt;
+    }
+    return templateScope_ != nullptr ? templateScope_->get(name) : std::nullopt;
+}
+
+} // namespace camel::compile::gir

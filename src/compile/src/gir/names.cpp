@@ -61,9 +61,11 @@ bool Builder::declaredLocally(const std::string &name) const {
 }
 
 bool Builder::declaredAtTopLevel(const ModuleUnit &unit, const std::string &name) const {
-    return unit.nodeScope->has(name, false) || unit.values.contains(name) ||
-           unit.graphScope->has(name, false) || unit.templateScope->has(name, false) ||
-           unit.decoratedScope->has(name, false);
+    // Whether a name is of the module's top level is the name table's reading of the module's
+    // declarations; the unit's scopes hold the handles of what was declared.
+    const camel::compile::name::ModuleNames *names =
+        unit.module != nullptr ? nameTableFor(*unit.module) : nullptr;
+    return names != nullptr && names->declaresAtTopLevel(name);
 }
 
 std::string Builder::moduleLevelName(const std::string &written) const {
@@ -87,7 +89,15 @@ std::string Builder::moduleLevelName(const std::string &written) const {
 }
 
 std::optional<camel::core::module::entity> Builder::preludeEntity(const std::string &name) {
-    if (module_ == nullptr || program_->exports_ == nullptr || context_ == nullptr) {
+    if (module_ == nullptr || program_ == nullptr || program_->exports_ == nullptr ||
+        context_ == nullptr) {
+        return std::nullopt;
+    }
+    // Whether the prelude row holds a value name of `name` is the name table's reading of the
+    // prelude's export set; the entity itself is fetched here.
+    const camel::compile::name::RowResult row =
+        program_->nameTable_.importedRow(*module_, NameRow::Prelude, name, false);
+    if (row.status != camel::compile::name::RowResult::Status::Held) {
         return std::nullopt;
     }
     const module_ptr_t prelude = context_->preludeModule();

@@ -190,6 +190,12 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
                 camel::compile::typecheck::TypeChecker(*frontEnd->tree, diagnostics).check();
             }
         }
+        if (frontEnd->tree != nullptr) {
+            // The name phase: the module's declarations and its export set are read into the
+            // program's name table, before the module is declared and before its GIR is built.
+            camel::compile::gir::Builder::of(module.context())
+                .declareNames(asModule(module), *frontEnd->tree);
+        }
         if (camel::utils::phase::counting()) {
             // Counting walks both trees: a phase of its own, so that the cost of measuring is not
             // read as a cost of compiling.

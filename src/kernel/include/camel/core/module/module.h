@@ -267,6 +267,13 @@ class Module : public std::enable_shared_from_this<Module> {
     std::optional<std::pair<std::shared_ptr<Module>, Reference>>
     importedSource(const Reference &ref, ImportLayer layer = ImportLayer::All) const;
 
+    /// Every binding a name has in `layer`, in binding order: the module each binding reads and
+    /// the name it has there. `importedSource` is the first of them; the name layer of a program
+    /// reads this to decide which row a written name comes from and what the module it comes
+    /// from exports under it, before any graph is built.
+    std::vector<std::pair<std::shared_ptr<Module>, Reference>>
+    importedSourcesOf(const Reference &ref, ImportLayer layer = ImportLayer::All) const;
+
     /// The full name `module::path::name` of the name `ref` of this module, as diagnostics show
     /// it where names of several modules are listed (design principles 10.2). The module
     /// is named by the name it declares, or else the name it was loaded under; the entry

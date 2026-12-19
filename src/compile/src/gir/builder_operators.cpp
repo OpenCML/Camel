@@ -1021,7 +1021,7 @@ void Builder::rejectOperatorConflict(
     }
 }
 
-void Builder::exportOperatorOverloads(const std::string &group, const GCT::node_ptr_t &gct) {
+void Builder::exportOperatorOverloads(const std::string &group, camel::source::origin_id_t origin) {
     bool exported = false;
     if (auto graphs = graphScope_->get(group, false);
         graphs.has_value() && graphs.value() && !graphs.value()->empty()) {
@@ -1058,9 +1058,7 @@ void Builder::exportOperatorOverloads(const std::string &group, const GCT::node_
             existing.has_value() && existing->isOperGroup()) {
             return;
         }
-        diags_->of(SemanticDiag::UnresolvedReference)
-            .atOrigin(gct->origin())
-            .commit(displayNameOf(group));
+        diags_->of(SemanticDiag::UnresolvedReference).atOrigin(origin).commit(displayNameOf(group));
         throw BuildAbortException();
     }
 }
