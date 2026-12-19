@@ -354,6 +354,34 @@ bool MemberWalk::nodeCallFunc(
         for (size_t i = callLayout->valueCount; i < calleeParams; ++i) {
             participates[i] = true;
         }
+    } else if (
+        function->funcType() != nullptr &&
+        function->funcType()->isInstanceOfTypeFunction("JvpTangent")) {
+        // A helper variant's adapter reads its own tangent ports and hands them to the helper it
+        // wraps. The adapter's label (`JvpTangent<F, T>`) says which of its ports are the linear
+        // arguments; a plain call inside it whose argument is one of those ports is that helper
+        // being asked to be linear in the argument. Naming those places here is what the helper's
+        // own transpose reads to answer a cotangent for each linear parameter and still receive
+        // the values it reads, without a per-call record on the node.
+        const std::optional<size_t> valueCount = jvpValueCountOf(function->funcType());
+        if (valueCount.has_value()) {
+            const std::span<const gc_node_ref_t> ports = function->normPorts();
+            participates.assign(calleeParams, false);
+            bool anyLinear = false;
+            for (size_t i = 0; i < calleeParams && argumentAt + i < inputs.size(); ++i) {
+                const gc_node_ref_t argument = inputs[argumentAt + i];
+                for (size_t at = *valueCount; at < ports.size(); ++at) {
+                    if (ports[at] == argument) {
+                        participates[i] = true;
+                        anyLinear       = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyLinear) {
+                participates.clear();
+            }
+        }
     }
     // A callee that answers the pair (value, tangent). **The same rule the arm path
     // applies** -- cut the callee by its content, transpose the second half, turn this

@@ -3734,7 +3734,17 @@ std::optional<bool> JvpLift::liftFunc(
     // value per slot and one tangent per slot is refused rather than misaligned -- a
     // call the run time checks by count would otherwise land every argument one place
     // off.
-    const size_t valueSlots = calleeLifted != nullptr ? calleeLifted->normTypesCount() / 2 : 0;
+    // The lift's first half is the value segment of the callee's label: for a JvpTangent
+    // application that is the projection's value count, not half of its whole parameter list.
+    size_t valueSlots = calleeLifted != nullptr ? calleeLifted->normTypesCount() / 2 : 0;
+    if (calleeLifted != nullptr && isLiftedCalleeType(calleeLifted)) {
+        const std::optional<size_t> values = jvpValueCountOf(calleeLifted);
+        if (!values.has_value()) {
+            discardBranches();
+            return std::optional<bool>(fail(refusal));
+        }
+        valueSlots = *values;
+    }
     std::vector<gc_node_ref_t> values;
     std::vector<gc_node_ref_t> tangents;
     std::vector<gc_node_ref_t> carries;

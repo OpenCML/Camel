@@ -821,13 +821,12 @@ std::optional<std::pair<GraphId, camel::core::type::FunctionType *>> helperVaria
     size_t valueIndex   = 0;
     size_t tangentIndex = 0;
     for (size_t i = 0; i < inputs.size(); ++i) {
+        // The variant's ports are flat: a value parameter's port is the value itself and a linear
+        // one's is the tangent itself, so the call reads the port, not a member of a tuple. (The
+        // two-tuple adapter read its arguments out of two tuple ports; there is no tuple here.)
         const bool isLinear = linear[i];
-        const uint32_t place =
-            static_cast<uint32_t>(isLinear ? valueParams.size() + tangentIndex++ : valueIndex++);
-        const gc_node_ref_t read = draft.addMemberReadNode(helperType->normTypeAt(i), place);
-        const gc_node_ref_t port = ports[place];
-        draft.setNormInputs(read, std::span<const gc_node_ref_t>(&port, 1));
-        arguments.push_back(read);
+        const size_t place  = isLinear ? valueParams.size() + tangentIndex++ : valueIndex++;
+        arguments.push_back(ports[place]);
     }
     Type *const exitType = helperType->exitType();
     const gc_node_ref_t call =
