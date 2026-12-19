@@ -29,11 +29,14 @@ class NameTable;
 
 namespace camel::compile::typecheck {
 
+class OverloadCandidateSource;
+
 class TypeChecker {
   public:
     TypeChecker(
         gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
-        const camel::core::module::Module &module, const camel::compile::name::NameTable &names);
+        const camel::core::module::Module &module, const camel::compile::name::NameTable &names,
+        OverloadCandidateSource *candidates = nullptr);
     ~TypeChecker();
 
     TypeChecker(const TypeChecker &)            = delete;

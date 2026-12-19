@@ -36,6 +36,8 @@ struct StableTypeContext;
 
 namespace camel::compile::gir {
 
+class OverloadCandidates;
+
 /// A body the hit accepted could not be bound after the program was encoded. The preflight in
 /// `readUnitFromTheCache` reads every block and the type table before the hit; this names the
 /// remaining failure -- a cross-graph validation that only the bound program can run -- and keeps
@@ -54,6 +56,8 @@ class CacheBodyLoadFailure : public std::runtime_error {
 /// capture port bound to that value's node (captureInto), never by looking up its name where
 /// the function is called, so that a function keeps its meaning wherever it is used.
 class Builder {
+    friend class OverloadCandidates;
+
   public:
     struct UnitManifest;
     struct ProgramManifest;
