@@ -2468,6 +2468,15 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     };
     visitUnit(entry);
 
+    // The unit this build is entered at is the program's top level: its top values live in the
+    // root, whether it is the context's main module or a library built as a program of its own.
+    if (program_->rootGraph_) {
+        entry.topGraph                = program_->rootGraph_;
+        entry.topGraphInfo.present    = true;
+        entry.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
+        entry.topGraphInfo.nodeMap.clear();
+    }
+
     const auto inError = [](const ModuleUnit *unit) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
@@ -2682,7 +2691,10 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     const std::string moduleKey = unit.module->name();
     manifest.moduleKey          = moduleKey;
     manifest.modulePath         = unit.module->path();
-    manifest.entry              = unit.entry;
+    // The unit whose top values are the program root is the entry, including a library built as a
+    // program of its own and a unit whose entry flag belongs to the outer program.
+    manifest.entry =
+        unit.entry || (unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_);
     for (std::size_t i = 0; i < program_->unitOrder_.size(); ++i) {
         if (program_->unitOrder_[i] == &unit) {
             manifest.declarationOrder = static_cast<std::uint32_t>(i);
@@ -3045,7 +3057,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     manifest.topSegment.present    = unit.topGraphInfo.present;
     manifest.topSegment.topGraphId = unit.topGraphInfo.topGraphId;
     manifest.topSegment.topNodes   = static_cast<std::uint32_t>(unit.topGraphInfo.nodeMap.size());
-    manifest.topSegment.copied     = unit.entry ? 0 : manifest.topSegment.topNodes;
+    manifest.topSegment.copied = unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_
+                                     ? 0
+                                     : manifest.topSegment.topNodes;
     manifest.topSegment.rootNodes  = manifest.topSegment.topNodes;
     if (program_->rootGraph_ != nullptr) {
         const auto &draft = program_->rootGraph_->view();
