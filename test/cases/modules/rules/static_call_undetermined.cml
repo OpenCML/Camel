@@ -1,0 +1,47 @@
+/**
+ * A deferred `static` call whose callee is a function parameter cannot be expanded: the
+ * application that wrote it is void, while an independent rule elsewhere in the run still
+ * applies. One rewrite is the reading: `expand` counts nothing and `zero` counts its own step.
+ *
+ * `call_through` takes an extra argument read from a call rather than a constant, so the direct
+ * call to it keeps more than one input when the rules run; `expand` matches only a one-argument
+ * call, and the function value passed as its first argument comes from another call, so `f(a)`
+ * stays a call through a parameter when the rules run.
+ */
+
+import { Run, run } from rewrite
+
+rule expand(h: (y: int) => int, x: int) { h(x) => static h(x) }
+
+rule zero(x: int) { x + 0 => x }
+
+func inc(y: int) => int {
+    return y + 1
+}
+
+func dec(y: int) => int {
+    return y - 1
+}
+
+func depth() => int {
+    return 0
+}
+
+func pick(flag: bool) => (y: int) => int {
+    return if flag then inc else dec
+}
+
+func call_through(f: (y: int) => int, a: int, unused: int) => int {
+    return f(a)
+}
+
+func main() sync {
+    println(call_through(pick(false), 5, depth()) + 0)
+}
+
+export func measure::<F>(p: F) => F! sync {
+    return p->run<[expand, zero]>->func (r: Run<F>) sync {
+        println('rewrites', r.rewrites)
+        return r.result
+    }
+}

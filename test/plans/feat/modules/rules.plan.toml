@@ -1980,6 +1980,18 @@ expect_stdout_contains = ["faulting_zero rewrites 1\n3\n"]
 timeout_ms = 10000
 
 [[tests]]
+name = "rules.static_operator_fault_rolls_back_the_application"
+desc = "A right-side `static` call to an operator whose constant operands fault cannot be folded: the application is abandoned, the graph keeps the division, and `why_not` names the rule, the division root, the static operator step and the fault. The unchanged program still prints its branch value."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_operator_fault.cml"
+args = ["${case}", "static_operator_fault::why_not_fault", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 0\n", "7\n", "`static_div` did not fire at", "std:op/div_l", "static operator fold", "DivisionByZero"]
+expect_output_not_contains = ["__Match", "warning"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
 name = "rules.range_condition_reads_the_loop_element"
 desc = "A condition asks range of a redex operand. The loop element of 0 .. 5 spans [0, 4] and the condition is true; the element of 0 .. 9 spans [0, 8] and the condition is false; the element of a call's length of an environment value has no range fact and the query's absence is false. The add-by-zero of the small loop is the only one removed, and the three counts are 1 1 1 before and 0 1 1 after. One rule matches a call whose Range argument spans [0, 4] and rewrites it to a call with 0 .. 7; another writes its parameters reordered (r, h), matches a Range spanning [0, 5], and rewrites it to 0 .. 11. The direct calls at a Func root (range_small, range_mid, the literal probe count_range(0 .. 5)) and the calls through a function parameter at a Call root (use_small_range, use_mid_range) become 7 and 11; the [0, 8] ranges (range_big, use_big_range, the literal probe count_range(0 .. 9)) match neither and keep 9. The two call rules run with protect_faults:false because their RHS drops an unused Range constructor operand that may fault; the add-by-zero rule uses x and needs no guard off. The values are 4 8 7 9 0 7 9 11 11 107 109."
 kind = "behavior"

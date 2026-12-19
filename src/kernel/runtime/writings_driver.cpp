@@ -229,6 +229,20 @@ RewriteStats DraftWritings::rewrite(
     const ApplicationMark start = beginApplication();
     greedy_                     = true;
     RewriteStats stats;
+    // A deferred static call is expanded in the application that built it. A RuleSkipped out of a
+    // custom expander is the same "this step cannot be done" a failed result carries.
+    const auto expandDeferred = [this](gc_node_ref_t call) -> StaticExpansion {
+        if (!staticCallExpander_) {
+            return StaticExpansion{
+                kInvalidNodeRef,
+                "static call expansion: no expander is installed"};
+        }
+        try {
+            return staticCallExpander_(call);
+        } catch (const RuleSkipped &e) {
+            return StaticExpansion{kInvalidNodeRef, e.what()};
+        }
+    };
     try {
         auto &ix = *index_;
         // The constants there are, so that a constant a rule needs is found, not made again.
@@ -1442,16 +1456,30 @@ RewriteStats DraftWritings::rewrite(
                     }
                     if (made == node) {
                         // A rule whose right side is the same call written `static` (the inline
-                        // rule's `h(x) => static h(x)`) makes no new node: the call is expanded
-                        // after the applications of the round, and the round is one that changed
-                        // the graph. The other statements of such a right side are abandoned with
-                        // the application; the pending static call is the call itself, not a node
-                        // that application made.
-                        if (staticCalls_.size() > staticBefore) {
-                            ++appliedInRound;
-                            ++stats.applied;
-                        }
+                        // rule's `h(x) => static h(x)`) makes no new node: the call is expanded in
+                        // place, and the other statements of such a right side are abandoned with
+                        // the application. The call itself is the call this application deferred;
+                        // no other call of the right side survives the rollback to be expanded.
+                        const bool deferredRoot = std::find(
+                                                      staticCalls_.begin() + staticBefore,
+                                                      staticCalls_.end(),
+                                                      node) != staticCalls_.end();
                         abandonApplication(mark);
+                        if (!deferredRoot) {
+                            continue;
+                        }
+                        // The expansion owns a segment of its own: a step that cannot be done takes
+                        // back only what the expansion changed, leaving the draft as the build
+                        // found it.
+                        const ApplicationMark expansionMark = markApplication();
+                        const StaticExpansion expanded      = expandDeferred(node);
+                        if (expanded.node == kInvalidNodeRef) {
+                            abandonApplication(expansionMark);
+                            continue;
+                        }
+                        markDirty(expanded.node);
+                        ++appliedInRound;
+                        ++stats.applied;
                         continue;
                     }
                     if (statementRule) {
@@ -1831,8 +1859,6 @@ RewriteStats DraftWritings::rewrite(
                             draft_.setRegionResult(r, made);
                         }
                     }
-                    ++appliedInRound;
-                    ++stats.applied;
                     // The replacement stands for the whole matched left side, not for its root
                     // alone. A term the right side no longer reads was a statement of that left
                     // side -- in a `sync` block the computations the matched expression is written
@@ -1879,6 +1905,9 @@ RewriteStats DraftWritings::rewrite(
                             draft_.closeChainOver(inside);
                         }
                     }
+                    // What this application erases is counted and indexed back only if the
+                    // deferred static expansion below takes the application back.
+                    const size_t erasedBefore = stats.erased;
                     erasedHere.clear();
                     discardUnusedInputs(node, made, recorded, statementRule);
                     if (rhsValuePattern.kind == Pattern::Kind::Call) {
@@ -1977,9 +2006,63 @@ RewriteStats DraftWritings::rewrite(
                             markDirty(item);
                         }
                     }
-                    // What the next round has to ask again: the node that took the place, and
-                    // everything this application erased (a statement whose chain was closed moved
-                    // its neighbours' waits). `markDirty` closes that upwards over the readers.
+                    // The `static` calls this application deferred are expanded now, in the
+                    // call's place: the replacement is placed and cleaned up, so an inline splice
+                    // writes the callee's statements into the chain that ran through the call. A
+                    // step that cannot be done takes the application back whole; no call of this
+                    // application is left for a later one to expand.
+                    std::vector<gc_node_ref_t> deferred(
+                        staticCalls_.begin() + staticBefore,
+                        staticCalls_.end());
+                    staticCalls_.resize(staticBefore);
+                    bool staticFailed = false;
+                    std::vector<gc_node_ref_t> expandedValues;
+                    gc_node_ref_t expandedMade = kInvalidNodeRef;
+                    for (const gc_node_ref_t call : deferred) {
+                        if (!draft_.alive(call)) {
+                            continue;
+                        }
+                        const StaticExpansion expanded = expandDeferred(call);
+                        if (expanded.node == kInvalidNodeRef) {
+                            staticFailed = true;
+                            break;
+                        }
+                        if (call == made) {
+                            expandedMade = expanded.node;
+                        }
+                        expandedValues.push_back(expanded.node);
+                    }
+                    if (staticFailed) {
+                        abandonApplication(mark);
+                        // The cleanup above counted and unindexed what it erased; the rollback
+                        // put those nodes back, so their rows and the counters come back with
+                        // them. The nodes this application queued or deferred are already back at
+                        // the mark.
+                        stats.erased = erasedBefore;
+                        for (gc_node_ref_t erased : erasedHere) {
+                            if (draft_.alive(erased)) {
+                                index(erased);
+                            }
+                        }
+                        for (gc_node_ref_t call : deferred) {
+                            if (draft_.alive(call)) {
+                                index(call);
+                            }
+                        }
+                        continue;
+                    }
+                    if (expandedMade != kInvalidNodeRef) {
+                        made = expandedMade;
+                    }
+                    ++appliedInRound;
+                    ++stats.applied;
+                    // What the next round has to ask again: the node that took the place, the
+                    // values the static calls became, and everything this application erased (a
+                    // statement whose chain was closed moved its neighbours' waits). `markDirty`
+                    // closes that upwards over the readers.
+                    for (gc_node_ref_t expanded : expandedValues) {
+                        markDirty(expanded);
+                    }
                     markDirty(made);
                     for (gc_node_ref_t erased : erasedHere) {
                         markDirty(erased);
@@ -1988,28 +2071,6 @@ RewriteStats DraftWritings::rewrite(
                         log->push_back(std::move(*step));
                     }
                     break;
-                }
-            }
-            // The static calls this round's right sides built are expanded now, after every
-            // application has put its replacement at the call site's place: the callee's
-            // statements join the chain that ran through the call. Expanding while the right side
-            // was still being built had no chain to join, which left the effects of two calls in
-            // one block unordered.
-            if (!staticCalls_.empty()) {
-                std::vector<gc_node_ref_t> calls;
-                calls.swap(staticCalls_);
-                for (const gc_node_ref_t call : calls) {
-                    if (!draft_.alive(call)) {
-                        continue;
-                    }
-                    const auto *header = draft_.header(call);
-                    if (header == nullptr || header->kind == GCNodeKind::Dead) {
-                        continue;
-                    }
-                    const gc_node_ref_t expanded = staticCallExpander_(call);
-                    if (expanded != kInvalidNodeRef) {
-                        markDirty(expanded);
-                    }
                 }
             }
             // The nodes this round made join the table at the end, where walking every slot would
@@ -2166,7 +2227,6 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
         // budget cuts has nothing on disk to leave half done.
         const ApplicationMark roundMark = beginApplication();
         const JournalSegment closing(draft_);
-        const size_t pendingBase = pending_.size();
         size_t roundWritings     = 0;
         size_t roundUnions       = 0;
         size_t appliedThisRound  = 0;
@@ -2274,7 +2334,7 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
             // reported and taken back: a state with half of a round in it is a state neither the
             // budget nor the fixpoint explains, and the caller could not tell where the budget ran
             // out from it, because the half that stayed is all it would see.
-            abandonRound(roundMark, pendingBase);
+            abandonRound(roundMark);
             stats.appliedThisRound = appliedThisRound;
             stats.stoppedMidRound  = true;
             // The cut round was started, so it is one of the rounds the run reports, and the time it

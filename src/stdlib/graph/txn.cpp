@@ -1625,6 +1625,9 @@ void requireOpenDraft(const Handle *handle, const char *site) {
             "the draft was committed or aborted already");
     }
 }
+RuntimeGraphDraftSession &draftSessionOf(const Handle *handle, const char *site) {
+    return openState(handle, site).session;
+}
 std::vector<Handle *> draftGraphHandles(const Handle *draftHandle, const char *site) {
     TxnState &state = openState(draftHandle, site);
     auto *wrapper   = static_cast<ForeignResourceObject *>(draftHandle->draft());
