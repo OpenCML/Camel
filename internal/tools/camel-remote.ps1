@@ -5890,6 +5890,10 @@ reclaim_readings "`$HOME/$($cfg.hostWorkRoot)/.readings" '$($readingsRefNames -j
         fi
         ;;
 esac
+# -DryRun never builds, whatever the disk reading was: over the threshold there was nothing to reclaim
+# above, and an unreadable reading skipped the guard; either way the run stops here instead of going on
+# to the build it was asked only to describe.
+if [ '$($DryRun.ToString())' = True ]; then echo '[camel-remote] -DryRun: nothing to reclaim; stopping before the build'; exit 3; fi
 phase_mark size
 mkdir -p "`$R"
 # The creation record this sweep and every later sweep judge by (rule 12), written before the
