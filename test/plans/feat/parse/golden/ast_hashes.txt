@@ -4140,6 +4140,13 @@ a729a56094d40a1a ok test/cases/modules/module_cache_unit_root/single.cml
 64b0e9ac586a4667 ok test/cases/modules/module_cache_unit_root/value_lib.cml
 9da33c1f862c04c2 ok test/cases/modules/module_cache_unit_root/value_lib_a.cml
 2b8cb8cb1b723b32 ok test/cases/modules/module_cache_unit_root/value_lib_b.cml
+67993fd98acd4316 ok test/cases/modules/module_manifest/facade.cml
+afb8f5341d91287c ok test/cases/modules/module_manifest/leaf.cml
+b266f69164351f4f ok test/cases/modules/module_manifest/main.cml
+2ee2d69a378cd3bf ok test/cases/modules/module_manifest/tmpl_lib.cml
+f5276ea4493cd117 ok test/cases/modules/module_manifest/use_a.cml
+9af2e0f6ca21ba82 ok test/cases/modules/module_manifest/use_b.cml
+2de33ec5252d9183 ok test/cases/modules/module_manifest/use_re.cml
 714f289b613c4935 ok test/cases/modules/module_resolution/cmo_hit_stops/main.cml
 6cbc227771f3b439 ok test/cases/modules/module_resolution/cmo_hit_stops/level/helper.cml
 8fbd6288b8cdf642 ok test/cases/modules/module_resolution/cmo_hit_stops/roots/one/level/helper/foo.cml
