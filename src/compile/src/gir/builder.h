@@ -1022,8 +1022,6 @@ class Builder {
     // The types of those arguments that are known before the call is chosen (a literal's own type,
     // the type of a name read); nullptr for one that takes its type from the parameter it enters.
     std::vector<camel::core::type::Type *> typeApplicationWithTypes_;
-    std::optional<std::string>
-    moduleVariableOf(const runtime::GraphTransaction &transaction, draft_node_ref_t port) const;
     // The value the port of a machine's region stands for: a round takes the sequence it iterates
     // and the states it starts from out of its ports, so the port is that value inside the round,
     // exactly as a capture port is what it captured (design principles 3.7, rule C1). The machine
@@ -1632,45 +1630,12 @@ class Builder {
     /// whole body, because a region's owner is known only once the branch or the loop that owns it
     /// is there.
     void rehomeOrderEdges(const compile_graph_ptr_t &graph);
-    // Dropped effects (design principles 3.1): outside a sync block an effectful expression
-    // whose result nothing uses is not connected to the graph's exit and does not run. That
-    // is legal; the builder warns about it. Graphs whose exit depends on an effect, and the
-    // graphs that are branch arms (reported through their branch, not as calls).
-    // `writesForRegionOf`'s answers for the body it is walking (`layRegionWriteEdges`): the
-    // question is structural and the walk only ever goes into a strictly inner region, so one
-    // answer per node is enough and the nesting cannot make it exponential. Cleared per body.
-    // The bodies a `sync` block's chain already answered for, and whether it may pass them by
-    // (`calleeIsFreelyArranged`): a body is walked once for the whole build, not once per call.
-    // The bodies the walk of `calleeIsFreelyArranged` is inside right now: a callee that reaches
-    // one of them reaches itself, and that is a recursion. A body that is still being written is
-    // not walked at all (`bodyStates_`), so the recursive call written inside its own body answers
-    // before it ever gets here.
     // The function bodies and arms of a module, in the order they were built, are in
     // ModuleUnit::builtBodies.
     //
-    // The resources each body was found to touch (design effects plan, step 5). A declaration's
-    // own clause is a promise, not a measurement: it is what the declaration asked its callers to
-    // believe, and the body is held to it. This is the measurement. Every body of every module unit
-    // has an entry for as long as the measurement runs, starting at the empty set, so that a body
-    // whose walk reads a callee -- its own call included -- has something to read; a body the walk
-    // cannot place ends at the conservative reading rather than at nothing. The settled value is
-    // written onto the signature of the bodies in `inferredSignatures_`, and this map is what the
-    // promise check below reads a body's own reach from.
-    // The bodies whose signature carries an inferred set rather than a clause: a declaration that
-    // wrote `uses`/`pure` keeps the clause (its contract with its callers), and one that wrote no
-    // clause carries what its body was measured to reach (design principles 3.3).
-    // The bodies whose measurement is running right now, with the least fixed point's value so far
-    // (design principles 3.3: a body's reach is measured on the calls' strongly connected
-    // components as a least fixed point). A call to a body that is still being written is a call
-    // inside the cycle that body closes, so it reads the value here -- bottom to begin with, which
-    // is the fixed point's start -- rather than the unknown a call with no measurement reads. That
-    // unknown made a pure recursive function's footprint unnameable (`anyOf`), which is a fact
-    // about a cycle, not a resource.
-    mutable std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
-        inProgressReach_;
-    // Whether the measurement just taken read a body that was still open, so it is a provisional
-    // value of a cycle rather than the settled one: the settle (`measureInferredResources`)
-    // publishes that body's set, and this measurement does not promise it on the signature.
+    // The effect facts the build keeps while it runs -- what each body reaches, which bodies are
+    // effectful, and what an atomic block locks -- are the program's effect analysis's
+    // (`effect_analysis.cpp`), not this builder's.
     // The signature a declared function's values are made from, by the graph whose body was
     // declared for it: the one place a conflict between two occurrences of a type variable is
     // resolved back to a declaration, to report it there and to read the settled set from
@@ -1685,7 +1650,8 @@ class Builder {
         bool leftUnwritten                   = false;
         bool rightUnwritten                  = false;
     };
-    // The pairs already reported, by index in `resourceConflicts_`: the check runs once per module
+    // The pairs already reported, by index in the effect analysis's conflict list: the check runs
+    // once per module
     // unit, and a pair is one diagnostic.
     node_handle_t lastSyncedNode_{};
     size_t syntheticRefIndex_ = 0;
@@ -3046,13 +3012,6 @@ class Builder {
     // The access node of part `part` of the value a call hands on: the pack of a function with
     // `var` parameters, its result first.
     node_handle_t callValuePartOf(node_handle_t call, uint32_t part);
-    // The place `value` stands for when it is a value handed back for a `var` argument
-    // (handedBackPlaces_): followed to the end of the chain, because a call of a call hands back
-    // the same place again. True when it is one of those, and `place` is then that place; false and
-    // `place` unchanged for any other value.
-    bool placeOfHandedBack(
-        const runtime::GraphTransaction &transaction, draft_node_ref_t value,
-        draft_node_ref_t &place) const;
     // Whether running `node` of `graph` is an effect: an operator that is neither pure nor
     // state-only, a call of a function whose clause names a resource or whose exit depends on one,
     // a branch with such an arm. A `var` parameter is not one (design principles 3.1 and 3.5):
@@ -3077,24 +3036,12 @@ class Builder {
     // that is not pure, a cast that may fail, a branch or loop with a region -- is asked of the
     // node itself by `runtime::isChainStatement`.
     bool callIsChainStatement(node_handle_t node);
-    // Whether a `sync` block's chain may pass a call of `callee` by: the body holds nothing a chain
-    // carries -- no effect, nothing that may fault, no call that is itself not free -- and it is
-    // not recursive, because a recursion may go deeper than the depth limit and so counts as able
-    // to fault (design principles 3.4). Such a callee is one of "the computations the compiler
-    // arranges freely", and a call of it is arranged freely too.
-    bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
-    // The walk behind `calleeIsFreelyArranged`: one body's nodes, a direct call followed into the
-    // body it names, and nothing else looked at.
-    bool bodyHoldsNoChainStatement(DraftGraphBuilder *graph);
-    // Once the body of `graph` is built: records whether its exit depends on an effect, and
-    // reports a value nobody uses (a write to a `var` that no read takes, a `fail` on a line of
-    // its own). A statement that does not run is not reported at all: what a region writes is a
-    // root of that region, so a call, a loop and a block run with it.
-    // With `report` false it only records whether the exit depends on an effect.
-    void reportDroppedEffects(const compile_graph_ptr_t &graph, bool report = true);
-    // Once every body of the program is built: settles which graphs are effectful (a callee
-    // may be written after its caller, in another module).
-    void settleEffectfulGraphs();
+    // Once the body of `graph` is built and the effect analysis has settled its facts: reports a
+    // value nobody uses (a write to a `var` that no read takes, a `fail` on a line of its own).
+    // The needed nodes and the effectful set are settled facts now; this report only reads them.
+    // A statement that does not run is not reported at all: what a region writes is a root of that
+    // region, so a call, a loop and a block run with it.
+    void reportDroppedEffects(const compile_graph_ptr_t &graph);
     // Once the bodies' inferred resources have been measured: connects every write a region owes --
     // an operator whose declaration writes outside the program or to a handle -- and every branch
     // written as a statement, by a sync edge to the exit of the region it is written in
@@ -3159,170 +3106,14 @@ class Builder {
         std::vector<Unknown> unknown;
         draft_node_ref_t current = 0;
     };
-    // The walk of one body, in the named steps it is made of: the body's ports, the uses one node
-    // adds, and the three node kinds whose resources are not their own type's -- an operator, a
-    // direct call and a call through a value. Each step says whether the node could be placed.
-    // Every step reads the graph through the transaction that owns it, never the storage by name.
-    void numberBodyPorts(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        const FunctionType &type) const;
-    /// A write of the draft through a handle the body computed (see the definition).
-    void addDraftUseThroughHandles(
-        BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
-        camel::core::sem::AccessMode mode) const;
-    void addParamUse(
-        BodyReach &walk, size_t index, camel::core::sem::ResourceClass cls, const std::string &name,
-        camel::core::sem::AccessMode mode) const;
-    void addAmbientUse(
-        BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
-        const camel::core::sem::ResourceModifiers &modifiers = {}) const;
-    // A use of a value this body captured, read onto the body itself (design principles 3.3,
-    // effect masking): the resource may be a variable of a module's top level, a capture of an
-    // enclosing function, or a cell this body made, which no caller can reach. False when the walk
-    // cannot place it at all -- the body is then measured as reaching anything, never as reaching
-    // nothing.
-    bool placeCapturedUse(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t captured, camel::core::sem::AccessMode mode) const;
-    // One capture of a callee, read onto the body being measured: the value the caller hands over
-    // for that capture, then the same question placeCapturedUse answers for a direct use.
-    bool placeCalleeCapture(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        const compile_graph_ptr_t &callee, size_t position, draft_node_ref_t value) const;
-    // One signature read onto one node's operands: `sig` is the clause, `calleeWithCount` how many
-    // `with` parameters it numbers, `isCall` whether the callee travels in a `with` input of this
-    // node (a call through a value) or is the node itself (a direct call), and `withArgBase` where
-    // the callee's `with` parameters land among this node's `with` inputs -- the shared
-    // `core::functionValueWithBase`, not carried apart here.
-    bool readCalleeSignature(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        const camel::core::sem::ResourceSignature &sig, size_t calleeWithCount, bool isCall,
-        size_t withArgBase, draft_node_ref_t id, const compile_graph_ptr_t &calleeGraph) const;
-    /// The function value standing at one of a node's operands, and what its type says: the
-    /// builder's one operand lookup (`functionValueAt`).
-    struct FunctionValueAt {
-        camel::core::FunctionValueClause site;
-        compile_graph_ptr_t body;
-    };
-    /// The function value at the operand the binding names, found where the graph stores it: the
-    /// `Norm`/`With` input at that index (a call's callee is its `With` 0), and the type it
-    /// carries. `nullopt` when the operand holds no value, or one that is not a function. `site` is
-    /// `core::functionValueClauseAt`'s answer about that type -- the clause (absent: the type
-    /// writes none, keep the conservative reading), the base its `with` parameters land at, how
-    /// many there are -- and `body` is the graph behind the value when the program names one
-    /// statically. The builder's half of `runtime::clauseOfOperand`/`clauseOfCall`, so the
-    /// ordering, the effect summary and the footprint answer alike about one type.
-    std::optional<FunctionValueAt> functionValueAt(
-        const runtime::GraphTransaction &transaction, draft_node_ref_t node,
-        const camel::core::sem::ResourceBinding &where) const;
-    /// How the function operand of a higher-order operator was read (`readFunctionOperandReach`).
-    enum class OperandReach : uint8_t {
-        Placed,      // the clause was read onto the operands it names
-        Unreadable,  // nothing to read, or a type that writes no clause: read conservatively
-        CannotPlace, // the operand names no value this walk can place the uses on
-    };
-    OperandReach readFunctionOperandReach(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t id, const camel::core::sem::ResourceBinding &where) const;
-    void readUnknownValue(BodyReach &walk) const;
-    // Merges the measured reach of a closure the program writes where an operator takes it into a
-    // body's own reach: what the operator runs is what that body reaches, so the ambient, class,
-    // allocation, external and spelling parts of the measurement are the caller's too. Nothing is
-    // placed: a reach is merged where it was measured, not moved onto an operand, which is why the
-    // closure's parameters and captures are not read here (`readFunctionOperandReach` reads a
-    // closure with no parameters only; that is this round's scope, not the rule's shape -- a
-    // closure that takes parameters says its footprint at each call site, and that instantiation is
-    // not measured yet). The measurement is the one `footprintOf` takes from the
-    // closure's own statements -- a signature is what a body was measured to reach, never the other
-    // way round.
-    void mergeKnownClosureReach(
-        BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
-        const std::vector<std::string> &handleKeys) const;
-    // Records one access of a node to a resource named by a value (`BodyReach::touches`).
-    void noteValueTouch(
-        BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
-        camel::core::sem::AccessMode mode, draft_node_ref_t value) const;
-    bool reachOfOper(
-        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-        draft_node_ref_t id) const;
-    bool reachOfFunc(
-        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-        draft_node_ref_t id) const;
-    bool reachOfCall(
-        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-        draft_node_ref_t id) const;
-    /// A LOOP with an iterable form or an EACH consumes the stream its space is made of: the
-    /// stream type's resources are the consumer node's footprint, and pulling the stream is the
-    /// access (the producer runs in the consumer's round, not among the consumer's nodes).
-    bool reachOfIterable(
-        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
-        draft_node_ref_t id) const;
-    // The key of the resource a handle value names (design effects plan 3.2): the value itself,
-    // read through the nodes that only name the same value again (a GATE, a COPY, and a result the
-    // operator says is the operand it was handed). Two uses with one key reach one resource; two
-    // uses with two keys do not, which is what makes two references two resources and keeps two
-    // operations on one reference in the order they are written. False when the value cannot be
-    // pinned to one handle, which the caller records as reaching any resource.
-    // The key of a `kDraft` access is the draft the handle belongs to,
-    // not the handle's value. A read or a write on a handle taken from a draft is an access to that
-    // draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource and
-    // are ordered by it. The draft is not a value this body can point at -- the handle a statement
-    // took from it is a node handle, and the walk cannot prove which draft a node handle came from
-    // once it has been through a callback's parameter -- so every `kDraft` access in one body is
-    // read as that body's draft: one key, which can add an order edge between two accesses to the
-    // draft and never drops one. Two drafts open in one body are read as one; that is the
-    // conservative side, and the side an undeclared operator already takes.
-    bool draftKeyOf(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string &key) const;
-    /// The key of the handle `value` names; with `root`, also the node the handle comes from once
-    /// the gates, copies and results that only hand it on are looked through.
-    bool handleKeyOf(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string &key, draft_node_ref_t *root = nullptr) const;
-    // The key a handle access puts on its body: the key of the container the handle names
-    // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle. A handle
-    // taken from a draft is an access to the draft instead: its key is the draft's one
-    // key (`draftKeyOf`), chosen by the resource the access names (`kDraftResourceName`). One
-    // reader for both, so a call site names its resource and not which key function to call.
-    void handleAccessKey(
-        BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t value, std::string_view resourceName,
-        camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite) const;
-    // How a node's result relates to its operands' resources, read from the operator or the callee
-    // the node names -- the reading handleKeyOf needs to see through a value handed back.
-    std::optional<camel::core::sem::ResultAlias> resultAliasOf(
-        DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
-        draft_node_ref_t id) const;
-    // The resources a body touches, from what its nodes already publish: an operator's own
-    // signature, a callee's, and the signature of the function value a call goes through. Empty
-    // when the body touches nothing. A call through a value that writes no clause promises
-    // nothing, so the call is read conservatively (any class, any ambient resource) rather than
-    // as touching nothing: a body is never measured as pure because the measurement gave up.
-    // `nullopt` when something in the body cannot be placed at all -- a resource the walk cannot
-    // name, which the measurement records as reaching anything rather than as reaching nothing.
-    // With `only`, one node's own reach, which is what tells apart a use the clause names from one
-    // it does not. With `regionOwner`, the nodes of every region that owner owns (through nested
-    // regions) are walked too: the operations a repetition runs belong to the repetition's reach
-    // while its own node says only what pulling its iterable reaches.
+    // The program's effect analysis walks the body; these keep the call sites that still ask a
+    // builder. The analysis answers them with the unit builder whose build is asking.
     std::optional<camel::core::sem::ResourceSignature> footprintOf(
         DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
         std::vector<std::string> *valueKeys                   = nullptr,
         std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
         std::optional<draft_node_ref_t> regionOwner           = std::nullopt) const;
-    // A function or generic instance whose exit type is an open stream (design/release streams 4):
-    // its resource variable is resolved from the value it returns, not from what defining the
-    // function reaches. A returned stream parameter or already concrete stream carries its own
-    // resources; a returned `each`/`loop` stream is measured at that node and in the regions it
-    // owns, because pulling it runs those operations. A returned branch joins the resources of
-    // every arm, recursively through nested joins, because the selector does not narrow what the
-    // chosen arm may reach. A value whose own type is still open keeps the open signature.
     void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
-    // A repetition whose space is a stream and whose body and condition reach nothing has pulls
-    // that reach what the space's pulls reach. Its delivered stream is no longer open about its
-    // resources: the type names the space's resources. A JOIN after such producers can then be
-    // measured when it is the value a function returns.
-    void resolvePureStreamProducers(const compile_graph_ptr_t &graph);
     // An `atomic` block built in some body (design concurrency, layer 4): the region it is, the
     // list it wrote and the value built for each entry of it. What the block locks is settled once
     // the bodies it calls are measured (`checkAtomicBlocks`), because a call reaches what its
@@ -3341,18 +3132,10 @@ class Builder {
     // writes the lock set into the block's region. Run once the bodies are measured and before
     // they are let go.
     void checkAtomicBlocks();
-    void settleAtomicBlock(AtomicBlock &block);
-    // Once every body is built: measures each one and settles the measurements against each other
-    // (a callee may be written after its caller, in another module, and a body may call itself).
-    // The measurements start empty and grow, so a recursive function settles at the least set its
-    // body satisfies rather than never settling. The settled measurement is also published on the
-    // signature of a function that wrote no clause, so that the signature stays the one place a
-    // function's resources are read from. This reports nothing: it runs before the module-by-module
-    // reporting begins.
-    void measureInferredResources();
     // Once every body is built and measured: orders the effects that reach one resource by the
     // order they are written in (design principles 3.3, "同一资源自动有序"), with one order edge
-    // between two adjacent effects on it. It runs after measureInferredResources because a call's
+    // between two adjacent effects on it. It runs after the effect analysis settles the inferred
+    // resources because a call's
     // resources are the set its callee settled at (an operator's are its own declaration's), which
     // is not known while the caller is being built. Only the block an effect is written in is
     // ordered: an effect in an arm and one outside it are separated by a region, and the ordering
@@ -4883,6 +4666,289 @@ class Builder {
     void checkDeclaredReturn(
         const compile_graph_ptr_t &graph, camel::core::type::Type *resultType, uint64_t origin,
         const GCT::node_ptr_t &value = nullptr);
+    /// The effect facts one program's build keeps: what each body reaches, which graphs are
+    /// effectful, what an atomic block locks, and the walk that answers those questions. One
+    /// analysis belongs to one program; every unit builder reaches it through ProgramState, and
+    /// the builder's own queries forward here. Temporary readings a build makes while a body is
+    /// still open stay visible per builder; after the settle no temporary reading is read.
+    struct EffectAnalysis {
+        using InProgressMap =
+            std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>;
+
+        Builder *host_ = nullptr;
+
+        // The builders whose body is open right now, each with its own reading of the bodies it
+        // has entered: a recursive build reads its cycle's current value, and two builders of two
+        // units do not lend each other that reading. A settle clears only its own builder's map.
+        std::unordered_map<const Builder *, InProgressMap> inProgressReachByHost_;
+        std::vector<DraftGraphBuilder *> measuringReach_;
+        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
+        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
+        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
+        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+            inferredResources_;
+        std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
+        bool measuredThroughOpenCallee_ = false;
+        std::vector<ResourceConflict> resourceConflicts_;
+        std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
+        // The bodies the settle walks, the call graph the two facts settle on, and the nodes each
+        // graph's exit depends on. The call graph is built once, from every node that can read
+        // another body's footprint; both the measurements and the effectful set read it.
+        std::vector<DraftGraphBuilder *> bodies_;
+        std::unordered_map<DraftGraphBuilder *, size_t> bodyIndex_;
+        std::vector<std::vector<size_t>> callees_;
+        std::vector<std::vector<size_t>> callers_;
+        std::unordered_map<DraftGraphBuilder *, std::unordered_set<draft_node_ref_t>> neededNodes_;
+
+        EffectAnalysis &withHost(const Builder &host) {
+            host_ = const_cast<Builder *>(&host);
+            return *this;
+        }
+        InProgressMap &inProgressReachFor(const Builder &host) {
+            return inProgressReachByHost_[&host];
+        }
+        InProgressMap &inProgressReach() { return inProgressReachFor(*host_); }
+        bool &measuredThroughOpenCallee() { return measuredThroughOpenCallee_; }
+        std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites() { return regionWrites_; }
+        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
+        inferredResources() {
+            return inferredResources_;
+        }
+        std::unordered_set<DraftGraphBuilder *> &inferredSignatures() {
+            return inferredSignatures_;
+        }
+        std::vector<ResourceConflict> &resourceConflicts() { return resourceConflicts_; }
+        std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects() {
+            return blockTailEffects_;
+        }
+
+        // The place `value` stands for when it is a value handed back for a `var` argument
+        // (handedBackPlaces_): followed to the end of the chain, because a call of a call hands
+        // back the same place again. True when it is one of those, and `place` is then that place;
+        // false and `place` unchanged for any other value.
+        bool placeOfHandedBack(
+            const runtime::GraphTransaction &transaction, draft_node_ref_t value,
+            draft_node_ref_t &place);
+        std::optional<std::string>
+        moduleVariableOf(const runtime::GraphTransaction &transaction, draft_node_ref_t port);
+
+        // The walk of one body, in the named steps it is made of: the body's ports, the uses one
+        // node adds, and the three node kinds whose resources are not their own type's -- an
+        // operator, a direct call and a call through a value. Each step says whether the node could
+        // be placed. Every step reads the graph through the transaction that owns it, never the
+        // storage by name.
+        void numberBodyPorts(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            const FunctionType &type);
+        /// A write of the draft through a handle the body computed (see the definition).
+        void addDraftUseThroughHandles(
+            BodyReach &walk, const camel::runtime::GraphTransaction &transaction,
+            camel::core::sem::AccessMode mode);
+        void addParamUse(
+            BodyReach &walk, size_t index, camel::core::sem::ResourceClass cls,
+            const std::string &name, camel::core::sem::AccessMode mode);
+        void addAmbientUse(
+            BodyReach &walk, const std::string &name, camel::core::sem::AccessMode mode,
+            const camel::core::sem::ResourceModifiers &modifiers = {});
+        // A use of a value this body captured, read onto the body itself (design principles 3.3,
+        // effect masking): the resource may be a variable of a module's top level, a capture of an
+        // enclosing function, or a cell this body made, which no caller can reach. False when the
+        // walk cannot place it at all -- the body is then measured as reaching anything, never as
+        // reaching nothing.
+        bool placeCapturedUse(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t captured, camel::core::sem::AccessMode mode);
+        // One capture of a callee, read onto the body being measured: the value the caller hands
+        // over for that capture, then the same question placeCapturedUse answers for a direct use.
+        bool placeCalleeCapture(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            const compile_graph_ptr_t &callee, size_t position, draft_node_ref_t value);
+        // One signature read onto one node's operands: `sig` is the clause, `calleeWithCount` how
+        // many `with` parameters it numbers, `isCall` whether the callee travels in a `with` input
+        // of this node (a call through a value) or is the node itself (a direct call), and
+        // `withArgBase` where the callee's `with` parameters land among this node's `with` inputs
+        // -- the shared `core::functionValueWithBase`, not carried apart here.
+        bool readCalleeSignature(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            const camel::core::sem::ResourceSignature &sig, size_t calleeWithCount, bool isCall,
+            size_t withArgBase, draft_node_ref_t id, const compile_graph_ptr_t &calleeGraph);
+        /// The function value standing at one of a node's operands, and what its type says: the
+        /// builder's one operand lookup (`functionValueAt`).
+        struct FunctionValueAt {
+            camel::core::FunctionValueClause site;
+            compile_graph_ptr_t body;
+        };
+        /// The function value at the operand the binding names, found where the graph stores it:
+        /// the `Norm`/`With` input at that index (a call's callee is its `With` 0), and the type it
+        /// carries. `nullopt` when the operand holds no value, or one that is not a function.
+        /// `site` is `core::functionValueClauseAt`'s answer about that type -- the clause (absent:
+        /// the type writes none, keep the conservative reading), the base its `with` parameters
+        /// land at, how many there are -- and `body` is the graph behind the value when the program
+        /// names one statically. The builder's half of `runtime::clauseOfOperand`/`clauseOfCall`,
+        /// so the ordering, the effect summary and the footprint answer alike about one type.
+        std::optional<FunctionValueAt> functionValueAt(
+            const runtime::GraphTransaction &transaction, draft_node_ref_t node,
+            const camel::core::sem::ResourceBinding &where);
+        /// How the function operand of a higher-order operator was read
+        /// (`readFunctionOperandReach`).
+        enum class OperandReach : uint8_t {
+            Placed,      // the clause was read onto the operands it names
+            Unreadable,  // nothing to read, or a type that writes no clause: read conservatively
+            CannotPlace, // the operand names no value this walk can place the uses on
+        };
+        OperandReach readFunctionOperandReach(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t id, const camel::core::sem::ResourceBinding &where);
+        void readUnknownValue(BodyReach &walk);
+        // Merges the measured reach of a closure the program writes where an operator takes it into
+        // a body's own reach: what the operator runs is what that body reaches, so the ambient,
+        // class, allocation, external and spelling parts of the measurement are the caller's too.
+        // Nothing is placed: a reach is merged where it was measured, not moved onto an operand,
+        // which is why the closure's parameters and captures are not read here
+        // (`readFunctionOperandReach` reads a closure with no parameters only; that is this round's
+        // scope, not the rule's shape -- a closure that takes parameters says its footprint at each
+        // call site, and that instantiation is not measured yet). The measurement is the one
+        // `footprintOf` takes from the closure's own statements -- a signature is what a body was
+        // measured to reach, never the other way round.
+        void mergeKnownClosureReach(
+            BodyReach &walk, const camel::core::sem::ResourceSignature &measured,
+            const std::vector<std::string> &handleKeys);
+        // Records one access of a node to a resource named by a value (`BodyReach::touches`).
+        void noteValueTouch(
+            BodyReach &walk, camel::core::sem::ResourceClass cls, const std::string &name,
+            camel::core::sem::AccessMode mode, draft_node_ref_t value);
+        bool reachOfOper(
+            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+            draft_node_ref_t id);
+        bool reachOfFunc(
+            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+            draft_node_ref_t id);
+        bool reachOfCall(
+            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+            draft_node_ref_t id);
+        /// A LOOP with an iterable form or an EACH consumes the stream its space is made of: the
+        /// stream type's resources are the consumer node's footprint, and pulling the stream is the
+        /// access (the producer runs in the consumer's round, not among the consumer's nodes).
+        bool reachOfIterable(
+            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction, BodyReach &walk,
+            draft_node_ref_t id);
+        // The key of the resource a handle value names (design effects plan 3.2): the value itself,
+        // read through the nodes that only name the same value again (a GATE, a COPY, and a result
+        // the operator says is the operand it was handed). Two uses with one key reach one
+        // resource; two uses with two keys do not, which is what makes two references two resources
+        // and keeps two operations on one reference in the order they are written. False when the
+        // value cannot be pinned to one handle, which the caller records as reaching any resource.
+        // The key of a `kDraft` access is the draft the handle belongs to,
+        // not the handle's value. A read or a write on a handle taken from a draft is an access to
+        // that draft, so `erase(n)` inside a callback and `commit(d)` beside it name one resource
+        // and are ordered by it. The draft is not a value this body can point at -- the handle a
+        // statement took from it is a node handle, and the walk cannot prove which draft a node
+        // handle came from once it has been through a callback's parameter -- so every `kDraft`
+        // access in one body is read as that body's draft: one key, which can add an order edge
+        // between two accesses to the draft and never drops one. Two drafts open in one body are
+        // read as one; that is the conservative side, and the side an undeclared operator already
+        // takes.
+        bool draftKeyOf(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t value, std::string &key);
+        /// The key of the handle `value` names; with `root`, also the node the handle comes from
+        /// once the gates, copies and results that only hand it on are looked through.
+        bool handleKeyOf(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t value, std::string &key, draft_node_ref_t *root = nullptr);
+        // The key a handle access puts on its body: the key of the container the handle names
+        // (`handleKeyOf`), and an empty key when the value cannot be pinned to one handle. A handle
+        // taken from a draft is an access to the draft instead: its key is the draft's one
+        // key (`draftKeyOf`), chosen by the resource the access names (`kDraftResourceName`). One
+        // reader for both, so a call site names its resource and not which key function to call.
+        void handleAccessKey(
+            BodyReach &walk, DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t value, std::string_view resourceName,
+            camel::core::sem::AccessMode mode = camel::core::sem::AccessMode::ReadModifyWrite);
+        // How a node's result relates to its operands' resources, read from the operator or the
+        // callee the node names -- the reading handleKeyOf needs to see through a value handed
+        // back.
+        std::optional<camel::core::sem::ResultAlias> resultAliasOf(
+            DraftGraphBuilder *graph, const runtime::GraphTransaction &transaction,
+            draft_node_ref_t id);
+        // The resources a body touches, from what its nodes already publish: an operator's own
+        // signature, a callee's, and the signature of the function value a call goes through. Empty
+        // when the body touches nothing. A call through a value that writes no clause promises
+        // nothing, so the call is read conservatively (any class, any ambient resource) rather than
+        // as touching nothing: a body is never measured as pure because the measurement gave up.
+        // `nullopt` when something in the body cannot be placed at all -- a resource the walk
+        // cannot name, which the measurement records as reaching anything rather than as reaching
+        // nothing. With `only`, one node's own reach, which is what tells apart a use the clause
+        // names from one it does not. With `regionOwner`, the nodes of every region that owner owns
+        // (through nested regions) are walked too: the operations a repetition runs belong to the
+        // repetition's reach while its own node says only what pulling its iterable reaches.
+        std::optional<camel::core::sem::ResourceSignature> footprintOf(
+            DraftGraphBuilder *graph, std::optional<draft_node_ref_t> only = std::nullopt,
+            std::vector<std::string> *valueKeys                   = nullptr,
+            std::vector<camel::core::sem::AccessMode> *valueModes = nullptr,
+            std::optional<draft_node_ref_t> regionOwner           = std::nullopt);
+        // A function or generic instance whose exit type is an open stream (design/release streams
+        // 4): its resource variable is resolved from the value it returns, not from what defining
+        // the function reaches. A returned stream parameter or already concrete stream carries its
+        // own resources; a returned `each`/`loop` stream is measured at that node and in the
+        // regions it owns, because pulling it runs those operations. A returned branch joins the
+        // resources of every arm, recursively through nested joins, because the selector does not
+        // narrow what the chosen arm may reach. A value whose own type is still open keeps the open
+        // signature.
+        void resolveOpenReturnStream(const compile_graph_ptr_t &graph);
+        // A repetition whose space is a stream and whose body and condition reach nothing has pulls
+        // that reach what the space's pulls reach. Its delivered stream is no longer open about its
+        // resources: the type names the space's resources. A JOIN after such producers can then be
+        // measured when it is the value a function returns.
+        void resolvePureStreamProducers(const compile_graph_ptr_t &graph);
+
+        // The builder's effect queries forward here; these are the rules themselves, with the
+        // current graph passed in where a chain question needs it.
+        bool isEffectNode(DraftGraphBuilder *graph, node_handle_t node);
+        bool writesOutsideAtLoad(DraftGraphBuilder *graph, node_handle_t node);
+        bool callIsChainStatement(DraftGraphBuilder *currentGraph, node_handle_t node);
+        bool writesForRegionOf(DraftGraphBuilder *graph, node_handle_t node);
+        bool recordResourceConflict(
+            const camel::core::type::Type &left, const camel::core::type::Type &right);
+
+        // Whether a `sync` block's chain may pass a call of `callee` by: the body holds nothing a
+        // chain carries -- no effect, nothing that may fault, no call that is itself not free --
+        // and it is not recursive, because a recursion may go deeper than the depth limit and so
+        // counts as able to fault (design principles 3.4). Such a callee is one of "the
+        // computations the compiler arranges freely", and a call of it is arranged freely too.
+        bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
+        // The walk behind `calleeIsFreelyArranged`: one body's nodes, a direct call followed into
+        // the body it names, and nothing else looked at.
+        bool bodyHoldsNoChainStatement(DraftGraphBuilder *graph);
+        // Builds the call graph of the bodies the settle walks: a direct call, a call through a
+        // value and a higher-order operator's function operand each read the callee's footprint.
+        // The graph is indexed in the order the bodies were built and kept for both settles.
+        void buildCallGraph();
+        // The nodes a graph's exit depends on through data, control and sync edges, computed once
+        // and kept as a fact: the dropped-effect report reads it instead of walking the graph.
+        const std::unordered_set<draft_node_ref_t> &neededNodesOf(DraftGraphBuilder *graph);
+        // Whether a graph holds an effect that runs, read against the effectful set as it stands:
+        // the least fixpoint of the call graph is found by reopening the callers of a graph when
+        // that graph becomes effectful.
+        bool graphIsEffectful(DraftGraphBuilder *graph);
+        // Once every body of the program is built and the region GATEs are laid: closes which
+        // graphs are effectful along the call graph, from the needed nodes of every graph. A callee
+        // may be written after its caller, in another module.
+        void settleEffects();
+        /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
+        /// lock set written into the block's region.
+        void settleAtomicBlock(AtomicBlock &block);
+        // Once every body is built: measures each one and settles the measurements against each
+        // other (a callee may be written after its caller, in another module, and a body may call
+        // itself). The measurements start empty and grow, so a recursive function settles at the
+        // least set its body satisfies rather than never settling. The settled measurement is also
+        // published on the signature of a function that wrote no clause, so that the signature
+        // stays the one place a function's resources are read from. This reports nothing: it runs
+        // before the module-by-module reporting begins.
+        void settleInferredResources();
+    };
+
     /// The state a program's build keeps, apart from the state of the unit being built: the modules
     /// of the program, the one root graph every module's top level writes into, which unit owns
     /// which graph, the composition the freeze recorded, and the export table. A builder of a
@@ -5025,6 +5091,9 @@ class Builder {
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
         // live in the program's one state (the aliases at the foot of Builder reach them).
+        // The program's one effect analysis: the walk, the inferred sets and the effectful
+        // graphs live here and are reached by every unit builder.
+        EffectAnalysis effects_;
         std::unordered_set<size_t> topLevelEffectsReported_;
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
@@ -5037,7 +5106,6 @@ class Builder {
         std::set<std::pair<DraftGraphBuilder *, node_handle_t>> lateCaptures_;
         std::vector<CaptureSite> captureSites_;
         std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
-        std::vector<DraftGraphBuilder *> measuringReach_;
         std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
         std::unordered_map<node_handle_t, std::vector<Argument>> boundWithArgs_;
         std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithCallee_;
@@ -5056,16 +5124,7 @@ class Builder {
         std::unordered_map<node_handle_t, data_ptr_t> constantNodes_;
         std::size_t nextBodyId_ = 0;
         std::unordered_map<DraftGraphBuilder *, BodyState> bodyStates_;
-        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
-        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
-        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
-        std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
-        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
-            inferredResources_;
-        std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
-        bool measuredThroughOpenCallee_ = false;
         std::unordered_map<const camel::core::type::Type *, DraftGraphBuilder *> declaredFuncTypes_;
-        std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_set<size_t> reportedResourceConflicts_;
         std::unordered_map<const GCT::Node *, TagFacts> tagFacts_;
         std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> namespaceScopeFacts_;
@@ -5074,7 +5133,6 @@ class Builder {
         std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> whenClauses_;
         std::unordered_set<const DraftGraphBuilder *> brokenBodies_;
         std::unordered_set<FunctionType *> redeclaredFuncTypes_;
-        std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
         std::vector<AtomicBlock> atomicBlocks_;
         std::unordered_map<const DraftGraphBuilder *, HandleScope> handleScopes_;
         std::unordered_set<const void *> conditionsReported_;
@@ -5133,6 +5191,9 @@ class Builder {
         std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
 
+    EffectAnalysis &effects() { return program_->effects_; }
+    const EffectAnalysis &effects() const { return program_->effects_; }
+
     // ---- The program's tables, reached through the one state the builders share ----
     // Each is the member of the same name in ProgramState: a unit builder and the builder that
     // owns the program see one table, not a copy of it.
@@ -5153,7 +5214,6 @@ class Builder {
     std::vector<CaptureSite> &captureSites_ = program_->captureSites_;
     std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> &decoratedOf_ =
         program_->decoratedOf_;
-    std::vector<DraftGraphBuilder *> &measuringReach_ = program_->measuringReach_;
     std::unordered_map<std::string, compile_graph_ptr_t> &operatorValueGraphs_ =
         program_->operatorValueGraphs_;
     std::unordered_map<node_handle_t, std::vector<Argument>> &boundWithArgs_ =
@@ -5181,19 +5241,8 @@ class Builder {
     std::unordered_map<node_handle_t, data_ptr_t> &constantNodes_   = program_->constantNodes_;
     std::size_t &nextBodyId_                                        = program_->nextBodyId_;
     std::unordered_map<DraftGraphBuilder *, BodyState> &bodyStates_ = program_->bodyStates_;
-    std::unordered_set<DraftGraphBuilder *> &effectfulGraphs_       = program_->effectfulGraphs_;
-    std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites_ = program_->regionWrites_;
-    std::unordered_map<DraftGraphBuilder *, bool> &freelyArrangedGraphs_ =
-        program_->freelyArrangedGraphs_;
-    std::unordered_set<DraftGraphBuilder *> &freelyArrangedActive_ =
-        program_->freelyArrangedActive_;
-    std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
-        &inferredResources_                                      = program_->inferredResources_;
-    std::unordered_set<DraftGraphBuilder *> &inferredSignatures_ = program_->inferredSignatures_;
-    bool &measuredThroughOpenCallee_ = program_->measuredThroughOpenCallee_;
     std::unordered_map<const camel::core::type::Type *, DraftGraphBuilder *> &declaredFuncTypes_ =
         program_->declaredFuncTypes_;
-    std::vector<ResourceConflict> &resourceConflicts_      = program_->resourceConflicts_;
     std::unordered_set<size_t> &reportedResourceConflicts_ = program_->reportedResourceConflicts_;
     std::unordered_map<const GCT::Node *, TagFacts> &tagFacts_ = program_->tagFacts_;
     std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> &namespaceScopeFacts_ =
@@ -5206,8 +5255,6 @@ class Builder {
         program_->whenClauses_;
     std::unordered_set<const DraftGraphBuilder *> &brokenBodies_ = program_->brokenBodies_;
     std::unordered_set<FunctionType *> &redeclaredFuncTypes_     = program_->redeclaredFuncTypes_;
-    std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects_ =
-        program_->blockTailEffects_;
     std::vector<AtomicBlock> &atomicBlocks_ = program_->atomicBlocks_;
     std::unordered_map<const DraftGraphBuilder *, HandleScope> &handleScopes_ =
         program_->handleScopes_;

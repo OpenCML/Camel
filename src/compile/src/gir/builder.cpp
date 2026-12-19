@@ -2040,7 +2040,7 @@ void Builder::buildFuncBody(
             // Its signature carries an inferred set from here on: this is what the settled
             // measurement is written onto once every body has been measured. A measurement that
             // cannot be written as a clause is not written now, and is not written then either.
-            inferredSignatures_.insert(graph.get());
+            effects().inferredSignatures().insert(graph.get());
             // The body being measured is the one a recursive call inside it reaches: the value it
             // reads is the fixed point's current one -- bottom, this early -- so the call is a fact
             // about a cycle rather than an unknown resource (design principles 3.3: the reach of a
@@ -2051,21 +2051,22 @@ void Builder::buildFuncBody(
             bottom.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
             bottom.result =
                 camel::core::sem::ResultAlias{.kind = camel::core::sem::ResultAlias::Kind::Unknown};
-            inProgressReach_[graph.get()] = bottom;
-            measuredThroughOpenCallee_    = false;
-            const auto measured           = footprintOf(graph.get());
-            if (!measuredThroughOpenCallee_) {
+            effects().inProgressReachFor(*this)[graph.get()] = bottom;
+            effects().measuredThroughOpenCallee()            = false;
+            const auto measured                              = footprintOf(graph.get());
+            if (!effects().measuredThroughOpenCallee()) {
                 // The measurement read no body of its own component, so it is settled: the entry
                 // has nothing left to say and a caller reads the signature.
-                inProgressReach_.erase(graph.get());
+                effects().inProgressReachFor(*this).erase(graph.get());
             }
-            if (measured.has_value() && measured->anyOf.empty() && !measuredThroughOpenCallee_) {
-                // As in measureInferredResources: the capability is not published on the type.
+            if (measured.has_value() && measured->anyOf.empty() &&
+                !effects().measuredThroughOpenCallee()) {
+                // As in the effect analysis's settle: the capability is not published on the type.
                 camel::core::sem::ResourceSignature published = *measured;
                 published.spelling                            = false;
                 graph->setResources(published);
             }
-            measuredThroughOpenCallee_ = false;
+            effects().measuredThroughOpenCallee() = false;
         }
         // The value a function returns carries the resources its pull reaches: an open stream
         // return takes them from the returned stream parameter, call result, or producer node,
@@ -2340,7 +2341,7 @@ node_handle_t Builder::visitExecNode(const GCT::node_ptr_t &gct, Type *tailExpec
                 result.type() == typeid(node_handle_t)) {
                 const node_handle_t tail = any_cast<node_handle_t>(result);
                 if (tail != nullptr && isEffectNode(currGraph_.get(), tail)) {
-                    blockTailEffects_[nodeIdOf(tail)] =
+                    effects().blockTailEffects()[nodeIdOf(tail)] =
                         nodeDraftOf(tail)->nodeRegion(nodeIdOf(tail));
                 }
             }
