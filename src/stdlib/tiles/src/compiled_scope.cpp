@@ -163,6 +163,8 @@ void carryTargetFacts(camel::facts::Store &facts, const rt::CommittedGraphs &mov
     for (const auto &[from, to] : moved) {
         if (from == nullptr || to == nullptr || from == to)
             continue;
+        if (!rt::sameContent(*from, *to))
+            continue;
         const camel::facts::Anchor source{from, camel::facts::kWholeGraph};
         const camel::facts::Anchor target{to, camel::facts::kWholeGraph};
         if (auto compiled = facts.get<std::shared_ptr<const Program>>(

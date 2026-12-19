@@ -46,7 +46,9 @@ camel::runtime::CommittedGraphs deliveredGraphs(
     const camel::runtime::CommittedGraphs &tracked, const camel::runtime::Program &program);
 /// Carries the whole-graph facts a region scope is known by -- its compiled template, its host
 /// shape parameters and whether it is queued -- from each graph version in `moved` to the version
-/// the commit delivered. The old graph keeps its facts: the old program and function values made
-/// in it still read them.
+/// the commit delivered, when the two versions have the same content (`runtime::sameContent`).
+/// A delivered version whose content changed gets none of them; they describe the old content and
+/// are recomputed when the new content is used. The old graph keeps its facts: the old program and
+/// function values made in it still read them.
 void carryTargetFacts(camel::facts::Store &facts, const camel::runtime::CommittedGraphs &moved);
 } // namespace camel::tiles

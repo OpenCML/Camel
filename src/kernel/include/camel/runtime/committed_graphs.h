@@ -19,4 +19,12 @@ class GCGraph;
 /// left unchanged or did not deliver has no entry.
 using CommittedGraphs = std::unordered_map<const GCGraph *, GCGraph *>;
 
+/// Whether `after` holds the content `before` holds: the same node records, edges, payloads,
+/// ports, permissions, attributes, regions, writings, frame, graphs referred to and static
+/// values. Source positions and cached implementation pointers do not count. This is the
+/// comparison a commit uses to decide whether an edit made a new version of a graph; it is
+/// conservative, so what it cannot compare counts as a change. A fact about `before` describes
+/// `after` only when this answers true.
+bool sameContent(const GCGraph &before, const GCGraph &after);
+
 } // namespace camel::runtime
