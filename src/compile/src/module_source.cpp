@@ -514,6 +514,9 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // are offered to the writer. A program of its own (fresh numbers) is neither.
             auto &builder = camel::compile::gir::Builder::of(module.context());
             builder.loadCachedUnitBodies(program);
+            // The tables name the graphs the program holds, including the bodies just loaded from
+            // the cache; build them after that load and before the writer offers the units.
+            builder.buildEnvTables(program);
             builder.writeUnitsToCache(program);
         }
     }

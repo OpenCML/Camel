@@ -242,6 +242,12 @@ class Builder {
     /// the program-wide instance table merged by instance key, and the program-wide
     /// module-to-unit map.
     ProgramManifest programManifest();
+    /// Builds the environment tables from the unit manifests and the graphs the program holds,
+    /// and attaches them to `program`: one table per loaded module, holding that module's
+    /// top-level functions and the instances of its templates. A row whose graph the program
+    /// does not hold is not an entry; an installed graph that still refers to such a row is
+    /// refused.
+    void buildEnvTables(camel::runtime::Program &program);
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
