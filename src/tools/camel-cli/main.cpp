@@ -679,8 +679,10 @@ int runCommand(int argc, char *argv[]) {
                 if (!allKinds) {
                     // A kind id names one store's record, while the one store's `findKind`
                     // answers any key: ask the directory which library registered the kind, and
-                    // ask that library for the id. The retired library owns no record in this
-                    // tree, so only `Facts` can answer.
+                    // ask that library for the id. The retired library's store was deleted with
+                    // the merge, so a kind it once owned has no store to ask here; such a kind,
+                    // like a key nobody registered, falls to `factKindAbsent` below and fails
+                    // the inspect.
                     const std::optional<camel::fact_detail::KindLibrary> owner =
                         camel::fact_detail::kindLibraryOf(Inspect::factKind);
                     if (owner == camel::fact_detail::KindLibrary::Facts) {
