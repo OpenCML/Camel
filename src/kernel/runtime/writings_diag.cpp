@@ -111,10 +111,82 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                const std::string &where,
                Binds &state) -> std::optional<std::string> {
         switch (p.kind) {
-        case Pattern::Kind::Call:
-            return std::format(
-                "{} is a call, and this diagnostic does not read a call pattern",
-                where);
+        case Pattern::Kind::Call: {
+            const DraftNodeHeader *header = draft_.header(at);
+            if (header == nullptr || !draft_.alive(at) || !acceptsType(p.type, header->dataType) ||
+                p.args.empty()) {
+                return std::format(
+                    "{} is {} where the pattern expects a call of a value of type {}",
+                    where,
+                    nodeText(transaction(), at),
+                    p.type != nullptr ? p.type->toString() : std::string("any"));
+            }
+            gc_node_ref_t callee = kInvalidNodeRef;
+            std::span<const gc_node_ref_t> inputs;
+            if (header->kind == GCNodeKind::Func) {
+                if (!draft_.withInputsOf(at).empty()) {
+                    return std::format(
+                        "{} is {} where the pattern writes a call without with-inputs",
+                        where,
+                        nodeText(transaction(), at));
+                }
+                callee = at;
+                inputs = draft_.normInputsOf(at);
+            } else if (header->kind == GCNodeKind::Call) {
+                const auto with = draft_.withInputsOf(at);
+                if (with.size() != 1) {
+                    return std::format(
+                        "{} is {} where the pattern writes a call of one callee",
+                        where,
+                        nodeText(transaction(), at));
+                }
+                callee = with[0];
+                inputs = draft_.normInputsOf(at);
+            } else if (header->kind == GCNodeKind::Oper) {
+                if (!draft_.withInputsOf(at).empty()) {
+                    return std::format(
+                        "{} is {} where the pattern writes a call without with-inputs",
+                        where,
+                        nodeText(transaction(), at));
+                }
+                callee = at;
+                inputs = draft_.normInputsOf(at);
+            } else {
+                return std::format(
+                    "{} is {} where the pattern writes a call",
+                    where,
+                    nodeText(transaction(), at));
+            }
+            if (inputs.size() + 1 != p.args.size()) {
+                return std::format(
+                    "{} is {}: it has {} value input(s) where the pattern writes {} argument(s) "
+                    "and a callee",
+                    where,
+                    nodeText(transaction(), at),
+                    inputs.size(),
+                    p.args.size() - 1);
+            }
+            Binds trial                = state;
+            const std::string calleeAt = std::format(
+                "{}callee of {}",
+                where.empty() ? "" : where + ", ",
+                nodeText(transaction(), at));
+            if (auto failure = walk(p.args[0], callee, calleeAt, trial)) {
+                return failure;
+            }
+            for (size_t i = 0; i < inputs.size(); ++i) {
+                const std::string sub = std::format(
+                    "{}argument {} of {}",
+                    where.empty() ? "" : where + ", ",
+                    i + 1,
+                    nodeText(transaction(), at));
+                if (auto failure = walk(p.args[i + 1], inputs[i], sub, trial)) {
+                    return failure;
+                }
+            }
+            state = std::move(trial);
+            return std::nullopt;
+        }
         case Pattern::Kind::Compute:
             return std::format(
                 "{} is a computed constant, which only a right side may write",
@@ -312,8 +384,72 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             return miss;
         }
     }
+    // A right side that is a template over the values the left side matched is made again for
+    // this match before it is tried: the engine applies the rule made for these values, and an
+    // application that cannot be made from them is the reason reported here.
+    const Rule *effective = &rule;
+    std::shared_ptr<const Rule> specialized;
+    if (rule.specialize) {
+        std::string why;
+        try {
+            specialized =
+                rule.specialize(Match{*this, node, binds.node, MatchRemainder{}, {}}, why);
+        } catch (const std::exception &e) {
+            why = e.what();
+        }
+        if (!specialized) {
+            miss.kind   = RuleMiss::Kind::Blocked;
+            miss.detail = std::format(
+                "the left side matches and the condition holds, but the application is "
+                "abandoned: {}",
+                why);
+            return miss;
+        }
+        effective = specialized.get();
+    }
+    // The right side is tried on a savepoint when the rule would otherwise be reported as having
+    // made no step: a right side that cannot be built at these bindings abandons the application,
+    // and this answer is where the reason is kept. The trial's own nodes and static calls go back
+    // with it; the values the match bound stay in the draft.
+    if (!effective->action && effective->lhs.kind != Pattern::Kind::Segment &&
+        effective->rhs.kind != Pattern::Kind::Segment) {
+        const DraftNodeHeader *header = draft_.header(node);
+        if (header != nullptr) {
+            DraftNodeInit base;
+            base.dataType              = header->dataType;
+            base.permissions           = header->permissions;
+            base.region                = draft_.nodeRegion(node);
+            base.origin                = draft_.nodeOrigin(node);
+            base.attrs                 = draft_.nodeAttrs(node);
+            const size_t staticBefore  = staticCalls_.size();
+            const ApplicationMark mark = markApplication();
+            bool abandoned             = false;
+            std::string reason;
+            try {
+                Match buildMatch{*this, node, binds.node};
+                std::vector<gc_node_ref_t> statements;
+                (void)build(effective->rhs, buildMatch, base, &statements);
+            } catch (const RuleSkipped &e) {
+                abandoned = true;
+                reason    = e.what();
+            } catch (const std::exception &e) {
+                abandoned = true;
+                reason    = e.what();
+            }
+            abandonApplication(mark);
+            staticCalls_.resize(staticBefore);
+            if (abandoned) {
+                miss.kind   = RuleMiss::Kind::Blocked;
+                miss.detail = std::format(
+                    "the left side matches and the condition holds, but the right side was "
+                    "abandoned: {}",
+                    reason);
+                return miss;
+            }
+        }
+    }
     miss.kind = RuleMiss::Kind::Blocked;
-    if (dropsProtected(rule, binds.node, MatchRemainder{})) {
+    if (dropsProtected(*effective, binds.node, MatchRemainder{})) {
         miss.detail = std::format(
             "the discarded computation is an external access or a write that outlives the call, "
             "which no selected guard deletes, or the selected guards reject it "

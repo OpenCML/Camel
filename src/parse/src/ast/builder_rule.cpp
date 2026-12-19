@@ -33,6 +33,69 @@ inline bool readsDataName(syn::Node node, const std::string &name) {
     return false;
 }
 
+// The names read as data in `node`, among `params`.
+inline void
+collectDataNames(syn::Node node, const std::set<std::string> &params, std::set<std::string> &out) {
+    if (!node) {
+        return;
+    }
+    if (node.is(NK::RefData) && params.count(node.text()) != 0) {
+        out.insert(node.text());
+        return;
+    }
+    for (const syn::Node &child : node.nodes()) {
+        collectDataNames(child, params, out);
+    }
+}
+
+// The rule parameters a `static loop` or `static for` of a right side reads as its walked shape or
+// its first values: the step is unrolled when the side is built, so a parameter it takes its
+// rounds from has to be a compile-time value of the instance. The body is left out: a name the
+// body reads is a value of the round, not a bound of the step. A step nested in the body is still
+// walked for its own bounds.
+inline void collectStaticBoundNames(
+    syn::Node node, const std::set<std::string> &params, std::set<std::string> &out) {
+    if (!node) {
+        return;
+    }
+    if (node.is(NK::StaticLoopExpr)) {
+        std::vector<syn::Node> children;
+        for (const syn::Node &child : node.nodes()) {
+            children.push_back(child);
+        }
+        for (size_t i = 0; i < children.size(); ++i) {
+            if (i + 1 == children.size()) {
+                collectStaticBoundNames(children[i], params, out);
+                continue;
+            }
+            collectDataNames(children[i], params, out);
+            collectStaticBoundNames(children[i], params, out);
+        }
+        return;
+    }
+    if (node.is(NK::StaticForExpr)) {
+        std::vector<syn::Node> children;
+        for (const syn::Node &child : node.nodes()) {
+            children.push_back(child);
+        }
+        // The head names its bindings and mode before the walked shape; the body is the last
+        // child. Only a data name outside the body can be a bound, so the body is walked for
+        // nested steps alone and every earlier child is scanned for one.
+        for (size_t i = 0; i < children.size(); ++i) {
+            if (i + 1 == children.size()) {
+                collectStaticBoundNames(children[i], params, out);
+                continue;
+            }
+            collectDataNames(children[i], params, out);
+            collectStaticBoundNames(children[i], params, out);
+        }
+        return;
+    }
+    for (const syn::Node &child : node.nodes()) {
+        collectStaticBoundNames(child, params, out);
+    }
+}
+
 // Whether a side is written as a statement block: a block of more than one statement, or a block
 // whose one statement is not an expression (`let`, a declaration, `return`). Such a side is
 // compiled as a `sync` chain, so its statements carry the order the engine reads as the block's
@@ -272,8 +335,10 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         // kept as the declaration wrote it; a generic rule reads those fields as handles, because
         // what the type parameter is becomes known only at a match.
         camel::parse::ast::RuleMatchShape shape;
-        shape.name    = name;
-        shape.generic = !typeParams.empty();
+        shape.name      = name;
+        shape.qualified = ref.toString();
+        shape.module    = diags_ ? diags_->moduleName() : std::string();
+        shape.generic   = !typeParams.empty();
         if (params) {
             const auto paired = params->get<cst::PairedParams>();
             if (paired) {
@@ -527,9 +592,121 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     const bool rightStatements = isStatementBlock(sides[1]);
     const std::vector<std::string> actionAliases =
         actionRhs ? leftRootAliases(sides[0]) : std::vector<std::string>{};
+    // The right side's `static loop` or `static for` accepts a rule parameter as its walked shape
+    // only when the parameter is a compile-time value of the instance: the side is a function of
+    // its parameters when it is written, and `const k` (or any parameter the step takes its rounds
+    // from) is a `constas` of that side, while the left side still matches the parameter. Such a
+    // rule's right side is a template, instantiated at application with the value the left side
+    // matched.
+    std::set<std::string> rhsBoundNames;
+    if (!actionRhs) {
+        std::set<std::string> writtenParams;
+        if (params) {
+            for (const auto pair : params->get<cst::PairedParams>()->all<cst::KeyParamPair>()) {
+                const auto ident = pair->get<cst::IdentDef>();
+                if (ident) {
+                    writtenParams.insert(std::string(ident->text()));
+                }
+            }
+        }
+        collectStaticBoundNames(sides[1], writtenParams, rhsBoundNames);
+        if (params) {
+            for (const auto pair : params->get<cst::PairedParams>()->all<cst::KeyParamPair>()) {
+                const auto ident = pair->get<cst::IdentDef>();
+                if (!ident) {
+                    continue;
+                }
+                const std::string name = std::string(ident->text());
+                if (rhsBoundNames.count(name) != 0 && !pair->type()) {
+                    // A parameter without a written type cannot be a compile-time value of the
+                    // side; the loop's own refusal names the sequence when the body is built.
+                    rhsBoundNames.erase(name);
+                }
+            }
+        }
+    }
     const auto paired          = params ? params->get<cst::PairedParams>() : cst::PairedParams();
     const auto constValueParam = [](cst::KeyParamPair pair) {
         return static_cast<bool>(pair->has(TK::KwConst)) && static_cast<bool>(pair->type());
+    };
+    // The parameters of a right side whose `static loop` reads a rule parameter: the `with` values
+    // first, then the value of each parameter the loop takes its rounds from as a `constas`, then
+    // the rule's parameters as before. The ports stay the parameters of the left side in the same
+    // order, so a match binds the same positions; the right side's face of the loop's bound is the
+    // `constas`, which an instance of the rule reads from the binding its application gives.
+    const auto constasParamsWith = [&](node_ptr_t ownParams) {
+        // The own parameters keep their order and types; the one a bound name takes out of the
+        // right side's face of the rule stays a port under a name of its own, so the ports line up
+        // with the left side's. The right side reads the name as the `constas` added above it.
+        node_ptr_t normal = createNodeAs<RepeatedLoad>("NamedPair");
+        setNodeTokenRangeByContext(normal, context);
+        while (!ownParams->empty()) {
+            node_ptr_t pair         = ownParams->takeAt(0);
+            const auto named        = pair->loadAs<NamedPairLoad>();
+            const std::string param = named->getRef().ident();
+            if (rhsBoundNames.count(param) != 0) {
+                node_ptr_t renamed = createNodeAs<NamedPairLoad>(
+                    Reference(param + "__slot"),
+                    named->isVar(),
+                    named->isConst(),
+                    named->isRest(),
+                    named->isConstas());
+                renamed->load()->setTokenRange(pair->load()->tokenRange());
+                renamed->load()->setOrigin(pair->load()->origin());
+                while (!pair->empty()) {
+                    *renamed << pair->takeAt(0);
+                }
+                *normal << renamed;
+                continue;
+            }
+            *normal << pair;
+        }
+        node_ptr_t list = createNodeAs<RepeatedLoad>("NamedPair");
+        setNodeTokenRangeByContext(list, context);
+        if (withParams) {
+            for (const auto pair : withParams->get<cst::PairedParams>()->all<cst::KeyParamPair>()) {
+                const auto ident = pair->get<cst::IdentDef>();
+                if (!ident || !pair->type()) {
+                    continue;
+                }
+                node_ptr_t named = createNodeAs<NamedPairLoad>(
+                    Reference(std::string(ident->text())),
+                    false,
+                    false,
+                    false,
+                    true);
+                setNodeTokenRangeByContext(named, pair);
+                *named << any2node(visitType(pair->type()));
+                node_ptr_t noDefault = createNodeAs<OptionalLoad>("DataExpr");
+                setNodeTokenRangeByContext(noDefault, pair);
+                *named << noDefault;
+                *list << named;
+            }
+        }
+        if (params) {
+            for (const auto pair : paired->all<cst::KeyParamPair>()) {
+                const auto ident = pair->get<cst::IdentDef>();
+                if (!ident) {
+                    continue;
+                }
+                const std::string name = std::string(ident->text());
+                if (rhsBoundNames.count(name) == 0 || !pair->type()) {
+                    continue;
+                }
+                node_ptr_t bound =
+                    createNodeAs<NamedPairLoad>(Reference(name), false, false, false, true);
+                setNodeTokenRangeByContext(bound, pair);
+                *bound << any2node(visitType(pair->type()));
+                node_ptr_t noDefault = createNodeAs<OptionalLoad>("DataExpr");
+                setNodeTokenRangeByContext(noDefault, pair);
+                *bound << noDefault;
+                *list << bound;
+            }
+        }
+        while (!normal->empty()) {
+            *list << normal->takeAt(0);
+        }
+        return list;
     };
     // A rule's parameter as the condition and the action block read it: the declaration's type is
     // the type of the value the node stands for, so the parameter is a node whose value type is
@@ -586,7 +763,8 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     const auto side = [&](const std::string &suffix,
                           syn::Node expr,
                           bool statementBlock,
-                          bool action) {
+                          bool action,
+                          bool boundRhs) {
         const Reference sideRef = qualifyRef(Reference(name + suffix));
         node_ptr_t funcTypeNode = createNodeAs<FuncTypeLoad>();
         setNodeTokenRangeByContext(funcTypeNode, context);
@@ -594,11 +772,13 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
         unwrapNodeAs<FuncTypeLoad>(funcTypeNode)
             ->setTypeParamsWrittenElsewhere(writtenAcrossTheRule);
         *funcTypeNode << createNodeAs<RepeatedLoad>("NamedPair");
-        *funcTypeNode
-            << (action ? actionParams()
-                       : constasParams(
-                             params ? any2node(visitParentParams(params))
-                                    : createNodeAs<RepeatedLoad>("NamedPair")));
+        if (action) {
+            *funcTypeNode << actionParams();
+        } else {
+            node_ptr_t ownParams = params ? any2node(visitParentParams(params))
+                                          : createNodeAs<RepeatedLoad>("NamedPair");
+            *funcTypeNode << (boundRhs ? constasParamsWith(ownParams) : constasParams(ownParams));
+        }
         node_ptr_t typeOptNode = createNodeAs<OptionalLoad>("Type");
         setNodeTokenRangeByContext(typeOptNode, context);
         *funcTypeNode << typeOptNode;
@@ -652,8 +832,9 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
             imports_.push_back(graphImport);
         }
     }
-    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements, false);
-    node_ptr_t rhsFunc = side("__rhs", sides[1], rightStatements, actionRhs);
+    node_ptr_t lhsFunc = side("__lhs", sides[0], leftStatements, false, false);
+    node_ptr_t rhsFunc =
+        side("__rhs", sides[1], rightStatements, actionRhs, !rhsBoundNames.empty());
 
     // A condition is a fourth function of the same parameters: `func name__when(params) => expr`.
     // A parameter that is not `const` is a node of the draft being rewritten (`graph::Node`); a
@@ -815,7 +996,12 @@ Value Builder::visitRuleDecl(cst::RuleDecl context) {
     // `constas` parameter has no value either). The value carries the id the maker registers the
     // templates under, and the values bound to the `with` parameters follow the id, so the rule
     // value is a `Rule` of the values it was bound to (design principles 5.4, 5.5).
-    const bool instantiated = !typeParams.empty() || withParams;
+    // A right side whose `static loop` takes its rounds from a rule parameter is a template as
+    // well, even when the rule has no type or `with` parameters: its right side is a function of
+    // the matched value, so the rule value keeps the id of a rule that is instantiated and the
+    // side is made again for the binding its application gives.
+    const bool boundRhs     = !rhsBoundNames.empty() && !actionRhs;
+    const bool instantiated = !typeParams.empty() || withParams || boundRhs;
     if (instantiated) {
         makerName = "__rule_generic";
         if (!genericRuleImportAdded_) {

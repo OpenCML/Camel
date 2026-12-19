@@ -1,0 +1,30 @@
+/**
+ * A right side whose `static loop` takes its rounds from a `const` the left side matched. The
+ * loop is unrolled when the rule is applied, with the matched value bound as a compile-time
+ * constant of the instance: a monomorphic rule and a rule whose head declares a type parameter
+ * both run the three rounds of `k = 3` and make no loop node. The left side is a product and the
+ * loop adds, so the unrolled right side is not itself a match for the rule.
+ */
+
+import { rewrite } from rewrite
+
+rule unroll(const k: int, x: int) { x * k => static loop acc = 0 for i in 0 .. k do acc + x }
+rule unroll_generic::<T>(x: T, const k: int) {
+    x * k => static loop acc = 0 for i in 0 .. k do acc + x
+}
+
+func target(a: int) => int {
+    return a * 3
+}
+
+func main() sync {
+    println(target(2))
+}
+
+export func apply_mono::<F>(p: F) => F! {
+    return p->rewrite<[unroll]>
+}
+
+export func apply_generic::<F>(p: F) => F! {
+    return p->rewrite<[unroll_generic]>
+}

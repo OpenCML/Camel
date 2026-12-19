@@ -323,8 +323,17 @@ struct Rule {
     /// `const`; the generic flag says whether a handle or the actual value stands for the parameter
     /// in `Match<rules>` (graph-editing design 2.11).
     std::vector<camel::core::type::Type *> paramTypes;
+    /// The names of the rule's parameters, in the order of `paramTypes`; a rule whose side is
+    /// instantiated from the values its left side matched finds each bound name here.
+    std::vector<std::string> paramNames;
     std::vector<uint8_t> constParams;
     bool generic = false;
+    /// Makes the rule again for the values a match bound to its parameters, when its right side
+    /// is a template over those values (a `static loop` whose rounds the left side matched). It
+    /// answers the rule to apply in place of this one, or nothing and, in `why`, the reason the
+    /// right side cannot be built at these values: the application is abandoned and `why_not`
+    /// reports that reason. Absent on rules whose right side is already built.
+    std::function<std::shared_ptr<const Rule>(const Match &, std::string &why)> specialize;
 };
 
 /// One candidate of a selected rewrite, measured after its right side is instantiated: the rule,
@@ -356,6 +365,16 @@ struct RewriteSelection {
     std::function<RewriteMeasure(const RewriteCandidate &)> measure;
     int64_t budget = -1;
     std::function<double(const RewriteCandidate &)> byCost;
+    /// Whether a rule at a root is one this call asks about: `apply` names one root, and
+    /// `rewrite<at: …>` names the roots and rules the matches chose. Absent in every ordinary
+    /// rewrite.
+    std::function<bool(const Rule &, gc_node_ref_t)> pickRoot;
+    /// Stop after the first application (`apply<r>(n)` applies once and answers whether it did).
+    bool singleApplication = false;
+    /// Collect the matches each root found and report them through `onMatch` without applying
+    /// anything (`matches<r>(d)`).
+    bool collectOnly = false;
+    std::function<void(const Rule &, gc_node_ref_t, const Match &)> onMatch;
 };
 
 /// Why a rule does or does not fire at one node, for `why_not` (rewrite design 8.7). `detail` is

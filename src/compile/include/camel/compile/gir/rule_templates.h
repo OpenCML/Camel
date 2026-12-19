@@ -94,6 +94,41 @@ struct GenericRuleInstance {
     std::shared_ptr<camel::compile::gir::DraftGraphBuilder> rhsBuilder;
 };
 
+/// One name the application site knows as a constant: a rule parameter the left side matched as a
+/// constant (`const k: int`), or a value the caller already knows. The name is the one the right
+/// side writes (`k`).
+struct StaticBinding {
+    std::string name;
+    camel::core::data::data_ptr_t value;
+    camel::core::type::Type *type = nullptr;
+};
+
+using StaticBindings = std::vector<StaticBinding>;
+
+/// The instance of `ruleId` at `types`, with the `with` values and the matched `const` bindings
+/// `bindings`: the right side is built with the bindings as known constants, through the same
+/// evaluator and the same `static` expansion an ordinary marked step takes. The bindings are part
+/// of the instance key: two asks with the same values answer one instance. `bindings` names the
+/// rule's `const` parameters (the names `ruleStaticBindings` answers), each with the value the
+/// left side matched.
+size_t genericRuleInstanceBound(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindings &bindings);
+
+const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
+    camel::core::context::Context &context, std::string_view name,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindings &bindings, std::string &why);
+
+/// The names of a rule's `const` parameters whose values its right side reads at build time: what
+/// the rule engine must bind (and hand to `genericRuleInstanceBound`) for a match. In the order
+/// the declaration writes them; empty when the right side has no step that needs one, and the
+/// ordinary `genericRuleInstance` is the ask.
+std::vector<std::string> ruleStaticBindings(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types);
+
 /// The templates of one generic rule, and one entry per type tuple tried on it.
 struct GenericRuleEntry {
     /// The rule's name, as the declaration writes it.

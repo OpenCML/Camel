@@ -52,6 +52,7 @@ class Builder {
         initInnerTypes();
         try {
             tree_->setRoot(visitModule(node));
+            buildRuleMatchTypes(node);
         } catch (camel::core::error::Diagnostic &d) {
             diags_->add(std::move(d));
             tree_.reset();
@@ -522,6 +523,11 @@ class Builder {
     Type *matchTypeForRuleSet(
         const std::vector<std::string> &ruleNames, bool single, const std::string &text,
         const AST::node_ptr_t &ast);
+    /// Builds the `Match<rule>` record of every rule this module declares, so a single-rule set a
+    /// call hands to a function whose signature names `Match<rules>` has its type without the
+    /// program writing the type out. A module that cannot read `Node` and `Graph` has no such
+    /// record made here; the module that names the match type builds it for itself.
+    void buildRuleMatchTypes(const AST::node_ptr_t &ast);
     Type *visitMatchTypeType(const AST::node_ptr_t &ast);
     /// Whether a `match type` case pattern writes the rest of a pack (`case (W, ...Rest)`), which
     /// is how a case takes the subject pack apart (design principles 5.6): a tuple type whose last

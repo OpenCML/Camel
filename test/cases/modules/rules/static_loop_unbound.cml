@@ -1,0 +1,58 @@
+/**
+ * A right side whose `static loop` takes its rounds from a parameter the left side matched at
+ * run time: the value is not a constant when the rule is applied, so the application is abandoned
+ * and `why_not` names the value that could not be bound.
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, why_not } from rewrite
+
+rule unroll_runtime(k: int, x: int) {
+    x + k => static loop acc = 0 for i in 0 .. k do acc + x
+}
+
+func target(a: int) => int {
+    return a + a
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target(2))
+}
+
+export func why_not_runtime::<F>(p: F) => F! spelling sync {
+    return match p->run<[unroll_runtime], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            let answer = view d = r.result { r->why_not<unroll_runtime, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

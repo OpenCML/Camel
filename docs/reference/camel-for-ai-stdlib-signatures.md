@@ -819,10 +819,15 @@ add_constant: (g: Graph, value: T) => Node when is_ordered::<T>()
 check_pass_boundary: (before: F, after: F) => F! when is_function::<F>()
 ```
 
-**`rewrite`** — import { ... } from rewrite — 15 name(s)
+**`rewrite`** — import { ... } from rewrite — 17 name(s)
 
 ```text
-rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, cost: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null> (f: F) => F! panic when is_function::<F>()
+rewrite: <rules: Rule[], strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, score: ((m: Match<rules>) => int)? = null, charge: ((m: Match<rules>) => int)? = null, key: ((m: Match<rules>) => int)? = null, budget: int = -1, by: ((n: Node) => float)? = null, at: Match<rules>[]? = null> (f: F) => F! panic when is_function::<F>()
+matches: <rules: Rule[]> (d: Graph) => Match<rules>[] panic
+matches: <rules: Rule> (d: Graph) => Match<rules>[] panic
+apply: <rules: Rule[]> (n: Node) => bool panic
+apply: <rules: Rule[], by: (n: Node) => float> (n: Node) => bool panic
+apply: <rules: Rule> (n: Node) => bool panic
 saturate: <rules: Rule[], rounds: int = 6, strict: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false> (f: F) => F! panic when is_function::<F>()
 extract: <cost: (n: Node) => float> (f: F) => F! when is_function::<F>()
 run: <rules: Rule[], rounds: int = 16, strict: bool = false, explain: bool = false, protect_order: bool = true, protect_faults: bool = true, ordered: bool = false, by: ((n: Node) => float)? = null> (f: F) => Run<F>! panic when is_function::<F>()

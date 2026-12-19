@@ -188,6 +188,14 @@ void Builder::checkHandleScopes() {
                 // parameter, and what a closure captured is not in its type. A tagged function
                 // (`F?`, `F!`) is a function value too: the tag is about a missing or failed
                 // result, not about a handle the value holds.
+                // A null holds no handle, whatever its parameter's type mentions: the default
+                // value of a nullable parameter (`at: Match<rules>[]? = null`) is typed by that
+                // parameter, but the value handed on is a null and not a handle held outside a
+                // block. The nodes of a real match value are held in the block that made them.
+                if (const data_ptr_t constant = constantOfNode(node);
+                    constant != nullptr && constant->isNull()) {
+                    continue;
+                }
                 Type *type = valueTypeOf(nodeTypeOf(node));
                 while (TupleType *tagged = asTagged(type)) {
                     type = tagged->payloadType();

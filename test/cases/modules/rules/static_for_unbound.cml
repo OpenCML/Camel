@@ -1,0 +1,73 @@
+/**
+ * A right side whose `static for` walks a tuple the left side matched at run time: the tuple is
+ * not a constant when the rule is applied, so the application is abandoned and `why_not` names the
+ * value that could not be bound. The original call stays, and the program prints its sum (`43`).
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, why_not } from rewrite
+
+func keep(ts: (int, int, int), x: int) => int {
+    return ts.0 + ts.1 + ts.2 + x
+}
+
+rule unroll_for_runtime(
+    h: (ts: (int, int, int), x: int) => int,
+    ts: (int, int, int),
+    x: int
+) {
+    h(ts, x) + 0 => {
+        var acc = x
+        static for i in indices ts do acc = acc + i
+        acc
+    }
+}
+
+func target(a: int) => int {
+    let t = (a, a + 1, a + 2)
+    let f = keep
+    return f(t, a) + 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func opsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    let ops = opsIn(d)
+    return ops[len(ops) - 1]
+}
+
+func main() sync {
+    println(target(10))
+}
+
+export func why_not_runtime::<F>(p: F) => F! spelling sync {
+    return match p->run<[unroll_for_runtime], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            let answer = view d = r.result { r->why_not<unroll_for_runtime, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

@@ -235,7 +235,7 @@ with </// Bytes of constants this pass may materialize in a graph: the same meas
 constant_budget: int = 8388608>
 export func fold::<F>(f: F) => F! when is_function::<F>() {
     return match f->rewrite_rules<[fold_unary, fold_binary, fold_ternary, fold_quaternary],
-        cost: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
+        charge: func (m: Match<[fold_unary, fold_binary, fold_ternary, fold_quaternary]>) => int {
             match m {
                 case fold_unary(u) => constant_bytes(u.result)
                 case fold_binary(b) => constant_bytes(b.result)
@@ -494,7 +494,7 @@ export func inline::<F>(f: F) => F! when is_function::<F>() {
                 case unfold_8(u) => 0 - size(u.h)
             }
         },
-        cost: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
+        charge: func (m: Match<[unfold, unfold_2, unfold_3, unfold_4, unfold_5, unfold_6, unfold_7, unfold_8]>) => int {
             match m {
                 case unfold(u) => size(u.h)
                 case unfold_2(u) => size(u.h)

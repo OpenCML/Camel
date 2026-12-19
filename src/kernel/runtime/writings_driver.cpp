@@ -392,6 +392,9 @@ RewriteStats DraftWritings::rewrite(
         // the remainder of the last match taken, which the caller's deletion guards ask about.
         struct RootMatch {
             const Rule *rule = nullptr;
+            /// The rule made for this match when its side was a template over the values the left
+            /// side matched; keeps the `rule` pointer alive for as long as the match is held.
+            std::shared_ptr<const Rule> ownedRule;
             std::vector<gc_node_ref_t> bind;
             std::vector<gc_node_ref_t> waits;
             std::vector<gc_node_ref_t> terms;
@@ -739,8 +742,28 @@ RewriteStats DraftWritings::rewrite(
             if (!chosen) {
                 return std::nullopt;
             }
+            // A rule whose right side is a template over values the left side matched is made
+            // again here, once the match gives those values; the rule that is applied is the one
+            // made for them. A value that is not a constant, or a right side that cannot be built
+            // from these values, leaves no rule to apply: the application is abandoned and
+            // `why_not` reads the reason from the same callback.
+            std::shared_ptr<const Rule> specialized;
+            if (rule.specialize) {
+                std::string why;
+                try {
+                    specialized = rule.specialize(
+                        Match{*this, node, *chosen, *chosenRemainder, *chosenSegment},
+                        why);
+                } catch (const std::exception &e) {
+                    why = e.what();
+                }
+                if (!specialized) {
+                    return std::nullopt;
+                }
+            }
             RootMatch found;
-            found.rule      = &rule;
+            found.rule      = specialized ? specialized.get() : &rule;
+            found.ownedRule = std::move(specialized);
             found.bind      = std::move(*chosen);
             found.waits     = std::move(*chosenWaits);
             found.terms     = std::move(*chosenTerms);
@@ -875,6 +898,9 @@ RewriteStats DraftWritings::rewrite(
                     if (!found) {
                         continue;
                     }
+                    if (selection.pickRoot && !selection.pickRoot(rule, node)) {
+                        continue;
+                    }
                     entry.matches.push_back(std::move(*found));
                 }
                 if (!entry.matches.empty()) {
@@ -927,6 +953,24 @@ RewriteStats DraftWritings::rewrite(
                 // in cost and both are writings of the same value.
                 return left < right;
             };
+            if (selection.collectOnly) {
+                for (RootPlan &entry : plan) {
+                    for (RootMatch &match : entry.matches) {
+                        if (selection.onMatch) {
+                            selection.onMatch(
+                                *match.rule,
+                                entry.node,
+                                Match{
+                                    *this,
+                                    entry.node,
+                                    match.bind,
+                                    match.remainder,
+                                    match.segment});
+                        }
+                    }
+                }
+                plan.clear();
+            }
             for (RootPlan &entry : plan) {
                 bool collides = false;
                 for (size_t i = 1; i < entry.matches.size(); ++i) {
@@ -1175,6 +1219,9 @@ RewriteStats DraftWritings::rewrite(
             // does not hold any more (rewrite design, one round). A match that is applied ends its
             // root, as the first match that applied always did.
             for (RootPlan &entry : plan) {
+                if (selection.singleApplication && stats.applied > 0) {
+                    break;
+                }
                 if (!draft_.alive(entry.node)) {
                     continue;
                 }
@@ -1182,6 +1229,9 @@ RewriteStats DraftWritings::rewrite(
                 matchPerms_                                    = draft_.header(node)->permissions;
                 const camel::core::sem::PermissionMask context = contextOf(node);
                 for (RootMatch &match : entry.matches) {
+                    if (selection.singleApplication && stats.applied > 0) {
+                        break;
+                    }
                     const Rule &rule = *match.rule;
                     // The re-check: the same rule, matched again at the same root. What it
                     // binds now is what the application uses -- the applications before it may

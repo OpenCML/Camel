@@ -2,7 +2,7 @@ id = "modules.rules_picking"
 order = 405
 tier = "fast"
 tags = ["feat", "modules", "rules", "rewrite", "selection", "budget"]
-desc = "The rewrite selection parameters choose among candidates: `score` orders them, `cost` spends the budget, `key` lets candidates share one charge, and `budget` bounds the run."
+desc = "The rewrite selection parameters choose among candidates: `score` orders them, `charge` spends the budget, `key` lets candidates share one charge, and `budget` bounds the run."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -66,4 +66,52 @@ args = ["${case}", "pick::pick_none", "${backend}"]
 backends_agree = ["exit_code", "stdout_normalized"]
 expect_exit = 0
 expect_stdout_exact = "4\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_picking.matches_then_rewrite_at"
+desc = "`matches` lists both roots in a view of the function and `rewrite<at: …>` applies exactly those matches, in their canonical order, so both rules fire (`52`)."
+kind = "behavior"
+case = "../../../cases/compile/match/pick_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_matches", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "52\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_picking.matches_single_rule"
+desc = "The single-rule form `matches<r>(d)` is a one-rule set: `at:` rewrites the plus root and leaves the times root (`14`)."
+kind = "behavior"
+case = "../../../cases/compile/match/pick_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_matches_one", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "14\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_picking.apply_once_at_node"
+desc = "`apply<r>(n)` in an edit block applies a rule once at the named node: the plus root pays ten and the times root is left (`14`)."
+kind = "behavior"
+case = "../../../cases/compile/match/pick_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_apply", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "14\n"
+expect_output_not_contains = ["__Match", "error", "warning"]
+
+[[tests]]
+name = "rules_picking.apply_single_rule"
+desc = "The single-rule form `apply<r>(n)` is a one-rule set: `r` alone applies at the plus root and the times root is left (`14`)."
+kind = "behavior"
+case = "../../../cases/compile/match/pick_target.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "pick::pick_apply_one", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized"]
+expect_exit = 0
+expect_stdout_exact = "14\n"
 expect_output_not_contains = ["__Match", "error", "warning"]

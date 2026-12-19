@@ -4,8 +4,8 @@
  * printed value tells which candidate was selected.
  */
 
-import { Graph, Node } from graph
-import { rewrite } from rewrite
+import { Graph, Node, graphs, nodes, op, op_name } from graph
+import { apply, matches, rewrite } from rewrite
 
 rule plus_ten(x: int) { x + 0 => x + 10 }
 rule times_twenty(x: int) { x * 1 => x * 20 }
@@ -40,7 +40,7 @@ export func pick_cost::<F>(f: F) => F! sync {
                 case times_twenty(t) => 0
             }
         },
-        cost: func (m: Match<[plus_ten, times_twenty]>) => int {
+        charge: func (m: Match<[plus_ten, times_twenty]>) => int {
             match m {
                 case plus_ten(p) => 2
                 case times_twenty(t) => 1
@@ -70,4 +70,50 @@ export func pick_none::<F>(f: F) => F! sync {
             }
         },
         budget: 0>
+}
+
+// Every match the rules find in a view of the function, handed back to `rewrite` in the same
+// block: both the plus and the times roots are rewritten, in the matches' canonical order.
+export func pick_matches::<F>(f: F) => F! sync {
+    return view d = f {
+        let found: Match<[plus_ten, times_twenty]>[] = matches<[plus_ten, times_twenty]>(d)
+        f->rewrite<[plus_ten, times_twenty], at: found>
+    }
+}
+
+// The single-rule form names a one-rule set.
+export func pick_matches_one::<F>(f: F) => F! sync {
+    return view d = f {
+        let found = matches<plus_ten>(d)
+        f->rewrite<[plus_ten], at: found>
+    }
+}
+
+func is_add_root(n: Node) => bool {
+    return match op(n) {
+        case null => false
+        case o => op_name(o) == 'std:op/add_l'
+    }
+}
+
+// One application at the plus root inside an edit block; the times root is left as written.
+export func pick_apply::<F>(f: F) => F! sync {
+    return edit d = f {
+        graphs(d)->foreach<func (g: Graph) {
+            nodes(g)->filter<is_add_root>->foreach<func (n: Node) {
+                let _ = apply<[plus_ten]>(n)
+            }>
+        }>
+    }
+}
+
+// The single-rule form of `apply` names a one-rule set without writing a type argument.
+export func pick_apply_one::<F>(f: F) => F! sync {
+    return edit d = f {
+        graphs(d)->foreach<func (g: Graph) {
+            nodes(g)->filter<is_add_root>->foreach<func (n: Node) {
+                let _ = apply<plus_ten>(n)
+            }>
+        }>
+    }
 }

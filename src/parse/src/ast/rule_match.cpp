@@ -40,4 +40,22 @@ const RuleMatchShape *findRuleMatchShape(const std::string &name) {
     return &found->second;
 }
 
+std::vector<const RuleMatchShape *> ruleMatchShapesOfModule(const std::string &module) {
+    std::lock_guard<std::mutex> lock(shapeMutex());
+    std::vector<const RuleMatchShape *> answer;
+    for (const auto &entry : shapes()) {
+        const RuleMatchShape &shape = entry.second;
+        if (shape.module != module) {
+            continue;
+        }
+        // A shape is filed under its name and its qualified name; the declaration wrote one, and
+        // that is the one the answer keeps each rule by.
+        if (!shape.qualified.empty() && entry.first != shape.qualified) {
+            continue;
+        }
+        answer.push_back(&shape);
+    }
+    return answer;
+}
+
 } // namespace camel::parse::ast
