@@ -51,3 +51,13 @@ tools.facts	facts.inspect_one_library	C-1216-229
 # ruling. Owned by C-1216-244; the fix restores the warning on that fault path (tests unchanged), by D-1220-9.
 modules.json_value	json.decode_as.no_document	C-1216-244
 modules.json_value	json.kind.no_document	C-1216-244
+# Measured tip b8c5d3710dda (reading 2026-12-20-promotion-295): 1 new red, 0 new crashes.
+# `opt.pass_params/declaration.guard_script` runs `test/tools/check-pass-declarations.mjs` and
+# fails on `test/passes/test/tiles_region_test_pass.cpp: 3 pass parameter entries, the guard
+# knows 2; a module pass's parameters must not grow in C++`. The third entry is `content_guard`,
+# added for `modules.tiles_content_guard/content_change_drops_region_facts` by C-1216-240
+# (merged at 1b864621d0, batch 12), which grew the test-only pass's C++ parameter list; the
+# guard's pinned gap (CPP_PARAMETERS, 2) was not raised with it. Owned by C-1216-245: either
+# raise the pinned gap to 3 on purpose or move the knob out of the C++ parameter list; the 295
+# publish goes with this card, and the red was already on the tip before it.
+opt.pass_params	declaration.guard_script	C-1216-245

@@ -5781,3 +5781,17 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - **批 11**（决策者 D-1220-10）：因 `03b2bed3c9` 与落点冲突，批 11 = smoke-slow-tier `8a946e9cdc` → FE-1 `5d73c2a150` → S1 `1fd04de367`（一车一编；fsh-dev 内容随本批前的文档笔落）。
 - **C-1216-244 快层复读**：`-NoBuild -Tier fast`，run `20261220_022341_50336_kf7s`，`[SUMMARY] total: 267, pass: 265, fail: 2`；json_value 8/8 pass、rules 2 红逐名不变、0 新红 0 崩；票 1/1。进批 12 待换底。C-1216-242 起只读核查。
 - **C3**（lane-stream-s3-fuse）：`be7adebfbb` 已可开写；R1 前尚有 3 条 SIGSEGV 回归（`compile.gir/canonical.recursive_program_terminates`、`modules.graph_values/pipeline_rewrites_its_only_holder.inline_fvm`、`discarded_rewrite_does_not_reach_the_run.fvm`）在定位；批 11 落点后换底起 R1。
+
+### 2026-12-20 02:45–03:30（协调者）
+
+- **批 11 落 `45f1ed66eb`**（base `580182c407`；smoke `8a946e9cdc` + FE-1 `5d73c2a150` + S1 `1fd04de367`；一车一编、build 279.7 s、EXIT=0；guards 292/300·82973/85000、trace 8 笔、moved 0；FE-1 票 5/5、S1 对 S0 0 新红/0 崩；`camel-built/145057a7f07f`→`45f1ed66eb`）。
+- **批 12 落 `611aa3b499`**（base `45f1ed66eb`；240 `b93ba6eedb` + 244 `394be94a3d`；build 256.1 s、EXIT=0；moved 8716→8717 新增 `modules.tiles_content_guard/content_change_drops_region_facts`；**fsh-dev 无树差被跳过；239 `0d3fe75c75` 被整枝拒**：`7a56c583564d` 换底后只剩纯生成物/记录笔（`a lane does not commit`）——教训：收车以最终读数交回为准，“换底完成”≠可收；239 重出）。
+- **241 A/B**（`lane-moved-witness`）：A-only `dec3745ce5`（6 笔全 `=`、8 文件 +247/−24；新基 B2 点名 9 plans 97/97）进批 13；B 最终尖 `422501434603`（N=448+B2 读数 `20261220_024137_34680_9ich` 8/8、旧例位置 22349/20311、448 过/449 拒、5 进程恒位）；B-only 换底 `fae72f2c1b`（基批 13 尖、17 文件 +1063/−746、range-diff 16/16 `=`）→ 批 14；票 A2+B2=4，Debug 未测注明。
+- **批 13 落 `b8c5d3710d`**（base `611aa3b499`；241 A `dec3745ce5` + 242 `40b4c2e4fa`；build 142.2 s、EXIT=0；10 文件 +269/−34 = A 8 文件 + jgir 断言 +21/−9 + 生成 1 行；trace 11/8/3、moved 0）。
+- **晋级 295**（job `20261219-190601-b8c5d371`，尖 `b8c5d3710d`）：`[records] 9134 cases, 179 red, 1 new, 0 new crash, 1/1 re-run timeouts green`；`[done] new red`（`opt.pass_params/declaration.guard_script`）→ 未发；新红归 **C-1216-245**（240 给 `test::test_outline_compiled` 加 C++ 参数 `content_guard` 3 个而守卫钉 2 个）；卡表一行随本笔进，`publish --job 20261219-190601-b8c5d371` 重发。
+- **C-1216-244**（D-1220-9 收口）：批 12 落 `394be94a3d` 所在 244 merge `84c3326f56`；296 的 8 条 `modules.json_value` 新红等 295 表复看。
+- **239**（`lane-kernel-tidy`）：D-1220-13 裁“不改测试、按 D-1219-24 已认范围补实现”；#8 未绿（896/654/33/209 = 28 旧红 + `static_map_closure` 转 SIGSEGV、`static_accumulate` spread 类型、`rules_static_array` 13、`refused` 11、旧绿 `effect_in_a_right_side_is_a_rule_error` 转红）→ 停报；1–3 已落 `e9b4711d97`；#4 跨 Program callee 按“模板构建时在声明模块 Program 内走 223 展开”做；清单位。
+- **222 B**（`lane-rule-engine-b`）：第二刀停报（预算 10/10；split 绿 46: 30/0/16，宽点名计划 27 新红：递归 self→wrapper 5、声明 `#vjp` wrapper 6、函数值参数 2、FVM closure/with 2、effect 3、adapter 转置等 9；`library_forward_rules_group_a` 120 s 超时按负载可疑另记）；**D-1220-14**：继续、不搁置不回退，另给 ≤6 次，分刀（a+d → c+b → e → f；每刀 0 新红才进下一刀）；WIP 存本地 `wip/…-b2`。
+- **C-1216-243**（`lane-prl-each`）：`churn(30)`→`churn(1)`、`(0..400000)`→`(0..40000)`，8 例 1.4–2.1 s、残差/回拉数值逐字不变；`forward_only` 的 -6 块 = 输入生命期（探针控制，非前向留 tape）→ **D-1220-15** 取 A：3 行 keep-alive + 注释、断言 0/0 不动；同日核 C-1210-1445 的 `-1`（1448 的 +1 不动）。
+- **C3**（`lane-stream-s3-fuse`）：换底 `08cb80cba5`；3 条 SIGSEGV 定位为 C3 拼接（`std::opt` 内 `__concat_arr__`）+ `UnitRoots` 非 entry 顶层 top 行未计，修后起 R1（1 次 Release）。
+- **S1 切片 2**（`lane-fmt`）：交回 `cd0ae4aa03`（6 源文件 +1062/−69）；底 cut 票 6/5 + R5 票 5/5（`20261220_025224_33344_xa9a`，489/485/4，对 294 逐名 489/489 全等）；片后 cut 0 票，2 例差（`var_chain_5000` 位置漂移、`by_name` graph）认 241 A/B 类；批 14。
