@@ -1457,7 +1457,10 @@ static const runtime::Program *outlineRegionsAttempt(
         session.edit(graph).edit().addStaticGraphRef(callee);
     }
     try {
-        return session.commit();
+        const auto *committed = session.commit();
+        if (committed)
+            carryTargetFacts(context.factsStore(), session.committedGraphs());
+        return committed;
     } catch (const rt::GraphCommitRefused &refusal) {
         const auto &violation = refusal.violation();
         if (!tryBlockFlow || violation.check != rt::CommitCheck::Effect)
@@ -1523,8 +1526,14 @@ const runtime::Program *outlineRegions(
     return outlined;
 }
 
-const runtime::Program *
-settleDeclarations(core::context::Context &context, const runtime::Program *program) {
+const runtime::Program *settleDeclarations(
+    core::context::Context &context, const runtime::Program *program,
+    runtime::CommittedGraphs *out) {
+    if (out != nullptr)
+        out->clear();
+    runtime::CommittedGraphs tracked;
+    if (out != nullptr)
+        tracked = trackGraphs(*program);
     // What the rewrite did to a graph is in its body; what a caller reads is the graph's type
     // (`runtime::Resolver::accessesOf` takes a call's footprint from the callee's declared
     // clause, not from its body). A device submission is an effect -- `tiles:upload`, the segment
@@ -1568,8 +1577,11 @@ settleDeclarations(core::context::Context &context, const runtime::Program *prog
                 continue; // not a clause the language can write: the boundary says so instead
             wider.emplace_back(graph, type->withResources(clause));
         }
-        if (wider.empty())
+        if (wider.empty()) {
+            if (out != nullptr)
+                *out = deliveredGraphs(tracked, *program);
             return program;
+        }
         for (auto &[graph, type] : wider)
             session.edit(graph).edit().setFuncType(type);
         // A call through a function value declares the value's type, not the type of the graph the
@@ -1612,7 +1624,10 @@ settleDeclarations(core::context::Context &context, const runtime::Program *prog
                 draft.eraseNode(id); // its type is the one that no longer says what the body does
             }
         }
-        program = session.commit();
+        runtime::CommittedGraphs moved;
+        program = session.commit(nullptr, false, out != nullptr ? &moved : nullptr);
+        if (out != nullptr)
+            advanceTrackedGraphs(tracked, moved);
     }
 }
 bool isRegionExec(core::OperId oper) {

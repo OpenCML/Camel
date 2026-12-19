@@ -11,10 +11,13 @@
 #include "camel/facts/facts.h"
 #include "camel/facts/registration.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "src/stdlib/tensor/ops/support.h"
 #include "tiles/device.h"
 #include "tiles/internal/capability.h"
 #include "tiles/internal/lowering.h"
+
+#include <unordered_set>
 
 namespace camel::tiles {
 namespace rt = runtime;
@@ -122,6 +125,61 @@ camel::facts::Anchor targetAnchor(Function *function) {
     return camel::facts::Anchor{function->graph(), camel::facts::kWholeGraph};
 }
 } // namespace
+
+rt::CommittedGraphs trackGraphs(const rt::Program &program) {
+    rt::CommittedGraphs tracked;
+    for (rt::GCGraph *graph : program.graphs())
+        tracked.emplace(graph, graph);
+    return tracked;
+}
+
+void advanceTrackedGraphs(rt::CommittedGraphs &tracked, const rt::CommittedGraphs &moved) {
+    for (const auto &[from, to] : moved) {
+        bool found = false;
+        for (auto &entry : tracked) {
+            if (entry.second == from) {
+                entry.second = to;
+                found        = true;
+            }
+        }
+        if (!found)
+            tracked.emplace(from, to);
+    }
+}
+
+rt::CommittedGraphs
+deliveredGraphs(const rt::CommittedGraphs &tracked, const rt::Program &program) {
+    std::unordered_set<const rt::GCGraph *> delivered;
+    for (rt::GCGraph *graph : program.graphs())
+        delivered.insert(graph);
+    rt::CommittedGraphs moved;
+    for (const auto &[original, current] : tracked)
+        if (original != current && delivered.contains(current))
+            moved.emplace(original, current);
+    return moved;
+}
+
+void carryTargetFacts(camel::facts::Store &facts, const rt::CommittedGraphs &moved) {
+    for (const auto &[from, to] : moved) {
+        if (from == nullptr || to == nullptr || from == to)
+            continue;
+        if (!rt::sameContent(*from, *to))
+            continue;
+        const camel::facts::Anchor source{from, camel::facts::kWholeGraph};
+        const camel::facts::Anchor target{to, camel::facts::kWholeGraph};
+        if (auto compiled = facts.get<std::shared_ptr<const Program>>(
+                compiledScopeKind(),
+                source,
+                compiledScopeTarget))
+            facts.put(compiledScopeKind(), target, std::move(*compiled), compiledScopeTarget);
+        if (auto shapes =
+                facts.get<std::vector<size_t>>(shapeParametersKind(), source, compiledScopeTarget))
+            facts.put(shapeParametersKind(), target, std::move(*shapes), compiledScopeTarget);
+        if (auto queued = facts.get<bool>(queuedRegionKind(), source, compiledScopeTarget))
+            facts.put(queuedRegionKind(), target, *queued, compiledScopeTarget);
+    }
+}
+
 void markShapeParameters(
     Function *function, camel::facts::Store &facts, std::vector<size_t> positions) {
     facts.put(

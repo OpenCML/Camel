@@ -444,8 +444,11 @@ bool mayWriteBeforeCall(
 } // namespace
 
 const rt::Program *shareHostCaptureReads(
-    core::context::Context &context, const rt::Program *program, core::OperId download) {
+    core::context::Context &context, const rt::Program *program, core::OperId download,
+    rt::CommittedGraphs *out) {
     using Node = rt::gc_node_ref_t;
+    if (out != nullptr)
+        out->clear();
     if (!program || !program->root())
         return program;
     core::mm::NoCollectionScope noCollection;
@@ -534,7 +537,13 @@ const rt::Program *shareHostCaptureReads(
             changed = true;
         }
     }
-    return changed ? session.commit() : program;
+    if (!changed)
+        return program;
+    rt::CommittedGraphs moved;
+    const auto *committed = session.commit(nullptr, false, out != nullptr ? &moved : nullptr);
+    if (out != nullptr)
+        *out = std::move(moved);
+    return committed;
 }
 
 } // namespace camel::tiles

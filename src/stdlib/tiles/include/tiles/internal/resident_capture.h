@@ -6,6 +6,7 @@
 #pragma once
 
 #include "camel/core/oper_id.h"
+#include "camel/runtime/committed_graphs.h"
 #include "tiles/internal/resident_flow.h"
 
 namespace camel::core::context {
@@ -23,11 +24,16 @@ class ClosureTargets;
 bool mayWriteCapturedObjects(
     const runtime::Program &program, const ClosureTargets &targets, const runtime::GCGraph &root);
 
+// When `out` is non-null it receives the handoff from the versions of `program` to the versions
+// the commit delivered; empty when the call made no commit.
 const runtime::Program *carryRecursiveResidentInputs(
-    core::context::Context &context, const runtime::Program *program, core::OperId retain);
+    core::context::Context &context, const runtime::Program *program, core::OperId retain,
+    runtime::CommittedGraphs *out = nullptr);
 
+// As above, for the host capture reads this call shares.
 const runtime::Program *shareHostCaptureReads(
-    core::context::Context &context, const runtime::Program *program, core::OperId download);
+    core::context::Context &context, const runtime::Program *program, core::OperId download,
+    runtime::CommittedGraphs *out = nullptr);
 
 struct RegionInputCapture {
     runtime::gc_node_ref_t closure;
