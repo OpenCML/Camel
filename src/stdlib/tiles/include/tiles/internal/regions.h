@@ -6,6 +6,7 @@
 #pragma once
 #include "camel/core/operator.h"
 #include "camel/core/slot.h"
+#include "camel/runtime/committed_graphs.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
 #include "tiles/internal/residency.h"
@@ -156,9 +157,12 @@ const runtime::Program *outlineRegions(
 // Every graph whose body now reaches past its clause has the clause widened to say it, then its
 // callers, until nothing grows. Returns `program` itself when every declaration already covers its
 // body. Both passes that publish what they outlined call it (`tiles::compile` and the outline test
-// passes): a published program's types are what its callers read.
+// passes): a published program's types are what its callers read. When `out` is non-null it
+// receives the handoff from the versions of `program` to the versions the last commit delivered;
+// a graph no round changed has no entry.
 const runtime::Program *settleDeclarations(
-    core::context::Context &context, const runtime::Program *program);
+    core::context::Context &context, const runtime::Program *program,
+    runtime::CommittedGraphs *out = nullptr);
 // The test callbacks and the executors a region test pass needs: the passes are registered by the
 // test module, while the callbacks are the operators this module executes.
 struct RegionTestKernels {

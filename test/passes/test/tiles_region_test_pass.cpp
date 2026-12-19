@@ -408,6 +408,7 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
             /*refuseGpuScopes=*/false,
             /*error=*/nullptr,
             outlinesForDevice_);
+        runtime::ProgramHold resultHold(*context_, result);
         // Global declaration replacement and detached graph publication happen
         // before scheduler execution, never in a PRL worker or concurrent call.
         if (run_ == &testCompiledCall && std::getenv("CAMEL_TILES_TEST_INVALIDATION")) {
@@ -526,8 +527,17 @@ class RegionOutlineTestPass final : public RuntimeGraphRewritePass {
         // The same step `tiles::compile` takes: the outline moved host bodies to the device, and
         // the type over a body that now runs a device submission has to say so (analysis 4.1).
         // A test pass publishes the program it outlines, and a published program's types are what
-        // its callers read, so this is not a report-only path.
-        return settleDeclarations(*context_, result);
+        // its callers read, so this is not a report-only path. A commit delivers new graph
+        // versions; carry the region facts of `result` to the versions the last commit delivered.
+        runtime::CommittedGraphs tracked = trackGraphs(*result);
+        runtime::CommittedGraphs moved;
+        const auto *compiled = settleDeclarations(*context_, result, &moved);
+        advanceTrackedGraphs(tracked, moved);
+        if (compiled) {
+            runtime::ProgramHold compiledHold(*context_, compiled);
+            carryTargetFacts(context_->factsStore(), deliveredGraphs(tracked, *compiled));
+        }
+        return compiled;
     }
 };
 } // namespace

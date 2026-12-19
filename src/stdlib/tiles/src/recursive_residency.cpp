@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <optional>
 #include <set>
+#include <utility>
 #include <vector>
 
 namespace camel::tiles {
@@ -171,7 +172,10 @@ bool exposeRetain(
 } // namespace
 
 const runtime::Program *carryRecursiveResidentInputs(
-    core::context::Context &context, const runtime::Program *program, core::OperId retain) {
+    core::context::Context &context, const runtime::Program *program, core::OperId retain,
+    runtime::CommittedGraphs *out) {
+    if (out != nullptr)
+        out->clear();
     if (!program || !program->root())
         return program;
     core::mm::NoCollectionScope noCollection;
@@ -209,6 +213,12 @@ const runtime::Program *carryRecursiveResidentInputs(
                 break;
             }
         }
-    return changed ? session.commit() : program;
+    if (!changed)
+        return program;
+    runtime::CommittedGraphs moved;
+    const auto *committed = session.commit(nullptr, false, out != nullptr ? &moved : nullptr);
+    if (out != nullptr)
+        *out = std::move(moved);
+    return committed;
 }
 } // namespace camel::tiles
