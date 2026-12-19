@@ -5648,3 +5648,14 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
   - **决策者**：`D-1219-12` ack taken；`D-1219-13` ack taken（批 4 已 20:13 起；merge-stalled=旧枝 step3）。`C-1216-232/233/234/235` 记卡。
   - **294** 20:52:14 起（`--publish`，尖 `e9578f4ad3`，对 292 表，job `20261219-125214-e9578f4a`）。队列：294 落 → 文档批（本页+backlog+item.toml）→ probes 小批 → 批 6（222＋220/221 各自绿）→ 295。
   - **留存清理（同批）**：internal 到 300/85000 上限——删 backlog 里 12-01 及以前的完成行 295 条（内容在 git）；12-19 两页报点并为一页 `2026-12-19-coordinator.cn.md`（`internal/reports/README.md` 重生成）；读后 299 文件 / 84639 行。
+
+### 2026-12-19 21:10–21:40（协调者）
+
+- **294（工具编号 293）读完**：`[done] new red and new crash`，未发布、记录未落（develop `31794d669b`、integration `e9578f4ad3`）。新崩=新红 `modules.rewrite_function/rewrite_function.ordered_explain` SIGSEGV（rc=139，850.54 ms；`why_not` 走 default 策略时；栈 `rewrite.cmo`→`invokeNativeOperator`→`callBorrowed`；292/293 尖绿、本轮未改用例）。231 旧崩不复现（`loop_gradient.for_while.fvm` 回 exit 1 与 292 表一致）。归因倾向 A（`1901e7738d`/`e3c18be380`）；seat-2 用 `modules.rewrite_function` 计划在 `08c5104f2a`(仅 231) vs `ab066fe9e5`(A) 二分（2 次合并位构建）。
+- **missing 3 条**：292 基表（尖 `31794d669b`，测于 12-18 17:07）的旧名；opt.edges 两条测的是 core-no-publish P0 删掉的提交间冲突合并（删得对）；`static_call_unknown_value` 现为 4 后端 behavior 用例且 PASS（223b 重写）→ 补 moved-entries removed 声明（卡 `C-1216-238`，派 `lane-prl-each`，0 构建）。
+- **`D-1219-14`（236）**：开卡、派 `lane-moved-witness`（树 `rule-engine-step3`、枝 `lane/rule-engine-static-failure-rollback`）；21:2x 零构建报告 + 四点裁定（按应用展开/`applyKernel` 共用完整 expander/本路径去 “left as written” 警告/用例与点名计划）。
+- **`D-1219-15`**：认 237 排 236 前、二分照做、FE-5 起；缺席 3 条补声明；`D-1219-14` 加塞按默认开工（10 分钟无回复）后获确认。**`C-1216-237`** 开卡派 `lane-moved-witness`（新枝 `lane/rule-engine-default-explain-crash`）；判据 `modules.rewrite_function` 整计划绿 + 7 条规则点名计划对 292 表 0 新红 0 新崩；≤2 Releases。
+- **`C-1216-157`**：零构建核查发现 A 的 const 规则形参只接运行期（`rewrite/module.cpp` `installBoundSpecialization`），编译期转置遍 `rule_expand.cpp:1544-1555` 无 bound、`rule_templates.cpp` 无 binding 只造 baseOnly 占位 RHS；裁：157 扩为“转置遍绑定 const 规则形参 + 两律/用例/计划”（同设计补编译期那半；≤2 Releases；不动运行期/transpose 语义）；派 `lane-kernel-tidy` 先交 0-build 清单。
+- **文档批** pushed：`44423ced52`（合并；`d28ffbeaa8` 文档提交；钩子 `check-process-traces-commits` 拒了含卡号/派工号/枝名/“coordinator” 的旧说明，改本地未推提交说明后通过）。
+- **FE-5**：`lane-rule-engine-b` 零构建落地已核，按默认批准开工（`inProgressReach_` Build 1 按单位保留；before 用 FE-0a 子集；2 Releases；从 `e9578f4ad3` 起）。
+- 队列：probes 小批（`a7efc21ab4`，builds 0）→ 若 238 已交回则它先落（builds 0）→ 批 6（222/220/221）→ 237 落 → 236 → 295。
