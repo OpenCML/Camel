@@ -343,12 +343,14 @@ const char *kMeasurementOptionsHelp =
     "        --time-phases=<file>  write it to <file> (also: CAMEL_TIME_PHASES=<file>); with\n"
     "                              the counting allocator shim preloaded, also the allocations\n";
 
-/// `--no-cache` is taken out of argv the same way, and for the same reason: it has to hold before
-/// the first module is loaded.
+/// `--no-cache` and `--cache-dir` are taken out of argv the same way, and for the same reason:
+/// they have to hold before the first module is loaded.
 const char *kCacheOptionsHelp =
     "\nCACHING\n"
     "        --no-cache            compile every unit and use no cache file: the module cache\n"
-    "                              (docs/design/module-cache) reads and writes nothing\n";
+    "                              (docs/design/module-cache) reads and writes nothing\n"
+    "        --cache-dir <path>    where the module cache writes (default: __cmc__ beside each\n"
+    "        --cache-dir=<path>    source); a unit lands at <path>/<stem>-<eight hex digits>.cmc\n";
 
 } // namespace
 
@@ -394,6 +396,7 @@ vector<string> entryArgs        = {};
 
 bool profile      = false;
 bool noCache      = false;
+string cacheDir   = ""; // --cache-dir <path>; "" = __cmc__ beside each source
 bool semanticOnly = false;
 int maxThreads    = -1; // -1 means use the maximum number of threads
 
@@ -839,6 +842,8 @@ bool parseArgs(int argc, char *argv[], ParsedOptions &options) {
              "mode of the profiler of --profile: full also opens the Perfetto UI when the report "
              "is written",
          option("--no-cache").set(noCache) % "do not use cache",
+         (option("--cache-dir") & value("path", cacheDir)) %
+             "where the module cache writes (default: __cmc__ beside each source)",
          (option("-I", "--include") & values("include dir", includeDirs)) % "add include directory",
          (option("-L", "--stdlib") & value("stdlib path", stdLibPath)) % "add stdlib path",
          diagOps,

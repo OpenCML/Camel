@@ -71,6 +71,13 @@ std::atomic<bool> &cacheSwitch() {
     return on;
 }
 
+/// The cache root `--cache-dir` names, empty for the `__cmc__` beside each source. Set before the
+/// first unit is asked about and read by the read and the write path; no second switch for it.
+std::string &cacheRoot() {
+    static std::string root;
+    return root;
+}
+
 /// `path`, as the filesystem sees it, or an empty path when the text names none.
 std::filesystem::path asPath(const std::string &text) {
     return text.empty() ? std::filesystem::path() : camel::utils::pathFromUtf8(text);
@@ -405,11 +412,59 @@ std::string unitCachePath(const std::string &source) {
     if (path.empty() || path.filename().empty()) {
         return std::string();
     }
+    const std::string stem = path.stem().string();
+    if (!cacheRoot().empty()) {
+        // Two units with the same stem in different directories get two files; the suffix is taken
+        // from the source path the run named, so the path is stable across runs that name it the
+        // same way.
+        const std::string suffix = camel::utils::sha256Hex(source).substr(0, 8);
+        return camel::utils::pathToUtf8(asPath(cacheRoot()) / (stem + "-" + suffix + ".cmc"));
+    }
     std::filesystem::path directory = path.parent_path();
     if (directory.empty()) {
         directory = std::filesystem::path(".");
     }
-    return camel::utils::pathToUtf8(directory / "__cmc__" / (path.stem().string() + ".cmc"));
+    return camel::utils::pathToUtf8(directory / "__cmc__" / (stem + ".cmc"));
+}
+
+void setCacheDirectory(const std::string &directory) { cacheRoot() = directory; }
+
+const std::string &cacheDirectory() { return cacheRoot(); }
+
+bool prepareCacheDirectory(const std::string &directory, std::string &detail) {
+    if (directory.empty()) {
+        detail = "the cache directory has no name";
+        return false;
+    }
+    const std::filesystem::path root = asPath(directory);
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    if (error || !std::filesystem::is_directory(root, error) || error) {
+        detail = "the cache directory cannot be created";
+        return false;
+    }
+    // A probe file proves the directory can be written before any unit is looked at; a failure is
+    // an error naming the path, not a cache quietly turned off.
+    const std::filesystem::path probe = root / (".probe-" + std::to_string(temporarySuffix()));
+    {
+        std::ofstream output(probe, std::ios::binary | std::ios::trunc);
+        if (!output.good()) {
+            detail = "the cache directory cannot be written";
+            return false;
+        }
+        output << "camel module cache\n";
+        output.flush();
+        if (!output.good()) {
+            output.close();
+            std::error_code ignored;
+            std::filesystem::remove(probe, ignored);
+            detail = "the cache directory cannot be written";
+            return false;
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(probe, ignored);
+    return true;
 }
 
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {

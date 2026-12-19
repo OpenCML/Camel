@@ -256,9 +256,21 @@ std::vector<std::string> warningsToReplay(const UnitCacheReading &reading);
 void setEnabled(bool enabled);
 bool enabled();
 
-/// The file the unit of `source` is cached in: `__cmc__/<stem>.cmc` in the source's directory, so
-/// that a unit and its cache travel together and a cache written by another build never sits in a
-/// shared directory. Empty for a source path that is empty.
+/// The root `--cache-dir` names: empty keeps `__cmc__/<stem>.cmc` beside each source; a directory
+/// named here puts every unit's container at `<root>/<stem>-<eight hex digits of the source
+/// path>.cmc`, so two units with the same stem do not share a file. Set once, before the first
+/// unit is asked about; a run that must touch no cache at all does not set it (see `--no-cache`).
+void setCacheDirectory(const std::string &directory);
+const std::string &cacheDirectory();
+
+/// Makes the named cache directory and proves it can be written (a probe file is written and
+/// removed), so a path that cannot be used is an error before the first unit is looked at rather
+/// than a cache that is silently turned off. False names the problem in `detail`.
+bool prepareCacheDirectory(const std::string &directory, std::string &detail);
+
+/// The file the unit of `source` is cached in: `__cmc__/<stem>.cmc` in the source's directory, or
+/// `<cacheDirectory()>/<stem>-<eight hex digits of the source path>.cmc` when a root was named.
+/// Empty for a source path that is empty.
 std::string unitCachePath(const std::string &source);
 
 /// Reads the cache file beside `keys.source` and decides. It never throws and never reports an

@@ -532,6 +532,57 @@ check(
     `exit ${ruleAgain.status}, stdout ${JSON.stringify(ruleAgain.stdout)}`
 )
 
+// --- --cache-dir: a run names the root, and --no-cache still touches no cache -------------------
+
+clearCache()
+const root = path.join(work, 'cache-root')
+fs.rmSync(root, { recursive: true, force: true })
+const coldRoot = run(['--cache-dir', root, '--time-phases'])
+const coldRootRows = cacheRows(coldRoot.stderr)
+const rooted = fs.existsSync(root)
+    ? fs.readdirSync(root).filter((name) => /^lib-[0-9a-f]{8}\.cmc$/.test(name))
+    : []
+check(
+    '--cache-dir puts the function-only unit under the named root, not beside the source',
+    coldRoot.status === 0 &&
+        coldRoot.stdout === EXPECTED_STDOUT &&
+        rooted.length === 1 &&
+        !fs.existsSync(path.join(work, '__cmc__')) &&
+        allNamed(coldRootRows, 'cache.miss'),
+    `exit ${coldRoot.status}, stdout ${JSON.stringify(coldRoot.stdout)}, root ${JSON.stringify(rooted)}, rows ${describe(coldRootRows)}`
+)
+const warmRoot = run([`--cache-dir=${root}`, '--time-phases'])
+const warmRootRows = cacheRows(warmRoot.stderr)
+check(
+    'the = spelling reads the same root back: the warm run takes the function-only unit',
+    warmRoot.status === 0 &&
+        warmRoot.stdout === EXPECTED_STDOUT &&
+        warmRootRows.some((row) => row.name === 'cache.hit' && row.detail.startsWith('lib')),
+    `exit ${warmRoot.status}, rows ${describe(warmRootRows)}`
+)
+const unusedRoot = path.join(work, 'cache-unused')
+fs.rmSync(unusedRoot, { recursive: true, force: true })
+const offRoot = run(['--cache-dir', unusedRoot, '--no-cache', '--time-phases'])
+const offRootRows = cacheRows(offRoot.stderr)
+check(
+    '--no-cache leaves a named root untouched: no file, no directory',
+    offRoot.status === 0 &&
+        offRoot.stdout === EXPECTED_STDOUT &&
+        allNamed(offRootRows, 'cache.disabled') &&
+        !fs.existsSync(unusedRoot),
+    `exit ${offRoot.status}, rows ${describe(offRootRows)}, root exists ${fs.existsSync(unusedRoot)}`
+)
+const notADirectory = path.join(work, 'not-a-cache-root')
+fs.writeFileSync(notADirectory, 'x\n')
+const badRoot = run(['--cache-dir', notADirectory])
+check(
+    'a cache root that cannot be a directory is an error naming the path',
+    badRoot.status !== 0 &&
+        String(badRoot.stderr).includes(notADirectory) &&
+        String(badRoot.stderr).includes('cache directory'),
+    `exit ${badRoot.status}, stderr ${JSON.stringify(badRoot.stderr)}`
+)
+
 fs.rmSync(work, { recursive: true, force: true })
 
 let failed = 0
