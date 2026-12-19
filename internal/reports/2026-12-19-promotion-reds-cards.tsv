@@ -30,3 +30,17 @@ tools.program_facts	program_facts.range_widen	C-1216-229
 tools.program_facts	program_facts.shape_value	C-1216-229
 modules.tiles	compiled_region_i64_leaf_reads_back	C-1216-225
 modules.tiles	compiled_region_invalidation_and_ownership	C-1216-225
+# Measured tip df596dd04aaf (reading 2026-12-19-promotion-293): 4 new reds, 0 new crashes.
+# 3 are the tiles census, lowered matmul gradient and native host addition entries:
+# `TILES_OPERATOR_DECLARATION std:op/cast undeclared major=-1`, the expected lowered result line,
+# and the native call / store counts. Triage: a regression, not a changed expectation -- C-1216-221's
+# one fact store (4dba64c6d1, merged at d92dc5a130) matches facts by graph object, and tiles wrote
+# these three facts before `commit`, so reads after it see none. Owned by C-1216-240; the fix is
+# code in tiles plus the commit handing back the graphs it rewrote, not an expectation update.
+# The 4th, `tools.facts/facts.inspect_one_library`, is the renamed C-1216-229 red
+# (`facts.inspect_both_libraries`, renamed by 221; a moved entry). The red comparison is by name,
+# so the old name stays an unread red and the new name needs its own row for the same card.
+modules.tiles	argmax_axis_scope_reasons	C-1216-240
+modules.tiles	matmul_relu_gradient_lowering	C-1216-240
+modules.tiles	native_host_addition	C-1216-240
+tools.facts	facts.inspect_one_library	C-1216-229
