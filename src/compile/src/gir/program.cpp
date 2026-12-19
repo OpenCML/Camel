@@ -2945,10 +2945,13 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     }
 
     for (const auto &declaration : unit.declarations) {
-        if (declaration == nullptr || !declaration->isVar) {
+        if (declaration == nullptr || declaration->graph != nullptr || declaration->names.empty()) {
             continue;
         }
         for (const std::string &name : declaration->names) {
+            if (!unit.values.contains(name)) {
+                continue;
+            }
             const auto found = unit.nodeScope ? unit.nodeScope->get(name, false) : std::nullopt;
             if (!found.has_value()) {
                 continue;
