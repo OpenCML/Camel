@@ -53,6 +53,7 @@ uint64_t ownContentHash(const Program &program, const GCGraph &graph) {
     Fnv1a h;
     h.str(graph.name());
     h.str(mangled(graph.funcType()));
+    h.str(camel::core::type::functionTypeNominalKey(graph.funcType()));
     h.refs(graph.normPorts());
     h.refs(graph.withPorts());
     h.refs(graph.closureNodes());

@@ -315,30 +315,31 @@ bool decodeResourceBytes(
 // ---------------------------------------------------------------------------------------------
 
 enum class Tag : std::uint8_t {
-    Int32           = 1,
-    Int64           = 2,
-    Float32         = 3,
-    Float64         = 4,
-    Bool            = 5,
-    Void            = 6,
-    String          = 7,
-    Complex64       = 8,
-    Complex128      = 9,
-    BFloat16        = 10,
-    Float16         = 11,
-    Never           = 12,
-    Array           = 20,
-    Tuple           = 21,
-    Function        = 22,
-    Stream          = 23,
-    NamedStruct     = 24,
-    AnonymousStruct = 25,
-    NamedEnum       = 26,
-    Map             = 27,
-    Set             = 28,
-    Ref             = 29,
-    Other           = 30,
-    Bytes           = 31,
+    Int32               = 1,
+    Int64               = 2,
+    Float32             = 3,
+    Float64             = 4,
+    Bool                = 5,
+    Void                = 6,
+    String              = 7,
+    Complex64           = 8,
+    Complex128          = 9,
+    BFloat16            = 10,
+    Float16             = 11,
+    Never               = 12,
+    Array               = 20,
+    Tuple               = 21,
+    Function            = 22,
+    Stream              = 23,
+    NamedStruct         = 24,
+    AnonymousStruct     = 25,
+    NamedEnum           = 26,
+    Map                 = 27,
+    Set                 = 28,
+    Ref                 = 29,
+    Other               = 30,
+    Bytes               = 31,
+    FunctionApplication = 32,
 };
 
 std::optional<Tag> primitiveTag(TypeCode code) {
@@ -668,7 +669,21 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
         return true;
     }
     if (const auto *func = asFunctionType(type)) {
-        appendByte(out, static_cast<std::uint8_t>(Tag::Function));
+        const bool hasApplication = func->hasNominalApplication();
+        appendByte(
+            out,
+            static_cast<std::uint8_t>(hasApplication ? Tag::FunctionApplication : Tag::Function));
+        if (hasApplication) {
+            if (!appendText(out, func->nominalTypeFunction(), detail) ||
+                !appendCount(out, func->nominalTypeArguments().size(), detail)) {
+                return false;
+            }
+            for (const Type *argument : func->nominalTypeArguments()) {
+                if (!encodeType(argument, out, detail, depth + 1)) {
+                    return false;
+                }
+            }
+        }
         if (func->isOpen() || !func->closed()->isInterned()) {
             detail = "an open function type has no stable description";
             return false;
@@ -959,7 +974,27 @@ bool decodeType(
         }
         return type != nullptr;
     }
-    case Tag::Function: {
+    case Tag::Function:
+    case Tag::FunctionApplication: {
+        std::string nominalName;
+        std::vector<Type *> nominalArgs;
+        if (tag == Tag::FunctionApplication) {
+            if (!takeText(in, nominalName, detail)) {
+                return false;
+            }
+            std::uint32_t argumentCount = 0;
+            if (!takeCount(in, argumentCount, detail)) {
+                return false;
+            }
+            nominalArgs.reserve(argumentCount);
+            for (std::uint32_t index = 0; index < argumentCount; ++index) {
+                Type *argument = nullptr;
+                if (!decodeType(in, argument, detail, context, depth + 1)) {
+                    return false;
+                }
+                nominalArgs.push_back(argument);
+            }
+        }
         std::uint8_t hasNames = 0;
         if (!takeByte(in, hasNames) || hasNames > 1) {
             detail = "a function type's name flag is not one this description writes";
@@ -1061,6 +1096,10 @@ bool decodeType(
         }
         factory.setResources(resources);
         type = factory.build();
+        if (type != nullptr && tag == Tag::FunctionApplication) {
+            type =
+                static_cast<FunctionType *>(type)->withNominalApplication(nominalName, nominalArgs);
+        }
         return type != nullptr;
     }
     case Tag::Stream: {

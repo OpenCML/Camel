@@ -19,12 +19,14 @@
 #include "camel/utils/type.h"
 
 #include <cstdint>
+#include <span>
 #include <utility>
 #include <vector>
 
 namespace camel::transforms {
 
 using camel::core::type::FunctionType;
+using camel::core::type::param_vec_t;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
@@ -143,13 +145,61 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     // The lifted graph does what the original does to the outside world, so it publishes the same
     // effects: an effectful function's lift is an effectful function (otherwise the run time treats
     // its print as an effect nothing depends on and does not execute it).
-    return FunctionType::create(withs, params, lifted)->withResources(function->resources());
+    FunctionType *const liftedType =
+        FunctionType::create(withs, params, lifted)->withResources(function->resources());
+    // The lift is an instance of the `Jvp` type function; the application is part of the type's
+    // identity, not of its structure. An open signature has no identity to attach yet.
+    if (function->isOpen()) {
+        return liftedType;
+    }
+    Type *argument = function;
+    return liftedType->withNominalApplication("Jvp", std::span<Type *const>(&argument, 1));
 }
 
 /// The signature `jvp(f)` has: `f`'s `with` list stays `f`'s own, so this answer and the declared
 /// `Jvp<F>` (`stdlib/types.cml`) are one type -- which is what `vjp(f)` forwards to
 /// `split(jvp(f))<..ws>(..xs)`.
 FunctionType *jvpSignature(FunctionType *function) { return liftSignature(function); }
+
+/// A helper variant's signature: the values tuple and the tangents tuple in, the helper's result
+/// out. `function` is the call's value-only projection, so its ordinary parameters are the values
+/// the helper reads and its result is the helper's result. The `with` list keeps the projection's
+/// own captures, and a value with no tangent space keeps an empty slot so the two tuples line up.
+FunctionType *jvpTangentSignature(FunctionType *function) {
+    if (function == nullptr || function->isOpen()) {
+        return nullptr;
+    }
+    std::vector<Type *> values;
+    values.reserve(function->normTypesCount());
+    std::vector<Type *> tangents;
+    tangents.reserve(function->normTypesCount());
+    for (size_t i = 0; i < function->normTypesCount(); ++i) {
+        Type *value = function->normTypeAt(i);
+        values.push_back(value);
+        Type *const tangent = camel::core::gradientTypeOf(value);
+        tangents.push_back(tangent != nullptr ? tangent : emptyTupleType());
+    }
+    param_vec_t params;
+    params.emplace_back(TupleType::create(values), false);
+    params.emplace_back(TupleType::create(tangents), false);
+    param_vec_t withs;
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        Type *withType = function->withTypeAt(i);
+        if (withType == nullptr) {
+            return nullptr;
+        }
+        if (function->withIsVarAt(i)) {
+            if (Type *value = camel::core::type::valueTypeOf(withType)) {
+                withType = value;
+            }
+        }
+        withs.emplace_back(withType, false);
+    }
+    FunctionType *const signature = FunctionType::create(withs, params, function->exitType())
+                                        ->withResources(function->resources());
+    Type *argument                = function;
+    return signature->withNominalApplication("JvpTangent", std::span<Type *const>(&argument, 1));
+}
 
 /// `Lift<T>`, the law `lift.h` states. Its three cases are the whole of it, and every shape a
 /// lifted graph is written with -- a call's answer, a projection's type, a tuple's type, the exit's

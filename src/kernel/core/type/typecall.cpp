@@ -58,6 +58,20 @@ Type *tangentSpaceOf(Type *type) {
     return TupleType::create(std::vector<Type *>{});
 }
 
+/// The result of a type function application keeps the application's identity when it is a
+/// function type that does not already carry one. An inner application keeps its own identity:
+/// an alias that forwards to another application is that other application, not a second one.
+Type *labelApplication(std::string_view name, std::span<Type *const> arguments, Type *result) {
+    if (result == nullptr || result->code() != TypeCode::Function) {
+        return result;
+    }
+    auto *function = static_cast<FunctionType *>(result);
+    if (function->hasNominalApplication()) {
+        return result;
+    }
+    return function->withNominalApplication(name, arguments);
+}
+
 std::mutex &registryMutex() {
     static std::mutex mutex;
     return mutex;
@@ -109,7 +123,10 @@ Type *TypeCallType::evaluateWithValues(
         return nullptr;
     }
     if (auto evaluator = registeredValueEvaluator(name)) {
-        return evaluator(arguments, values, error);
+        Type *result = evaluator(arguments, values, error);
+        // An application whose identity includes compile-time values is not represented by the
+        // type arguments alone; such a result stays without a nominal application.
+        return values.empty() ? labelApplication(name, arguments, result) : result;
     }
     error = "it is not a type function that reads compile-time values";
     return nullptr;
@@ -152,12 +169,13 @@ Type *TypeCallType::evaluate(
             return nullptr;
         }
         const type_vec_t written(arguments.begin() + 1, arguments.end());
-        return function->apply(written);
+        return labelApplication(function->name(), written, function->apply(written));
     }
     // A type function a module registered is answered by that module, with the arguments as they
     // are: what it takes is its own business (`Jvp<F>` takes a function type).
     if (const TypeFunctionEvaluator evaluator = registeredEvaluator(name)) {
-        return evaluator(arguments, error);
+        Type *result = evaluator(arguments, error);
+        return labelApplication(name, arguments, result);
     }
     // The second member of a tuple type: the auxiliary value of a result that is the pair
     // (value, aux), which a gradient hands back beside the gradient.
