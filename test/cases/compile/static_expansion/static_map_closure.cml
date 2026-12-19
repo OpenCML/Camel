@@ -1,0 +1,33 @@
+/**
+ * A map over a range or an array applies its closure while the graph is built: the closure
+ * reads the values the call site holds, each round receives one element, and the result is the
+ * array of the values the rounds give. Both the range and the array overload fold when the
+ * receiver and the closure are known.
+ */
+
+func last_axis_first(rank: int) => int[] {
+    return range(0, rank, 1)->map<func (i: int) => int {
+        if i == 0 then rank - 1 else i - 1
+    }>
+}
+
+func inverse(perm: int[]) => int[] {
+    return range(0, len(perm), 1)->map<func (i: int) => int {
+        perm[i]
+    }>
+}
+
+func shifted(xs: int[], k: int) => int[] {
+    return xs->map<func (x: int) => int {
+        x + k
+    }>
+}
+
+func main() sync {
+    let a = static last_axis_first(4)
+    println(a[0], a[1], a[2], a[3])
+    let b = static inverse([2, 0, 1])
+    println(b[0], b[1], b[2])
+    let c = static shifted([1, 2, 3], 10)
+    println(c[0], c[1], c[2])
+}

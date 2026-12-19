@@ -1,0 +1,30 @@
+/**
+ * An array the left side matched as a `const` is a compile-time value for the right side: a
+ * static call that spreads it into a literal and folds a `static loop` over the result is
+ * unrolled while the replacement is built. The call and the array are gone from the rewritten
+ * program, which prints the value the folded right side gives.
+ */
+
+import { rewrite } from rewrite
+
+func total(xs: int[], x: int) => int {
+    let ys = [...xs, 7]
+    return x + (static loop acc = 0 for j in 0 .. 3 do acc + ys[j])
+}
+
+func keep(xs: int[], x: int) => int {
+    return xs[0] + xs[1] + x
+}
+
+rule sum_array(h: (xs: int[], x: int) => int, const xs: int[], const x: int) {
+    h(xs, x) + 0 => static total(xs, x)
+}
+
+func main() sync {
+    let f = keep
+    println(f([1, 2], 10) + 0)
+}
+
+export func apply::<F>(p: F) => F! {
+    return p->rewrite<[sum_array]>
+}

@@ -2065,6 +2065,7 @@ cd798134457f4c30 ok test/cases/compile/static_expansion/comprehensions.cml
 46b9027124d22a8b ok test/cases/compile/static_expansion/fields_and_access.cml
 398b672aa8e93cdb ok test/cases/compile/static_expansion/generic_field_tags.cml
 7155adc651596038 ok test/cases/compile/static_expansion/indices.cml
+6f13f38c1d48d3e9 ok test/cases/compile/static_expansion/indices_array.cml
 8069ab3b401800d0 ok test/cases/compile/static_expansion/indices_graph.cml
 dc0af041a4493b65 ok test/cases/compile/static_expansion/indices_not_tuple.cml
 3fa4d4959eaaeb29 ok test/cases/compile/static_expansion/indices_shadowed_key.cml
@@ -2094,6 +2095,8 @@ aae68daf15c80bc6 no test/cases/compile/static_expansion/static_access_marked.cml
 544db66cc4f69578 ok test/cases/compile/static_expansion/static_access_out_of_range.cml
 0a4835f33f770b9e ok test/cases/compile/static_expansion/static_access_shadowed_key.cml
 4c4d3e70939f273f ok test/cases/compile/static_expansion/static_access_unknown_field.cml
+b8f68c031e769315 ok test/cases/compile/static_expansion/static_array_struct_elements.cml
+35f5c421bba844e5 ok test/cases/compile/static_expansion/static_array_values.cml
 82f5e77c107966a3 ok test/cases/compile/static_expansion/static_call_bodyless.cml
 1b7bfc6ef7f6e5ab ok test/cases/compile/static_expansion/static_call_callee_unknown.cml
 f5be1c11e882fbb0 ok test/cases/compile/static_expansion/static_call_effectful.cml
@@ -2106,6 +2109,7 @@ f5be1c11e882fbb0 ok test/cases/compile/static_expansion/static_call_effectful.cm
 1e50329061ba2302 ok test/cases/compile/static_expansion/static_call_operator_unknown.cml
 1dc517b679c7e3ee ok test/cases/compile/static_expansion/static_call_reads_constant.cml
 1da4aeb116289700 ok test/cases/compile/static_expansion/static_call_recursion.cml
+7e2d4c2cf5d7d06e ok test/cases/compile/static_expansion/static_call_result_kind.cml
 ca90c92c80354ecb ok test/cases/compile/static_expansion/static_call_settled.cml
 7d24ec620b731e6d ok test/cases/compile/static_expansion/static_call_unknown_division.cml
 1b41368fe76d14c4 ok test/cases/compile/static_expansion/static_call_unknown_value.cml
