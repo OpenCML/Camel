@@ -92,7 +92,7 @@ check(
 )
 check(
     'the cache-hit manifest keeps the imported unit function rows',
-    warm.stderr.includes('ManifestFunction module=lib qualifiedName=scale signature=(x: int) => int'),
+    warm.stderr.includes('ManifestFunction module=lib qualifiedName=lib::scale signature=(x: int) => int'),
     warm.stderr.slice(0, 4000)
 )
 check(
