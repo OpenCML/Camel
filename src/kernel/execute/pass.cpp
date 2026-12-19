@@ -2563,8 +2563,8 @@ PassRunResult applyRegisteredPass(
     // the graph ids it held (`graphIdsHeld`): the program a pass returns is not read once it has
     // returned.
     const std::unordered_map<uint32_t, uint64_t> beforeRevisions = graphRevisionsOf(program);
-    const GraphIdsHeld givenGraphs = program != nullptr ? graphIdsHeld(*program) : GraphIdsHeld{};
-    auto pass                                                    = constructPass(ctx, spec);
+    GraphIdsHeld givenGraphs = program != nullptr ? graphIdsHeld(*program) : GraphIdsHeld{};
+    auto pass                = constructPass(ctx, spec);
     if (!pass) {
         // Construction reported: the diagnostic is recorded, and the caller prints it.
         return {nullptr, true};
@@ -2609,6 +2609,13 @@ PassRunResult applyRegisteredPass(
         // The one place an empty answer is an answer: an execution pass ran and there is nothing to
         // hand on. Every other empty answer is a failure, and stays one (the field is false).
         return {nullptr, true, scheduling != nullptr && scheduling->executesTheProgram()};
+    }
+    // A pass is given more than the target program: its parameters carry function values and
+    // rule sets, and the rule set's function graphs are part of what the pass runs with. The
+    // boundary reads them as given, not as edits the pass made; they are read here, after the
+    // pass built them while it ran, and the target's own ids were read before it ran.
+    for (const uint32_t id : pass->parameterGraphIds()) {
+        givenGraphs.insert(id);
     }
     // The check every pass ends with, for a pass a pass runs by name.
     if (ctx != nullptr && passBoundaryViolation(
@@ -2971,7 +2978,7 @@ PassApplyResult applyPassesDetailed(
             // given is not read once it has returned: the pass hands back a program of its own and
             // `settle` then drops what the pipeline reserved, so no pointer to it is alive at the
             // check.
-            const GraphIdsHeld given = graphIdsHeld(*program);
+            GraphIdsHeld given = graphIdsHeld(*program);
             try {
                 program = pass->apply(program, os);
                 // The program the pass made is the pipeline's value from here: held before anything
@@ -3079,6 +3086,13 @@ PassApplyResult applyPassesDetailed(
             if (!program) {
                 CAMEL_LOG_INFO_S("Pass", "run | passes | OK {} -> consumed", p);
                 return {nullptr, PassApplyStatus::Consumed, NullSlot, nullptr};
+            }
+            // The pass's own parameters are given with it: the graphs of its rule sets and
+            // function-valued parameters are not edits it makes. A rule-held function value a
+            // pass hands back into the program it rewrites names one of these; the pass built
+            // them while it ran, so they are read after the run and the target's ids before it.
+            for (const uint32_t id : pass->parameterGraphIds()) {
+                given.insert(id);
             }
             // Generic admission checks ports, root entry/exit and effect credentials, as does
             // applyRegisteredPass. Resource support and matched ordering are compared only by
