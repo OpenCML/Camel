@@ -58,7 +58,7 @@ assert(
 
 [[tests]]
 name = "reader.container_readback"
-desc = "the container's read side, the write side and the builder's use of both: a function-only unit's container is written by a cold run, the next run hits it and skips its `gir` row, a top-level-value unit misses with its reason and leaves no container, the cold, warm and `--no-cache` runs print the same bytes, a body of another version or with an unreadable type table entry is a miss that compiles from source without an internal error, a unit whose graph names a type with no stable description is not written and still runs, and a hand-written or key-mutated container is a miss that changes nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)."
+desc = "the container's read side, the write side and the builder's use of both: a function-only unit's container is written by a cold run, the next run hits it and skips its `gir` row, a top-level-value unit misses with its reason and leaves no container, the cold, warm and `--no-cache` runs print the same bytes, the five module-import snapshot cases keep one canonical graph over five separate processes each, a body of another version or with an unreadable type table entry is a miss that compiles from source without an internal error, a unit whose graph names a type with no stable description is not written and still runs, and a hand-written or key-mutated container is a miss that changes nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
