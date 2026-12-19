@@ -490,11 +490,19 @@ void DraftWritings::build() {
 }
 
 DraftWritings::ApplicationMark DraftWritings::markApplication() {
-    return ApplicationMark{draft_.markUndo(), store_.log().size()};
+    return ApplicationMark{
+        draft_.markUndo(),
+        store_.log().size(),
+        pending_.size(),
+        staticCalls_.size()};
 }
 
 DraftWritings::ApplicationMark DraftWritings::beginApplication() {
-    return ApplicationMark{draft_.beginUndo(), store_.log().size()};
+    return ApplicationMark{
+        draft_.beginUndo(),
+        store_.log().size(),
+        pending_.size(),
+        staticCalls_.size()};
 }
 
 void DraftWritings::clearIndexRows(const ApplicationMark &mark) {
@@ -524,11 +532,19 @@ void DraftWritings::clearIndexRows(const ApplicationMark &mark) {
 
 void DraftWritings::abandonApplication(const ApplicationMark &mark) {
     clearIndexRows(mark);
-    // A node the application made may already be queued for congruence (a merge of an earlier
-    // application enqueues the users that read what moved); the queue takes the ids back with them.
-    std::erase_if(pending_, [&](gc_node_ref_t node) { return node >= mark.draft.nodes; });
-    if (queued_.size() > mark.draft.nodes) {
-        queued_.resize(mark.draft.nodes);
+    // The queue the application filled goes back to what it was: a merge it made may enqueue
+    // users of nodes that already existed, and those merges are about to be taken back.
+    while (pending_.size() > mark.pending) {
+        const gc_node_ref_t node = pending_.back();
+        pending_.pop_back();
+        if (node < queued_.size()) {
+            queued_[node] = false;
+        }
+    }
+    // A `static` call the application deferred is its own: nothing of it may be left for a later
+    // application to expand.
+    if (staticCalls_.size() > mark.staticCalls) {
+        staticCalls_.resize(mark.staticCalls);
     }
     // The merges it made go first: a class that named a node the application made is a class of
     // nothing once the node is gone. The log has one undo and it is the store's -- the draft's
@@ -537,22 +553,7 @@ void DraftWritings::abandonApplication(const ApplicationMark &mark) {
     draft_.rollbackTo(mark.draft);
 }
 
-void DraftWritings::abandonRound(const ApplicationMark &mark, size_t pendingBase) {
-    clearIndexRows(mark);
-    // The queue the round filled goes back to what it was: a merge the round made enqueued the
-    // users that read what moved, and those merges are about to be taken back.
-    while (pending_.size() > pendingBase) {
-        const gc_node_ref_t node = pending_.back();
-        pending_.pop_back();
-        if (node < queued_.size()) {
-            queued_[node] = false;
-        }
-    }
-    // The classes before the bodies: a class that named a node the round made is a class of
-    // nothing once the node is gone.
-    store_.rollbackTo(mark.log);
-    draft_.rollbackTo(mark.draft);
-}
+void DraftWritings::abandonRound(const ApplicationMark &mark) { abandonApplication(mark); }
 
 void DraftWritings::rebuild() {
     while (!pending_.empty()) {

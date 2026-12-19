@@ -790,25 +790,28 @@ gc_node_ref_t DraftWritings::build(
                 // An operator has no statements to splice: it is folded now, by the expander, in
                 // every mode. A call still defers while a rewrite applies it, so its expansion
                 // lands at the call site.
-                const gc_node_ref_t expanded = staticCallExpander_(node);
-                if (expanded != kInvalidNodeRef) {
-                    // An operator static call is built as the operator node first and folded
-                    // by the expander; the temporary node is not part of the replacement.
-                    const auto *folded = draft_.header(node);
-                    if (node >= nodeBefore && folded != nullptr &&
-                        folded->kind == GCNodeKind::Oper) {
-                        auto &ix = *index_;
-                        if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
-                            auto found = ix.byKey.find(*ix.keyOf[node]);
-                            if (found != ix.byKey.end() && found->second == node) {
-                                ix.byKey.erase(found);
-                            }
-                            ix.keyOf[node].reset();
-                        }
-                        draft_.eraseNode(node);
-                    }
-                    return expanded;
+                const StaticExpansion expanded = staticCallExpander_(node);
+                if (expanded.node == kInvalidNodeRef) {
+                    throw RuleSkipped(
+                        expanded.reason.empty()
+                            ? "a static step could not be done when the rule was applied"
+                            : expanded.reason);
                 }
+                // An operator static call is built as the operator node first and folded by the
+                // expander; the temporary node is not part of the replacement.
+                const auto *folded = draft_.header(node);
+                if (node >= nodeBefore && folded != nullptr && folded->kind == GCNodeKind::Oper) {
+                    auto &ix = *index_;
+                    if (node < ix.keyOf.size() && ix.keyOf[node].has_value()) {
+                        auto found = ix.byKey.find(*ix.keyOf[node]);
+                        if (found != ix.byKey.end() && found->second == node) {
+                            ix.byKey.erase(found);
+                        }
+                        ix.keyOf[node].reset();
+                    }
+                    draft_.eraseNode(node);
+                }
+                return expanded.node;
             }
         }
         return node;

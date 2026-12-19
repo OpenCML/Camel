@@ -8,7 +8,7 @@
 
 | 地方 | 算什么 | 与别处的关系 |
 |---|---|---|
-| `compile/src/gir/builder_resources.cpp`（`reachOfOper`、`settleEffectfulGraphs`） | 建图时在草稿上测每个函数体的资源 | 注释自称与 `runtime/resources.cpp` 做同样的事，只共用 `conservativeResources`，遍历另写一遍 |
+| `compile/src/gir/effect_analysis.cpp`（`reachOfOper`、`settleInferredResources`、`settleEffects`） | 建图后对一个程序的体测资源并收口效应集 | 与 `runtime/resources.cpp` 仍各写一遍，只共用 `conservativeResources`，遍历另写 |
 | `kernel/runtime/resources.cpp`（`Resolver`、`FootprintWalk`） | 冻结图上每个节点、每个函数的资源足迹，最小不动点 | 有自己的缓存（按闭包版本） |
 | `kernel/runtime/effects.cpp`（`effectSummaryOf`） | 图级效应摘要：对外、写程序状态、可能出故障、可能不终止 | 节点的"可能出故障"直接读算子特征，不用 `nodeMayFault` |
 | `kernel/runtime/graph.cpp`（`nodeMayFault`、"是不是语句"；能不能自由安排已归 `core.arrangeable` 事实） | 节点级判定 | 与 `effects.cpp` 的规则不同，同一个节点可能得出不同答案 |
@@ -75,7 +75,7 @@ Footprint  footprintOf(const GraphView&);          // 调用图上的最小不�
 
 ## 4. 建图器
 
-- **删掉 `builder_resources.cpp` 里的那套遍历**，改调 `effectOf`/`footprintOf`（草稿上经读接口）。`settleEffectfulGraphs` 的不动点改用 `footprintOf` 的不动点，不再另写。
+- **删掉 `builder_resources.cpp` 里的那套遍历**，改调 `effectOf`/`footprintOf`（草稿上经读接口）。`settleInferredResources` 的不动点改在调用图上求，`settleEffects` 收口效应集，不再另写。
 - **顺序边按冲突生成**：同一资源上至少一方是写才连（原则 3.3）；读与读不连；读之后的写连一条（现有，保持）。生成处只问分析，不自己判断纯与不纯。
 - **同步链**照旧只连外部访问、对句柄的写、可能出故障的计算；另加点名语句（`a;`）：它把那个名字绑定的值接上同步链（原则 3.4），哪怕那个值是纯的。
 - **`GATE`** 用于区域出口（接住区域里的写，原则 3.1）、同步链的链位与块的值（原则 3.4），以及钉住可能出故障的计算（原则 3.3）。

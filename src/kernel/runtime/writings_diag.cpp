@@ -421,7 +421,6 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             base.region                = draft_.nodeRegion(node);
             base.origin                = draft_.nodeOrigin(node);
             base.attrs                 = draft_.nodeAttrs(node);
-            const size_t staticBefore  = staticCalls_.size();
             const ApplicationMark mark = markApplication();
             bool abandoned             = false;
             std::string reason;
@@ -437,7 +436,6 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                 reason    = e.what();
             }
             abandonApplication(mark);
-            staticCalls_.resize(staticBefore);
             if (abandoned) {
                 miss.kind   = RuleMiss::Kind::Blocked;
                 miss.detail = std::format(

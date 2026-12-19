@@ -36,3 +36,26 @@ expect_exit = 0
 expect_stdout_contains = ["rewrites 2\n12\n"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "rules.static_operator_fold_applies"
+desc = "`h(a, b) => static h(a, b)` with `h` bound to a division of two constants folds the division when the rule is applied: one rewrite and the program's check returns true."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_operator_fold.cml"
+args = ["${case}", "static_operator_fold::measure", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 1\ntrue\n"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000
+
+[[tests]]
+name = "rules.static_call_undetermined_callee_rolls_back_the_application"
+desc = "`expand` meets a call through a function parameter: the callee cannot be determined, so that application is void; `zero` still applies to an addition elsewhere in the run, and the run reports one rewrite and result `4`."
+kind = "behavior"
+case = "../../../cases/modules/rules/static_call_undetermined.cml"
+args = ["${case}", "static_call_undetermined::measure", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["rewrites 1\n4\n"]
+expect_output_not_contains = ["__Match", "warning"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 10000

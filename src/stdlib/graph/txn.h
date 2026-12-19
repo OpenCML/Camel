@@ -9,6 +9,10 @@
 #include <unordered_map>
 #include <vector>
 
+namespace camel::runtime {
+class RuntimeGraphDraftSession;
+}
+
 namespace camel::graphmod {
 
 class Handle;
@@ -29,5 +33,11 @@ std::vector<Handle *> draftGraphHandles(const Handle *draft, const char *site);
 /// about. The state `draftResource` faults on, asked of a handle that carries the draft without
 /// being the draft handle itself -- a node of a draft names its session too.
 void requireOpenDraft(const Handle *handle, const char *site);
+
+/// The session that holds the draft a handle names, for the rewrite engine's static expansion:
+/// the caller has a node of an open draft and needs the graph session to inline the callee. This
+/// is runtime-internal: no Camel code names it, and the handle's published-program and closed-draft
+/// refusals are the same as `draftResource`'s.
+camel::runtime::RuntimeGraphDraftSession &draftSessionOf(const Handle *handle, const char *site);
 
 } // namespace camel::graphmod

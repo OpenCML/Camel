@@ -184,7 +184,7 @@ func g() => int sync {
   - 捕获端口绑定在被捕获的值本身（同一个节点，模块顶层的值是公共 root 上的节点），调用处传入的是同一个值
     在调用者看来的样子，不按名字在调用处重找（`compile/src/gir/captures.cpp`）。捕获可以在调用之后才出现
     （递归函数先调用自己、后用到值），由链接步补上。函数体在第一次被用到时就建出来（三步加载的第二步，
-    `compile/src/gir/program.cpp`），这只会出现在递归里。"出口是否依赖效应"（`settleEffectfulGraphs`）
+    `compile/src/gir/program.cpp`），这只会出现在递归里。"出口是否依赖效应"（`settleEffects`）
     在全程序的函数体建完之后、在链接步取不动点。
 - **分支与循环是块里的语句**：写在分支前面的语句是链尾，`PICK` 的合并步跟在这个链尾之后（`linkSyncStatement`）；
   分支的两条臂是 `PICK` 自己拥有的区域，不进这条链，它们只在被选中时执行（edges.cn.md 1.5、5.3）。
