@@ -11,6 +11,7 @@
 #include "builder_types.h"
 #include "name_layers.h"
 #include "name_resolver.h"
+#include "name_table.h"
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_link.h"
@@ -91,6 +92,22 @@ class Builder {
     void declareModule(
         const camel::core::module::module_ptr_t &module, GCT::Tree &tree,
         camel::core::error::diagnostics_ptr_t diags);
+
+    /// The name phase of the module `module`: reads its construction tree into the program's
+    /// name table -- its declarations and the one reading of its export list -- before the type
+    /// check and before the module is declared. The table is built once for a program; a module
+    /// already in it keeps the table it has.
+    void declareNames(
+        const camel::core::module::module_ptr_t &module, const camel::compile::gct::Tree &tree);
+
+    /// The names of `module` as this program read them, or null when this program has no table
+    /// for it (a module of another kind, or one not yet at its name phase).
+    const camel::compile::name::ModuleNames *
+    nameTableFor(const camel::core::module::Module &module) const;
+
+    /// The name tables of this program, for a reader that answers an import row: the export set
+    /// of the module a name is imported from, and the declarations it publishes.
+    const camel::compile::name::NameTable &nameTables() const;
 
     /// Steps two and three for the program whose entry is Context::mainModule (every module
     /// it imports, directly or not, declared): builds the function bodies and the top-level
@@ -398,9 +415,9 @@ class Builder {
         // declaration of each name of its top level.
         std::vector<std::unique_ptr<TopLevelDeclaration>> declarations;
         std::unordered_map<std::string, TopLevelDeclaration *> values;
-        // The values it exports (their entities point here), and its export list.
+        // The values it exports (their entities point here); the export list itself is the name
+        // table's, read once at the name phase.
         std::vector<std::unique_ptr<ExportedValue>> exportedValues;
-        GCT::node_ptr_t exportList = nullptr;
         // Whether step two found it in error.
         bool failed = false;
         // The body-less declarations of the module (step 1): per name, the
@@ -620,6 +637,20 @@ class Builder {
     static bool sameParameterTypes(FunctionType *a, FunctionType *b);
     // The unit of the module whose names are being resolved (module_).
     ModuleUnit *currentModuleUnit() const;
+    // The name table of the module whose names are being resolved, or null when it has none.
+    const camel::compile::name::ModuleNames *currentNames() const;
+    // Reads `module`'s construction tree into a name table: the declarations of its top level
+    // and the one reading of its export list.
+    std::unique_ptr<camel::compile::name::ModuleNames> buildModuleNames(
+        const camel::core::module::Module &module, const camel::compile::gct::Tree &tree);
+    // Whether a function of `name` is declared at the module's top level (the name table) or in
+    // a block below it (the graph scope entries the body holds).
+    bool functionNameVisible(const std::string &name) const;
+    // The same for a decorated function.
+    bool decoratedNameVisible(const std::string &name) const;
+    // The generic group of `name` when it is a template of the module's top level (the name
+    // table) or of a block below it; the scope holds the templates themselves.
+    std::optional<generic_ref_t> genericAt(const std::string &name) const;
     // Whether `name` is declared in a scope below the module's top level (layer 1).
     bool declaredLocally(const std::string &name) const;
     // Whether `name` (with its namespaces) is declared at the top level of `unit`.
@@ -688,10 +719,11 @@ class Builder {
     std::vector<std::string> namespacesOf(const TopLevelDeclaration &declaration) const;
     // The name a top-level declaration is shown by in a diagnostic of the current module.
     std::string shownName(const TopLevelDeclaration &declaration) const;
-    // Fills the export table of the current module from its export list `expt`: at step one
-    // everything but the functions with decorators, which exist once their bodies are built
-    // (`decorated`).
-    void exportDeclarations(const GCT::node_ptr_t &expt, bool decorated);
+    // Fills the export table of the current module from the entries the name phase read of its
+    // export list: at step one everything but the functions with decorators, which exist once
+    // their bodies are built (`decorated`). The forms are the name table's; this builds the
+    // entities they name and decides nothing about the set again.
+    void exportDeclarations(bool decorated);
     // A body-less declaration of the current module (design principles 6.4, step
     // 1): checked against the operator table and the loaded executors, then kept as a rule of
     // the operator group of its name. A body-less declaration with the pass applicability is a pass
@@ -706,9 +738,9 @@ class Builder {
     /// Whether the operator this body-less declaration names is the module's, implemented for it.
     bool declarationHasOperator(const GCT::node_ptr_t &gct);
     // Exports the operator groups of the body-less declarations of the current module, one group
-    // per declared name, after its declarations were read. A name the module's export list
-    // `exportList` does not have stays private to the module.
-    void exportNativeOperators(const GCT::node_ptr_t &exportList);
+    // per declared name, after its declarations were read. A name the module's export list does
+    // not have (the name table's export set) stays private to the module.
+    void exportNativeOperators();
     // The entity `ref` names in the module whose code is being built: one of its body-less
     // declarations (exported or private) or a name the C++ module it declares brings, before
     // what an import brings under the same name (design principles 10.1, 10.2).
@@ -2733,8 +2765,12 @@ class Builder {
         });
         auto found = nodeScope_->get(name);
         // A value of the top level written further down, or in a module not yet built: built
-        // now (the top level does not depend on the order it is written in).
-        if (!found.has_value() && buildTopLevelValueNamed(name)) {
+        // now (the top level does not depend on the order it is written in). Whether the name
+        // is a value of the module's top level is the name table's answer; the scope holds the
+        // node once it is built.
+        const camel::compile::name::ModuleNames *names = currentNames();
+        if (!found.has_value() && (names == nullptr || names->hasValue(name)) &&
+            buildTopLevelValueNamed(name)) {
             found = nodeScope_->get(name);
         }
         return found;
@@ -2754,9 +2790,17 @@ class Builder {
                 });
             CAMEL_LOG_DEBUG_S("GIR Builder", "Accessing graph '{}' from scope {}", name, ss.str());
         });
+        // The scope holds the graphs; whether a name is a function of the module's top level
+        // (or of a block inside the body) is the name table's answer.
+        if (!functionNameVisible(name)) {
+            return std::nullopt;
+        }
         return graphScope_->get(name);
     }
     std::optional<compile_graph_ptr_t> decoratedGraphAt(const std::string &name) {
+        if (!decoratedNameVisible(name)) {
+            return std::nullopt;
+        }
         return decoratedScope_ ? decoratedScope_->get(name) : std::nullopt;
     }
 
@@ -4248,7 +4292,7 @@ class Builder {
     /// `export func operator ...`: exports the module's overloads of `group` (a generic one
     /// under `group#k`). Every module that imports this one, in any form, finds them there
     /// (Module::importedOperatorOverloads); they are not names an import lists.
-    void exportOperatorOverloads(const std::string &group, const GCT::node_ptr_t &gct);
+    void exportOperatorOverloads(const std::string &group, camel::source::origin_id_t origin);
     /// True when the program has an overload of the operator `group` visible here.
     bool hasProgramOperatorOverloads(const std::string &group);
 
@@ -4970,6 +5014,10 @@ class Builder {
             }
         }
         // ---- The modules of the program ----
+        // The name tables of the program, read at each module's name phase: the declarations of
+        // its top level and the one reading of its export set. The declaration and the build
+        // read these tables for a name's form and where it comes from; the scopes hold handles.
+        camel::compile::name::NameTable nameTable_;
         std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
         // One build state per unit, made on first use and alive as long as the program: every
         // builder of the program reaches the same unit state.

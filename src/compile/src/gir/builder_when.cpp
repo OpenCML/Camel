@@ -233,7 +233,7 @@ auto Builder::whenPredicateNamed(
                 // The declaration's own module, from its innermost namespace out, its own name
                 // allowed as a prefix.
                 const std::string own = moduleLevelName(written);
-                if (const auto tmpl = templateScope_->get(own); tmpl.has_value()) {
+                if (const auto tmpl = genericAt(own); tmpl.has_value()) {
                     return RowAnswer<generic_ref_t>::has(tmpl.value());
                 }
                 // The module declares the name itself, as something that is not a generic function:
@@ -284,7 +284,7 @@ auto Builder::whenPredicateNamed(
                     return RowAnswer<generic_ref_t>::absent();
                 }
                 if (!match->ownName.empty()) {
-                    if (const auto tmpl = templateScope_->get(match->ownName); tmpl.has_value()) {
+                    if (const auto tmpl = genericAt(match->ownName); tmpl.has_value()) {
                         return RowAnswer<generic_ref_t>::has(tmpl.value());
                     }
                     problem.outcome = WhenOutcome::NotCompileTime;
@@ -1133,7 +1133,7 @@ Builder::FoldedCall Builder::foldConstantCall(
         if (!foldable) {
             return result;
         }
-    } else if (!templateScope_->get(name).has_value()) {
+    } else if (!genericAt(name).has_value()) {
         const auto graphs = graphsAt(name);
         if (!graphs.has_value() || (*graphs)->empty()) {
             return result;
@@ -1324,7 +1324,7 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
         if (hasProgramOperatorOverloads(name)) {
             return nullptr;
         }
-    } else if (!templateScope_->get(name).has_value()) {
+    } else if (!genericAt(name).has_value()) {
         const auto graphs   = graphsAt(name);
         const bool declared = graphs.has_value() && !(*graphs)->empty();
         if (!declared && !importedEntity(Reference(name)).has_value()) {
@@ -1452,7 +1452,7 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     }
 
     FoldTarget target;
-    auto templateFound = templateScope_->get(request.name);
+    auto templateFound = genericAt(request.name);
     // A generic predicate a body calls with its type arguments (`is_integer::<T>()`) is found the
     // way a condition finds one: among the module's own names, then what its imports bring by name
     // or through a prefix or an alias, then the prelude. The scope above holds only the first.

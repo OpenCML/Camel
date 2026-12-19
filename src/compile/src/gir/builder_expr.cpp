@@ -1190,12 +1190,12 @@ bool Builder::valueNameExists(const std::string &written, const GCT::node_ptr_t 
         return true;
     }
     const std::string name = moduleLevelName(written);
-    if (nodeAt(name).has_value() || templateScope_->get(name).has_value() ||
-        graphsAt(name).has_value() || decoratedGraphAt(name).has_value()) {
+    if (nodeAt(name).has_value() || genericAt(name).has_value() || graphsAt(name).has_value() ||
+        decoratedGraphAt(name).has_value()) {
         return true;
     }
-    if (const ModuleUnit *unit = currentModuleUnit();
-        unit != nullptr && unit->values.contains(name)) {
+    if (const camel::compile::name::ModuleNames *names = currentNames();
+        names != nullptr && names->hasValue(name)) {
         // A value of the module's top level that has not been built yet: the name is the
         // module's own and `buildTopLevelValueNamed` builds it on demand, wherever it is
         // written (program.cpp, "the top level of a module does not depend on the order it is
@@ -1226,21 +1226,23 @@ bool Builder::valueNameExists(const std::string &written, const GCT::node_ptr_t 
             }
         }
     }
-    if (!isOperatorName(written) && module_->hasImportedRef(written, ImportLayer::Named)) {
-        if (importedEntity(written, ImportLayer::Named).has_value()) {
-            return true;
-        }
+    // Whether an import row holds the name is the name table's reading of the imported modules'
+    // export sets; the rows themselves are read in `name_resolver.cpp` when the name is built.
+    if (!isOperatorName(written) &&
+        program_->nameTable_.importedRow(*module_, NameRow::ImportedByName, written, false)
+                .status == camel::compile::name::RowResult::Status::Held) {
+        return true;
     }
-    if (isOperatorName(written) || module_->hasImportedRef(written)) {
-        if (module_->hasImportedRef(written) && importedEntity(written).has_value()) {
-            return true;
-        }
+    if (program_->nameTable_
+            .importedRow(*module_, NameRow::EveryImport, written, isOperatorName(written))
+            .status == camel::compile::name::RowResult::Status::Held) {
+        return true;
     }
     if (throughUsing(written, gct)) {
         return true;
     }
-    if (module_->hasImportedRef(written, ImportLayer::Ambient) &&
-        importedEntity(written, ImportLayer::Ambient).has_value()) {
+    if (program_->nameTable_.importedRow(*module_, NameRow::AmbientImport, written, false).status ==
+        camel::compile::name::RowResult::Status::Held) {
         return true;
     }
     // The last layer is also the prelude's own exports (`preludeEntity`, design principles 10.2),

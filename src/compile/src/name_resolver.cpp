@@ -320,7 +320,11 @@ Builder::throughUsing(const std::string &written, const GCT::node_ptr_t &at) {
                 }
             }
             if (match.ownName.empty()) {
-                if (!module_->hasImportedRef(prefixed, ImportLayer::Named)) {
+                // Whether a name import holds an entity under `prefixed` is the name table's
+                // reading of the imported module's export set; the entity is fetched here.
+                if (program_->nameTable_
+                        .importedRow(*module_, NameRow::ImportedByName, prefixed, false)
+                        .status != name::RowResult::Status::Held) {
                     continue;
                 }
                 match.entity = importedEntity(prefixed, ImportLayer::Named);
@@ -747,8 +751,8 @@ Builder::ValueLookup Builder::resolveValueName(
         if (ssa_.find(nodeScope_, preludeName) != nullptr) {
             gap = NameGap::SsaCurrentValue;
         } else if (
-            const ModuleUnit *unit = currentModuleUnit();
-            unit != nullptr && unit->values.contains(preludeName)) {
+            const name::ModuleNames *names = currentNames();
+            names != nullptr && names->hasValue(preludeName)) {
             // A value of the module's top level is built when first needed; the lookup may have
             // built it just now, and the instance is what the later steps would have to see.
             gap = NameGap::LazyGraphInstance;
@@ -788,7 +792,7 @@ Builder::ValueLookup Builder::resolveValueName(
         return out;
     }
 
-    if (auto optTemplate = templateScope_->get(preludeName); optTemplate.has_value()) {
+    if (auto optTemplate = genericAt(preludeName); optTemplate.has_value()) {
         out.form    = ValueLookup::Form::Generic;
         out.generic = optTemplate.value();
         std::vector<NameBinding> bindings;
@@ -897,6 +901,12 @@ Builder::ValueLookup Builder::resolveValueName(
                     if (*head == nullptr) {
                         continue;
                     }
+                    // Which head holds the name as a value is the name table's reading of the
+                    // head module's export set; the entity itself is fetched here.
+                    if (program_->nameTable_.headAnswer(**head, written) !=
+                        name::ExportAnswer::Entity) {
+                        continue;
+                    }
                     auto found = program_->exports_->exportedEntity(**head, Reference(written));
                     if (found.has_value() && !found->isTag()) {
                         return fromEntity(std::move(found));
@@ -907,7 +917,14 @@ Builder::ValueLookup Builder::resolveValueName(
             case NameRow::ImportedByName: {
                 // A name brought by name is the name the program means, whatever it is: the
                 // reference written here with an import of it in force has that import's entity.
-                if (module_->hasImportedRef(written, ImportLayer::Named)) {
+                // Whether the import holds an entity under the name is the name table's reading
+                // of the imported module's export set.
+                const name::RowResult row = program_->nameTable_.importedRow(
+                    *module_,
+                    NameRow::ImportedByName,
+                    written,
+                    false);
+                if (row.status == name::RowResult::Status::Held) {
                     if (auto named = importedEntity(written, ImportLayer::Named);
                         named.has_value()) {
                         return fromEntity(std::move(named));
@@ -938,21 +955,35 @@ Builder::ValueLookup Builder::resolveValueName(
             case NameRow::EveryImport: {
                 // An operator takes its overloads from every layer, and a name a prefix of an
                 // imported module or namespace reaches is read from every binding at once.
-                if (!isOperatorName(written) && !module_->hasImportedRef(written)) {
+                const name::RowResult row = program_->nameTable_.importedRow(
+                    *module_,
+                    NameRow::EveryImport,
+                    written,
+                    isOperatorName(written));
+                if (row.status == name::RowResult::Status::Absent) {
                     return RowAnswer<ValueLookup>::absent();
                 }
-                if (auto merged = importedEntity(written); merged.has_value()) {
-                    return fromEntity(std::move(merged));
+                if (row.status == name::RowResult::Status::Held) {
+                    if (auto merged = importedEntity(written); merged.has_value()) {
+                        return fromEntity(std::move(merged));
+                    }
                 }
                 return RowAnswer<ValueLookup>::nothing();
             }
             case NameRow::AmbientImport: {
-                if (!module_->hasImportedRef(written, ImportLayer::Ambient)) {
+                const name::RowResult row = program_->nameTable_.importedRow(
+                    *module_,
+                    NameRow::AmbientImport,
+                    written,
+                    false);
+                if (row.status == name::RowResult::Status::Absent) {
                     return RowAnswer<ValueLookup>::absent();
                 }
-                if (auto ambient = importedEntity(written, ImportLayer::Ambient);
-                    ambient.has_value()) {
-                    return fromEntity(std::move(ambient));
+                if (row.status == name::RowResult::Status::Held) {
+                    if (auto ambient = importedEntity(written, ImportLayer::Ambient);
+                        ambient.has_value()) {
+                        return fromEntity(std::move(ambient));
+                    }
                 }
                 return RowAnswer<ValueLookup>::nothing();
             }
@@ -974,12 +1005,11 @@ Builder::ValueLookup Builder::resolveValueName(
     const bool builtinLayer = [&] {
         switch (answer.row) {
         case NameRow::ImportedByName:
-            for (const auto &source : module_->namedImportSourcesOf(written)) {
-                if (context_ != nullptr && source == context_->preludeModule()) {
-                    return true;
-                }
-            }
-            return false;
+            // Whether the name was imported from the prelude is the name table's reading of the
+            // name's import bindings.
+            return program_->nameTable_
+                .importedRow(*module_, NameRow::ImportedByName, written, false)
+                .builtin;
         case NameRow::EveryImport:
             // An operator's overloads come from every layer and `importedEntity` has already
             // merged them; only an ordinary name's answer here is one layer's.

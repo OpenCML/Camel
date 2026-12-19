@@ -548,6 +548,17 @@ Module::importedSource(const Reference &ref, ImportLayer layer) const {
     return std::make_pair(bindings.front().mod, bindings.front().remoteRef);
 }
 
+std::vector<std::pair<std::shared_ptr<Module>, Reference>>
+Module::importedSourcesOf(const Reference &ref, ImportLayer layer) const {
+    std::vector<std::pair<std::shared_ptr<Module>, Reference>> sources;
+    for (const ImportedRefBinding &binding : importedBindingsForRef(ref, layer)) {
+        if (binding.mod != nullptr) {
+            sources.emplace_back(binding.mod, binding.remoteRef);
+        }
+    }
+    return sources;
+}
+
 //  ---- ProgramExports (task) -------------------------------------------------------------
 //
 // An exported entity of a module written in Camel — a function's graph, a generic template, a

@@ -128,7 +128,7 @@ node_handle_t Builder::compoundAssignmentByRebinding(
 }
 
 oper_group_ptr_t Builder::importedOperatorGroupNamed(const std::string &name) {
-    if (nodeAt(name).has_value() || templateScope_->get(name).has_value() ||
+    if (nodeAt(name).has_value() || genericAt(name).has_value() ||
         decoratedGraphAt(name).has_value()) {
         return nullptr;
     }

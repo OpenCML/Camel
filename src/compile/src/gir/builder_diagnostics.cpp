@@ -1240,7 +1240,7 @@ std::string Builder::describeEffect(
 }
 
 bool Builder::calleeIsGeneric(const std::string &name) const {
-    return !name.empty() && templateScope_ != nullptr && templateScope_->get(name).has_value();
+    return !name.empty() && genericAt(name).has_value();
 }
 
 bool Builder::operatorGroupWrites(const std::string &name) const {

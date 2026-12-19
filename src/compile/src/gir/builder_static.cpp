@@ -309,8 +309,8 @@ void Builder::walkStaticBodyNames(
         return;
     case GCT::NodeKind::VARI:
         // A VARI node carries no name of its own: the names it binds are the NREFs that are its
-        // children (`var x = 1`, program.cpp collectBoundNames), and the NREF case above binds
-        // each of them. `name()` is not a VARI's to read (gct/node.h).
+        // children (`var x = 1`, name_table.cpp collectTopLevelBoundNames), and the NREF case
+        // above binds each of them. `name()` is not a VARI's to read (gct/node.h).
         for (size_t i = 0; i < node->size(); ++i) {
             walkStaticBodyNames(node->at(i), locals, intoFunctions);
         }
