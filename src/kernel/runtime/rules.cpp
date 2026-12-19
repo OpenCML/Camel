@@ -377,7 +377,25 @@ class SideReader {
                 fail("has a call with a context argument");
             }
             Pattern callee = term(arguments.with[0]);
-            callee.type    = nullptr;
+            // A function value the rule template holds keeps its own function type: it is the
+            // value the right side materializes as the call's callee, and its type is what makes
+            // the collector trace (and relocate) the function graph behind it. A callee that is
+            // a parameter is matched by what the target call holds, not by a type of the rule.
+            if (callee.kind != Pattern::Kind::Constant) {
+                callee.type = nullptr;
+            }
+            // A rule's right side may not hold a direct `static` call of a function that has an
+            // effect or touches a resource: the call is a function value here (it is expanded
+            // from the graph the value names when the rule is applied), so the effect is not
+            // left to the call's own node and has to be refused as a rule error here. A call
+            // through a parameter is not a direct callee: its effect belongs to the signature the
+            // parameter is given, and the left side's containment still judges it.
+            if (right_ && node->hasFlag(kGCNodeFlagStaticCall) &&
+                callee.kind == Pattern::Kind::Constant &&
+                (source_.program == nullptr ||
+                 !resourcesOf(*source_.program, graph_, ref).none())) {
+                fail("has a term that is not an operator, a constant or a parameter");
+            }
             std::vector<Pattern> args;
             args.push_back(std::move(callee));
             for (gc_node_ref_t in : arguments.norm) {

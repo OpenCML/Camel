@@ -39,11 +39,14 @@ bool asBool(const data_ptr_t &data, bool &value) {
     return true;
 }
 
-/// Whether a value of this type can be a compile-time constant at all: a number, a bool or a
-/// string. A composite, a function or a handle cannot (nothing would hold its identity).
-bool isConstantKind(Type *type) {
+/// The element type of an array whose elements are constants the evaluator can hold: a number, a
+/// bool, a string, or an array of those. A tuple or a struct element is not part of this round.
+bool isConstantArrayElementKind(Type *type) {
     if (type == nullptr) {
         return false;
+    }
+    if (type->code() == TypeCode::Array) {
+        return isConstantKind(type);
     }
     switch (type->code()) {
     case TypeCode::Int32:
@@ -58,13 +61,99 @@ bool isConstantKind(Type *type) {
     }
 }
 
+/// Whether a value of this type can be a compile-time constant at all: a number, a bool, a string,
+/// or an array of those. An array's rank is fixed and its extents are either constant or, for a
+/// one-dimensional array, open; a rank-zero or open-rank array is not a shape a value states here.
+/// A tuple, a struct, a function or a handle cannot (nothing would hold its identity).
+bool isConstantKind(Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    switch (type->code()) {
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::Bool:
+    case TypeCode::String:
+        return true;
+    case TypeCode::Array: {
+        const auto *array = asArrayType(type);
+        if (array == nullptr || array->anyRank() ||
+            !isConstantArrayElementKind(array->elemType())) {
+            return false;
+        }
+        const auto extents = array->extents();
+        if (extents.empty()) {
+            return false;
+        }
+        if (extents.size() == 1 && extents[0].isUnknown()) {
+            // `T[]` (the one open extent) is a concrete value when the value has elements: the
+            // element count states its length. `T[2, ?]` and a named extent still leave a shape
+            // the value does not state.
+            return true;
+        }
+        for (const ExtentForm &extent : extents) {
+            if (!extent.isConstant()) {
+                return false;
+            }
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
 /// A tag argument is a place (`Place`) or another closed value of the design: a struct or a
-/// tuple of constant leaves. Only the tag-argument evaluation opts into this; a `when` condition
-/// and a constant call still read a scalar.
+/// tuple of constant leaves, or a fixed-length array of scalars or strings (the closed set itself
+/// keeps open-length arrays out). Only the tag-argument evaluation opts into this; a `when`
+/// condition and a constant call still read a scalar unless the call's result kind says otherwise.
 bool isCompositeConstantKind(Type *type) {
-    return type != nullptr &&
-           (type->code() == TypeCode::Struct || type->code() == TypeCode::Tuple) &&
+    if (type == nullptr) {
+        return false;
+    }
+    if (type->code() == TypeCode::Array) {
+        return GCT::isConstValue(type) && isConstantKind(type);
+    }
+    return (type->code() == TypeCode::Struct || type->code() == TypeCode::Tuple) &&
            GCT::isConstValue(type);
+}
+
+/// Whether `data` is a resolved array value whose every element is a constant leaf or a constant
+/// array: the value side of `isConstantKind` for an array. A rank-zero value and an array with
+/// holes are not values the evaluator hands a compiled step.
+bool isConstantArrayValue(const data_ptr_t &data) {
+    const auto array = std::dynamic_pointer_cast<ArrayData>(data);
+    if (array == nullptr || !array->resolved() || array->isRankZero()) {
+        return false;
+    }
+    if (data->type() == nullptr || data->type()->code() != TypeCode::Array ||
+        !isConstantKind(data->type())) {
+        return false;
+    }
+    const auto *arrayType = asArrayType(data->type());
+    if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
+        return false;
+    }
+    for (const ExtentForm &extent : arrayType->extents()) {
+        if (!extent.isConstant()) {
+            return false;
+        }
+    }
+    for (const data_ptr_t &element : array->raw()) {
+        if (element == nullptr || element->type() == nullptr) {
+            return false;
+        }
+        if (element->type()->code() == TypeCode::Array) {
+            if (!isConstantArrayValue(element)) {
+                return false;
+            }
+        } else if (!isConstantKind(element->type())) {
+            return false;
+        }
+    }
+    return true;
 }
 
 std::optional<literal::Value> literalOf(const data_ptr_t &data) {
@@ -132,10 +221,11 @@ bool isOrderingOperator(const std::string &name) {
     return name == "__lt__" || name == "__le__" || name == "__gt__" || name == "__ge__";
 }
 
-/// The operators the evaluator computes itself: a comparison, a logical operator, arithmetic.
+/// The operators the evaluator computes itself: a comparison, a logical operator, arithmetic, and
+/// the subscript of an array (its positions are the array's own).
 bool isBuiltinOperatorName(const std::string &name) {
     return name == "__eq__" || name == "__ne__" || name == "__neq__" || name == "__not__" ||
-           name == "__and__" || name == "__or__" || isOrderingOperator(name) ||
+           name == "__and__" || name == "__or__" || name == "__idx__" || isOrderingOperator(name) ||
            isArithmeticOperator(name);
 }
 

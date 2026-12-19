@@ -1724,3 +1724,84 @@ expect_diagnostic_line = 9
 expect_output_contains = ["The call of 'down' cannot be evaluated at build time", "nest more than 128 deep"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
+
+[[tests]]
+name = "static_array_values"
+desc = "An array of numbers is a compile-time value: a call whose result is an array is settled while the graph is built, an array argument is read by its elements, and a known array's length and positions come from its value. The value keeps the shape its elements give it where the call's declared result type leaves the extent open, while a result that states its extent keeps that shape too. A literal whose elements were computed is resolved like any other argument."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_array_values.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout = "3 1 3\n10\n20\n4\n3\n3 4 6\n2 2 3\n3 2\n8\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "indices_array"
+desc = "`indices` walks the positions of an array whose type states its extent, as it walks a tuple's positions: `j` is an ordinary int and a compile-time key, the trip count is the first extent the type states, and the positions read the elements of the value."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/indices_array.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout = "0 1 2\n10 20 30\n0 1\n3\n60\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_call_result_kind"
+desc = "A marked `static` call whose result is not a compile-time constant -- a function value here -- is a compile-time error where it stands: there is no run-time call the marked step could be left as (design principles 6.5)."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_call_result_kind.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallResultNotConstant"
+expect_diagnostic_line = 12
+expect_output_contains = ["The call of 'maker' cannot be used as a compile-time constant", "not a number, a bool or a string, or an array of them"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_array_struct_elements"
+desc = "An array of structs is not a compile-time value this build holds: a marked `static` call whose declared result is such an array is refused where it stands and is not left as a call to run later (design principles 6.5)."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_array_struct_elements.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::FoldCallResultNotConstant"
+expect_diagnostic_line = 14
+expect_output_contains = ["The call of 'ps' cannot be used as a compile-time constant", "not a number, a bool or a string, or an array of them"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
+name = "static_map_closure"
+desc = "A `map` over a range or an array applies its closure while the graph is built: the closure reads the values the call site holds, each round receives one element, and the result is the array of the values the rounds give. The range and array overloads both fold when the receiver and the closure are known."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_map_closure.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout = "3 0 1 2\n2 0 1\n11 12 13\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_spread"
+desc = "An array literal with a spread is a compile-time value when the arrays it spreads are known: the value is the written items and the spread's elements in the order they stand. The value is the result of a static call, and a spread in a literal written as an argument is read by the same evaluation."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_spread.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout = "5 1 2 7 3 4\n2 7 8\n4\n6\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "static_accumulate"
+desc = "A `static loop` whose state is an array grows it a round at a time: the initial value is an empty array and the body spreads the state into the next one. The rounds come from an interval bounded by a parameter and from the positions of an array parameter, so the loop folds to the array of every round."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_accumulate.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout = "4 0 1 4 9\n3 6 2 8\n"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000

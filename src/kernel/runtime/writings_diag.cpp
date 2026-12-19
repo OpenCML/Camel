@@ -426,6 +426,7 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             std::string reason;
             try {
                 Match buildMatch{*this, node, binds.node};
+                buildMatch.paramNames = effective->paramNames;
                 std::vector<gc_node_ref_t> statements;
                 (void)build(effective->rhs, buildMatch, base, &statements);
             } catch (const RuleSkipped &e) {

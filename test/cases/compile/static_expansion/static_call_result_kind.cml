@@ -1,0 +1,14 @@
+/**
+ * A marked `static` call whose result is not a compile-time constant is a compile-time error where
+ * it stands: a function value is code, not a value the build can hold, and there is no run-time
+ * call the marked step could be left as.
+ */
+
+func maker() => (x: int) => int {
+    return func (x: int) => int { return x + 1 }
+}
+
+func main() {
+    let f = static maker()
+    println(f(1))
+}

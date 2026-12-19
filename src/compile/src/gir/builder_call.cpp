@@ -2552,8 +2552,42 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                 callDecorated(chosenDecorated);
             } else {
                 currGraph_->addDependencyGraph(targetGraph);
-                targetNode     = createFuncDataNode(targetGraph, false, true);
-                targetFuncType = targetGraph->funcType();
+                // A rule's right side has to hold the callee of a direct `static` call, not a
+                // FUNC node naming a graph of the program the side was built in: the side may be
+                // published in a program of its own, where that graph id names nothing (or names
+                // another graph), and the call is expanded only when the rule is applied, with
+                // the values the match gave. The pattern therefore holds the callee as a
+                // function value -- its graph kept by value -- and the rewrite engine expands
+                // the call from that graph at the application site.
+                const bool staticRuleRightSide =
+                    buildingRuleRightSide() && GCT::Tree::of(gct)->isStaticCall(gct);
+                if (staticRuleRightSide) {
+                    const node_handle_t functionValue =
+                        createFuncDataNode(targetGraph, true, false);
+                    node_handle_t invokeNode =
+                        addCallSite(currGraph_, targetGraph->funcType()->loweredExitType());
+                    linkNodes(LinkType::With, functionValue, invokeNode);
+                    std::vector<camel::source::origin_id_t> callInputs;
+                    if (context_ && context_->sourceContext() != nullptr) {
+                        auto calleeOrigin = boundNodeOrigin(functionValue);
+                        if (calleeOrigin != camel::source::kInvalidOriginId) {
+                            callInputs.push_back(calleeOrigin);
+                        }
+                    }
+                    registerCallExpressionOrigin(
+                        context_,
+                        invokeNode,
+                        gct,
+                        "gir.link.call",
+                        {},
+                        std::move(callInputs));
+                    targetNode          = invokeNode;
+                    targetFuncType      = targetGraph->funcType();
+                    functionValueCallee = functionValue;
+                } else {
+                    targetNode     = createFuncDataNode(targetGraph, false, true);
+                    targetFuncType = targetGraph->funcType();
+                }
                 // The call of the wrapper a library declares is the call that reaches the
                 // operator taking the element function: the parameter's type is what says the
                 // body's value is dropped (rejectValueDroppedByParameter).

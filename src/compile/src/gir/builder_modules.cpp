@@ -572,6 +572,7 @@ void Builder::declareNativeOperator(const GCT::node_ptr_t &gct) {
     // and makes no group, but it is still written down here.
     if (funcType != nullptr) {
         currentUnit()->nativeOperatorSignatures.emplace(name, funcType);
+        currentUnit()->nativeOperatorDeclarations.emplace(name, gct);
     }
     const bool preludeDeclaration =
         context_->preludeModule() != nullptr && currentUnit()->module == context_->preludeModule();
