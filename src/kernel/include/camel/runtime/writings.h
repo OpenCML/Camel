@@ -253,8 +253,9 @@ struct WritingChoice {
     std::vector<double> own;
 };
 
-/// Thrown by a computed constant of a rule that cannot be computed (the operator faults): the
-/// rule is not applied at that match.
+/// Thrown when a step of a rule's right side cannot be done -- a computed constant whose operator
+/// faults, or a `static` step that cannot be expanded or folded: the rule is not applied at that
+/// match, and the message is the reason `why_not` reports.
 class RuleSkipped : public std::runtime_error {
   public:
     using std::runtime_error::runtime_error;
@@ -540,6 +541,14 @@ const Program *extractWritings(
     const std::shared_ptr<camel::core::context::Context> &context, const Program *program,
     const CostModel &model, GCGraph *root = nullptr);
 
+/// The result of one `static` step on a right side: the value the step gives, or the reason the
+/// step could not be done. A `static` step that cannot be done makes the application that wrote
+/// it void; the reason is what `why_not` reports for that application.
+struct StaticExpansion {
+    gc_node_ref_t node = kInvalidNodeRef;
+    std::string reason;
+};
+
 /// The writings of the values of a draft: the classes (WritingStore) and the congruence closure
 /// over them. Nodes that compute the same thing from the same classes are one value, so
 /// merging two values merges whatever is built from them; nothing is rewritten, no input of a
@@ -605,16 +614,15 @@ class DraftWritings : private WritingObserver {
         std::span<const gc_node_ref_t> with = {});
     /// The expansion a `static` call on a right side performs, when the caller can give one: the
     /// graph and session it needs are the caller's, not the writings'. It returns the expanded
-    /// value, or `kInvalidNodeRef` to keep the call as written (a callee with no visible body, or
-    /// an operator the expansion cannot fold). A caller with no expander leaves every `static`
-    /// call as a call.
+    /// value, or `kInvalidNodeRef` with a reason when the step cannot be done (an operand is not
+    /// known, the operator faults, or the callee cannot be determined). A caller with no expander
+    /// leaves every `static` call as a call.
     ///
-    /// A rewrite calls the expander at the end of the round, on the calls the round built, after
-    /// each call node has taken the place of the node the rule replaced: an inline splice writes
-    /// the callee's statements into the chain around the call, and that place is known only once
-    /// the replacement is in place. A right side built outside a rewrite (a saturation) still
-    /// expands as it is built.
-    using StaticCallExpander = std::function<gc_node_ref_t(gc_node_ref_t)>;
+    /// A rewrite expands the calls one application deferred after that application has placed and
+    /// cleaned up its replacement: an inline splice writes the callee's statements into the chain
+    /// around the call, and that place is known only once the replacement is in place. A right side
+    /// built outside a rewrite (a saturation) still expands as it is built.
+    using StaticCallExpander = std::function<StaticExpansion(gc_node_ref_t)>;
     void setStaticCallExpander(StaticCallExpander expander) {
         staticCallExpander_ = std::move(expander);
     }
@@ -676,10 +684,18 @@ class DraftWritings : private WritingObserver {
     /// The draft keeps a copy of the log for the encoder to read, but it is a copy -- `save`
     /// refreshes it -- so a rollback does not restore it: the store is what a rollback answers for,
     /// and `save` after it is what makes the copy true again.
+    ///
+    /// A mark also names the work the application queued and the deferred `static` calls it made:
+    /// a rollback puts both back, so a failed application leaves no call for a later application
+    /// to expand and no congruence work for a node it made.
     struct ApplicationMark {
         GraphDraft::Savepoint draft;
         /// `WritingStore::log().size()` when the mark was taken.
         size_t log = 0;
+        /// `pending_.size()` when the mark was taken.
+        size_t pending = 0;
+        /// `staticCalls_.size()` when the mark was taken.
+        size_t staticCalls = 0;
     };
     ApplicationMark markApplication();
     /// Opens a segment (`GraphDraft::beginUndo`) and marks it: what a round applies lands together
@@ -691,9 +707,10 @@ class DraftWritings : private WritingObserver {
     /// would be read as an answer about a node that is gone -- a constant node whose row still
     /// names it is the shape where the next constant of that value is not made at all.
     ///
-    /// What it takes back is what the application did, both halves: the nodes it appended and the
-    /// bodies, user lists, region tables and scalars it changed in place (the draft's journal), and
-    /// the merges it made (the store's log, rolled back to the mark).
+    /// What it takes back is what the application did: the nodes it appended and the bodies, user
+    /// lists, region tables and scalars it changed in place (the draft's journal), the merges it
+    /// made (the store's log, rolled back to the mark), the queue entries it added, and the
+    /// deferred `static` calls it built for its own right side.
     void abandonApplication(const ApplicationMark &mark);
 
     /// The smallest node of the value `node` is a writing of, in the context of its own
@@ -743,9 +760,9 @@ class DraftWritings : private WritingObserver {
     /// that stayed would answer about a node that is gone.
     void clearIndexRows(const ApplicationMark &mark);
     /// Takes a saturation round back whole: the index rows and the queue the round filled, the
-    /// classes it merged, and the bodies it changed. `mark` carries the store's log before the round
-    /// and `pendingBase` its queue: the round did not finish, so nothing of it lands.
-    void abandonRound(const ApplicationMark &mark, size_t pendingBase);
+    /// classes it merged, and the bodies it changed. `mark` carries the store's log and queue
+    /// before the round: the round did not finish, so nothing of it lands.
+    void abandonRound(const ApplicationMark &mark);
     /// 1: the node takes part in congruence and in every match — it computes its value from its
     /// data inputs; 2: it does not. A wait takes no part in this question: it orders the
     /// node, it does not make the value different (design principles 3.3, 3.4).
@@ -825,8 +842,9 @@ class DraftWritings : private WritingObserver {
     bool greedy_ = false; // rewrite(): nodes are replaced, so nothing is looked up by key
     camel::core::sem::NumericPolicy policy_;
     StaticCallExpander staticCallExpander_;
-    /// The `static` call nodes a rewrite's right sides built this round; the round expands them
-    /// once every application has placed its nodes (a saturation expands as it builds).
+    /// The `static` call nodes the current application's right side deferred; the application
+    /// expands them once it has placed and cleaned up its replacement (a saturation expands as it
+    /// builds). The list is empty between applications, and an application mark restores it.
     std::vector<gc_node_ref_t> staticCalls_;
     DeletionProtection protection_;
     bool ordered_; // operand positions are preserved at every pattern node

@@ -1,0 +1,60 @@
+/**
+ * A right-side `static` call to an operator that faults cannot be folded: the application is
+ * abandoned, the graph keeps the division, and `why_not` names the rule, the division root, the
+ * static operator step and the fault. The division is in a branch the program does not take, so
+ * the unchanged program still runs.
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { run, why_not } from rewrite
+
+rule static_div(h: (a: int, b: int) => int, a: int, b: int) {
+    h(a, b) => static h(a, b)
+}
+
+func risky(flag: bool) => int {
+    return if flag then 1 / 0 else 7
+}
+
+func main() sync {
+    println(risky(false))
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func operandsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'risky')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func divIn(d: Graph) => Node spelling {
+    return operandsIn(d)[0]
+}
+
+export func why_not_fault::<F>(p: F) => F! spelling sync {
+    return match p->run<[static_div], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            println('rewrites', r.rewrites)
+            let answer = view d = r.result { r->why_not<static_div, divIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

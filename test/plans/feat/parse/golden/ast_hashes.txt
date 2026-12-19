@@ -4538,10 +4538,13 @@ e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 5bceed60431f5907 ok test/cases/modules/rules/static_call.cml
 5448d15283172482 ok test/cases/modules/rules/static_call_order_target.cml
 415e02a0ca49c0ea ok test/cases/modules/rules/static_call_target.cml
+3c19012683f823ab ok test/cases/modules/rules/static_call_undetermined.cml
 dd0fc6788dedfeda ok test/cases/modules/rules/static_for_bound.cml
 2496b1d265ed3469 ok test/cases/modules/rules/static_for_unbound.cml
 cd17404197f801b9 ok test/cases/modules/rules/static_loop_bound.cml
 1a2a89c2fce06848 ok test/cases/modules/rules/static_loop_unbound.cml
+d50a8271664da030 ok test/cases/modules/rules/static_operator_fault.cml
+4d59f50436b041ce ok test/cases/modules/rules/static_operator_fold.cml
 9ba729729d527136 ok test/cases/modules/rules/strict_target.cml
 ab633260af4475b3 ok test/cases/modules/rules/target.cml
 bc6ce95aea2f0a34 ok test/cases/modules/rules/tensor_boundary.cml

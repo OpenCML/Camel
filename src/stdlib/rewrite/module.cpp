@@ -2024,37 +2024,60 @@ class RewriteStaticArgs final : public ArgsView {
 
 /// Folds a static operator call (`op(x, y)` whose callee is matched as an operator) when all its
 /// operands are constants. The operator is the one node's record names, and its kernel is run with
-/// the operands as static slots; a fault leaves the call as written and warns once, as fold does
-/// (design principles 3.9). The result is a constant node in the draft.
-gc_node_ref_t foldStaticOperator(
+/// the operands as static slots; a step that cannot be done returns the reason instead of
+/// warning, so the application that wrote the `static` call is void and `why_not` can name it
+/// (design principles 3.9, 6.5). The result is a constant node in the draft.
+camel::runtime::StaticExpansion foldStaticOperator(
     Context &ctx, camel::runtime::DraftWritings &writings, camel::runtime::gc_node_ref_t node) {
+    const auto failed = [](std::string reason) {
+        return camel::runtime::StaticExpansion{camel::runtime::kInvalidNodeRef, std::move(reason)};
+    };
     auto &draft        = writings.transaction().edit();
     const auto *header = draft.header(node);
-    if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Oper ||
-        header->dataType == nullptr || !draft.withInputsOf(node).empty()) {
-        return camel::runtime::kInvalidNodeRef;
+    if (header == nullptr) {
+        return failed("static operator fold: the call has no node record");
+    }
+    if (header->kind != camel::runtime::GCNodeKind::Oper) {
+        return failed("static operator fold: the callee is not an operator");
+    }
+    if (header->dataType == nullptr) {
+        return failed("static operator fold: the operator has no result type");
+    }
+    if (!draft.withInputsOf(node).empty()) {
+        return failed(
+            "static operator fold: the operator call has inputs that are not static operands");
     }
     const auto *body =
         reinterpret_cast<const camel::runtime::GCOperBody *>(draft.payloadOf(node).data());
-    if (body == nullptr || camel::core::OperatorTable::instance().effectOf(body->oper) !=
-                               camel::core::sem::Effect::Pure) {
-        return camel::runtime::kInvalidNodeRef;
+    if (body == nullptr) {
+        return failed("static operator fold: the operator call has no operator record");
+    }
+    if (camel::core::OperatorTable::instance().effectOf(body->oper) !=
+        camel::core::sem::Effect::Pure) {
+        return failed("static operator fold: the operator is not pure");
     }
     std::vector<slot_t> slots;
     std::vector<Type *> types;
+    size_t operand = 0;
     for (camel::runtime::gc_node_ref_t input : draft.normInputsOf(node)) {
         const auto value = writings.constantOf(input);
         if (!value.has_value() || value->second == nullptr) {
-            return camel::runtime::kInvalidNodeRef;
+            return failed(
+                std::format(
+                    "static operator fold: operand {} of the operator is not a constant when the "
+                    "rule "
+                    "is applied",
+                    operand));
         }
         slots.push_back(value->first);
         types.push_back(value->second);
+        ++operand;
     }
     operator_t kernel = body->op;
     if (kernel == nullptr) {
         const auto found = ctx.execMgr().find(std::string(body->uri()));
         if (!found) {
-            return camel::runtime::kInvalidNodeRef;
+            return failed("static operator fold: the operator has no kernel");
         }
         kernel = *found;
     }
@@ -2066,17 +2089,67 @@ gc_node_ref_t foldStaticOperator(
     try {
         result = kernel(with, norm, ctx);
     } catch (const camel::core::error::RuntimeFault &fault) {
-        raisePassWarning(
-            ctx,
-            camel::core::error::RuntimeDiag::ConstantExpressionFaults,
-            draft.nodeOrigin(node),
-            fault.what());
-        return camel::runtime::kInvalidNodeRef;
+        return failed(std::format("static operator fold: the operator faulted: {}", fault.what()));
     } catch (...) {
-        return camel::runtime::kInvalidNodeRef;
+        return failed("static operator fold: the operator raised an error");
     }
-    return writings
-        .constantNode(result, header->dataType, header->permissions, draft.nodeRegion(node));
+    return camel::runtime::StaticExpansion{
+        writings
+            .constantNode(result, header->dataType, header->permissions, draft.nodeRegion(node)),
+        {}};
+}
+
+/// One expander for every caller that has a draft session and can inline a callee: an operator
+/// `static` call is folded, and a function `static` call is devirtualized and inlined in place.
+/// The graph and session are the caller's, and so is the draft the expansion writes. A failure is
+/// the reason the application that wrote the call is void.
+camel::runtime::DraftWritings::StaticCallExpander makeStaticCallExpander(
+    Context &ctx, camel::runtime::RuntimeGraphDraftSession &session,
+    camel::runtime::GraphTransaction &transaction, camel::runtime::DraftWritings &writings) {
+    return [&ctx, &session, &transaction, &writings](
+               camel::runtime::gc_node_ref_t node) -> camel::runtime::StaticExpansion {
+        const auto failed = [](std::string reason) {
+            return camel::runtime::StaticExpansion{
+                camel::runtime::kInvalidNodeRef,
+                std::move(reason)};
+        };
+        if (node == camel::runtime::kInvalidNodeRef) {
+            return failed("static call expansion: the call is not a live node");
+        }
+        const auto *header = transaction.edit().header(node);
+        if (header == nullptr) {
+            return failed("static call expansion: the call has no node record");
+        }
+        if (header->kind == camel::runtime::GCNodeKind::Oper) {
+            return foldStaticOperator(ctx, writings, node);
+        }
+        try {
+            if (header->kind == camel::runtime::GCNodeKind::Call &&
+                !camel::runtime::devirtualizeStaticCallInDraft(session, transaction, node, true)) {
+                return failed(
+                    "static call expansion: the callee cannot be determined when the rule is "
+                    "applied");
+            }
+            header = transaction.edit().header(node);
+            if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Func) {
+                return failed("static call expansion: the callee is not a function");
+            }
+            const camel::runtime::DraftInlineResult result =
+                camel::runtime::inlineCallableInDraft(session, transaction, node);
+            if (!result) {
+                if (result.gaveUpOnValueExit) {
+                    return failed(
+                        "static call expansion: the callee's body has no value to hand back");
+                }
+                return failed("static call expansion: the callee cannot be expanded at this site");
+            }
+            return camel::runtime::StaticExpansion{result.valueExit, {}};
+        } catch (const camel::runtime::RuleSkipped &e) {
+            return failed(std::string("static call expansion: ") + e.what());
+        } catch (const camel::core::error::RuntimeFault &fault) {
+            return failed(std::format("static call expansion: {}", fault.what()));
+        }
+    };
 }
 
 /// The names of the action rules in a compiled set, in the set's order: a rewrite or saturation
@@ -2266,32 +2339,7 @@ Application applyRewrite(
         }
         auto &transaction = session.edit(graph);
         camel::runtime::DraftWritings writings(transaction, policy, protection, ordered);
-        writings.setStaticCallExpander([&ctx, &session, &transaction, &writings](
-                                           camel::runtime::gc_node_ref_t node) {
-            if (node == camel::runtime::kInvalidNodeRef) {
-                return camel::runtime::kInvalidNodeRef;
-            }
-            const auto *header = transaction.edit().header(node);
-            if (header == nullptr) {
-                return camel::runtime::kInvalidNodeRef;
-            }
-            if (header->kind == camel::runtime::GCNodeKind::Oper) {
-                // An operator's static call is folded as it is built; it has no statements to
-                // splice into a chain. A fault leaves the operator as written.
-                return foldStaticOperator(ctx, writings, node);
-            }
-            if (header->kind == camel::runtime::GCNodeKind::Call &&
-                !camel::runtime::devirtualizeStaticCallInDraft(session, transaction, node, true)) {
-                return camel::runtime::kInvalidNodeRef;
-            }
-            header = transaction.edit().header(node);
-            if (header == nullptr || header->kind != camel::runtime::GCNodeKind::Func) {
-                return camel::runtime::kInvalidNodeRef;
-            }
-            const camel::runtime::DraftInlineResult result =
-                camel::runtime::inlineCallableInDraft(session, transaction, node);
-            return result ? result.valueExit : camel::runtime::kInvalidNodeRef;
-        });
+        writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
         const size_t from                        = log != nullptr ? log->size() : 0;
         const camel::runtime::RewriteStats stats =
             writings.rewrite(compiled, maxRounds, log, selection);
@@ -2538,10 +2586,11 @@ slot_t applyKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     const auto *base                                  = node->program();
     const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0, base);
-    camel::runtime::DraftWritings writings(*node->mutableTransaction());
-    writings.setStaticCallExpander([&ctx, &writings](camel::runtime::gc_node_ref_t at) {
-        return foldStaticOperator(ctx, writings, at);
-    });
+    auto &transaction                                 = *node->mutableTransaction();
+    camel::runtime::RuntimeGraphDraftSession &session =
+        camel::graphmod::draftSessionOf(node, "<rewrite::apply>");
+    camel::runtime::DraftWritings writings(transaction);
+    writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
     camel::runtime::RewriteSelection selection;
     const camel::runtime::gc_node_ref_t root = node->index();
     selection.pickRoot = [root](const camel::runtime::Rule &, camel::runtime::gc_node_ref_t at) {
@@ -3127,6 +3176,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                                   : camel::core::sem::NumericPolicy::relaxed(),
                     record.protection,
                     record.ordered);
+                writings.setStaticCallExpander(
+                    makeStaticCallExpander(ctx, session, transaction, writings));
                 const camel::runtime::RuleMiss miss = writings.whyNot(probe, *draftNode);
                 return answer(
                     std::format(
@@ -3196,6 +3247,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                           : camel::core::sem::NumericPolicy::relaxed(),
             record.protection,
             record.ordered);
+        writings.setStaticCallExpander(makeStaticCallExpander(ctx, session, transaction, writings));
         const camel::runtime::RuleMiss miss = writings.whyNot(compiled.front(), *draftNode);
         return answer(
             std::format(
