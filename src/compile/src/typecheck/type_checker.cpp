@@ -26,12 +26,18 @@
  * every type decision this coverage reads is still made by the graph builder on the same written
  * types: the records are what `Builder::expectedExitTypeHere`, `Builder::tailPositionType` and the
  * expected-type channel give the same nodes, so a disagreement would show as a snapshot
- * difference rather than as a new diagnostic. Calls, operators, generics, the `typeof` forms and
- * the entry of a literal into its position are not covered yet.
+ * difference rather than as a new diagnostic. It also types: a literal
+ * that enters the type its position states (the same rule the graph builder converts it by,
+ * gct/literal_entering.h), a member read (`t.0`, `p.name`), the tagged picks `??` / `!!` / `!`
+ * (their right side's position and the branch's value), a plain write (`x = e`, `x.f = e`,
+ * `x[i] = e`), and the local declaration each name use resolves to (its identity, kind and
+ * whether it is writable). Calls, operators, generics, the `typeof` forms, loop state types,
+ * compound and non-`var` writes, and the static expansion are not covered yet.
  */
 
 #include "camel/compile/typecheck/type_checker.h"
 
+#include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
@@ -39,14 +45,18 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/ref.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
+#include "camel/utils/type.h"
 #include "name_layers.h"
 #include "name_table.h"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -81,6 +91,20 @@ bool isNullLiteral(const gct::node_ptr_t &expr) {
 
 bool isLogicalPick(const gct::node_ptr_t &expr, gct::BranchKind kind) {
     return expr != nullptr && expr->type() == gct::NodeKind::PICK && expr->branchKind() == kind;
+}
+
+/// The subscript operator's own reference (`Builder`'s `isSubscriptOperatorNode`): the DREF the
+/// compiler makes for the group, not a name a program declared.
+bool isSubscriptOperatorNode(const gct::node_ptr_t &node) {
+    return node != nullptr && node->type() == gct::NodeKind::DREF &&
+           camel::core::isSubscriptOperatorGroup(node->name());
+}
+
+/// Whether `node` is an element of a place (`v[i]` in `v[i] = e`): the LINK a subscript makes,
+/// with three words, its first the subscript's operator word (`Builder::isElementPlace`).
+bool isElementPlace(const gct::node_ptr_t &node) {
+    return node != nullptr && node->type() == gct::NodeKind::LINK && node->size() == 3 &&
+           isSubscriptOperatorNode(node->at(0));
 }
 
 /// The right side of the `&&` / `||` branch `pick` (see `GCT::BranchKind` for its layout).
@@ -181,26 +205,31 @@ struct TypeChecker::Impl {
         bool dropped        = false;   // nothing takes the value (unusedStatement_ == the node)
     };
 
+    /// A binding a local scope holds: its type and what declaration bound it.
+    using BindingRef = gct::TypedTree::Binding;
+    struct Binding {
+        Type *type = nullptr;
+        BindingRef record{};
+    };
+
     /// One scope of the checker, mirroring the graph builder's four scope chains (node, graph,
     /// template, decorated): a function body, a branch arm, a loop's part, an EACH's round. A
     /// plain block does not make one. A name whose type this stage cannot state is kept with a
     /// null type: a lookup finds it and stops there, rather than falling through to a row the
     /// builder does not read under that name.
     struct Scope {
-        std::unordered_map<std::string, Type *> values;
+        std::unordered_map<std::string, Binding> values;
         std::unordered_map<std::string, Type *>
             functions;                             // null: a name the builder has, untyped here
         std::unordered_set<std::string> templates; // generics hoisted when the block opened
-        std::unordered_set<std::string> vars;      // values the builder holds as a `var`
     };
     std::vector<Scope> scopes_;
     /// The names the module's top level has bound so far: a top-level value statement's bindings,
     /// which the builder inserts in the module's root node scope (and a nested let inside a
-    /// top-level expression block, which has no scope of its own either).
-    std::unordered_map<std::string, Type *> moduleValues_;
-    /// The top-level bindings the builder holds as a `var` (`var x` has a mutable cell): a null
-    /// test does not narrow them (`Builder::visitConditionPickNode`'s `mutableName`).
-    std::unordered_set<std::string> moduleVars_;
+    /// top-level expression block, which has no scope of its own either). A `var` binding is
+    /// writable: a null test does not narrow it (`Builder::visitConditionPickNode`'s
+    /// `mutableName`).
+    std::unordered_map<std::string, Binding> moduleValues_;
     /// Names the builder holds in its root graph or template scope with no declaration record (a
     /// function or a generic declared in a top-level expression block), which a later body can
     /// resolve: the stage keeps a null type so a lookup under the name stops there.
@@ -315,66 +344,115 @@ struct TypeChecker::Impl {
     /// chain -- a name of an inner function is looked at after a value of an enclosing one. Returns
     /// whether the name is held; `type` is null when the stage cannot state its type.
     bool lookupLocal(const std::string &name, Type *&type) const {
+        if (const Binding *binding = localValueBinding(name); binding != nullptr) {
+            type = binding->type;
+            return true;
+        }
+        if (localShadowed(name)) {
+            type = nullptr;
+            return true;
+        }
+        return false;
+    }
+
+    /// The innermost value binding of `name` in the local node-scope chain alone.
+    const Binding *localValueBinding(const std::string &name) const {
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
             if (auto value = it->values.find(name); value != it->values.end()) {
-                type = value->second;
-                return true;
+                return &value->second;
             }
         }
+        return nullptr;
+    }
+
+    /// Whether a local template or function of `name` shadows an outer value: `lookupLocal` stops
+    /// at either with no type, the way the builder's name answer stops at it.
+    bool localShadowed(const std::string &name) const {
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
             if (it->templates.contains(name)) {
-                type = nullptr;
                 return true;
             }
         }
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-            if (auto function = it->functions.find(name); function != it->functions.end()) {
-                type = function->second;
+            if (it->functions.contains(name)) {
                 return true;
             }
         }
         return false;
     }
 
+    static BindingRef bindingRecord(BindingRef::Kind kind, const void *declaration, bool writable) {
+        BindingRef record;
+        record.kind        = kind;
+        record.declaration = declaration;
+        record.writable    = writable;
+        return record;
+    }
+
+    /// The binding a name written in `written` resolves to, when it is a local declaration: the
+    /// local value chain first (a local template or function of the name stops the lookup with no
+    /// binding), then the module's top-level values under the module-level name.
+    const Binding *lookupValueBinding(const std::string &written) const {
+        if (const Binding *local = localValueBinding(written); local != nullptr) {
+            return local;
+        }
+        if (localShadowed(written)) {
+            return nullptr;
+        }
+        const std::string preludeName = moduleLevelName(written);
+        if (auto it = moduleValues_.find(preludeName); it != moduleValues_.end()) {
+            return &it->second;
+        }
+        return nullptr;
+    }
+
     /// A binding the walk reads (`Builder::insertNode` / `getSsaValue`): a name the builder
     /// declares in the scope it stands in. At the module's top level the name is the root node
-    /// scope's; a null type keeps a shadow a lookup stops at. `isVar` remembers a `var` binding,
-    /// which a null test does not narrow (`Builder::visitConditionPickNode`).
-    void bindValue(const std::string &name, Type *type, bool isVar = false) {
+    /// scope's; a null type keeps a shadow a lookup stops at.
+    void bindValue(const std::string &name, const Binding &binding) {
         if (name.empty() || name == gct::kDiscardName) {
             return;
         }
         if (scopes_.empty()) {
-            moduleValues_[name] = type;
-            if (isVar) {
-                moduleVars_.insert(name);
-            } else {
-                moduleVars_.erase(name);
-            }
+            moduleValues_[name] = binding;
             return;
         }
-        scopes_.back().values[name] = type;
-        if (isVar) {
-            scopes_.back().vars.insert(name);
-        } else {
-            scopes_.back().vars.erase(name);
-        }
+        scopes_.back().values[name] = binding;
     }
 
-    void bindParameter(std::string_view name, Type *type, bool isVar = false) {
-        bindValue(std::string(name), isConcrete(type) ? type : nullptr, isVar);
+    /// A parameter of a function body: it resolves to the function that declares it.
+    void bindParameter(
+        std::string_view name, Type *type, bool isVar, const gct::node_ptr_t &declaration) {
+        Binding binding;
+        binding.type   = isConcrete(type) ? type : nullptr;
+        binding.record = bindingRecord(BindingRef::Kind::Parameter, declaration, isVar);
+        bindValue(std::string(name), binding);
+    }
+
+    /// The binding a name use resolved to is written on the use's record. Nothing is written when
+    /// the name resolved to no local declaration.
+    void recordBinding(const gct::node_ptr_t &node, const BindingRef &binding) {
+        if (node == nullptr || binding.kind == BindingRef::Kind::None) {
+            return;
+        }
+        const gct::Tree::NodeId id = tree.idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        typed->entry(id).binding = binding;
     }
 
     /// Whether the builder's node scope holds `name` as a `var` (`Builder`'s `ssa_.find`):
     /// only a value binding can be a `var`, and the innermost value binding of the name decides
     /// -- the node-scope chain alone, then the module's top-level scope below it.
     bool lookupVar(const std::string &name) const {
-        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-            if (auto value = it->values.find(name); value != it->values.end()) {
-                return it->vars.contains(name);
-            }
+        if (const Binding *local = localValueBinding(name); local != nullptr) {
+            return local->record.writable;
         }
-        return moduleVars_.contains(name);
+        if (auto it = moduleValues_.find(name); it != moduleValues_.end()) {
+            return it->second.record.writable;
+        }
+        return false;
     }
 
     /// A function declaration's name where it is written (`Builder::visitFuncNode` /
@@ -615,7 +693,7 @@ struct TypeChecker::Impl {
         }
         const std::string preludeName = moduleLevelName(written);
         if (auto it = moduleValues_.find(preludeName); it != moduleValues_.end()) {
-            return it->second;
+            return it->second.type;
         }
         if (moduleShadows_.contains(preludeName)) {
             return nullptr;
@@ -709,7 +787,15 @@ struct TypeChecker::Impl {
             spreads != nullptr && !spreads->empty()) {
             return;
         }
-        recordType(node, data->type());
+        // A literal in a position takes the position's type where the builder would convert it
+        // into that type (gct/literal_entering.h, Builder::literalDataInType); elsewhere its own
+        // type stands.
+        Type *type = data->type();
+        if (expected != nullptr && isConcrete(expected) &&
+            gct::literalEntersPosition(node, expected)) {
+            type = expected;
+        }
+        recordType(node, type);
     }
 
     /// `let x: T = e` and `e as T` are one node: the target type is the position's expectation
@@ -729,6 +815,180 @@ struct TypeChecker::Impl {
         }
         if (operand != nullptr) {
             walk(operand, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+        }
+    }
+
+    /// A member read (`t.0`, `p.name`; `Builder::visitAccsNode`): the type of the tuple element or
+    /// struct field the target's recorded type names. The target stands in no position; an enum,
+    /// a tagged value, an array, a function and any other composite have no member read here, and
+    /// an index past the tuple or a field the struct does not name is the builder's report to
+    /// make, so nothing is recorded for them. A destructuring declaration's access nodes carry the
+    /// same shape and are read the same way.
+    void walkAccs(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const gct::node_ptr_t &target = node->size() > 0 ? node->at(0) : nullptr;
+        if (target == nullptr) {
+            return;
+        }
+        walk(target, Place{});
+        Type *targetType = recordedTypeOf(target);
+        if (targetType == nullptr || !isConcrete(targetType) || !targetType->isComposite() ||
+            camel::core::type::asTagged(targetType) != nullptr) {
+            return;
+        }
+        Type *member = nullptr;
+        if (targetType->code() == TypeCode::Tuple) {
+            const auto *tupleType = tt::as_ptr<camel::core::type::TupleType>(targetType);
+            if (node->accessIndex() < tupleType->size()) {
+                member = tupleType->typeAt(node->accessIndex());
+            }
+        } else if (targetType->code() == TypeCode::Struct && !node->accessByIndex()) {
+            const auto *structType = tt::as_ptr<camel::core::type::StructType>(targetType);
+            const std::optional<size_t> field = structType->findField(node->accessKey());
+            if (field.has_value()) {
+                member = structType->typeAt(*field);
+            }
+        }
+        if (member != nullptr && isConcrete(member)) {
+            recordType(node, member);
+        }
+    }
+
+    /// The operands of a write nothing is recorded for: they stand in no position of their own.
+    void walkAssignOperands(
+        const gct::node_ptr_t &target, const gct::node_ptr_t &written, const Place &place) {
+        for (const gct::node_ptr_t &child : {target, written}) {
+            if (child != nullptr) {
+                walk(child, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+            }
+        }
+    }
+
+    /// A plain write whose place this coverage can type (`Builder::pathAssignmentOf` for a path
+    /// and `Builder::ssaAssignmentOf` for a name): the value stands in the type of the place
+    /// written. Returns whether the write was recorded; the caller walks the operands in no
+    /// position otherwise.
+    bool recordPlainWrite(
+        const gct::node_ptr_t &node, const gct::node_ptr_t &target, const gct::node_ptr_t &written,
+        const Place &place) {
+        // The path, from the leaf back to the variable it starts at: a field of a struct or a
+        // tuple, or an element of an array.
+        std::vector<gct::node_ptr_t> path;
+        gct::node_ptr_t root = target;
+        while (root != nullptr && root->type() != gct::NodeKind::DREF) {
+            const bool element = isElementPlace(root);
+            if (root->type() != gct::NodeKind::ACCS && !element) {
+                return false;
+            }
+            path.push_back(root);
+            root = element ? root->at(1) : root->at(0);
+        }
+        if (root != nullptr && root->type() == gct::NodeKind::DREF && !path.empty()) {
+            // A path write: the root is a writable `var`, every step is a place the recorded
+            // types name, the index expressions stand in no position, the value enters the last
+            // place's type, and the write's own type is the root's whole value, which the
+            // builder rebuilds and rebinds (`Builder::pathAssignmentOf`).
+            const std::string &name = moduleLevelName(root->name());
+            const Binding *binding  = lookupValueBinding(name);
+            Type *rootType          = binding != nullptr ? binding->type : nullptr;
+            if (binding != nullptr && binding->record.writable && rootType != nullptr &&
+                isConcrete(rootType)) {
+                std::reverse(path.begin(), path.end());
+                Type *placeType = rootType;
+                bool typed      = true;
+                for (const gct::node_ptr_t &step : path) {
+                    if (step->type() == gct::NodeKind::ACCS) {
+                        if (placeType->code() == TypeCode::Struct && !step->accessByIndex()) {
+                            const auto *structType =
+                                tt::as_ptr<camel::core::type::StructType>(placeType);
+                            const std::optional<size_t> field =
+                                structType->findField(step->accessKey());
+                            if (!field.has_value()) {
+                                typed = false;
+                                break;
+                            }
+                            placeType = structType->typeAt(*field);
+                        } else if (
+                            placeType->code() == TypeCode::Tuple &&
+                            step->accessIndex() <
+                                tt::as_ptr<camel::core::type::TupleType>(placeType)->size()) {
+                            placeType = tt::as_ptr<camel::core::type::TupleType>(placeType)->typeAt(
+                                step->accessIndex());
+                        } else {
+                            typed = false;
+                            break;
+                        }
+                    } else {
+                        if (placeType->code() != TypeCode::Array) {
+                            typed = false;
+                            break;
+                        }
+                        placeType = tt::as_ptr<camel::core::type::ArrayType>(placeType)->elemType();
+                    }
+                    if (placeType == nullptr || !isConcrete(placeType)) {
+                        typed = false;
+                        break;
+                    }
+                }
+                if (typed) {
+                    walk(root, Place{});
+                    for (const gct::node_ptr_t &step : path) {
+                        if (isElementPlace(step) && step->at(2) != nullptr) {
+                            walk(step->at(2), Place{});
+                        }
+                    }
+                    recordExpected(written, placeType);
+                    walk(
+                        written,
+                        Place{placeType, place.atFunctionBody, place.declaredExit, false});
+                    recordType(node, rootType);
+                    return true;
+                }
+            }
+        }
+        // A write of the name itself (`Builder::ssaAssignmentOf`): the variable the name holds
+        // sets the position the value enters, and the write is the value the variable then holds
+        // when the value already has that type; a value the builder converts into the variable's
+        // type by an implicit conversion is not given a type here.
+        if (target->type() == gct::NodeKind::DREF) {
+            const std::string &name = moduleLevelName(target->name());
+            const Binding *binding  = lookupValueBinding(name);
+            walk(target, Place{});
+            Type *held = binding != nullptr && binding->record.writable ? binding->type : nullptr;
+            if (held == nullptr || !isConcrete(held)) {
+                walk(written, Place{});
+                return true;
+            }
+            recordExpected(written, held);
+            walk(written, Place{held, place.atFunctionBody, place.declaredExit, false});
+            Type *writtenType = recordedTypeOf(written);
+            if (writtenType != nullptr && isConcrete(writtenType) && held->equals(writtenType)) {
+                recordType(node, held);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// A write (`x = e`, `x.f = e`, `x[i] = e`; `Builder::visitAssignNode`): a plain write of a
+    /// place this coverage types is recorded here; a compound write (`+=`) and any other write
+    /// are the operator call the builder makes of the store, so their operands stand in no
+    /// position this coverage states.
+    void walkAssign(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const gct::node_ptr_t &target  = node->assignmentTarget();
+        const gct::node_ptr_t &written = node->assignmentValue();
+        bool recorded                  = false;
+        if (node->assignmentForm() == gct::AssignmentForm::Plain && target != nullptr &&
+            written != nullptr) {
+            recorded = recordPlainWrite(node, target, written, place);
+        }
+        if (!recorded) {
+            walkAssignOperands(target, written, place);
         }
     }
 
@@ -779,7 +1039,17 @@ struct TypeChecker::Impl {
                 }
             }
         }
-        bindValue(node->name(), boundType, isVar);
+        const std::string &declared = node->name();
+        if (!declared.empty() && declared != gct::kDiscardName) {
+            Binding binding;
+            binding.type   = boundType;
+            binding.record = bindingRecord(
+                isVar ? BindingRef::Kind::Variable : BindingRef::Kind::Local,
+                node,
+                isVar);
+            bindValue(declared, binding);
+            recordBinding(node, binding.record);
+        }
     }
 
     /// A `var` cell (`Builder::visitVariNode`): it marks its child's binding a `var`, so the name
@@ -822,6 +1092,9 @@ struct TypeChecker::Impl {
         if (Type *type = lookupValueType(written); type != nullptr && isConcrete(type)) {
             recordType(node, type);
         }
+        if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
+            recordBinding(node, binding->record);
+        }
     }
 
     /// A loop (`Builder::visitLoopNode`): the first values and the sequence stand where the loop
@@ -840,11 +1113,15 @@ struct TypeChecker::Impl {
         }
         const auto bindHeads = [&](bool withElement) {
             for (size_t j = 0; j < node->loopStateCount(); ++j) {
-                bindValue(node->loopStateName(j), nullptr);
+                Binding binding;
+                binding.record = bindingRecord(BindingRef::Kind::LoopState, node, false);
+                bindValue(node->loopStateName(j), binding);
             }
             if (withElement && iterable) {
                 for (size_t i = 0; i < node->loopElementCount(); ++i) {
-                    bindValue(node->loopElementName(i), nullptr);
+                    Binding binding;
+                    binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
+                    bindValue(node->loopElementName(i), binding);
                 }
             }
         };
@@ -877,7 +1154,9 @@ struct TypeChecker::Impl {
         }
         const auto bindElements = [&] {
             for (size_t i = 0; i < node->eachNameCount(); ++i) {
-                bindValue(node->eachElementName(i), nullptr);
+                Binding binding;
+                binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
+                bindValue(node->eachElementName(i), binding);
             }
         };
         walkDefaultChild(node->eachSpace(), place);
@@ -933,7 +1212,8 @@ struct TypeChecker::Impl {
 
     /// The parameters of a function body (`Builder::buildFuncBody`): the `with` parameters then
     /// the ordinary ones, by name, as values of the body's scope.
-    void bindParameters(camel::core::type::FunctionType *funcType) {
+    void
+    bindParameters(camel::core::type::FunctionType *funcType, const gct::node_ptr_t &declaration) {
         if (funcType == nullptr || !funcType->hasArgNames()) {
             return;
         }
@@ -945,12 +1225,13 @@ struct TypeChecker::Impl {
                 continue;
             }
             if (i < withCount) {
-                bindParameter(name, funcType->withTypeAt(i), funcType->withIsVarAt(i));
+                bindParameter(name, funcType->withTypeAt(i), funcType->withIsVarAt(i), declaration);
             } else {
                 bindParameter(
                     name,
                     funcType->normTypeAt(i - withCount),
-                    funcType->normIsVarAt(i - withCount));
+                    funcType->normIsVarAt(i - withCount),
+                    declaration);
             }
         }
     }
@@ -966,18 +1247,27 @@ struct TypeChecker::Impl {
             Type *payload = tagged != nullptr && isConcrete(tagged->payloadType())
                                 ? tagged->payloadType()
                                 : nullptr;
-            bindValue(binding, payload);
+            const BindingRef record =
+                bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
+            Binding bound;
+            bound.type   = payload;
+            bound.record = record;
+            bindValue(binding, bound);
             return;
         }
         if (kind == gct::CaseType::Enum) {
             const auto &enumCase = caseNode->enumCase();
             for (size_t i = 0; i < enumCase.count; ++i) {
-                bindValue(*enumCase.bindings[i], nullptr);
+                Binding bound;
+                bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
+                bindValue(*enumCase.bindings[i], bound);
             }
             return;
         }
         if (kind == gct::CaseType::Error) {
-            bindValue(caseNode->binding(), nullptr);
+            Binding bound;
+            bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
+            bindValue(caseNode->binding(), bound);
             return;
         }
         // A value, `true` or `else` case binds no name: its `binding()` is not one to read.
@@ -1044,18 +1334,23 @@ struct TypeChecker::Impl {
     /// A name a null test narrowed in an arm (`Builder::visitConditionPickNode`'s `Opened`): a
     /// nullable binding that is not a `var` stands for its payload there.
     void narrowName(const std::string &name) {
-        Type *type = nullptr;
-        if (!lookupLocal(name, type)) {
+        const Binding *current = localValueBinding(name);
+        if (current == nullptr) {
             if (auto it = moduleValues_.find(name); it != moduleValues_.end()) {
-                type = it->second;
+                current = &it->second;
             }
         }
+        Type *type                             = current != nullptr ? current->type : nullptr;
         camel::core::type::TupleType *nullable = camel::core::type::asNullable(type);
         if (nullable == nullptr || lookupVar(name)) {
             return;
         }
+        // The narrowed name is the same declaration, read as its payload for the arm.
         Type *payload = nullable->payloadType();
-        bindValue(name, isConcrete(payload) ? payload : nullptr);
+        Binding narrowed;
+        narrowed.type   = isConcrete(payload) ? payload : nullptr;
+        narrowed.record = current != nullptr ? current->record : BindingRef{};
+        bindValue(name, narrowed);
     }
 
     /// An arm's body (`Builder::visitBodyNode(arm.exec)`): it stands at the branch's position,
@@ -1141,7 +1436,7 @@ struct TypeChecker::Impl {
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
-        bindParameters(funcType);
+        bindParameters(funcType, node);
         const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
         if (head != nullptr) {
             headStack_.push_back(head);
@@ -1313,6 +1608,63 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// `a ?? b`, `a !! b` and `x!` (`Builder::visitTaggedPickNode` / `visitUnwrapPickNode`): the
+    /// subject stands in no position; the right side of `??` / `!!` stands in the payload type of
+    /// the subject's `T?` / `T!`, and the branch's value is the payload, or the subject's own type
+    /// for the chained form (`a ?? b` where `b` is itself a `T?`). A subject this coverage cannot
+    /// type leaves the right side and the value unrecorded. A `!` reads a `T?` / `T!` and gives
+    /// its payload.
+    void walkTaggedPick(const gct::node_ptr_t &node, const Place &place, gct::BranchKind kind) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const gct::node_ptr_t &subject = node->at(0);
+        walk(subject, Place{});
+        Type *subjectType                    = recordedTypeOf(subject);
+        camel::core::type::TupleType *tagged = camel::core::type::asTagged(subjectType);
+        if (kind == gct::BranchKind::Unwrap) {
+            if (tagged == nullptr || !isConcrete(subjectType)) {
+                return;
+            }
+            Type *payload = tagged->payloadType();
+            if (payload != nullptr && isConcrete(payload)) {
+                recordType(node, payload);
+            }
+            return;
+        }
+        // The right side is an arm of its own (`Builder::visitTaggedPickNode`): its exec stands
+        // in the payload's position, its own arm scope around it.
+        const gct::node_ptr_t &armCase = node->at(1);
+        const gct::node_ptr_t &exec =
+            armCase != nullptr && armCase->size() > 0 ? armCase->at(0) : nullptr;
+        if (exec == nullptr) {
+            return;
+        }
+        if (tagged == nullptr || !isConcrete(subjectType)) {
+            ScopeGuard scope(*this);
+            walkArmBody(exec, nullptr);
+            return;
+        }
+        Type *payload     = tagged->payloadType();
+        Type *armExpected = payload != nullptr && isConcrete(payload) ? payload : nullptr;
+        {
+            ScopeGuard scope(*this);
+            walkArmBody(exec, armExpected);
+        }
+        Type *fallback = recordedTypeOf(exec);
+        if (armExpected == nullptr || fallback == nullptr || !isConcrete(fallback)) {
+            return;
+        }
+        const bool plain   = armExpected->unify(fallback) != nullptr ||
+                             camel::core::type::entersImplicitly(armExpected, fallback);
+        const bool chained = !plain && camel::core::type::entersImplicitly(subjectType, fallback);
+        if (plain) {
+            recordType(node, armExpected);
+        } else if (chained) {
+            recordType(node, subjectType);
+        }
+    }
+
     /// A branch (`if`, `match`, `&&`, `||`): the arms stand at the branch's position, the `if`
     /// condition and the `case` guards are `bool`, and the branch's value is `void` when it hands
     /// none on, else the join of its arms' values (`Builder::visitPickNode`, `buildBranch`).
@@ -1320,17 +1672,7 @@ struct TypeChecker::Impl {
         const auto kind = node->branchKind();
         if (kind == gct::BranchKind::NullThen || kind == gct::BranchKind::ErrorThen ||
             kind == gct::BranchKind::Unwrap) {
-            // `a ?? b`, `a !! b` and `x!`: the right side stands in the left side's payload type,
-            // which only the value's type answers -- the graph builder's to read until names are.
-            for (size_t i = 0; i < node->size(); ++i) {
-                if (i == 0) {
-                    walk(node->at(i), Place{});
-                    continue;
-                }
-                // The right side is an arm of its own (`Builder::visitTaggedPickNode`).
-                ScopeGuard scope(*this);
-                walk(node->at(i), Place{});
-            }
+            walkTaggedPick(node, place, kind);
             return;
         }
         if (place.expected != nullptr) {
@@ -1434,6 +1776,12 @@ struct TypeChecker::Impl {
             return;
         case gct::NodeKind::DREF:
             walkDRef(node, place);
+            return;
+        case gct::NodeKind::ACCS:
+            walkAccs(node, place);
+            return;
+        case gct::NodeKind::ASSIGN:
+            walkAssign(node, place);
             return;
         case gct::NodeKind::LOOP:
             walkLoop(node, place);

@@ -43,6 +43,26 @@ class TypedTree {
         const void *declaration = nullptr;
     };
 
+    /// A name use's binding: the declaration that bound the name, how it was bound, and whether
+    /// a plain write can write through it. The identity is the declaration's name node -- the
+    /// `NREF` node of the `let`/`var` declaration for a local value, the `func` node for a
+    /// parameter, the `case` node for a match binding, the `loop` / `each` node for a loop name --
+    /// never the use. A record that resolved no local declaration leaves it empty.
+    struct Binding {
+        enum class Kind : uint8_t {
+            None,
+            Variable,     // a `var` value: a plain write rebinds or stores it
+            Local,        // a `let` value: not writable
+            Parameter,    // a function body's parameter (a `var` parameter is writable)
+            MatchBinding, // a name a `match` case binds
+            LoopState,    // a loop's state name
+            LoopElement,  // a loop's or a repetition's element name
+        };
+        Kind kind               = Kind::None;
+        const void *declaration = nullptr;
+        bool writable           = false;
+    };
+
     /// What the type checker knows about one expression node.
     struct TypedNode {
         /// The type of the value the node stands for.
@@ -51,6 +71,9 @@ class TypedTree {
         Type *expected = nullptr;
         /// The declaration a name or a call selected; empty when nothing was selected.
         SelectedDecl selected{};
+        /// The binding a name use resolved to, or (on a binding declaration) the binding it
+        /// declares; empty when the name is not a local declaration this stage resolved.
+        Binding binding{};
         /// Only a generic candidate's record may wait on an instance; an ordinary expression
         /// is complete or it has no record.
         bool pending = false;
