@@ -220,12 +220,17 @@ const DEFAULTS = {
     // after blockCancelMinutes the turn is cancelled (queued messages kept) and the coordinator told why.
     blockWarnMinutes: 10,
     blockCancelMinutes: 30,
-    blockExempt: [],
-    // Calls that only wait (on a background job, on a subagent). A queued dispatch reaches the session
-    // only when its turn ends, so a session that waits in a loop of these never reads one: once a
-    // dispatch has been held heldDispatchMinutes, the wait is ended and the turn handed back.
-    waitTools: ['job_output', 'wait_agent'],
+    // Never cancelled for blocking: cancelling a turn that waits on a subagent ends the subagent too.
+    blockExempt: ['wait_agent'],
+    // Calls that only wait on a background job. A queued dispatch reaches the session only when its turn
+    // ends, so a session that waits in a loop of these never reads one: once a dispatch has been held
+    // heldDispatchMinutes, the wait is ended and the turn handed back. Only a wait whose job outlives the
+    // turn belongs here: cancelling a turn that waits on a subagent (`wait_agent`) ends the subagent
+    // with it, and the lanes it was running are lost.
+    waitTools: ['job_output'],
     heldDispatchMinutes: 2,
+    // How old the running turn is before a dispatch queued behind it is added to its context instead.
+    turnDeliverMinutes: 15,
     limits: {},
     // Where the pushed plugin is put and loaded from. The script that puts it there and the line it is
     // taken from are not paths of a checkout: a checkout's working tree may stand on another branch or
@@ -844,9 +849,9 @@ export function apply(ctx, rawConfig) {
         const agent = target()
         if (!agent) return
         const now = Date.now()
-        // A call that only waits on a background job loses nothing when interrupted: the job keeps
-        // running. While such a wait holds dispatches behind it, the turn is ended at once, not after
-        // blockCancelMinutes, since the dispatches cannot arrive any other way.
+        // A call that only waits on a background job that outlives the turn loses nothing when
+        // interrupted: the job keeps running. While such a wait holds dispatches behind it, the turn is
+        // ended at once, not after blockCancelMinutes, since the dispatches cannot arrive any other way.
         const held = [...delivered.values()].filter(
             (entry) => entry.messageId && !superseded.has(entry.id) && stillQueued(agent, entry.messageId) &&
                 now - entry.at >= (config.heldDispatchMinutes ?? 10) * 60_000,
@@ -885,8 +890,41 @@ export function apply(ctx, rawConfig) {
             }
         }
     }
+    // A dispatch is queued for the next turn so that it does not interrupt the running one. A turn that
+    // runs on and on (each handback a lane sends continues it) never ends, and the dispatch never
+    // arrives. Once the running turn is turnDeliverMinutes old, a dispatch still queued behind it is
+    // taken out of the queue and added to the turn's context instead: it is read at the next step, and
+    // the turn is neither cancelled nor steered.
+    const deliverIntoLongTurns = () => {
+        const agent = target()
+        if (!agent || agent.status !== 'running') return
+        const started = since.get(String(agent.id))
+        const now = Date.now()
+        if (typeof started !== 'number' || now - started < (config.turnDeliverMinutes ?? 15) * 60_000) return
+        for (const entry of delivered.values()) {
+            if (entry.kind !== 'say' || !entry.messageId || superseded.has(entry.id) || !stillQueued(agent, entry.messageId)) continue
+            if (!agent.inbox.remove(entry.messageId)) continue
+            const minutes = Math.round((now - started) / 60_000)
+            const message = Object.freeze({
+                id: randomUUID(),
+                role: 'user',
+                source: Object.freeze({ kind: 'user' }),
+                content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${entry.id}${entry.item ? ` · 事项 ${entry.item}` : ''} · 本轮已跑 ${minutes} 分钟，随这一步送达] ${entry.text}` })]),
+            })
+            agent.inject(message)
+            entry.messageId = message.id
+            entry.mode = 'injected'
+            record({ kind: 'injected', id: entry.id, at: now, turnMinutes: minutes })
+        }
+    }
+
     // Same rule as the beat below: a check that throws is logged, never left to stop the host.
     ctx.effect(() => ctx.timer.interval(() => {
+        try {
+            deliverIntoLongTurns()
+        } catch (error) {
+            ctx.logger && ctx.logger.warn(`camel-oversight: delivering into a long turn failed: ${error && error.message}`)
+        }
         try {
             checkBlocking()
         } catch (error) {

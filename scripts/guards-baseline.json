@@ -10,13 +10,20 @@
             "to": 31,
             "ruling": "D-1218-64",
             "why": "按三类计数，多出的 9 条是旧守卫看不见的既有边"
+        },
+        {
+            "guard": "check-operator-uri-literals",
+            "from": 133,
+            "to": 143,
+            "ruling": "D-1219-11",
+            "why": "守卫读进包在 coreOperatorUri 里的字面量，多出的 10 条是原来漏数的既有字面量"
         }
     ],
     "check-edge-kind-layer": 49,
     "check-effect-facts": 0,
     "check-builtin-module-registrations": 0,
     "check-executor-factory-registrations": 0,
-    "check-operator-uri-literals": 133,
+    "check-operator-uri-literals": 143,
     "check-pass-kernel-registrations": 0,
     "check-pass-call-operator-registrations": 0,
     "check-fact-kind-registrations": 0,

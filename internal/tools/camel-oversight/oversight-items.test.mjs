@@ -222,7 +222,7 @@ const rule = (id) => RULES.find((r) => r.id === id)
     const at = (deliveries) => rule('branch-noisy').check({ m: { branches: { deliveries } }, limits: DEFAULT_LIMITS })
     const found = at([row('lane/a', 7), row('lane/b', 8), row('lane/c', 12)])
     check('branch-noisy names the branches at or above the limit with their counts and says to tidy before handing back',
-        found && found.text.includes('lane/b（8 笔）') && found.text.includes('lane/c（12 笔）') && !found.text.includes('lane/a') && found.text.includes('交回前整理（camel-lane 第 6 节）'), found && found.text)
+        found && found.text.includes('lane/b（8 笔）') && found.text.includes('lane/c（12 笔）') && !found.text.includes('lane/a') && found.text.includes('在读数之前做'), found && found.text)
     check('branch-noisy is silent just under the limit', at([row('lane/a', 7)]) === null)
     check('branch-noisy is silent for a branch that touches no code, however many commits', at([row('lane/docs', 20, false)]) === null)
     check('branch-noisy judges dm/ branches too', (at([row('dm/x', 9)]) || {}).text?.includes('dm/x（9 笔）'))
