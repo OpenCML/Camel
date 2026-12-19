@@ -61,3 +61,26 @@ modules.json_value	json.kind.no_document	C-1216-244
 # raise the pinned gap to 3 on purpose or move the knob out of the C++ parameter list; the 295
 # publish goes with this card, and the red was already on the tip before it.
 opt.pass_params	declaration.guard_script	C-1216-245
+# Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297): 1 new red, 0 new crashes.
+# `tools.unitcache/body_bytes_survive_a_write_and_a_read` writes a unit body with one version byte
+# (`kBodyVersion` 3 -> 4, from the tangent-tuple type identity change 552911d93f, the A slice of
+# 222 B, merged at e0f00ef7b5, batch 16) and compares the bytes with an expected hash that is still
+# the version-3 one (a525fa4c...; version 4 hashes to 50bf9ecb...). The C3 reading before A was
+# version 3, and A's three named reading sets did not include tools.unitcache, so neither named set
+# saw it. Owned by C-1216-246: update the plan's expected hash and description to version 4 and run
+# tools.unitcache; test-only, the version is the compiled-in one A brought.
+tools.unitcache	body_bytes_survive_a_write_and_a_read	C-1216-246
+# Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297), the other new red: 0 new crashes.
+# `compile.tags/place.values` runs `place_value.cml` (imports tiles; prints host.kind and host.index,
+# tiles::gpu(2).kind and tiles::gpu(2).index; expects `std.host|0|tiles.gpu|2`) and fails at run time
+# with RuntimeDiag::PassInternalError: `ACCS reads member 0 of the struct in slot 1, and the slot
+# holds no value: the frame this run was given has nothing written there ... in FastVM`; exit 1,
+# stdout empty, 55.9 ms. Green at 9f0408a122 (296). `host` is prelude's top-level `let host: Place`
+# and batch 16 is the only change since 296 that touches top-level value graphs: C3 10d4fc62f4
+# (merged d2defc7fe5) rewrote buildTopLevelValue / topLevelValues_ / isTopLevelGraph and the
+# top-level remapping and added the value-library cases (module_cache_unit_root/use_two_value_libs);
+# A 552911d93f does not touch top-level value graphs (function-type identity, jvp/lift_shape, unit
+# body version). Owned by C-1216-248: make a read of a module top-level value (prelude `host`,
+# tiles value library) carry its value into the run frame; compile.tags/place.values green and the
+# module_cache top-level value cases green, 0 new red, 0 crash. The 297 publish goes with this card.
+compile.tags	place.values	C-1216-248
