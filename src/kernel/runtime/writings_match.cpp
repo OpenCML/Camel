@@ -87,6 +87,18 @@ Pattern patCall(std::vector<Pattern> args, camel::core::type::Type *type, bool s
     return p;
 }
 
+Pattern patDirectCall(
+    GraphId calleeGraph, std::vector<Pattern> args, camel::core::type::Type *type,
+    bool staticCall) {
+    Pattern p;
+    p.kind        = Pattern::Kind::Call;
+    p.type        = type;
+    p.staticCall  = staticCall;
+    p.calleeGraph = calleeGraph;
+    p.args        = std::move(args);
+    return p;
+}
+
 std::optional<std::pair<slot_t, camel::core::type::Type *>> Match::constant(uint32_t var) const {
     return writings.constantOf(vars[var]);
 }
@@ -726,19 +738,32 @@ gc_node_ref_t DraftWritings::build(
             base.permissions,
             base.region);
     case Pattern::Kind::Call: {
-        if (pattern.args.empty()) {
+        const bool direct = pattern.calleeGraph != kInvalidGraphId;
+        if (!direct && pattern.args.empty()) {
             throw std::logic_error("A call term of a rule has no callee.");
         }
-        const gc_node_ref_t callee = build(pattern.args[0], match, base);
+        gc_node_ref_t callee = kInvalidNodeRef;
         std::vector<gc_node_ref_t> inputs;
-        inputs.reserve(pattern.args.size() - 1);
-        for (size_t i = 1; i < pattern.args.size(); ++i) {
+        if (!direct) {
+            callee = build(pattern.args[0], match, base);
+        }
+        inputs.reserve(pattern.args.size() - (direct ? 0 : 1));
+        for (size_t i = direct ? 0 : 1; i < pattern.args.size(); ++i) {
             inputs.push_back(build(pattern.args[i], match, base));
         }
-        const auto *calleeHeader = draft_.header(callee);
+        const auto *calleeHeader = direct ? nullptr : draft_.header(callee);
         gc_node_ref_t node       = kInvalidNodeRef;
         const size_t nodeBefore  = draft_.nodeSlotCount();
-        if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Func) {
+        if (direct) {
+            // A right side's direct call: the FUNC node is the call, so the static expander
+            // sees the callee's graph and inlines it with the values the match gave.
+            node = draft_.addFuncNode(
+                pattern.calleeGraph,
+                writingType(pattern.type, base.dataType),
+                base.runtimeFlags,
+                0);
+            draft_.setNormInputs(node, inputs);
+        } else if (calleeHeader != nullptr && calleeHeader->kind == GCNodeKind::Func) {
             const GraphId targetGraph = draft_.calleeIdOf(callee);
             if (targetGraph == kInvalidGraphId) {
                 throw RuleSkipped("a rule right side calls a function value with no graph");

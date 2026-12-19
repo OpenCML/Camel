@@ -874,15 +874,19 @@ node_handle_t Builder::visitStaticForNode(
     // walks the positions of a tuple value.
     const bool byIndices = gct->staticForIndices();
     Type *subject        = nullptr;
+    node_handle_t operandNode{};
     if (byIndices) {
         // `indices e` reads only the type of `e`. A build-time tuple gives it without a FILL
-        // `ts`, or a tuple comprehension whose elements stay separate nodes.
+        // `ts`, or a tuple comprehension whose elements stay separate nodes. An array gives its
+        // positions the same way: the type states them when its first extent is constant, and
+        // otherwise the value's own elements state its length.
         const std::any operandRes = visit(gct->staticForOperand());
         if (operandRes.type() == typeid(StaticTuple)) {
             subject = boundType(any_cast<const StaticTuple &>(operandRes).type);
         } else {
-            node_handle_t operand = valueNodeOf(operandRes);
-            subject = operand != nullptr ? boundType(valueTypeOf(nodeTypeOf(operand))) : nullptr;
+            operandNode = valueNodeOf(operandRes);
+            subject =
+                operandNode != nullptr ? boundType(valueTypeOf(nodeTypeOf(operandNode))) : nullptr;
         }
         if (subject == nullptr || subject->code() == TypeCode::TypeVar ||
             containsTypeVar(subject)) {
@@ -891,7 +895,9 @@ node_handle_t Builder::visitStaticForNode(
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (subject->code() != TypeCode::Tuple || !tree::isInternal(subject)) {
+        const bool isTuple = subject->code() == TypeCode::Tuple && tree::isInternal(subject);
+        const bool isArray = subject->code() == TypeCode::Array;
+        if (!isTuple && !isArray) {
             const std::string valueText = sourceTextOf(gct->staticForOperand());
             diags_->of(SemanticDiag::StaticIndicesNotTuple)
                 .atOrigin(gct->origin())
@@ -922,19 +928,55 @@ node_handle_t Builder::visitStaticForNode(
     // `isInternal(subject)` above has already refused a subject that is not a struct or a tuple
     // with `StaticForNotComposite`; the count is asked again here through the no-answer form, and
     // its empty value says the same thing in the same words instead of counting zero rounds.
-    const auto count = tree::arity(subject);
-    if (!count) {
-        diags_->of(SemanticDiag::StaticForNotComposite)
-            .atOrigin(gct->origin())
-            .commit(subject->toString());
-        throw BuildAbortException();
+    size_t roundCount = 0;
+    if (byIndices && subject != nullptr && subject->code() == TypeCode::Array) {
+        const auto *arrayType = asArrayType(subject);
+        if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
+            diags_->of(SemanticDiag::StaticIndicesNotTuple)
+                .atOrigin(gct->origin())
+                .commit(
+                    sourceTextOf(gct->staticForOperand()).empty()
+                        ? std::string("xs")
+                        : sourceTextOf(gct->staticForOperand()),
+                    subject->toString());
+            throw BuildAbortException();
+        }
+        const ExtentForm &first = arrayType->extents()[0];
+        if (first.isConstant()) {
+            roundCount = static_cast<size_t>(first.constant());
+        } else {
+            const std::optional<StaticSequence> sequence =
+                staticLoopSequenceOf(gct->staticForOperand());
+            if (!sequence.has_value()) {
+                diags_->of(SemanticDiag::StaticIndicesNotTuple)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        sourceTextOf(gct->staticForOperand()).empty()
+                            ? std::string("xs")
+                            : sourceTextOf(gct->staticForOperand()),
+                        subject->toString());
+                throw BuildAbortException();
+            }
+            roundCount = sequence->rounds();
+        }
+    } else {
+        const auto count = tree::arity(subject);
+        if (!count) {
+            diags_->of(SemanticDiag::StaticForNotComposite)
+                .atOrigin(gct->origin())
+                .commit(subject->toString());
+            throw BuildAbortException();
+        }
+        roundCount = *count;
     }
     node_handle_t lastEffect{};
     if (shape != nullptr) {
         *shape = subject;
     }
-    for (size_t i = 0; i < *count; ++i) {
-        const std::string entryName = tree::childName(subject, i);
+    for (size_t i = 0; i < roundCount; ++i) {
+        const std::string entryName = byIndices && subject->code() == TypeCode::Array
+                                          ? std::to_string(i)
+                                          : tree::childName(subject, i);
         // `F` is looked up from the front of the bindings (findTypeBinding scans from there),
         // and the fields are walked in declaration order. `indices` binds no `F`: the round's
         // position is an ordinary `int` value instead.
@@ -1284,7 +1326,7 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             throw BuildAbortException();
         }
     } else if (byIndices) {
-        // As in visitStaticForNode: the operand only gives the tuple's type.
+        // As in visitStaticForNode: the operand only gives the tuple's or array's type.
         const std::any operandRes = visit(gct->staticLoopOperand());
         if (operandRes.type() == typeid(StaticTuple)) {
             subject = boundType(any_cast<const StaticTuple &>(operandRes).type);
@@ -1299,7 +1341,9 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
                 .commit(subject == nullptr ? std::string("unknown") : subject->toString());
             throw BuildAbortException();
         }
-        if (subject->code() != TypeCode::Tuple || !tree::isInternal(subject)) {
+        const bool isTuple = subject->code() == TypeCode::Tuple && tree::isInternal(subject);
+        const bool isArray = subject->code() == TypeCode::Array;
+        if (!isTuple && !isArray) {
             const std::string valueText = sourceTextOf(gct->staticLoopOperand());
             diags_->of(SemanticDiag::StaticIndicesNotTuple)
                 .atOrigin(gct->origin())
@@ -1410,6 +1454,36 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
     size_t count = 0;
     if (bySequence) {
         count = written->rounds();
+    } else if (byIndices && subject->code() == TypeCode::Array) {
+        const auto *arrayType = asArrayType(subject);
+        if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
+            diags_->of(SemanticDiag::StaticIndicesNotTuple)
+                .atOrigin(gct->origin())
+                .commit(
+                    sourceTextOf(gct->staticLoopOperand()).empty()
+                        ? std::string("xs")
+                        : sourceTextOf(gct->staticLoopOperand()),
+                    subject->toString());
+            throw BuildAbortException();
+        }
+        const ExtentForm &first = arrayType->extents()[0];
+        if (first.isConstant()) {
+            count = static_cast<size_t>(first.constant());
+        } else {
+            const std::optional<StaticSequence> sequence =
+                staticLoopSequenceOf(gct->staticLoopOperand());
+            if (!sequence.has_value()) {
+                diags_->of(SemanticDiag::StaticIndicesNotTuple)
+                    .atOrigin(gct->origin())
+                    .commit(
+                        sourceTextOf(gct->staticLoopOperand()).empty()
+                            ? std::string("xs")
+                            : sourceTextOf(gct->staticLoopOperand()),
+                        subject->toString());
+                throw BuildAbortException();
+            }
+            count = sequence->rounds();
+        }
     } else {
         const auto members = tree::arity(subject);
         if (!members) {
@@ -1432,7 +1506,8 @@ node_handle_t Builder::visitStaticLoopNode(const GCT::node_ptr_t &gct) {
             rememberConstant(indexNode, elementValue);
             registerNodeOrigin(context_, indexNode, body, "gir.static.index");
         } else if (byIndices) {
-            entryName                   = tree::childName(subject, i);
+            entryName = subject->code() == TypeCode::Array ? std::to_string(i)
+                                                           : tree::childName(subject, i);
             const data_ptr_t indexValue = tt::as_shared<Data>(
                 std::make_shared<PrimaryData<int64_t>>(static_cast<int64_t>(i)));
             indexNode = currGraph_->addStaticDataNode(indexValue);

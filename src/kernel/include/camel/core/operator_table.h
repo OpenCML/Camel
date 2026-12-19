@@ -257,6 +257,7 @@ inline constexpr std::string_view ReduceArr                  = "std:mark/reduce_
 inline constexpr std::string_view Yield                      = "std:op/yield";
 inline constexpr std::string_view RangeInts                  = "std:range/ints";
 inline constexpr std::string_view ToRange                    = "std:range/to_range";
+inline constexpr std::string_view StructRange                = "std:struct/range";
 inline constexpr std::string_view StructZip                  = "std:struct/zip";
 inline constexpr std::string_view TangentZerosArr            = "std:tangent/zeros_arr";
 inline constexpr std::string_view TangentZerosN              = "std:tangent/zeros_n";

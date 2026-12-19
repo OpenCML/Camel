@@ -35,6 +35,7 @@
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/type/text.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typevar.h"
@@ -46,6 +47,7 @@
 #include <charconv>
 #include <format>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -208,14 +210,39 @@ bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &pro
 }
 
 auto Builder::whenPredicateNamed(
-    const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem)
-    -> std::optional<generic_ref_t> {
+    const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem, bool allTemplates,
+    bool *held) -> std::optional<generic_ref_t> {
     using camel::core::module::detail::EntityAccess;
     const auto templateOf = [](const camel::core::module::entity &ent) -> generic_template_ptr_t {
         if (!EntityAccess::isGenericTemplate(ent)) {
             return nullptr;
         }
         return std::static_pointer_cast<GenericTemplate>(EntityAccess::genericTemplate(ent));
+    };
+    // A condition's predicate is one generic function of a name; a call folded into a value
+    // chooses among every generic function the name carries (`map` has three). The walk below
+    // is the one name order in both cases; only what a row hands back differs.
+    const auto genericRefOf =
+        [&templateOf,
+         allTemplates](const camel::core::module::entity &ent) -> std::optional<generic_ref_t> {
+        if (!EntityAccess::isGenericTemplate(ent)) {
+            return std::nullopt;
+        }
+        if (!allTemplates) {
+            const generic_template_ptr_t tmpl = templateOf(ent);
+            return tmpl != nullptr ? std::optional<generic_ref_t>{generic_ref_t(tmpl)}
+                                   : std::nullopt;
+        }
+        auto group = std::make_shared<GenericGroup>();
+        for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(ent)) {
+            if (tmpl != nullptr) {
+                group->push_back(tmpl);
+            }
+        }
+        if (group->empty()) {
+            return std::nullopt;
+        }
+        return generic_ref_t(group);
     };
     // The rows of the one order in `name_layers.h`, asked in that table's order: a name a `when`
     // condition calls is read by the rule of precedence for names, and this file is not a second
@@ -262,8 +289,8 @@ auto Builder::whenPredicateNamed(
                     problem.detail  = "the import brings no name of that spelling";
                     return RowAnswer<generic_ref_t>::nothing();
                 }
-                if (const generic_template_ptr_t tmpl = templateOf(*entity); tmpl != nullptr) {
-                    return RowAnswer<generic_ref_t>::has(generic_ref_t(tmpl));
+                if (const auto ref = genericRefOf(*entity); ref.has_value()) {
+                    return RowAnswer<generic_ref_t>::has(*ref);
                 }
                 problem.outcome = WhenOutcome::NotCompileTime;
                 problem.subject = written;
@@ -295,9 +322,8 @@ auto Builder::whenPredicateNamed(
                 if (!match->entity.has_value()) {
                     return RowAnswer<generic_ref_t>::nothing();
                 }
-                if (const generic_template_ptr_t tmpl = templateOf(*match->entity);
-                    tmpl != nullptr) {
-                    return RowAnswer<generic_ref_t>::has(generic_ref_t(tmpl));
+                if (const auto ref = genericRefOf(*match->entity); ref.has_value()) {
+                    return RowAnswer<generic_ref_t>::has(*ref);
                 }
                 problem.outcome = WhenOutcome::NotCompileTime;
                 problem.subject = written;
@@ -319,8 +345,8 @@ auto Builder::whenPredicateNamed(
                 if (!entity.has_value()) {
                     return RowAnswer<generic_ref_t>::nothing();
                 }
-                if (const generic_template_ptr_t tmpl = templateOf(*entity); tmpl != nullptr) {
-                    return RowAnswer<generic_ref_t>::has(generic_ref_t(tmpl));
+                if (const auto ref = genericRefOf(*entity); ref.has_value()) {
+                    return RowAnswer<generic_ref_t>::has(*ref);
                 }
                 problem.outcome = WhenOutcome::NotCompileTime;
                 problem.subject = written;
@@ -348,8 +374,8 @@ auto Builder::whenPredicateNamed(
                     if (!found.has_value() || found->isTag()) {
                         continue;
                     }
-                    if (const generic_template_ptr_t tmpl = templateOf(*found); tmpl != nullptr) {
-                        return RowAnswer<generic_ref_t>::has(generic_ref_t(tmpl));
+                    if (const auto ref = genericRefOf(*found); ref.has_value()) {
+                        return RowAnswer<generic_ref_t>::has(*ref);
                     }
                     problem.outcome = WhenOutcome::NotCompileTime;
                     problem.subject = written;
@@ -368,6 +394,9 @@ auto Builder::whenPredicateNamed(
             }
             return RowAnswer<generic_ref_t>::absent();
         });
+    if (held != nullptr) {
+        *held = answer.holds;
+    }
     return answer.found;
 }
 
@@ -1136,7 +1165,29 @@ Builder::FoldedCall Builder::foldConstantCall(
     } else if (!genericAt(name).has_value()) {
         const auto graphs = graphsAt(name);
         if (!graphs.has_value() || (*graphs)->empty()) {
-            return result;
+            // A generic of the prelude or an ambient import is not in the module's own template
+            // scope; the name layers are the one order that says where it is declared.
+            WhenResult unresolved;
+            const std::optional<generic_ref_t> named =
+                whenPredicateNamed(name, nameNode, unresolved);
+            bool found = named.has_value() && static_cast<bool>(named.value());
+            if (!found) {
+                if (const auto prelude = preludeEntity(name);
+                    prelude.has_value() && !genericTemplatesOfEntity(*prelude).empty()) {
+                    found = true;
+                }
+                if (!found && context_ != nullptr) {
+                    if (const auto builtins = context_->importModule("")) {
+                        if (const auto native = builtins->getNativeEntity(Reference(name));
+                            native.has_value() && !genericTemplatesOfEntity(*native).empty()) {
+                            found = true;
+                        }
+                    }
+                }
+            }
+            if (!found && plain != "len") {
+                return result;
+            }
         }
     }
     // The arguments have to be compile-time constants themselves; this is what a call with a
@@ -1260,12 +1311,11 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     case FoldRefusal::None:
         return nullptr;
     case FoldRefusal::ArgumentNotConstant:
-    case FoldRefusal::ResultNotConstantKind:
         // Every argument was known, and the body still depends on a value the build does not
-        // know, or gives a value a compile-time constant cannot hold: the call is expanded, and
-        // what the build does not know stays code (design principles 6.5). It is not a step that
-        // cannot be done.
+        // know: the call is expanded, and what the build does not know stays code (design
+        // principles 6.5). It is not a step that cannot be done.
         return nullptr;
+    case FoldRefusal::ResultNotConstantKind:
     case FoldRefusal::TooDeep:
     case FoldRefusal::NotEvaluable:
         if (buildingRuleRightSide()) {
@@ -1276,8 +1326,9 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
             return nullptr;
         }
         // Every argument was known, so the marked step is not one the build can leave for
-        // later: a computation that fails, a recursion with no end, or a body the one evaluator
-        // cannot read is a compile-time error (design principles 6.5).
+        // later: a result kind a compile-time constant cannot hold, a computation that fails, a
+        // recursion with no end, or a body the one evaluator cannot read is a compile-time error
+        // (design principles 6.5).
         reportFoldRefusal(reported, call);
     }
     return nullptr;
@@ -1457,16 +1508,97 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     // way a condition finds one: among the module's own names, then what its imports bring by name
     // or through a prefix or an alias, then the prelude. The scope above holds only the first.
     if (!(templateFound.has_value() && static_cast<bool>(templateFound.value())) &&
-        request.typeApplied && request.callee != nullptr && request.callee->size() > 0) {
+        request.callee != nullptr) {
+        // The one name walk is asked first, so a plain declaration or import above the prelude
+        // still hides a generic of the same name. It is asked for every generic form the name
+        // carries: a call folded into a value chooses among them (`map` has three), while a
+        // condition's predicate is one. A plain name (no type application) reaches here too: an
+        // inferred generic is written without `::<...>`.
         WhenResult unresolved;
-        if (const auto named = whenPredicateNamed(request.name, request.callee->at(0), unresolved);
+        bool held                = false;
+        const GCT::node_ptr_t at = request.typeApplied ? request.callee->at(0) : request.callee;
+        if (const auto named = whenPredicateNamed(request.name, at, unresolved, true, &held);
             named.has_value() && static_cast<bool>(*named)) {
             templateFound = *named;
+        } else if (!held) {
+            // No layer above the prelude holds the name: its exports and the built-in module's
+            // native generics are the last ones to try, all of their templates together.
+            std::vector<generic_template_ptr_t> templates;
+            const auto gather = [&templates](const camel::core::module::entity &entity) {
+                for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(entity)) {
+                    if (tmpl != nullptr && std::ranges::find(templates, tmpl) == templates.end()) {
+                        templates.push_back(tmpl);
+                    }
+                }
+            };
+            if (const auto prelude = preludeEntity(request.name); prelude.has_value()) {
+                gather(*prelude);
+            }
+            if (context_ != nullptr) {
+                if (const auto builtins = context_->importModule("")) {
+                    if (const auto native = builtins->getNativeEntity(Reference(request.name));
+                        native.has_value()) {
+                        gather(*native);
+                    }
+                }
+            }
+            if (!templates.empty()) {
+                templateFound = generic_ref_t(std::make_shared<GenericGroup>(templates));
+            }
         }
     }
     const bool generic = templateFound.has_value() && static_cast<bool>(templateFound.value());
     if (generic ? !foldTargetOfGeneric(templateFound.value(), request, target, result)
                 : !foldTargetOfFunction(request, target, result)) {
+        // The array length is a rule of the built-in operator group (`std:struct/len_arr`), not a
+        // function with a body or a generic template: the target is the rule of the group the
+        // ordinary call would choose, and only an array value whose shape is concrete is read.
+        if (request.name == "len" && request.withArguments.empty() &&
+            request.arguments != nullptr && request.arguments->size() == 1 && module_ != nullptr &&
+            !nodeAt("len").has_value() && staticValueNodeNamed("len") == nullptr &&
+            !module_->hasImportedRef("len", ImportLayer::Named)) {
+            const auto prelude = preludeEntity("len");
+            const auto set =
+                prelude.has_value() ? builtinLayerNamed("len", *prelude) : std::nullopt;
+            bool arrayLengthRule = false;
+            if (set.has_value() && set->ops != nullptr) {
+                for (const auto &[operatorUri, resolver] : set->ops->resolvers()) {
+                    if (operatorUri == camel::core::uri::StructLenArr && resolver != nullptr) {
+                        arrayLengthRule = true;
+                        break;
+                    }
+                }
+            }
+            const data_ptr_t &argument = (*request.arguments)[0];
+            if (arrayLengthRule && argument != nullptr) {
+                const auto array = std::dynamic_pointer_cast<ArrayData>(argument);
+                if (array != nullptr && array->resolved() && !array->isRankZero()) {
+                    const auto *arrayType = asArrayType(array->type());
+                    if (arrayType != nullptr && !arrayType->anyRank() &&
+                        !arrayType->extents().empty()) {
+                        const ExtentForm &first = arrayType->extents()[0];
+                        int64_t length          = 0;
+                        bool known              = true;
+                        if (first.isConstant()) {
+                            length = first.constant();
+                        } else if (arrayType->rank() == 1) {
+                            length = static_cast<int64_t>(array->raw().size());
+                        } else {
+                            known = false;
+                        }
+                        if (known) {
+                            result.data    = std::make_shared<PrimaryData<int64_t>>(length);
+                            result.refusal = FoldRefusal::None;
+                            result.reason.clear();
+                            return result;
+                        }
+                    }
+                }
+            }
+        }
+        return result;
+    }
+    if (foldKnownRangeRead(target, request, result)) {
         return result;
     }
     if (!foldCheckPurity(*target.signature, result)) {
@@ -1479,6 +1611,9 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
     }
     if (!foldCheckCondition(target, withValues, result) ||
         !foldCheckResultType(target, result, request.allowComposite)) {
+        return result;
+    }
+    if (foldKnownNativeRead(target, request, result)) {
         return result;
     }
     foldRunBody(target, request, result);
@@ -1643,6 +1778,17 @@ bool Builder::foldTargetOfGeneric(
 
 bool Builder::buildFoldInstance(
     const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
+    // A native read has no body to build or walk: its value is computed from the value it is
+    // given. Another body-less declaration is not a call this evaluation reads.
+    if (target.func != nullptr && target.func->nativeDeclaration()) {
+        if (!isKnownNativeRead(target.func)) {
+            return refuseFold(
+                result,
+                FoldRefusal::NotAProgramCall,
+                "it is a body-less declaration");
+        }
+        return true;
+    }
     // Build the instance before reading its body: where a call becomes a constant, the instance
     // is still a graph of the program and its body keeps its own diagnostics. A `constas`
     // parameter is left to the ordinary build (the instance key carries the constant's extent,
@@ -1712,6 +1858,48 @@ bool Builder::foldTargetOfFunction(
                 FoldRefusal::NotAProgramCall,
                 "it is decorated, and a decoration is code the call runs");
         }
+    } else if (const auto prelude = preludeEntity(request.name); prelude.has_value()) {
+        // A prelude function the module does not declare or import itself: its exports are
+        // ambient names, the last layer of the one name order (`preludeEntity`). A native
+        // reader such as `range` has no graph of its own: its declaration is kept with the
+        // module's native declarations, and the signature is the one it was written with.
+        using camel::core::module::detail::EntityAccess;
+        if (EntityAccess::isGraphSet(*prelude)) {
+            const auto set = asCompileGraphSet(EntityAccess::graphSet(*prelude));
+            if (set != nullptr && set->size() == 1) {
+                graph = set->front();
+                found = true;
+            } else if (set != nullptr && set->size() > 1) {
+                return refuseFold(
+                    result,
+                    FoldRefusal::NotAProgramCall,
+                    "more than one declaration of that name can be called here");
+            }
+        } else if (EntityAccess::isDecoratedGraph(*prelude)) {
+            return refuseFold(
+                result,
+                FoldRefusal::NotAProgramCall,
+                "it is decorated, and a decoration is code the call runs");
+        }
+        if (!found && context_ != nullptr && context_->preludeModule() != nullptr) {
+            const auto unit = program_->units_.find(context_->preludeModule().get());
+            if (unit != program_->units_.end() && unit->second != nullptr) {
+                const auto native    = unit->second->nativeOperatorDeclarations.find(request.name);
+                const auto signature = unit->second->nativeOperatorSignatures.find(request.name);
+                if (native != unit->second->nativeOperatorDeclarations.end() &&
+                    native->second != nullptr &&
+                    signature != unit->second->nativeOperatorSignatures.end() &&
+                    signature->second != nullptr && signature->second->hasExitType() &&
+                    isKnownNativeRead(native->second) &&
+                    signature->second->withTypesCount() == request.withArguments.size() &&
+                    signature->second->normTypesCount() == request.arguments->size()) {
+                    target.func          = native->second;
+                    target.signature     = signature->second;
+                    target.declaringUnit = unit->second.get();
+                    return true;
+                }
+            }
+        }
     } else if (decoratedGraphAt(request.name).has_value()) {
         return refuseFold(
             result,
@@ -1738,7 +1926,9 @@ bool Builder::foldTargetOfFunction(
             "it has no body this evaluation can read");
     }
     target.func = declaration->second->gct;
-    if (target.func == nullptr || target.func->nativeDeclaration() || target.func->size() < 2) {
+    if (target.func == nullptr ||
+        (target.func->nativeDeclaration() && !isKnownNativeRead(target.func)) ||
+        (!target.func->nativeDeclaration() && target.func->size() < 2)) {
         return refuseFold(result, FoldRefusal::NotAProgramCall, "it is a body-less declaration");
     }
     target.signature = graph->funcType();
@@ -1756,6 +1946,9 @@ bool Builder::foldTargetOfFunction(
             "the call does not give its parameters");
     }
     target.declaringUnit = unitOfFunction(graph);
+    if (target.func->nativeDeclaration()) {
+        return true;
+    }
     if (!request.buildFirst) {
         return true;
     }
@@ -1851,9 +2044,334 @@ bool Builder::foldCheckResultType(
             FoldRefusal::ResultNotConstantKind,
             "its result type is '" +
                 (resultType != nullptr ? resultType->toString() : std::string("unknown")) +
-                "', not a number, a bool or a string");
+                "', not a number, a bool or a string, or an array of them");
     }
     return true;
+}
+
+bool Builder::isKnownNativeRead(const GCT::node_ptr_t &func) {
+    // A graph's body-less function is a FUNC node, while a native operator declaration kept in
+    // `nativeOperatorDeclarations` is the DECL node the module was built from: both carry the
+    // same `nativeDeclaration` mark and `#op` identity, and this test is about that identity.
+    if (func == nullptr || !func->nativeDeclaration()) {
+        return false;
+    }
+    const std::optional<std::string> operatorUri = nativeOperatorUri(func);
+    return operatorUri.has_value() && (*operatorUri == camel::core::uri::StructLenArr ||
+                                       *operatorUri == camel::core::uri::StructRange ||
+                                       *operatorUri == camel::core::uri::ToRange);
+}
+
+bool Builder::foldKnownRangeRead(
+    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
+    if (target.func == nullptr || !target.func->nativeDeclaration()) {
+        return false;
+    }
+    const std::optional<std::string> operatorUri = nativeOperatorUri(target.func);
+    if (!operatorUri.has_value() || (*operatorUri != camel::core::uri::StructRange &&
+                                     *operatorUri != camel::core::uri::ToRange)) {
+        return false;
+    }
+    if (request.arguments == nullptr || request.arguments->size() != 3) {
+        refuseFold(
+            result,
+            FoldRefusal::NotEvaluable,
+            "a range value is made of a start, a stop and a step");
+        return true;
+    }
+    int64_t values[3] = {0, 0, 0};
+    for (size_t i = 0; i < 3; ++i) {
+        const data_ptr_t &argument                  = (*request.arguments)[i];
+        const std::optional<literal::Value> literal = literalOf(argument);
+        const std::optional<int64_t> integer =
+            literal.has_value() ? literal->asInt64() : std::nullopt;
+        if (!integer.has_value()) {
+            refuseFold(
+                result,
+                FoldRefusal::ArgumentNotConstant,
+                "its start, stop and step must be integer constants");
+            return true;
+        }
+        values[i] = *integer;
+    }
+    if (values[2] == 0) {
+        refuseFold(
+            result,
+            FoldRefusal::NotEvaluable,
+            "its step is 0; a range needs a step that moves");
+        return true;
+    }
+    StructType *rangeType = nullptr;
+    if (target.signature != nullptr && target.signature->hasExitType()) {
+        Type *resultType = target.signature->exitType();
+        if (resultType != nullptr && resultType->code() == TypeCode::Struct) {
+            rangeType = tt::as_ptr<StructType>(resultType);
+        }
+    }
+    if (rangeType == nullptr || rangeType->size() != 3) {
+        refuseFold(
+            result,
+            FoldRefusal::NotEvaluable,
+            "its result is not the Range record with three fields");
+        return true;
+    }
+    StructDataFactory factory;
+    factory.add(
+        std::string(rangeType->fieldName(0)),
+        std::make_shared<PrimaryData<int64_t>>(values[0]));
+    factory.add(
+        std::string(rangeType->fieldName(1)),
+        std::make_shared<PrimaryData<int64_t>>(values[1]));
+    factory.add(
+        std::string(rangeType->fieldName(2)),
+        std::make_shared<PrimaryData<int64_t>>(values[2]));
+    const std::shared_ptr<StructData> range = factory.buildAs(rangeType);
+    if (range == nullptr) {
+        refuseFold(result, FoldRefusal::NotEvaluable, "its range value does not build");
+        return true;
+    }
+    result.data    = range;
+    result.refusal = FoldRefusal::None;
+    result.reason.clear();
+    return true;
+}
+
+bool Builder::foldKnownNativeRead(
+    const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
+    if (!isKnownNativeRead(target.func)) {
+        return false;
+    }
+    // The length of an array: the first dimension the value and its type state. A length of a
+    // value whose shape is not concrete is not a value the build can hand a compiled step.
+    if (request.arguments == nullptr || request.arguments->size() != 1 ||
+        (*request.arguments)[0] == nullptr) {
+        refuseFold(result, FoldRefusal::NotEvaluable, "its length needs one array value");
+        return true;
+    }
+    const auto array = std::dynamic_pointer_cast<ArrayData>((*request.arguments)[0]);
+    if (array == nullptr || array->type() == nullptr || array->type()->code() != TypeCode::Array) {
+        refuseFold(
+            result,
+            FoldRefusal::NotEvaluable,
+            "its length is asked of a value that is not an array");
+        return true;
+    }
+    if (!array->resolved() || array->isRankZero()) {
+        refuseFold(
+            result,
+            FoldRefusal::ArgumentNotConstant,
+            "its value is not a resolved array with a concrete shape");
+        return true;
+    }
+    const auto *arrayType = asArrayType(array->type());
+    if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
+        refuseFold(
+            result,
+            FoldRefusal::ArgumentNotConstant,
+            "its array has no length the build can read");
+        return true;
+    }
+    int64_t length          = 0;
+    const ExtentForm &first = arrayType->extents()[0];
+    if (first.isConstant()) {
+        length = first.constant();
+    } else if (arrayType->rank() == 1) {
+        length = static_cast<int64_t>(array->raw().size());
+    } else {
+        refuseFold(
+            result,
+            FoldRefusal::ArgumentNotConstant,
+            "its array has no length the build can read");
+        return true;
+    }
+    result.data    = std::make_shared<PrimaryData<int64_t>>(length);
+    result.refusal = FoldRefusal::None;
+    return true;
+}
+
+bool Builder::isKnownMapClosure(const FoldTarget &target, const FoldRequest &request) {
+    if (target.func == nullptr || target.declaring == nullptr || target.signature == nullptr ||
+        target.signature->withTypesCount() != 1 || target.signature->normTypesCount() != 1 ||
+        request.withArguments.size() != 1 || request.arguments == nullptr ||
+        request.arguments->size() != 1 || !target.signature->hasExitType() ||
+        target.signature->exitType() == nullptr ||
+        target.signature->exitType()->code() != TypeCode::Array) {
+        return false;
+    }
+    if (std::dynamic_pointer_cast<ClosureData>(request.withArguments[0]) == nullptr) {
+        return false;
+    }
+    const auto prelude = preludeEntity("map");
+    if (!prelude.has_value()) {
+        return false;
+    }
+    bool declaredThere = false;
+    for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(*prelude)) {
+        if (tmpl == target.declaring) {
+            declaredThere = true;
+            break;
+        }
+    }
+    if (!declaredThere) {
+        return false;
+    }
+    Type *receiver = target.signature->normTypeAt(0);
+    return receiver != nullptr &&
+           (receiver->code() == TypeCode::Array || receiver->code() == TypeCode::Struct);
+}
+
+data_ptr_t Builder::evaluateMapClosure(const FoldTarget &target, const FoldRequest &request) {
+    const auto closure        = std::dynamic_pointer_cast<ClosureData>(request.withArguments[0]);
+    const data_ptr_t receiver = (*request.arguments)[0];
+    Type *exitType = target.signature->hasExitType() ? target.signature->exitType() : nullptr;
+    exitType       = substituteTypeVars(exitType, target.bindings);
+    const ArrayType *resultType = exitType != nullptr ? asArrayType(exitType) : nullptr;
+    Type *elementType           = resultType != nullptr ? resultType->elemType() : nullptr;
+    if (closure == nullptr || receiver == nullptr || resultType == nullptr ||
+        elementType == nullptr || elementType->code() == TypeCode::TypeVar) {
+        throw EvalFailure{
+            EvalProblem::Construct,
+            "map",
+            "its array of values has no concrete element type"};
+    }
+    ArrayDataFactory factory;
+    factory.setElemType(elementType);
+    const auto addMapped = [&](const data_ptr_t &mapped) {
+        if (mapped == nullptr || mapped->type() == nullptr) {
+            throw EvalFailure{
+                EvalProblem::Construct,
+                "map",
+                "its closure gives no value for an element"};
+        }
+        if (elementType->equals(mapped->type())) {
+            factory.add(mapped);
+            return;
+        }
+        data_ptr_t converted = convertDataTo(mapped, elementType);
+        if (converted == nullptr || converted->type() == nullptr ||
+            !elementType->equals(converted->type())) {
+            throw EvalFailure{
+                EvalProblem::TypeNotConcrete,
+                "map",
+                "its closure gives '" + mapped->type()->toString() + "' for an element of '" +
+                    elementType->toString() + "'"};
+        }
+        factory.add(converted);
+    };
+    const Type *receiverType = target.signature->normTypeAt(0);
+    if (receiverType != nullptr && receiverType->code() == TypeCode::Array) {
+        const auto array = std::dynamic_pointer_cast<ArrayData>(receiver);
+        const ArrayType *arrayType =
+            array != nullptr && array->type() != nullptr ? asArrayType(array->type()) : nullptr;
+        if (array == nullptr || !array->resolved() || array->isRankZero() || arrayType == nullptr ||
+            arrayType->anyRank() || arrayType->rank() != 1) {
+            throw EvalFailure{
+                EvalProblem::ArgumentNotConstant,
+                "map",
+                "its array must be a resolved one-dimensional value"};
+        }
+        for (const data_ptr_t &element : array->raw()) {
+            addMapped(ConstantEvaluator::runClosure(closure, {element}));
+        }
+        // The built value states its one dimension: the length of the receiver it mapped, not
+        // the open extent the declaration writes. A constant array is a value with a shape.
+        const int64_t lengths[1] = {static_cast<int64_t>(array->raw().size())};
+        factory.setExtents(lengths);
+        return factory.build();
+    }
+    if (receiverType != nullptr && receiverType->code() == TypeCode::Struct) {
+        const auto range            = std::dynamic_pointer_cast<StructData>(receiver);
+        const StructType *rangeType = range != nullptr && range->type() != nullptr &&
+                                              range->type()->code() == TypeCode::Struct
+                                          ? tt::as_ptr<StructType>(range->type())
+                                          : nullptr;
+        if (range == nullptr || !range->resolved() || rangeType == nullptr ||
+            rangeType->size() != 3) {
+            throw EvalFailure{
+                EvalProblem::ArgumentNotConstant,
+                "map",
+                "its receiver must be a resolved range value"};
+        }
+        int64_t ends[3] = {0, 0, 0};
+        for (size_t i = 0; i < 3; ++i) {
+            const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
+            const std::optional<literal::Value> literal = literalOf(field);
+            const std::optional<int64_t> integer =
+                literal.has_value() ? literal->asInt64() : std::nullopt;
+            if (!integer.has_value()) {
+                throw EvalFailure{
+                    EvalProblem::ArgumentNotConstant,
+                    "map",
+                    "its range must have integer ends and step"};
+            }
+            ends[i] = *integer;
+        }
+        const int64_t start = ends[0];
+        const int64_t stop  = ends[1];
+        const int64_t step  = ends[2];
+        if (step == 0) {
+            throw EvalFailure{EvalProblem::Construct, "map", "its range has a step of 0"};
+        }
+        uint64_t stride = 0;
+        uint64_t span   = 0;
+        if (step > 0) {
+            if (stop > start) {
+                span   = static_cast<uint64_t>(stop) - static_cast<uint64_t>(start);
+                stride = static_cast<uint64_t>(step);
+            }
+        } else if (start > stop) {
+            span   = static_cast<uint64_t>(start) - static_cast<uint64_t>(stop);
+            stride = static_cast<uint64_t>(-(step + 1)) + 1;
+        }
+        size_t count = 0;
+        if (span > 0) {
+            const uint64_t add = stride - 1;
+            if (span > std::numeric_limits<uint64_t>::max() - add) {
+                throw EvalFailure{
+                    EvalProblem::Construct,
+                    "map",
+                    "its range names too many elements"};
+            }
+            const uint64_t rounds = (span + add) / stride;
+            if (rounds > std::numeric_limits<size_t>::max()) {
+                throw EvalFailure{
+                    EvalProblem::Construct,
+                    "map",
+                    "its range names too many elements"};
+            }
+            count = static_cast<size_t>(rounds);
+        }
+        int64_t value = start;
+        for (size_t at = 0; at < count; ++at) {
+            data_ptr_t argument = std::make_shared<PrimaryData<int64_t>>(value);
+            addMapped(ConstantEvaluator::runClosure(closure, {argument}));
+            if (at + 1 < count) {
+                if (step > 0) {
+                    if (value > std::numeric_limits<int64_t>::max() - step) {
+                        throw EvalFailure{
+                            EvalProblem::Construct,
+                            "map",
+                            "its range leaves the integer values"};
+                    }
+                } else if (value < std::numeric_limits<int64_t>::min() - step) {
+                    throw EvalFailure{
+                        EvalProblem::Construct,
+                        "map",
+                        "its range leaves the integer values"};
+                }
+                value += step;
+            }
+        }
+        // As for an array receiver, the mapped value states the length it has: the rounds the
+        // range names, not the open extent the declaration writes.
+        const int64_t lengths[1] = {static_cast<int64_t>(count)};
+        factory.setExtents(lengths);
+        return factory.build();
+    }
+    throw EvalFailure{
+        EvalProblem::ArgumentNotConstant,
+        "map",
+        "its receiver is not an array or a range"};
 }
 
 void Builder::foldRunBody(
@@ -1921,16 +2439,21 @@ void Builder::foldRunBody(
             }
         }
     } declaringScope(*this, target, request.lexicalScope);
+    const bool mapClosure = isKnownMapClosure(target, request);
     try {
-        result.data = ConstantEvaluator::runFunction(
-            target.func,
-            target.bindings,
-            *request.arguments,
-            request.withArguments,
-            dataResolver,
-            callResolver,
-            [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
-            request.depth + 1);
+        if (mapClosure) {
+            result.data = evaluateMapClosure(target, request);
+        } else {
+            result.data = ConstantEvaluator::runFunction(
+                target.func,
+                target.bindings,
+                *request.arguments,
+                request.withArguments,
+                dataResolver,
+                callResolver,
+                [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
+                request.depth + 1);
+        }
     } catch (const EvalFailure &failure) {
         // How the evaluator's problem is told to the caller of a fold.
         switch (failure.kind) {
@@ -1966,6 +2489,83 @@ void Builder::foldRunBody(
         refuseFold(result, FoldRefusal::NotEvaluable, "its body produces no value");
         return;
     }
+    // The value the call gives at run time has the call's declared result type: an array body
+    // value enters that type (a fixed result takes the value's shape, an open one keeps the
+    // value's own elements). A value that does not fit the declaration is a step the build
+    // cannot do, not a value of another type.
+    Type *declaredResult = nullptr;
+    if (target.signature != nullptr && target.signature->hasExitType()) {
+        declaredResult = substituteTypeVars(target.signature->exitType(), target.bindings);
+    }
+    if (declaredResult != nullptr && result.data->type() != nullptr &&
+        (declaredResult->code() == TypeCode::Array ||
+         result.data->type()->code() == TypeCode::Array) &&
+        !declaredResult->equals(result.data->type())) {
+        const auto *declaredArray = asArrayType(declaredResult);
+        const auto *dataArray     = asArrayType(result.data->type());
+        const auto arrayData      = std::dynamic_pointer_cast<ArrayData>(result.data);
+        if (declaredArray == nullptr || dataArray == nullptr || arrayData == nullptr) {
+            refuseFold(
+                result,
+                FoldRefusal::NotEvaluable,
+                "its value of type '" + result.data->type()->toString() +
+                    "' does not fit the declared result type '" + declaredResult->toString() + "'");
+            return;
+        }
+        bool declaredFixed = !declaredArray->anyRank() && !declaredArray->extents().empty();
+        for (const ExtentForm &extent : declaredArray->extents()) {
+            declaredFixed = declaredFixed && extent.isConstant();
+        }
+        if (declaredFixed) {
+            // A fixed result states the shape: the value keeps it when the extent and the
+            // value's own elements say the same thing, and a value of another shape is not
+            // this call's result.
+            int64_t expectedNumel = 1;
+            for (const ExtentForm &extent : declaredArray->extents()) {
+                expectedNumel *= extent.constant();
+            }
+            bool dataFixed = !dataArray->anyRank() &&
+                             dataArray->extents().size() == declaredArray->extents().size();
+            for (const ExtentForm &extent : dataArray->extents()) {
+                dataFixed = dataFixed && extent.isConstant();
+            }
+            bool shapeFits = dataFixed;
+            if (dataFixed) {
+                for (size_t i = 0; i < declaredArray->extents().size(); ++i) {
+                    shapeFits = shapeFits && dataArray->extents()[i].constant() ==
+                                                 declaredArray->extents()[i].constant();
+                }
+            } else if (
+                dataArray->rank() != declaredArray->rank() ||
+                static_cast<int64_t>(arrayData->raw().size()) != expectedNumel) {
+                shapeFits = false;
+            }
+            data_ptr_t converted = shapeFits ? convertDataTo(result.data, declaredResult) : nullptr;
+            if (converted == nullptr || converted->type() == nullptr ||
+                !converted->type()->equals(declaredResult)) {
+                refuseFold(
+                    result,
+                    FoldRefusal::NotEvaluable,
+                    "its value of type '" + result.data->type()->toString() +
+                        "' does not fit the declared result type '" + declaredResult->toString() +
+                        "'");
+                return;
+            }
+            result.data = converted;
+        } else {
+            // An open result type accepts the value with the concrete shape its elements
+            // give it; converting to the open type here would erase that shape.
+            if (!declaredResult->assignableFrom(result.data->type())) {
+                refuseFold(
+                    result,
+                    FoldRefusal::NotEvaluable,
+                    "its value of type '" + result.data->type()->toString() +
+                        "' does not fit the declared result type '" + declaredResult->toString() +
+                        "'");
+                return;
+            }
+        }
+    }
     if (result.data->type() == nullptr ||
         (!isConstantKind(result.data->type()) &&
          !(request.allowComposite && isCompositeConstantKind(result.data->type())))) {
@@ -1973,6 +2573,13 @@ void Builder::foldRunBody(
             result,
             FoldRefusal::ResultNotConstantKind,
             "its value is not a kind a compile-time constant has");
+        return;
+    }
+    if (result.data->type()->code() == TypeCode::Array && !isConstantArrayValue(result.data)) {
+        refuseFold(
+            result,
+            FoldRefusal::ResultNotConstantKind,
+            "its value is not a resolved array of compile-time constants with a concrete shape");
         return;
     }
     result.refusal = FoldRefusal::None;
@@ -2042,9 +2649,6 @@ data_ptr_t Builder::compileTimeExpression(
     if (expression == nullptr) {
         return nullptr;
     }
-    if (expression->type() == GCT::NodeKind::DATA) {
-        return expression->data();
-    }
     const auto callResolver = [this, allowComposite, &dataResolver](
                                   const GCT::node_ptr_t &call,
                                   const GCT::node_ptr_t &callee,
@@ -2062,6 +2666,29 @@ data_ptr_t Builder::compileTimeExpression(
             allowComposite,
             dataResolver);
     };
+    if (expression->type() == GCT::NodeKind::DATA) {
+        const data_ptr_t data = expression->data();
+        const auto composite  = std::dynamic_pointer_cast<CompositeData>(data);
+        if (composite == nullptr) {
+            return data;
+        }
+        const bool array = std::dynamic_pointer_cast<ArrayData>(data) != nullptr;
+        if ((!array && composite->resolved()) ||
+            (!composite->resolved() && dataResolver == nullptr)) {
+            return data;
+        }
+        // A literal with computed elements is written where the call stands: the elements are
+        // names the enclosing execution binds, or values the caller's resolver answers. A
+        // resolved array is walked too: its open rank-one type has no extent, and its elements
+        // are the length that gives the value its shape.
+        return ConstantEvaluator::runExpression(
+            expression,
+            typeBindings_,
+            dataResolver,
+            callResolver,
+            [this](const GCT::node_ptr_t &subject) { return staticLoopIntSequenceOf(subject); },
+            0);
+    }
     return ConstantEvaluator::runExpression(
         expression,
         typeBindings_,
