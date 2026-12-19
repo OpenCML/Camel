@@ -576,42 +576,95 @@ void Builder::settleGenericRuleMaker(
     if (normInputs.size() <= kFixed) {
         return;
     }
+    // The sides are the rule's functions. A generic rule's are all templates (`genericDrefs_`); a
+    // rule whose head declares no type parameter and whose right side reads a matched `const`
+    // parameter under a `static` step has its left side and condition as graphs and its right side
+    // as a template. A template argument is a side; a graph argument is a side only while the sides
+    // are being read (no `with` value is a graph side).
     std::vector<generic_template_ptr_t> sides;
+    std::vector<compile_graph_ptr_t> graphs;
     size_t firstValue = kFixed;
-    for (; firstValue < normInputs.size(); ++firstValue) {
+    bool mixedForm    = false;
+    for (; firstValue < normInputs.size() && sides.size() < 3; ++firstValue) {
         const auto found = genericDrefs_.find(normInputs[firstValue].node);
-        if (found == genericDrefs_.end()) {
+        if (found != genericDrefs_.end()) {
+            sides.push_back(found->second.one());
+            graphs.push_back(nullptr);
+            continue;
+        }
+        if (sides.empty()) {
+            mixedForm = true;
+        }
+        if (!mixedForm) {
+            // All sides are templates: a non-template argument is the first `with` value.
             break;
         }
-        sides.push_back(found->second.one());
+        compile_graph_ptr_t graph = functionValueGraphOf(normInputs[firstValue].node);
+        if (graph == nullptr) {
+            break;
+        }
+        sides.push_back(nullptr);
+        graphs.push_back(std::move(graph));
     }
     if (sides.size() < 2 || sides.size() > 3) {
         return;
     }
-    const size_t withCount                    = normInputs.size() - firstValue;
-    const std::vector<std::string> withParams = constasParameterNames(sides.front(), withCount);
-    if (withParams.size() != withCount) {
-        // The values the maker was given are not the ones the rule's functions declare: the
-        // resolution of the call reports the argument list, as it does for any other argument.
+    bool allTemplates = true;
+    bool mixed        = true;
+    for (size_t i = 0; i < sides.size(); ++i) {
+        allTemplates = allTemplates && sides[i] != nullptr;
+        mixed        = mixed && (i == 1 ? sides[i] != nullptr : sides[i] == nullptr);
+    }
+    if (!allTemplates && !mixed) {
         return;
     }
+    const size_t withCount = normInputs.size() - firstValue;
+    std::vector<std::string> withParams;
+    std::vector<std::string> typeParams;
+    if (allTemplates) {
+        withParams = constasParameterNames(sides.front(), withCount);
+        if (withParams.size() != withCount) {
+            // The values the maker was given are not the ones the rule's functions declare: the
+            // resolution of the call reports the argument list, as it does for any other argument.
+            return;
+        }
+        typeParams = typeParameterNames(sides[0]);
+    } else {
+        // A mixed rule declares neither type parameters nor `with` parameters: with either, its
+        // left side and condition would be templates too.
+        if (withCount != 0 || !typeParameterNames(sides[1]).empty()) {
+            return;
+        }
+    }
     // The rule's name as a reader writes it: the sides are the qualified names of its functions.
-    std::string name = sides.front()->name;
+    std::string name = allTemplates ? sides.front()->name : graphs.front()->name();
     if (const size_t scope = name.rfind("::"); scope != std::string::npos) {
         name = name.substr(scope + 2);
     }
     if (const size_t side = name.rfind("__"); side != std::string::npos) {
         name.resize(side);
     }
-    const uint64_t ruleId = registerGenericRule(
-        *context_,
-        static_cast<void *>(this),
-        std::move(name),
-        typeParameterNames(sides[0]),
-        withParams,
-        sides[0],
-        sides[1],
-        sides.size() == 3 ? sides[2] : nullptr);
+    const uint64_t ruleId = allTemplates ? registerGenericRule(
+                                               *context_,
+                                               static_cast<void *>(this),
+                                               std::move(name),
+                                               std::move(typeParams),
+                                               std::move(withParams),
+                                               sides[0],
+                                               sides[1],
+                                               sides.size() == 3 ? sides[2] : nullptr)
+                                         : registerGenericRule(
+                                               *context_,
+                                               static_cast<void *>(this),
+                                               std::move(name),
+                                               std::move(typeParams),
+                                               {},
+                                               graphs[0],
+                                               sides[1],
+                                               sides.size() == 3 ? graphs[2] : nullptr,
+                                               false,
+                                               true,
+                                               false);
     if (GenericRuleEntry *entry = genericRuleEntry(*context_, ruleId); entry != nullptr) {
         // Where the rule is written: a report about its condition points here from wherever the
         // instance that revealed the effect is made.
@@ -799,28 +852,46 @@ void Builder::settleGenericFactMaker(
 
 bool Builder::instantiateRuleTemplates(
     const GenericRuleEntry &entry, const std::vector<Type *> &types, const RuleWithArguments &with,
-    compile_graph_ptr_t &lhs, compile_graph_ptr_t &rhs, compile_graph_ptr_t &when,
-    std::string &why) {
-    const auto lhsTemplate  = std::static_pointer_cast<GenericTemplate>(entry.lhs);
-    const auto rhsTemplate  = std::static_pointer_cast<GenericTemplate>(entry.rhs);
-    const auto whenTemplate = std::static_pointer_cast<GenericTemplate>(entry.when);
-    GUARD(lhsTemplate != nullptr && rhsTemplate != nullptr, "A rule has two sides.");
-    const std::vector<std::string> names = typeParameterNames(lhsTemplate);
-    if (names.size() != types.size()) {
+    const StaticBindings &boundValues, bool baseOnly, compile_graph_ptr_t &lhs,
+    compile_graph_ptr_t &rhs, compile_graph_ptr_t &when, std::string &why) {
+    // A side is a template (`GenericTemplate`) or the graph the declaration already built
+    // (`DraftGraphBuilder`). A generic rule's sides are all templates; an ordinary rule's sides are
+    // all graphs; a rule whose right side reads a matched `const` parameter under a `static` step
+    // has its left side and condition as graphs and its right side as a template.
+    const auto lhsTemplate =
+        entry.lhsTemplate ? std::static_pointer_cast<GenericTemplate>(entry.lhs) : nullptr;
+    const auto rhsTemplate =
+        entry.rhsTemplate ? std::static_pointer_cast<GenericTemplate>(entry.rhs) : nullptr;
+    const auto whenTemplate =
+        entry.whenTemplate ? std::static_pointer_cast<GenericTemplate>(entry.when) : nullptr;
+    const compile_graph_ptr_t lhsGraph =
+        entry.lhsTemplate ? nullptr : std::static_pointer_cast<DraftGraphBuilder>(entry.lhs);
+    const compile_graph_ptr_t rhsGraph =
+        entry.rhsTemplate ? nullptr : std::static_pointer_cast<DraftGraphBuilder>(entry.rhs);
+    const compile_graph_ptr_t whenGraph =
+        entry.whenTemplate ? nullptr : std::static_pointer_cast<DraftGraphBuilder>(entry.when);
+    GUARD(
+        (lhsTemplate != nullptr || lhsGraph != nullptr) &&
+            (rhsTemplate != nullptr || rhsGraph != nullptr),
+        "A rule has two sides.");
+    if (entry.typeParams.size() != types.size()) {
         why = std::format(
             "it takes {} type parameter(s), and it was asked for {}",
-            names.size(),
+            entry.typeParams.size(),
             types.size());
         return false;
     }
     type_bindings_t bindings;
-    for (size_t i = 0; i < names.size(); ++i) {
-        bindings.push_back({names[i], types[i]});
+    for (size_t i = 0; i < entry.typeParams.size(); ++i) {
+        bindings.push_back({entry.typeParams[i], types[i]});
     }
     // The values the rule value carries are the `constas` parameters of every function of the
     // declaration -- one per `with` parameter, in the order the declaration writes them -- and the
     // instance reads each from a static slot (design principles 5.4, 5.5). They are part of the
     // instance key, and an integer one is an extent the declaration's types may use.
+    FunctionType *templateSignature =
+        lhsTemplate != nullptr ? lhsTemplate->funcType
+                               : (rhsTemplate != nullptr ? rhsTemplate->funcType : nullptr);
     ConstasValues constas;
     ExtentValues extents;
     if (!entry.withParams.empty()) {
@@ -831,15 +902,18 @@ bool Builder::instantiateRuleTemplates(
                 with.size());
             return false;
         }
-        FunctionType *signature = lhsTemplate->funcType;
-        size_t at               = 0;
-        for (size_t i = 0; i < signature->normTypesCount() && at < with.size(); ++i) {
-            if (!signature->normIsConstasAt(i)) {
+        if (templateSignature == nullptr) {
+            why = "its `with` parameters are read by a side this build has no template for";
+            return false;
+        }
+        size_t at = 0;
+        for (size_t i = 0; i < templateSignature->normTypesCount() && at < with.size(); ++i) {
+            if (!templateSignature->normIsConstasAt(i)) {
                 continue;
             }
             const data_ptr_t bound = with[at];
             ConstasValue value;
-            value.type      = signature->normTypeAt(i);
+            value.type      = templateSignature->normTypeAt(i);
             value.valueType = bound != nullptr ? bound->type() : nullptr;
             // The declaration's own value stays as the rule value holds it: what the instance does
             // with the constant -- putting it in its parameter's type -- is the instance's own.
@@ -853,6 +927,52 @@ bool Builder::instantiateRuleTemplates(
             ++at;
         }
     }
+    // The values the left side matched for the `const` parameters the right side reads at build
+    // time: each is a `constas` value of the right side's template, in the order the declaration
+    // writes them. A `static loop`/`static for` whose bound is one of these is unrolled here, and a
+    // `static` call over it is computed, through the same evaluator an ordinary marked step takes.
+    if (!entry.boundParams.empty() && !baseOnly) {
+        if (rhsTemplate == nullptr || rhsTemplate->funcType == nullptr) {
+            why = "its right side is not a template this build can instantiate with the matched "
+                  "values";
+            return false;
+        }
+        for (const std::string &boundName : entry.boundParams) {
+            const data_ptr_t bound = [&]() -> data_ptr_t {
+                for (const StaticBinding &binding : boundValues) {
+                    if (binding.name == boundName) {
+                        return binding.value;
+                    }
+                }
+                return nullptr;
+            }();
+            if (bound == nullptr) {
+                why = std::format(
+                    "its right side reads the matched constant '{}' at build time, and no value "
+                    "was given for it",
+                    boundName);
+                return false;
+            }
+            Type *declared                = nullptr;
+            const FunctionType *signature = rhsTemplate->funcType;
+            const size_t withCount        = signature->withTypesCount();
+            for (size_t i = 0; i < signature->normTypesCount(); ++i) {
+                if (signature->normIsConstasAt(i) &&
+                    std::string(signature->argNameAt(withCount + i)) == boundName) {
+                    declared = signature->normTypeAt(i);
+                    break;
+                }
+            }
+            ConstasValue value;
+            value.type         = declared;
+            value.valueType    = bound->type();
+            value.data         = bound->clone();
+            constas[boundName] = std::move(value);
+            if (const auto extent = constasExtentOf(bound); extent.has_value()) {
+                extents[boundName] = *extent;
+            }
+        }
+    }
     // The instance is built where the rule was declared: the templates are the ones the declaring
     // builder holds, and its own scopes and module answer for the body. That builder's build
     // finished long ago -- the rule is instantiated where the rule is applied, which is a pass
@@ -861,15 +981,29 @@ bool Builder::instantiateRuleTemplates(
     // it does not compile for these types stays out of the program (the rule on
     // generic-rule-instantiation-set-and-predicate), and `why` is all that is kept of the attempt.
     std::string said;
-    const GCT::node_ptr_t origin = lhsTemplate->func;
-    const bool inModule          = this->inModule(lhsTemplate->module, [&](Builder &in) {
+    const GCT::node_ptr_t origin =
+        lhsTemplate != nullptr ? lhsTemplate->func
+                               : (rhsTemplate != nullptr ? rhsTemplate->func : GCT::node_ptr_t{});
+    const camel::core::module::module_ptr_t declModule =
+        lhsTemplate != nullptr ? lhsTemplate->module : rhsTemplate->module;
+    const bool inModule = this->inModule(declModule, [&](Builder &in) {
         SpeculativeInstantiation quiet(in);
-        lhs  = in.instantiateGeneric(lhsTemplate, bindings, extents, constas, origin);
-        rhs  = lhs != nullptr
-                   ? in.instantiateGeneric(rhsTemplate, bindings, extents, constas, origin)
-                   : nullptr;
-        when = lhs != nullptr && rhs != nullptr && whenTemplate != nullptr
-                   ? in.instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
+        lhs  = lhsTemplate != nullptr
+                   ? in.instantiateGeneric(lhsTemplate, bindings, extents, constas, origin)
+                   : lhsGraph;
+        rhs  = lhs != nullptr ? (baseOnly ? lhs
+                                          : (rhsTemplate != nullptr ? in.instantiateGeneric(
+                                                                          rhsTemplate,
+                                                                          bindings,
+                                                                          extents,
+                                                                          constas,
+                                                                          origin)
+                                                                    : rhsGraph))
+                              : nullptr;
+        when = lhs != nullptr && rhs != nullptr
+                   ? (whenTemplate != nullptr
+                          ? in.instantiateGeneric(whenTemplate, bindings, extents, constas, origin)
+                          : whenGraph)
                    : nullptr;
         // What the bodies said, read while the scope still holds it: it is the reason the attempt
         // is remembered by, and nobody hears it where it was said.
@@ -899,15 +1033,17 @@ bool Builder::instantiateRuleTemplates(
     // The instance is made and nobody asked whether making it was allowed: a condition that writes
     // an effect is a mistake of the rule wherever it stands, and the type arguments are what
     // revealed this one (the effect of a call whose candidate the types decide).
-    reportEffectInRuleInstance(entry, lhsTemplate->module, when);
+    reportEffectInRuleInstance(entry, declModule, when);
     return true;
 }
 
 RuleConditionAt Builder::ruleConditionVerdict(
     const GenericRuleEntry &entry, const std::vector<Type *> &types, std::string &why) {
-    const auto whenTemplate = std::static_pointer_cast<GenericTemplate>(entry.when);
+    const auto whenTemplate =
+        entry.whenTemplate ? std::static_pointer_cast<GenericTemplate>(entry.when) : nullptr;
     if (whenTemplate == nullptr) {
-        // No condition: the law is written for every type the pattern can be built for.
+        // No condition, or an ordinary side that the engine reads per match: there is no type-level
+        // predicate to ask here, and the law stands for every type the pattern can be built for.
         return RuleConditionAt::Holds;
     }
     // The type parameters of the head, as the rule declares them: the names the condition's type

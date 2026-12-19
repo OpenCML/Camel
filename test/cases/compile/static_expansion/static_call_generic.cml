@@ -1,7 +1,8 @@
 /**
  * A `static` call of a generic function whose arguments are all known is settled where the
  * instance is built: the type argument binds the instance's types, and the marked call
- * gives the value the same instance gives at run time (design principles 6.5).
+ * gives the value the same instance gives at run time. With an argument the build does not
+ * know, the call is expanded at the instance's body instead (design principles 6.5).
  */
 
 func twice::<T>(x: T) => T {
@@ -12,7 +13,12 @@ func atRunTime(x: int) => int {
     return twice::<int>(x)
 }
 
+func atRunTimeGeneric(x: int) => int {
+    return static twice::<int>(x)
+}
+
 func main() sync {
     println(atRunTime(7))
     println(static twice::<int>(7))
+    println(atRunTimeGeneric(5))
 }

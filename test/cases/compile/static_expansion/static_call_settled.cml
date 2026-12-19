@@ -2,8 +2,9 @@
  * A `static` call is settled while the graph is built (design principles 6.5). The same
  * function, called at run time and called with `static` over the same constants, gives the
  * same value: integer quotient and remainder, a float quotient, a comparison and a power.
- * An argument the build does not know leaves the call as code, so the program still runs it;
- * a call over constants leaves no call node in the graph it was written in.
+ * An argument the build does not know is expanded at the call: the argument stays the code
+ * that computes it, the body is built there, and the program still runs it; a call over
+ * constants leaves no call node in the graph it was written in.
  */
 
 func blend(a: int, b: int) => int {

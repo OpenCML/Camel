@@ -1,8 +1,8 @@
 /**
- * A `static` call is done where the graph is built, and the body of the function it marks
- * may read only values the build knows: `computed` is a top-level value computed when the
- * program starts, so a marked call whose body needs it cannot be done at build time and is
- * a compile error where the call stands (design principles 6.5).
+ * A `static` call whose arguments the build knows is expanded where it stands: the body is
+ * built at the call, the values the build knows are computed, and what the build does not
+ * know -- here `computed`, a top-level value computed when the program starts -- stays the
+ * code that computes it (design principles 6.5).
  */
 
 func seven() => int {
@@ -11,11 +11,21 @@ func seven() => int {
 
 let computed = seven()
 
+func twice(a: int) => int {
+    return a * 2
+}
+
 func scaled(a: int) => int {
+    return static twice(a) + computed
+}
+
+func offset(a: int) => int {
     return a + computed
 }
 
 func main() sync {
     let v = static scaled(3)
     println(v)
+    let w = static offset(4)
+    println(w)
 }

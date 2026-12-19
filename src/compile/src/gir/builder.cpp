@@ -1718,6 +1718,25 @@ bool graphNamesValue(const GCT::node_ptr_t &node, const std::string &name) {
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const std::string &name, const TagFacts &bodyTags, const FunctionType *written) {
+    // A rule's right side is expanded where the rule is applied: while the pattern is built its
+    // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
+    // is part of it; a function it calls is a body of its own and is built as one.
+    const bool outerRuleRightSide = buildingRuleRightSide_;
+    struct RuleRightSideRestore {
+        bool &flag;
+        bool outer;
+        ~RuleRightSideRestore() { flag = outer; }
+    } ruleRightSideRestore{buildingRuleRightSide_, outerRuleRightSide};
+    buildingRuleRightSide_ = isRuleRightSideName(name) || (name.empty() && outerRuleRightSide);
+    // A body built on the way of an expanded `static` call (an instance the call asks for, a
+    // lambda written in its body) is a body of its own: the values the marked call bound are not
+    // the values its own computations read (design principles 6.5).
+    struct StaticExpansionRestore {
+        GCT::node_ptr_t &call;
+        GCT::node_ptr_t outer;
+        ~StaticExpansionRestore() { call = outer; }
+    } staticExpansionRestore{staticExpansionCall_, staticExpansionCall_};
+    staticExpansionCall_ = nullptr;
     // The function's graph has the permissions of its own body (which include those of the
     // code it is written in), not those of the place that asked for it to be built (a call
     // that instantiates a generic function, a block that declares it). The permission tags
@@ -1761,6 +1780,9 @@ void Builder::buildFuncBody(
     // The facts of the tags written before the function hold for the nodes of its body
     // (`on nodes`), for everything written in it.
     AttrScope attrs(currentAttrs_, camel::core::attr::unite(currentAttrs_, bodyTags.nodes));
+    // The body and the place it is written in are kept for a `static` call of it: the call builds
+    // this body again in its caller's graph (design principles 6.5).
+    rememberStaticBody(graph, gct);
     // A function (or a lambda) written inside a `match type` arm has returns of its own.
     StaticBodyScope *outerStaticBody = std::exchange(activeStaticBody_, nullptr);
     const size_t outerStaticDepth    = std::exchange(staticDepth_, 0);

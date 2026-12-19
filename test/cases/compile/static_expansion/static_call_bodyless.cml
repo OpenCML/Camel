@@ -1,0 +1,11 @@
+/**
+ * `static` marks a call the build makes. `thread_count` is a native declaration with no body,
+ * so there is nothing the build can expand the call into: the marked step cannot be done and
+ * is a compile-time error where it stands (design principles 6.5).
+ */
+
+import { thread_count } from test_support
+
+func main() sync {
+    println(static thread_count())
+}

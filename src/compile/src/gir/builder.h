@@ -13,6 +13,7 @@
 #include "name_resolver.h"
 
 #include "camel/compile/cache/unit_link.h"
+#include "camel/compile/gir/static_expand.h"
 
 #include <map>
 #include <set>
@@ -263,10 +264,15 @@ class Builder {
     /// Public because the context's table of generic rules calls it where a rule is applied
     /// (rule_templates.cpp): the library was built long before, and an instance belongs to the
     /// builder that declared the rule.
+    /// `baseOnly` says the ask is the rule's matching shell for a rule whose right side reads
+    /// matched values: its left side and condition are built, and its right side is the left side
+    /// as a placeholder (the engine replaces it by the bound instance's right side before it
+    /// applies anything).
     bool instantiateRuleTemplates(
         const GenericRuleEntry &entry, const std::vector<Type *> &types,
-        const RuleWithArguments &with, compile_graph_ptr_t &lhs, compile_graph_ptr_t &rhs,
-        compile_graph_ptr_t &when, std::string &why);
+        const RuleWithArguments &with, const StaticBindings &bindings, bool baseOnly,
+        compile_graph_ptr_t &lhs, compile_graph_ptr_t &rhs, compile_graph_ptr_t &when,
+        std::string &why);
 
     /// What the condition of a generic rule says about one type tuple, at compile time (`check`
     /// enumerates the instances of a generic rule over the registered types that its condition
@@ -2060,6 +2066,59 @@ class Builder {
     node_handle_t inlineRestCall(
         const generic_template_ptr_t &tmpl, std::vector<Argument> &withInputs,
         std::vector<Argument> &normInputs, const GCT::node_ptr_t &call, Type *expectedResult);
+    //  ---- Static call expansion (design principles 6.5) ---------------------------------------
+    // A `static` call the build does not settle as a constant is expanded into the caller's graph:
+    // the callee's body is built there with the arguments bound to its parameters, so an argument
+    // the build does not know stays code and the parts it does know are computed. A function value
+    // or a literal is the body it holds (a specialization); a marked step the build cannot do is a
+    // compile-time error. A rule's right side is left for the rewrite engine, which has the values
+    // the match gives and expands there.
+    /// What a `static` call needs to build a function's body again in its caller's graph: the body
+    /// the build kept, and the place and the names it was built in.
+    struct StaticBody {
+        GCT::node_ptr_t func; // the FUNC node; at(1) is the body
+        camel::core::module::module_ptr_t module;
+        std::vector<std::string> namespacePath;
+        std::vector<const std::vector<Reference> *> usingFrames;
+        node_scope_ptr_t bodyScope; // the scope of the body, the parameters' parent
+        graph_scope_ptr_t graphScope;
+        decorated_scope_ptr_t decoratedScope;
+        template_scope_ptr_t templateScope;
+        camel::core::type::type_bindings_t typeBindings;
+        ConstasValues constas;
+        camel::core::type::ExtentValues extents;
+        camel::core::attr::AttrSetId attrs           = camel::core::attr::kNoAttrs;
+        camel::core::sem::PermissionMask permissions = 0;
+    };
+    std::unordered_map<DraftGraphBuilder *, StaticBody> staticBodies_;
+    /// Whether the body being built is a rule's right side: its `static` calls are expanded where
+    /// the rule is applied, by the rewrite engine, not here. A lambda written in the right side is
+    /// part of it; a function it calls is its own body and is built as one.
+    bool buildingRuleRightSide_ = false;
+    bool buildingRuleRightSide() const { return buildingRuleRightSide_; }
+    /// The marked call whose body is being expanded where it stands (`expandStaticCall`), or
+    /// nothing. While it is set, a call the evaluator can compute from values this build knows is
+    /// computed where the graph is built: these are the known parts of the expanded body
+    /// (design principles 6.5). A body of its own built on the way (an instance the expansion
+    /// asks for, a lambda written in it) is not part of the expansion and clears it.
+    GCT::node_ptr_t staticExpansionCall_;
+    /// Whether `name` is the name of a rule's right side (`name__rhs`, an instance `name__rhs<T>`).
+    static bool isRuleRightSideName(const std::string &name);
+    /// Remembers the body being built and the place it is built in, for a later `static` call of
+    /// it. Called by buildFuncBody for every body; a function that has no body of its own keeps
+    /// nothing.
+    void rememberStaticBody(const compile_graph_ptr_t &graph, const GCT::node_ptr_t &func);
+    /// Expands a `static` call whose value the all-known fold did not settle. Null when the
+    /// ordinary call stands: the caller then builds it as it always did. A marked step that cannot
+    /// be done is reported here and throws.
+    node_handle_t expandStaticCall(
+        const GCT::node_ptr_t &call, node_handle_t callNode, node_handle_t calleeValue,
+        const compile_graph_ptr_t &targetGraph, const oper_idx_ptr_t &targetOperator,
+        const std::vector<Argument> &withInputs, const std::vector<Argument> &normInputs,
+        FunctionType *calleeType, Type *expectedResult, bool negated);
+    /// Reports a `static` call the build cannot do: the call and the reason it gives.
+    [[noreturn]] void reportStaticCallFailure(
+        const GCT::node_ptr_t &call, const std::string &callee, const std::string &reason);
     /// The leaves of a tree as one flat tuple: the one tree intrinsic still expanded here, because
     /// the result type is a concatenation of the leaves of every field (see tree.cpp).
     node_handle_t expandTreeCall(
@@ -2573,13 +2632,15 @@ class Builder {
     static constexpr size_t kMaxFoldedCallDepth = 64;
     /// Evaluates `call` as a constant when it is a call of a pure function whose arguments are
     /// constants. A composite result (a tuple or struct of constants) is read when
-    /// `allowComposite` says the position takes one. `dataResolver` answers the top-level names
-    /// the arguments and the body may read; `lexicalScope` reads them in the module that
-    /// declared the function the body belongs to.
+    /// `allowComposite` says the position takes one. `dataResolver` answers the names the body
+    /// reads; `argumentResolver`, when given, answers the arguments the call writes (a value the
+    /// build knows where the call stands, which the body's own scope does not hold); `lexicalScope`
+    /// reads the body's names in the module that declared the function it belongs to.
     FoldedCall foldConstantCall(
         const GCT::node_ptr_t &call, bool allowComposite = false,
-        const std::function<data_ptr_t(const std::string &)> &dataResolver = {},
-        bool lexicalScope                                                  = false);
+        const std::function<data_ptr_t(const std::string &)> &dataResolver     = {},
+        bool lexicalScope                                                      = false,
+        const std::function<data_ptr_t(const std::string &)> &argumentResolver = {});
     /// Settles a call the program marked `static` while the graph is built. A pure call whose
     /// arguments are all compile-time constants becomes a constant node; a call that keeps an
     /// effect, or has an argument the build does not know, keeps its ordinary build (the
@@ -2587,6 +2648,13 @@ class Builder {
     /// known is reported as a compile-time error instead of staying a run-time call (design
     /// principles 6.5).
     node_handle_t foldStaticCall(const GCT::node_ptr_t &call);
+    /// Computes one ordinary call inside the body of a `static` call being expanded, when every
+    /// argument is a value the build knows and the call is one the one evaluator reads (a
+    /// built-in operator, a declaration). A computation whose value the build cannot produce is
+    /// reported where the marked call stands; a call that keeps an effect, or has an argument the
+    /// build does not know, stays the code it was written as. Outside an expansion it is not
+    /// called.
+    node_handle_t foldKnownCallInStaticExpansion(const GCT::node_ptr_t &call, Type *expected);
     /// The evaluation of one call: resolves the callee, checks its purity, and runs its body
     /// through the evaluator `when` conditions use. `arguments` are the ordinary arguments,
     /// already evaluated; `evalArgument` evaluates a `with` argument expression. `buildFirst`

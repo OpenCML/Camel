@@ -1097,7 +1097,8 @@ bool holdsCallCandidate(const GCT::node_ptr_t &node, size_t depth = 0) {
 
 Builder::FoldedCall Builder::foldConstantCall(
     const GCT::node_ptr_t &call, bool allowComposite,
-    const std::function<data_ptr_t(const std::string &)> &dataResolver, bool lexicalScope) {
+    const std::function<data_ptr_t(const std::string &)> &dataResolver, bool lexicalScope,
+    const std::function<data_ptr_t(const std::string &)> &argumentResolver) {
     FoldedCall result;
     if (call == nullptr || call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return result;
@@ -1139,10 +1140,14 @@ Builder::FoldedCall Builder::foldConstantCall(
         }
     }
     // The arguments have to be compile-time constants themselves; this is what a call with a
-    // parameter for an argument is refused for.
+    // parameter for an argument is refused for. They are written where the call stands, so a name
+    // in one is answered by the caller's scope; the body's own free names are the declaring
+    // module's top-level constants (`dataResolver`).
+    const EvalDataResolver &argumentDataResolver =
+        argumentResolver != nullptr ? argumentResolver : dataResolver;
     const auto evalArgument =
-        [this, allowComposite, &dataResolver](const GCT::node_ptr_t &expression) {
-            return compileTimeExpression(expression, allowComposite, dataResolver);
+        [this, allowComposite, &argumentDataResolver](const GCT::node_ptr_t &expression) {
+            return compileTimeExpression(expression, allowComposite, argumentDataResolver);
         };
     std::vector<data_ptr_t> arguments;
     try {
@@ -1190,9 +1195,26 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
         return nullptr;
     }
-    // A name the body reads is a value the module that declared the function holds: a top-level
-    // constant the build knows answers for it, in that module's scope.
-    const EvalDataResolver dataResolver = [this](const std::string &name) {
+    // An argument is written where the call stands, so a name in it is a value the build may know
+    // there: a `constas` value or the round of a `static for`, a parameter of an expanded `static`
+    // call the build answered with a constant, a local `let` the build knows, or a top-level
+    // constant of the module. The body of the callee is another place: its free names are the
+    // declaring module's top-level constants and nothing of the caller's (`foldRunBody` says so,
+    // and the top-level constants are asked there, in that module).
+    const EvalDataResolver argumentResolver = [this](const std::string &name) -> data_ptr_t {
+        if (node_handle_t node = staticValueNodeNamed(name); node != nullptr) {
+            if (data_ptr_t data = constantOfNode(node)) {
+                return data;
+            }
+        }
+        if (const auto node = nodeAt(name); node.has_value() && !nameIsSsa(name)) {
+            if (data_ptr_t data = constantOfNode(*node)) {
+                return data;
+            }
+        }
+        return tagTopLevelConstant(name);
+    };
+    const EvalDataResolver declaringResolver = [this](const std::string &name) -> data_ptr_t {
         return tagTopLevelConstant(name);
     };
     // An argument the build does not know stays code: the known part may still be computed,
@@ -1200,7 +1222,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     for (size_t i = 1; i < call->size(); ++i) {
         bool known = false;
         try {
-            known = compileTimeExpression(call->at(i), true, dataResolver) != nullptr;
+            known = compileTimeExpression(call->at(i), true, argumentResolver) != nullptr;
         } catch (const EvalFailure &) {
             known = false;
         }
@@ -1208,7 +1230,8 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
             return nullptr;
         }
     }
-    const FoldedCall folded = foldConstantCall(call, true, dataResolver, true);
+    const FoldedCall folded =
+        foldConstantCall(call, true, declaringResolver, true, argumentResolver);
     if (folded.data != nullptr) {
         // The folded value is the value the call gives at run time: its declared result type,
         // its exact data. One DATA node holds it, as a literal folded in place does.
@@ -1226,23 +1249,167 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     }
     switch (folded.refusal) {
     case FoldRefusal::HasEffects:
-        // The effects stay code; `static` does not execute accesses (design principles 6.5).
+        // The effects stay code; `static` does not execute accesses (design principles 6.5). The
+        // call is expanded at the call site, where the effects are built as the code they are.
         return nullptr;
     case FoldRefusal::NotAProgramCall:
         // Not a call this evaluation reads: the ordinary build resolves it (a function value,
-        // a body-less declaration, a name with several candidates).
+        // a body-less declaration, a name with several candidates). The call site expands a
+        // function value, reports one the build cannot know, and keeps the ordinary call.
         return nullptr;
     case FoldRefusal::None:
         return nullptr;
     case FoldRefusal::ArgumentNotConstant:
-    case FoldRefusal::TooDeep:
     case FoldRefusal::ResultNotConstantKind:
+        // Every argument was known, and the body still depends on a value the build does not
+        // know, or gives a value a compile-time constant cannot hold: the call is expanded, and
+        // what the build does not know stays code (design principles 6.5). It is not a step that
+        // cannot be done.
+        return nullptr;
+    case FoldRefusal::TooDeep:
     case FoldRefusal::NotEvaluable:
+        if (buildingRuleRightSide()) {
+            // A rule's right side is settled where the rule is applied: the engine has the
+            // values the match gave, and a `static` step of a pattern is not a step of the
+            // pattern's own build (`StaticCallExpander`). Nothing is reported here; the call stays
+            // the marked call the engine expands.
+            return nullptr;
+        }
         // Every argument was known, so the marked step is not one the build can leave for
-        // later: a value its body cannot know, a computation that fails, or a result that is
-        // no constant is a compile-time error (design principles 6.5).
+        // later: a computation that fails, a recursion with no end, or a body the one evaluator
+        // cannot read is a compile-time error (design principles 6.5).
         reportFoldRefusal(reported, call);
     }
+    return nullptr;
+}
+
+node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &call, Type *expected) {
+    (void)expected;
+    // The body of a `static` call is built where the marked call stands, so the values the call
+    // bound are values the build knows inside that body. Its pure computations over them are
+    // known there too and are computed while the graph is built: the known part of the expansion
+    // is what the one evaluator the build has computes (design principles 6.5).
+    if (staticExpansionCall_ == nullptr || call == nullptr || call->type() != GCT::NodeKind::LINK ||
+        call->size() == 0) {
+        return nullptr;
+    }
+    // Only a call of a declaration or of a built-in operator is a computation this evaluation
+    // reads. A function value, a name that resolves to several declarations and a value-only name
+    // keep the ordinary build.
+    GCT::node_ptr_t head = call->at(0);
+    while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
+        head = head->at(0);
+    }
+    if (head == nullptr ||
+        (head->type() != GCT::NodeKind::DREF && head->type() != GCT::NodeKind::TAPP)) {
+        return nullptr;
+    }
+    if (head->type() == GCT::NodeKind::TAPP &&
+        (head->size() < 2 || head->at(0)->type() != GCT::NodeKind::DREF)) {
+        return nullptr;
+    }
+    const GCT::node_ptr_t &nameNode = head->type() == GCT::NodeKind::TAPP ? head->at(0) : head;
+    const std::string name          = nameNode->name();
+    const std::string plain         = plainName(name);
+    const bool builtinName          = !plain.empty() && isBuiltinOperatorName(plain);
+    if (nodeAt(name).has_value() || staticValueNodeNamed(name) != nullptr) {
+        // A local value, a parameter or a `constas` value of that name is what the call calls: a
+        // function value the ordinary build resolves the call through, not the declaration the
+        // name may also reach.
+        return nullptr;
+    }
+    if (builtinName) {
+        // The operator the program declared for its own types is code the ordinary build reads;
+        // the one evaluator computes the built-in operator over exact values.
+        if (hasProgramOperatorOverloads(name)) {
+            return nullptr;
+        }
+    } else if (!templateScope_->get(name).has_value()) {
+        const auto graphs   = graphsAt(name);
+        const bool declared = graphs.has_value() && !(*graphs)->empty();
+        if (!declared && !importedEntity(Reference(name)).has_value()) {
+            return nullptr;
+        }
+    }
+    // An argument is written in the expanded body, so a name in it is a value the build may know
+    // there: a parameter the call bound to a constant, a `let` the build knows, a top-level
+    // constant of the module the body was declared in.
+    const EvalDataResolver argumentResolver =
+        [this](const std::string &argumentName) -> data_ptr_t {
+        if (node_handle_t node = staticValueNodeNamed(argumentName); node != nullptr) {
+            if (data_ptr_t data = constantOfNode(node)) {
+                return data;
+            }
+        }
+        if (const auto node = nodeAt(argumentName); node.has_value() && !nameIsSsa(argumentName)) {
+            if (data_ptr_t data = constantOfNode(*node)) {
+                return data;
+            }
+        }
+        return tagTopLevelConstant(argumentName);
+    };
+    std::vector<data_ptr_t> arguments;
+    try {
+        for (size_t i = 1; i < call->size(); ++i) {
+            data_ptr_t argument = compileTimeExpression(call->at(i), true, argumentResolver);
+            if (argument == nullptr) {
+                // The part the build does not know stays the code that computes it.
+                return nullptr;
+            }
+            arguments.push_back(std::move(argument));
+        }
+    } catch (const EvalFailure &) {
+        return nullptr;
+    }
+    const auto evalArgument = [this, &argumentResolver](const GCT::node_ptr_t &expression) {
+        return compileTimeExpression(expression, true, argumentResolver);
+    };
+    const EvalDataResolver declaringResolver =
+        [this](const std::string &declaredName) -> data_ptr_t {
+        return tagTopLevelConstant(declaredName);
+    };
+    const FoldedCall folded = evaluateCallAtBuildTime(
+        call,
+        call->at(0),
+        arguments,
+        evalArgument,
+        typeBindings_,
+        0,
+        true,
+        true,
+        declaringResolver,
+        true);
+    if (folded.refusal == FoldRefusal::None && folded.data != nullptr) {
+        // The known computation is the constant it computes: one DATA node, as a folded literal.
+        node_handle_t constant = currGraph_->addStaticDataNode(folded.data);
+        rememberConstant(constant, folded.data);
+        registerNodeOrigin(context_, constant, call, "gir.static.call");
+        return constant;
+    }
+    if (folded.refusal == FoldRefusal::NotEvaluable || folded.refusal == FoldRefusal::TooDeep) {
+        // A computation whose inputs the build knows and whose value the build cannot produce is
+        // the marked step that cannot be done: reported where the marked call stands, with the
+        // expression and the reason (design principles 6.5). A computation inside a branch arm or
+        // a loop body is left as code, as the one evaluator reads only the arm it takes: what the
+        // build cannot tell is taken stays the run-time step it was written as.
+        if (armStack_.empty()) {
+            FoldedCall reported      = folded;
+            const std::string marked = writtenCallName(staticExpansionCall_);
+            if (!marked.empty()) {
+                reported.call = marked;
+            }
+            const std::string step = sourceTextOf(call);
+            if (!step.empty() && !folded.reason.empty()) {
+                reported.reason =
+                    "the build computes '" + step +
+                    "' from the values the call binds, and the computation fails: " + folded.reason;
+            }
+            reportFoldRefusal(reported, staticExpansionCall_);
+        }
+        return nullptr;
+    }
+    // An argument the build does not know, an effect the call keeps, a value that is not a
+    // constant kind, a callee the evaluation does not read: the code stays the code it was.
     return nullptr;
 }
 
