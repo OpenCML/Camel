@@ -1,18 +1,24 @@
 /**
- * A call whose body is built from a construct the build-time evaluator does not read is not
- * folded: `first_of_list` holds a function literal, and that is not one of the constructs a `when`
- * condition's evaluator handles. A place that needs a constant refuses the call by name
- * (FoldCallNotEvaluable) with the construct it stopped at, rather than guessing a value.
+ * A known function value can still need a value the build does not know: `step` is a function
+ * literal passed to `first_of_list`, and `first_of_list` calls it, but `step` reads `g`, a
+ * parameter of `pick` that the build does not know while it builds `pick`. The static key
+ * `t.[first_of_list(...)]` is refused by the name of the call it stopped at
+ * (FoldCallNotEvaluable), saying which runtime name the body reads, rather than guessing a key.
+ * This is where folding a function value stops: the call is one the evaluator can enter, but
+ * the closure's captured value is known only at run time, so there is no constant to produce.
  */
 
-func first_of_list() => int {
-    let step = func (n: int) => int {
-        n + 1
-    }
+func first_of_list(step: (x: int) => int) => int {
     return step(1)
 }
 
-func main() {
+func pick(g: int) => int {
     let t = (10, 20, 30)
-    t.[first_of_list()]
+    return t.[first_of_list(func (n: int) => int {
+        return n + g
+    })]
+}
+
+func main() {
+    pick(2)
 }

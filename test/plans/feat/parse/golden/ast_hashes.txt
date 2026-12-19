@@ -1172,8 +1172,9 @@ f08f16f6bd6547bf ok test/cases/compile/fold_calls/constas.cml
 b4c4766bdc16b97c ok test/cases/compile/fold_calls/depth_limit.cml
 7a28a36e94bf764f ok test/cases/compile/fold_calls/effect.cml
 6de7688b2e63ed11 ok test/cases/compile/fold_calls/folded_once.cml
+314bab30a0e8497a ok test/cases/compile/fold_calls/function_value_is_called.cml
 ab22531bbdfe5a00 ok test/cases/compile/fold_calls/key.cml
-8b1aef17941cab53 ok test/cases/compile/fold_calls/not_evaluable.cml
+664258cfd2bf3697 ok test/cases/compile/fold_calls/not_evaluable.cml
 5487f6c99e4682f9 ok test/cases/compile/fold_calls/recursive.cml
 2ea7e39072fee8b0 ok test/cases/compile/fold_calls/result_kind.cml
 b57c4fa466b39935 no test/cases/compile/fstring/bad_expr.cml

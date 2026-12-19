@@ -116,10 +116,10 @@ using EvalCallResolver = std::function<data_ptr_t(
 using EvalSequenceResolver =
     std::function<std::optional<std::vector<int64_t>>(const GCT::node_ptr_t &)>;
 
-/// A `func` expression the evaluator met while walking a body. It is a value a known array
-/// construction (`map`) applies to its elements, not a constant kind of its own: the names the
-/// closure reads are the environment where the lambda was written, and the body is walked again
-/// with one parameter bound per element. The evaluator that made the closure is kept so the body
+/// A known function value the evaluator met while walking a body: a `func` literal or a name bound
+/// to one. It is not a constant kind of its own: the names the closure reads are the environment
+/// where the lambda was written, and its body is walked again when `map` applies it or when a call
+/// through the value binds its arguments. The evaluator that made the closure is kept so the body
 /// reads names and calls in the same place the lambda was written.
 class ClosureData : public Data {
   public:
@@ -271,10 +271,13 @@ class ConstantEvaluator {
         return evaluator.run();
     }
 
-    /// Evaluates a closure `map` applies to one element: its body is walked where the lambda was
-    /// written, with the names it captured and its parameter bound to `argument`.
-    static data_ptr_t
-    runClosure(const std::shared_ptr<ClosureData> &closure, const std::vector<data_ptr_t> &args) {
+    /// Evaluates a known closure: the body is walked where the lambda was written, with the names
+    /// it captured, its `with` parameters bound to `withArgs` and its ordinary parameters bound
+    /// to `args`. `map` calls it for each element; a call through a function value calls it with
+    /// the arguments the call gives.
+    static data_ptr_t runClosure(
+        const std::shared_ptr<ClosureData> &closure, const std::vector<data_ptr_t> &args,
+        const std::vector<data_ptr_t> &withArgs = {}) {
         if (closure == nullptr || closure->func == nullptr || closure->func->size() < 2) {
             fail(EvalProblem::Construct, {}, "its closure has no body this evaluation can read");
         }
@@ -290,9 +293,26 @@ class ConstantEvaluator {
             fail(EvalProblem::Construct, {}, "its closure has no function type");
         }
         const size_t withCount = type->withTypesCount();
+        for (size_t i = 0; i < withCount && i < withArgs.size(); ++i) {
+            if (withArgs[i] != nullptr) {
+                evaluator.env_[std::string(type->argNameAt(i))] = withArgs[i];
+            }
+        }
         for (size_t i = 0; i < type->normTypesCount() && i < args.size(); ++i) {
             if (args[i] != nullptr) {
-                evaluator.env_[std::string(type->argNameAt(withCount + i))] = args[i];
+                // A value passed at a position whose type is written there takes that type, as
+                // an argument of a declared call does.
+                data_ptr_t value = args[i];
+                Type *formal =
+                    camel::core::type::substituteTypeVars(type->normTypeAt(i), closure->vars);
+                if (formal != nullptr && !containsTypeVar(formal) && value->type() != nullptr &&
+                    value->type()->code() == TypeCode::Array && formal->code() == TypeCode::Array &&
+                    !formal->equals(value->type())) {
+                    if (data_ptr_t converted = convertDataTo(value, formal)) {
+                        value = converted;
+                    }
+                }
+                evaluator.env_[std::string(type->argNameAt(withCount + i))] = value;
             }
         }
         return evaluator.run();
@@ -1208,6 +1228,21 @@ class ConstantEvaluator {
 
     data_ptr_t evalCall(const GCT::node_ptr_t &node) {
         const GCT::node_ptr_t &callee = node->at(0);
+        GCT::node_ptr_t head          = callee;
+        while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
+            head = head->at(0);
+        }
+        // A callee that names a value the evaluation already holds -- a local function value or a
+        // function literal written in place -- is called through that value. A name that may be a
+        // declaration is left to the builder's resolver below.
+        std::shared_ptr<ClosureData> closure;
+        if (head != nullptr && head->type() == GCT::NodeKind::DREF) {
+            if (const auto found = env_.find(head->name()); found != env_.end()) {
+                closure = std::dynamic_pointer_cast<ClosureData>(found->second);
+            }
+        } else if (head != nullptr && head->type() == GCT::NodeKind::FUNC) {
+            closure = std::dynamic_pointer_cast<ClosureData>(eval(head));
+        }
         const std::string name =
             callee->type() == GCT::NodeKind::DREF ? plainName(callee->name()) : std::string{};
         std::vector<data_ptr_t> args;
@@ -1216,6 +1251,33 @@ class ConstantEvaluator {
         }
         if (!name.empty() && isBuiltinOperatorName(name)) {
             return evalBuiltinCall(name, args);
+        }
+        if (closure != nullptr) {
+            std::vector<data_ptr_t> withArgs;
+            for (GCT::node_ptr_t at = callee; at != nullptr && at->type() == GCT::NodeKind::WITH;
+                 at                 = at->at(0)) {
+                for (size_t i = 1; i < at->size(); ++i) {
+                    withArgs.push_back(eval(at->at(i)));
+                }
+            }
+            try {
+                return runClosure(closure, args, withArgs);
+            } catch (const EvalFailure &failure) {
+                // The callee is a function value the build knows, but its body may still read a
+                // value the build does not: a name the closure captured at run time. That is not
+                // an effect of the call and not a bad argument, but a body the build cannot read,
+                // so it is reported as such rather than as an effect or an argument that is not
+                // constant. A failure that already says which construct it stopped at is kept.
+                if (failure.kind == EvalProblem::NameNotConstant) {
+                    throw EvalFailure{
+                        EvalProblem::Construct,
+                        name,
+                        "the callee is a function value whose body reads '" +
+                            (failure.call.empty() ? std::string("a name") : failure.call) +
+                            "', which is not a compile-time constant"};
+                }
+                throw;
+            }
         }
         if (callResolver_ != nullptr) {
             return callResolver_(
