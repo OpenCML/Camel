@@ -192,6 +192,18 @@
             "from": "the CAMEL_PASS_KERNEL macros under src/stdlib/std"
         },
         {
+            "file": "test/passes/test/pass_kernels.test.generated.h",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under test/passes/test"
+        },
+        {
+            "file": "test/passes/test/pass_kernels.test.generated.cpp",
+            "regenerate": "node scripts/generate-pass-kernel-registry.mjs",
+            "check": "node scripts/generate-pass-kernel-registry.mjs --check",
+            "from": "the CAMEL_PASS_KERNEL macros under test/passes/test"
+        },
+        {
             "file": "src/stdlib/std/registrations.gen.h",
             "regenerate": "node scripts/gen-registrations.mjs",
             "check": "node scripts/gen-registrations.mjs --check",
