@@ -1,0 +1,8 @@
+// The entry unit, importing two units whose top levels each hold a value.
+
+import { get_a } from value_lib_a
+import { get_b } from value_lib_b
+
+func main() {
+    println(get_a() + get_b())
+}

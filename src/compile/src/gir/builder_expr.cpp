@@ -575,7 +575,7 @@ node_handle_t Builder::visitNRefNode(const GCT::node_ptr_t &gct) {
             draft.setNodeName(bound.id, camel::core::internSymbol(ident));
         }
     }
-    if (currGraph_ == program_->rootGraph_ && !ident.empty() &&
+    if (atTopLevel() && !ident.empty() &&
         !std::isdigit(static_cast<unsigned char>(ident.front())) && ident.front() != '$') {
         // A value of the top level of the module: what the functions that use it capture. The
         // program's static area holds it from here to the program's end (`kGCNodeFlagStaticHold`),
@@ -841,6 +841,12 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
             for (auto outer = currGraph_; outer != nullptr && !enclosed;
                  outer      = outer->outerGraph()) {
                 enclosed = outer.get() == nodeGraphOf(node);
+            }
+            if (!enclosed && isTopLevelGraph(nodeGraphOf(node))) {
+                for (auto outer = currGraph_; outer != nullptr && !enclosed;
+                     outer      = outer->outerGraph()) {
+                    enclosed = outer.get() == program_->rootGraph_.get();
+                }
             }
             if (!enclosed) {
                 diags_->of(SemanticDiag::RestFunctionNeedsExpansion)

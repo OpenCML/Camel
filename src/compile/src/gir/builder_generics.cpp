@@ -331,8 +331,7 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         tmpl->attrs          = currentAttrs_;
         // A generic function of a namespace (registered at the top level) is in that
         // namespace; one written in a body is where the body is.
-        tmpl->namespacePath =
-            currGraph_ == program_->rootGraph_ ? Reference(name).paths() : namespacePath_;
+        tmpl->namespacePath = atTopLevel() ? Reference(name).paths() : namespacePath_;
         tmpl->usingFrames   = usingFrames_;
         if (const auto *usings = GCT::Tree::of(child)->usingsOf(child)) {
             tmpl->usingFrames.push_back(usings);
@@ -3239,6 +3238,24 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                           : constasValues.empty() ? typeText
                                                                   : typeText + ", " + constasValues;
     const std::string instanceName      = std::format("{}<{}>", tmpl->name, instanceTypes);
+    std::vector<std::string> instanceTypeArgs;
+    for (const auto &[name, bound] : bindings) {
+        if (!isDependentValueBinding(name)) {
+            instanceTypeArgs.push_back(bound->toString());
+        }
+    }
+    std::vector<std::string> instanceConstArgs;
+    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
+        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
+                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
+            continue;
+        }
+        const std::string name(tmpl->funcType->argNameAt(i));
+        const auto found = constas.find(name);
+        if (found != constas.end()) {
+            instanceConstArgs.push_back(constasTextOf(found->second.data));
+        }
+    }
     // A type argument built out of the one an instance on the call cycle already holds asks for
     // an instance at every level (`T`, then `T[]`, then `T[][]`), so the family of instances has
     // no fixed point and no count of them is what bounds it. This is refused where the growth
@@ -3428,21 +3445,25 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             static_cast<OpenFunctionType *>(funcType)->setResources(
                 camel::core::sem::both(funcType->resources(), adopted));
         }
-        const auto graphId     = context_->graphIds().allocate();
-        graph = tmpl->name.empty()
-                    ? createCompileGraph(*context_->sourceContext(), graphId, funcType, currGraph_)
-                    : createCompileGraph(
-                          *context_->sourceContext(),
-                          graphId,
-                          funcType,
-                          currGraph_,
-                          instanceName);
+        const auto graphId          = context_->graphIds().allocate();
+        const bool topLevelInstance = atTopLevel();
+        const compile_graph_ptr_t instanceOuter =
+            topLevelInstance ? program_->rootGraph_ : currGraph_;
+        graph =
+            tmpl->name.empty()
+                ? createCompileGraph(*context_->sourceContext(), graphId, funcType, instanceOuter)
+                : createCompileGraph(
+                      *context_->sourceContext(),
+                      graphId,
+                      funcType,
+                      instanceOuter,
+                      instanceName);
         if (const auto declaring = program_->units_.find(tmpl->module.get());
             declaring != program_->units_.end() && !tmpl->name.empty()) {
             // Shown with the module that declares it (design principles 10.2).
             graph->setName(qualifiedName(*declaring->second, instanceName));
         }
-        if (currGraph_ == program_->rootGraph_) {
+        if (topLevelInstance) {
             // The instance of a top-level generic function belongs to the unit that asked for it:
             // what the instance is made of is the template's body, but which unit's output carries
             // it is answered by who needed it. Where the template was declared is a fact of the
@@ -3454,6 +3475,21 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             program_->rootSubGraphDeclarers_[graph.get()] =
                 declarer != program_->units_.end() ? declarer->second.get() : currentUnit();
             program_->genericInstanceGraphs_.insert(graph.get());
+            if (!tmpl->name.empty()) {
+                ProgramState::GenericInstanceRecord record;
+                record.owner           = currentUnit();
+                record.templateModule  = tmpl->module.get();
+                record.templateName    = tmpl->name;
+                record.instanceName    = instanceName;
+                record.qualifiedName   = graph->name();
+                record.signature       = funcType->toString();
+                record.closedSignature = funcType->closed()->toString();
+                record.typeArgs        = instanceTypeArgs;
+                record.constArgs       = instanceConstArgs;
+                record.graph           = graph;
+                record.named           = true;
+                program_->genericInstances_.push_back(std::move(record));
+            }
         }
         tmpl->instances.push_back({bindings, constas, extents, graph, false});
         // A generic `#impl` function's executor is chosen here, at instantiation, because this

@@ -60,6 +60,49 @@ void Builder::ensureRootGraph() {
     }
 }
 
+bool Builder::isTopLevelGraph(const DraftGraphBuilder *graph) const {
+    if (graph == nullptr) {
+        return false;
+    }
+    if (graph == program_->rootGraph_.get()) {
+        return true;
+    }
+    return camel::runtime::toValue(graph->graphId()) >= kUnitTopGraphIdBase;
+}
+
+bool Builder::atTopLevel() const { return isTopLevelGraph(currGraph_.get()); }
+
+compile_graph_ptr_t Builder::ensureUnitTopGraph(ModuleUnit &unit) {
+    if (unit.entry) {
+        unit.topGraph = program_->rootGraph_;
+        if (unit.topGraph) {
+            unit.topGraphInfo.present    = true;
+            unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
+        }
+        return unit.topGraph;
+    }
+    if (unit.topGraph) {
+        return unit.topGraph;
+    }
+    const auto id = static_cast<camel::runtime::GraphId>(program_->nextUnitTopGraphId_++);
+    auto graph    = createCompileGraph(
+        *context_->sourceContext(),
+        id,
+        FunctionType::create(),
+        nullptr,
+        std::format("__unit_top_{}__", camel::runtime::toValue(id)),
+        {},
+        false);
+    // The top graph is enclosed by the program root without being one of its subgraphs: what it
+    // holds becomes root nodes at the splice, and nothing of it is a graph of the program.
+    graph->setOuterGraph(program_->rootGraph_);
+    unit.topGraph                = graph;
+    unit.topGraphInfo.present    = true;
+    unit.topGraphInfo.topGraphId = camel::runtime::toValue(id);
+    unit.topGraphInfo.nodeMap.clear();
+    return unit.topGraph;
+}
+
 void Builder::buildEntryCall() {
     // A program is entered at `main`; a library built as a program of its own (buildLibraryEntry)
     // at the function the caller runs, which is an ordinary top-level function of the module.
@@ -367,16 +410,17 @@ compile_graph_ptr_t Builder::enterScope(
     // never be reused here (staticAccessCache_).
     staticAccessCache_.clear();
     std::string scopeName = name;
+    const bool topLevel             = atTopLevel();
+    const compile_graph_ptr_t outer = topLevel ? program_->rootGraph_ : currGraph_;
     if (name.empty()) {
-        const bool atRoot = currGraph_ == program_->rootGraph_;
-        currGraph_        = createCompileGraph(
+        currGraph_ = createCompileGraph(
             *context_->sourceContext(),
             context_->graphIds().allocate(),
             funcType,
-            currGraph_,
+            outer,
             "",
             parameterOrigins);
-        if (atRoot) {
+        if (topLevel) {
             program_->rootSubGraphOwners_[currGraph_.get()] = currentUnit();
             noteUnitBuilt(currentUnit());
         }
@@ -400,11 +444,11 @@ compile_graph_ptr_t Builder::enterScope(
                 *context_->sourceContext(),
                 context_->graphIds().allocate(),
                 funcType,
-                currGraph_,
+                outer,
                 name,
                 parameterOrigins);
             insertGraph(name, found);
-            if (currGraph_ == program_->rootGraph_) {
+            if (topLevel) {
                 program_->rootSubGraphOwners_[found.get()] = currentUnit();
                 noteUnitBuilt(currentUnit());
             }
