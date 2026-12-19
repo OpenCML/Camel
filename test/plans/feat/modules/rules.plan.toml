@@ -2023,3 +2023,25 @@ expect_exit = 0
 expect_stdout_contains = ["before 4 4\nafter 4 4\nvalue 8\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_array"
+desc = "An array the left side matched as a `const` is a compile-time value for the right side: a static call that spreads it into a literal and folds a `static loop` over the result is unrolled while the replacement is built, and the rewritten program prints the value the folded right side gives."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_array.cml"
+args = ["${case}", "rules_static_array::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout = "20\n"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_array_refused"
+desc = "An array of tuples is not a compile-time value: a rule whose right side reads such an array as a `const` abandons the application, its `why_not` names the matched value and the reason, and the program keeps the call it could not rewrite."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_array_refused.cml"
+args = ["${case}", "rules_static_array_refused::why_not_refused", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["11\n", "matched value of 'xs'", "its right side"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]

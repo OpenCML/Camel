@@ -1,0 +1,22 @@
+/**
+ * A `static loop` whose state is an array grows that array a round at a time: the initial value is
+ * an empty array, the body is a spread that keeps the rounds before it and adds the round's value,
+ * and the loop's value is the array of every round. The rounds come from a constant interval or
+ * from the positions of an array whose extent is stated, so the loop is known wherever it is
+ * written and its value is the array every round gives.
+ */
+
+func squares() => int[] {
+    return static loop acc: int[] = [] for i in 0 .. 4 do [...acc, i * i]
+}
+
+func doubled(xs: int[3]) => int[] {
+    return static loop acc: int[] = [] for j in indices xs do [...acc, xs[j] * 2]
+}
+
+func main() sync {
+    let a = static squares()
+    println(len(a), a[0], a[1], a[2], a[3])
+    let b = static doubled([3, 1, 4])
+    println(len(b), b[0], b[1], b[2])
+}

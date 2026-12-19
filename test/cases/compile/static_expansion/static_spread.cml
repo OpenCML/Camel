@@ -1,0 +1,27 @@
+/**
+ * An array literal with a spread is a compile-time value when the array it spreads is known: the
+ * value is the written items and the spread's elements, in the order they stand. The value can be
+ * the result of a static call, the argument of one, or a literal written inside a function the
+ * call folds. The spread keeps the elements' own type, as the run-time literal does.
+ */
+
+func count(xs: int[]) => int {
+    return len([0, ...xs, 9])
+}
+
+func joined(xs: int[], ys: int[]) => int[] {
+    return [...xs, 7, ...ys]
+}
+
+func at(xs: int[], i: int) => int {
+    return xs[i]
+}
+
+func main() sync {
+    let a = static joined([1, 2], [3, 4])
+    println(len(a), a[0], a[1], a[2], a[3], a[4])
+    let b = static joined([], [8])
+    println(len(b), b[0], b[1])
+    println(static count([5, 6]))
+    println(static at([0, ...[5, 6], 9], 2))
+}

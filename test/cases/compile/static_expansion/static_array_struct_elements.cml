@@ -1,0 +1,16 @@
+/**
+ * An array of structs is not a compile-time value this build holds: only arrays of numbers,
+ * strings and such arrays are. A marked `static` call whose declared result is such an array is
+ * refused where it stands; it is not left as a call to run later.
+ */
+
+type P = { x: int }
+
+func ps() => P[] {
+    return [{ x: 1 }, { x: 2 }]
+}
+
+func main() {
+    let p = static ps()
+    println(len(p))
+}
