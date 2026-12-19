@@ -4,8 +4,9 @@ tier = "fast"
 tags = ["feat", "effects", "resources", "runtime", "compile"]
 
 # Effect masking (design principles 3.3) is implemented twice today: in the builder's resource walk
-# (src/compile/src/gir/builder_resources.cpp#placeCapturedUse, #placeCalleeCapture, #typeCarriesFunction,
-# #bodyResultCanHoldAFunction) and in the runtime's (src/kernel/runtime/resources.cpp#FootprintWalk, which
+# (src/compile/src/gir/effect_analysis.cpp#placeCapturedUse, #placeCalleeCapture,
+# src/compile/src/gir/builder_helpers.h#typeCarriesFunction) and in the runtime's
+# (src/kernel/runtime/resources.cpp#FootprintWalk, which
 # drops an access whose origin is Fresh, and #call). R3 replaces both with one analysis; until then
 # this plan is the guard the author's review of 2026-11-14 (origin/fsh-dev f3be47bf3) asked for:
 #
