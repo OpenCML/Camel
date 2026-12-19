@@ -78,6 +78,28 @@ std::string constasKeyOf(const data_ptr_t &data) {
     return data != nullptr ? data->toString() : std::string("?");
 }
 
+/// The namespace path of a generic template: the name carries it when the declaration is written
+/// at the top level of a namespace, and the current path carries it when the body is inside one.
+std::vector<std::string> templateNamespaceOf(const GenericTemplate &tmpl) {
+    const Reference reference(tmpl.name);
+    return reference.plain() ? tmpl.namespacePath : reference.paths();
+}
+
+/// The base name of a generic template, without the namespace its declaration is in.
+std::string templateBaseNameOf(const GenericTemplate &tmpl) { return Reference(tmpl.name).ident(); }
+
+/// The template's qualified name inside its module: namespace path and base name, without the
+/// module. The module is the other half of the instance key.
+std::string templateQualifiedNameOf(const GenericTemplate &tmpl) {
+    const std::vector<std::string> path = templateNamespaceOf(tmpl);
+    std::string qualified;
+    for (const std::string &part : path) {
+        qualified += part + "::";
+    }
+    qualified += templateBaseNameOf(tmpl);
+    return qualified;
+}
+
 /// The value as an instance name shows it: strings quoted, so that `f("w")` is `f<"w">`.
 std::string constasTextOf(const data_ptr_t &data) {
     if (std::dynamic_pointer_cast<StringData>(data)) {
@@ -3198,6 +3220,22 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                     .commit(tmpl->name, typeBindingsToString(bindings));
                 throw BuildAbortException();
             }
+            // An instance is one graph whichever unit asked for it. The unit that asked first
+            // owns it; every later requester is recorded on the same record so the merged table
+            // names all of them.
+            if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
+                const std::string requester = currentUnit()->module->name();
+                for (auto &record : program_->genericInstances_) {
+                    if (record.graph.get() != instance.graph.get()) {
+                        continue;
+                    }
+                    if (std::find(record.requesters.begin(), record.requesters.end(), requester) ==
+                        record.requesters.end()) {
+                        record.requesters.push_back(requester);
+                    }
+                    break;
+                }
+            }
             return instance.graph;
         }
     }
@@ -3477,17 +3515,24 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             program_->genericInstanceGraphs_.insert(graph.get());
             if (!tmpl->name.empty()) {
                 ProgramState::GenericInstanceRecord record;
-                record.owner           = currentUnit();
-                record.templateModule  = tmpl->module.get();
-                record.templateName    = tmpl->name;
+                record.owner                 = currentUnit();
+                record.templateModule        = tmpl->module.get();
+                record.templateName          = templateBaseNameOf(*tmpl);
+                record.templateNamespace     = templateNamespaceOf(*tmpl);
+                record.templateQualifiedName = templateQualifiedNameOf(*tmpl);
+                record.templateSignature =
+                    tmpl->funcType != nullptr ? tmpl->funcType->toString() : std::string();
                 record.instanceName    = instanceName;
                 record.qualifiedName   = graph->name();
                 record.signature       = funcType->toString();
                 record.closedSignature = funcType->closed()->toString();
                 record.typeArgs        = instanceTypeArgs;
                 record.constArgs       = instanceConstArgs;
-                record.graph           = graph;
-                record.named           = true;
+                if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
+                    record.requesters.push_back(currentUnit()->module->name());
+                }
+                record.graph = graph;
+                record.named = true;
                 program_->genericInstances_.push_back(std::move(record));
             }
         }

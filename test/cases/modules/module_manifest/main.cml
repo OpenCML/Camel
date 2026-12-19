@@ -1,0 +1,11 @@
+import use_a
+import use_b
+import use_re
+
+func main() sync {
+    println(use_re::sum_points())
+    println(use_a::yes)
+    println(use_a::no)
+    println(use_b::again)
+    println(use_a::word)
+}

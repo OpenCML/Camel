@@ -238,7 +238,9 @@ class Builder {
     /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
     /// once the final rows are in place.
     std::vector<UnitManifest> unitManifests();
-    /// The same rows grouped into one table per module, plus the program-wide module-to-unit map.
+    /// The same rows grouped into one table per module (an instance in its template's module),
+    /// the program-wide instance table merged by instance key, and the program-wide
+    /// module-to-unit map.
     ProgramManifest programManifest();
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
@@ -446,9 +448,20 @@ class Builder {
         struct InstanceRow {
             /// The table this row belongs to: the template's module, the owner of the environment.
             std::string module;
+            /// The environment-table key: the template's module, qualified name and overload
+            /// signature, its type and constant arguments, and its kind, length-prefixed.
             std::string key;
             std::string templateModule;
+            /// The base name of the template, without its namespace.
             std::string templateName;
+            /// The namespace path of the template, from the module outward.
+            std::vector<std::string> templateNamespace;
+            /// The template's qualified name inside its module (`Tools::choose`).
+            std::string templateQualifiedName;
+            /// The overload signature the template was declared with, before instantiation.
+            std::string templateSignature;
+            /// The module whose unit owns the instance graph (the unit that asked for it).
+            std::string ownerModule;
             std::string instanceName;
             std::string qualifiedName;
             std::string signature;
@@ -497,12 +510,23 @@ class Builder {
             std::vector<std::pair<std::uint32_t, std::uint32_t>> nodeMap;
         };
         struct ModuleRef {
+            /// The unit whose graph makes the reference.
             std::string module;
+            /// The module of the graph the reference names: the declaring module of a function,
+            /// the template's module of an instance, and the module that actually holds a value
+            /// reached through an alias or a re-export.
             std::string targetModule;
+            /// The module key of the unit that holds the target; with one unit per module this
+            /// follows the target module.
             std::string targetUnitModule;
+            /// The referencing graph's program number for a graph reference; zero for a syntax
+            /// import.
             std::uint32_t graphId = 0;
             bool syntaxImport     = false;
+            /// A capture port binds a top-level value of another module.
             bool graphRef         = false;
+            /// A graph names a top-level function or generic instance of another module.
+            bool nameRef = false;
         };
 
         bool filled = false;
@@ -532,7 +556,12 @@ class Builder {
 
     struct ProgramManifest {
         std::vector<UnitManifest> units;
+        /// Each module's table, including the instances of its generic templates that another
+        /// unit asked for.
         std::map<std::string, ModuleTable> moduleTables;
+        /// The program-wide instance table after merging by key: key -> the first graph and all
+        /// the units that asked for it.
+        std::map<std::string, UnitManifest::InstanceRow> mergedInstances;
         /// Program-wide module key -> the module key of the unit that declares it.
         std::map<std::string, std::string> moduleUnits;
     };
@@ -886,6 +915,9 @@ class Builder {
     void fillUnitManifests(const std::vector<ModuleUnit *> &order);
     // The per-unit top-segment reading: `top nodes N copied M; root nodes R`.
     void reportUnitRoots() const;
+    // The program-wide manifest reading at the manifest log level: each module table and the
+    // merged instance table. Reads the same in-memory rows `programManifest()` returns.
+    void reportProgramManifest();
     // Builds the body of the top-level function `graph` unless it is built or being built (a
     // recursive call). An error in it is reported and leaves the caller's build going.
     void ensureFunctionBuilt(const compile_graph_ptr_t &graph);
@@ -5221,12 +5253,17 @@ class Builder {
             const ModuleUnit *owner                           = nullptr;
             const camel::core::module::Module *templateModule = nullptr;
             std::string templateName;
+            std::vector<std::string> templateNamespace;
+            std::string templateQualifiedName;
+            std::string templateSignature;
             std::string instanceName;
             std::string qualifiedName;
             std::string signature;
             std::string closedSignature;
             std::vector<std::string> typeArgs;
             std::vector<std::string> constArgs;
+            /// Every unit that asked for this instance, the owner first.
+            std::vector<std::string> requesters;
             compile_graph_ptr_t graph;
             bool named = false;
         };
@@ -5338,6 +5375,10 @@ class Builder {
         // The link table of the units whose graphs came from a body. It is the program's, like the
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
+        // The runtime program whose loaded bodies are being linked, for the manifest's graph
+        // reference rows while `loadCachedUnitBodies` fills them. It is not a cache-body input:
+        // the rows read its graphs and are thrown away; no manifest row is encoded.
+        const camel::runtime::Program *runtimeProgram_ = nullptr;
         // The module cache belongs to the entry program's build: a library build or a program of
         // its own numbers its graphs afresh and is encoded without the entry program's numbers, so
         // it neither takes a body nor writes one. `cacheReadEnabled_` says a build of the entry

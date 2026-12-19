@@ -1,0 +1,8 @@
+// A namespaced generic template with both a type parameter and a compile-time value parameter.
+// Two instances can share the template and the type argument and differ only in the constant.
+
+namespace Tools {
+    export func choose::<T>(constas pick: bool, x: T) => T {
+        return x
+    }
+}

@@ -1,0 +1,10 @@
+// Re-exports the type under another name. `use_re` imports only this module; the operator of
+// the type is declared in `leaf`.
+
+import leaf
+
+export type P = leaf::Point
+
+export func mk(x: int, y: int) => P {
+    return { x: x, y: y }
+}
