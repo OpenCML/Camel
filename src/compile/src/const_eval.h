@@ -25,6 +25,7 @@
 #pragma once
 
 #include "camel/compile/gct.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
 #include "gct/const_value.h"
 
@@ -47,6 +48,8 @@
 #include <cstdint>
 #include <format>
 #include <functional>
+#include <limits>
+#include <memory>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -112,17 +115,68 @@ using EvalCallResolver = std::function<data_ptr_t(
 /// as nothing.
 using EvalSequenceResolver =
     std::function<std::optional<std::vector<int64_t>>(const GCT::node_ptr_t &)>;
+
+/// A `func` expression the evaluator met while walking a body. It is a value a known array
+/// construction (`map`) applies to its elements, not a constant kind of its own: the names the
+/// closure reads are the environment where the lambda was written, and the body is walked again
+/// with one parameter bound per element. The evaluator that made the closure is kept so the body
+/// reads names and calls in the same place the lambda was written.
+class ClosureData : public Data {
+  public:
+    ClosureData(
+        GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
+        std::unordered_map<std::string, Type *> typeEnv, EvalDataResolver dataResolver,
+        EvalCallResolver callResolver, EvalSequenceResolver sequenceResolver, size_t depth)
+        : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
+          func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
+          typeEnv(std::move(typeEnv)), dataResolver(std::move(dataResolver)),
+          callResolver(std::move(callResolver)), sequenceResolver(std::move(sequenceResolver)),
+          depth(depth) {}
+
+    bool equals(const data_ptr_t &other) const override { return other.get() == this; }
+    data_ptr_t clone(bool) const override {
+        return std::make_shared<ClosureData>(
+            func,
+            vars,
+            env,
+            typeEnv,
+            dataResolver,
+            callResolver,
+            sequenceResolver,
+            depth);
+    }
+    const std::string toString() const override { return "<closure>"; }
+    data_ptr_t convertTo(Type *type) override {
+        return type != nullptr && type == type_ ? shared_from_this() : nullptr;
+    }
+
+    GCT::node_ptr_t func;
+    type_bindings_t vars;
+    std::unordered_map<std::string, data_ptr_t> env;
+    std::unordered_map<std::string, Type *> typeEnv;
+    EvalDataResolver dataResolver;
+    EvalCallResolver callResolver;
+    EvalSequenceResolver sequenceResolver;
+    size_t depth = 0;
+};
+
 /// The name an operator was written under, without the builtin prefix.
 std::string plainName(const std::string &written);
 data_ptr_t makeBool(bool value);
 bool asBool(const data_ptr_t &data, bool &value);
-/// Whether a value of this type can be a compile-time constant at all: a number, a bool or a
-/// string. A composite, a function or a handle cannot (nothing would hold its identity).
+/// Whether a value of this type can be a compile-time constant at all: a number, a bool, a
+/// string, or an array of those (a fixed rank with constant extents, or a one-dimensional array
+/// whose length the value states). A tuple, a struct, a function or a handle cannot.
 bool isConstantKind(Type *type);
-/// A tag argument is a place (`Place`) or another closed value of the design: a struct or a
-/// tuple of constant leaves. Only the tag-argument evaluation opts into this; a `when` condition
-/// and a constant call still read a scalar.
+/// A tag argument is a place (`Place`) or another closed value of the design: a struct, a tuple
+/// or a fixed-length array of constant leaves. Only the tag-argument evaluation opts into this; a
+/// `when` condition and a constant call still read a scalar unless the call's result kind says
+/// otherwise.
 bool isCompositeConstantKind(Type *type);
+/// Whether `data` is a resolved array value whose every element is a constant leaf or a constant
+/// array. A rank-zero value and an array with holes are not values the evaluator hands a
+/// compiled step.
+bool isConstantArrayValue(const data_ptr_t &data);
 /// The exact value of a typed constant, and the text of a string constant.
 std::optional<literal::Value> literalOf(const data_ptr_t &data);
 std::optional<std::string> stringOf(const data_ptr_t &data);
@@ -199,6 +253,45 @@ class ConstantEvaluator {
         }
         for (size_t i = 0; i < type->normTypesCount() && i < args.size(); ++i) {
             if (args[i] != nullptr) {
+                // A value passed at a position whose type is written there takes that type: an
+                // empty literal is a value of no element type until the position gives it one,
+                // and the body reads the parameter as the type it was declared with.
+                data_ptr_t value = args[i];
+                Type *formal     = camel::core::type::substituteTypeVars(type->normTypeAt(i), vars);
+                if (formal != nullptr && !containsTypeVar(formal) && value->type() != nullptr &&
+                    value->type()->code() == TypeCode::Array && formal->code() == TypeCode::Array &&
+                    !formal->equals(value->type())) {
+                    if (data_ptr_t converted = convertDataTo(value, formal)) {
+                        value = converted;
+                    }
+                }
+                evaluator.env_[std::string(type->argNameAt(withCount + i))] = value;
+            }
+        }
+        return evaluator.run();
+    }
+
+    /// Evaluates a closure `map` applies to one element: its body is walked where the lambda was
+    /// written, with the names it captured and its parameter bound to `argument`.
+    static data_ptr_t
+    runClosure(const std::shared_ptr<ClosureData> &closure, const std::vector<data_ptr_t> &args) {
+        if (closure == nullptr || closure->func == nullptr || closure->func->size() < 2) {
+            fail(EvalProblem::Construct, {}, "its closure has no body this evaluation can read");
+        }
+        ConstantEvaluator evaluator(closure->func->at(1), closure->vars);
+        evaluator.env_              = closure->env;
+        evaluator.typeEnv_          = closure->typeEnv;
+        evaluator.dataResolver_     = closure->dataResolver;
+        evaluator.callResolver_     = closure->callResolver;
+        evaluator.sequenceResolver_ = closure->sequenceResolver;
+        evaluator.depth_            = closure->depth + 1;
+        FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
+        if (type == nullptr) {
+            fail(EvalProblem::Construct, {}, "its closure has no function type");
+        }
+        const size_t withCount = type->withTypesCount();
+        for (size_t i = 0; i < type->normTypesCount() && i < args.size(); ++i) {
+            if (args[i] != nullptr) {
                 evaluator.env_[std::string(type->argNameAt(withCount + i))] = args[i];
             }
         }
@@ -271,6 +364,185 @@ class ConstantEvaluator {
         return all;
     }
 
+    // An element of a composite literal as the value it names. A computed element is a reference
+    // the enclosing execution node binds, or one the caller's resolver answers; a literal is
+    // shared by every call of its function, so a resolved value is always rebuilt as a copy.
+    data_ptr_t resolveElement(const data_ptr_t &element) {
+        if (element == nullptr) {
+            return nullptr;
+        }
+        if (const auto ref = std::dynamic_pointer_cast<RefData>(element)) {
+            const auto found = env_.find(ref->ref());
+            if (found != env_.end()) {
+                return resolveData(found->second);
+            }
+            // An array or tuple literal at a call argument is not inside an execution node that
+            // binds its computed elements: the caller's resolver answers the names the literal
+            // wrote, like it answers any other name the argument reads.
+            if (dataResolver_ != nullptr) {
+                if (data_ptr_t resolved = dataResolver_(ref->ref())) {
+                    return resolveData(resolved);
+                }
+            }
+            fail(
+                EvalProblem::NameNotConstant,
+                ref->ref(),
+                "it reads '" + ref->ref() + "', which is not a compile-time constant");
+        }
+        return resolveData(element);
+    }
+
+    /// An array from values already named: its element type is the one the position states, or
+    /// the values' own, and its extents are the stated ones, or the length its values give a
+    /// rank-one position with an open extent. Values of another element type are converted where
+    /// the type layer has that conversion.
+    data_ptr_t arrayFromValues(const ArrayType *arrayType, const std::vector<data_ptr_t> &values) {
+        ArrayDataFactory factory;
+        Type *elemType          = arrayType->elemType();
+        const bool concreteElem = elemType != nullptr && elemType->code() != TypeCode::Ref &&
+                                  elemType->code() != TypeCode::Void && !containsTypeVar(elemType);
+        if (concreteElem) {
+            factory.setElemType(elemType);
+        }
+        const auto extents      = arrayType->extents();
+        bool allConstantExtents = !extents.empty();
+        for (const ExtentForm &extent : extents) {
+            allConstantExtents = allConstantExtents && extent.isConstant();
+        }
+        std::vector<int64_t> statedExtents;
+        if (allConstantExtents) {
+            statedExtents.reserve(extents.size());
+            for (const ExtentForm &extent : extents) {
+                statedExtents.push_back(extent.constant());
+            }
+        }
+        for (const data_ptr_t &source : values) {
+            if (source == nullptr || source->type() == nullptr) {
+                fail(EvalProblem::Construct, {}, "an element of the literal has no value");
+            }
+            data_ptr_t value = source;
+            if (concreteElem && !elemType->equals(value->type())) {
+                if (elemType->code() == TypeCode::Array &&
+                    elemType->assignableFrom(value->type())) {
+                    // Keep a nested array's own concrete shape; the element position's open type
+                    // says the rank, and the value says the extent.
+                } else {
+                    data_ptr_t converted = convertDataTo(value, elemType);
+                    if (converted == nullptr) {
+                        fail(
+                            EvalProblem::Construct,
+                            {},
+                            "an element of the literal does not fit '" + elemType->toString() +
+                                "'");
+                    }
+                    value = converted;
+                }
+            }
+            factory.add(value);
+        }
+        if (statedExtents.empty() && !arrayType->anyRank() && arrayType->rank() == 1 &&
+            extents.size() == 1) {
+            // Rank one with an open extent: the elements the value has are its length.
+            statedExtents.push_back(static_cast<int64_t>(values.size()));
+        }
+        if (!statedExtents.empty()) {
+            factory.setExtents(statedExtents);
+        }
+        return factory.build();
+    }
+
+    /// An array literal with a spread: its items are the written values and the elements of each
+    /// spread's array, in the order they stand. The graph builder joins the pieces at run time;
+    /// here each piece is known, so the value is the concatenation. A spread whose operand has no
+    /// array value, or an array of another element type, is not a value this evaluation forms.
+    data_ptr_t resolveSpreadLiteral(const GCT::node_ptr_t &node, const data_ptr_t &data) {
+        const auto *tree        = GCT::Tree::of(node);
+        const auto *spreads     = tree->spreadItemsOf(data);
+        const auto *deferredRaw = tree->deferredItemsOf(data);
+        const auto array        = std::static_pointer_cast<ArrayData>(data);
+        const auto *arrayType   = asArrayType(data->type());
+        if (arrayType == nullptr) {
+            fail(EvalProblem::Construct, {}, "an array literal has no array type");
+        }
+        if (array->isRankZero()) {
+            fail(
+                EvalProblem::Construct,
+                {},
+                "a rank-zero array is not a value this evaluation resolves");
+        }
+        std::unordered_map<size_t, size_t> spreadAt;
+        for (size_t i = 0; spreads != nullptr && i < spreads->size(); ++i) {
+            spreadAt[(*spreads)[i].index] = i;
+        }
+        std::unordered_map<size_t, GCT::node_ptr_t> deferredAt;
+        for (size_t i = 0; deferredRaw != nullptr && i < deferredRaw->size(); ++i) {
+            deferredAt[(*deferredRaw)[i].index] = (*deferredRaw)[i].expr;
+        }
+        Type *elemType = arrayType->elemType();
+        // A literal the front end leaves without an element type takes the type its known values
+        // give it. Only a literal whose element type is stated can say a spread's elements have
+        // another type than its own.
+        const bool concreteElem = elemType != nullptr && elemType->code() != TypeCode::Ref &&
+                                  elemType->code() != TypeCode::Void && !containsTypeVar(elemType);
+        std::vector<data_ptr_t> values;
+        values.reserve(array->raw().size());
+        for (size_t i = 0; i < array->raw().size(); ++i) {
+            if (const auto spread = spreadAt.find(i); spread != spreadAt.end()) {
+                const GCT::node_ptr_t &operand = (*spreads)[spread->second].operand;
+                if (operand == nullptr) {
+                    fail(EvalProblem::Construct, {}, "a spread of the literal has no operand");
+                }
+                const data_ptr_t spreadValue = resolveData(eval(operand));
+                const auto spreadArray       = std::dynamic_pointer_cast<ArrayData>(spreadValue);
+                if (spreadArray == nullptr || spreadArray->type() == nullptr ||
+                    spreadArray->type()->code() != TypeCode::Array) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "a spread of the literal is not an array whose elements are known");
+                }
+                const auto *spreadType = asArrayType(spreadArray->type());
+                if (spreadType == nullptr || spreadType->rank() != 1 || spreadArray->isRankZero() ||
+                    !spreadArray->resolved()) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "a spread of the literal is an array whose length this evaluation does not "
+                        "know");
+                }
+                if (concreteElem && (spreadType->elemType() == nullptr ||
+                                     !elemType->equals(spreadType->elemType()))) {
+                    fail(
+                        EvalProblem::Construct,
+                        {},
+                        "a spread of the literal has elements of another type than the literal");
+                }
+                for (const data_ptr_t &element : spreadArray->raw()) {
+                    data_ptr_t value = resolveElement(element);
+                    if (value == nullptr) {
+                        fail(EvalProblem::Construct, {}, "an element of a spread has no value");
+                    }
+                    values.push_back(std::move(value));
+                }
+                continue;
+            }
+            if (const auto deferred = deferredAt.find(i); deferred != deferredAt.end()) {
+                data_ptr_t value = resolveElement(eval(deferred->second));
+                if (value == nullptr) {
+                    fail(EvalProblem::Construct, {}, "an element of the literal has no value");
+                }
+                values.push_back(std::move(value));
+                continue;
+            }
+            data_ptr_t value = resolveElement(array->raw()[i]);
+            if (value == nullptr) {
+                fail(EvalProblem::Construct, {}, "an element of the literal has no value");
+            }
+            values.push_back(std::move(value));
+        }
+        return arrayFromValues(arrayType, values);
+    }
+
     // The value of a composite literal whose fields came from computed nodes: the GCT keeps the
     // field values as reference names, and the enclosing execution node binds each name to the
     // value it computed. The literal itself is shared by every call of the function, so the
@@ -281,25 +553,15 @@ class ConstantEvaluator {
     // constant literal is returned as it is.
     data_ptr_t resolveData(const data_ptr_t &data) {
         const auto composite = std::dynamic_pointer_cast<CompositeData>(data);
-        if (composite == nullptr || composite->resolved()) {
+        if (composite == nullptr) {
             return data;
         }
-        const auto resolveElement = [&](const data_ptr_t &element) -> data_ptr_t {
-            if (element == nullptr) {
-                return nullptr;
-            }
-            if (const auto ref = std::dynamic_pointer_cast<RefData>(element)) {
-                const auto found = env_.find(ref->ref());
-                if (found == env_.end()) {
-                    fail(
-                        EvalProblem::NameNotConstant,
-                        ref->ref(),
-                        "it reads '" + ref->ref() + "', which is not a compile-time constant");
-                }
-                return resolveData(found->second);
-            }
-            return resolveData(element);
-        };
+        // An array is rebuilt even when its elements are all values: a literal is written with
+        // an open rank-one type, and its value's shape is the length its elements give it. A
+        // resolved tuple or struct has no shape to add.
+        if (composite->resolved() && std::dynamic_pointer_cast<ArrayData>(data) == nullptr) {
+            return data;
+        }
         if (data->type() != nullptr && data->type()->code() == TypeCode::Struct) {
             const auto *structType = static_cast<const StructType *>(data->type());
             const auto fields      = std::static_pointer_cast<StructData>(data);
@@ -342,6 +604,29 @@ class ConstantEvaluator {
             }
             return factory.build();
         }
+        if (data->type() != nullptr && data->type()->code() == TypeCode::Array) {
+            const auto *arrayType = asArrayType(data->type());
+            const auto array      = std::static_pointer_cast<ArrayData>(data);
+            if (arrayType == nullptr) {
+                fail(EvalProblem::Construct, {}, "an array literal has no array type");
+            }
+            if (array->isRankZero()) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "a rank-zero array is not a value this evaluation resolves");
+            }
+            std::vector<data_ptr_t> values;
+            values.reserve(array->raw().size());
+            for (const data_ptr_t &element : array->raw()) {
+                data_ptr_t value = resolveElement(element);
+                if (value == nullptr) {
+                    fail(EvalProblem::Construct, {}, "an element of the literal has no value");
+                }
+                values.push_back(std::move(value));
+            }
+            return arrayFromValues(arrayType, values);
+        }
         const data_ptr_t copy    = data->clone(true);
         const auto copyComposite = std::dynamic_pointer_cast<CompositeData>(copy);
         std::vector<data_ptr_t> values;
@@ -367,8 +652,14 @@ class ConstantEvaluator {
         }
         using Kind = GCT::NodeKind;
         switch (node->type()) {
-        case Kind::DATA:
-            return resolveData(node->data());
+        case Kind::DATA: {
+            const data_ptr_t &data = node->data();
+            if (const auto *spreads = GCT::Tree::of(node)->spreadItemsOf(data);
+                spreads != nullptr && !spreads->empty()) {
+                return resolveSpreadLiteral(node, data);
+            }
+            return resolveData(data);
+        }
         case Kind::TYPE:
             return nullptr;
         case Kind::DREF: {
@@ -434,6 +725,8 @@ class ConstantEvaluator {
             return evalStaticAccess(node);
         case Kind::SCOMP:
             return evalComprehension(node);
+        case Kind::COMPREHENSION:
+            return evalEach(node);
         case Kind::LINK:
             return evalCall(node);
         case Kind::TAPP:
@@ -441,6 +734,16 @@ class ConstantEvaluator {
                 EvalProblem::Construct,
                 {},
                 "it applies type arguments to a function outside a call");
+        case Kind::FUNC:
+            return std::make_shared<ClosureData>(
+                node,
+                vars_,
+                env_,
+                typeEnv_,
+                dataResolver_,
+                callResolver_,
+                sequenceResolver_,
+                depth_);
         default:
             fail(
                 EvalProblem::Construct,
@@ -525,20 +828,52 @@ class ConstantEvaluator {
         }
         if (byIndices) {
             const data_ptr_t data = eval(operand);
-            const auto tuple      = std::dynamic_pointer_cast<TupleData>(data);
-            if (tuple == nullptr) {
+            if (const auto tuple = std::dynamic_pointer_cast<TupleData>(data)) {
+                for (size_t i = 0; i < tuple->size(); ++i) {
+                    const data_ptr_t element = tuple->get(i);
+                    round(
+                        std::to_string(i),
+                        i,
+                        element != nullptr ? element->type() : nullptr,
+                        nullptr);
+                }
+                return;
+            }
+            const auto array = std::dynamic_pointer_cast<ArrayData>(data);
+            if (array == nullptr || array->type() == nullptr ||
+                array->type()->code() != TypeCode::Array) {
                 fail(
                     EvalProblem::Construct,
                     {},
-                    "it walks 'indices' of a value that is not a tuple");
+                    "it walks 'indices' of a value that is not a tuple or an array");
             }
-            for (size_t i = 0; i < tuple->size(); ++i) {
-                const data_ptr_t element = tuple->get(i);
-                round(
-                    std::to_string(i),
-                    i,
-                    element != nullptr ? element->type() : nullptr,
-                    nullptr);
+            if (!array->resolved() || array->isRankZero()) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it walks 'indices' of an array that has no resolved positions here");
+            }
+            const auto *arrayType = asArrayType(array->type());
+            if (arrayType == nullptr || arrayType->anyRank() || arrayType->extents().empty()) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it walks 'indices' of an array whose rank the build does not know");
+            }
+            size_t count      = array->raw().size();
+            const auto &first = arrayType->extents()[0];
+            if (first.isConstant()) {
+                count = static_cast<size_t>(first.constant());
+            } else if (arrayType->rank() != 1) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it walks 'indices' of an array whose length the build does not know");
+            }
+            Type *elementType =
+                arrayType->rank() == 1 ? arrayType->elemType() : arrayType->elementAlongAxis(0);
+            for (size_t i = 0; i < count; ++i) {
+                round(std::to_string(i), i, elementType, nullptr);
             }
             return;
         }
@@ -624,6 +959,19 @@ class ConstantEvaluator {
         const auto saved            = env_;
         const auto savedTypes       = typeEnv_;
         data_ptr_t state            = eval(node->staticLoopInitial(0));
+        if (const GCT::node_ptr_t stateTypeNode = node->staticLoopStateType(0);
+            stateTypeNode != nullptr && state != nullptr && state->type() != nullptr) {
+            // The head states the type the state has in each round; an empty literal's value is
+            // given that element type here, as a run-time store into the state would give it.
+            Type *stateType = bound(stateTypeNode->dataType());
+            if (stateType != nullptr && !containsTypeVar(stateType) &&
+                stateType->code() == TypeCode::Array && state->type()->code() == TypeCode::Array &&
+                !stateType->equals(state->type())) {
+                if (data_ptr_t converted = convertDataTo(state, stateType)) {
+                    state = converted;
+                }
+            }
+        }
         walkRounds(
             node->staticLoopOperand(),
             byIndices,
@@ -791,6 +1139,67 @@ class ConstantEvaluator {
             }
             return *data;
         }
+        if (name == "__idx__") {
+            if (args.size() < 2 || args.size() > 3) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    "a subscript does not have the operands it needs");
+            }
+            const auto array = std::dynamic_pointer_cast<ArrayData>(args[0]);
+            if (array == nullptr || array->type() == nullptr ||
+                array->type()->code() != TypeCode::Array) {
+                fail(EvalProblem::Construct, name, "it subscripts a value that is not an array");
+            }
+            if (!array->resolved()) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    "it subscripts an array whose elements are not resolved");
+            }
+            if (array->isRankZero()) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    "a value of rank zero has no positions to index");
+            }
+            const auto *arrayType = asArrayType(array->type());
+            if (args.size() == 3) {
+                const auto axisData = std::dynamic_pointer_cast<PrimaryData<int64_t>>(args[2]);
+                if (axisData == nullptr || axisData->data() != 0) {
+                    fail(
+                        EvalProblem::Construct,
+                        name,
+                        "a subscript along a dimension other than the first is not read at build "
+                        "time");
+                }
+            }
+            if (arrayType == nullptr || arrayType->anyRank() || arrayType->rank() != 1) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    "a subscript of an array of rank greater than one is not read at build time");
+            }
+            int64_t index = 0;
+            if (auto value = std::dynamic_pointer_cast<PrimaryData<int64_t>>(args[1])) {
+                index = value->data();
+            } else if (auto value = std::dynamic_pointer_cast<PrimaryData<int32_t>>(args[1])) {
+                index = value->data();
+            } else {
+                fail(EvalProblem::Construct, name, "its position is not an integer");
+            }
+            const size_t count = array->raw().size();
+            if (index < 0 || static_cast<size_t>(index) >= count) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    std::format(
+                        "its position {} is outside an array of {} elements",
+                        index,
+                        count));
+            }
+            return array->raw()[static_cast<size_t>(index)];
+        }
         fail(
             EvalProblem::Construct,
             name,
@@ -805,9 +1214,7 @@ class ConstantEvaluator {
         for (size_t i = 1; i < node->size(); ++i) {
             args.push_back(eval(node->at(i)));
         }
-        if (!name.empty() && (name == "__eq__" || name == "__ne__" || name == "__neq__" ||
-                              name == "__not__" || name == "__and__" || name == "__or__" ||
-                              isOrderingOperator(name) || isArithmeticOperator(name))) {
+        if (!name.empty() && isBuiltinOperatorName(name)) {
             return evalBuiltinCall(name, args);
         }
         if (callResolver_ != nullptr) {
@@ -886,6 +1293,25 @@ class ConstantEvaluator {
             }
             return built->values[*index];
         }
+        if (const auto array = std::dynamic_pointer_cast<ArrayData>(targetData)) {
+            if (!array->resolved() || array->isRankZero()) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it reads a position of an array that has no resolved value here");
+            }
+            const auto *arrayType = array->type() != nullptr ? asArrayType(array->type()) : nullptr;
+            if (arrayType == nullptr || arrayType->anyRank() || arrayType->rank() != 1) {
+                fail(
+                    EvalProblem::Construct,
+                    {},
+                    "it reads a position of an array of rank greater than one");
+            }
+            if (*index >= array->raw().size()) {
+                fail(EvalProblem::Construct, {}, "the key of the access is out of range");
+            }
+            return array->raw()[*index];
+        }
         const auto tuple = std::dynamic_pointer_cast<TupleData>(targetData);
         if (tuple == nullptr) {
             fail(
@@ -901,6 +1327,147 @@ class ConstantEvaluator {
             fail(EvalProblem::Construct, {}, "the key of the access is out of range");
         }
         return tuple->get(*index);
+    }
+
+    /// A repetition over known elements: `each` and the list comprehension the graph builder
+    /// lowers a `map`/`filter` to. The space is the array or range whose elements are known, the
+    /// rounds are evaluated one by one with the element name bound, and the kept results are the
+    /// array the repetition gives.
+    data_ptr_t evalEach(const GCT::node_ptr_t &node) {
+        if (node->eachNameCount() != 1) {
+            fail(
+                EvalProblem::Construct,
+                {},
+                "a repetition over several names is not a value this evaluation reads");
+        }
+        const std::string name = node->eachElementName();
+        const data_ptr_t space = eval(node->eachSpace());
+        if (space == nullptr) {
+            fail(EvalProblem::Construct, {}, "the space of a repetition has no known value");
+        }
+        std::vector<data_ptr_t> elements;
+        if (const auto array = std::dynamic_pointer_cast<ArrayData>(space)) {
+            const auto *arrayType = array->type() != nullptr ? asArrayType(array->type()) : nullptr;
+            if (!array->resolved() || array->isRankZero() || arrayType == nullptr ||
+                arrayType->anyRank() || arrayType->rank() != 1) {
+                fail(
+                    EvalProblem::ArgumentNotConstant,
+                    {},
+                    "the space of a repetition is not a resolved one-dimensional array");
+            }
+            elements = array->raw();
+        } else if (const auto range = std::dynamic_pointer_cast<StructData>(space)) {
+            const auto *rangeType =
+                range->type() != nullptr && range->type()->code() == TypeCode::Struct
+                    ? tt::as_ptr<StructType>(range->type())
+                    : nullptr;
+            if (rangeType == nullptr || rangeType->size() != 3) {
+                fail(
+                    EvalProblem::ArgumentNotConstant,
+                    {},
+                    "the space of a repetition is not a resolved array or range");
+            }
+            int64_t ends[3] = {0, 0, 0};
+            for (size_t i = 0; i < 3; ++i) {
+                const data_ptr_t field = range->get(std::string(rangeType->fieldName(i)));
+                const std::optional<literal::Value> literal = literalOf(field);
+                const std::optional<int64_t> integer =
+                    literal.has_value() ? literal->asInt64() : std::nullopt;
+                if (!integer.has_value()) {
+                    fail(
+                        EvalProblem::ArgumentNotConstant,
+                        {},
+                        "the range a repetition walks has no integer ends and step");
+                }
+                ends[i] = *integer;
+            }
+            if (ends[2] == 0) {
+                fail(EvalProblem::Construct, {}, "the range a repetition walks has a step of 0");
+            }
+            for (int64_t value = ends[0]; ends[2] > 0 ? value < ends[1] : value > ends[1];) {
+                elements.push_back(std::make_shared<PrimaryData<int64_t>>(value));
+                if (ends[2] > 0) {
+                    if (value > std::numeric_limits<int64_t>::max() - ends[2]) {
+                        break;
+                    }
+                } else if (value < std::numeric_limits<int64_t>::min() - ends[2]) {
+                    break;
+                }
+                value += ends[2];
+            }
+        } else {
+            fail(
+                EvalProblem::ArgumentNotConstant,
+                {},
+                "the space of a repetition is not a resolved array or range");
+        }
+
+        Type *elementType = nullptr;
+        // The repetition node's own type is recorded beside the tree; its payload holds the
+        // element names, not a `TYPE` node, so `node->dataType()` would read those names as a
+        // type. A repetition the front end leaves untyped carries no record; the values its
+        // rounds give say what the array's elements are then.
+        Type *written = nullptr;
+        if (const GCT::Tree *tree = GCT::Tree::of(node); tree != nullptr) {
+            const GCT::Tree::NodeId id = tree->idOf(node);
+            if (id != GCT::Tree::kInvalidNodeId) {
+                written = tree->typed().typeOf(id);
+            }
+        }
+        if (written != nullptr) {
+            if (Type *resultType = bound(written);
+                resultType != nullptr && resultType->code() == TypeCode::Array) {
+                const auto *arrayType = asArrayType(resultType);
+                if (arrayType != nullptr && arrayType->elemType() != nullptr &&
+                    arrayType->elemType()->code() != TypeCode::Void &&
+                    !containsTypeVar(arrayType->elemType())) {
+                    elementType = arrayType->elemType();
+                }
+            }
+        }
+        ArrayDataFactory factory;
+        if (elementType != nullptr) {
+            factory.setElemType(elementType);
+        }
+        const GCT::node_ptr_t condition = node->eachCondition();
+        const GCT::node_ptr_t body      = node->eachBody();
+        const auto saved                = env_;
+        const auto savedTypes           = typeEnv_;
+        try {
+            for (const data_ptr_t &element : elements) {
+                env_       = saved;
+                env_[name] = element;
+                if (condition != nullptr) {
+                    bool holds = false;
+                    if (!asBool(eval(condition), holds)) {
+                        fail(
+                            EvalProblem::Construct,
+                            {},
+                            "the condition of a repetition is not a bool");
+                    }
+                    if (!holds) {
+                        continue;
+                    }
+                }
+                data_ptr_t value = nullptr;
+                try {
+                    value = eval(body);
+                } catch (const EarlyReturn &early) {
+                    value = early.value;
+                }
+                if (value == nullptr || value->type() == nullptr) {
+                    fail(EvalProblem::Construct, {}, "a round of the repetition gives no value");
+                }
+                factory.add(value);
+            }
+        } catch (...) {
+            env_     = saved;
+            typeEnv_ = savedTypes;
+            throw;
+        }
+        env_     = saved;
+        typeEnv_ = savedTypes;
+        return factory.build();
     }
 
     /// A comprehension built here: a tuple of the values its rounds produced, with the field

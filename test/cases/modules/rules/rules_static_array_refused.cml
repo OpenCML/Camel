@@ -1,0 +1,66 @@
+/**
+ * An array of tuples is a value, but its elements cannot be read as compile-time constants: a
+ * rule whose right side reads such an array as a `const` abandons the application and its
+ * `why_not` names the value and the reason, while the program keeps the call it could not rewrite.
+ */
+
+import { Graph, Node, NodeKind, kind, name, nodes, graphs } from graph
+import { Run, run, why_not } from rewrite
+
+func total(xs: (int, int)[], x: int) => int {
+    return x
+}
+
+func keep(xs: (int, int)[], x: int) => int {
+    return x + 1
+}
+
+rule sum_array(h: (xs: (int, int)[], x: int) => int, const xs: (int, int)[], const x: int) {
+    h(xs, x) + 0 => static total(xs, x)
+}
+
+func target() => int {
+    return keep([(1, 2), (3, 4)], 10) + 0
+}
+
+func nodesIn(d: Graph, function: string) => Node[] spelling {
+    let found = graphs(d)->filter<func (g: Graph) => bool {
+        name(g) == function
+    }>
+    return nodes(found[0])
+}
+
+func addsIn(d: Graph) => Node[] spelling {
+    return nodesIn(d, 'target')->filter<func (n: Node) => bool {
+        kind(n) == NodeKind::Oper
+    }>
+}
+
+func addIn(d: Graph) => Node spelling {
+    return addsIn(d)[0]
+}
+
+func main() sync {
+    println(target())
+}
+
+export func why_not_refused::<F>(p: F) => F! spelling sync {
+    return match p->run<[sum_array], explain: true> {
+        case error e => {
+            return e
+        }
+        case r => sync {
+            let answer = view d = r.result { r->why_not<sum_array, addIn(d)> }
+            return match answer {
+                case error e => sync {
+                    println(e)
+                    return r.result
+                }
+                case reason => sync {
+                    println(reason)
+                    return r.result
+                }
+            }
+        }
+    }
+}

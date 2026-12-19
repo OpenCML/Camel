@@ -2023,3 +2023,48 @@ expect_exit = 0
 expect_stdout_contains = ["before 4 4\nafter 4 4\nvalue 8\n"]
 timeout_ms = 20000
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_array"
+desc = "An array the left side matched as a `const` is a compile-time value for the right side: a static call that spreads it into a literal and folds a `static loop` over the result is inlined from the function-value graph the rule template holds when the rule is applied, and the rewritten program prints the value the folded right side gives."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_array.cml"
+args = ["${case}", "rules_static_array::apply", "std::nvm"]
+expect_exit = 0
+expect_stdout = "20\n"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_array_refused"
+desc = "An array of tuples is a value, but its elements cannot be read as compile-time constants: a rule whose right side reads such an array as a `const` abandons the application, its `why_not` names the matched value and the reason, and the program keeps the call it could not rewrite."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_array_refused.cml"
+args = ["${case}", "rules_static_array_refused::why_not_refused", "std::nvm"]
+expect_exit = 0
+expect_stdout_contains = ["11\n", "matched value of 'xs'", "its right side"]
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_array_gc"
+desc = "A rule whose right side holds the direct callee of a `static` call as a function value: the rule is applied once, the heap is collected, and the same rule is applied again, so the function value its pattern holds must stay traced and usable and both rewritten functions print the value the folded right side gives."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_array_gc.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 0
+expect_stdout = "first 20\nsecond 34\n"
+timeout_ms = 20000
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+
+[[tests]]
+name = "rules_static_effect_in_a_right_side_is_a_rule_error"
+desc = "A direct `static` call in a rule's right side is a function value held by the rule and expanded when the rule is applied, so a callee that has an effect or touches a resource is refused as a rule error at the rule. The engine answers with the error value `RuleInvalid`, the run ends without expanding the call, and the program prints the right side's own error."
+kind = "behavior"
+case = "../../../cases/modules/rules/rules_static_effect_refused.cml"
+args = ["${case}", "std::nvm"]
+expect_exit = 1
+expect_stdout_contains = ["outer error value:  RuleInvalid", "the right side has a term that is not an operator, a constant or a parameter"]
+expect_output_not_contains = ["inner ok", "rewritten"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

@@ -10,6 +10,8 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/draft_session.h"
@@ -21,6 +23,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstring>
+#include <format>
 #include <limits>
 #include <map>
 #include <memory>
@@ -33,6 +36,95 @@
 namespace camel::runtime {
 
 using namespace detail;
+
+namespace {
+
+/// Whether a value of this type is one a rule's right side can read as a compile-time constant.
+/// This is the shape the build-time reader accepts: scalar and string leaves, tuples of those,
+/// and arrays of known rank whose element is itself such a value. An array of tuples or structs is
+/// a run-time value, not a compile-time constant a rule can read.
+bool readableByRuleConstant(const camel::core::type::Type *type) {
+    if (type == nullptr) {
+        return false;
+    }
+    using camel::core::type::TypeCode;
+    switch (type->code()) {
+    case TypeCode::Int32:
+    case TypeCode::Int64:
+    case TypeCode::Float32:
+    case TypeCode::Float64:
+    case TypeCode::Float16:
+    case TypeCode::BFloat16:
+    case TypeCode::Bool:
+    case TypeCode::String:
+        return true;
+    case TypeCode::Array: {
+        const auto *array = static_cast<const camel::core::type::ArrayType *>(type);
+        const camel::core::type::Type *element = array->elemType();
+        if (element == nullptr || array->rank() == 0) {
+            return false;
+        }
+        const TypeCode elementCode = element->code();
+        if (elementCode == TypeCode::Tuple || elementCode == TypeCode::Struct) {
+            return false;
+        }
+        if (elementCode == TypeCode::Array) {
+            const auto *nested = static_cast<const camel::core::type::ArrayType *>(element);
+            if (nested->anyRank()) {
+                return false;
+            }
+        }
+        return readableByRuleConstant(element);
+    }
+    case TypeCode::Tuple: {
+        const auto *tuple = static_cast<const camel::core::type::TupleType *>(type);
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            if (!readableByRuleConstant(tuple->typeAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+/// A direct `static` call on a rule's right side is expanded at application time from the matched
+/// values; each argument it reads from a rule parameter must be a compile-time constant then. A
+/// right side that reads a value it cannot read as one abandons the application, naming the value.
+void checkMatchedStaticArguments(const Pattern &arg, const Match &match) {
+    if (arg.kind == Pattern::Kind::Var) {
+        if (arg.var >= match.vars.size()) {
+            return;
+        }
+        const std::string name = arg.var < match.paramNames.size()
+                                     ? match.paramNames[arg.var]
+                                     : std::format("parameter {}", arg.var);
+        const auto constant    = match.constant(arg.var);
+        if (constant.has_value() && readableByRuleConstant(constant->second)) {
+            return;
+        }
+        const std::string reason =
+            constant.has_value()
+                ? std::format(
+                      "type '{}' is not a value the rule can read at application time",
+                      constant->second != nullptr ? constant->second->toString()
+                                                  : std::string("unknown"))
+                : std::string("it has no constant writing when the rule is applied");
+        throw RuleSkipped(
+            std::format(
+                "the matched value of '{}' cannot be read as a compile-time constant for its right "
+                "side: {}",
+                name,
+                reason));
+    }
+    for (const Pattern &child : arg.args) {
+        checkMatchedStaticArguments(child, match);
+    }
+}
+
+} // namespace
 
 // ---------------------------------------------------------------- rules
 
@@ -729,7 +821,19 @@ gc_node_ref_t DraftWritings::build(
         if (pattern.args.empty()) {
             throw std::logic_error("A call term of a rule has no callee.");
         }
-        const gc_node_ref_t callee = build(pattern.args[0], match, base);
+        if (pattern.staticCall && pattern.args[0].kind == Pattern::Kind::Constant) {
+            for (size_t i = 1; i < pattern.args.size(); ++i) {
+                checkMatchedStaticArguments(pattern.args[i], match);
+            }
+        }
+        // A callee the rule template holds is a function value of its own function type; the
+        // call's result type is not the type the value is stored with. The base type is only a
+        // fallback for a callee that has no type of its own (a parameter's callee).
+        DraftNodeInit calleeBase = base;
+        if (pattern.args[0].type != nullptr) {
+            calleeBase.dataType = pattern.args[0].type;
+        }
+        const gc_node_ref_t callee = build(pattern.args[0], match, calleeBase);
         std::vector<gc_node_ref_t> inputs;
         inputs.reserve(pattern.args.size() - 1);
         for (size_t i = 1; i < pattern.args.size(); ++i) {

@@ -33,9 +33,11 @@
  *
  * Three things about the shape of the rule are what the engine allows, not choices of style:
  *
- * - the right side may hold an operator, a constant or a parameter and nothing else (a rule whose
- *   right side calls a function is refused with `RuleInvalid`: "the right side has a term that is not
- *   an operator, a constant or a parameter"). So the rounding is spelled out in operators -- `where`
+ * - the right side may hold an operator, a constant or a parameter; a direct `static` call is
+ *   held as the function value from the template graph and inlined from it when the rule is
+ *   applied, in the static expansion phase (an ordinary call of a function is refused with
+ *   `RuleInvalid`: "the right side has a term that is not an operator, a constant or a parameter").
+ *   So the rounding is spelled out in operators -- `where`
  *   for the sign, `int` for the truncation -- instead of a helper function, and the clamp is one
  *   `minimum`, because the code's magnitude is what is clamped and it is non-negative (the lower end
  *   of `[-128, 127]` can never be reached from an absolute value).

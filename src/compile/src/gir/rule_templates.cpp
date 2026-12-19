@@ -18,12 +18,16 @@
 
 #include "camel/compile/gir/encode.h"
 #include "camel/core/context/context.h"
+#include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
+#include "camel/core/error/diagnostics.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/native.h"
 #include "camel/runtime/graph.h"
@@ -568,6 +572,41 @@ data::data_ptr_t dataOfConstantSlot(slot_t slot, type::Type *valueType) {
         return std::make_shared<data::HalfData>(
             static_cast<uint16_t>(camel::core::rtdata::fromSlot<rtdata::Int64>(slot)),
             valueType);
+    case type::TypeCode::Array: {
+        auto *array     = camel::core::rtdata::fromSlot<::Array *>(slot);
+        auto *arrayType = static_cast<type::ArrayType *>(valueType);
+        if (array == nullptr || arrayType == nullptr || array->rank() == 0) {
+            return nullptr;
+        }
+        Type *elemType = arrayType->elemType();
+        if (elemType == nullptr) {
+            return nullptr;
+        }
+        if (elemType->code() == type::TypeCode::Tuple ||
+            elemType->code() == type::TypeCode::Struct) {
+            return nullptr;
+        }
+        if (elemType->code() == type::TypeCode::Array) {
+            const auto *nested = static_cast<const type::ArrayType *>(elemType);
+            if (nested == nullptr || nested->anyRank()) {
+                return nullptr;
+            }
+        }
+        data::ArrayDataFactory factory;
+        factory.setElemType(elemType);
+        const std::span<const int64_t> shape = array->shapeSpan();
+        if (!shape.empty()) {
+            factory.setExtents(shape);
+        }
+        for (uint64_t i = 0; i < array->numel(); ++i) {
+            data::data_ptr_t element = dataOfConstantSlot(array->getSlot(i), elemType);
+            if (element == nullptr) {
+                return nullptr;
+            }
+            factory.add(element);
+        }
+        return factory.build();
+    }
     case type::TypeCode::Tuple: {
         auto *tuple     = camel::core::rtdata::fromSlot<::Tuple *>(slot);
         auto *tupleType = static_cast<type::TupleType *>(valueType);
@@ -647,7 +686,27 @@ BoundInstanceAssembly assembleBoundInstance(
         site.name                        = name;
         site.position                    = static_cast<uint32_t>(at);
         site.declared                    = left->normTypeAt(at);
-        const StaticBindingAnswer answer = provider(site);
+        StaticBindingAnswer answer;
+        try {
+            answer = provider(site);
+        } catch (const camel::core::error::Diagnostic &diagnostic) {
+            assembly.why = std::format(
+                "the build could not read the matched value '{}' as a compile-time constant: {}",
+                name,
+                diagnostic.message);
+            return assembly;
+        } catch (const std::exception &error) {
+            assembly.why = std::format(
+                "the build could not read the matched value '{}' as a compile-time constant: {}",
+                name,
+                error.what());
+            return assembly;
+        } catch (...) {
+            assembly.why = std::format(
+                "the build could not read the matched value '{}' as a compile-time constant",
+                name);
+            return assembly;
+        }
         if (answer.lookup == StaticBindingLookup::NotConstant) {
             assembly.lookup = StaticBindingLookup::NotConstant;
             assembly.why    = std::format(
@@ -666,13 +725,40 @@ BoundInstanceAssembly assembleBoundInstance(
                                         site.name);
             return assembly;
         }
-        data::data_ptr_t value = dataOfMatchedConstant({answer.slot, answer.type});
+        data::data_ptr_t value;
+        try {
+            value = dataOfMatchedConstant({answer.slot, answer.type});
+        } catch (const camel::core::error::Diagnostic &diagnostic) {
+            assembly.lookup = StaticBindingLookup::Failed;
+            assembly.why    = std::format(
+                "the matched value of '{}' cannot be read as a compile-time constant for its right "
+                "side: {}",
+                site.name,
+                diagnostic.message);
+            return assembly;
+        } catch (const std::exception &error) {
+            assembly.lookup = StaticBindingLookup::Failed;
+            assembly.why    = std::format(
+                "the matched value of '{}' cannot be read as a compile-time constant for its right "
+                "side: {}",
+                site.name,
+                error.what());
+            return assembly;
+        } catch (...) {
+            assembly.lookup = StaticBindingLookup::Failed;
+            assembly.why    = std::format(
+                "the matched value of '{}' cannot be read as a compile-time constant for its right "
+                "side",
+                site.name);
+            return assembly;
+        }
         if (value == nullptr) {
             assembly.lookup = StaticBindingLookup::Failed;
             assembly.why    = std::format(
                 "the matched value of '{}' cannot be used as a compile-time constant by its right "
-                "side",
-                site.name);
+                "side (type '{}')",
+                site.name,
+                answer.type != nullptr ? answer.type->toString() : std::string("unknown"));
             return assembly;
         }
         Type *declared = answer.declared != nullptr
