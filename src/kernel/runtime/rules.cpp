@@ -386,11 +386,14 @@ class SideReader {
             return patCall(std::move(args), node->dataType(), node->hasFlag(kGCNodeFlagStaticCall));
         }
         case camel::graph::NodeKind::Func: {
-            // A right side's direct call of a declared function: the FUNC node is the call, and
-            // the graph it names is what the rule builds and, when marked static, expands with
-            // the values the match gave. A left side has no direct function to match here: its
-            // calls are written through a function parameter and are CALL nodes.
-            if (!right_) {
+            // A right side's direct static call of a declared function: a static step of this
+            // shape is the one the rule engine expands with the values the match gave. A direct
+            // call that is not static, has an effect of its own, or stands on the left side is
+            // not a term a rule side reads.
+            if (!right_ || !node->hasFlag(kGCNodeFlagStaticCall)) {
+                fail("has a term that is not an operator, a constant or a parameter");
+            }
+            if (source_.program == nullptr || !resourcesOf(*source_.program, graph_, ref).none()) {
                 fail("has a term that is not an operator, a constant or a parameter");
             }
             const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
