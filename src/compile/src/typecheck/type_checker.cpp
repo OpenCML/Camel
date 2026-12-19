@@ -2,20 +2,32 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The type-checking stage's coverage so far: the expressions whose type the construction tree
- * itself states -- a literal's own type, a cast's target, a lambda's written function type -- and
- * the positions whose type it states: a cast or a declaration annotation (CAST.targetType), a
+ * The type-checking stage's coverage so far. It types the expressions whose type the construction
+ * tree itself states -- a literal's own type, a cast's target, a lambda's written function type --
+ * and the positions whose type it states: a cast or a declaration annotation (CAST.targetType), a
  * function body's declared exit type, and the positions control flow hands down -- a function
  * body's tail and its direct returns, the tail of a block or an arm, an `if` condition, a `case`
- * guard, the arms of a branch at the branch's position. The records are the complete types of
- * those nodes and the expectations those positions give; they are kept in Tree::typed() under the
- * tree's node numbers.
+ * guard, the arms of a branch at the branch's position. It also types the names the name table
+ * answers for: a `let`/`var` binding (its value's type, and the type a `var` holds), a name read
+ * through a local scope or the module's own declarations or an import row, and the scopes in
+ * which a name means one binding or another -- a function body's parameters and lets, a branch
+ * arm, a loop's parts, an EACH's rounds, the head of a headed block.
  *
- * The stage reports nothing yet, and every type decision this coverage reads is still made by the
- * graph builder on the same written types: the records are what `Builder::expectedExitTypeHere`,
- * `Builder::tailPositionType` and the expected-type channel give the same nodes, so a disagreement
- * would show as a snapshot difference rather than as a new diagnostic. Names, calls, operators,
- * generics, the `typeof` forms and the entry of a literal into its position are not covered yet.
+ * What a written name means is the name table's reading (compile/src/name_table.h), asked in the
+ * one row order (compile/src/name_layers.h); the checker keeps the scope of the place it is
+ * walking -- which name is bound there and with what type -- and never decides what a name
+ * resolves to. A name this coverage cannot type -- a call, an operator, a generic or decorated
+ * function, a name several declarations share, a `using namespace` in force, a native value the
+ * stage has no type for, a `typeof` form, an inferred result -- is left unrecorded, and the graph
+ * builder's answer stands for it.
+ *
+ * The records are the complete types of those nodes and the expectations those positions give;
+ * they are kept in Tree::typed() under the tree's node numbers. The stage reports nothing, and
+ * every type decision this coverage reads is still made by the graph builder on the same written
+ * types: the records are what `Builder::expectedExitTypeHere`, `Builder::tailPositionType` and the
+ * expected-type channel give the same nodes, so a disagreement would show as a snapshot
+ * difference rather than as a new diagnostic. Calls, operators, generics, the `typeof` forms and
+ * the entry of a literal into its position are not covered yet.
  */
 
 #include "camel/compile/typecheck/type_checker.h"
@@ -23,13 +35,25 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
+#include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
+#include "camel/core/ref.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
+#include "name_layers.h"
+#include "name_table.h"
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 namespace camel::compile::typecheck {
 
@@ -115,11 +139,34 @@ bool conditionTestsNull(const gct::node_ptr_t &expr) {
     return false;
 }
 
+/// Whether a written name is a compiler-made operator's name (`Builder::isOperatorName`): an
+/// overloadable operator group's name is `isOverloadableOperatorGroup`'s, and this is the wider
+/// `__name__` shape the builder keeps for the operators it reads by id.
+bool isOperatorName(const std::string &name) {
+    return name.size() > 4 && name.starts_with("__") && name.ends_with("__");
+}
+
+/// The namespace path a written name states (`A::B::x` -> `A`, `B`): the parts before its own.
+std::vector<std::string> pathOfName(const std::string &name) {
+    std::vector<std::string> path;
+    size_t start = 0;
+    for (size_t at = name.find("::"); at != std::string::npos; at = name.find("::", start)) {
+        path.push_back(name.substr(start, at - start));
+        start = at + 2;
+    }
+    if (start == 0 || start > name.size()) {
+        path.clear();
+    }
+    return path;
+}
+
 } // namespace
 
 struct TypeChecker::Impl {
     gct::Tree &tree;
     camel::core::error::diagnostics_ptr_t diagnostics;
+    const camel::core::module::Module &module;
+    const camel::compile::name::NameTable &names;
     gct::TypedTree *typed = nullptr;
     size_t visited        = 0;
     size_t typedCount     = 0;
@@ -134,8 +181,92 @@ struct TypeChecker::Impl {
         bool dropped        = false;   // nothing takes the value (unusedStatement_ == the node)
     };
 
-    Impl(gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn)
-        : tree(treeIn), diagnostics(std::move(diagnosticsIn)), typed(&treeIn.typed()) {}
+    /// One scope of the checker, mirroring the graph builder's four scope chains (node, graph,
+    /// template, decorated): a function body, a branch arm, a loop's part, an EACH's round. A
+    /// plain block does not make one. A name whose type this stage cannot state is kept with a
+    /// null type: a lookup finds it and stops there, rather than falling through to a row the
+    /// builder does not read under that name.
+    struct Scope {
+        std::unordered_map<std::string, Type *> values;
+        std::unordered_map<std::string, Type *>
+            functions;                             // null: a name the builder has, untyped here
+        std::unordered_set<std::string> templates; // generics hoisted when the block opened
+        std::unordered_set<std::string> vars;      // values the builder holds as a `var`
+    };
+    std::vector<Scope> scopes_;
+    /// The names the module's top level has bound so far: a top-level value statement's bindings,
+    /// which the builder inserts in the module's root node scope (and a nested let inside a
+    /// top-level expression block, which has no scope of its own either).
+    std::unordered_map<std::string, Type *> moduleValues_;
+    /// The top-level bindings the builder holds as a `var` (`var x` has a mutable cell): a null
+    /// test does not narrow them (`Builder::visitConditionPickNode`'s `mutableName`).
+    std::unordered_set<std::string> moduleVars_;
+    /// Names the builder holds in its root graph or template scope with no declaration record (a
+    /// function or a generic declared in a top-level expression block), which a later body can
+    /// resolve: the stage keeps a null type so a lookup under the name stops there.
+    std::unordered_set<std::string> moduleShadows_;
+    /// The heads of the headed function bodies being walked, innermost last.
+    std::vector<std::shared_ptr<camel::core::module::Module>> headStack_;
+    /// How many enclosing blocks (or the module) carry a `using namespace` in force: a lookup
+    /// reaching the UsingNamespace row stops unrecorded, since which names it opens is the
+    /// builder's to read until that row is covered.
+    size_t usingDepth_ = 0;
+    /// The namespace path of the top-level declaration being walked (`Builder::namespacePath_`).
+    std::vector<std::string> namespacePath_;
+    /// Whether the node being walked initialises a `var` (`Builder::declaresVariable_`): its
+    /// binding holds `variableHeldType`, the type its later writes enter their value as.
+    bool declaresVariable_ = false;
+    /// Walking the root's own children (the module top level): a function there is the table's.
+    bool atRootLevel_ = true;
+
+    /// A body, an arm or a loop part: the scope is entered and left around the walk.
+    struct ScopeGuard {
+        Impl &self;
+        bool outerAtRoot;
+        explicit ScopeGuard(Impl &impl) : self(impl), outerAtRoot(impl.atRootLevel_) {
+            self.scopes_.emplace_back();
+            self.atRootLevel_ = false;
+        }
+        ~ScopeGuard() {
+            self.scopes_.pop_back();
+            self.atRootLevel_ = outerAtRoot;
+        }
+    };
+
+    /// A block that is not the module's root: what its entry hoists is hoisted, and the top level
+    /// is not where its statements stand.
+    struct RootGuard {
+        Impl &self;
+        bool outer;
+        explicit RootGuard(Impl &impl) : self(impl), outer(impl.atRootLevel_) {
+            self.atRootLevel_ = false;
+        }
+        ~RootGuard() { self.atRootLevel_ = outer; }
+    };
+
+    /// A `using namespace` the block carries is in force for the block and everything inside it.
+    struct UsingGuard {
+        Impl &self;
+        bool pushed = false;
+        UsingGuard(Impl &impl, const gct::node_ptr_t &node) : self(impl) {
+            const auto *usings = impl.tree.usingsOf(node);
+            pushed             = usings != nullptr && !usings->empty();
+            if (pushed) {
+                ++self.usingDepth_;
+            }
+        }
+        ~UsingGuard() {
+            if (pushed) {
+                --self.usingDepth_;
+            }
+        }
+    };
+
+    Impl(
+        gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn,
+        const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn)
+        : tree(treeIn), diagnostics(std::move(diagnosticsIn)), module(moduleIn), names(namesIn),
+          typed(&treeIn.typed()) {}
 
     void recordType(const gct::node_ptr_t &node, Type *type) {
         if (node == nullptr || type == nullptr) {
@@ -177,6 +308,385 @@ struct TypeChecker::Impl {
         }
         const gct::TypedTree::TypedNode *record = typed->find(id);
         return record == nullptr ? nullptr : record->type;
+    }
+
+    /// A name the checker holds in a local scope (`Builder::nodeAt`, `genericAt`, `graphsAt`):
+    /// the whole node-scope chain first, then the whole template chain, then the whole graph
+    /// chain -- a name of an inner function is looked at after a value of an enclosing one. Returns
+    /// whether the name is held; `type` is null when the stage cannot state its type.
+    bool lookupLocal(const std::string &name, Type *&type) const {
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (auto value = it->values.find(name); value != it->values.end()) {
+                type = value->second;
+                return true;
+            }
+        }
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (it->templates.contains(name)) {
+                type = nullptr;
+                return true;
+            }
+        }
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (auto function = it->functions.find(name); function != it->functions.end()) {
+                type = function->second;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// A binding the walk reads (`Builder::insertNode` / `getSsaValue`): a name the builder
+    /// declares in the scope it stands in. At the module's top level the name is the root node
+    /// scope's; a null type keeps a shadow a lookup stops at. `isVar` remembers a `var` binding,
+    /// which a null test does not narrow (`Builder::visitConditionPickNode`).
+    void bindValue(const std::string &name, Type *type, bool isVar = false) {
+        if (name.empty() || name == gct::kDiscardName) {
+            return;
+        }
+        if (scopes_.empty()) {
+            moduleValues_[name] = type;
+            if (isVar) {
+                moduleVars_.insert(name);
+            } else {
+                moduleVars_.erase(name);
+            }
+            return;
+        }
+        scopes_.back().values[name] = type;
+        if (isVar) {
+            scopes_.back().vars.insert(name);
+        } else {
+            scopes_.back().vars.erase(name);
+        }
+    }
+
+    void bindParameter(std::string_view name, Type *type, bool isVar = false) {
+        bindValue(std::string(name), isConcrete(type) ? type : nullptr, isVar);
+    }
+
+    /// Whether the builder's node scope holds `name` as a `var` (`Builder`'s `ssa_.find`):
+    /// only a value binding can be a `var`, and the innermost value binding of the name decides
+    /// -- the node-scope chain alone, then the module's top-level scope below it.
+    bool lookupVar(const std::string &name) const {
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (auto value = it->values.find(name); value != it->values.end()) {
+                return it->vars.contains(name);
+            }
+        }
+        return moduleVars_.contains(name);
+    }
+
+    /// A function declaration's name where it is written (`Builder::visitFuncNode` /
+    /// `enterScope`): a nested function is a name of its enclosing scope from its declaration on;
+    /// a function inside a top-level expression block is in the builder's root graph scope without
+    /// a declaration record, so it becomes a module shadow; a top-level function is the table's.
+    void bindFunctionDeclaration(const gct::node_ptr_t &node) {
+        const std::string &name = node->name();
+        if (name.empty()) {
+            return; // a lambda binds no name
+        }
+        if (scopes_.empty()) {
+            if (!atRootLevel_) {
+                moduleShadows_.insert(name);
+            }
+            return;
+        }
+        Type *declared =
+            node->size() > 0 && node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
+        auto *funcType    = camel::core::type::asFunctionType(declared);
+        const bool shadow = node->nativeDeclaration() || node->ruleBinding() || node->size() < 2 ||
+                            gct::Tree::of(node)->headTypeParamsOf(node) != nullptr ||
+                            funcType == nullptr || funcType->hasRest() || funcType->hasConstas() ||
+                            funcType->hasWithRest() || !isConcrete(declared) ||
+                            !funcType->hasExitType() || !isConcrete(funcType->exitType()) ||
+                            node->size() > 2;
+        scopes_.back().functions[name] = shadow ? nullptr : declared;
+    }
+
+    /// The type of a name the module's own declarations answer for, when the table names it and
+    /// the row's value is a single declaration this stage can type: a value its walk typed, or a
+    /// plain function whose written signature and result type are concrete. A generic, a decorated
+    /// function, a pass, a `when` conditional, a body-less operator group, a name several
+    /// declarations share and a native entity other than an operator group or a value are not
+    /// value names this stage can state.
+    Type *typeOfDeclaration(const name::Declaration &decl) const {
+        if (decl.module == nullptr || decl.when != nullptr || decl.pass || decl.operatorGroup) {
+            return nullptr;
+        }
+        if (decl.kind != camel::compile::NameKind::Value &&
+            decl.kind != camel::compile::NameKind::Function) {
+            return nullptr;
+        }
+        const name::ModuleNames *declaring = names.find(decl.module);
+        if (declaring == nullptr) {
+            return nullptr;
+        }
+        if (decl.kind == camel::compile::NameKind::Function) {
+            if (declaring->decoratedNames.contains(decl.name)) {
+                return nullptr;
+            }
+            Type *signature = const_cast<camel::core::type::FunctionType *>(decl.signature);
+            auto *funcType  = camel::core::type::asFunctionType(signature);
+            if (funcType == nullptr || !isConcrete(signature) || !funcType->hasExitType() ||
+                !isConcrete(funcType->exitType()) || funcType->hasRest() ||
+                funcType->hasConstas() || funcType->hasWithRest()) {
+                return nullptr;
+            }
+            return signature;
+        }
+        // A value: the type the declaration's own tree recorded where its name is bound.
+        if (declaring->tree == nullptr || decl.node == nullptr) {
+            return nullptr;
+        }
+        const gct::node_ptr_t binding = findBindingNode(decl.node, decl.name);
+        if (binding == nullptr) {
+            return nullptr;
+        }
+        Type *type = recordedTypeOf(binding);
+        return isConcrete(type) ? type : nullptr;
+    }
+
+    /// The node a top-level value statement binds `name` at (`collectTopLevelBoundNames`'s
+    /// shapes): the NREF of a `let`, the NREF a VARI wraps, or the NREF a block's `let` is.
+    gct::node_ptr_t
+    findBindingNode(const gct::node_ptr_t &statement, const std::string &name) const {
+        if (statement == nullptr) {
+            return nullptr;
+        }
+        if (statement->type() == gct::NodeKind::NREF) {
+            return statement->name() == name ? statement : nullptr;
+        }
+        if (statement->type() == gct::NodeKind::VARI) {
+            for (size_t i = 0; i < statement->size(); ++i) {
+                if (gct::node_ptr_t found = findBindingNode(statement->at(i), name);
+                    found != nullptr) {
+                    return found;
+                }
+            }
+            return nullptr;
+        }
+        if (statement->type() == gct::NodeKind::EXEC) {
+            for (size_t i = 0; i < statement->size(); ++i) {
+                const gct::node_ptr_t &child = statement->at(i);
+                if (child != nullptr && child->type() == gct::NodeKind::NREF &&
+                    child->name() == name) {
+                    return child;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    /// What a row's value declarations stand for whenever the row names exactly one declaration
+    /// this stage can type: any several (an overload set, a name held by more than one source) and
+    /// any declaration whose type cannot be stated leave the name unrecorded.
+    Type *typeFromDeclarations(const std::vector<const name::Declaration *> &declarations) const {
+        if (declarations.size() != 1 || declarations.front() == nullptr) {
+            return nullptr;
+        }
+        return typeOfDeclaration(*declarations.front());
+    }
+
+    Type *typeFromRow(const name::RowResult &row) const {
+        if (row.status != name::RowResult::Status::Held) {
+            return nullptr;
+        }
+        return typeFromDeclarations(row.declarations);
+    }
+
+    bool declaresAtTopLevel(const std::string &name) const {
+        if (const name::ModuleNames *table = names.find(&module); table != nullptr) {
+            return table->declaresAtTopLevel(name);
+        }
+        return false;
+    }
+
+    /// The name the module row is asked under (`Builder::moduleLevelName`): a name a local scope
+    /// declares is read as written; else the candidate the namespace chain from the innermost
+    /// namespace out names, and the written name when none is declared at the top level.
+    std::string moduleLevelName(const std::string &written) const {
+        Type *ignored = nullptr;
+        if (lookupLocal(written, ignored)) {
+            return written;
+        }
+        std::string own         = written;
+        const std::string &self = module.name();
+        if (!self.empty() && own.starts_with(self + "::")) {
+            own.erase(0, self.size() + 2);
+        }
+        for (size_t depth = namespacePath_.size() + 1; depth-- > 0;) {
+            const std::string candidate = camel::compile::joinedName(namespacePath_, depth, own);
+            if (declaresAtTopLevel(candidate)) {
+                return candidate;
+            }
+        }
+        return written;
+    }
+
+    /// The namespace path of a top-level declaration (`Builder::namespacesOf`): the tree's own
+    /// record when it has one, else the path its written name (or the first bound name of the
+    /// statement) states.
+    std::vector<std::string> namespacesOf(const gct::node_ptr_t &node) const {
+        if (const std::vector<std::string> *path = tree.namespaceOf(node); path != nullptr) {
+            return *path;
+        }
+        std::string named =
+            node->type() == gct::NodeKind::DECL || node->type() == gct::NodeKind::FUNC ||
+                    node->type() == gct::NodeKind::NREF || node->type() == gct::NodeKind::DREF
+                ? node->name()
+                : std::string();
+        if (named.empty()) {
+            std::vector<std::string> bound;
+            name::collectTopLevelBoundNames(node, bound);
+            for (const std::string &candidate : bound) {
+                if (!pathOfName(candidate).empty()) {
+                    named = candidate;
+                    break;
+                }
+            }
+        }
+        return pathOfName(named);
+    }
+
+    /// Whether the module's own declarations answer for `preludeName` (`moduleLevelName`'s
+    /// result) before the import rows are read: values, the module's operator group and native
+    /// operator group or value, templates, decorated functions, plain functions, passes. Returns
+    /// true when the builder's module step answers (with `type` null when this stage cannot state
+    /// the answer); false when the rows are still to be read. The order is `resolveValueName`'s:
+    /// `nodeAt`, `mergedOverloads`, `genericAt`, `graphsAt`, `decoratedGraphAt`, `ownNativeEntity`.
+    bool
+    moduleRowAnswer(const std::string &preludeName, const std::string &written, Type *&type) const {
+        const name::ModuleNames *table = names.find(&module);
+        if (table == nullptr) {
+            type = nullptr;
+            return hasNativeValueOrGroup(preludeName) ||
+                   (written != preludeName && hasNativeValueOrGroup(written));
+        }
+        if (auto it = table->values.find(preludeName); it != table->values.end()) {
+            type = typeFromDeclarations(it->second);
+            return true;
+        }
+        if (table->operators.contains(preludeName)) {
+            type = nullptr;
+            return true;
+        }
+        if (hasNativeValueOrGroup(preludeName) ||
+            (written != preludeName && hasNativeValueOrGroup(written))) {
+            type = nullptr;
+            return true;
+        }
+        if (table->generics.contains(preludeName)) {
+            type = nullptr;
+            return true;
+        }
+        if (table->decoratedNames.contains(preludeName)) {
+            type = nullptr;
+            return true;
+        }
+        if (auto it = table->functions.find(preludeName); it != table->functions.end()) {
+            type = typeFromDeclarations(it->second);
+            return true;
+        }
+        if (table->passes.contains(preludeName)) {
+            type = nullptr;
+            return true;
+        }
+        return false;
+    }
+
+    /// Whether the module's own native entities answer for `name` as a value name: an operator
+    /// group or a value (`Builder::ownNativeEntity`, Form::Native). A native function or other
+    /// entity is not one (the builder reads the rows for it).
+    bool hasNativeValueOrGroup(const std::string &name) const {
+        const std::optional<camel::core::module::entity> own =
+            module.getNativeEntity(Reference(name));
+        return own.has_value() && (own->isOperGroup() || own->isValue());
+    }
+
+    /// The type a name read in the current place stands for, when this coverage can state it --
+    /// local scope, module's own names, then the import rows in `nameRows`' order (the block head,
+    /// a name imported by name, a `using namespace` in force, every import's answer, the names an
+    /// import brings unasked, the prelude). Null leaves the read unrecorded.
+    Type *lookupValueType(const std::string &written) const {
+        Type *local = nullptr;
+        if (lookupLocal(written, local)) {
+            return local;
+        }
+        const std::string preludeName = moduleLevelName(written);
+        if (auto it = moduleValues_.find(preludeName); it != moduleValues_.end()) {
+            return it->second;
+        }
+        if (moduleShadows_.contains(preludeName)) {
+            return nullptr;
+        }
+        Type *moduleType = nullptr;
+        if (moduleRowAnswer(preludeName, written, moduleType)) {
+            return moduleType;
+        }
+        /// The BlockHead row (`resolveValueName`'s BlockHead case): the innermost head whose
+        /// module exports the name as a value answers; a head that exports a tag does not.
+        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
+            if (*head == nullptr) {
+                continue;
+            }
+            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
+                continue;
+            }
+            const name::ModuleNames *headTable = names.find(head->get());
+            if (headTable == nullptr) {
+                return nullptr; // a C++ head module: its entity has no declaration to type
+            }
+            return typeFromDeclarations(headTable->exportedDeclarations(written));
+        }
+        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
+            switch (meaning.row) {
+            case NameRow::ImportedByName: {
+                const name::RowResult row =
+                    names.importedRow(module, NameRow::ImportedByName, written, false);
+                if (row.status == name::RowResult::Status::Held) {
+                    return typeFromRow(row);
+                }
+                continue;
+            }
+            case NameRow::UsingNamespace:
+                // A `using namespace` in force opens names this stage does not read yet: the
+                // builder may take one from this module or an import, so the lookup stops here.
+                if (usingDepth_ > 0) {
+                    return nullptr;
+                }
+                continue;
+            case NameRow::EveryImport: {
+                const name::RowResult row =
+                    names.importedRow(module, NameRow::EveryImport, written, false);
+                if (row.status == name::RowResult::Status::Absent) {
+                    continue;
+                }
+                return typeFromRow(row); // held, with or without an exported value: stops here
+            }
+            case NameRow::AmbientImport: {
+                const name::RowResult row =
+                    names.importedRow(module, NameRow::AmbientImport, written, false);
+                if (row.status == name::RowResult::Status::Absent) {
+                    continue;
+                }
+                return typeFromRow(row);
+            }
+            case NameRow::Prelude: {
+                // The prelude's entity is the prelude's export of the module-qualified name; a
+                // prelude that is this module itself answers nothing (`preludeEntity`).
+                const name::RowResult row =
+                    names.importedRow(module, NameRow::Prelude, preludeName, false);
+                if (row.status != name::RowResult::Status::Held) {
+                    continue;
+                }
+                return typeFromRow(row);
+            }
+            default:
+                continue;
+            }
+        }
+        return nullptr;
     }
 
     /// A literal's own type: the type its data was made with. One whose data still names the
@@ -222,9 +732,383 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// A node walked the way the default case of the walker walks it: it takes no position of its
+    /// own, its children stand in the function's body scope when it has one, and none is dropped.
+    void walkDefaultChild(const gct::node_ptr_t &child, const Place &place) {
+        if (child == nullptr) {
+            return;
+        }
+        const bool childBody = child->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+        walk(child, Place{nullptr, childBody, place.declaredExit, false});
+    }
+
+    /// A `let`/`var` binding (`Builder::visitNRefNode`): the name takes the type of the value it is
+    /// given -- its child, a CAST when a type was written, a native value's own type -- and a `var`
+    /// holds `variableHeldType` of it, the type its later writes enter their value as. A cell
+    /// declared with only its type has no value to record; a `var`'s binding holds the written
+    /// type.
+    void walkNRef(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const bool isVar = std::exchange(declaresVariable_, false);
+        for (size_t i = 0; i < node->size(); ++i) {
+            walkDefaultChild(node->at(i), place);
+        }
+        declaresVariable_    = isVar;
+        const bool typedCell = node->size() > 0 && node->at(0)->type() == gct::NodeKind::TYPE;
+        Type *valueType      = nullptr;
+        Type *boundType      = nullptr;
+        if (Type *native = tree.nativeValueTypeOf(node); native != nullptr) {
+            valueType = native;
+            boundType = native;
+            recordType(node, valueType);
+        } else if (typedCell) {
+            Type *cellType = node->at(0)->dataType();
+            if (isVar && isConcrete(cellType)) {
+                boundType = cellType;
+            }
+        } else if (node->size() > 0) {
+            valueType = recordedTypeOf(node->at(0));
+            if (valueType != nullptr && isConcrete(valueType)) {
+                recordType(node, valueType);
+                boundType =
+                    isVar ? gct::variableHeldType(valueType, node->declaresType()) : valueType;
+                if (!isConcrete(boundType)) {
+                    boundType = nullptr;
+                }
+            }
+        }
+        bindValue(node->name(), boundType, isVar);
+    }
+
+    /// A `var` cell (`Builder::visitVariNode`): it marks its child's binding a `var`, so the name
+    /// holds `variableHeldType`, and the cell's own value is its child's.
+    void walkVari(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const bool outer  = declaresVariable_;
+        declaresVariable_ = true;
+        for (size_t i = 0; i < node->size(); ++i) {
+            walkDefaultChild(node->at(i), place);
+        }
+        declaresVariable_ = outer;
+        if (node->size() > 0) {
+            if (Type *type = recordedTypeOf(node->at(0)); type != nullptr && isConcrete(type)) {
+                recordType(node, type);
+            }
+        }
+    }
+
+    /// A name read (`Builder::visitDRefNode`): the type the name stands for where it is written.
+    /// The compiler's own reads -- an operator by id, a built-in operator's name, an operator
+    /// group's name, a DREF that states type arguments -- and the names this coverage cannot type
+    /// are left unrecorded.
+    void walkDRef(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            walkDefaultChild(node->at(i), place);
+        }
+        const std::string &written = node->name();
+        if (written.empty() || tree.operRefOf(node).has_value() ||
+            written.starts_with(camel::core::kBuiltinPrefix) ||
+            camel::core::isOverloadableOperatorGroup(written) || isOperatorName(written) ||
+            tree.typeArgsOf(node) != nullptr) {
+            return;
+        }
+        if (Type *type = lookupValueType(written); type != nullptr && isConcrete(type)) {
+            recordType(node, type);
+        }
+    }
+
+    /// A loop (`Builder::visitLoopNode`): the first values and the sequence stand where the loop
+    /// stands; the condition sees the state names, the filter and the body the state names and the
+    /// element, each in a scope of its own (the builder opens one per part).
+    void walkLoop(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const bool iterable = camel::core::loopHasIterable(node->loopKind());
+        for (size_t j = 0; j < node->loopStateCount(); ++j) {
+            walkDefaultChild(node->loopInitial(j), place);
+        }
+        if (const gct::node_ptr_t sequence = node->loopSequence(); sequence != nullptr) {
+            walkDefaultChild(sequence, place);
+        }
+        const auto bindHeads = [&](bool withElement) {
+            for (size_t j = 0; j < node->loopStateCount(); ++j) {
+                bindValue(node->loopStateName(j), nullptr);
+            }
+            if (withElement && iterable) {
+                for (size_t i = 0; i < node->loopElementCount(); ++i) {
+                    bindValue(node->loopElementName(i), nullptr);
+                }
+            }
+        };
+        if (const gct::node_ptr_t condition = node->loopCondition(); condition != nullptr) {
+            ScopeGuard scope(*this);
+            bindHeads(false);
+            walkDefaultChild(condition, place);
+        }
+        if (const gct::node_ptr_t filter = node->loopFilter(); filter != nullptr) {
+            ScopeGuard scope(*this);
+            bindHeads(true);
+            walkDefaultChild(filter, place);
+        }
+        {
+            ScopeGuard scope(*this);
+            bindHeads(true);
+            walkDefaultChild(node->loopBody(), place);
+        }
+        for (size_t j = 0; j < node->loopStateTypeCount(); ++j) {
+            walkDefaultChild(node->loopStateType(j), place);
+        }
+    }
+
+    /// A repetition (`EACH` / `COMPREHENSION`, `Builder::visitEachNode` / `visitComprehension`):
+    /// the space stands where the repetition stands; the round's condition and its body each see
+    /// the element names in a scope of their own.
+    void walkRepetition(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        const auto bindElements = [&] {
+            for (size_t i = 0; i < node->eachNameCount(); ++i) {
+                bindValue(node->eachElementName(i), nullptr);
+            }
+        };
+        walkDefaultChild(node->eachSpace(), place);
+        if (const gct::node_ptr_t condition = node->eachCondition(); condition != nullptr) {
+            ScopeGuard scope(*this);
+            bindElements();
+            walkDefaultChild(condition, place);
+        }
+        {
+            ScopeGuard scope(*this);
+            bindElements();
+            walkDefaultChild(node->eachBody(), place);
+        }
+    }
+
+    /// The names a block's entry puts in force before its statements (`Builder::visitExecNode` /
+    /// `registerGenericTemplates`): a generic function is hoisted into the current function scope;
+    /// at the module's top level an ordinary or a generic function is registered in the root's own
+    /// scopes, where the table has no record of it, so it becomes a module shadow. An ordinary
+    /// function inside a function is not hoisted: it is bound when its statement is reached.
+    void hoistBlockEntry(const gct::node_ptr_t &exec) {
+        for (size_t i = 0; i < exec->size(); ++i) {
+            const gct::node_ptr_t &child = exec->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::FUNC) {
+                continue;
+            }
+            const std::string &name = child->name();
+            if (name.empty() || child->nativeDeclaration()) {
+                continue;
+            }
+            if (scopes_.empty()) {
+                // The ordinary graphs of a block registered in the root's own scopes: a rule's
+                // binding function is one of them (it is not a template), a generic is not.
+                moduleShadows_.insert(name);
+                continue;
+            }
+            if (child->ruleBinding()) {
+                continue; // not a template: an ordinary function, bound where it is declared
+            }
+            Type *declared =
+                child->size() > 0 && child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            auto *funcType = camel::core::type::asFunctionType(declared);
+            const bool generic =
+                gct::Tree::of(child)->headTypeParamsOf(child) != nullptr ||
+                (funcType != nullptr &&
+                 (funcType->hasRest() || funcType->hasConstas() || funcType->hasWithRest())) ||
+                (declared != nullptr && camel::core::type::containsTypeVar(declared));
+            if (generic) {
+                scopes_.back().templates.insert(name);
+            }
+        }
+    }
+
+    /// The parameters of a function body (`Builder::buildFuncBody`): the `with` parameters then
+    /// the ordinary ones, by name, as values of the body's scope.
+    void bindParameters(camel::core::type::FunctionType *funcType) {
+        if (funcType == nullptr || !funcType->hasArgNames()) {
+            return;
+        }
+        const size_t withCount = funcType->withTypesCount();
+        const size_t count     = funcType->argNamesCount();
+        for (size_t i = 0; i < count; ++i) {
+            const std::string_view name = funcType->argNameAt(i);
+            if (name.empty() || name == gct::kDiscardName) {
+                continue;
+            }
+            if (i < withCount) {
+                bindParameter(name, funcType->withTypeAt(i), funcType->withIsVarAt(i));
+            } else {
+                bindParameter(
+                    name,
+                    funcType->normTypeAt(i - withCount),
+                    funcType->normIsVarAt(i - withCount));
+            }
+        }
+    }
+
+    /// The name a `match` case binds in the arm's scope. `case x` over a `T?` / `T!` binds the
+    /// payload; `case error e` and an enum pattern bind names this stage leaves untyped, and a
+    /// pattern that binds only `_` binds nothing.
+    void bindCasePattern(const gct::node_ptr_t &caseNode, Type *subjectType) {
+        const gct::CaseType kind = caseNode->caseType();
+        if (kind == gct::CaseType::Bind) {
+            const std::string &binding           = caseNode->binding();
+            camel::core::type::TupleType *tagged = camel::core::type::asTagged(subjectType);
+            Type *payload = tagged != nullptr && isConcrete(tagged->payloadType())
+                                ? tagged->payloadType()
+                                : nullptr;
+            bindValue(binding, payload);
+            return;
+        }
+        if (kind == gct::CaseType::Enum) {
+            const auto &enumCase = caseNode->enumCase();
+            for (size_t i = 0; i < enumCase.count; ++i) {
+                bindValue(*enumCase.bindings[i], nullptr);
+            }
+            return;
+        }
+        if (kind == gct::CaseType::Error) {
+            bindValue(caseNode->binding(), nullptr);
+            return;
+        }
+        // A value, `true` or `else` case binds no name: its `binding()` is not one to read.
+    }
+
+    /// `expr` as the comparison of a name with `null`, in either order (`Builder::nullTestOf`):
+    /// the name, and whether the name is not null where the comparison holds.
+    std::optional<std::pair<std::string, bool>> nullTestName(const gct::node_ptr_t &expr) const {
+        if (expr == nullptr || expr->type() != gct::NodeKind::LINK || expr->size() != 3 ||
+            expr->at(0) == nullptr || expr->at(0)->type() != gct::NodeKind::DREF) {
+            return std::nullopt;
+        }
+        const std::string &op = expr->at(0)->name();
+        const bool inequality = camel::core::isInequalityOperatorGroup(op);
+        if (!camel::core::isEqualityOperatorGroup(op) && !inequality) {
+            return std::nullopt;
+        }
+        const bool nullFirst                = isNullLiteral(expr->at(1));
+        const gct::node_ptr_t &subject      = expr->at(nullFirst ? 2 : 1);
+        const gct::node_ptr_t &comparedWith = expr->at(nullFirst ? 1 : 2);
+        if (subject == nullptr || subject->type() != gct::NodeKind::DREF ||
+            !isNullLiteral(comparedWith)) {
+            return std::nullopt;
+        }
+        return std::make_pair(subject->name(), inequality);
+    }
+
+    /// The operands `&&` joins in `expr` (`Builder::conjunctsOf`): each holds where `expr` does.
+    void
+    collectConjuncts(const gct::node_ptr_t &expr, std::vector<gct::node_ptr_t> &conjuncts) const {
+        if (expr == nullptr) {
+            return;
+        }
+        if (isLogicalPick(expr, gct::BranchKind::LogicalAnd) && expr->size() >= 3) {
+            collectConjuncts(expr->at(0), conjuncts);
+            collectConjuncts(rightSideOf(expr), conjuncts);
+            return;
+        }
+        conjuncts.push_back(expr);
+    }
+
+    /// The names a condition narrows in each arm (`Builder::visitConditionPickNode`): a
+    /// `x != null` that is the whole condition or one of the operands `&&` joins narrows `x` in
+    /// the then arm; a `x == null` that is the whole condition narrows it in the else arm.
+    /// Nothing under `!` or `||` narrows.
+    void collectNarrowing(
+        const gct::node_ptr_t &cond, std::vector<std::string> &thenNarrowed,
+        std::vector<std::string> &elseNarrowed) const {
+        std::vector<gct::node_ptr_t> conjuncts;
+        collectConjuncts(cond, conjuncts);
+        for (const gct::node_ptr_t &conjunct : conjuncts) {
+            const auto test = nullTestName(conjunct);
+            if (!test.has_value()) {
+                continue;
+            }
+            if (test->second) {
+                thenNarrowed.push_back(test->first);
+            } else if (conjuncts.size() == 1) {
+                elseNarrowed.push_back(test->first);
+            }
+        }
+    }
+
+    /// A name a null test narrowed in an arm (`Builder::visitConditionPickNode`'s `Opened`): a
+    /// nullable binding that is not a `var` stands for its payload there.
+    void narrowName(const std::string &name) {
+        Type *type = nullptr;
+        if (!lookupLocal(name, type)) {
+            if (auto it = moduleValues_.find(name); it != moduleValues_.end()) {
+                type = it->second;
+            }
+        }
+        camel::core::type::TupleType *nullable = camel::core::type::asNullable(type);
+        if (nullable == nullptr || lookupVar(name)) {
+            return;
+        }
+        Type *payload = nullable->payloadType();
+        bindValue(name, isConcrete(payload) ? payload : nullptr);
+    }
+
+    /// An arm's body (`Builder::visitBodyNode(arm.exec)`): it stands at the branch's position,
+    /// and its own tail is that position. The caller has entered the arm's scope.
+    void walkArmBody(const gct::node_ptr_t &exec, Type *position) {
+        if (exec == nullptr) {
+            return;
+        }
+        if (exec->type() == gct::NodeKind::EXEC) {
+            ++visited;
+            walkExec(exec, Place{position, false, nullptr, false}, position);
+        } else {
+            walk(exec, Place{position, false, nullptr, false});
+        }
+    }
+
+    /// An arm (`Builder::buildArm`): a scope of its own, in which the names a null test narrowed
+    /// stand for their payload.
+    void walkArm(
+        const gct::node_ptr_t &exec, Type *position,
+        const std::vector<std::string> &narrowed = {}) {
+        if (exec == nullptr) {
+            return;
+        }
+        ScopeGuard scope(*this);
+        for (const std::string &name : narrowed) {
+            narrowName(name);
+        }
+        walkArmBody(exec, position);
+    }
+
+    /// One `match` case (`Builder::buildBranch` / `buildCaseChain`): the pattern's names bind in
+    /// the arm's scope for the guard and the body.
+    void walkMatchCase(
+        const gct::node_ptr_t &caseNode, Type *subjectType, Type *position, const Place &place) {
+        ScopeGuard scope(*this);
+        bindCasePattern(caseNode, subjectType);
+        if (const gct::node_ptr_t guard = tree.caseGuardOf(caseNode); guard != nullptr) {
+            recordExpected(guard, Type::Bool());
+            walk(guard, Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
+        }
+        if (caseNode->size() > 0) {
+            walkArmBody(caseNode->at(caseNode->size() - 1), position);
+        }
+    }
+
     /// Function declarations and lambdas. A generic template's body is checked when it is
     /// instantiated; a rule's binding function is a value the rule's own selection makes.
     void walkFunction(const gct::node_ptr_t &node, Type *position) {
+        // The declaration is read where its statement stands: from there on the name means this
+        // function in the scope around it (a block's generic templates were hoisted when the block
+        // was entered). A top-level function is the name table's.
+        bindFunctionDeclaration(node);
         if (node->nativeDeclaration() || node->size() < 2 || node->ruleBinding()) {
             return;
         }
@@ -253,6 +1137,15 @@ struct TypeChecker::Impl {
             dropsBodyValue           = expectedFunc != nullptr && expectedFunc->hasExitType() &&
                                        takesNoValue(expectedFunc->exitType());
         }
+        // The body is a scope of its own: its parameters and its lets are names of the body, not
+        // of the place the function is written in. A headed block's head module answers for the
+        // names its body reads (`Builder::buildFuncBody`).
+        ScopeGuard scope(*this);
+        bindParameters(funcType);
+        const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
+        if (head != nullptr) {
+            headStack_.push_back(head);
+        }
         const gct::node_ptr_t &body = node->at(1);
         if (body != nullptr) {
             if (body->type() == gct::NodeKind::EXEC) {
@@ -263,6 +1156,9 @@ struct TypeChecker::Impl {
                 }
                 walk(body, Place{declaredExit, false, nullptr, false});
             }
+        }
+        if (head != nullptr) {
+            headStack_.pop_back();
         }
         // Whatever the function node carries after its type and body (its decorators, when it
         // has any) is walked for the leaves in it, in no declared position.
@@ -301,6 +1197,12 @@ struct TypeChecker::Impl {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
+        // The `using namespace` statements of this block are in force in it and in what it holds.
+        const UsingGuard usingGuard(*this, node);
+        RootGuard rootGuard(*this);
+        // The names the block's entry puts in force before its first statement: a generic written
+        // directly in it (and, at the module's top level, an ordinary function too).
+        hoistBlockEntry(node);
         if (node->operands()) {
             // An operand scope (the elements of a literal, the names of a declaration) is in the
             // position of the element or field it builds: it keeps that position rather than
@@ -364,20 +1266,6 @@ struct TypeChecker::Impl {
         }
     }
 
-    /// A branch arm's body (`Builder::visitBodyNode(arm.exec)`): it stands at the branch's
-    /// position, and its own tail is that position.
-    void walkArmExec(const gct::node_ptr_t &exec, Type *position) {
-        if (exec == nullptr) {
-            return;
-        }
-        if (exec->type() == gct::NodeKind::EXEC) {
-            ++visited;
-            walkExec(exec, Place{position, false, nullptr, false}, position);
-        } else {
-            walk(exec, Place{position, false, nullptr, false});
-        }
-    }
-
     /// The value type of a branch: `void` when it hands none on (an `if` without `else`, a
     /// position that takes no value, a statement whose value the block drops), else the
     /// `joinTypes` fold of its arms' value types; unrecorded when any arm's type is.
@@ -435,6 +1323,12 @@ struct TypeChecker::Impl {
             // `a ?? b`, `a !! b` and `x!`: the right side stands in the left side's payload type,
             // which only the value's type answers -- the graph builder's to read until names are.
             for (size_t i = 0; i < node->size(); ++i) {
+                if (i == 0) {
+                    walk(node->at(i), Place{});
+                    continue;
+                }
+                // The right side is an arm of its own (`Builder::visitTaggedPickNode`).
+                ScopeGuard scope(*this);
                 walk(node->at(i), Place{});
             }
             return;
@@ -446,11 +1340,16 @@ struct TypeChecker::Impl {
             // The operands of `&&` and `||` are `bool` whatever the expression's position wants
             // (`Builder::visitConditionPickNode`, operandScope).
             Type *const boolType = Type::Bool();
+            std::vector<std::string> thenNarrowed;
+            std::vector<std::string> elseNarrowed;
+            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed);
             walk(node->at(0), Place{boolType, place.atFunctionBody, place.declaredExit, false});
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &armCase = node->at(i);
                 if (armCase != nullptr && armCase->size() > 0) {
-                    walkArmExec(armCase->at(0), boolType);
+                    const std::vector<std::string> &narrowed =
+                        armCase->caseType() == gct::CaseType::True ? thenNarrowed : elseNarrowed;
+                    walkArm(armCase->at(0), boolType, narrowed);
                 }
             }
             recordJoinType(node, place);
@@ -474,29 +1373,27 @@ struct TypeChecker::Impl {
                     node->at(0),
                     Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
             }
+            std::vector<std::string> thenNarrowed;
+            std::vector<std::string> elseNarrowed;
+            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed);
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &armCase = node->at(i);
                 if (armCase != nullptr && armCase->size() > 0) {
-                    walkArmExec(armCase->at(0), place.expected);
+                    const std::vector<std::string> &narrowed =
+                        armCase->caseType() == gct::CaseType::True ? thenNarrowed : elseNarrowed;
+                    walkArm(armCase->at(0), place.expected, narrowed);
                 }
             }
         } else {
             // A `match`: the value matched is of its own type; a guard is a `bool`.
             walk(node->at(0), Place{});
+            Type *subjectType = recordedTypeOf(node->at(0));
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &caseNode = node->at(i);
                 if (caseNode == nullptr) {
                     continue;
                 }
-                if (const gct::node_ptr_t guard = tree.caseGuardOf(caseNode); guard != nullptr) {
-                    recordExpected(guard, Type::Bool());
-                    walk(
-                        guard,
-                        Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
-                }
-                if (caseNode->size() > 0) {
-                    walkArmExec(caseNode->at(caseNode->size() - 1), place.expected);
-                }
+                walkMatchCase(caseNode, subjectType, place.expected, place);
             }
         }
         recordJoinType(node, place);
@@ -528,6 +1425,22 @@ struct TypeChecker::Impl {
             return;
         case gct::NodeKind::PICK:
             walkPick(node, place);
+            return;
+        case gct::NodeKind::NREF:
+            walkNRef(node, place);
+            return;
+        case gct::NodeKind::VARI:
+            walkVari(node, place);
+            return;
+        case gct::NodeKind::DREF:
+            walkDRef(node, place);
+            return;
+        case gct::NodeKind::LOOP:
+            walkLoop(node, place);
+            return;
+        case gct::NodeKind::EACH:
+        case gct::NodeKind::COMPREHENSION:
+            walkRepetition(node, place);
             return;
         // A type expression, a static form and a decorator application are checked by the
         // stage that reads them; their operands are not runtime expressions in a position here.
@@ -564,15 +1477,73 @@ struct TypeChecker::Impl {
         if (root == nullptr) {
             return;
         }
-        walk(root, Place{});
+        // The module root is the top level: its root scope is the module's top-level scope, its
+        // `using namespace` statements are in force for everything in the module, and a function
+        // written directly in it is the name table's. A function body is read after the module's
+        // top-level values have been read: the builder builds a body the first time a call needs
+        // it, and a name table answers for the values further down the module, so a body sees
+        // every top-level value. The root's own children are walked twice for that: its values
+        // and other statements in the order written, then its functions.
+        atRootLevel_ = true;
+        if (const auto *usings = tree.usingsOf(root); usings != nullptr && !usings->empty()) {
+            usingDepth_ = 1;
+        }
+        ++visited;
+        size_t stopAt = root->size();
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child != nullptr && child->type() == gct::NodeKind::EXIT &&
+                child->exitType() == ExitType::Return) {
+                stopAt = i + 1; // a `return` of the top level: nothing after it is reached
+                break;
+            }
+        }
+        const auto declarationAt = [&](size_t index) {
+            const gct::node_ptr_t &child = root->at(index);
+            return child != nullptr && child->type() == gct::NodeKind::FUNC &&
+                   !child->name().empty();
+        };
+        const auto hasValueAfter = [&](size_t index) {
+            for (size_t j = index + 1; j < root->size(); ++j) {
+                if (!declarationAt(j)) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        for (size_t pass = 0; pass < 2; ++pass) {
+            for (size_t i = 0; i < stopAt; ++i) {
+                const gct::node_ptr_t &child = root->at(i);
+                if (child == nullptr || declarationAt(i) != (pass == 1)) {
+                    continue;
+                }
+                namespacePath_ = namespacesOf(child);
+                walk(child, Place{nullptr, false, nullptr, hasValueAfter(i)});
+            }
+        }
+        // The root's value is its last value statement's, as any block's is.
+        Type *blockType = nullptr;
+        for (size_t i = root->size(); i > 0; --i) {
+            const gct::node_ptr_t &statement = root->at(i - 1);
+            if (declarationAt(i - 1)) {
+                continue; // a function declaration is a statement, not a value
+            }
+            blockType = recordedTypeOf(statement);
+            break;
+        }
+        if (blockType != nullptr) {
+            recordType(root, blockType);
+        }
         camel::utils::phase::count("typecheck.nodes", visited);
         camel::utils::phase::count("typecheck.typed", typedCount);
         camel::utils::phase::count("typecheck.expected", expectedCount);
     }
 };
 
-TypeChecker::TypeChecker(gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics)
-    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics))) {}
+TypeChecker::TypeChecker(
+    gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
+    const camel::core::module::Module &module, const camel::compile::name::NameTable &names)
+    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names)) {}
 
 TypeChecker::~TypeChecker() = default;
 
