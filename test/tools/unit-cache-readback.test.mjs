@@ -333,6 +333,75 @@ check(
     `exit ${coldGraph.status}/${offGraph.status}, ${coldGraph.stdout.length}/${offGraph.stdout.length} bytes, ${firstDifference(coldGraph.stdout, offGraph.stdout)}`
 )
 
+// --- the module-import cases whose canonical graph once carried a call's sync edge only warm -----
+// Each program is compiled in five separate processes against one cache root: the first is cold,
+// the later ones read the imported units warm. The graph must be the same bytes in every process,
+// including the effect chain's first node, whose `sync` input must not depend on the cache state.
+
+const FRONT_END_CASES = [
+    ['d5_overload', 'test/cases/compile/module_imports/d5_overload.cml'],
+    ['d5_qualified', 'test/cases/compile/module_imports/d5_qualified.cml'],
+    ['d5_same_twice', 'test/cases/compile/module_imports/d5_same_twice.cml'],
+    ['by_module', 'test/cases/consistency/imported_value/by_module.cml'],
+    ['by_name', 'test/cases/consistency/imported_value/by_name.cml'],
+]
+
+function runFrontEndCase(cacheRoot, caseFile) {
+    return spawnSync(
+        camel,
+        [
+            '--diag-format',
+            'json',
+            '--color',
+            'never',
+            '--max-errors',
+            '0',
+            '--time-phases',
+            '--cache-dir',
+            cacheRoot,
+            path.resolve(repoRoot, caseFile),
+            'std::jgir canonical=true',
+            'std::nop',
+        ],
+        {
+            cwd: repoRoot,
+            encoding: 'utf-8',
+            env: { ...process.env, CAMEL_HOME: home },
+            timeout: 120000,
+        }
+    )
+}
+
+const frontEndCache = path.join(work, 'front-end-cache')
+fs.rmSync(frontEndCache, { recursive: true, force: true })
+for (const [name, caseFile] of FRONT_END_CASES) {
+    const graphs = []
+    let hits = 0
+    let failure = ''
+    for (let round = 0; round < 5; round++) {
+        const result = runFrontEndCase(frontEndCache, caseFile)
+        if (result.status !== 0) {
+            failure = `process ${round + 1} exited ${result.status}: ${String(result.stderr).slice(0, 1600)}${String(result.stdout).slice(0, 200)}`
+            break
+        }
+        graphs.push(result.stdout)
+        hits += cacheRows(result.stderr).filter((row) => row.name === 'cache.hit').length
+    }
+    const baseline = graphs[0] ?? ''
+    let difference = ''
+    for (let round = 1; round < graphs.length; round++) {
+        if (graphs[round] !== baseline) {
+            difference = `process ${round + 1}: ${firstDifference(baseline, graphs[round])}`
+            break
+        }
+    }
+    check(
+        `${name} keeps one canonical graph across five separate processes`,
+        graphs.length === 5 && difference === '' && hits > 0,
+        `${failure || (graphs.length !== 5 ? `only ${graphs.length} process(es) finished` : 'graphs match')}${difference ? `, ${difference}` : ''}, ${baseline.length} bytes, ${hits} cache hit(s)`
+    )
+}
+
 // --- the phase report: the cold run misses every unit, the warm run hits the imported one -------
 
 clearCache()
