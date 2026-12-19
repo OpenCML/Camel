@@ -22,6 +22,7 @@
 #include "camel/execute/pass/warnings.h"
 #include "camel/facts/core_kinds.h"
 #include "camel/facts/facts.h"
+#include "camel/facts/kind_registry.h"
 #include "camel/facts/range.h"
 #include "camel/init.h"
 #include "camel/parse/ast/builder.h"
@@ -685,16 +686,15 @@ int runCommand(int argc, char *argv[]) {
                 std::vector<camel::runtime::fact::KindId> wantedOlder;
                 const bool allKinds = Inspect::dumpFacts;
                 if (!allKinds) {
-                    // Both registries answer the shared key table; a kind id names one store's
-                    // record, so the older store answers first and the framework answers the rest.
-                    if (const camel::runtime::fact::KindId older =
-                            camel::runtime::fact::findKind(Inspect::factKind);
-                        older != camel::runtime::fact::kNoKind) {
-                        wantedOlder.push_back(older);
-                    } else if (
-                        const camel::facts::KindId kind = camel::facts::findKind(Inspect::factKind);
-                        kind != camel::facts::kNoKind) {
-                        wantedFacts.push_back(kind);
+                    // A kind id names one store's record, while both stores' `findKind` answer
+                    // any key: ask the directory which store registered the kind, and ask that
+                    // store for the id.
+                    const std::optional<camel::fact_detail::KindLibrary> owner =
+                        camel::fact_detail::kindLibraryOf(Inspect::factKind);
+                    if (owner == camel::fact_detail::KindLibrary::Runtime) {
+                        wantedOlder.push_back(camel::runtime::fact::findKind(Inspect::factKind));
+                    } else if (owner == camel::fact_detail::KindLibrary::Facts) {
+                        wantedFacts.push_back(camel::facts::findKind(Inspect::factKind));
                     } else {
                         os << factKindAbsent(
                                   Inspect::factKind,

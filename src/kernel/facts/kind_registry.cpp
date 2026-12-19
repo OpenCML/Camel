@@ -10,4 +10,14 @@ KindDirectory &kindDirectory() {
     return directory;
 }
 
+std::optional<KindLibrary> kindLibraryOf(std::string_view key) {
+    KindDirectory &directory = kindDirectory();
+    std::shared_lock lock(directory.mutex);
+    const auto it = directory.byKey.find(std::string(key));
+    if (it == directory.byKey.end()) {
+        return std::nullopt;
+    }
+    return directory.records[it->second].library;
+}
+
 } // namespace camel::fact_detail

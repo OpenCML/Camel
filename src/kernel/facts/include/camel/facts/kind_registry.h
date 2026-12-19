@@ -13,8 +13,8 @@
  *
  * A store enumerates its own kinds: `registeredKinds` of either store lists only the ids its
  * records answer for. `findKind` reads the shared key table and answers any key, whichever store
- * registered it. `kindInfo` reads the record of the calling store; an id of the other store has no
- * record of that type and is refused.
+ * registered it; `kindLibraryOf` answers which store that is. `kindInfo` reads the record of the
+ * calling store; an id of the other store has no record of that type and is refused.
  */
 
 #pragma once
@@ -24,6 +24,7 @@
 #include <deque>
 #include <format>
 #include <mutex>
+#include <optional>
 #include <shared_mutex>
 #include <stdexcept>
 #include <string>
@@ -52,6 +53,9 @@ struct KindDirectory {
 
 /// The process-wide directory (kind_registry.cpp).
 KindDirectory &kindDirectory();
+
+/// The store that registered `key`, empty when neither store did.
+std::optional<KindLibrary> kindLibraryOf(std::string_view key);
 
 /// Registers `info` in the calling store's `kinds` under the shared key directory and returns its
 /// process-wide id. A key already registered by the other store is refused; a key registered by
@@ -82,7 +86,7 @@ KindId registerKindIn(KindLibrary library, std::deque<Info> &kinds, Info info) {
     const KindId id              = static_cast<KindId>(directory.records.size());
     const std::size_t localIndex = kinds.size();
     directory.byKey.emplace(info.key, id);
-    directory.records.push_back({std::move(info.key), library, localIndex});
+    directory.records.push_back({info.key, library, localIndex});
     kinds.push_back(std::move(info));
     return id;
 }
