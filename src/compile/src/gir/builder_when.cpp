@@ -1232,9 +1232,8 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
     }
     // Only a call of a declared function is settled here. A function value, an operator of a
     // module and a name with no declaration keep the ordinary build, which decides them: a
-    // `static` call through a function value is a specialization (design principles 6.5). A rule
-    // right side's direct call of a declared function is settled here as well; what the build
-    // cannot settle is left to its expansion at the call site.
+    // `static` call through a function value is a specialization (design principles 6.5), and
+    // a rule right side expands its own calls where the rule is applied.
     GCT::node_ptr_t head = call->at(0);
     while (head != nullptr && head->type() == GCT::NodeKind::WITH) {
         head = head->at(0);
@@ -1322,8 +1321,7 @@ node_handle_t Builder::foldStaticCall(const GCT::node_ptr_t &call) {
         if (buildingRuleRightSide()) {
             // A rule's right side is settled where the rule is applied: the engine has the
             // values the match gave, and a `static` step of a pattern is not a step of the
-            // pattern's own build (`StaticCallExpander`). Nothing is reported here; the call site
-            // expands a direct call with the values its instance bound, and an indirect one stays
+            // pattern's own build (`StaticCallExpander`). Nothing is reported here; the call stays
             // the marked call the engine expands.
             return nullptr;
         }

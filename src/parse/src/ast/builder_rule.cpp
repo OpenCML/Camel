@@ -48,43 +48,14 @@ collectDataNames(syn::Node node, const std::set<std::string> &params, std::set<s
     }
 }
 
-// The first reference a syntax node holds, read from the left: the callee of a static call is the
-// first thing before its argument list.
-inline syn::Node firstReferenceIn(syn::Node node) {
-    if (!node) {
-        return {};
-    }
-    if (node.is(NK::RefData)) {
-        return node;
-    }
-    for (const syn::Node &child : node.nodes()) {
-        if (syn::Node found = firstReferenceIn(child)) {
-            return found;
-        }
-    }
-    return {};
-}
-
 // The rule parameters a `static loop` or `static for` of a right side reads as its walked shape or
-// its first values, and the parameters a direct `static` call computes as its arguments: the step
-// is unrolled when the side is built, so a parameter it takes its rounds from has to be a
-// compile-time value of the instance. A call through a function parameter is not direct: the
-// rewrite engine expands it with the values the match gave, so its arguments are not bound here.
-// The body of a static step is left out: a name the body reads is a value of the round, not a
-// bound of the step. A step nested in the body is still walked for its own bounds.
+// its first values: the step is unrolled when the side is built, so a parameter it takes its
+// rounds from has to be a compile-time value of the instance. The body is left out: a name the
+// body reads is a value of the round, not a bound of the step. A step nested in the body is still
+// walked for its own bounds.
 inline void collectStaticBoundNames(
     syn::Node node, const std::set<std::string> &params, std::set<std::string> &out) {
     if (!node) {
-        return;
-    }
-    if (node.is(NK::StaticCallExpr)) {
-        const syn::Node callee = firstReferenceIn(node);
-        if (!callee || params.count(callee.text()) == 0) {
-            collectDataNames(node, params, out);
-        }
-        for (const syn::Node &child : node.nodes()) {
-            collectStaticBoundNames(child, params, out);
-        }
         return;
     }
     if (node.is(NK::StaticLoopExpr)) {

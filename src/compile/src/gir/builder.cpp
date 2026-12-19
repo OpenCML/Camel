@@ -1718,11 +1718,9 @@ bool graphNamesValue(const GCT::node_ptr_t &node, const std::string &name) {
 void Builder::buildFuncBody(
     const GCT::node_ptr_t &gct, const compile_graph_ptr_t &graph, FunctionType *funcType,
     const std::string &name, const TagFacts &bodyTags, const FunctionType *written) {
-    // A rule's right side expands a direct `static` call of a function whose body the build holds,
-    // while the side is built (design principles 6.5); a `static` call through a function
-    // parameter stays the marked call the rewrite engine expands with the values the match gave.
-    // A lambda written in the right side is part of it; a function it calls is a body of its own
-    // and is built as one.
+    // A rule's right side is expanded where the rule is applied: while the pattern is built its
+    // `static` calls stay marked calls (design principles 6.5). A lambda written in the right side
+    // is part of it; a function it calls is a body of its own and is built as one.
     const bool outerRuleRightSide = buildingRuleRightSide_;
     struct RuleRightSideRestore {
         bool &flag;
