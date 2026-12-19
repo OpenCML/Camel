@@ -2484,7 +2484,10 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     const bool importedOk = std::none_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
         return unit != &entry && inError(unit);
     });
-    if (importedOk) {
+    const bool hasTopGraphs = std::any_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
+        return unit != &entry && unit->topGraph != nullptr;
+    });
+    if (importedOk && hasTopGraphs) {
         UnitContext context(*this, entry);
         spliceUnitTopGraphs(order);
     }
