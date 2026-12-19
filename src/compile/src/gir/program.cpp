@@ -160,29 +160,6 @@ std::vector<std::string> Builder::namespacesOf(const TopLevelDeclaration &declar
 
 namespace {
 
-/// The names a top-level value declaration binds: `let x = ...` (NREF), `var x = ...` (VARI of
-/// an NREF), `let a, b = ...` and the unpacking forms (an EXEC of NREFs, the first of which
-/// may be a temporary the compiler names with a number).
-void collectBoundNames(const GCT::node_ptr_t &node, std::vector<std::string> &names) {
-    switch (node->type()) {
-    case GCT::NodeKind::NREF:
-        names.push_back(node->name());
-        break;
-    case GCT::NodeKind::VARI:
-    case GCT::NodeKind::EXEC:
-        for (size_t i = 0; i < node->size(); ++i) {
-            if (node->at(i)->type() == GCT::NodeKind::NREF) {
-                names.push_back(node->at(i)->name());
-            } else if (node->type() == GCT::NodeKind::VARI) {
-                collectBoundNames(node->at(i), names);
-            }
-        }
-        break;
-    default:
-        break;
-    }
-}
-
 /// Whether a name was written in the program (the compiler names its temporaries with a
 /// number or a `$`).
 bool isWrittenName(const std::string &name) {
@@ -741,6 +718,12 @@ void Builder::reportProgramReferences() const {
 
 void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnostics_ptr_t diags) {
     ensureRootGraph();
+    if (program_->nameTable_.find(module.get()) == nullptr) {
+        // A module declared without its name phase (a unit restored from the cache): read its
+        // names from the tree now. The table is the one the name phase builds, so the export set
+        // is still read in one place.
+        declareNames(module, tree);
+    }
     auto &slot = program_->units_[module.get()];
     if (!slot) {
         slot = std::make_unique<ModuleUnit>();
@@ -796,17 +779,10 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
         // The body-less declarations are exported as the operator groups of their names once
         // all of them have been read: the group of a name is its set of overloads (design
         // principles 10.2). A module written in Camel otherwise exports through the program's
-        // table; an operator group is the module's own, as it is for a C++ module. The export
-        // list is read first: a declaration the module does not export is a private operator of
-        // the module.
-        GCT::node_ptr_t expt = nullptr;
-        for (size_t i = 0; i < root->size(); ++i) {
-            if (root->at(i)->type() == GCT::NodeKind::EXPT) {
-                expt = root->at(i);
-                break;
-            }
-        }
-        exportNativeOperators(expt);
+        // table; an operator group is the module's own, as it is for a C++ module. The name
+        // table read the export list: a declaration the module does not export is a private
+        // operator of the module.
+        exportNativeOperators();
         // The `#impl` functions of this module, once every body-less declaration of it is
         // known: each kernel is checked against the function it stands for, and the function's
         // body graph is recorded as the semantic body a call does not use (design principles
@@ -819,7 +795,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
             declaration->gct             = child;
             declaration->unit            = &unit;
             if (child->type() == GCT::NodeKind::EXPT) {
-                expt = child;
+                // The export list is read by the name table; nothing follows from it here.
                 continue;
             }
             if (child->type() == GCT::NodeKind::FUNC && child->nativeDeclaration()) {
@@ -851,7 +827,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
                 unit.declarations.push_back(std::move(declaration));
                 continue;
             }
-            collectBoundNames(child, declaration->names);
+            camel::compile::name::collectTopLevelBoundNames(child, declaration->names);
             if (declaration->names.empty()) {
                 continue; // a `using`, a type: nothing to build
             }
@@ -862,10 +838,7 @@ void Builder::declareModule(const module_ptr_t &module, GCT::Tree &tree, diagnos
             }
             unit.declarations.push_back(std::move(declaration));
         }
-        if (expt) {
-            unit.exportList = expt;
-            exportDeclarations(expt, false);
-        }
+        exportDeclarations(false);
         // A namespace block whose tags no declaration there can take reports at the tag, even
         // when no declaration of the block reached tagFactsOf (an empty or non-function block).
         try {
@@ -1141,11 +1114,9 @@ void Builder::buildModuleBody(ModuleUnit &unit) {
             diags_->add(std::move(d));
         }
     }
-    if (unit.exportList) {
-        try {
-            exportDeclarations(unit.exportList, true);
-        } catch (const BuildAbortException &) {
-        }
+    try {
+        exportDeclarations(true);
+    } catch (const BuildAbortException &) {
     }
     // Every exported value is built by now; its entity says which node it is (the language
     // service reads its type there).

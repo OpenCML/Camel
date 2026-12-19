@@ -73,7 +73,7 @@ void Builder::buildEntryCall() {
     } else if (libraryEntryExpected_ != nullptr) {
         // A pass is a generic function of the function it transforms (`(f: F) => F!`, design
         // principles 9.1): the entry is its instance that is a function of the expected type.
-        if (auto group = templateScope_->get(entryName); group.has_value()) {
+        if (auto group = genericAt(entryName); group.has_value()) {
             if (GenericGroup *templates = genericGroupOf(group.value()); templates != nullptr) {
                 for (const generic_template_ptr_t &tmpl : *templates) {
                     std::string why;
