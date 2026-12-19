@@ -704,7 +704,7 @@ std::string renderUnitRecord(const UnitRecord &record) {
         };
         text << "effect " << effect.localId << ' ' << (effect.exitTypeChanged ? 1 : 0) << ' '
              << field(effect.signature) << ' ' << field(effect.exitType) << ' '
-             << field(effect.resources) << '\n';
+             << field(effect.resources) << ' ' << (effect.freelyArranged ? 1 : 0) << '\n';
     }
     std::vector<std::string> instances = record.genericInstances;
     std::sort(instances.begin(), instances.end());
@@ -773,10 +773,22 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             std::string signatureHex;
             std::string exitHex;
             std::string resourcesHex;
+            std::string freelyText;
             std::string extra;
-            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex) ||
-                (fields >> extra)) {
+            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex)) {
                 return false;
+            }
+            // The freely-arranged fact is the sixth field; a record written before it was added
+            // has none and reads as not freely arranged. A compiler fingerprint that knows the
+            // fact refuses such a record before a caller can trust its graph.
+            const bool hasFreely = static_cast<bool>(fields >> freelyText);
+            if (hasFreely) {
+                if (freelyText != "0" && freelyText != "1") {
+                    return false;
+                }
+                if (fields >> extra) {
+                    return false;
+                }
             }
             std::int64_t localId = 0;
             if (!parseNumber(idText, localId) || localId < 0 ||
@@ -794,6 +806,7 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
             UnitGraphEffect effect;
             effect.localId         = static_cast<std::uint32_t>(localId);
             effect.exitTypeChanged = movedText == "1";
+            effect.freelyArranged  = hasFreely && freelyText == "1";
             if (!hexField(signatureHex, effect.signature) || !hexField(exitHex, effect.exitType) ||
                 !hexField(resourcesHex, effect.resources)) {
                 return false;

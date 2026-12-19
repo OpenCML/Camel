@@ -5232,13 +5232,19 @@ class Builder {
             /// writer can say whether a body moved it.
             std::string declaredInterfaceFingerprint;
             std::vector<std::string> declaredExitMangles;
+            /// The body-derived arrangement facts importers key on: for every declared function
+            /// graph, whether its body can be arranged freely. It is ready once the bodies' effects
+            /// are known, or for a unit that declares no function graph; an importer's key includes
+            /// it, so a caller's graph cannot be reused under another answer.
+            std::string arrangementFingerprint;
             /// What the bodies made of the exported graphs, one per interface entry, for the
             /// record a hit reads before it applies them to the declarations.
             std::vector<camel::compile::cache::UnitGraphEffect> effects;
             camel::compile::cache::UnitBody body;
-            bool declaredReady  = false;
-            bool interfaceReady = false;
-            bool effectsReady   = false;
+            bool declaredReady    = false;
+            bool interfaceReady   = false;
+            bool arrangementReady = false;
+            bool effectsReady     = false;
             bool graphShape     = false;
             bool hit            = false;
             bool loaded         = false;
