@@ -23,10 +23,10 @@ class Type;
 namespace camel::runtime {
 class GCGraph;
 class Program;
-namespace fact {
-class FactStore;
-}
 } // namespace camel::runtime
+namespace camel::facts {
+class Store;
+} // namespace camel::facts
 
 namespace camel::tiles {
 enum class LoweringKind {
@@ -121,6 +121,6 @@ std::optional<runtime::gc_node_ref_t> staticIndexSource(
 /// Returns an empty string when the operator can be outlined.
 std::string operatorEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    runtime::fact::FactStore &facts, bool invocationShapes = false,
+    camel::facts::Store &facts, bool invocationShapes = false,
     std::span<const runtime::gc_node_ref_t> metadataInputs = {});
 } // namespace camel::tiles

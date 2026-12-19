@@ -18,13 +18,10 @@
 // and `scripts/guards-baseline.json` holds 0 for it, so one call that comes back is a new finding.
 //
 // The counted spelling is `registerKind<T>(...)` -- the call with an explicit template argument,
-// which is how both registries are asked for a kind whose value type is named at the call: the
-// analysis registry (`camel::facts`, `registerKind<T>(Kind<T>{...})`) and the runtime registry the
-// modules write through (`camel::runtime::fact`, `registerKind<T>({...})`). The kernel's runtime
-// registry spells its calls `registerKind(KindSpec<T>{...})` with no template argument at the call
-// (`src/kernel/runtime/core_facts.cpp`, out of this kind's scope: another registry, and the design
-// does not list them), so they are not hits here. A comment that mentions the call is not a hit
-// either: comments are blanked before the count.
+// which is how the one store (`camel::facts`) is asked for a kind whose value type is named at the
+// call: `registerKind<T>(Kind<T>{...})`. The kernel's seven core kinds and the tiles module's five
+// target kinds go through the same macro. A comment that mentions the call is not a hit either:
+// comments are blanked before the count.
 //
 //   node scripts/check-fact-kind-registrations.mjs [--root <dir>] [--enforce] [--list-all]
 //

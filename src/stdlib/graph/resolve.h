@@ -16,10 +16,9 @@
  * carry (kind, data type, data index, whether it has a payload), and a caller that needs more asks
  * the representation the view points at. Nothing is cached and nothing is derived here.
  *
- * A fact store has no anchor that names a draft (camel/runtime/facts.h, Anchor holds a GCGraph, and
- * a draft is not one), so a fact asked about a draft is answered by the draft itself at the
- * operator that asks, through this view. That is the reason every fact query of the module starts
- * from `viewOf` rather than from the store.
+ * A fact store's anchor names a published graph, so a fact asked about a draft is answered by the
+ * draft itself at the operator that asks, through this view. That is the reason every fact query of
+ * the module starts from `viewOf` rather than from the store.
  */
 
 #pragma once

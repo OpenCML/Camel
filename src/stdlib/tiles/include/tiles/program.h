@@ -23,8 +23,8 @@ namespace camel::core::type {
 class Type;
 }
 
-namespace camel::runtime::fact {
-class FactStore;
+namespace camel::facts {
+class Store;
 }
 
 namespace camel::tiles {
@@ -165,11 +165,11 @@ const void *hostData(const Node &node);
 /// contributes its bits unchanged, a bf16 or f16 node its elements rounded once into the element
 /// type. `bytes(node)` is the length of what it returns.
 std::vector<std::byte> hostStorage(const Node &node);
-Program compile(
-    Function *function, const std::vector<Argument> &arguments, runtime::fact::FactStore &facts);
+Program
+compile(Function *function, const std::vector<Argument> &arguments, camel::facts::Store &facts);
 // Closure-free regions with static f32/i64 tensor or f64 scalar parameters. No input buffers
 // needed.
-Program compileTypes(Function *function, runtime::fact::FactStore &facts);
+Program compileTypes(Function *function, camel::facts::Store &facts);
 void generate(
     Program &program, ScheduleOptions options = {},
     InputBindings bindings = InputBindings::Required);

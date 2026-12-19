@@ -620,7 +620,10 @@ std::string GraphVizDumpPass::dumpGraph(camel::runtime::GCGraph *graph) {
             // member of an aggregate dies with the statement that made it.
             const camel::graph::FrozenGraphAdapter viewAdapter(*graph);
             const camel::runtime::NodeRoleSite roleSite{
-                viewAdapter, graph, program_.get(), &context_->facts()};
+                viewAdapter,
+                graph,
+                program_.get(),
+                &context_->factsStore()};
             for (const auto &match : camel::runtime::NodeRoleRegistry::instance().classify(
                      roleSite, nodeRef)) {
                 roleAttr += (roleAttr.empty() ? "" : ";") + match.spec.name;

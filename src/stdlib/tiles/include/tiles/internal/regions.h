@@ -19,10 +19,10 @@
 class Function;
 namespace camel::runtime {
 class GCGraph;
-namespace fact {
-class FactStore;
-}
 } // namespace camel::runtime
+namespace camel::facts {
+class Store;
+} // namespace camel::facts
 
 namespace camel::tiles {
 class GpuScopes;
@@ -97,11 +97,11 @@ struct SegmentAnalysis {
 enum class RegionSelection { Capabilities, PlacedDevice };
 
 SegmentAnalysis analyzeRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph, runtime::fact::FactStore &facts,
+    const runtime::Program &program, const runtime::GCGraph &graph, camel::facts::Store &facts,
     const GpuScopes *scopes = nullptr, RegionSelection selection = RegionSelection::Capabilities);
 std::string loopEligibility(
     const runtime::Program &program, const runtime::GCGraph &graph, runtime::gc_node_ref_t node,
-    runtime::fact::FactStore &facts);
+    camel::facts::Store &facts);
 /// Whether `oper` is one of the forms that computes nothing of its own: a conversion, a
 /// construction, and the two member reads the front end writes as operators (`:op/cast`,
 /// `:op/fill`, `:op/access`, `:op/access_key`). Their result is a value the region already holds,
@@ -197,6 +197,6 @@ std::vector<RegionSegment> regionSegments(const runtime::GCGraph &graph);
 // calls `regionSegments` found: a scope a pass has already cut reports them as segments of their
 // own, and never as nodes the region analysis excluded.
 std::string inspectRegions(
-    const runtime::Program &program, const runtime::GCGraph &graph,
-    runtime::fact::FactStore &facts, std::span<const RegionSegment> segments = {});
+    const runtime::Program &program, const runtime::GCGraph &graph, camel::facts::Store &facts,
+    std::span<const RegionSegment> segments = {});
 } // namespace camel::tiles

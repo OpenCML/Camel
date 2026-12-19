@@ -56,7 +56,7 @@ std::optional<DType> narrowElementType(ty::Type *type) {
 
 std::string eligibility(
     const rt::Program &graphs, const rt::GCGraph &graph, rt::gc_node_ref_t id,
-    rt::fact::FactStore &facts, bool device, bool invocationShapes,
+    camel::facts::Store &facts, bool device, bool invocationShapes,
     std::span<const rt::gc_node_ref_t> metadataInputs) {
     const auto *node = graph.node(id);
     // Whether the node is a statement of a block, ordered by the edges that order one. The order of
@@ -389,7 +389,7 @@ ResidencyPlan planResidency(
 }
 
 SegmentAnalysis analyzeRegions(
-    const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
+    const rt::Program &graphs, const rt::GCGraph &graph, camel::facts::Store &facts,
     const GpuScopes *scopes, RegionSelection selection) {
     const bool placedDevice = selection == RegionSelection::PlacedDevice;
     std::vector<RegionNode> nodes(graph.nodeCount());
@@ -676,7 +676,7 @@ namespace {
 // and an analysis exclusion of them says nothing.
 void writeAnalysis(
     std::ostringstream &out, const rt::Program &graphs, const rt::GCGraph &graph,
-    rt::fact::FactStore &facts, const GpuScopes *scopes,
+    camel::facts::Store &facts, const GpuScopes *scopes,
     std::span<const rt::gc_node_ref_t> skip = {}) {
     const auto analysis = analyzeRegions(graphs, graph, facts, scopes);
     const auto &regions = analysis.regions;
@@ -778,7 +778,7 @@ void writeAnalysis(
 }
 } // namespace
 std::string inspectRegions(
-    const rt::Program &graphs, const rt::GCGraph &graph, rt::fact::FactStore &facts,
+    const rt::Program &graphs, const rt::GCGraph &graph, camel::facts::Store &facts,
     std::span<const RegionSegment> segments) {
     // The table is the compiler's view of the program, so it says the same thing the pass would:
     // code written in a `#on(tiles::gpu(0))` scope's arm or loop is a segment of that region

@@ -39,7 +39,7 @@ struct HostResult {
 
 /// A capability miss precedes execution. Once called, faults propagate without replay.
 std::shared_ptr<const HostKernel>
-hostExecutable(Function *function, runtime::fact::FactStore &facts, std::string &reason);
+hostExecutable(Function *function, camel::facts::Store &facts, std::string &reason);
 std::optional<HostResult>
 executeHostProgram(const HostKernel &kernel, const Program &program, std::string &reason);
 

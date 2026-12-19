@@ -36,7 +36,6 @@
 #include "camel/ops/operator_record.h"
 #include "camel/runtime/block_programs.h"
 #include "camel/runtime/definitions.h"
-#include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -324,7 +323,6 @@ Context::~Context() {
     // closure metadata during teardown. Release module-owned runtime data before
     // dropping the graph closure so those metadata pointers stay valid for the
     // whole object destruction cascade.
-    facts_.reset();
     definitions_.reset();
     mainModule_.reset();
     modulesByPath_.clear();
@@ -352,7 +350,7 @@ Context::~Context() {
 }
 
 camel::core::module::ProgramExports &Context::programExports() {
-    // Created on first use, like the facts and the definition store. Compilation of a context
+    // Created on first use, like the definition store. Compilation of a context
     // is single-threaded (the graph builder of the program is), so no lock is taken here.
     if (!programExports_) {
         programExports_ = std::make_unique<camel::core::module::ProgramExports>();
@@ -361,7 +359,7 @@ camel::core::module::ProgramExports &Context::programExports() {
 }
 
 camel::runtime::DefinitionStore &Context::definitions() {
-    // As facts(): created once, on the thread that first asks.
+    // Created once, on the thread that first asks.
     static std::mutex creation;
     std::lock_guard lock(creation);
     if (!definitions_) {
@@ -379,18 +377,6 @@ camel::runtime::BlockPrograms &Context::blockPrograms() {
         blockPrograms_ = std::make_unique<camel::runtime::BlockPrograms>();
     }
     return *blockPrograms_;
-}
-
-camel::runtime::fact::FactStore &Context::facts() {
-    // Created once, on the thread that first asks: back ends may ask from worker threads. The kinds
-    // this store holds are registered by the kernel's install entry, one place and one place only,
-    // so making a store adds nothing to the table a kind is looked up in.
-    static std::mutex creation;
-    std::lock_guard lock(creation);
-    if (!facts_) {
-        facts_ = std::make_unique<camel::runtime::fact::FactStore>();
-    }
-    return *facts_;
 }
 
 camel::facts::Store &Context::factsStore() { return *factsStore_; }
@@ -547,6 +533,27 @@ context_ptr_t Context::create(const EntryConfig &entryConf, const DiagsConfig &d
                     return nullptr;
                 }
                 return camel::runtime::functionValueTarget(*program, graph, node);
+            },
+            // The function value and its environment table that bind this graph, as an opaque
+            // token; the facts layer only hands it to the computations the owner registers.
+            [context =
+                 ctx.get()](const camel::graph::Graph &graph) -> camel::facts::FunctionBinding {
+                return camel::facts::FunctionBinding{context->programOfRuntimeGraph(graph)};
+            },
+            // The graphs this graph's reference table names, resolved by the program that holds
+            // it: a function value, a nested body, a declaration tag. The closure of a
+            // conservative fact walks these at any depth, as it always has.
+            [context = ctx.get()](
+                const camel::graph::Graph &graph) -> std::vector<const camel::graph::Graph *> {
+                std::vector<const camel::graph::Graph *> referenced;
+                const camel::runtime::Program *program = context->programOfRuntimeGraph(graph);
+                const auto *frozen = dynamic_cast<const camel::runtime::GCGraph *>(&graph);
+                if (program != nullptr && frozen != nullptr) {
+                    program->traceGraphs(*frozen, [&](camel::runtime::GCGraph *next) {
+                        referenced.push_back(next);
+                    });
+                }
+                return referenced;
             }),
         true);
     ctx->runtimeGraphMgr_->setFactsStore(ctx->factsStore_.get());

@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The kinds of graph fact the core computes (camel/runtime/facts.h; docs/design/op-semantics,
+ * The kinds of graph fact the core computes (camel/facts/facts.h; docs/design/op-semantics,
  * sections 10 and 11.3). All are registered by the core with the owner `core`, from the kernel's
- * analysis install entry (`camel_install_kernel_analysis()`, which calls coreKinds()), and computed
- * on demand:
+ * analysis install entry (`camel_install_kernel_analysis()`, which walks the generated kernel
+ * table), and computed on demand:
  *
  *   core.effects      Graph, (ii) the effect summary of a graph, through what it calls and the
  *                                 loops it runs (effectwalk::ofGraph). Encodable.
@@ -46,10 +46,11 @@
 #include "camel/core/loop_kind.h"
 #include "camel/core/oper_shape.h"
 #include "camel/core/type/base.h"
+#include "camel/facts/core_kinds.h"
+#include "camel/facts/facts.h"
 #include "camel/graph/graph.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/effects.h"
-#include "camel/runtime/facts.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/resources.h"
 
@@ -111,23 +112,17 @@ struct LoopDomain {
     bool operator==(const LoopDomain &) const = default;
 };
 
-/// The ids of the core's kinds (registered on the first call).
-struct CoreKinds {
-    KindId effects, nodeEffects, regionEffects, operatorEffects, loopDomain, resources,
-        portNeedsWholeSequence;
-};
-const CoreKinds &coreKinds();
-
 /// The effects of running `graph`, a graph of `program`, once: the `core.effects` fact
 /// (nullptr: none). This is the graph-level answer, through the graphs it calls and the loops it
 /// runs.
-EffectSummary graphEffects(FactStore &facts, const Program &program, const GCGraph *graph);
+EffectSummary
+graphEffects(camel::facts::Store &facts, const Program &program, const GCGraph *graph);
 /// What running one node of `graph` does besides computing its value: the `core.nodeEffects` fact.
 /// An operator's answer is its record's, a call's is the graph it names, a call through a value is
 /// the conservative one, and a loop's is that it may fault and may not end. A branch, and a loop's
 /// body, are regions of this graph, so what runs inside them is in `regionEffectsOf` and not here.
-EffectSummary
-nodeEffects(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+EffectSummary nodeEffects(
+    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// What running one node of `graph` does to the resources it reaches: the `core.resources` fact
 /// (camel/runtime/resources.h, `resourcesOf`). Absent means the node touches no resource at all --
@@ -138,8 +133,8 @@ nodeEffects(FactStore &facts, const Program &program, const GCGraph &graph, gc_n
 /// value. This is the union the node-role registry reads (architecture 2.3): the accesses the
 /// operator's record states united with the ones its function operand's clause brings, read off the
 /// value the declaration names.
-std::optional<NodeResources>
-nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+std::optional<NodeResources> nodeResourcesOf(
+    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// Whether a consumer of the value a parameter carries into a body graph needs the whole sequence:
 /// the `core.portNeedsWholeSequence` fact, stored at the body graph's PORT node -- the place the
@@ -160,7 +155,7 @@ nodeResourcesOf(FactStore &facts, const Program &program, const GCGraph &graph, 
 /// This is the body's own reading and does not follow the calls the body makes: whether a callee
 /// needs the whole sequence of *its* parameter is that body's fact, asked at its own port.
 bool portNeedsWholeSequence(
-    FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
+    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t port);
 
 /// Whether the reader `reader` reads no element of the value it reads -- the rule
 /// `core.portNeedsWholeSequence` is computed from, stated once for both of its callers.
@@ -176,9 +171,9 @@ bool portNeedsWholeSequence(
 /// It is read off `camel::graph::GraphView`, the face a draft graph and a frozen graph share, so a
 /// reader that has the graph at compile time (the builder deciding whether a loop may own its state
 /// in place) and the fact's own computation at run time ask the same implementation rather than two
-/// that must be kept in step. Neither `Program` nor `FactStore` is needed: the answer is the body's
-/// own reading of the graph it is asked about. The two callers are in different libraries, so the
-/// rule is defined here in the header rather than in one translation unit.
+/// that must be kept in step. Neither `Program` nor a fact store is needed: the answer is the
+/// body's own reading of the graph it is asked about. The two callers are in different libraries,
+/// so the rule is defined here in the header rather than in one translation unit.
 ///
 /// A reader of a sequence that a loop owns in place is asked a different question of the same
 /// shape -- whether one cell answers it, which the emptiness and the last element are and a read of
@@ -243,14 +238,14 @@ struct RegionEffects {
     bool operator==(const RegionEffects &) const = default;
 };
 RegionEffects regionEffectsOf(
-    FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// The effect of the operator the node runs, read at the node: the `core.operatorEffects` fact, and
 /// the answer `graph.is_pure` asks for. It is the same reading `core.nodeEffects` takes at an
 /// operation node -- the accesses the declaration states united with the ones the node's function
 /// operand brings (design principles 3.3) -- so the two facts cannot disagree about that node.
 EffectSummary operatorEffectsOf(
-    FactStore &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
+    camel::facts::Store &facts, const Program &program, const GCGraph &graph, gc_node_ref_t node);
 
 /// Text forms of the values (what camel inspect --facts prints as "value").
 std::string toString(const TensorShape &shape);

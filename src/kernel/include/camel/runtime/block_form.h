@@ -9,12 +9,13 @@
  * through the `spelling` resource. A block is named after its body, so the name must be a hash of
  * that spelling-free form and of nothing else.
  *
- * This is **not** `fact::portableGraphHash` and must not become it. That one is the key of a cache
- * and of the fact store: it has to tell two programs apart when anything about them differs, so it
- * hashes the graph's name, the node refs in creation order and the operator's traits as stored.
- * This one answers a different question -- "is this the same body?" -- and therefore hashes the
- * opposite: no names, no creation order, no positions; only the structure, read from the graph's
- * exit along its ports. Two contracts, two functions, each with the reader it is written for.
+ * This is **not** `camel::runtime::portableGraphHash` and must not become it. That one is the key
+ * of a cache and of the fact store: it has to tell two programs apart when anything about them
+ * differs, so it hashes the graph's name, the node refs in creation order and the operator's traits
+ * as stored. This one answers a different question -- "is this the same body?" -- and therefore
+ * hashes the opposite: no names, no creation order, no positions; only the structure, read from the
+ * graph's exit along its ports. Two contracts, two functions, each with the reader it is written
+ * for.
  *
  * What is hashed, and in what order:
  *

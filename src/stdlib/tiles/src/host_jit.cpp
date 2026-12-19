@@ -5,8 +5,9 @@
 
 #include "tiles/internal/host_jit.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/facts/facts.h"
 #include "camel/facts/registration.h"
-#include "camel/runtime/facts.h"
+#include "camel/runtime/graph.h"
 #include "tiles/device.h"
 
 #if (defined(_M_X64) || defined(__x86_64__)) && (defined(_WIN32) || defined(__linux__))
@@ -307,23 +308,25 @@ constexpr uint64_t x64SseTarget = 0x7836347373650001ULL;
 
 CAMEL_FACT_KIND(
     camel::tiles::kernel, hostImageKind,
-    runtime::fact::registerKind<std::shared_ptr<const HostKernel>>(
-        {.key               = "tiles.host_f32_add",
-         .owner             = "tiles",
-         .cls               = runtime::fact::FactClass::Target,
-         .scope             = runtime::fact::Scope::Graph,
-         .readsDeclarations = true,
-         .print             = [](const std::shared_ptr<const HostKernel> &) {
-             return std::string("x64 SSE f32 addition");
-         }}));
+    ::camel::facts::registerKind<std::shared_ptr<const HostKernel>>(
+        ::camel::facts::Kind<std::shared_ptr<const HostKernel>>{
+            .key               = "tiles.host_f32_add",
+            .owner             = "tiles",
+            .cls               = ::camel::facts::Class::Target,
+            .scope             = ::camel::facts::Scope::Graph,
+            .dependence        = ::camel::facts::Dependence::Anchors,
+            .readsDeclarations = true,
+            .print             = [](const std::shared_ptr<const HostKernel> &) {
+                return std::string("x64 SSE f32 addition");
+            }}));
 
 std::shared_ptr<const HostKernel>
-hostExecutable(Function *function, runtime::fact::FactStore &facts, std::string &reason) {
+hostExecutable(Function *function, camel::facts::Store &facts, std::string &reason) {
     if (!HostKernel::canRun()) {
         reason = "host architecture or floating-point environment is unsupported";
         return {};
     }
-    const runtime::fact::Anchor anchor{function->program(), function->graph()};
+    const camel::facts::Anchor anchor{function->graph(), camel::facts::kWholeGraph};
     if (auto cached =
             facts.get<std::shared_ptr<const HostKernel>>(hostImageKind(), anchor, x64SseTarget))
         return *cached;

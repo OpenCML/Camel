@@ -5,10 +5,10 @@
  * FNV-1a over explicitly little-endian words: the one mixing primitive of the kernel runtime.
  *
  * Two hashes of the kernel are built out of it -- the block's canonical form (block_form.cpp) and
- * the portable graph hash the fact store keeps (fact_persist.cpp) -- and they were two copies of
- * the same struct, which is one answer too many to "what are these bytes worth": a copy that gains
- * a method, or fixes a width, leaves the other behind and the two hashes stop agreeing about the
- * same bytes without either of them being wrong on its own.
+ * the portable graph hash (graph_hash.cpp) -- and they were two copies of the same struct, which
+ * is one answer too many to "what are these bytes worth": a copy that gains a method, or fixes a
+ * width, leaves the other behind and the two hashes stop agreeing about the same bytes without
+ * either of them being wrong on its own.
  *
  * Private to the kernel runtime, and for that reason not under `camel/runtime/`: it is a way to
  * mix bytes, not a fact about a graph, so no other layer includes it and the two files above are
