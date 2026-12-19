@@ -84,7 +84,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { execFileSync, spawn } from './lib/child-process.mjs'
+import { Worker } from 'node:worker_threads'
+import { execFileSync } from './lib/child-process.mjs'
 import { fileURLToPath } from 'node:url'
 import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 import { includeDirsOf, mayHoldSwitch, repoIncludes, unitTouchedBy } from './lib/kind-prefilter.mjs'
@@ -264,20 +265,72 @@ function relOf(entry) {
 }
 
 /**
- * The lines of the reader's stderr that say the parse did not finish. `warning:` is not one of them:
- * a warning is a reading that happened and a complaint about it. The two shapes clang prints are
- * `<file>:<line>:<col>: error: ...` and a bare `fatal error: ...`; both start at a line's own text,
- * so a diagnostic quoted inside a note is not counted twice.
+ * The lanes that read units: one worker thread per lane, each starting the compiler for the unit it is
+ * given and scanning the dump as it arrives (`scripts/lib/kind-dump-worker.mjs`). The main thread only
+ * hands units out and takes the switches back, so parsing a gigabyte of JSON is no longer one core's
+ * work shared by every unit in flight.
  */
-function parseErrorsIn(stderrText) {
-    return String(stderrText ?? '')
-        // A diagnostic's `error:` is not at the start of a line when the compiler coloured it, and a
-        // colour code in front of the word made this miss exactly the diagostics it exists to find:
-        // measured, `\u001b[0m\u001b[0;1;31mfatal error: ...` matched nothing at all.
-        .split('\n')
-        .map((line) => line.replace(/\u001b\[[0-9;]*m/g, '').trimEnd())
-        .filter((line) => /^(?:.*?:\d+:\d+: )?(?:fatal )?error:/.test(line))
-        .slice(0, 3)
+class ReaderPool {
+    constructor(size) {
+        this.size = size
+        this.idle = []
+        this.live = new Set()
+        this.waiting = []
+        this.nextId = 0
+    }
+
+    start() {
+        const worker = new Worker(new URL('./lib/kind-dump-worker.mjs', import.meta.url))
+        const lane = { worker, task: null }
+        worker.on('message', (message) => {
+            const task = lane.task
+            lane.task = null
+            if (task === null || task.id !== message.id) return
+            this.release(lane)
+            task.resolve(message.outcome)
+        })
+        const lost = (why) => {
+            this.live.delete(lane)
+            const task = lane.task
+            lane.task = null
+            if (task !== null) task.resolve({ failure: `the reader thread stopped (${why})`, diagnostics: [] })
+            this.drain()
+        }
+        worker.on('error', (error) => lost(error.message))
+        worker.on('exit', (code) => {
+            if (this.live.has(lane)) lost(`exit ${code}`)
+        })
+        this.live.add(lane)
+        return lane
+    }
+
+    release(lane) {
+        this.idle.push(lane)
+        this.drain()
+    }
+
+    drain() {
+        while (this.waiting.length > 0) {
+            let lane = this.idle.pop()
+            if (lane === undefined && this.live.size < this.size) lane = this.start()
+            if (lane === undefined) return
+            const task = this.waiting.shift()
+            lane.task = task
+            lane.worker.postMessage({ id: task.id, driver: task.driver, args: task.args, storedKind: task.storedKind })
+        }
+    }
+
+    run(driver, args) {
+        return new Promise((resolve) => {
+            this.waiting.push({ id: (this.nextId += 1), driver, args, storedKind: STORED_KIND_TYPE.source, resolve })
+            this.drain()
+        })
+    }
+
+    async close() {
+        await Promise.all([...this.live].map((lane) => lane.worker.terminate()))
+        this.live.clear()
+    }
 }
 
 /**
@@ -295,253 +348,42 @@ function parseErrorsIn(stderrText) {
  *           reader that answered from the prefix would be a smaller number wearing the census's
  *           name.
  *
- * The document is counted as it arrives rather than held whole: one unit of this tree dumps more than
+ * The document is scanned as it arrives rather than held whole: one unit of this tree dumps more than
  * a gigabyte of JSON, and reading that into one string fails in this runtime
- * (`ERR_STRING_TOO_LONG`) before anything can parse it. The scan is the parser here -- a `switch`
- * counts when a type printed inside it names the enum, and its arms are the `case`/`default`
- * statements whose nearest enclosing switch it is.
+ * (`ERR_STRING_TOO_LONG`) before anything can parse it. The scan (`scripts/lib/kind-dump-scan.mjs`)
+ * builds a value only for a `switch`, which counts when a type printed inside it names the enum, and
+ * its arms are the `case`/`default` statements whose nearest enclosing switch it is. Every other
+ * object is only checked for closing.
  *
  * Switches are reported under the file their own `loc` names, the way the reader does: a switch
  * written in a header is the header's, so the row for a unit is the code written in it and the
  * headers get rows of their own. A path outside the scanned roots (the standard library, the
  * compiler's own headers) is not this tree's code and is not counted.
  */
-function runReaderOnce(driver, file, flags, unitRel, hostRoot, switchAt) {
-    return new Promise((resolve) => {
-        const run = spawn(driver, [file, ...flags, '-fsyntax-only', '-fno-color-diagnostics', '-Xclang', '-ast-dump=json'], {
-            stdio: ['ignore', 'pipe', 'pipe'],
-        })
-        const switches = new Map()
-        const frames = []
-        let complaint = ''
-        let ordinal = 0
-        // clang prints `loc.file` only where the file changes, so the file in force is carried from
-        // node to node and a node without one inherits it.
-        let currentFile = null
-        let sawObject = false
-        let inString = false
-        let escaped = false
-        let token = ''
-        let lastString = null
-        let pendingKey = null
-        let digits = ''
-
-        // Which object a frame is: the key that introduced it. A node's location is `"loc": {...}` when
-        // the node is in a macro and `"range": {"begin": {...}}` otherwise (measured on clang 22: every
-        // `loc` in a plain unit is empty and every line lives under `range.begin`), and its type is
-        // `"type": {...}`. Without knowing which object a key belongs to, a `file` seen anywhere
-        // inside a switch was taken for the switch's own file.
-        const takeValue = (key, value) => {
-            const top = frames[frames.length - 1]
-            if (key === 'kind') {
-                if (top !== undefined) top.kind = value
-                return
-            }
-            if (key === 'file' || key === 'line' || key === 'col') {
-                if (top === undefined) return
-                const owner = top.owner
-                const node =
-                    owner === 'loc'
-                        ? frames[frames.length - 2]
-                        : owner === 'begin' || owner === 'end'
-                          ? frames[frames.length - 3]
-                          : undefined
-                if (node === undefined) return
-                if (key === 'file') {
-                    currentFile = value
-                    node.where = value
-                } else if (key === 'line') {
-                    if (node.line === null) node.line = Number(value)
-                } else if (node.column === null) {
-                    node.column = Number(value)
-                }
-                return
-            }
-            // The condition's type, however the matrix wrote it: `qualType` for the spelling, the
-            // desugared one for what it means when an alias stood in the way. Exactly two values are
-            // taken, because they are the two keys of the condition's own `"type"` object; without
-            // that cap a switch over something else collected a `GCNodeKind` seen anywhere in its
-            // body and counted itself as a switch over the enum (measured: eleven where six are).
-            if (key === 'qualType' || key === 'desugaredQualType') {
-                if (top === undefined || top.owner !== 'type') return
-                for (let at = frames.length - 2; at >= 0; at -= 1) {
-                    const frame = frames[at]
-                    if (frame.kind !== 'SwitchStmt') continue
-                    if (frame.condition.length < 2) frame.condition.push(value)
-                    return
-                }
-            }
-        }
-        const countArm = (isDefault) => {
-            for (let at = frames.length - 1; at >= 0; at -= 1) {
-                if (frames[at].kind !== 'SwitchStmt') continue
-                if (isDefault) frames[at].hasDefault = true
-                else frames[at].arms += 1
-                return
-            }
-        }
-
-        run.stdout.setEncoding('utf8')
-        run.stdout.on('data', (chunk) => {
-            const text = String(chunk)
-            for (let index = 0; index < text.length; index += 1) {
-                const character = text[index]
-                if (inString) {
-                    if (escaped) {
-                        token += character
-                        escaped = false
-                        continue
-                    }
-                    if (character === '\\') {
-                        escaped = true
-                        continue
-                    }
-                    if (character !== '"') {
-                        token += character
-                        continue
-                    }
-                    inString = false
-                    if (pendingKey !== null) {
-                        takeValue(pendingKey, token)
-                        pendingKey = null
-                    } else {
-                        lastString = token
-                    }
-                    token = ''
-                    continue
-                }
-                if (character === '"') {
-                    inString = true
-                    token = ''
-                    continue
-                }
-                // Whitespace is not content: stepping over it here is what keeps the key of a value
-                // pending across the space in `"kind": "SwitchStmt"`.
-                if (character === ' ' || character === '\n' || character === '\r' || character === '\t') continue
-                // A number is a value too: without this, `"offset": 1` leaves its key pending and
-                // the next string is read as that key's value, so `"file"` never becomes the key of
-                // its own path and no switch has a file of its own.
-                if (character >= '0' && character <= '9' && pendingKey !== null) {
-                    digits += character
-                    continue
-                }
-                if (digits !== '') {
-                    takeValue(pendingKey, digits)
-                    pendingKey = null
-                    digits = ''
-                }
-                // `true`, `false` and `null` are values too, and a key left pending by one of them
-                // makes the next string look like that key's value: `"isImplicit": true` followed by
-                // `"loc": { ... }` then reads `loc` as the value of `isImplicit`, and no object is
-                // known to be a location any more. A delimiter with the key still pending is the only
-                // trace such a literal leaves.
-                if (pendingKey !== null && (character === ',' || character === '}' || character === ']')) {
-                    pendingKey = null
-                }
-                if (character === '{' || character === '[') {
-                    // The key that named this object or array is finished; what follows is its
-                    // contents, whose first string is a key -- not the value of the key that opened
-                    // it. Without this, `"type": { "qualType": ... }` reads `qualType` as the value
-                    // of `type` and the condition's type is never seen. The key is kept on the frame
-                    // so a `file` inside `"loc"` is known to be a location's, not a node's.
-                    const openedBy = pendingKey
-                    pendingKey = null
-                    lastString = null
-                    if (character === '[') continue
-                    sawObject = true
-                    frames.push({
-                        owner: openedBy,
-                        kind: null,
-                        line: null,
-                        column: null,
-                        where: null,
-                        inherited: currentFile,
-                        condition: [],
-                        arms: 0,
-                        hasDefault: false,
-                    })
-                    continue
-                }
-                if (character === '}') {
-                    const frame = frames.pop()
-                    if (frame === undefined) {
-                        resolve({
-                            failure: 'the reader did not hand back a whole document',
-                            diagnostics: ['the JSON closes an object that never opened'],
-                        })
-                        return
-                    }
-                    if (frame.kind === 'SwitchStmt') {
-                        if (frame.condition.some((name) => STORED_KIND_TYPE.test(name))) {
-                            // The switch's own location names the file when the file changed;
-                            // otherwise the file in force when the switch opened is the one it is
-                            // written in.
-                            const reported = frame.where ?? frame.inherited
-                            // A path outside this tree is the standard library or the compiler's own
-                            // headers: not this tree's code, and not a row in its census -- unless the
-                            // unit's own source has a `switch` on the line the switch names, which is
-                            // what a switch written in the unit looks like when the dump reaches it
-                            // straight from a header.
-                            let where = reported === null ? unitRel : relOfNode(reported, hostRoot)
-                            if (where === null && switchAt(frame.line ?? 0)) where = unitRel
-                            if (where !== null) {
-                                const perFile = switches.get(where) ?? new Map()
-                                // One key per source site: a switch inside an instantiated template
-                                // reaches the dump once per instantiation, and the census asks how
-                                // many places enumerate the kinds, not how often they were compiled.
-                                const key =
-                                    frame.line === null ? `site-${ordinal}` : `${frame.line}:${frame.column}`
-                                perFile.set(key, {
-                                    line: frame.line ?? 0,
-                                    arms: frame.arms,
-                                    hasDefault: frame.hasDefault,
-                                })
-                                switches.set(where, perFile)
-                            }
-                            ordinal += 1
-                        }
-                    } else if (frame.kind === 'CaseStmt') countArm(false)
-                    else if (frame.kind === 'DefaultStmt') countArm(true)
-                    continue
-                }
-                if (character === ':') {
-                    pendingKey = lastString
-                    lastString = null
-                }
-            }
-        })
-        run.stderr.setEncoding('utf8')
-        run.stderr.on('data', (chunk) => {
-            complaint += String(chunk)
-        })
-        run.on('error', (error) => {
-            resolve({ failure: `the compiler could not be started (${error.message})`, diagnostics: [] })
-        })
-        run.on('close', (code) => {
-            const errors = parseErrorsIn(complaint)
-            const rejected = complaint.match(/(?:unknown argument|unsupported option)[: ]+'([^']+)'/)
-            // A flag this compiler refuses is dropped and the unit retried: the flags come from a
-            // database another compiler wrote.
-            if (rejected !== null && code !== 0) {
-                resolve({ rejectedFlag: rejected[1] })
-                return
-            }
-            if (!sawObject || frames.length !== 0 || inString) {
-                resolve({ failure: 'the reader did not hand back a whole document', diagnostics: errors })
-                return
-            }
-            if (code !== 0 || errors.length > 0) {
-                resolve({
-                    failure:
-                        `the reader exited ${code}; the document it printed describes the part of the ` +
-                        'AST it built, not the unit',
-                    diagnostics: errors,
-                })
-                return
-            }
-            resolve({ switches })
-        })
-    })
+async function runReaderOnce(driver, file, flags, unitRel, hostRoot, switchAt) {
+    const outcome = await readers.run(driver, [file, ...flags, '-fsyntax-only', '-fno-color-diagnostics', '-Xclang', '-ast-dump=json'])
+    if (outcome.records === undefined) return outcome
+    const switches = new Map()
+    for (const found of outcome.records) {
+        // The switch's own location names the file when the file changed; otherwise the file in
+        // force when the switch opened is the one it is written in.
+        const reported = found.where ?? found.inherited
+        // A path outside this tree is the standard library or the compiler's own headers: not this
+        // tree's code, and not a row in its census -- unless the unit's own source has a `switch` on
+        // the line the switch names, which is what a switch written in the unit looks like when the
+        // dump reaches it straight from a header.
+        let where = reported === null ? unitRel : relOfNode(reported, hostRoot)
+        if (where === null && switchAt(found.line ?? 0)) where = unitRel
+        if (where === null) continue
+        const perFile = switches.get(where) ?? new Map()
+        // One key per source site: a switch inside an instantiated template reaches the dump once per
+        // instantiation, and the census asks how many places enumerate the kinds, not how often they
+        // were compiled.
+        const key = found.line === null ? `site-${found.ordinal}` : `${found.line}:${found.column}`
+        perFile.set(key, { line: found.line ?? 0, arms: found.arms, hasDefault: found.hasDefault })
+        switches.set(where, perFile)
+    }
+    return { switches }
 }
 
 
@@ -566,6 +408,8 @@ const SCRIPT_VERSION = (() => {
         'scripts/lib/home-ownership.mjs',
         'scripts/lib/kind-prefilter.mjs',
         'scripts/lib/child-process.mjs',
+        'scripts/lib/kind-dump-scan.mjs',
+        'scripts/lib/kind-dump-worker.mjs',
     ]) {
         try {
             hash.update(fs.readFileSync(path.join(ROOT, one)))
@@ -767,6 +611,7 @@ for (const entry of readSet) {
 // The units do not depend on each other: the width is the machine's cores, not a reading of the
 // load. A `--jobs` override exists for a test that wants a fixed schedule, not as the default.
 const width = sample !== null ? 1 : Math.max(1, jobs ?? os.availableParallelism())
+const readers = new ReaderPool(width)
 // A run over many units can outlast the caller's patience, and a reader killed at its limit with
 // nothing printed has measured nothing anyone can see. So the run says how much it has to read
 // before it starts and how far it has come every half minute while it reads (on stderr, so `--json`
@@ -789,6 +634,7 @@ const outcomes = await mapConcurrent(work, width, async (unit) => {
         noteProgress()
     }
 })
+await readers.close()
 async function readOneUnit(unit) {
     const useCache = sample === null && !noCache
     if (!useCache) return readUnit(unit.entry, driver)
