@@ -16,6 +16,7 @@
 #include "camel/core/trace.h"
 #include <format>
 
+#include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/struct.h"
 #include "camel/core/numeric_convert.h"
@@ -75,6 +76,12 @@ node_handle_t Builder::literalDataInType(const GCT::node_ptr_t &gct, Type *expec
     // Making it in its own type first would leave that literal unused in the graph; every
     // other conversion of a value into its position is coerceTo (checkValue).
     if (gct == nullptr || gct->type() != GCT::NodeKind::DATA || expected == nullptr) {
+        return nullptr;
+    }
+    // Whether the literal enters the position is the one shared rule (gct/literal_entering.h,
+    // literalEntersPosition): the type-checking stage records the same answer. The branches below
+    // only build the value once the rule says it enters.
+    if (!gct::literalEntersPosition(gct, expected)) {
         return nullptr;
     }
     const data_ptr_t &data = gct->data();
