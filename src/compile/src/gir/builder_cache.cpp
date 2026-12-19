@@ -760,7 +760,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         }
         effect.signature = type->closed()->toString();
         effect.freelyArranged =
-            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(owned[i]));
+            this->effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(owned[i]));
         effects.push_back(std::move(effect));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
