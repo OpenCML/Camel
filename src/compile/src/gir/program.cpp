@@ -2005,12 +2005,12 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // effect of a call is the measured signature of its callee, so the measurements have to
         // exist before the edges are laid. The measurement reads no edge of this kind --
         // `footprintOf` walks bodies and callee signatures -- so the two may stand in this order.
-        measureInferredResources();
+        effects().withHost(*this).settleInferredResources();
         // The edges themselves, once: what a write owes its region is not derived by each
         // walk that asks what runs (the warning's, the liveness of a graph, the encode, the
         // execution order) -- they follow these edges.
         layRegionWriteEdges();
-        settleEffectfulGraphs();
+        effects().withHost(*this).settleEffectfulGraphs();
         // The effects that reach one resource are ordered by the order they are written in
         // (design principles 3.3). This runs on the settled measurements, before anything reads
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor

@@ -6,7 +6,7 @@
  *
  * Masking -- a function's own variable is not one of its caller's resources, and a closure that
  * stays inside the call is not either (design principles 3.3, "效应遮蔽") -- is implemented twice
- * today: in the builder's walk (builder_resources.cpp#placeCapturedUse, #placeCalleeCapture) and in
+ * today: in the compiler's walk (effect_analysis.cpp#placeCapturedUse, #placeCalleeCapture) and in
  * the runtime's walk (runtime/resources.cpp#FootprintWalk, which drops an access whose origin is
  * `Fresh`, and #call). One analysis is meant to replace both; until then a case that asks both
  * sides keeps the two from drifting apart unseen.
@@ -17,13 +17,13 @@
  * `core::sem::conservativeResources`), which does not exist while the bodies are built, and the
  * builder's answer for a body is not the signature its type carries: a measured set that names a
  * class the clause language has no word for (`anyOf`) is deliberately not written onto the type
- * (builder_resources.cpp#measureInferredResources), and a body that wrote a clause keeps the clause
- * there rather than its measurement. So the builder hands the settled reach of every body it
- * measured over here, keyed by the GraphId the frozen graph keeps, and the test-only pass
+ * (effect_analysis.cpp#settleInferredResources), and a body that wrote a clause keeps the clause
+ * there rather than its measurement. So the effect analysis hands the settled reach of every body
+ * it measured over here, keyed by the GraphId the frozen graph keeps, and the test-only pass
  * `test::resource_transition` reads it back beside the runtime's footprint of the same graph.
  *
- * TEST-ONLY: nothing in a run reads this table. It is deleted with the builder's walk when R3
- * lands, together with the pass that asks it.
+ * TEST-ONLY: nothing in a run reads this table. It is deleted with the effect analysis's walk when
+ * R3 lands, together with the pass that asks it.
  */
 
 #pragma once

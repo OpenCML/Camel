@@ -1548,6 +1548,16 @@ inline const char *negatedWholeOf(const std::string &group) {
     return nullptr;
 }
 
+/// The resources a type publishes, when the type is one function's signature: the two sides of a
+/// conflict are function types, recorded where two values had to have the same resources
+/// (resource_conflict.h).
+inline const camel::core::sem::ResourceSignature *signatureOf(const camel::core::type::Type *type) {
+    if (type == nullptr || type->code() != camel::core::type::TypeCode::Function) {
+        return nullptr;
+    }
+    return &static_cast<const camel::core::type::FunctionType *>(type)->resources();
+}
+
 /// Clears the "the statement being built has a value nobody takes" mark for the length of a
 /// scope and puts it back afterwards. The mark names the statement, and a call, an operator or
 /// an argument written inside one is not a statement of its own.

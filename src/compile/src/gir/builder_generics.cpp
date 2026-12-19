@@ -3414,7 +3414,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
         // puts a body into this graph is judged against this type, so the type cannot be narrower
         // than the sets the call brings. A declaration that wrote a clause keeps it and takes the
         // call's sets beside it; a declaration that wrote none is measured from its body instead
-        // (`inferredSignatures_`), so it stays open here.
+        // (the effect analysis's inferred signatures), so it stays open here.
         //
         // A `pure` clause is the one form this does not touch: it promises no write at all
         // (`uses only *`), so a call the body makes through a parameter that writes is a body
