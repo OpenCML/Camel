@@ -34,20 +34,17 @@ class Builder {
   public:
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
     explicit Builder(const camel::core::context::context_ptr_t &context)
-        : context_(camel::core::context::Context::handleOf(context)) {
-        programStorage_ = std::make_unique<ProgramState>();
-        program_        = programStorage_.get();
-    }
+        : context_(camel::core::context::Context::handleOf(context)),
+          programStorage_(std::make_unique<ProgramState>()), program_(programStorage_.get()) {}
 
     /// A builder that declares its modules into `exports`: the program the table belongs to
     /// (the context's own program, whose table other readers use too).
     Builder(
         const camel::core::context::context_ptr_t &context,
         camel::core::module::ProgramExports &exports)
-        : context_(camel::core::context::Context::handleOf(context)) {
-        programStorage_ = std::make_unique<ProgramState>(&exports);
-        program_        = programStorage_.get();
-    }
+        : context_(camel::core::context::Context::handleOf(context)),
+          programStorage_(std::make_unique<ProgramState>(&exports)),
+          program_(programStorage_.get()) {}
 
     /// The builder of the program compiled on `context`, created on first use.
     static Builder &of(const camel::core::context::context_ptr_t &context);
@@ -429,8 +426,8 @@ class Builder {
     /// building was dropped, the graphs whose exit type was inferred and the speculative scope in
     /// force, if any, for the diagnostics of a body. One builder holds one of these per unit and
     /// `unitState_` names the one in force, so a unit's build never lends the state of the unit
-    /// that asked for it. A builder per unit (the next step) moves this container to the program
-    /// the unit builders share.
+    /// that asked for it. The container is the program's (`ProgramState::unitStates_`), one
+    /// state per unit, because the unit builders all use the same one.
     struct UnitState {
         ModuleUnit *unit = nullptr;
         std::unordered_set<UnitGraphKey, UnitGraphKeyHash> droppedGraphs;
@@ -442,8 +439,6 @@ class Builder {
         SpeculativeInstantiation *speculative = nullptr;
     };
     UnitState *unitState_ = nullptr;
-    /// One state per unit, made on first use and alive as long as this builder.
-    std::unordered_map<const ModuleUnit *, std::unique_ptr<UnitState>> unitStates_;
     /// The unit whose state is in force, or null outside a unit's build.
     ModuleUnit *currentUnit() const { return unitState_ != nullptr ? unitState_->unit : nullptr; }
     /// The graphs of the unit in force whose building was dropped.
@@ -705,7 +700,6 @@ class Builder {
     // initializer needs another top-level value builds it inside its own range, and the nested
     // declaration reports its effect: this set is what keeps the outer declaration from reporting
     // the same node a second time, under a name the write is not written under.
-    std::unordered_set<size_t> topLevelEffectsReported_;
 
     // The tree of the module being built. Nodes the builder writes itself (a compound
     // assignment spelled out, the tag operators of `??`) are made by it.
@@ -912,7 +906,6 @@ class Builder {
     std::any dispatch(const GCT::node_ptr_t &gct);
     // Functions whose body is in error. One declared without a return type then never gets
     // one, and a call of it would be reported as a call of an incomplete function.
-    std::unordered_set<const void *> failedBodies_;
 
     // An argument of a call: its value node and the expression it was written as. An argument
     // may be written by name (`f(1, by: 2)`, `f<rounds: 8>`, design principles 4.4); the name
@@ -946,13 +939,10 @@ class Builder {
     };
     // The capture ports of each graph, in the order they were made: the order of the closure
     // ports, or, once the graph is called directly, of the with-ports after its declared ones.
-    std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
     // The origin of each capture port, and the name each origin was first captured by (a
     // variable is named by it in diagnostics).
-    std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
     // The construction node of each graph (the FUNC node it was written as), so that a capture can
     // ask whether the program wrote that block or the compiler made it for a body of its own.
-    std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
     // Whether this graph is a block the program decorated rather than a closure it wrote: a
     // decorated block is the block as a function of no parameters, passed to its decorators and
     // called where it is written (language reference 7.6), so the write inside it is the block's
@@ -960,11 +950,9 @@ class Builder {
     // is a question the design does not answer, and this rule does not answer it either: it leaves
     // the shape unreported.
     bool decoratedBlockGraph(const compile_graph_ptr_t &graph) const;
-    std::unordered_map<node_handle_t, std::string> originNames_;
     // The cell of each `var` at the top level of a module, and the resource it is (the module and
     // the name, `counter::cnt`): a body that reads or writes the cell through a capture touches
     // that resource (builder_resources.cpp).
-    std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
     // The `with` arguments written after the explicit type arguments being applied
     // (`f::<int><n: 2>`): their count and names choose among generic overloads that differ in their
     // `with` parameters, exactly as they choose among the others (visitTypeApplication). A type
@@ -985,13 +973,10 @@ class Builder {
     // It is a table of its own rather than `captureOriginOf_`, which also says what a WRITE to the
     // port writes (builder_expr.cpp, `recordWrite`): a write to a round's port writes the round's
     // state, not the value the state started from.
-    std::unordered_map<node_handle_t, node_handle_t> machinePortOrigin_;
     // Graphs whose function value has been made (a DATA node of the function, or a FILL of it
     // with its captures). The value holds the captures the graph had then, so the graph
     // cannot take one more.
-    std::unordered_set<DraftGraphBuilder *> valueUsedGraphs_;
     // The captures refused so (CaptureAfterRecursiveCall), each reported once.
-    std::set<std::pair<DraftGraphBuilder *, node_handle_t>> lateCaptures_;
     // A direct call of a graph (a FUNC node): its captures are passed as With inputs after
     // the declared `with` arguments, in the order of the callee's capture ports. Each one is an
     // edge of the call from the moment it is made (`addCaptureSite`): the value a call is handed
@@ -1017,7 +1002,6 @@ class Builder {
         // Whether the link step has placed those captures already.
         bool placed = false;
     };
-    std::vector<CaptureSite> captureSites_;
     /// The value of `origin` as `graph` sees it: `origin` when it is a node of `graph`;
     /// otherwise the capture port of `graph` bound to it, made (with the ports of the graphs
     /// between `graph` and the origin's graph) when there is none yet. `name` is the name
@@ -1077,26 +1061,20 @@ class Builder {
     /// the captures its callee made after the call was built, until nothing changes.
     void linkCaptureSites();
     // The decorated form of each function declared with decorators, by its own graph.
-    std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
     // The bodies whose reach is being measured right now, outermost first. A body that reaches
     // itself -- a recursion, direct or through a value another body calls -- would otherwise be
     // measured again from inside its own measurement, for as long as the stack lasts. What such a
     // call contributes is what the body's own statements already contribute, which is the answer a
     // fixpoint starts from (`footprintOf` answers empty for a graph on this list).
-    mutable std::vector<DraftGraphBuilder *> measuringReach_;
     // The functions that stand for library operators named as values (operatorValueGraphOf),
     // by operator URI and signature.
-    std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
     // With-arguments bound to a callee by `f<a, b>`, consumed when the callee is invoked. Kept
     // beside the graph rather than as edges: the callee node is a value (a function literal, a
     // closure FILL whose with-inputs are its captures) that the binding must not alter.
-    std::unordered_map<node_handle_t, std::vector<Argument>> boundWithArgs_;
     // The callee expression of such a binding, for the binding used as a value
     // (partialApplicationOf builds the call from it).
-    std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithCallee_;
     // The `f<w>` expression that made the binding. Everything the partial application makes is
     // located there: the expression itself, not the statement it is written in (1.6).
-    std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithOrigin_;
     // The candidates of such a binding when the pass being used has several and the position
     // has not chosen one. The ambiguity is reported when the binding is refused for
     // good (rejectUnappliedBinding): visiting a value first must not preempt the position
@@ -1120,21 +1098,17 @@ class Builder {
     };
     // Keyed by the declaration's graph (an instance for a generic declaration) or by the
     // template of a generic declaration.
-    std::unordered_map<const void *, DeclarationDefaults> defaults_;
     /// A native operator's declaration has no graph of its own: a call reaches it through the
     /// operator group, which carries the URI of each of its entries. The defaults of such a
     /// declaration (a `#op` line with `with <p: int = 8>`) are kept under that URI.
-    std::unordered_map<std::string, DeclarationDefaults> nativeDefaults_;
     /// A function value made by explicit type arguments (`f::<int>`) is instantiated where it is
     /// written, so the call cannot reach the declaration's graph: the defaults are kept under
     /// the value here. A value that is then bound to a name carries no defaults, as any function
     /// value does (design principles 4.4).
-    std::unordered_map<node_handle_t, DeclarationDefaults> defaultsOfValue_;
     /// The static node that carries a declaration's default into a graph, so that every call in
     /// that graph which leaves the parameter out reads the one node: the value is computed once,
     /// at the declaration, not once per call. Keyed by the graph, then by the default's
     /// expression (one per parameter of a declaration).
-    std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>> defaultNodes_;
     /// What a `Scratch` trial arm records that would otherwise outlive it. A trial arm builds
     /// through the real draft -- the receiver it has to try is a node of that draft -- so the arm's
     /// nodes are deleted with the arm (`visitPipeLink`), and **a record that outlives the arm names
@@ -1323,7 +1297,6 @@ class Builder {
     void rebindNode(const std::string &name, node_handle_t node);
     /// The round's next value of each `var` a loop head carries, by the port it is carried in: the
     /// value the body's last write of the name gave.
-    std::unordered_map<node_handle_t, node_handle_t> loopStateWrites_;
     /// The `var`s the loop being built carries are the SSA environment's: the body's region binds
     /// the name to a port and `SsaEnv::Entry::port` holds it, so a write of the name there is the
     /// round's next state and nothing about the head is written on the side. The head's phi is that
@@ -1369,26 +1342,21 @@ class Builder {
 
       private:
         Builder &self_;
-        decltype(Builder::loopStateWrites_) outerWrites_;
+        std::unordered_map<node_handle_t, node_handle_t> outerWrites_;
         std::unordered_set<node_handle_t> enclosing_;
     };
     /// The access node of each part of a call's value made so far (callValuePartOf): a call of a
     /// function with `var` parameters hands on a tuple, its result first.
-    std::unordered_map<node_handle_t, std::vector<node_handle_t>> callParts_;
     /// The place each value handed back for a `var` argument stands for: the node the call received
     /// for that argument. A `var` parameter is a value handed in and handed back (design principles
     /// 3.5), so the part a call hands back is the caller's own place and not a value the callee
     /// made; a use through it is a use of the argument (placeOfHandedBack, builder_resources.cpp).
-    std::unordered_map<node_handle_t, node_handle_t> handedBackPlaces_;
     // What the compiler knows about a node's value beyond static data, for operators whose
     // result type follows constant arguments (StaticArg). `typeFoldedValues_`: the value of an
     // operator result that its argument types fix (its type folder), e.g. the shape
     // of a tensor whose type carries it. `arrayElementStatics_`: for an array written in place
     // with some elements computed (`[n, 3]`), the elements that are constants. The graph is not
     // changed by either: the operator and the FILL stay, std::opt folds them later.
-    std::unordered_map<node_handle_t, slot_t> typeFoldedValues_;
-    std::unordered_map<node_handle_t, std::vector<std::optional<slot_t>>> arrayElementStatics_;
-    std::deque<camel::core::mm::RootHandle> typeFoldedRoots_;
     camel::core::type::StaticArg staticArgOf(node_handle_t node) const;
     // The source text of the expression `expr` when it is short and on one line; empty
     // otherwise. For diagnostics that suggest source text.
@@ -1481,7 +1449,6 @@ class Builder {
     /// The arms being built, outermost first.
     std::vector<ArmBuild *> armStack_;
     /// Hands out `ArmBuild::bodyId`: an arm's name that outlives the arm (see BodyKey).
-    std::size_t nextBodyId_ = 0;
     /// The `match type` arm being built: its cases are not regions (only one is selected),
     /// but a `return` written in the selected body still gives the value of the match, not of
     /// the function around it.
@@ -1512,7 +1479,6 @@ class Builder {
     /// a value that is already known (`tags.width.w`, over the tags the third name of `fields T`
     /// gives) carries the field's value here too: the read keeps its node, and what it reads is
     /// known at compile time.
-    std::unordered_map<node_handle_t, data_ptr_t> constantNodes_;
     void rememberConstant(node_handle_t node, const data_ptr_t &data) {
         if (node != nullptr && data != nullptr) {
             constantNodes_[node] = data;
@@ -1593,7 +1559,6 @@ class Builder {
     }
 
     enum class BodyState { Open, Built };
-    std::unordered_map<DraftGraphBuilder *, BodyState> bodyStates_;
     /// Registers a built body with the module that owns it, once: a graph built once is one body,
     /// and a pass that judges every built body (the stream rule) judges it once, counts its readers
     /// once and asks about its loops once.
@@ -1612,19 +1577,15 @@ class Builder {
     // whose result nothing uses is not connected to the graph's exit and does not run. That
     // is legal; the builder warns about it. Graphs whose exit depends on an effect, and the
     // graphs that are branch arms (reported through their branch, not as calls).
-    std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
     // `writesForRegionOf`'s answers for the body it is walking (`layRegionWriteEdges`): the
     // question is structural and the walk only ever goes into a strictly inner region, so one
     // answer per node is enough and the nesting cannot make it exponential. Cleared per body.
-    mutable std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
     // The bodies a `sync` block's chain already answered for, and whether it may pass them by
     // (`calleeIsFreelyArranged`): a body is walked once for the whole build, not once per call.
-    std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
     // The bodies the walk of `calleeIsFreelyArranged` is inside right now: a callee that reaches
     // one of them reaches itself, and that is a recursion. A body that is still being written is
     // not walked at all (`bodyStates_`), so the recursive call written inside its own body answers
     // before it ever gets here.
-    std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
     // The function bodies and arms of a module, in the order they were built, are in
     // ModuleUnit::builtBodies.
     //
@@ -1636,11 +1597,9 @@ class Builder {
     // cannot place ends at the conservative reading rather than at nothing. The settled value is
     // written onto the signature of the bodies in `inferredSignatures_`, and this map is what the
     // promise check below reads a body's own reach from.
-    std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> inferredResources_;
     // The bodies whose signature carries an inferred set rather than a clause: a declaration that
     // wrote `uses`/`pure` keeps the clause (its contract with its callers), and one that wrote no
     // clause carries what its body was measured to reach (design principles 3.3).
-    std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
     // The bodies whose measurement is running right now, with the least fixed point's value so far
     // (design principles 3.3: a body's reach is measured on the calls' strongly connected
     // components as a least fixed point). A call to a body that is still being written is a call
@@ -1653,12 +1612,10 @@ class Builder {
     // Whether the measurement just taken read a body that was still open, so it is a provisional
     // value of a cycle rather than the settled one: the settle (`measureInferredResources`)
     // publishes that body's set, and this measurement does not promise it on the signature.
-    mutable bool measuredThroughOpenCallee_ = false;
     // The signature a declared function's values are made from, by the graph whose body was
     // declared for it: the one place a conflict between two occurrences of a type variable is
     // resolved back to a declaration, to report it there and to read the settled set from
     // (recordResourceConflict, checkInferredResources).
-    std::unordered_map<const camel::core::type::Type *, DraftGraphBuilder *> declaredFuncTypes_;
     // The pairs of types one occurrence of a type variable bound to different resources
     // (resource_conflict.h): recorded where they meet, judged once every body is measured, so that
     // the answer does not depend on which of the two bodies was built first. `unwritten` says the
@@ -1669,10 +1626,8 @@ class Builder {
         bool leftUnwritten                   = false;
         bool rightUnwritten                  = false;
     };
-    std::vector<ResourceConflict> resourceConflicts_;
     // The pairs already reported, by index in `resourceConflicts_`: the check runs once per module
     // unit, and a pair is one diagnostic.
-    std::unordered_set<size_t> reportedResourceConflicts_;
     node_handle_t lastSyncedNode_{};
     size_t syntheticRefIndex_ = 0;
 
@@ -2343,11 +2298,8 @@ class Builder {
     /// The tags written on the fields of the type declaration `decl` (its GCT node), recorded
     /// in the module with the declaration.
     void recordFieldTags(const GCT::node_ptr_t &decl);
-    std::unordered_map<const GCT::Node *, TagFacts> tagFacts_;
     /// The facts of each tagged namespace block, by its tree and the id its tag uses carry;
     /// computed once. The id is unique only within one module's tree.
-    std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> namespaceScopeFacts_;
-    std::set<std::pair<const GCT::Tree *, uint32_t>> namespaceScopeDone_;
     /// The graph a `func`-valued tag argument names (design principles 6.2): a function of this
     /// block or module, a decorated function, or one an import brings. nullopt when the name
     /// does not name exactly one function (overloads, an operator group, a value, a name that is
@@ -2360,7 +2312,6 @@ class Builder {
     void attachRuleGraphs(const compile_graph_ptr_t &graph, camel::core::attr::AttrSetId set);
     /// The graphs named by `func`-valued tag arguments, by GraphId: attachRuleGraphs needs the
     /// graph, and the attribute value only keeps the id.
-    std::unordered_map<uint32_t, compile_graph_ptr_t> tagFunctionGraphs_;
 
     /// `written` is the signature as the source wrote it, before a lambda's unwritten parameters
     /// were filled and its rest parameter expanded; it is where a rest parameter's own name and
@@ -2550,17 +2501,10 @@ class Builder {
     mutable std::optional<WhenResult> pendingCaseGuardProblem_;
     /// The predicates already answered, by the function and the type arguments it was given, and
     /// the two counts the reading takes (predicateRuns, predicateCacheHits).
-    mutable std::unordered_map<std::string, bool> predicateCache_;
-    mutable size_t predicateRuns_      = 0;
-    mutable size_t predicateCacheHits_ = 0;
     /// The same counts for the questions a `match type` case guard asks, and only those: the whole
     /// library's declarations are checked while a program is built, so the totals are a reading of
     /// the build rather than of the guards. A question is answered once however many cases ask it,
     /// and the reading says so in its own terms (`logPredicateCounts`).
-    mutable size_t guardAsks_ = 0;
-    mutable size_t guardRuns_ = 0;
-    mutable size_t guardHits_ = 0;
-    mutable std::unordered_map<std::string, bool> guardPairs_;
     /// How deep the condition of a `when`, or the predicate of a case, is being read: the
     /// outermost call is the one the guard asked, and the conditions a predicate's own body
     /// reaches on the way are the build's, not the guard's.
@@ -2601,7 +2545,6 @@ class Builder {
         const ConstasValues &constas,
         std::unordered_map<std::string, data_ptr_t> *forGuards = nullptr) const;
     /// The graphs whose declaration has a `when` condition, with its source text.
-    std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> whenClauses_;
 
     // ---- A call of a pure function with constant arguments is that constant ----
     // The same evaluator a `when` condition uses reads the call's body; a call in a place that
@@ -2720,7 +2663,6 @@ class Builder {
     bool foldCheckResultType(const FoldTarget &target, FoldedCall &result, bool allowComposite);
     void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
     /// The functions whose body reported errors when it was built for a fold: not folded again.
-    std::unordered_set<const DraftGraphBuilder *> brokenBodies_;
     /// evaluateCallAtBuildTime for a call inside a body being evaluated: a refusal becomes an
     /// exception carrying the matching problem.
     data_ptr_t evaluateCallInsideBody(
@@ -2818,7 +2760,6 @@ class Builder {
         bool plain = false);
     // The declared types of the functions rejected so (the forward declaration reports, the
     // definition that follows is skipped quietly).
-    std::unordered_set<FunctionType *> redeclaredFuncTypes_;
     void leaveScope();
 
     // Reports a name imported from two modules with the same signature (ImportNameConflict).
@@ -3032,7 +2973,6 @@ class Builder {
     /// because an arm's last statement is the arm's, not the block's around it. Filled while a
     /// block is lowered and consumed by the ordering pass, which runs once the whole graph is
     /// built; emptied when that pass is done with the graph.
-    std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
     // The cell of `origin` in `graph`, when `graph` already captured it: the port a read of the
     // variable there takes. Null when the graph has not captured it yet.
     node_handle_t capturedCellIn(DraftGraphBuilder *graph, node_handle_t origin) const;
@@ -3337,7 +3277,6 @@ class Builder {
         // The value built for each entry of `written` (null for a resource named by its key).
         std::vector<node_handle_t> values;
     };
-    std::vector<AtomicBlock> atomicBlocks_;
     // Settles the `atomic` blocks of the module being reported: reads what each block touches,
     // refuses what cannot be locked, warns of a listed resource the block does not touch, and
     // writes the lock set into the block's region. Run once the bodies are measured and before
@@ -3408,7 +3347,6 @@ class Builder {
     // is a graph operator, run only where a block calls it. `Plain` is any other function.
     enum class HandleScope : uint8_t { Plain, Helper, View, Edit };
     std::vector<HandleScope> handleScopeStack_;
-    std::unordered_map<const DraftGraphBuilder *, HandleScope> handleScopes_;
     // Reports a handle that leaves its block, a handle held outside every block, and an edit
     // operator written in a view block. A handle is a graph-module type, so the walk over the
     // bodies runs only when some body is written in a scope that names one.
@@ -3519,11 +3457,9 @@ class Builder {
     camel::core::error::Diagnostics *userSink();
     // The conditions already reported, so that a condition reached twice (through the root graph
     // and through the module that wrote it) is one error.
-    std::unordered_set<const void *> conditionsReported_;
     // The conditions of generic rules already reported, by their template: an effect that only the
     // type arguments reveal is reported once for the rule, and a rule already reported where it is
     // written is not reported again where it is instantiated.
-    std::unordered_set<const void *> templateConditionsReported_;
     compile_graph_ptr_t buildDecoratedGraph(
         const std::string &funcName, const compile_graph_ptr_t &rawGraph,
         const std::vector<GCT::node_ptr_t> &annoNodes);
@@ -4170,7 +4106,6 @@ class Builder {
     /// `x` in the then arm of `if x != null then ...` stands for one of these (design
     /// principles 3.8). A lookup that finds one of these nodes found a narrowed name;
     /// a declaration that shadows the name finds another node.
-    std::unordered_set<node_handle_t> narrowedValues_;
     /// Whether `expr` is a name narrowed to a `T` by an `if` around it (see narrowedValues_).
     bool isNarrowedName(const GCT::node_ptr_t &expr);
     /// `subject`, the left side `expr` of a construct written for a `T?` that cannot be null
@@ -4193,11 +4128,9 @@ class Builder {
     /// functions a program waits with are library functions on top of it.
     void reportUnusedWaits();
     /// Values dropped on purpose by `let _ = e`.
-    std::unordered_set<node_handle_t> discardedValues_;
     /// The graph nodes that are stores, and which write each one is (AssignmentForm). Filled
     /// where a write's store is built: the report of a dropped value and the walk that runs after
     /// a body is built ask this, not the name of the operator the store calls.
-    std::unordered_map<node_handle_t, GCT::AssignmentForm> writeNodes_;
 
     // ---- Operator overloads of the program (design principles 10.2) ----------------------
     //
@@ -4224,10 +4157,8 @@ class Builder {
     };
     /// The DREF of an operator (`__add__`) whose set has overloads of the program, with that
     /// set. A DREF of an operator without any is an ordinary DREF to the operator group.
-    std::unordered_map<node_handle_t, OperatorOverloads> operatorOverloads_;
     /// The `!=` operators whose overloads (in operatorOverloads_) are those of `==`: an
     /// overload of `==` gives `!=`, the negation of its result (design principles 4.3).
-    std::unordered_set<node_handle_t> negatedEqualities_;
     /// The generic overloads of an operator declared in this module, each with the scope it
     /// was declared in (visible from that scope and the scopes inside it).
     std::unordered_map<
@@ -4235,7 +4166,6 @@ class Builder {
         operatorTemplates_;
     /// Signatures already checked by rejectOperatorConflict (a function is declared ahead and
     /// then defined).
-    std::unordered_set<FunctionType *> checkedOperatorSignatures_;
 
     /// Collects the overloads of the operator `group` visible here.
     OperatorOverloads operatorOverloadsOf(const std::string &group);
@@ -4367,33 +4297,23 @@ class Builder {
     /// computed once per module and operator (the module changes while an instance of an
     /// imported generic function is built).
     const OperatorOverloads &importedOperatorOverloadsOf(const std::string &group);
-    std::map<std::pair<const void *, std::string>, OperatorOverloads> importedOperators_;
     /// The overloads of `group` the prelude declares with a body
     /// (ProgramExports::exportedOperatorOverloads of the ambient layer): the layer a name needs
     /// no import for, and the one the import sets do not bring. Computed once per operator: the
     /// prelude does not change while a program is built.
     const OperatorOverloads &
     preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePrelude = false);
-    std::map<std::string, OperatorOverloads> preludeOperators_;
     /// The two types the range conversion is declared with, and the declaration itself, read once
     /// (`rangeValueType`).
-    bool rangeTypesRead_                     = false;
-    camel::core::type::Type *rangeValueType_ = nullptr;
-    camel::core::type::Type *rangeArrayType_ = nullptr;
-    compile_graph_ptr_t rangeConversionGraph_;
     /// The prelude's `range_count(r)` and `range_nth(r, k)`: how many rounds a range value makes
     /// and the integer of round k. An EACH over a range that is not written `a .. b` takes both.
-    compile_graph_ptr_t rangeCountGraph_;
-    compile_graph_ptr_t rangeNthGraph_;
     /// The prelude's `shortest(a, b)`: of two counts, the shorter. A repetition whose space is a
     /// tuple of sequences runs as many rounds as its shortest component has elements, and that is
     /// the count this helper answers; a helper that answers nothing is retried until the prelude is
     /// read, as the range helpers above are.
-    compile_graph_ptr_t shortestHelperGraph_;
     compile_graph_ptr_t shortestGraph();
     /// The nodes the interval reading of `a .. b` made (graph, node): the ones whose two bounds are
     /// the node's own inputs.
-    std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
     /// The DREF for a use of the operator `group` (visitDRefNode).
     node_handle_t operatorDrefOf(const std::string &group, const GCT::node_ptr_t &gct);
     /// The program's overload a call of an operator takes (an instance for a generic one), or
@@ -4506,7 +4426,6 @@ class Builder {
     // cache is not consulted. Keyed by the target's draft node and the resolved field, both
     // already compared by identity; a target that makes a fresh node (a `var` read, a call)
     // therefore never matches an earlier round.
-    std::map<std::pair<node_handle_t, std::string>, node_handle_t> staticAccessCache_;
     size_t staticExpansionDepth_ = 0;
     /// A path assignment (design principles 3.5): `v.f = e`, `v[i] = e`, `v[i].f += e`, any
     /// combination of fields and indices starting at a variable `v`. The whole value of `v` is
@@ -4582,7 +4501,6 @@ class Builder {
     /// The key of a `DraftGraphBuilder`'s body.
     BodyKey bodyKeyOf(const DraftGraphBuilder *graph) const;
     /// The graph of each function written in place (a lambda), by its construction node.
-    std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
     /// Binds `node` to a fresh name no program can write, so that arms can capture it.
     std::string bindTemporary(node_handle_t node);
     /// The call `oper(<name>)` of one of the built-in operators over tagged values, by the id of
@@ -4920,6 +4838,9 @@ class Builder {
         }
         // ---- The modules of the program ----
         std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
+        // One build state per unit, made on first use and alive as long as the program: every
+        // builder of the program reaches the same unit state.
+        std::unordered_map<const ModuleUnit *, std::unique_ptr<UnitState>> unitStates_;
         // The module whose top level put each node on the root graph, by node id: a warning about
         // an unused value at the top level of a module is about its own nodes only.
         std::vector<const ModuleUnit *> rootNodeOwners_;
@@ -4965,6 +4886,15 @@ class Builder {
             std::uint32_t graphCount   = 0;
         };
         std::vector<UnitBuild> unitBuilds_;
+        // The reading `linkUnits` took of the unit builders' assembly against `linkOrder_`: how
+        // many graphs were not at their `base + local`, how many units were split, and how many
+        // ids between 0 and the highest graph had no graph at all. Zero is the identity the
+        // numbering rests on; the report reads them, and nothing is renumbered here.
+        std::uint32_t linkOffBase_        = 0;
+        std::uint32_t linkSplit_          = 0;
+        std::uint32_t linkHoles_          = 0;
+        std::uint32_t linkExaminedUnits_  = 0;
+        std::uint32_t linkExaminedGraphs_ = 0;
         // The program's composition as its build left it (`freezeProgram`), by identity, and
         // whether a build recorded one at all.
         std::vector<compile_graph_ptr_t> programGraphs_;
@@ -5023,7 +4953,203 @@ class Builder {
         // The link table of the units whose graphs came from a body. It is the program's, like the
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
+        // ---- What is true of the program, kept once and reached by every unit builder ----
+        // These are the build tables a graph, a declaration, a type or a body names: a unit's build
+        // reads what another unit's build wrote and the link reads what every unit wrote, so they
+        // live in the program's one state (the aliases at the foot of Builder reach them).
+        std::unordered_set<size_t> topLevelEffectsReported_;
+        std::unordered_set<const void *> failedBodies_;
+        std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
+        std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
+        std::unordered_map<DraftGraphBuilder *, const GCT::Node *> graphGctOf_;
+        std::unordered_map<node_handle_t, std::string> originNames_;
+        std::unordered_map<node_handle_t, std::string> moduleVariableResources_;
+        std::unordered_map<node_handle_t, node_handle_t> machinePortOrigin_;
+        std::unordered_set<DraftGraphBuilder *> valueUsedGraphs_;
+        std::set<std::pair<DraftGraphBuilder *, node_handle_t>> lateCaptures_;
+        std::vector<CaptureSite> captureSites_;
+        std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> decoratedOf_;
+        std::vector<DraftGraphBuilder *> measuringReach_;
+        std::unordered_map<std::string, compile_graph_ptr_t> operatorValueGraphs_;
+        std::unordered_map<node_handle_t, std::vector<Argument>> boundWithArgs_;
+        std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithCallee_;
+        std::unordered_map<node_handle_t, GCT::node_ptr_t> boundWithOrigin_;
+        std::unordered_map<const void *, DeclarationDefaults> defaults_;
+        std::unordered_map<std::string, DeclarationDefaults> nativeDefaults_;
+        std::unordered_map<node_handle_t, DeclarationDefaults> defaultsOfValue_;
+        std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>>
+            defaultNodes_;
+        std::unordered_map<node_handle_t, node_handle_t> loopStateWrites_;
+        std::unordered_map<node_handle_t, std::vector<node_handle_t>> callParts_;
+        std::unordered_map<node_handle_t, node_handle_t> handedBackPlaces_;
+        std::unordered_map<node_handle_t, slot_t> typeFoldedValues_;
+        std::unordered_map<node_handle_t, std::vector<std::optional<slot_t>>> arrayElementStatics_;
+        std::deque<camel::core::mm::RootHandle> typeFoldedRoots_;
+        std::unordered_map<node_handle_t, data_ptr_t> constantNodes_;
+        std::size_t nextBodyId_ = 0;
+        std::unordered_map<DraftGraphBuilder *, BodyState> bodyStates_;
+        std::unordered_set<DraftGraphBuilder *> effectfulGraphs_;
+        std::unordered_map<runtime::gc_node_ref_t, bool> regionWrites_;
+        std::unordered_map<DraftGraphBuilder *, bool> freelyArrangedGraphs_;
+        std::unordered_set<DraftGraphBuilder *> freelyArrangedActive_;
+        std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+            inferredResources_;
+        std::unordered_set<DraftGraphBuilder *> inferredSignatures_;
+        bool measuredThroughOpenCallee_ = false;
+        std::unordered_map<const camel::core::type::Type *, DraftGraphBuilder *> declaredFuncTypes_;
+        std::vector<ResourceConflict> resourceConflicts_;
+        std::unordered_set<size_t> reportedResourceConflicts_;
+        std::unordered_map<const GCT::Node *, TagFacts> tagFacts_;
+        std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> namespaceScopeFacts_;
+        std::set<std::pair<const GCT::Tree *, uint32_t>> namespaceScopeDone_;
+        std::unordered_map<uint32_t, compile_graph_ptr_t> tagFunctionGraphs_;
+        std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> whenClauses_;
+        std::unordered_set<const DraftGraphBuilder *> brokenBodies_;
+        std::unordered_set<FunctionType *> redeclaredFuncTypes_;
+        std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
+        std::vector<AtomicBlock> atomicBlocks_;
+        std::unordered_map<const DraftGraphBuilder *, HandleScope> handleScopes_;
+        std::unordered_set<const void *> conditionsReported_;
+        std::unordered_set<const void *> templateConditionsReported_;
+        std::unordered_map<node_handle_t, OperatorOverloads> operatorOverloads_;
+        std::unordered_set<node_handle_t> negatedEqualities_;
+        std::unordered_set<FunctionType *> checkedOperatorSignatures_;
+        std::unordered_set<node_handle_t> narrowedValues_;
+        std::unordered_set<node_handle_t> discardedValues_;
+        std::unordered_map<node_handle_t, GCT::AssignmentForm> writeNodes_;
+        std::map<std::pair<const void *, std::string>, OperatorOverloads> importedOperators_;
+        std::map<std::string, OperatorOverloads> preludeOperators_;
+        bool rangeTypesRead_                     = false;
+        camel::core::type::Type *rangeValueType_ = nullptr;
+        camel::core::type::Type *rangeArrayType_ = nullptr;
+        compile_graph_ptr_t rangeConversionGraph_;
+        compile_graph_ptr_t rangeCountGraph_;
+        compile_graph_ptr_t rangeNthGraph_;
+        compile_graph_ptr_t shortestHelperGraph_;
+        std::set<std::pair<const void *, uint32_t>> intervalLiteralNodes_;
+        std::map<std::pair<node_handle_t, std::string>, node_handle_t> staticAccessCache_;
+        std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> lambdaGraphs_;
+        std::unordered_map<std::string, bool> predicateCache_;
+        size_t predicateRuns_      = 0;
+        size_t predicateCacheHits_ = 0;
+        size_t guardAsks_          = 0;
+        size_t guardRuns_          = 0;
+        size_t guardHits_          = 0;
+        std::unordered_map<std::string, bool> guardPairs_;
     };
+
+    // ---- The program's tables, reached through the one state the builders share ----
+    // Each is the member of the same name in ProgramState: a unit builder and the builder that
+    // owns the program see one table, not a copy of it.
+    std::unordered_set<size_t> &topLevelEffectsReported_ = program_->topLevelEffectsReported_;
+    std::unordered_set<const void *> &failedBodies_      = program_->failedBodies_;
+    std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> &capturedValues_ =
+        program_->capturedValues_;
+    std::unordered_map<node_handle_t, node_handle_t> &captureOriginOf_ = program_->captureOriginOf_;
+    std::unordered_map<DraftGraphBuilder *, const GCT::Node *> &graphGctOf_ = program_->graphGctOf_;
+    std::unordered_map<node_handle_t, std::string> &originNames_ = program_->originNames_;
+    std::unordered_map<node_handle_t, std::string> &moduleVariableResources_ =
+        program_->moduleVariableResources_;
+    std::unordered_map<node_handle_t, node_handle_t> &machinePortOrigin_ =
+        program_->machinePortOrigin_;
+    std::unordered_set<DraftGraphBuilder *> &valueUsedGraphs_ = program_->valueUsedGraphs_;
+    std::set<std::pair<DraftGraphBuilder *, node_handle_t>> &lateCaptures_ =
+        program_->lateCaptures_;
+    std::vector<CaptureSite> &captureSites_ = program_->captureSites_;
+    std::unordered_map<DraftGraphBuilder *, compile_graph_ptr_t> &decoratedOf_ =
+        program_->decoratedOf_;
+    std::vector<DraftGraphBuilder *> &measuringReach_ = program_->measuringReach_;
+    std::unordered_map<std::string, compile_graph_ptr_t> &operatorValueGraphs_ =
+        program_->operatorValueGraphs_;
+    std::unordered_map<node_handle_t, std::vector<Argument>> &boundWithArgs_ =
+        program_->boundWithArgs_;
+    std::unordered_map<node_handle_t, GCT::node_ptr_t> &boundWithCallee_ =
+        program_->boundWithCallee_;
+    std::unordered_map<node_handle_t, GCT::node_ptr_t> &boundWithOrigin_ =
+        program_->boundWithOrigin_;
+    std::unordered_map<const void *, DeclarationDefaults> &defaults_ = program_->defaults_;
+    std::unordered_map<std::string, DeclarationDefaults> &nativeDefaults_ =
+        program_->nativeDefaults_;
+    std::unordered_map<node_handle_t, DeclarationDefaults> &defaultsOfValue_ =
+        program_->defaultsOfValue_;
+    std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>>
+        &defaultNodes_                                                 = program_->defaultNodes_;
+    std::unordered_map<node_handle_t, node_handle_t> &loopStateWrites_ = program_->loopStateWrites_;
+    std::unordered_map<node_handle_t, std::vector<node_handle_t>> &callParts_ =
+        program_->callParts_;
+    std::unordered_map<node_handle_t, node_handle_t> &handedBackPlaces_ =
+        program_->handedBackPlaces_;
+    std::unordered_map<node_handle_t, slot_t> &typeFoldedValues_ = program_->typeFoldedValues_;
+    std::unordered_map<node_handle_t, std::vector<std::optional<slot_t>>> &arrayElementStatics_ =
+        program_->arrayElementStatics_;
+    std::deque<camel::core::mm::RootHandle> &typeFoldedRoots_       = program_->typeFoldedRoots_;
+    std::unordered_map<node_handle_t, data_ptr_t> &constantNodes_   = program_->constantNodes_;
+    std::size_t &nextBodyId_                                        = program_->nextBodyId_;
+    std::unordered_map<DraftGraphBuilder *, BodyState> &bodyStates_ = program_->bodyStates_;
+    std::unordered_set<DraftGraphBuilder *> &effectfulGraphs_       = program_->effectfulGraphs_;
+    std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites_ = program_->regionWrites_;
+    std::unordered_map<DraftGraphBuilder *, bool> &freelyArrangedGraphs_ =
+        program_->freelyArrangedGraphs_;
+    std::unordered_set<DraftGraphBuilder *> &freelyArrangedActive_ =
+        program_->freelyArrangedActive_;
+    std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature>
+        &inferredResources_                                      = program_->inferredResources_;
+    std::unordered_set<DraftGraphBuilder *> &inferredSignatures_ = program_->inferredSignatures_;
+    bool &measuredThroughOpenCallee_ = program_->measuredThroughOpenCallee_;
+    std::unordered_map<const camel::core::type::Type *, DraftGraphBuilder *> &declaredFuncTypes_ =
+        program_->declaredFuncTypes_;
+    std::vector<ResourceConflict> &resourceConflicts_      = program_->resourceConflicts_;
+    std::unordered_set<size_t> &reportedResourceConflicts_ = program_->reportedResourceConflicts_;
+    std::unordered_map<const GCT::Node *, TagFacts> &tagFacts_ = program_->tagFacts_;
+    std::map<std::pair<const GCT::Tree *, uint32_t>, NamespaceScopeFacts> &namespaceScopeFacts_ =
+        program_->namespaceScopeFacts_;
+    std::set<std::pair<const GCT::Tree *, uint32_t>> &namespaceScopeDone_ =
+        program_->namespaceScopeDone_;
+    std::unordered_map<uint32_t, compile_graph_ptr_t> &tagFunctionGraphs_ =
+        program_->tagFunctionGraphs_;
+    std::unordered_map<const DraftGraphBuilder *, GCT::Tree::WhenClause> &whenClauses_ =
+        program_->whenClauses_;
+    std::unordered_set<const DraftGraphBuilder *> &brokenBodies_ = program_->brokenBodies_;
+    std::unordered_set<FunctionType *> &redeclaredFuncTypes_     = program_->redeclaredFuncTypes_;
+    std::unordered_map<runtime::gc_node_ref_t, uint32_t> &blockTailEffects_ =
+        program_->blockTailEffects_;
+    std::vector<AtomicBlock> &atomicBlocks_ = program_->atomicBlocks_;
+    std::unordered_map<const DraftGraphBuilder *, HandleScope> &handleScopes_ =
+        program_->handleScopes_;
+    std::unordered_set<const void *> &conditionsReported_ = program_->conditionsReported_;
+    std::unordered_set<const void *> &templateConditionsReported_ =
+        program_->templateConditionsReported_;
+    std::unordered_map<node_handle_t, OperatorOverloads> &operatorOverloads_ =
+        program_->operatorOverloads_;
+    std::unordered_set<node_handle_t> &negatedEqualities_ = program_->negatedEqualities_;
+    std::unordered_set<FunctionType *> &checkedOperatorSignatures_ =
+        program_->checkedOperatorSignatures_;
+    std::unordered_set<node_handle_t> &narrowedValues_  = program_->narrowedValues_;
+    std::unordered_set<node_handle_t> &discardedValues_ = program_->discardedValues_;
+    std::unordered_map<node_handle_t, GCT::AssignmentForm> &writeNodes_ = program_->writeNodes_;
+    std::map<std::pair<const void *, std::string>, OperatorOverloads> &importedOperators_ =
+        program_->importedOperators_;
+    std::map<std::string, OperatorOverloads> &preludeOperators_ = program_->preludeOperators_;
+    bool &rangeTypesRead_                                       = program_->rangeTypesRead_;
+    camel::core::type::Type *&rangeValueType_                   = program_->rangeValueType_;
+    camel::core::type::Type *&rangeArrayType_                   = program_->rangeArrayType_;
+    compile_graph_ptr_t &rangeConversionGraph_                  = program_->rangeConversionGraph_;
+    compile_graph_ptr_t &rangeCountGraph_                       = program_->rangeCountGraph_;
+    compile_graph_ptr_t &rangeNthGraph_                         = program_->rangeNthGraph_;
+    compile_graph_ptr_t &shortestHelperGraph_                   = program_->shortestHelperGraph_;
+    std::set<std::pair<const void *, uint32_t>> &intervalLiteralNodes_ =
+        program_->intervalLiteralNodes_;
+    std::map<std::pair<node_handle_t, std::string>, node_handle_t> &staticAccessCache_ =
+        program_->staticAccessCache_;
+    std::unordered_map<const GCT::Node *, const DraftGraphBuilder *> &lambdaGraphs_ =
+        program_->lambdaGraphs_;
+    std::unordered_map<std::string, bool> &predicateCache_ = program_->predicateCache_;
+    size_t &predicateRuns_                                 = program_->predicateRuns_;
+    size_t &predicateCacheHits_                            = program_->predicateCacheHits_;
+    size_t &guardAsks_                                     = program_->guardAsks_;
+    size_t &guardRuns_                                     = program_->guardRuns_;
+    size_t &guardHits_                                     = program_->guardHits_;
+    std::unordered_map<std::string, bool> &guardPairs_     = program_->guardPairs_;
 };
 
 } // namespace camel::compile::gir
