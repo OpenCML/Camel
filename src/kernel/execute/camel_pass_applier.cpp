@@ -139,6 +139,33 @@ class CamelPassApplier final : public GraphIRPass {
                 where.has_value() ? std::move(cause) : nullptr);
             return nullptr;
         }
+        // Beside the target program, the pass is given its own parameters: the module that
+        // declares it (the rule sets and function constants its body holds) and any
+        // function-valued `with` argument. Their graphs are part of what the pass runs with; a
+        // rule-held function value used while rewriting comes in this way, so the pass boundary
+        // reads them as given rather than as a graph the pass introduced.
+        givenGraphIds_.clear();
+        const auto collectGivenProgram = [this](const Program *program) {
+            if (program == nullptr) {
+                return;
+            }
+            for (camel::runtime::GCGraph *graph : program->graphs()) {
+                if (graph != nullptr) {
+                    givenGraphIds_.push_back(camel::runtime::toValue(graph->id()));
+                }
+            }
+        };
+        collectGivenProgram(tool->program);
+        for (const CamelParam &param : params_) {
+            if (param.code != TypeCode::Function || !args_.isFunction(param.name)) {
+                continue;
+            }
+            if (const auto *function = camel::core::rtdata::fromSlot<::Function *>(
+                    args_.getFunction(param.name).value);
+                function != nullptr) {
+                collectGivenProgram(function->program());
+            }
+        }
         // The values of the `with` parameters are bound to the ports of the tool graph's root
         // frame before it runs; a string is made in the auto space and rooted by that frame, so
         // no collection can take it away while the pass runs.
@@ -267,7 +294,12 @@ class CamelPassApplier final : public GraphIRPass {
     /// has to answer false here; nothing about the build changes that.
     bool rewritesThroughTheGraphModuleOnly() const override { return true; }
 
+    /// The graphs of the pass's own library program and of its function-valued `with` parameters,
+    /// read when it ran. They are what the pass was given beside the target program.
+    std::vector<uint32_t> parameterGraphIds() const override { return givenGraphIds_; }
+
   private:
+    std::vector<uint32_t> givenGraphIds_;
     std::optional<camel::runtime::ProgramHold> producedHold_;
     std::string module_;
     std::string function_;

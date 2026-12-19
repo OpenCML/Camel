@@ -1906,6 +1906,51 @@ bool Builder::foldTargetOfFunction(
             FoldRefusal::NotAProgramCall,
             "it is decorated, and a decoration is code the call runs");
     }
+    // A native function whose group joins the built-in module is not an exported value name of
+    // the prelude (`operatorOnlyNames`), so the prelude row above does not hold it and a name
+    // lookup says nothing is declared. The declaration is still the one the operator table names:
+    // the call form identifies the operator, and the prelude's native declaration with that
+    // identity is the kernel this evaluation reads. This is how `range` is reached where it is
+    // called, not by asking whether a name exists somewhere.
+    if (!found && context_ != nullptr && context_->preludeModule() != nullptr) {
+        const size_t normCount = request.arguments != nullptr ? request.arguments->size() : 0;
+        std::optional<std::string> identity =
+            camel::core::OperatorTable::instance().uriOfCallForm(request.name, normCount);
+        if (!identity.has_value()) {
+            const std::string plain = plainName(request.name);
+            if (plain != request.name) {
+                identity = camel::core::OperatorTable::instance().uriOfCallForm(plain, normCount);
+            }
+        }
+        if (identity.has_value()) {
+            const auto unit = program_->units_.find(context_->preludeModule().get());
+            if (unit != program_->units_.end() && unit->second != nullptr) {
+                for (const auto &[declaredName, declaration] :
+                     unit->second->nativeOperatorDeclarations) {
+                    if (declaration == nullptr || !isKnownNativeRead(declaration)) {
+                        continue;
+                    }
+                    const std::optional<std::string> declaredIdentity =
+                        nativeOperatorUri(declaration);
+                    if (!declaredIdentity.has_value() || *declaredIdentity != *identity) {
+                        continue;
+                    }
+                    const auto signature =
+                        unit->second->nativeOperatorSignatures.find(declaredName);
+                    if (signature == unit->second->nativeOperatorSignatures.end() ||
+                        signature->second == nullptr || !signature->second->hasExitType() ||
+                        signature->second->withTypesCount() != request.withArguments.size() ||
+                        signature->second->normTypesCount() != normCount) {
+                        continue;
+                    }
+                    target.func          = declaration;
+                    target.signature     = signature->second;
+                    target.declaringUnit = unit->second.get();
+                    return true;
+                }
+            }
+        }
+    }
     if (!found) {
         return refuseFold(
             result,
@@ -2198,18 +2243,13 @@ bool Builder::isKnownMapClosure(const FoldTarget &target, const FoldRequest &req
     if (std::dynamic_pointer_cast<ClosureData>(request.withArguments[0]) == nullptr) {
         return false;
     }
-    const auto prelude = preludeEntity("map");
-    if (!prelude.has_value()) {
-        return false;
-    }
-    bool declaredThere = false;
-    for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(*prelude)) {
-        if (tmpl == target.declaring) {
-            declaredThere = true;
-            break;
-        }
-    }
-    if (!declaredThere) {
+    // The map templates are prelude declarations. Asking the current name row would ask where
+    // the call is being read, and a condition or a declaration built in the prelude itself has
+    // no prelude row (the prelude is not its own import): the declaration's own identity says it
+    // is the prelude's `map` wherever the evaluation stands.
+    if (context_ == nullptr || context_->preludeModule() == nullptr ||
+        target.declaring->module.get() != context_->preludeModule().get() ||
+        target.declaring->name != "map") {
         return false;
     }
     Type *receiver = target.signature->normTypeAt(0);

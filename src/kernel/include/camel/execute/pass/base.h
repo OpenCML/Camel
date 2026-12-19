@@ -8,6 +8,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -75,6 +76,15 @@ class GraphIRPass {
     // reads the theorem and does not pay for the check, a debug or test build asks anyway
     // (`camelPassCommitChecksEnabled`) -- a theorem nobody reads is a guess.
     virtual bool rewritesThroughTheGraphModuleOnly() const { return false; }
+
+    /// Graphs the pass was given through its own parameters, beside the target program: the
+    /// programs of the function values a `with` parameter carries and of the module that declares
+    /// the pass. A rule set a pass body holds is such a value; its graph is part of the pass as
+    /// it runs, not an edit it made. The boundary counts these as given (`pass.cpp`,
+    /// `introducedGraphsViolation`), so a function value a pass hands back into the program it
+    /// rewrites is not refused for the library graph it names. Read after the pass ran, so a
+    /// pass that builds its parameters while it runs records them before it returns them.
+    virtual std::vector<uint32_t> parameterGraphIds() const { return {}; }
 
   private:
     /// The error value this pass ended with, or NullSlot when it did not fail (failWithErrorValue).
