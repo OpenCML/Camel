@@ -82,31 +82,45 @@ check(
 )
 check(
     'cold manifest says the imported unit compiled from source',
-    cold.stderr.includes('ManifestUnit module=lib entry=0 fromCache=0'),
+    cold.stderr.includes('ManifestUnit module=@entry/lib.cml entry=0 fromCache=0'),
     cold.stderr.slice(0, 4000)
 )
 check(
     'warm manifest says the imported unit came from the cache',
-    warm.stderr.includes('ManifestUnit module=lib entry=0 fromCache=1'),
+    warm.stderr.includes('ManifestUnit module=@entry/lib.cml entry=0 fromCache=1'),
     warm.stderr.slice(0, 4000)
 )
 check(
     'the cache-hit manifest keeps the imported unit function rows',
-    warm.stderr.includes('ManifestFunction module=lib qualifiedName=lib::scale signature=(x: int) => int'),
+    warm.stderr.includes(
+        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+    ),
+    warm.stderr.slice(0, 4000)
+)
+check(
+    'the source and cache-hit function rows carry the same overload ordinal',
+    cold.stderr.includes(
+        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+    ) &&
+        warm.stderr.includes(
+            'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+        ),
     warm.stderr.slice(0, 4000)
 )
 check(
     'the program table holds the imported unit on a cache hit',
-    /ManifestTable module=lib functions=\d+ instances=0/.test(warm.stderr),
+    /ManifestTable module=@entry\/lib\.cml functions=\d+ instances=0/.test(warm.stderr),
     warm.stderr.slice(0, 4000)
 )
 check(
     'the entry source rows name the imported unit as a syntax import and by name',
-    cold.stderr.includes('ManifestImport module=main targetModule=lib targetUnitModule=lib') &&
-        /ManifestImport module=main targetModule=lib targetUnitModule=lib[^\n]* syntaxImport=1[^\n]* nameRef=0/.test(
+    cold.stderr.includes(
+            'ManifestImport module=@entry/main.cml targetModule=@entry/lib.cml targetUnitModule=@entry/lib.cml'
+        ) &&
+        /ManifestImport module=@entry\/main\.cml targetModule=@entry\/lib\.cml targetUnitModule=@entry\/lib\.cml[^\n]* syntaxImport=1[^\n]* nameRef=0/.test(
             cold.stderr
         ) &&
-        /ManifestImport module=main targetModule=lib targetUnitModule=lib[^\n]* syntaxImport=0[^\n]* nameRef=1/.test(
+        /ManifestImport module=@entry\/main\.cml targetModule=@entry\/lib\.cml targetUnitModule=@entry\/lib\.cml[^\n]* syntaxImport=0[^\n]* nameRef=1/.test(
             cold.stderr
         ),
     cold.stderr.slice(0, 4000)

@@ -2722,15 +2722,17 @@ void appendKeyField(std::string &key, std::string_view field) {
     key.append(field);
 }
 
-/// The environment-table key of an instance: the template's identity (declaration module,
-/// qualified name, declaration overload signature), its type and constant arguments, and its
-/// kind, each field length-prefixed. The kind keeps an instance apart from a plain function with
-/// the same module and name.
+/// The environment-table key of an instance: the template's identity (declaration module
+/// identity, qualified name, declaration overload signature, and the template's ordinal among
+/// same-signature overloads), its type and constant arguments, and its kind, each field
+/// length-prefixed. The kind keeps an instance apart from a plain function with the same module
+/// and name.
 std::string instanceKeyOf(const Builder::UnitManifest::InstanceRow &row) {
     std::string key;
     appendKeyField(key, row.module);
     appendKeyField(key, row.templateQualifiedName);
     appendKeyField(key, row.templateSignature);
+    appendKeyField(key, row.templateOverload);
     appendKeyField(key, std::to_string(row.typeArgs.size()));
     for (const std::string &argument : row.typeArgs) {
         appendKeyField(key, argument);
@@ -2784,10 +2786,12 @@ void reportUnitManifestRows(const Builder::UnitManifest &manifest) {
         logManifest(
             "ManifestFunction",
             std::format(
-                "module={} qualifiedName={} signature={} localId={} programId={} exported={}",
+                "module={} qualifiedName={} signature={} overload={} localId={} programId={} "
+                "exported={}",
                 row.module,
                 row.qualifiedName,
                 row.signature,
+                row.overload,
                 row.localId,
                 row.programId,
                 row.exported ? 1 : 0));
@@ -2797,7 +2801,8 @@ void reportUnitManifestRows(const Builder::UnitManifest &manifest) {
             "ManifestInstance",
             std::format(
                 "table={} templateModule={} templateName={} templateNamespace={} "
-                "templateQualifiedName={} templateSignature={} key={} typeArgs={} constArgs={} "
+                "templateQualifiedName={} templateSignature={} templateOverload={} key={} "
+                "typeArgs={} constArgs={} "
                 "owner={} requesters={} localId={} programId={} instanceName={} "
                 "qualifiedName={} signature={} closedSignature={}",
                 row.module,
@@ -2806,6 +2811,7 @@ void reportUnitManifestRows(const Builder::UnitManifest &manifest) {
                 listText(row.templateNamespace),
                 row.templateQualifiedName,
                 row.templateSignature,
+                row.templateOverload,
                 row.key,
                 listText(row.typeArgs),
                 listText(row.constArgs),
@@ -2849,8 +2855,8 @@ void reportProgramManifestRows(const Builder::ProgramManifest &manifest) {
             "ManifestMergedInstance",
             std::format(
                 "key={} table={} templateModule={} templateName={} templateNamespace={} "
-                "templateQualifiedName={} templateSignature={} typeArgs={} constArgs={} owner={} "
-                "requesters={} programId={}",
+                "templateQualifiedName={} templateSignature={} templateOverload={} typeArgs={} "
+                "constArgs={} owner={} requesters={} programId={}",
                 key,
                 row.module,
                 row.templateModule,
@@ -2858,6 +2864,7 @@ void reportProgramManifestRows(const Builder::ProgramManifest &manifest) {
                 listText(row.templateNamespace),
                 row.templateQualifiedName,
                 row.templateSignature,
+                row.templateOverload,
                 listText(row.typeArgs),
                 listText(row.constArgs),
                 row.ownerModule,
@@ -2874,9 +2881,29 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         unit.manifest = std::move(manifest);
         return;
     }
-    const std::string moduleKey = unit.module->name();
-    manifest.moduleKey          = moduleKey;
-    manifest.modulePath         = unit.module->path();
+    const auto identityOfModule = [&](const camel::core::module::Module *module,
+                                      const std::string &fallback) -> std::string {
+        return module != nullptr && context_ != nullptr ? context_->moduleIdentity(*module)
+                                                        : fallback;
+    };
+    const std::string moduleName = unit.module->name();
+    const std::string moduleKey  = identityOfModule(unit.module.get(), moduleName);
+    manifest.moduleKey           = moduleKey;
+    std::unordered_map<std::string, std::string> moduleIdentityByName;
+    for (ModuleUnit *orderUnit : program_->unitOrder_) {
+        if (orderUnit != nullptr && orderUnit->module != nullptr) {
+            moduleIdentityByName.try_emplace(
+                orderUnit->module->name(),
+                identityOfModule(orderUnit->module.get(), orderUnit->module->name()));
+        }
+    }
+    const auto identityOfModuleName = [&](const std::string &name) -> std::string {
+        if (const auto found = moduleIdentityByName.find(name);
+            found != moduleIdentityByName.end()) {
+            return found->second;
+        }
+        return name;
+    };
     // The unit whose top values are the program root is the entry, including a library built as a
     // program of its own and a unit whose entry flag belongs to the outer program.
     manifest.entry =
@@ -2906,7 +2933,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         found != program_->cacheUnits_.end() && found->second.hit) {
         manifest.fromCache = true;
     }
-    const camel::compile::cache::LoadedUnit *loaded = program_->loadedUnits_.find(moduleKey);
+    const camel::compile::cache::LoadedUnit *loaded = program_->loadedUnits_.find(moduleName);
     if (loaded != nullptr) {
         manifest.fromCache = true;
     }
@@ -2969,6 +2996,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     };
 
     const std::string rootModule = moduleKey;
+    std::unordered_map<std::string, std::uint32_t> overloadCounts;
     for (auto &declaration : unit.declarations) {
         if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
             declaration->names.empty()) {
@@ -2988,6 +3016,10 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         row.module          = moduleKey;
         row.qualifiedName   = unit.module->qualifiedName(Reference(name));
         row.signature       = type != nullptr ? type->toString() : std::string();
+        // The ordinal among this module's function rows of the same name and declared signature:
+        // same-signature overloads told apart only by `when` are 0, 1, ... in source order.
+        const std::string overloadGroup = row.qualifiedName + '\0' + row.signature;
+        row.overload                    = std::to_string(overloadCounts[overloadGroup]++);
         row.closedSignature = type != nullptr ? type->closed()->toString() : std::string();
         row.localId         = static_cast<std::uint32_t>(local->second);
         row.programId       = loaded != nullptr ? programIdOfLocal(row.localId) : graphId;
@@ -3072,9 +3104,8 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             if (const auto instance = instanceOfGraph.find(graph);
                 instance != instanceOfGraph.end()) {
                 row.kind           = "instance";
-                row.templateModule = instance->second->templateModule != nullptr
-                                         ? instance->second->templateModule->name()
-                                         : std::string();
+                row.templateModule =
+                    identityOfModule(instance->second->templateModule, std::string());
             } else if (
                 program_->topLevelFunctions_.contains(const_cast<DraftGraphBuilder *>(graph))) {
                 row.kind = "function";
@@ -3090,7 +3121,8 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                     program_->rootSubGraphDeclarers_.find(const_cast<DraftGraphBuilder *>(graph));
                 declarer != program_->rootSubGraphDeclarers_.end() && declarer->second != nullptr &&
                 declarer->second->module != nullptr) {
-                row.declaringModule = declarer->second->module->name();
+                row.declaringModule =
+                    identityOfModule(declarer->second->module.get(), row.ownerModule);
             } else {
                 row.declaringModule = row.ownerModule;
             }
@@ -3107,12 +3139,13 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             continue;
         }
         UnitManifest::InstanceRow row;
-        row.module = record.templateModule != nullptr ? record.templateModule->name() : moduleKey;
+        row.module                = identityOfModule(record.templateModule, moduleKey);
         row.templateModule = row.module;
         row.templateName   = record.templateName;
         row.templateNamespace     = record.templateNamespace;
         row.templateQualifiedName = record.templateQualifiedName;
         row.templateSignature     = record.templateSignature;
+        row.templateOverload      = record.templateOverload;
         row.instanceName          = record.instanceName;
         row.qualifiedName         = record.qualifiedName;
         row.signature             = record.signature;
@@ -3120,7 +3153,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         row.typeArgs              = record.typeArgs;
         row.constArgs             = record.constArgs;
         row.ownerModule           = record.owner != nullptr && record.owner->module != nullptr
-                                        ? record.owner->module->name()
+                                        ? identityOfModule(record.owner->module.get(), moduleKey)
                                         : moduleKey;
         row.localId               = static_cast<std::uint32_t>(nextInstanceLocal++);
         row.programId             = graphNumber(record.graph->graphId());
@@ -3206,8 +3239,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             if (target != nullptr) {
                 if (const auto top = program_->topLevelValues_.find(target);
                     top != program_->topLevelValues_.end()) {
-                    row.bindingModule =
-                        top->second.module != nullptr ? top->second.module->name() : std::string();
+                    row.bindingModule = identityOfModule(top->second.module, std::string());
                     row.bindingName = top->second.name;
                 } else {
                     const auto named = originNames_.find(target);
@@ -3216,7 +3248,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
                     if (rootId < program_->rootNodeOwners_.size() &&
                         program_->rootNodeOwners_[rootId] != nullptr &&
                         program_->rootNodeOwners_[rootId]->module != nullptr) {
-                        row.bindingModule = program_->rootNodeOwners_[rootId]->module->name();
+                        row.bindingModule = identityOfModule(
+                            program_->rootNodeOwners_[rootId]->module.get(),
+                            std::string());
                     }
                 }
             }
@@ -3230,7 +3264,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         }
         UnitManifest::ModuleRef ref;
         ref.module           = moduleKey;
-        ref.targetModule     = site.mod->name();
+        ref.targetModule     = identityOfModule(site.mod.get(), site.mod->name());
         ref.targetUnitModule = ref.targetModule;
         ref.syntaxImport     = true;
         manifest.imports.push_back(ref);
@@ -3265,7 +3299,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         auto addGraphModule = [&](const DraftGraphBuilder *graph, const ModuleUnit *unitOwner) {
             if (graph != nullptr && unitOwner != nullptr && unitOwner->module != nullptr &&
                 !graphModules.contains(graph)) {
-                graphModules.emplace(graph, unitOwner->module->name());
+                graphModules.emplace(
+                    graph,
+                    identityOfModule(unitOwner->module.get(), unitOwner->module->name()));
             }
         };
         for (const auto &[graph, declared] : program_->rootSubGraphDeclarers_) {
@@ -3339,17 +3375,22 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         std::unordered_map<std::uint32_t, std::string> graphModules;
         for (const auto &[graph, declared] : program_->rootSubGraphDeclarers_) {
             if (graph != nullptr && declared != nullptr && declared->module != nullptr) {
-                graphModules.emplace(graphNumber(graph->graphId()), declared->module->name());
+                graphModules.emplace(
+                    graphNumber(graph->graphId()),
+                    identityOfModule(declared->module.get(), declared->module->name()));
             }
         }
         for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
             if (graph != nullptr && owner != nullptr && owner->module != nullptr) {
-                graphModules.try_emplace(graphNumber(graph->graphId()), owner->module->name());
+                graphModules.try_emplace(
+                    graphNumber(graph->graphId()),
+                    identityOfModule(owner->module.get(), owner->module->name()));
             }
         }
         for (const auto &numbering : program_->loadedUnits_.numberings()) {
+            const std::string identity = identityOfModuleName(numbering.moduleKey);
             for (std::uint32_t offset = 0; offset < numbering.graphCount; ++offset) {
-                graphModules.try_emplace(numbering.firstGraphNumber + offset, numbering.moduleKey);
+                graphModules.try_emplace(numbering.firstGraphNumber + offset, identity);
             }
         }
         for (const camel::runtime::GraphId loadedId : loaded->graphs) {
