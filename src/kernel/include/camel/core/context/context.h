@@ -339,6 +339,14 @@ class Context : public std::enable_shared_from_this<Context> {
         return entryConfig_.sourceOverride ? entryConfig_.sourceOverride(path) : std::nullopt;
     }
     const std::string &entryDir() const { return entryConfig_.entryDir; }
+    /// The canonical identity of a loaded module: its resolved path relative to the root it was
+    /// found under, with that root named (`@entry/`, `@stdlib/`, `@<root>/`, `@builtin/`), never
+    /// an absolute host path. Two modules of the same name under different roots have different
+    /// identities; one module reached through different importers has one identity. The root name
+    /// is the root directory's name, with `#n` added after the first root of a repeated name in
+    /// search order, and `@stdlib` is the standard-library root (also where `CAMEL_STD_LIB`
+    /// points). A module with no path is a built-in and is named by its module name.
+    std::string moduleIdentity(const module::Module &module) const;
     /// The entry program's own file, as the host named it; empty when the program was not read from
     /// a file. The entry module's name is this file's name without its extension, which is the name
     /// the program's own declarations are written under.

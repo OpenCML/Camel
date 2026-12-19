@@ -39,6 +39,7 @@
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
+#include "camel/utils/env.h"
 #include "camel/utils/log.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
@@ -969,6 +970,107 @@ std::string Context::importerDirectory(const module::Module *importer) const {
 module_ptr_t Context::moduleAtPath(const std::string &path) const {
     auto it = modulesByPath_.find(canonicalPathKey(path));
     return it == modulesByPath_.end() ? nullptr : it->second;
+}
+
+std::string Context::moduleIdentity(const camel::core::module::Module &module) const {
+    namespace fs = std::filesystem;
+    if (module.path().empty()) {
+        return "@builtin/" + module.name();
+    }
+    const auto normalPath = [](const std::string &text) -> fs::path {
+        if (text.empty()) {
+            return fs::path();
+        }
+        return fs::absolute(camel::utils::pathFromUtf8(text)).lexically_normal();
+    };
+    const auto relativeUnder =
+        [](const fs::path &path, const fs::path &root, std::string &relative) -> bool {
+        if (root.empty()) {
+            return false;
+        }
+        const fs::path candidate = path.lexically_relative(root);
+        if (candidate.empty() || candidate.is_absolute()) {
+            return false;
+        }
+        const std::string text = camel::utils::genericPathToUtf8(candidate);
+        if (text.empty() || text == "." || text.rfind("..", 0) == 0) {
+            return false;
+        }
+        relative = text;
+        return true;
+    };
+
+    const fs::path resolved = normalPath(module.path());
+    const fs::path entry    = normalPath(entryConfig_.entryDir);
+    std::string relative;
+
+    fs::path stdlibEnv;
+    if (const std::string envText = getEnv("CAMEL_STD_LIB"); !envText.empty()) {
+        stdlibEnv = camel::utils::pathFromUtf8(envText);
+        // A relative CAMEL_STD_LIB is resolved against the entry directory when the module roots
+        // are built; mirror that here so the root still gets the standard-library name.
+        if (!stdlibEnv.is_absolute() && !entry.empty()) {
+            stdlibEnv = entry / stdlibEnv;
+        }
+        stdlibEnv = fs::absolute(stdlibEnv).lexically_normal();
+    }
+    struct RootLabel {
+        fs::path root;
+        std::string label;
+        bool isStdlib = false;
+    };
+    std::vector<RootLabel> roots;
+    std::unordered_map<std::string, std::size_t> labelCounts;
+    for (const std::string &rootText : entryConfig_.searchPaths) {
+        if (rootText.empty()) {
+            continue;
+        }
+        fs::path rawRoot = camel::utils::pathFromUtf8(rootText);
+        if (!rawRoot.is_absolute() && !entry.empty()) {
+            rawRoot = entry / rawRoot;
+        }
+        const fs::path root = fs::absolute(rawRoot).lexically_normal();
+        if (root.empty()) {
+            continue;
+        }
+        std::string rootName = camel::utils::genericPathToUtf8(root.filename());
+        if (rootName.empty()) {
+            rootName = "root";
+        }
+        const bool isStdlib = rootName == "stdlib" || (!stdlibEnv.empty() && root == stdlibEnv);
+        const std::string baseLabel = isStdlib ? "stdlib" : rootName;
+        const std::size_t count     = ++labelCounts[baseLabel];
+        std::string label           = baseLabel;
+        if (count > 1) {
+            label += "#" + std::to_string(count);
+        }
+        roots.push_back(RootLabel{root, label, isStdlib});
+    }
+    // The standard-library root keeps its name even when the entry program is installed beside it;
+    // a module of the entry directory otherwise keeps its entry-root name, and only then do the
+    // other roots of the search order name a module outside both.
+    for (const RootLabel &root : roots) {
+        if (root.isStdlib && relativeUnder(resolved, root.root, relative)) {
+            return "@" + root.label + "/" + relative;
+        }
+    }
+    if (relativeUnder(resolved, entry, relative)) {
+        return "@entry/" + relative;
+    }
+    for (const RootLabel &root : roots) {
+        if (relativeUnder(resolved, root.root, relative)) {
+            return "@" + root.label + "/" + relative;
+        }
+    }
+    // A module outside the entry directory and every root known to the loader still has a stable
+    // relative name when it can be named from the entry directory (a sibling reached through `..`).
+    if (!entry.empty()) {
+        const fs::path fromEntry = resolved.lexically_relative(entry);
+        if (!fromEntry.empty() && !fromEntry.is_absolute()) {
+            return "@entry/" + camel::utils::genericPathToUtf8(fromEntry);
+        }
+    }
+    return "@file/" + camel::utils::genericPathToUtf8(resolved.filename());
 }
 
 module_ptr_t Context::acceptModule(

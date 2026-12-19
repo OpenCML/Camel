@@ -20,6 +20,7 @@
 
 #include "camel/core/graph_id.h"
 #include "camel/core/rtdata/base.h"
+#include "camel/runtime/env_table.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/specializations.h"
 
@@ -55,6 +56,9 @@ class Program final : public camel::core::rtdata::Object {
         root_            = other.root_;
         specializations_ = other.specializations_;
         context_         = other.context_;
+        // The tables belong to the load that made the other program; an assigned copy is a
+        // different program and attaches its own when (if) it is loaded.
+        envTables_.reset();
         // A copy is a new program and made nothing itself: the commit that produces one records
         // what it made on it (setMadeGraphs). Carrying the source's record would let a work table
         // or a satellite claim graphs it did not make.
@@ -393,6 +397,13 @@ class Program final : public camel::core::rtdata::Object {
         context_ = context;
     }
 
+    /// The environment tables of the load that made this program (env_table.h): one table per
+    /// module, shared within the load, built from the compile side's rows after every unit --
+    /// including a cache hit -- is loaded. The read entry serves the probes and the later move of
+    /// name resolution to the tables; it goes away when a function value carries its table.
+    const EnvTableSet *envTables() const { return envTables_.get(); }
+    void setEnvTables(std::shared_ptr<const EnvTableSet> tables) { envTables_ = std::move(tables); }
+
   private:
     friend class GCGraphManager;
     /// The representation a value has, when it is this program's: a value that is not one of the
@@ -438,6 +449,10 @@ class Program final : public camel::core::rtdata::Object {
     /// The context this program is of (context(), non-owning): the rules a rewrite types a node
     /// through are that context's, and they go out of the world with it.
     std::shared_ptr<camel::core::context::Context> context_;
+    /// The environment tables of this load (envTables()). The load attaches them; a copy is a
+    /// different program and carries none. The tables are immutable and shared within the load,
+    /// and they do not trace or root the graphs they name.
+    std::shared_ptr<const EnvTableSet> envTables_;
     /// The ids of the graphs the commit that made this program made (see hasMadeGraphs): not a
     /// copy of the table it came from, and not a difference of tables.
     std::unordered_set<uint32_t> made_;

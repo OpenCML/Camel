@@ -242,6 +242,12 @@ class Builder {
     /// the program-wide instance table merged by instance key, and the program-wide
     /// module-to-unit map.
     ProgramManifest programManifest();
+    /// Builds the environment tables from the unit manifests and the graphs the program holds,
+    /// and attaches them to `program`: one table per loaded module, holding that module's
+    /// top-level functions and the instances of its templates. A row whose graph the program
+    /// does not hold is not an entry; an installed graph that still refers to such a row is
+    /// refused.
+    void buildEnvTables(camel::runtime::Program &program);
 
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
@@ -435,9 +441,14 @@ class Builder {
             bool exported                 = false;
         };
         struct TableRow {
+            /// The module identity of the row's table.
             std::string module;
             std::string qualifiedName;
             std::string signature;
+            /// The declaration's ordinal among this module's function rows with the same
+            /// qualified name and declared signature, in source order; a unique row is `"0"` and
+            /// same-signature overloads told apart only by `when` are `"0"`, `"1"`, ...
+            std::string overload;
             std::string closedSignature;
             std::uint32_t localId   = 0;
             std::uint32_t programId = 0;
@@ -446,10 +457,12 @@ class Builder {
             bool exported  = false;
         };
         struct InstanceRow {
-            /// The table this row belongs to: the template's module, the owner of the environment.
+            /// The table this row belongs to: the template's module identity, the owner of the
+            /// environment.
             std::string module;
-            /// The environment-table key: the template's module, qualified name and overload
-            /// signature, its type and constant arguments, and its kind, length-prefixed.
+            /// The environment-table key: the template's module identity, qualified name, overload
+            /// signature and template overload ordinal, its type and constant arguments, and its
+            /// kind, length-prefixed.
             std::string key;
             std::string templateModule;
             /// The base name of the template, without its namespace.
@@ -460,7 +473,11 @@ class Builder {
             std::string templateQualifiedName;
             /// The overload signature the template was declared with, before instantiation.
             std::string templateSignature;
-            /// The module whose unit owns the instance graph (the unit that asked for it).
+            /// The template's ordinal among the templates of its group with the same name and
+            /// declared signature, in declaration order; the identity of a same-signature `when`
+            /// overload. It is part of the instance key.
+            std::string templateOverload;
+            /// The module identity whose unit owns the instance graph (the unit that asked for it).
             std::string ownerModule;
             std::string instanceName;
             std::string qualifiedName;
@@ -471,8 +488,8 @@ class Builder {
             std::uint32_t localId   = 0;
             std::uint32_t programId = 0;
             compile_graph_ptr_t graph;
-            /// The units that asked for the instance, first requester first; one merged row names
-            /// the one graph however many asked for it.
+            /// The units that asked for the instance, first requester first, by module identity;
+            /// one merged row names the one graph however many asked for it.
             std::vector<std::string> requesters;
         };
         struct TopValueRow {
@@ -510,14 +527,14 @@ class Builder {
             std::vector<std::pair<std::uint32_t, std::uint32_t>> nodeMap;
         };
         struct ModuleRef {
-            /// The unit whose graph makes the reference.
+            /// The unit whose graph makes the reference, by module identity.
             std::string module;
             /// The module of the graph the reference names: the declaring module of a function,
             /// the template's module of an instance, and the module that actually holds a value
-            /// reached through an alias or a re-export.
+            /// reached through an alias or a re-export, by module identity.
             std::string targetModule;
-            /// The module key of the unit that holds the target; with one unit per module this
-            /// follows the target module.
+            /// The module identity of the unit that holds the target; with one unit per module
+            /// this follows the target module.
             std::string targetUnitModule;
             /// The referencing graph's program number for a graph reference; zero for a syntax
             /// import.
@@ -530,8 +547,9 @@ class Builder {
         };
 
         bool filled = false;
+        /// The unit's module identity: the load-visible name of where the unit came from, never a
+        /// build-host path (`Context::moduleIdentity`).
         std::string moduleKey;
-        std::string modulePath;
         std::uint32_t declarationOrder = 0;
         std::uint32_t linkOrder        = 0;
         std::uint32_t base             = 0;
@@ -5279,13 +5297,15 @@ class Builder {
             std::vector<std::string> templateNamespace;
             std::string templateQualifiedName;
             std::string templateSignature;
+            /// The template's ordinal among same-name, same-signature templates of its module.
+            std::string templateOverload;
             std::string instanceName;
             std::string qualifiedName;
             std::string signature;
             std::string closedSignature;
             std::vector<std::string> typeArgs;
             std::vector<std::string> constArgs;
-            /// Every unit that asked for this instance, the owner first.
+            /// Every unit that asked for this instance, the owner first, by module identity.
             std::vector<std::string> requesters;
             compile_graph_ptr_t graph;
             bool named = false;

@@ -1,0 +1,166 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The module environment table: the name-to-graph binding a function value will carry
+ * (`docs/design/module-cache/environment-table.cn.md` §3;
+ * `docs/design/release/graph-model/model.cn.md` §2.1-2.2). A table belongs to one module in one
+ * program load; its entries are the top-level functions the module declares and the generic
+ * instances whose template it declares. The table is immutable and shared within the load; a
+ * program load attaches one table set to its `Program` for the probes and for the later move to
+ * function values.
+ *
+ * This file is the kernel's shape and the stable key encoding only. The rows the table is built
+ * from come from the compile side's in-memory manifest after all units, including cached ones, are
+ * loaded
+ * (`src/compile/include/camel/compile/...`); topology and the engine's lookup rules are next.
+ */
+
+#pragma once
+
+#include "camel/runtime/graph.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace camel::runtime {
+
+/// What an entry names: a function the module declares, or one generic instance of its template.
+enum class EnvEntryKind : std::uint8_t {
+    Plain,
+    Instance,
+};
+
+/// The identity of one table entry: module identity + qualified name + overload signature (the
+/// template's declaration for an instance) + the declaration's ordinal among same-signature
+/// overloads, plus the type and constant arguments for an instance. For a plain function the two
+/// argument lists are empty. The module is the declaring module's identity: the template's module
+/// for an instance, even when another unit requested it (its owner only owns the graph). The
+/// ordinal tells apart same-signature overloads whose only difference is a `when` condition; a
+/// unique declaration has ordinal `"0"`.
+struct EnvEntryKey {
+    std::string module;
+    std::string qualifiedName;
+    std::string signature;
+    std::string overload;
+    std::vector<std::string> typeArguments;
+    std::vector<std::string> constArguments;
+    EnvEntryKind kind = EnvEntryKind::Plain;
+
+    bool operator==(const EnvEntryKey &other) const = default;
+};
+
+/// The stable string a by-name reference names an entry by. It is the fields module, qualified
+/// name, signature, overload ordinal, the type argument list, the constant argument list and the
+/// kind (`plain` or `instance`), in that order. A field is its decimal byte length, `:`, and its
+/// bytes; a list is its decimal count written as such a field, then that many argument fields. A
+/// plain function has two empty lists and ends `1:01:05:plain`; an instance ends `8:instance`.
+/// Lengths make the string unambiguous without separators. These are the manifest instance key's
+/// bytes: the type and constant argument strings are the compiler's stable identities for those
+/// arguments, in declaration order, and this function does not re-encode a type.
+std::string envEntryKey(const EnvEntryKey &key);
+
+/// One entry: its key and the graph it names. The graph is not owned; the program or its
+/// declarations root it, and the table does not add a root. A table entry is looked up by its
+/// encoded key, which is also what a by-name reference stores.
+struct EnvEntry {
+    EnvEntryKey key;
+    GCGraph *graph = nullptr;
+};
+
+class EnvTableSetBuilder;
+class EnvTableSet;
+
+/// One module's table. Entries are sorted by encoded key and import links name the target module's
+/// table without copying its entries: a lookup that misses an own entry follows the import link to
+/// the target and asks that table for its own entry. The table is immutable once the builder hands
+/// out its set.
+class EnvTable final {
+  public:
+    const std::string &moduleKey() const { return moduleKey_; }
+    std::span<const EnvEntry> entries() const { return entries_; }
+
+    /// The entry this table itself owns for `encodedKey`; nullptr when it has none.
+    const EnvEntry *findOwn(std::string_view encodedKey) const;
+
+    /// Own entry, or the target table's own entry through an import link. Target tables are the
+    /// modules this table was linked to; looking up a name does not copy it into this table.
+    const EnvEntry *lookup(std::string_view encodedKey) const;
+    const EnvEntry *lookup(const EnvEntryKey &key) const { return lookup(envEntryKey(key)); }
+
+    /// The import links, sorted by target module key. Each target is another table in the same set.
+    std::span<const std::pair<std::string, const EnvTable *>> imports() const { return imports_; }
+
+  private:
+    friend class EnvTableSetBuilder;
+    EnvTable(
+        std::string moduleKey, std::vector<EnvEntry> entries, std::vector<std::string> encodedKeys);
+    void setImports(std::vector<std::pair<std::string, const EnvTable *>> imports) {
+        imports_ = std::move(imports);
+    }
+
+    std::string moduleKey_;
+    std::vector<EnvEntry> entries_;
+    std::vector<std::string> encodedKeys_; // aligned with entries_, sorted
+    std::vector<std::pair<std::string, const EnvTable *>> imports_;
+};
+
+/// Every module's table in one program load, by module key. A load has one table per module,
+/// including a module with no functions or instances (an empty table is still a table); the tables
+/// are shared within the load and imports point into the same set.
+class EnvTableSet final {
+  public:
+    const EnvTable *table(std::string_view moduleKey) const;
+    bool contains(std::string_view moduleKey) const { return table(moduleKey) != nullptr; }
+    std::span<const std::shared_ptr<const EnvTable>> all() const { return tables_; }
+    std::size_t size() const { return tables_.size(); }
+
+  private:
+    friend class EnvTableSetBuilder;
+    explicit EnvTableSet(std::vector<std::shared_ptr<const EnvTable>> tables);
+
+    std::vector<std::shared_ptr<const EnvTable>> tables_; // sorted by module key
+};
+
+/// Builds one table set for a load from the rows the compile side has already merged. It adds only
+/// modules, entries and import links; it does not make graphs, bind them or encode anything. A
+/// duplicate encoded key, an entry for an unknown module, a missing graph, or an import to an
+/// unknown module is an error and is reported by `error()`; `build()` then returns nullptr instead
+/// of dropping a row, and the builder is single-use.
+class EnvTableSetBuilder {
+  public:
+    EnvTableSetBuilder();
+    ~EnvTableSetBuilder();
+    EnvTableSetBuilder(const EnvTableSetBuilder &)            = delete;
+    EnvTableSetBuilder &operator=(const EnvTableSetBuilder &) = delete;
+
+    /// Declares a module, so that an empty table exists for it. A duplicate declaration is an
+    /// error.
+    void addModule(std::string moduleKey);
+
+    /// Adds one function or instance entry. `key.module` is the table the entry belongs to and
+    /// must already be declared; the graph must be one the load installed (the builder checks the
+    /// pointer is present, not which program it came from).
+    void addEntry(EnvEntryKey key, GCGraph *graph);
+
+    /// Asks `fromModule`'s table to reach `targetModule`'s table. Both modules must be declared;
+    /// a self-import has no effect. A repeated link is one link.
+    void addImport(std::string fromModule, std::string targetModule);
+
+    std::shared_ptr<const EnvTableSet> build();
+
+    /// Empty until a check fails; the first failure is kept.
+    const std::string &error() const;
+
+  private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
+
+} // namespace camel::runtime

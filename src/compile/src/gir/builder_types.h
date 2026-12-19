@@ -129,6 +129,12 @@ struct GenericTemplate {
     // The declared type with the variables of enclosing instances replaced; the function's
     // own variables remain.
     FunctionType *funcType = nullptr;
+    // The template's ordinal among the templates of its group with the same name and declared
+    // signature, in declaration order. Two overloads told apart only by `when` get 0 and 1; a
+    // unique template also gets 0. It is the overload identity the instance key carries and is
+    // computed from the group, so a process reload that declares the same source gives the same
+    // ordinal.
+    std::string overload = "0";
     // The type parameters the declaration put at its head, in order, whether or not the
     // signature writes them; an explicit `::<...>` binds them by position or by name.
     std::vector<std::string> headParams;

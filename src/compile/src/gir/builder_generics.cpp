@@ -362,19 +362,43 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
         // declaration is written, once, and every instance takes the same values: a default is
         // a compile-time constant (design principles 4.4).
         evaluateDefaults(child, tmpl->funcType, tmpl.get(), false);
+        const std::string declaredSignature =
+            tmpl->funcType != nullptr ? tmpl->funcType->toString() : std::string();
         if (isOperator) {
+            // Operators take overloads from every layer; the ordinal is among this module's
+            // templates of the same name and declared signature, so it does not depend on which
+            // other modules were loaded before this one.
+            std::size_t ordinal = 0;
+            for (const auto &[scope, existing] : operatorTemplates_[name]) {
+                (void)scope;
+                if (existing != nullptr && existing->module == tmpl->module &&
+                    existing->funcType != nullptr &&
+                    existing->funcType->toString() == declaredSignature) {
+                    ++ordinal;
+                }
+            }
+            tmpl->overload = std::to_string(ordinal);
             operatorTemplates_[name].push_back({templateScope_, tmpl});
         } else {
             // Several generic functions of one name stay one entity: the scope holds the
             // group, whose first template is the name's own until a second one is declared.
-            auto group = templateScope_->get(name, false);
+            auto group          = templateScope_->get(name, false);
+            std::size_t ordinal = 0;
             if (group.has_value()) {
+                for (const generic_template_ptr_t &existing : *genericGroupOf(group.value())) {
+                    if (existing != nullptr && existing->module == tmpl->module &&
+                        existing->funcType != nullptr &&
+                        existing->funcType->toString() == declaredSignature) {
+                        ++ordinal;
+                    }
+                }
                 genericGroupOf(group.value())->push_back(tmpl);
             } else {
                 auto fresh = std::make_shared<GenericGroup>();
                 fresh->push_back(tmpl);
                 templateScope_->insert(name, generic_ref_t(fresh));
             }
+            tmpl->overload = std::to_string(ordinal);
         }
         declared.push_back(tmpl);
     }
@@ -3224,7 +3248,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             // owns it; every later requester is recorded on the same record so the merged table
             // names all of them.
             if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
-                const std::string requester = currentUnit()->module->name();
+                const std::string requester = context_ != nullptr
+                                                  ? context_->moduleIdentity(*currentUnit()->module)
+                                                  : currentUnit()->module->name();
                 for (auto &record : program_->genericInstances_) {
                     if (record.graph.get() != instance.graph.get()) {
                         continue;
@@ -3522,6 +3548,7 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 record.templateQualifiedName = templateQualifiedNameOf(*tmpl);
                 record.templateSignature =
                     tmpl->funcType != nullptr ? tmpl->funcType->toString() : std::string();
+                record.templateOverload = tmpl->overload;
                 record.instanceName    = instanceName;
                 record.qualifiedName   = graph->name();
                 record.signature       = funcType->toString();
@@ -3529,7 +3556,9 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                 record.typeArgs        = instanceTypeArgs;
                 record.constArgs       = instanceConstArgs;
                 if (currentUnit() != nullptr && currentUnit()->module != nullptr) {
-                    record.requesters.push_back(currentUnit()->module->name());
+                    record.requesters.push_back(
+                        context_ != nullptr ? context_->moduleIdentity(*currentUnit()->module)
+                                            : currentUnit()->module->name());
                 }
                 record.graph = graph;
                 record.named = true;
