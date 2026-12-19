@@ -186,6 +186,11 @@
             "plans": ["feat/probe/refleak.plan.toml"]
         },
         {
+            "comment": "The front-end milestone probes of test/probe/gir-milestone: the three crashing programs and two controls that the front-end snapshot names with `--case`, and the README that records their known-crash matrix. Their `.cml` files are already selected by the every-file `.cml` rule (the AST record holds a row per file); this rule gives the README beside them an owner, so the directory is not a tracked class no rule reaches. A plan entry is not their reader: a program that crashes in the graph builder would fail any plan that runs it, and the snapshot separates an unparsed case from a graph without a plan entry.",
+            "paths": ["test/probe/gir-milestone/"],
+            "plans": ["feat/parse/frontend.plan.toml"]
+        },
+        {
             "comment": "The `std::cml` round-trip comparator: its case is the tool itself, so a change there selects the plan that runs it. The plan is fast, so the rule carries no layer.",
             "paths": ["test/tools/roundtrip-compare.mjs"],
             "plans": ["feat/trans/cml.plan.toml"]

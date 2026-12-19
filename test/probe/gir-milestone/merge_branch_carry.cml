@@ -1,0 +1,15 @@
+// The first branch arm calls a function whose body has not been built yet. Building that body
+// must not record its `var` write as a write of this arm.
+func caller(flag: bool) => int {
+    return if flag then callee(1) else 0
+}
+
+func callee(x: int) => int {
+    var y = 0
+    y = x
+    return y
+}
+
+func main() {
+    println(caller(true))
+}

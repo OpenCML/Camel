@@ -1,0 +1,7 @@
+// A lambda captures a name of its enclosing function and uses it in a comprehension body. The
+// comprehension's round is built twice; the capture must still name a node of the lambda's graph.
+func main(base: int) {
+    let make = func (u: int) => int[] { [ base + u for i in 0 .. 2 ] }
+    let values = make(1)
+    println(values[0])
+}
