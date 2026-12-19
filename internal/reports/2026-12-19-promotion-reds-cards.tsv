@@ -91,3 +91,15 @@ tools.unitcache	tools.unitcache.body_bytes_survive_a_write_and_a_read	C-1216-246
 # tiles value library) carry its value into the run frame; compile.tags/place.values green and the
 # module_cache top-level value cases green, 0 new red, 0 crash. The 297 publish goes with this card.
 compile.tags	place.values	C-1216-248
+# Measured tip db4d4d25d6 (reading 2026-12-20-promotion-298, batch 21 C3): 1 new red, 0 new crashes.
+# `mm.writings/rules.from_functions` asserts the root graph encoder reserve it prints (`RULES budget
+# publishes=544 declares=688`) and read `publishes=552 declares=696` (+8/+8, difference still 144).
+# The only src change since 297 is batch 21 (C3 4 files): program.cpp builds the prelude's top values
+# before root assembly, so the prelude top value `host` (src/stdlib/prelude.cml:48) joins the
+# root's static tuple (one 8-byte tuple header) and the reserve the test reads grows by 8; the
+# same test moved 536/680 -> 544/688 once before (C-1216-67, value
+# representation V2) after its +8 was verified and the expectation updated (not weakened). Owned by
+# C-1216-252: verify the +8 comes from that assembly and update the expectation, or fix the reserve.
+# Two 297 new reds vanished (compile.tags/place.values, tools.unitcache body bytes); unread 2 carried.
+# The 298 publish goes with this card.
+mm.writings	rules.from_functions	C-1216-252
