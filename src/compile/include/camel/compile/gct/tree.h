@@ -99,9 +99,17 @@ struct AtomicLock {
     origin_id_t origin = camel::source::kInvalidOriginId;
 };
 
+class TypedTree;
+
 class Tree {
   public:
-    Tree() = default;
+    /// A node of this tree, by the order `makeNode` made it: the key the type-checking
+    /// records are kept under (typed_tree.h). A tree numbers its own nodes; a node made by
+    /// another tree is not numbered here.
+    using NodeId                           = uint32_t;
+    static constexpr NodeId kInvalidNodeId = 0xFFFFFFFFu;
+
+    Tree();
     ~Tree();
     Tree(const Tree &)            = delete;
     Tree &operator=(const Tree &) = delete;
@@ -476,6 +484,18 @@ class Tree {
     /// The bytes taken from the system for nodes, child arrays and name lists.
     size_t arenaBytes() const { return arenaBytes_; }
 
+    /// The number of `node` in the order the tree made its nodes. `kInvalidNodeId` for a node
+    /// another tree made.
+    NodeId idOf(const Node *node) const;
+    /// The node numbered `id`, or nullptr when no node of this tree has that number.
+    const Node *nodeOf(NodeId id) const;
+
+    /// The type-checking records of this tree's expressions. One table per tree, written by
+    /// `typecheck::TypeChecker` and read by the graph builder; a copy of a subtree made by
+    /// `clone` has numbers of its own and no records.
+    TypedTree &typed();
+    const TypedTree &typed() const;
+
     /// The tree that made `node`.
     static Tree *of(const Node *node);
 
@@ -514,6 +534,12 @@ class Tree {
     Chunk *chunks_     = nullptr; // the chunk being filled; older ones follow by `next`
     size_t nodeCount_  = 0;
     size_t arenaBytes_ = 0;
+    // Every node in the order it was made, and the same nodes by address. A node's address is
+    // stable in the arena, so the index stays true for the tree's whole life.
+    std::vector<const Node *> nodesById_;
+    std::unordered_map<const Node *, NodeId> nodeIds_;
+    // The type-checking records, made with the tree so a reader never has to create it.
+    std::unique_ptr<TypedTree> typed_;
     // Arrays too long for a chunk. One that was outgrown is kept until the tree goes.
     std::vector<std::unique_ptr<uint64_t[]>> largeBlocks_;
     // Node-based, so a name keeps its address while others are added.

@@ -14,6 +14,7 @@
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_link.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
 
 #include <map>
@@ -4504,6 +4505,13 @@ class Builder {
     /// expression is built (a generic function value reads it), and checkValue applies it to
     /// the result. `expected` may be nullptr (no position).
     node_handle_t visitInPosition(const GCT::node_ptr_t &gct, camel::core::type::Type *expected);
+    /// The type-checking record of `gct`'s node in its own tree, or nullptr when the stage has
+    /// no record for it (a construct outside the stage's coverage, a node another tree made).
+    /// A record written by the type-checking stage is the answer; a node without one is still
+    /// the graph builder's to type.
+    const GCT::TypedTree::TypedNode *typedRecordOf(const GCT::node_ptr_t &gct) const;
+    camel::core::type::Type *typedTypeOf(const GCT::node_ptr_t &gct) const;
+    camel::core::type::Type *typedExpectedOf(const GCT::node_ptr_t &gct) const;
     /// The literal at `gct` built as `expected` while it is made, so that no literal of its own
     /// type is left unused in the graph; nullptr when `gct` is not a literal that takes the
     /// type or the literal already is of it. Used by visitInPosition.

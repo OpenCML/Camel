@@ -32,6 +32,7 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/encode.h"
+#include "camel/compile/typecheck/type_checker.h"
 #include "camel/core/debug_breakpoint.h"
 #include "camel/core/module/compiler_service.h"
 #include "camel/core/type/composite/func.h"
@@ -183,6 +184,11 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             camel::utils::phase::Scope phaseScope("gct", module.name());
             auto gctBuilder    = GCT::Builder(module.context(), asModule(module));
             frontEnd->tree     = gctBuilder.build(ast, diagnostics);
+            // The type-checking stage reads the construction tree before the graph builder
+            // declares or builds it, and leaves its records in the tree beside the nodes.
+            if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
+                camel::compile::typecheck::TypeChecker(*frontEnd->tree, diagnostics).check();
+            }
         }
         if (camel::utils::phase::counting()) {
             // Counting walks both trees: a phase of its own, so that the cost of measuring is not
