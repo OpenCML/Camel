@@ -706,6 +706,15 @@ void FastVMSchedPass::compileLate(camel::runtime::GCGraph *graph) {
         setFastVmEntryPcOf(runtimeGraph, offset);
         setFastVmGraphLengthOf(runtimeGraph, length);
         leaseCode(runtimeGraph, offset, length);
+        // A graph first compiled here was not in the image when `precompile` filled the loop table.
+        // Its places are this compile's, and the run reads them the same way: a loop whose inputs
+        // have no value leaves through the place after its End. A version at an address an earlier
+        // graph with loops held starts from what this compile found, which may hold no loop at all.
+        if (auto it = linked.loopPcs.find(runtimeGraph); it != linked.loopPcs.end()) {
+            loopPcs_[runtimeGraph] = std::move(it->second);
+        } else {
+            loopPcs_.erase(runtimeGraph);
+        }
 #if ENABLE_FASTVM_JIT
         setJitCompileFailedOf(runtimeGraph, false, true);
         {
