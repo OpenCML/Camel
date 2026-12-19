@@ -692,8 +692,39 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         return;
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
-    info.arrangementFingerprint.clear();
-    info.arrangementReady = false;
+    // The arrangement fact each declared function's body gives its callers is known here, even
+    // when the unit itself is not one the cache can carry: its bodies have all been built by now.
+    std::vector<compile_graph_ptr_t> declaredGraphs;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            declaredGraphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        declaredGraphs.begin(),
+        declaredGraphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    declaredGraphs.erase(
+        std::unique(
+            declaredGraphs.begin(),
+            declaredGraphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return graphNumber(a->graphId()) == graphNumber(b->graphId());
+            }),
+        declaredGraphs.end());
+    std::vector<camel::compile::cache::UnitGraphEffect> arrangementFacts;
+    arrangementFacts.reserve(declaredGraphs.size());
+    for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
+        camel::compile::cache::UnitGraphEffect fact;
+        fact.localId        = static_cast<std::uint32_t>(i);
+        fact.freelyArranged = effects().calleeIsFreelyArranged(declaredGraphs[i].get());
+        arrangementFacts.push_back(std::move(fact));
+    }
+    info.arrangementFingerprint = arrangementFingerprintOf(arrangementFacts);
+    info.arrangementReady       = true;
     camel::compile::cache::UnitInterface iface;
     std::string detail;
     if (camel::compile::cache::unitInterfaceFromExports(
@@ -723,12 +754,6 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
     info.graphShape   = same && contiguous;
     info.effectsReady = false;
     info.effects.clear();
-    if (declared.empty()) {
-        // Nothing can call a function graph that does not exist, so the arrangement fact of a
-        // unit with no declared graph is the empty one and is already known.
-        info.arrangementFingerprint = arrangementFingerprintOf({});
-        info.arrangementReady       = true;
-    }
     if (!info.interfaceReady || !info.declaredReady || !info.graphShape ||
         info.declaredExitMangles.size() != declared.size()) {
         return;
@@ -769,10 +794,8 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             return;
         }
     }
-    info.effects                = std::move(effects);
-    info.effectsReady           = true;
-    info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
-    info.arrangementReady       = true;
+    info.effects      = std::move(effects);
+    info.effectsReady = true;
 }
 
 void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
