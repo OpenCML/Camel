@@ -5659,3 +5659,14 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - **文档批** pushed：`44423ced52`（合并；`d28ffbeaa8` 文档提交；钩子 `check-process-traces-commits` 拒了含卡号/派工号/枝名/“coordinator” 的旧说明，改本地未推提交说明后通过）。
 - **FE-5**：`lane-rule-engine-b` 零构建落地已核，按默认批准开工（`inProgressReach_` Build 1 按单位保留；before 用 FE-0a 子集；2 Releases；从 `e9578f4ad3` 起）。
 - 队列：probes 小批（`a7efc21ab4`，builds 0）→ 若 238 已交回则它先落（builds 0）→ 批 6（222/220/221）→ 237 落 → 236 → 295。
+
+### 2026-12-19 21:45–22:10（协调者）
+
+- **批 6**（222@e46586278 → 220@8da1d54d12 → 221@714a718b4d，base 3c5a8cc9ca）21:26 起（seat-1）；21:45 在 host 重生成生成物/AST 哈希，落点待报。probes 落点 **3c5a8cc9ca**（21:25；只 test/ 9 文件 +154/−2；批内为 AST 重生成做过 1 次 178.8 s 宿主构建、编译本身 0）。
+- **237（C-1216-237）**：gdb 坐实根因——whyNot 的 Op 递归 walk 误用外层 inds（应为形参 state），A 的 whyNot 试 build 拿到未绑定  → lookupOrAdd 读 kInvalidNodeRef；旧 walk 缺陷 6e32313629f，A 的 trial 引入崩溃回归（与二分一致）。放行最小修复（writings_diag.cpp 4 处 inds→state），lane-moved-witness 修读中。
+- **238（C-1216-238）**：lane-prl-each 交回 6cac2a4c39（底 3c5a8cc9ca，只改 	est/selection/moved-entries.json +15 行，三条 plain removed：opt.edges 两条 + compile.static_expansion/static_call_unknown_value）；checker exit 0、heading 1 条（“declared gone, a plan still defines it”——同名条目仍以 4 后端副本在计划里）；**裁 (a)**：接受 heading、不加 split、不动工具，why 写明同名条目以四后端副本运行；等批 6 落点换底交最终 sha。
+- **FE-2 基 + S0 读数（lane-fmt）**：基读数 0 构建（-NoBuild 复用 build-2 指纹 470a8d57a8f，load 53.94）：fast 9134 总/8849 过/190 红/90 skip/62 build-skip/5 known/1 崩；对 292 表 0 新红；基红不在 292 表的 6 条 = 5 条 -NoBuild 布局红（带 build 转绿）+ ewrite_function.ordered_explain 崩（= C-1216-237，非 FE-2）。S0（5a47275900，1 次 Release）：185 红、0 新红 vs 基、0 新崩、5 条布局红转绿；快照 4420 例 4416 same/4 different、图 0 差；4 条归因 = 2 条 stdlib 诊断 path 拼写（安装位置差）+ 2 条 ExpressionNestedTooDeep 字符位置随 native 栈布局（用例均 pass）；install 前缀归一后 4418 same/2 different。**S0 收**（D-1219-17 认 4 条为环境差、比对脚本归一安装前缀）。
+- **D-1219-17**：FE-2 名字层取 **(a)**——先补 FE-1 尾巴：declare 里建解析表那部分（登记声明、模块与导入的名字层）挪到名字解析阶段，表先于类型检查就绪，建图只读、GIR 四张作用域表只为查名的部分删；(b)(c) 不做。派 lane-prl-each（FE-1 作者），枝 lane/release-0-3-0-fe1-name-phase（树 rity-limit，238 交回/批 6 落点后起），先 0-build 清单、≤2 Releases、快照 0 图差 0 诊断差。lane-fmt：S0 换底复读口径（新基 state 用 -NoBuild，拒则停报；rebase 后 1 次 Release 读 S0-on-新基，与新基 state 比）；S1 先做名字无关切片（表达式类型 + 期望类型控制流传播）。
+- **157 D4 判定 + D-1219-18**：A 的 static RHS 不物化 int[]（isConstantKind 只认 Int/Float/Bool/String、llowComposite 只加 Struct/Tuple、static for 只收 Tuple、ange->map 无求值路径、dataOfConstantSlot 无 Array）→ 草案 static 数组前提不成立；决策者：static 界面负责人 12-18 已定（数组/元组/结构都是值、结果同运行期），缺口是求值器实现 → **开 C-1216-239“造图时求值器收数组常量”**交 lane-kernel-tidy（枝 lane/release-0-3-0-const-array，≤3 Releases；含 oldCheckResultType 的 ResultNotConstantKind 退回运行期改成编译错）。**157 先落入口半刀**（A 组 staticBindings(by-name) + provider 重载、dataOfConstantSlot 移组、运行期 ewrite/module.cpp:978-1063 改调 provider；不动 ule_expand/转置遍/两律/用例），T∘T/两律/用例等 239 落点、不改草案写法。
+- **决策者**：D-1219-15/16/17/18 已 ack taken；D-1219-14 加塞按默认开工后获 D-1219-15 追认。
+- 文档本地提交：15233038e1（卡 238、237/236/157 状态）与本笔，待推（下次报点/批后）。
