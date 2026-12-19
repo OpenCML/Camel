@@ -21,12 +21,15 @@
 #include "types.h"
 
 #include "camel/core/data/base.h"
+#include "camel/core/slot.h"
 #include "camel/core/source/ids.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace camel::core::context {
@@ -105,6 +108,43 @@ struct StaticBinding {
 
 using StaticBindings = std::vector<StaticBinding>;
 
+/// What a build can say about one `const` rule parameter whose value the right side reads at build
+/// time: it found the value (`Found`), the application has no constant for it (`NotConstant`), or
+/// the build could not read it (`Failed`). The two refusals are different facts: no constant is a
+/// match that does not apply, and a failure is a build that could not make the instance.
+enum class StaticBindingLookup {
+    Found,
+    NotConstant,
+    Failed,
+};
+
+/// One `const` rule parameter the right side reads at build time: the name the right side writes,
+/// the position of the parameter that writes it in the left side's ordinary list (`with` parameters
+/// are not counted, matching the rule's parameter list and the match's constant slots), and the
+/// type the left side declares for it.
+struct StaticBindingSite {
+    std::string name;
+    uint32_t position                 = 0;
+    camel::core::type::Type *declared = nullptr;
+};
+
+/// What a build answers for one site: the slot and type of the value it read, the type the binding
+/// is declared with (`null` stands for the site's declared type), and, for a refusal, why.
+struct StaticBindingAnswer {
+    StaticBindingLookup lookup        = StaticBindingLookup::Failed;
+    slot_t slot                       = 0;
+    camel::core::type::Type *type     = nullptr;
+    camel::core::type::Type *declared = nullptr;
+    std::string why;
+};
+
+/// The build's answer for the sites where an application has its values. The application supplies
+/// only this: the shared assembly in `rule_templates.cpp` looks the parameter up, converts the slot
+/// to a compile-time datum, makes the instance, and reports a refusal. A caller reads its values
+/// (`match.constant`, a graph node's constant) and answers one site; it does not build the bindings
+/// or the instance itself.
+using StaticBindingProvider = std::function<StaticBindingAnswer(const StaticBindingSite &site)>;
+
 /// The instance of `ruleId` at `types`, with the `with` values and the matched `const` bindings
 /// `bindings`: the right side is built with the bindings as known constants, through the same
 /// evaluator and the same `static` expansion an ordinary marked step takes. The bindings are part
@@ -121,6 +161,28 @@ const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
     const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
     const StaticBindings &bindings, std::string &why);
 
+/// The bound instance of `ruleId` at `types` and `with`, with each `const` value the rule's right
+/// side reads answered by `provider`. This is the same instance the bindings overload makes and
+/// the same assembly: the shared code finds the left side's parameter, asks the site, converts the
+/// slot to a compile-time datum, and makes or refuses the instance. `lookup` says which of those
+/// came about (`Found`, no constant at the application, or a build failure); `why` says why an
+/// instance was not made; `instanceIndex`, when asked for, is the place of the instance in its
+/// entry. An application that knows its matched values supplies only the provider's answer.
+const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBound(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup = nullptr,
+    size_t *instanceIndex = nullptr);
+
+/// The same, for the rule `name` reaches: the first registered rule of that name, the rule a
+/// by-name instance ask reaches. A rule the context does not hold, a provider that has no constant,
+/// a value the build cannot convert, and an instance that was not made are answered by `lookup`
+/// and `why`; a made instance without a right side is not an instance here.
+const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
+    camel::core::context::Context &context, std::string_view name,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup = nullptr);
+
 /// The names of a rule's `const` parameters whose values its right side reads at build time: what
 /// the rule engine must bind (and hand to `genericRuleInstanceBound`) for a match. In the order
 /// the declaration writes them; empty when the right side has no step that needs one, and the
@@ -128,6 +190,22 @@ const camel::compile::gir::GenericRuleInstance *genericRuleInstanceBoundByName(
 std::vector<std::string> ruleStaticBindings(
     camel::core::context::Context &context, uint64_t ruleId,
     const std::vector<camel::core::type::Type *> &types);
+
+/// The same, for the rule `name` reaches: the first registered rule of that name, the rule the
+/// by-name instance asks reach. Empty when no rule has that name.
+std::vector<std::string>
+ruleStaticBindings(camel::core::context::Context &context, std::string_view name);
+
+/// The datum a constant slot holds, read by its type. A scalar slot is its value; a tuple slot is
+/// the object, copied into the compile-time shape so a right side that walks `indices ts` reads the
+/// same elements the match found. Null when the type holds no datum this build can key by.
+camel::core::data::data_ptr_t dataOfConstantSlot(slot_t slot, camel::core::type::Type *type);
+
+/// The value a match's constant slot stands for, as the compile-time datum a bound instance is
+/// keyed by and reads from a static slot. The kinds are the ones a rule's `const` parameter can
+/// hold; anything else has no datum, and the application that would bind it is abandoned.
+camel::core::data::data_ptr_t
+dataOfMatchedConstant(const std::pair<slot_t, camel::core::type::Type *> &constant);
 
 /// The templates of one generic rule, and one entry per type tuple tried on it.
 struct GenericRuleEntry {

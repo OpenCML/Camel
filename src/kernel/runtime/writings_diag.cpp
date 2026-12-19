@@ -297,10 +297,10 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
                 }
                 return std::nullopt;
             };
-            Binds natural = binds;
+            Binds natural = state;
             auto failure  = attempt(false, natural);
             if (!failure) {
-                binds = std::move(natural);
+                state = std::move(natural);
                 return std::nullopt;
             }
             // The engine reads the written order first and the exchanged order only when that
@@ -308,9 +308,9 @@ RuleMiss DraftWritings::whyNot(const Rule &rule, gc_node_ref_t node) {
             // design 2.2). The answer tries the same two orders, so a rule that does fire
             // commuted is not reported as a mismatch.
             if (!ordered_ && inputs.size() == 2 && declaredCommutative(p.oper, header->dataType)) {
-                Binds exchanged = binds;
+                Binds exchanged = state;
                 if (!attempt(true, exchanged)) {
-                    binds = std::move(exchanged);
+                    state = std::move(exchanged);
                     return std::nullopt;
                 }
             }

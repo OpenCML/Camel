@@ -18,7 +18,14 @@
 
 #include "camel/compile/gir/encode.h"
 #include "camel/core/context/context.h"
+#include "camel/core/data/composite/tuple.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/operator_table.h"
+#include "camel/core/rtdata/base.h"
+#include "camel/core/rtdata/string.h"
+#include "camel/core/rtdata/tuple.h"
+#include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/native.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 #include "camel/utils/assert.h"
@@ -26,10 +33,15 @@
 
 #include <algorithm>
 #include <format>
+#include <utility>
 
 namespace camel::compile::gir {
 
 using camel::core::type::Type;
+
+namespace data   = camel::core::data;
+namespace rtdata = camel::core::rtdata;
+namespace type   = camel::core::type;
 
 namespace {
 
@@ -42,6 +54,20 @@ Table &rulesOf(camel::core::context::Context &context) {
         slot = std::make_shared<Table>();
     }
     return *static_cast<Table *>(slot.get());
+}
+
+/// The id of the first registered rule of `name`, or 0 when the table has none. This is the walk
+/// `genericRuleInstanceById` does when an ask gives no id: registration order, first match. A
+/// by-name instance ask and a by-name static-binding ask read the same table and must reach the
+/// same rule, so both call this.
+uint64_t ruleIdOfName(camel::core::context::Context &context, std::string_view name) {
+    Table &table = rulesOf(context);
+    for (size_t i = 0; i < table.size(); ++i) {
+        if (table[i] != nullptr && table[i]->name == name) {
+            return static_cast<uint64_t>(i) + 1;
+        }
+    }
+    return 0;
 }
 
 /// One type tuple as a reader writes it (`int`, `i32`), which is also the name an instance is
@@ -500,6 +526,252 @@ std::vector<std::string> ruleStaticBindings(
     const std::vector<camel::core::type::Type *> &) {
     const GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
     return entry != nullptr ? entry->boundParams : std::vector<std::string>{};
+}
+
+std::vector<std::string>
+ruleStaticBindings(camel::core::context::Context &context, std::string_view name) {
+    const uint64_t ruleId = ruleIdOfName(context, name);
+    if (ruleId == 0) {
+        return {};
+    }
+    const GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
+    return entry != nullptr ? entry->boundParams : std::vector<std::string>{};
+}
+
+data::data_ptr_t dataOfConstantSlot(slot_t slot, type::Type *valueType) {
+    if (valueType == nullptr) {
+        return nullptr;
+    }
+    switch (valueType->code()) {
+    case type::TypeCode::Int32:
+        return std::make_shared<data::PrimaryData<int32_t>>(
+            camel::core::rtdata::fromSlot<int32_t>(slot));
+    case type::TypeCode::Int64:
+        return std::make_shared<data::PrimaryData<int64_t>>(
+            camel::core::rtdata::fromSlot<int64_t>(slot));
+    case type::TypeCode::Float32:
+        return std::make_shared<data::PrimaryData<float>>(
+            camel::core::rtdata::fromSlot<float>(slot));
+    case type::TypeCode::Float64:
+        return std::make_shared<data::PrimaryData<double>>(
+            camel::core::rtdata::fromSlot<double>(slot));
+    case type::TypeCode::Bool:
+        return std::make_shared<data::PrimaryData<bool>>(
+            static_cast<bool>(camel::core::rtdata::fromSlot<rtdata::Bool>(slot)));
+    case type::TypeCode::String: {
+        auto *text = camel::core::rtdata::fromSlot<::String *>(slot);
+        return text != nullptr ? std::make_shared<data::StringData>(std::string(text->view()))
+                               : nullptr;
+    }
+    case type::TypeCode::Float16:
+    case type::TypeCode::BFloat16:
+        return std::make_shared<data::HalfData>(
+            static_cast<uint16_t>(camel::core::rtdata::fromSlot<rtdata::Int64>(slot)),
+            valueType);
+    case type::TypeCode::Tuple: {
+        auto *tuple     = camel::core::rtdata::fromSlot<::Tuple *>(slot);
+        auto *tupleType = static_cast<type::TupleType *>(valueType);
+        if (tuple == nullptr || tuple->size() != tupleType->size()) {
+            return nullptr;
+        }
+        std::vector<data::data_ptr_t> elements;
+        elements.reserve(tuple->size());
+        for (size_t i = 0; i < tuple->size(); ++i) {
+            data::data_ptr_t element = dataOfConstantSlot(tuple->slotAt(i), tupleType->typeAt(i));
+            if (element == nullptr) {
+                return nullptr;
+            }
+            elements.push_back(std::move(element));
+        }
+        return data::TupleData::create(valueType, std::move(elements));
+    }
+    default:
+        return nullptr;
+    }
+}
+
+data::data_ptr_t dataOfMatchedConstant(const std::pair<slot_t, type::Type *> &constant) {
+    return dataOfConstantSlot(constant.first, constant.second);
+}
+
+namespace {
+
+/// What the shared bound-instance assembly found: the instance, why it was not made, and where it
+/// stands in its entry. `lookup` keeps "the application has no constant" apart from "the build
+/// could not read or make the value".
+struct BoundInstanceAssembly {
+    const GenericRuleInstance *instance = nullptr;
+    StaticBindingLookup lookup          = StaticBindingLookup::Failed;
+    std::string why;
+    size_t index             = 0;
+    bool instanceUnavailable = false;
+};
+
+/// Reads one `const` rule parameter per site, converts its slot to the datum a bound instance is
+/// keyed by, and makes (or refuses) the instance. Every bound-instance ask goes through here: the
+/// runtime rewrite engine and the static transform pass answer only the provider's sites.
+BoundInstanceAssembly assembleBoundInstance(
+    camel::core::context::Context &context, uint64_t ruleId, GenericRuleEntry &entry,
+    const std::vector<Type *> &types, const RuleWithArguments &with,
+    const StaticBindingProvider &provider) {
+    BoundInstanceAssembly assembly;
+    const auto *left = signatureOf(entry.lhs, entry.lhsTemplate);
+    if (left == nullptr) {
+        assembly.why = "the rule's left side has no parameter list";
+        return assembly;
+    }
+    const size_t withCount = left->withTypesCount();
+    const size_t normCount = left->normTypesCount();
+    StaticBindings bindings;
+    bindings.reserve(entry.boundParams.size());
+    for (const std::string &name : entry.boundParams) {
+        size_t at = normCount;
+        for (size_t i = 0; i < normCount; ++i) {
+            if (left->argNameAt(withCount + i) == std::string_view(name)) {
+                at = i;
+                break;
+            }
+        }
+        if (at == normCount) {
+            assembly.why = std::format(
+                "the rule's right side reads the matched value '{}' at build time, and the rule "
+                "has no parameter of that name",
+                name);
+            return assembly;
+        }
+        if (!provider) {
+            assembly.why = "the build has no provider for the rule's matched constants";
+            return assembly;
+        }
+        StaticBindingSite site;
+        site.name                        = name;
+        site.position                    = static_cast<uint32_t>(at);
+        site.declared                    = left->normTypeAt(at);
+        const StaticBindingAnswer answer = provider(site);
+        if (answer.lookup == StaticBindingLookup::NotConstant) {
+            assembly.lookup = StaticBindingLookup::NotConstant;
+            assembly.why    = std::format(
+                "the matched value of '{}' is not a constant when the rule is applied; its right "
+                "side needs it to unroll a static step",
+                site.name);
+            return assembly;
+        }
+        if (answer.lookup != StaticBindingLookup::Found) {
+            assembly.lookup = StaticBindingLookup::Failed;
+            assembly.why    = !answer.why.empty()
+                                  ? answer.why
+                                  : std::format(
+                                        "the build could not read the matched value '{}' as a "
+                                        "compile-time constant",
+                                        site.name);
+            return assembly;
+        }
+        data::data_ptr_t value = dataOfMatchedConstant({answer.slot, answer.type});
+        if (value == nullptr) {
+            assembly.lookup = StaticBindingLookup::Failed;
+            assembly.why    = std::format(
+                "the matched value of '{}' cannot be used as a compile-time constant by its right "
+                "side",
+                site.name);
+            return assembly;
+        }
+        Type *declared = answer.declared != nullptr
+                             ? answer.declared
+                             : (site.declared != nullptr ? site.declared : answer.type);
+        bindings.push_back({site.name, std::move(value), declared});
+    }
+    const size_t index        = genericRuleInstanceBound(context, ruleId, types, with, bindings);
+    GenericRuleEntry *current = genericRuleEntry(context, ruleId);
+    assembly.index            = index;
+    if (current == nullptr || index >= current->instances.size()) {
+        assembly.instanceUnavailable = true;
+        return assembly;
+    }
+    const GenericRuleInstance &instance = current->instances[index];
+    if (!instance.made) {
+        assembly.why = instance.why;
+        return assembly;
+    }
+    assembly.instance = &instance;
+    assembly.lookup   = StaticBindingLookup::Found;
+    return assembly;
+}
+
+} // namespace
+
+const GenericRuleInstance *genericRuleInstanceBound(
+    camel::core::context::Context &context, uint64_t ruleId,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup,
+    size_t *instanceIndex) {
+    GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
+    if (entry == nullptr) {
+        why = "the rule is not registered in this context";
+        if (lookup != nullptr) {
+            *lookup = StaticBindingLookup::Failed;
+        }
+        return nullptr;
+    }
+    const BoundInstanceAssembly assembly =
+        assembleBoundInstance(context, ruleId, *entry, types, with, provider);
+    why = assembly.instanceUnavailable ? "the rule's bound instance could not be built"
+                                       : assembly.why;
+    if (lookup != nullptr) {
+        *lookup = assembly.lookup;
+    }
+    if (instanceIndex != nullptr) {
+        *instanceIndex = assembly.index;
+    }
+    return assembly.instance;
+}
+
+const GenericRuleInstance *genericRuleInstanceBoundByName(
+    camel::core::context::Context &context, std::string_view name,
+    const std::vector<camel::core::type::Type *> &types, const RuleWithArguments &with,
+    const StaticBindingProvider &provider, std::string &why, StaticBindingLookup *lookup) {
+    const uint64_t ruleId = ruleIdOfName(context, name);
+    if (ruleId == 0) {
+        why = "the context has no rule of that name";
+        if (lookup != nullptr) {
+            *lookup = StaticBindingLookup::Failed;
+        }
+        return nullptr;
+    }
+    GenericRuleEntry *entry = genericRuleEntry(context, ruleId);
+    if (entry == nullptr) {
+        why = "the rule is not registered in this context";
+        if (lookup != nullptr) {
+            *lookup = StaticBindingLookup::Failed;
+        }
+        return nullptr;
+    }
+    const BoundInstanceAssembly assembly =
+        assembleBoundInstance(context, ruleId, *entry, types, with, provider);
+    why =
+        assembly.instanceUnavailable ? "the rule's instance could not be read back" : assembly.why;
+    if (lookup != nullptr) {
+        *lookup = assembly.lookup;
+    }
+    if (assembly.instance == nullptr) {
+        if (assembly.lookup != StaticBindingLookup::NotConstant) {
+            if (why.empty()) {
+                why = "the rule has no instance at these types";
+            }
+            if (lookup != nullptr) {
+                *lookup = StaticBindingLookup::Failed;
+            }
+        }
+        return nullptr;
+    }
+    if (assembly.instance->rhs == nullptr) {
+        why = assembly.instance->why.empty() ? "the rule has no instance at these types"
+                                             : assembly.instance->why;
+        if (lookup != nullptr) {
+            *lookup = StaticBindingLookup::Failed;
+        }
+        return nullptr;
+    }
+    return assembly.instance;
 }
 
 } // namespace camel::compile::gir
