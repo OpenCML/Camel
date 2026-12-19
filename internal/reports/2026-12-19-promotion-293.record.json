@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 290,
-  "tip": "a00d2dbc9771fdda6457a83a92579b72f1330041",
+  "promotion": 293,
+  "tip": "df596dd04aaf6b7d83c7eaf146ac42b4a1c7ec2f",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
-    "read": "fvm",
-    "why": "default (fvm)",
-    "note": "1234 entries of the fast layer declare more than one back end (4182 copies); the reading names fvm, so the other copies are not read",
-    "entries_declaring_more_than_one": 1234,
-    "copies": 4182,
+    "read": "all",
+    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/nvm/nodevm.h (nvm), src/stdlib/std/fvm/compile.cpp (fvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm) and 68 more changed)",
+    "note": "1258 entries of the fast layer declare more than one back end (4280 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1258,
+    "copies": 4280,
     "names": [
       "fvm",
       "inline_fvm",
@@ -21,6 +21,7 @@
       "jit_hot_threshold0",
       "nvm",
       "prl",
+      "prl_fanout_all",
       "prl_no_bytecode"
     ]
   },
@@ -37,6 +38,7 @@
       "test/plans/feat/compile/blockscope.plan.toml",
       "test/plans/feat/compile/branch_exit.plan.toml",
       "test/plans/feat/compile/broadcast_product_gradient.plan.toml",
+      "test/plans/feat/compile/call_arity.plan.toml",
       "test/plans/feat/compile/call_syntax.plan.toml",
       "test/plans/feat/compile/capture_order.plan.toml",
       "test/plans/feat/compile/casts.plan.toml",
@@ -136,6 +138,7 @@
       "test/plans/feat/compile/rules_angle_args.plan.toml",
       "test/plans/feat/compile/rulesets.plan.toml",
       "test/plans/feat/compile/run_pass.plan.toml",
+      "test/plans/feat/compile/single_writing_entry.plan.toml",
       "test/plans/feat/compile/slot_encoding.plan.toml",
       "test/plans/feat/compile/spread_literal/spread_literal.plan.toml",
       "test/plans/feat/compile/ssa_lowering.plan.toml",
@@ -326,7 +329,10 @@
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
       "test/plans/feat/modules/rules_statement_blocks.plan.toml",
+      "test/plans/feat/modules/rules_static_for.plan.toml",
+      "test/plans/feat/modules/rules_static_loop.plan.toml",
       "test/plans/feat/modules/selected_protection.plan.toml",
+      "test/plans/feat/modules/static_link.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
       "test/plans/feat/modules/stdlib_faults.plan.toml",
       "test/plans/feat/modules/stdlib_reduced.plan.toml",
@@ -437,6 +443,7 @@
       "test/plans/feat/runtime/block_body.plan.toml",
       "test/plans/feat/runtime/block_identity.plan.toml",
       "test/plans/feat/runtime/block_scheduler.plan.toml",
+      "test/plans/feat/runtime/clock_stream.plan.toml",
       "test/plans/feat/runtime/cost_probes.plan.toml",
       "test/plans/feat/runtime/cost_probes_profile.plan.toml",
       "test/plans/feat/runtime/draft_erase_unread.plan.toml",
@@ -508,133 +515,214 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 480,
-    "hash": "a16c6ba7a1638c7413f233cc281888276dd85780b105964bcc1698016b541c8a"
+    "count": 486,
+    "hash": "3ccf0e46fe75a0f4d06abbec4b4ed1d70ce53acc6443e5383900aac94689950d"
   },
   "jobs": 8,
-  "measured_at": "2026-12-18T14:01:21.996Z",
+  "measured_at": "2026-12-19T15:50:59.749Z",
   "readings": {
-    "total": 6053,
-    "pass": 5865,
-    "fail": 129,
-    "red": 129,
+    "total": 9138,
+    "pass": 8852,
+    "fail": 191,
+    "red": 190,
     "not_run": 0,
-    "skip": 56,
-    "known": 3,
+    "skip": 90,
+    "known": 5,
     "host": "tangshan88",
     "known_names": [
       "compositions compositions.grad_of_grad_quartic.fvm",
+      "compositions compositions.grad_of_grad_quartic.nvm",
       "compositions compositions.grad_vmap_f.fvm",
+      "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ]
+    ],
+    "crashed": 0,
+    "hung": 0,
+    "load_induced": 1,
+    "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-18-promotion-289-reds.tsv",
+    "against": "2026-12-19-promotion-292-reds.tsv",
     "baseline_note": null,
-    "new_reds": 0,
+    "new_reds": 4,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 56,
-    "unread_red_names": [
-      "benchmarks.smoke benchmarks.rq3.rnn_residual.jit",
-      "benchmarks.smoke benchmarks.rq3.rnn_residual.nvm",
-      "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.jit",
-      "benchmarks.smoke benchmarks.rq3.rnn_residual_one_round.nvm",
-      "compile.literal_context context.loop_state.jit",
-      "compile.literal_context context.loop_state.nvm",
-      "compile.literal_context context.loop_state.prl",
-      "consistency.comprehension each.imported_stream_for_walks.jit",
-      "consistency.comprehension each.imported_stream_for_walks.nvm",
-      "consistency.comprehension each.imported_stream_for_walks.prl",
-      "consistency.comprehension each.range_rounds_are_walked.nvm",
-      "consistency.comprehension each.range_rounds_are_walked.prl",
-      "consistency.entry entry.error_json.jit",
-      "consistency.entry entry.error_json.nvm",
-      "consistency.entry entry.error_json.prl",
-      "consistency.function_value_sites function_value_sites.callees_at_one_site.jit",
-      "consistency.function_value_sites function_value_sites.callees_at_one_site.nvm",
-      "consistency.function_value_sites function_value_sites.callees_at_one_site.prl",
-      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.jit",
-      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.nvm",
-      "consistency.function_value_sites function_value_sites.callees_built_at_run_time.prl",
-      "linear.loop_collect loops.collect.shapes.jit",
-      "linear.loop_collect loops.collect.shapes.nvm",
-      "linear.loop_collect loops.collect.shapes.prl",
-      "linear.loops loops.hof_compact_element_view.jit",
-      "linear.loops loops.hof_compact_element_view.nvm",
-      "loop_gradient loop_gradient.body_effect_runs_once_per_round.nvm",
-      "loop_gradient loop_gradient.for_while.nvm",
-      "loop_gradient loop_gradient.loop_array_append_gradient.nvm",
-      "loop_gradient loop_gradient.mixed_loop_answer_gradient.nvm",
-      "loop_gradient loop_gradient.struct_weight.nvm",
-      "loop_gradient loop_gradient.two_states.nvm",
-      "loop_gradient loop_gradient.two_tangent_states.nvm",
-      "loop_gradient loop_gradient.while_condition.nvm",
-      "modules.autodiff loop_grad_closure_in_body.jit",
-      "modules.autodiff loop_grad_closure_in_body.nvm",
-      "modules.autodiff loop_grad_closure_in_body.prl",
-      "modules.autodiff loop_grad_composite_read.nvm",
-      "modules.autodiff loop_grad_in_place.jit",
-      "modules.autodiff loop_grad_in_place.nvm",
-      "modules.autodiff loop_grad_in_place.prl",
-      "modules.autodiff loop_grad_struct_state.jit",
-      "modules.autodiff loop_grad_struct_state.nvm",
-      "modules.autodiff loop_grad_struct_state.prl",
-      "modules.autodiff_library_reverse autodiff.loop_branch.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_branch_in_machine.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_collect_grad.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_collect_range.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_collect_tangent.nvm",
-      "modules.autodiff_library_reverse autodiff.loop_in_place.nvm",
-      "modules.autodiff_library_reverse autodiff.struct_discrete_member.nvm",
-      "modules.autodiff_library_reverse autodiff.struct_loop_state.nvm",
-      "modules.autodiff_library_reverse autodiff.two_loops.nvm",
-      "runtime.range_rounds range_rounds.values.nvm",
-      "transforms open_shape_loop_round_counts.nvm",
-      "transforms vjp_loop_escape.reads_outer.nvm"
+    "unattributed_reds": [
+      "modules.tiles argmax_axis_scope_reasons",
+      "modules.tiles matmul_relu_gradient_lowering",
+      "modules.tiles native_host_addition",
+      "tools.facts facts.inspect_one_library"
     ],
-    "unread_note": "baseline read all, this reading read fvm; 56 red copies of the baseline were not read here and are not in the comparison",
+    "vanished_reds": 16,
+    "unread_reds": 2,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda",
+      "tools.facts facts.inspect_both_libraries"
+    ],
+    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-18-promotion-290-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-19-promotion-293-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 15,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [],
-    "still_red_not_timeout": []
+    "green": [
+      "opt.camel_optimize/camel_optimize.program_form",
+      "opt.camel_optimize/camel_optimize.rules_omitted",
+      "opt.camel_optimize/camel_optimize.rules_empty",
+      "opt.camel_optimize/camel_optimize.rules_pair_identical",
+      "opt.camel_optimize/camel_optimize.pass_word_rules_empty",
+      "opt.camel_optimize/camel_optimize.rules_in_one_program",
+      "opt.budget_bound/budget_bound.2048",
+      "benchmarks.smoke/benchmarks.rq3.rnn_residual.prl"
+    ],
+    "still_red_not_timeout": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.fvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.jit",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.fvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.jit",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.prl",
+        "reason": "timed out again at the doubled limit"
+      }
+    ]
   },
-  "missing_cases": [
-    "modules.onnx/as_refusal.constant_fails.pass",
-    "modules.onnx/example_refusal.shape.pass",
-    "modules.onnx/example_refusal.tuple.pass"
-  ],
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [],
+    "hung": [],
+    "load_induced": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.prl",
+        "cpu_ms": 157374.935,
+        "wall_ms": 240057.4,
+        "share": 0.6556
+      }
+    ],
+    "unmeasured": []
+  },
   "renamed_cases": [
-    "modules.onnx/pass_export_var_arm -> modules.onnx/export_var_arm",
-    "modules.onnx/pass_export_var_outer -> modules.onnx/export_var_outer"
+    "modules.graph_facts/registry_and_store -> modules.graph_facts/store_and_closure",
+    "tools.facts/facts.inspect_both_libraries -> tools.facts/facts.inspect_one_library"
   ],
-  "red_table": "internal/reports/2026-12-18-promotion-290-reds.tsv",
-  "red_table_rows": 129,
-  "durations_file": "internal/reports/2026-12-18-promotion-290-durations.tsv",
-  "durations_on": "record/promotion-290-a00d2dbc9771",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-290-reds.tsv",
-  "cards_read_at": "a00d2dbc9771fdda6457a83a92579b72f1330041",
+  "declared_removed_cases": [
+    {
+      "case": "compile.static_expansion/static_call_unknown_value",
+      "why": "旧条目是单条 negative：`static` 调用必须在建图时全部求值，`scaled` 的体读到程序启动时才算的顶层值 `computed`，于是调用处报 `FoldCallArgumentNotConstant`（`The call of 'scaled' cannot be evaluated at build time`）；旧的无后端单键已不在。`static` 调用现在在调用处展开、已知部分就地算，构建不认识的值保留为运行时计算它的代码；同名计划条目仍在，以 nvm、fvm、jit、prl 四个后端副本运行并全部通过（退出 0、打印 `13` 与 `11`），故旧键按 removed 声明。"
+    },
+    {
+      "case": "opt.edges/commit_conflict_is_detected",
+      "why": "旧条目钉的是共享当前程序上的提交间冲突：第一个会话提交后，写同一张图的第二个会话的 `commitChecked()` 被 `GraphCommitConflict` 拒绝。现在一次提交只把新程序交给调用者，不装进共享状态，`conflicts()`、`commitChecked()` 与那条拒绝都不存在了；同一个程序与用例由 `two_edits_of_one_graph_are_independent` 度量：三个会话从同一程序出发，各得一个程序、没有一个被拒，出发时的程序保持原样。"
+    },
+    {
+      "case": "opt.edges/stale_commit_merges_into_the_newest_snapshot",
+      "why": "旧条目钉的是从旧程序出发的会话把提交并入最新快照：它改动别人没动过的图，所以不与最新程序冲突、直接装进去（`stale`、`installed`、`first_kept`、`second_kept`、`root_edited`）。现在没有共享的当前程序，也没有最新快照：从旧程序出发的会话同样交出自己的新程序，同样由 `two_edits_of_one_graph_are_independent` 度量（三个会话从同一程序出发，各得一个程序、没有一个被拒，出发时的程序保持原样）。"
+    }
+  ],
+  "red_table": "internal/reports/2026-12-19-promotion-293-reds.tsv",
+  "red_table_rows": 190,
+  "durations_file": "internal/reports/2026-12-19-promotion-293-durations.tsv",
+  "durations_on": "record/promotion-293-df596dd04aaf",
+  "next_promotion_compares_against": "internal/reports/2026-12-19-promotion-293-reds.tsv",
+  "new_red_names": [
+    "modules.tiles argmax_axis_scope_reasons",
+    "modules.tiles matmul_relu_gradient_lowering",
+    "modules.tiles native_host_addition",
+    "tools.facts facts.inspect_one_library"
+  ],
+  "merges_in_range": [
+    "df596dd04a Merge lane/release-0-3-0-transpose-of-transpose into integration",
+    "a097b536fb Merge lane/rule-engine-default-explain-crash into integration",
+    "4c21cc87ec Merge fsh-dev into integration",
+    "ff0938e8f8 Merge lane/release-0-3-0-moved-entries-removed into integration",
+    "a7ef48b19c internal: the array-constant card, the name-layer cut and the batch landing",
+    "254ec41564 generated files checked and regenerated on the merged tree",
+    "c4ef69a38a generated build inputs checked and regenerated on the merged tree",
+    "d92dc5a130 Merge lane/release-0-3-0-facts-one-store into integration",
+    "61ad903303 Merge lane/release-0-3-0-cmc-readback-c into integration",
+    "7fbd65d7ab Merge lane/release-0-3-0-call-arity into integration",
+    "9eb4312924 Merge fsh-dev into integration",
+    "3c5a8cc9ca Merge lane/release-0-3-0-fe-probes into integration",
+    "44423ced52 Reports: one page for the day (the outage and restart, the batch 4/5 landings, the readings back in, the new-crash card of the promotion); backlog cards, release history and branch list",
+    "e9578f4ad3 generated files checked and regenerated on the merged tree",
+    "ab066fe9e5 Merge lane/release-0-3-0-rule-engine-step3-a into integration",
+    "08c5104f2a Merge lane/release-0-3-0-loop-fault-crash into integration",
+    "6e2076e1dc generated files checked and regenerated on the merged tree",
+    "3d08604b47 Merge lane/module-cache-t4-builders into integration",
+    "9890d333c7 Merge lane/release-0-3-0-static-call-expansion into integration",
+    "eff2933283 Merge lane/release-0-3-0-oversight-removed into integration",
+    "9736b102f2 Merge lane/release-0-3-0-facts-inspect into integration",
+    "64bafeb381 Reports: 12-19 afternoon (the outage and restart), 293 new-crash card and batch-4 handbacks; release history and branch list",
+    "4add637d81 Merge fsh-dev into integration",
+    "148403e6a5 Merge record/promotion-292-31794d669b14 into integration",
+    "a414d36ff4 internal: promotion 292 red-card table, backlog cards and branch list",
+    "93349d85bb generated files checked and regenerated on the merged tree",
+    "d3becbbbaf Merge lane/release-0-3-0-fe-snapshot into integration",
+    "c0a0bc2d54 Merge lane/release-0-3-0-libcamel-s5b into integration",
+    "60dedea751 Merge lane/release-0-3-0-kernel-slim into integration",
+    "8f834738dd Merge lane/release-0-3-0-core-no-publish-p0 into integration",
+    "22ee20b06e generated files checked and regenerated on the merged tree",
+    "afda564a8d Merge lane/release-0-3-0-ref-rows-tests into integration",
+    "d6c66d7ea9 Merge lane/release-0-3-0-jit-fault-boundary into integration",
+    "54f319b3c6 Merge lane/release-0-3-0-fault-propagation into integration",
+    "5712e36276 Merge lane/release-0-3-0-cost-shape into integration"
+  ],
+  "cards_read_at": "d8ae7eae12df3f514a54b9240dacb4a2403ed6af",
   "cards_at_publish": {
-    "read_at": "a00d2dbc9771fdda6457a83a92579b72f1330041",
-    "known_by_card": [],
+    "read_at": "d8ae7eae12df3f514a54b9240dacb4a2403ed6af",
+    "known_by_card": [
+      {
+        "case": "modules.tiles argmax_axis_scope_reasons",
+        "card": "C-1216-240"
+      },
+      {
+        "case": "modules.tiles matmul_relu_gradient_lowering",
+        "card": "C-1216-240"
+      },
+      {
+        "case": "modules.tiles native_host_addition",
+        "card": "C-1216-240"
+      },
+      {
+        "case": "tools.facts facts.inspect_one_library",
+        "card": "C-1216-229"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "f1535c9852b01b6d3c54bd097837016217998759",
-  "pushed_develop_sha": "a00d2dbc9771fdda6457a83a92579b72f1330041",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "31794d669b14fcb678ef7640edd351388193ed8a",
+  "pushed_develop_sha": "df596dd04aaf6b7d83c7eaf146ac42b4a1c7ec2f",
+  "published_by": "promote.mjs publish, after the measurement"
 }
