@@ -47,9 +47,9 @@ bool sameHeader(const DraftNodeHeader &a, const DraftNodeHeader &b) {
            a.dataType == b.dataType && a.normInputCount == b.normInputCount &&
            a.withInputCount == b.withInputCount && a.orderInputCount == b.orderInputCount &&
            a.syncInputCount == b.syncInputCount && a.kind == b.kind &&
-           a.runtimeFlags == b.runtimeFlags && a.tangentArgs == b.tangentArgs &&
-           a.storageCls == b.storageCls && a.permissions == b.permissions && a.attrs == b.attrs &&
-           a.name == b.name && a.origin == b.origin && a.region == b.region;
+           a.runtimeFlags == b.runtimeFlags && a.storageCls == b.storageCls &&
+           a.permissions == b.permissions && a.attrs == b.attrs && a.name == b.name &&
+           a.origin == b.origin && a.region == b.region;
 }
 
 bool sameBytes(std::span<const std::byte> a, const std::vector<std::byte> &b) {

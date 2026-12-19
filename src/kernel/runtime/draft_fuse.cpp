@@ -216,7 +216,6 @@ class RegionCloner {
         DraftNodeInit init                  = draft_.nodeInitOf(source);
         const DraftNodeHeader *sourceHeader = draft_.header(source);
         const GCNodeKind sourceKind      = sourceHeader != nullptr ? sourceHeader->kind : init.kind;
-        const uint16_t sourceTangentArgs = sourceHeader != nullptr ? sourceHeader->tangentArgs : 0;
         const std::vector<std::byte> payload(init.payload.begin(), init.payload.end());
         Pending pending;
         pending.norm.assign(init.normInputs.begin(), init.normInputs.end());
@@ -254,9 +253,6 @@ class RegionCloner {
         init.syncInputs  = {};
 
         const gc_node_ref_t made = draft_.addNode(init);
-        if (sourceTangentArgs != 0) {
-            draft_.setFuncTangentArgs(made, sourceTangentArgs);
-        }
         map_[source] = made;
         pending.dst  = made;
         pending_.push_back(std::move(pending));

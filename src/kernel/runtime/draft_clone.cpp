@@ -402,9 +402,6 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
         };
         CAMEL_LOG_INFO_S("DraftClone", "Clone addNode for sourceRef={}.", sourceRef);
         const gc_node_ref_t clonedId = owner.addNode(init);
-        if (const uint16_t tangents = sourceGraph->callTangentArgsOf(sourceRef); tangents != 0) {
-            owner.setFuncTangentArgs(clonedId, tangents);
-        }
         CAMEL_LOG_INFO_S(
             "DraftClone",
             "Clone created node sourceRef={} -> clonedId={}.",
@@ -623,9 +620,6 @@ DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
         };
         const gc_node_ref_t plannedId = result.sourceToCloned[sourceRef];
         const gc_node_ref_t clonedId  = owner.addNode(init);
-        if (sourceNode->tangentArgs != 0) {
-            owner.setFuncTangentArgs(clonedId, sourceNode->tangentArgs);
-        }
         ASSERT(
             clonedId == plannedId,
             "Draft graph clone node allocation order diverged from the planned id mapping.");

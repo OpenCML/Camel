@@ -318,8 +318,8 @@ func wide(
     return consume(s)
 }
 
-// The call goes through `wide`'s value: a call written by name passes at most sixteen ordinary
-// arguments, and the parameter count is this case's subject, not the spelling of the call.
+// The call goes through `wide`'s value: the parameter count is this case's subject, not the
+// spelling of the call, and a call carries no argument-position limit.
 func main() sync {
     let s: Stream = { id: 7 }
     let w = wide

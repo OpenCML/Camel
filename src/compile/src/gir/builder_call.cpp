@@ -3829,19 +3829,6 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // A function value has no name of its own; its type stands for it in diagnostics.
     const std::string calleeLabel = targetName.empty() ? targetFuncType->toString() : targetName;
 
-    // A call written by name records which of its arguments are tangents as one bit per
-    // argument position (`GCNode::tangentArgs`), so a position past the record's last bit has
-    // nowhere to go. Refuse such a call here, by its callee and its count, rather than leave
-    // those positions unrecorded. A call through a function value carries no per-argument
-    // record and is not bounded by the record's width.
-    if (nodeKindOf(targetNode) == camel::runtime::GCNodeKind::Func &&
-        normInputs.size() > camel::runtime::kTangentArgumentBits) {
-        diags_->of(SemanticDiag::CallTooManyArguments)
-            .atOrigin(gct->origin())
-            .commit(calleeLabel, normInputs.size(), camel::runtime::kTangentArgumentBits);
-        throw BuildAbortException();
-    }
-
     // How an argument is passed: as a value. A `var` position of a function is a value that goes in
     // and comes back with the call's result (`FunctionType::loweredExitType`), and the name -- or
     // the place -- the argument stands for is bound to what comes back once the call is built.

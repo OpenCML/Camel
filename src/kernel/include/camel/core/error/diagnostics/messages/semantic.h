@@ -542,9 +542,6 @@ enum class SemanticDiag : uint32_t {
     /// A metric whose Match record names a rule set held in a value the call does not write as a literal
     /// set: the record cannot be built from a set that is not known at compile time.
     MetricRuleSetNotKnown = 0x000243,
-    /// A call whose ordinary arguments outnumber the positions the per-argument tangent record has:
-    /// the record is one bit per argument position, so it covers the first sixteen.
-    CallTooManyArguments = 0x000244,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

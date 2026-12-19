@@ -61,7 +61,9 @@ Type *tangentSpaceOf(Type *type) {
 /// The result of a type function application keeps the application's identity when it is a
 /// function type that does not already carry one. An inner application keeps its own identity:
 /// an alias that forwards to another application is that other application, not a second one.
-Type *labelApplication(std::string_view name, std::span<Type *const> arguments, Type *result) {
+Type *labelApplication(
+    std::string_view name, std::span<Type *const> arguments, Type *result,
+    std::span<const TypeValue> values = {}) {
     if (result == nullptr || result->code() != TypeCode::Function) {
         return result;
     }
@@ -69,7 +71,8 @@ Type *labelApplication(std::string_view name, std::span<Type *const> arguments, 
     if (function->hasNominalApplication()) {
         return result;
     }
-    return function->withNominalApplication(name, arguments);
+    return values.empty() ? function->withNominalApplication(name, arguments)
+                          : function->withNominalApplication(name, arguments, values);
 }
 
 std::mutex &registryMutex() {
@@ -124,9 +127,10 @@ Type *TypeCallType::evaluateWithValues(
     }
     if (auto evaluator = registeredValueEvaluator(name)) {
         Type *result = evaluator(arguments, values, error);
-        // An application whose identity includes compile-time values is not represented by the
-        // type arguments alone; such a result stays without a nominal application.
-        return values.empty() ? labelApplication(name, arguments, result) : result;
+        // The application's identity is its type function, its type arguments and its compile-time
+        // values; an application of a value type function that expands to a function type keeps
+        // all three (`Jvp<F, m>`).
+        return labelApplication(name, arguments, result, values);
     }
     error = "it is not a type function that reads compile-time values";
     return nullptr;

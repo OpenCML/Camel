@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-373 diagnostics: 348 errors, 25 warnings. 15 carry a machine-applicable edit, 358 say why they carry none.
+372 diagnostics: 347 errors, 25 warnings. 15 carry a machine-applicable edit, 357 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -313,7 +313,6 @@ prints one entry.
 | `0x03000241` | [SemanticDiag::ArrayLiteralSpreadNotSequence](#arrayliteralspreadnotsequence) | Error | no |
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
-| `0x03000244` | [SemanticDiag::CallTooManyArguments](#calltoomanyarguments) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10251,56 +10250,6 @@ func subject(x: int) => int sync {
 func main() sync {
     let g = bad_generic(subject) !!
     println(g(1))
-}
-```
-
-### CallTooManyArguments
-
-`0x03000244` · Error · `SemanticDiag::CallTooManyArguments`
-
-**Fix**
-
-None: choice: which related values to group, and the shape that holds them, is the writer's
-
-**Message**
-
-```text
-The call to '{0}' passes {1} ordinary arguments; a call passes at most {2}.
-```
-
-**Help**
-
-```text
-A call records which of its arguments are tangents in one bit per argument position, so its first {2} ordinary arguments are the ones the record covers. Pass {2} or fewer: group related values into a tuple or a struct.
-```
-
-**Example** (`test/cases/compile/call_arity/seventeen_arguments.cml`, run as `camel test/cases/compile/call_arity/seventeen_arguments.cml`)
-
-```camel
-func sum_seventeen(
-    a: int,
-    b: int,
-    c: int,
-    d: int,
-    e: int,
-    f: int,
-    g: int,
-    h: int,
-    i: int,
-    j: int,
-    k: int,
-    l: int,
-    m: int,
-    n: int,
-    o: int,
-    p: int,
-    q: int
-) => int {
-    return a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p + q
-}
-
-func main() sync {
-    println(sum_seventeen(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17))
 }
 ```
 

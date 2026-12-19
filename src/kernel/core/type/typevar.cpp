@@ -108,22 +108,23 @@ Type *findTypeBinding(const type_bindings_t &bindings, const std::string &name) 
 
 TypeFunctionType::TypeFunctionType(
     const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
-    Type *body)
+    Type *body, bool moduleProvided)
     : Type(TypeCode::TypeFunc), name_(name), params_(std::move(params)),
-      valueParams_(std::move(valueParams)), body_(body) {}
+      valueParams_(std::move(valueParams)), body_(body), moduleProvided_(moduleProvided) {}
 
 TypeFunctionType *TypeFunctionType::create(
     const std::string &name, std::vector<std::string> params, Type *body,
-    std::vector<bool> valueParams) {
+    std::vector<bool> valueParams, bool moduleProvided) {
     // One object per declaration of a parameterised type (see intern.h): its name, its parameter
     // names, which of them take a value, and its body. Two of them are equal when they are the
     // same object (see below), so a type function is its own canonical form: nothing compares it
     // by structure.
     valueParams.resize(params.size(), false);
     std::vector<uintptr_t> words;
-    words.reserve(2 + params.size() * 2);
+    words.reserve(3 + params.size() * 2);
     words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(name)));
     words.push_back(typeKeyWord(body));
+    words.push_back(moduleProvided ? 1 : 0);
     for (size_t i = 0; i < params.size(); ++i) {
         words.push_back(reinterpret_cast<uintptr_t>(TypeTable::instance().internText(params[i])));
         words.push_back(valueParams[i] ? 1 : 0);
@@ -131,8 +132,12 @@ TypeFunctionType *TypeFunctionType::create(
     return static_cast<TypeFunctionType *>(
         TypeTable::instance().intern(TypeTable::Shape::TypeFunc, words, [&]() -> Type * {
             void *mem = allocTypeStorage<TypeFunctionType>(TypeStorageKind::TypeVar);
-            return new (mem)
-                TypeFunctionType(name, std::move(params), std::move(valueParams), body);
+            return new (mem) TypeFunctionType(
+                name,
+                std::move(params),
+                std::move(valueParams),
+                body,
+                moduleProvided);
         }));
 }
 
@@ -154,6 +159,32 @@ Type *TypeFunctionType::apply(
     GUARD(
         typeArguments.size() == typeParamsCount(),
         "Type function applied to a wrong number of type arguments.");
+    if (moduleProvided_) {
+        // A declaration without a body that a module answers (`Jvp<F, m>`): the module's
+        // evaluators compute the type from the type and value arguments. Values are the constant
+        // arguments in declaration order; an application whose values are all zero is the one
+        // written with the default and keeps the type-only application's identity, so a type that
+        // needs no constant argument is what it was before constant arguments existed.
+        std::vector<TypeValue> values;
+        bool anyNonZero = false;
+        for (size_t i = 0; i < params_.size(); ++i) {
+            if (!isValueParam(i)) {
+                continue;
+            }
+            const auto found = valueArguments.find(params_[i]);
+            if (found == valueArguments.end() || !found->second.isConstant()) {
+                return nullptr;
+            }
+            const int64_t number = found->second.constant();
+            values.push_back(TypeValue::ofInt(number));
+            anyNonZero = anyNonZero || number != 0;
+        }
+        std::string error;
+        if (!anyNonZero) {
+            return TypeCallType::evaluate(name_, typeArguments, error);
+        }
+        return TypeCallType::evaluateWithValues(name_, typeArguments, values, error);
+    }
     // A value parameter is what the body reads where an extent stands. A value the use resolves
     // to a number is substituted as that number; a value the use writes as the name an enclosing
     // declaration binds is renamed, so `Buf<T, const m>` inside a declaration that takes `m` is

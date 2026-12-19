@@ -114,7 +114,7 @@ FunctionType::FunctionType(const Parts &parts, bool open)
       hasNames_(parts.hasNames), hasRest_(parts.hasRest), hasWithRest_(parts.hasWithRest),
       constasIndices_(parts.constasIndices), withCompileTimeIndices_(parts.withCompileTimeIndices),
       open_(open), resources_(parts.resources), nominalTypeFunction_(parts.nominalName),
-      nominalTypeArguments_(parts.nominalArgs) {
+      nominalTypeArguments_(parts.nominalArgs), nominalValueArguments_(parts.nominalValues) {
     for (size_t i = 0; i < parts.params.size(); ++i) {
         const auto &[type, isVar] = parts.params[i];
         types()[i]                = type;
@@ -257,6 +257,38 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     for (Type *argument : parts.nominalArgs) {
         key.push_back(typeKeyWord(argument));
     }
+    // A constant argument is part of what the application is: `Jvp<F, 0>` and `Jvp<F, 1>`
+    // apply the same type function to different compile-time values and are two types. An
+    // application with no values writes nothing here, so a type-only application's key is the
+    // one it had before constant arguments existed.
+    if (!parts.nominalValues.empty()) {
+        key.push_back(parts.nominalValues.size());
+        for (const TypeValue &value : parts.nominalValues) {
+            key.push_back(static_cast<uintptr_t>(value.kind));
+            switch (value.kind) {
+            case TypeValue::Kind::Int:
+                key.push_back(static_cast<uintptr_t>(value.number));
+                break;
+            case TypeValue::Kind::Bool:
+                key.push_back(value.truth ? 1 : 0);
+                break;
+            case TypeValue::Kind::Param:
+                key.push_back(
+                    reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.parameter)));
+                break;
+            case TypeValue::Kind::Static:
+                key.push_back(
+                    reinterpret_cast<uintptr_t>(
+                        TypeTable::instance().internText(value.staticKind)));
+                key.push_back(
+                    reinterpret_cast<uintptr_t>(TypeTable::instance().internText(value.staticKey)));
+                key.push_back(
+                    reinterpret_cast<uintptr_t>(
+                        TypeTable::instance().internText(value.staticText)));
+                break;
+            }
+        }
+    }
     // The head ends here; the parameters and the names follow.
     const size_t head = key.size();
     for (const auto &[type, isVar] : parts.params) {
@@ -275,6 +307,7 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
         plainParts.names.clear();
         plainParts.nominalName.clear();
         plainParts.nominalArgs.clear();
+        plainParts.nominalValues.clear();
         plainParts.exitType = TypeTable::instance().canonical(parts.exitType);
         for (auto &[type, isVar] : plainParts.params) {
             type = TypeTable::instance().canonical(type);
@@ -309,6 +342,7 @@ FunctionType::Parts FunctionType::parts() const {
     parts.resources = resources_;
     parts.nominalName            = nominalTypeFunction_;
     parts.nominalArgs            = nominalTypeArguments_;
+    parts.nominalValues          = nominalValueArguments_;
     parts.params.reserve(paramCount());
     for (size_t i = 0; i < paramCount(); ++i) {
         parts.params.emplace_back(types()[i], varMarks()[i] != 0);
@@ -381,10 +415,17 @@ FunctionType *FunctionType::withResources(const sem::ResourceSignature &resource
 
 FunctionType *FunctionType::withNominalApplication(
     std::string_view typeFunction, std::span<Type *const> arguments) const {
+    return withNominalApplication(typeFunction, arguments, std::span<const TypeValue>());
+}
+
+FunctionType *FunctionType::withNominalApplication(
+    std::string_view typeFunction, std::span<Type *const> arguments,
+    std::span<const TypeValue> values) const {
     GUARD(!open_, "An open signature cannot carry a type function application.");
     Parts changed       = parts();
     changed.nominalName = std::string(typeFunction);
     changed.nominalArgs.assign(arguments.begin(), arguments.end());
+    changed.nominalValues.assign(values.begin(), values.end());
     return intern(changed);
 }
 
@@ -661,6 +702,16 @@ bool sameNominalApplication(const FunctionType *left, const FunctionType *right)
     if (leftArgs.size() != rightArgs.size()) {
         return false;
     }
+    const auto &leftValues  = left->nominalValueArguments();
+    const auto &rightValues = right->nominalValueArguments();
+    if (leftValues.size() != rightValues.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < leftValues.size(); ++i) {
+        if (!(leftValues[i] == rightValues[i])) {
+            return false;
+        }
+    }
     if (leftArgs.empty()) {
         return true;
     }
@@ -687,6 +738,31 @@ std::string functionTypeNominalKey(const FunctionType *function) {
     for (Type *argument : function->nominalTypeArguments()) {
         const std::string mangled = argument != nullptr ? argument->mangle() : std::string();
         key += std::to_string(mangled.size()) + ":" + mangled;
+    }
+    // An application with compile-time arguments carries them in its identity. The encoding is
+    // written only when there is at least one, so an application of types alone keeps the key it
+    // had before constant arguments existed.
+    const auto &values = function->nominalValueArguments();
+    if (!values.empty()) {
+        key += "v" + std::to_string(values.size()) + ":";
+        for (const TypeValue &value : values) {
+            switch (value.kind) {
+            case TypeValue::Kind::Int:
+                key += "i" + std::to_string(value.number) + ";";
+                break;
+            case TypeValue::Kind::Bool:
+                key += value.truth ? "b1;" : "b0;";
+                break;
+            case TypeValue::Kind::Param:
+                key += "p" + std::to_string(value.parameter.size()) + ":" + value.parameter + ";";
+                break;
+            case TypeValue::Kind::Static:
+                key += "s" + std::to_string(value.staticKind.size()) + ":" + value.staticKind +
+                       ":" + std::to_string(value.staticKey.size()) + ":" + value.staticKey + ":" +
+                       std::to_string(value.staticText.size()) + ":" + value.staticText + ";";
+                break;
+            }
+        }
     }
     return key + ")";
 }

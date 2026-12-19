@@ -34,6 +34,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/symbol.h"
 #include "camel/core/type/composite/composite.h"
+#include "camel/core/type/typevalue.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -184,22 +185,33 @@ class FunctionType : public CompositeType {
     FunctionType *withResources(const sem::ResourceSignature &resources) const;
 
     /// A type function application retains the application's identity even though the value it
-    /// types is an ordinary function. The name and the canonical argument types are part of the
-    /// interning key, so two applications with different identities are two FunctionType objects;
-    /// equality and assignability still compare only the structure, and printing does not show
-    /// the identity.
+    /// types is an ordinary function. The name, the canonical argument types and the compile-time
+    /// values are part of the interning key, so two applications with different identities are two
+    /// FunctionType objects; equality and assignability still compare only the structure, and
+    /// printing does not show the identity. A constant argument (`Jvp<F, m>`) is what the
+    /// application's expansion reads; it is kept beside the type arguments, like the values a
+    /// `TypeCallType` application keeps.
     bool hasNominalApplication() const { return !nominalTypeFunction_.empty(); }
     const std::string &nominalTypeFunction() const { return nominalTypeFunction_; }
     const std::vector<Type *> &nominalTypeArguments() const { return nominalTypeArguments_; }
+    const std::vector<TypeValue> &nominalValueArguments() const { return nominalValueArguments_; }
     /// Whether this function type is an application of the named type function.
     bool isInstanceOfTypeFunction(std::string_view name) const {
         return nominalTypeFunction_ == name;
     }
-    /// This signature with its nominal application set to (`typeFunction`, `arguments`). The
-    /// argument types are stored in their canonical (name- and identity-erased) form: the
-    /// identity of `Jvp<(a: float) => float>` and `Jvp<(float) => float>` is one application.
+    /// This signature with its nominal application set to (`typeFunction`, `arguments`), and no
+    /// compile-time values: the application a program writes for a type function of type
+    /// parameters only. The argument types are stored in their canonical (name- and
+    /// identity-erased) form: the identity of `Jvp<(a: float) => float>` and
+    /// `Jvp<(float) => float>` is one application.
     FunctionType *
     withNominalApplication(std::string_view typeFunction, std::span<Type *const> arguments) const;
+    /// This signature with its nominal application set to (`typeFunction`, `arguments`, `values`).
+    /// The values are the application's compile-time arguments, in the order the declaration writes
+    /// them; empty is the same as the overload above.
+    FunctionType *withNominalApplication(
+        std::string_view typeFunction, std::span<Type *const> arguments,
+        std::span<const TypeValue> values) const;
 
     /// This signature as an OpenFunctionType, or nullptr when it is not open.
     OpenFunctionType *asOpen() const;
@@ -336,6 +348,8 @@ class FunctionType : public CompositeType {
         /// The type function application this signature is an instance of, when it is one.
         std::string nominalName;
         std::vector<Type *> nominalArgs;
+        /// The compile-time values the application is given, in declaration order (`Jvp<F, m>`).
+        std::vector<TypeValue> nominalValues;
         /// The signature is `split`'s backward half: its parameters are the tangents, and the values it
         /// reads are in its closure. Nothing on the type says so -- `transpose` treats every parameter
         /// as linear.
@@ -401,6 +415,8 @@ class FunctionType : public CompositeType {
     std::string nominalTypeFunction_;
     /// The application's type arguments, canonical and interned; empty when it has no identity.
     std::vector<Type *> nominalTypeArguments_;
+    /// The application's compile-time arguments, in declaration order; empty when it has none.
+    std::vector<TypeValue> nominalValueArguments_;
     // Followed in memory by the parameter arrays (see the file comment).
 };
 

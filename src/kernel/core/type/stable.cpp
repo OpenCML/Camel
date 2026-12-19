@@ -340,6 +340,10 @@ enum class Tag : std::uint8_t {
     Other               = 30,
     Bytes               = 31,
     FunctionApplication = 32,
+    /// An application that also carries compile-time values (`Jvp<F, m>`). The bytes of an
+    /// application of types alone keep `FunctionApplication`, so what was written before constant
+    /// arguments existed is unchanged.
+    FunctionApplicationValues = 33,
 };
 
 std::optional<Tag> primitiveTag(TypeCode code) {
@@ -670,9 +674,12 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
     }
     if (const auto *func = asFunctionType(type)) {
         const bool hasApplication = func->hasNominalApplication();
+        const bool hasValues      = hasApplication && !func->nominalValueArguments().empty();
         appendByte(
             out,
-            static_cast<std::uint8_t>(hasApplication ? Tag::FunctionApplication : Tag::Function));
+            static_cast<std::uint8_t>(
+                hasValues ? Tag::FunctionApplicationValues
+                          : (hasApplication ? Tag::FunctionApplication : Tag::Function)));
         if (hasApplication) {
             if (!appendText(out, func->nominalTypeFunction(), detail) ||
                 !appendCount(out, func->nominalTypeArguments().size(), detail)) {
@@ -681,6 +688,35 @@ bool encodeType(const Type *type, std::string &out, std::string &detail, int dep
             for (const Type *argument : func->nominalTypeArguments()) {
                 if (!encodeType(argument, out, detail, depth + 1)) {
                     return false;
+                }
+            }
+            if (hasValues) {
+                const auto &values = func->nominalValueArguments();
+                if (!appendCount(out, values.size(), detail)) {
+                    return false;
+                }
+                for (const TypeValue &value : values) {
+                    appendByte(out, static_cast<std::uint8_t>(value.kind));
+                    switch (value.kind) {
+                    case TypeValue::Kind::Int:
+                        appendI64(out, value.number);
+                        break;
+                    case TypeValue::Kind::Bool:
+                        appendByte(out, value.truth ? 1u : 0u);
+                        break;
+                    case TypeValue::Kind::Param:
+                        if (!appendText(out, value.parameter, detail)) {
+                            return false;
+                        }
+                        break;
+                    case TypeValue::Kind::Static:
+                        if (!appendText(out, value.staticKind, detail) ||
+                            !appendText(out, value.staticKey, detail) ||
+                            !appendText(out, value.staticText, detail)) {
+                            return false;
+                        }
+                        break;
+                    }
                 }
             }
         }
@@ -975,10 +1011,12 @@ bool decodeType(
         return type != nullptr;
     }
     case Tag::Function:
-    case Tag::FunctionApplication: {
+    case Tag::FunctionApplication:
+    case Tag::FunctionApplicationValues: {
         std::string nominalName;
         std::vector<Type *> nominalArgs;
-        if (tag == Tag::FunctionApplication) {
+        std::vector<TypeValue> nominalValues;
+        if (tag != Tag::Function) {
             if (!takeText(in, nominalName, detail)) {
                 return false;
             }
@@ -993,6 +1031,51 @@ bool decodeType(
                     return false;
                 }
                 nominalArgs.push_back(argument);
+            }
+            if (tag == Tag::FunctionApplicationValues) {
+                std::uint32_t valueCount = 0;
+                if (!takeCount(in, valueCount, detail)) {
+                    return false;
+                }
+                nominalValues.reserve(valueCount);
+                for (std::uint32_t index = 0; index < valueCount; ++index) {
+                    std::uint8_t kind = 0;
+                    if (!takeByte(in, kind) || kind > 3) {
+                        detail = "a type function application's value kind is not one this "
+                                 "description writes";
+                        return false;
+                    }
+                    TypeValue value;
+                    value.kind = static_cast<TypeValue::Kind>(kind);
+                    switch (value.kind) {
+                    case TypeValue::Kind::Int:
+                        if (!takeI64(in, value.number)) {
+                            return false;
+                        }
+                        break;
+                    case TypeValue::Kind::Bool: {
+                        std::uint8_t truth = 0;
+                        if (!takeByte(in, truth) || truth > 1) {
+                            return false;
+                        }
+                        value.truth = truth != 0;
+                        break;
+                    }
+                    case TypeValue::Kind::Param:
+                        if (!takeText(in, value.parameter, detail)) {
+                            return false;
+                        }
+                        break;
+                    case TypeValue::Kind::Static:
+                        if (!takeText(in, value.staticKind, detail) ||
+                            !takeText(in, value.staticKey, detail) ||
+                            !takeText(in, value.staticText, detail)) {
+                            return false;
+                        }
+                        break;
+                    }
+                    nominalValues.push_back(std::move(value));
+                }
             }
         }
         std::uint8_t hasNames = 0;
@@ -1096,9 +1179,11 @@ bool decodeType(
         }
         factory.setResources(resources);
         type = factory.build();
-        if (type != nullptr && tag == Tag::FunctionApplication) {
-            type =
-                static_cast<FunctionType *>(type)->withNominalApplication(nominalName, nominalArgs);
+        if (type != nullptr && tag != Tag::Function) {
+            type = static_cast<FunctionType *>(type)->withNominalApplication(
+                nominalName,
+                nominalArgs,
+                nominalValues);
         }
         return type != nullptr;
     }

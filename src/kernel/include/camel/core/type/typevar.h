@@ -137,13 +137,17 @@ class TypeFunctionType : public Type {
     /// Empty means every parameter is a type, which is what a declaration without `constas`
     /// writes. The flags are part of the intern key, so two declarations that differ only in which
     /// parameter takes a value are two declarations.
+    /// `moduleProvided` marks a declaration without a body that a module answers (`Jvp<F, m>`):
+    /// applying it calls the module's evaluators with the type and value arguments. It is part of
+    /// the intern key, so a declaration with a body and a module-provided one are two objects.
     static TypeFunctionType *create(
         const std::string &name, std::vector<std::string> params, Type *body,
-        std::vector<bool> valueParams = {});
+        std::vector<bool> valueParams = {}, bool moduleProvided = false);
 
     const std::string &name() const { return name_; }
     const std::vector<std::string> &params() const { return params_; }
     Type *body() const { return body_; }
+    bool moduleProvided() const { return moduleProvided_; }
 
     /// Whether the parameter at `index` takes a compile-time value rather than a type.
     bool isValueParam(size_t index) const {
@@ -186,13 +190,14 @@ class TypeFunctionType : public Type {
   private:
     TypeFunctionType(
         const std::string &name, std::vector<std::string> params, std::vector<bool> valueParams,
-        Type *body);
+        Type *body, bool moduleProvided);
 
     std::string name_;
     std::vector<std::string> params_;
     std::vector<bool> valueParams_;
     std::vector<TypeValueParam> valueParamDefs_;
     Type *body_;
+    bool moduleProvided_;
 };
 
 /// Whether a type variable occurs anywhere in `type`.
