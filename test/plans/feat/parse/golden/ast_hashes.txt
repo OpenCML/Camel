@@ -884,6 +884,8 @@ a9e417108597fb81 ok test/cases/compile/blockscope/imported_type_at_top_level.cml
 8abd54bb0d33b050 ok test/cases/compile/bounds/tuple_index.cml
 804c0cad279d6ab2 ok test/cases/compile/branch_exit/unused_arm_exit.cml
 971386401d399876 ok test/cases/compile/branch_exit/used_arm_exit.cml
+843b0e52d7228b28 ok test/cases/compile/call_arity/seventeen_arguments.cml
+d31e75986dd7ba59 ok test/cases/compile/call_arity/sixteen_arguments.cml
 3634414fc168762b ok test/cases/compile/callform/err_get_or_ordinary.cml
 f4f279e477b7ff03 ok test/cases/compile/callform/err_has_ordinary.cml
 742bcb58826b7d2e ok test/cases/compile/callform/err_index_of_ordinary.cml
@@ -3300,7 +3302,7 @@ f2f85eaa37a082ad ok test/cases/effects/err_group_cycle.cml
 9b92820f68b69aef ok test/cases/effects/err_handle_not_nominal.cml
 8e80877a55147919 ok test/cases/effects/err_inferred_invariant_position.cml
 30450e09636adcf2 ok test/cases/effects/err_inferred_not_pure.cml
-d9bfa4a2ee864c95 ok test/cases/effects/err_many_parameters_pure.cml
+8fd76dde37049bf5 ok test/cases/effects/err_many_parameters_pure.cml
 2c9651342f30e744 ok test/cases/effects/err_mutual_recursive_pure.cml
 b4ee24a25f3bd56d ok test/cases/effects/err_promise_note.cml
 a283c8ae70edb3fd ok test/cases/effects/err_promise_through_parameter.cml

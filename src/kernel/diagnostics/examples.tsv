@@ -81,6 +81,7 @@ SemanticDiag::BlockBodyExitSkipsTheCommit	test/cases/compile/edit_view/body_retu
 SemanticDiag::BodyGivesNoValue	test/cases/compile/semantic/body_gives_no_value.cml
 SemanticDiag::BranchElementTypeMismatch	test/cases/compile/semantic/branch_element_type_mismatch.cml
 SemanticDiag::BranchReturnTypeMismatch	test/cases/compile/semantic/branch_return_mismatch.cml
+SemanticDiag::CallTooManyArguments	test/cases/compile/call_arity/seventeen_arguments.cml
 SemanticDiag::CalledFallibleValue	test/cases/compile/unused_values/called_fallible.cml
 SemanticDiag::CallingIncompleteFunction	test/cases/compile/module_load/order_values.cml
 SemanticDiag::CaptureAfterRecursiveCall	test/cases/compile/module_load/recursive_late_local_var.cml
