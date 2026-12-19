@@ -1,0 +1,8 @@
+// A second unit with a top-level value: its segment is copied into the root after the first
+// unit's, and both copied values stay addressable by the entry's calls.
+
+let b = 20
+
+export func get_b() => int {
+    return b + 2
+}

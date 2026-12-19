@@ -183,6 +183,24 @@ class FunctionType : public CompositeType {
     /// The interned signature equal to this one in everything but its resources.
     FunctionType *withResources(const sem::ResourceSignature &resources) const;
 
+    /// A type function application retains the application's identity even though the value it
+    /// types is an ordinary function. The name and the canonical argument types are part of the
+    /// interning key, so two applications with different identities are two FunctionType objects;
+    /// equality and assignability still compare only the structure, and printing does not show
+    /// the identity.
+    bool hasNominalApplication() const { return !nominalTypeFunction_.empty(); }
+    const std::string &nominalTypeFunction() const { return nominalTypeFunction_; }
+    const std::vector<Type *> &nominalTypeArguments() const { return nominalTypeArguments_; }
+    /// Whether this function type is an application of the named type function.
+    bool isInstanceOfTypeFunction(std::string_view name) const {
+        return nominalTypeFunction_ == name;
+    }
+    /// This signature with its nominal application set to (`typeFunction`, `arguments`). The
+    /// argument types are stored in their canonical (name- and identity-erased) form: the
+    /// identity of `Jvp<(a: float) => float>` and `Jvp<(float) => float>` is one application.
+    FunctionType *
+    withNominalApplication(std::string_view typeFunction, std::span<Type *const> arguments) const;
+
     /// This signature as an OpenFunctionType, or nullptr when it is not open.
     OpenFunctionType *asOpen() const;
     bool isOpen() const { return open_; }
@@ -315,6 +333,9 @@ class FunctionType : public CompositeType {
         std::vector<uint16_t> withCompileTimeIndices;
         std::vector<SymId> names;
         sem::ResourceSignature resources;
+        /// The type function application this signature is an instance of, when it is one.
+        std::string nominalName;
+        std::vector<Type *> nominalArgs;
         /// The signature is `split`'s backward half: its parameters are the tangents, and the values it
         /// reads are in its closure. Nothing on the type says so -- `transpose` treats every parameter
         /// as linear.
@@ -376,6 +397,10 @@ class FunctionType : public CompositeType {
     bool open_          = false;
     /// The resources the signature publishes (Generic when it says nothing).
     sem::ResourceSignature resources_;
+    /// The type function application this signature is an instance of (empty when it is none).
+    std::string nominalTypeFunction_;
+    /// The application's type arguments, canonical and interned; empty when it has no identity.
+    std::vector<Type *> nominalTypeArguments_;
     // Followed in memory by the parameter arrays (see the file comment).
 };
 
@@ -403,6 +428,13 @@ class OpenFunctionType final : public FunctionType {
   private:
     OpenFunctionType(const Parts &parts) : FunctionType(parts, true) {}
 };
+
+/// Whether two signatures are applications of the same type function to the same arguments. A
+/// signature without an application is compared as "none": two plain signatures are not this
+/// question's business.
+bool sameNominalApplication(const FunctionType *left, const FunctionType *right);
+/// The application's identity, formatted for content hashes; empty for a plain signature.
+std::string functionTypeNominalKey(const FunctionType *function);
 
 /// `type` as a function type (an open signature included), or nullptr when it is not one.
 const FunctionType *asFunctionType(const Type *type);

@@ -753,7 +753,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 1ac78584bb6fdf0a ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
-3a2038fc50bd40bd ok src/stdlib/types.cml
+13591b05cc5a6796 ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
 607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -4135,8 +4135,11 @@ dd4c4d9ae4ab0bf3 ok test/cases/modules/module_cache_order/order_b.cml
 65c1ddc15ceac4ea ok test/cases/modules/module_cache_unit_root/fn_only_lib.cml
 a729a56094d40a1a ok test/cases/modules/module_cache_unit_root/single.cml
 4a96b5229ad8da84 ok test/cases/modules/module_cache_unit_root/use_fn_only.cml
+5fd79c3c64c77c16 ok test/cases/modules/module_cache_unit_root/use_two_value_libs.cml
 2062870f72e87f20 ok test/cases/modules/module_cache_unit_root/use_value_lib.cml
 64b0e9ac586a4667 ok test/cases/modules/module_cache_unit_root/value_lib.cml
+9da33c1f862c04c2 ok test/cases/modules/module_cache_unit_root/value_lib_a.cml
+2b8cb8cb1b723b32 ok test/cases/modules/module_cache_unit_root/value_lib_b.cml
 714f289b613c4935 ok test/cases/modules/module_resolution/cmo_hit_stops/main.cml
 6cbc227771f3b439 ok test/cases/modules/module_resolution/cmo_hit_stops/level/helper.cml
 8fbd6288b8cdf642 ok test/cases/modules/module_resolution/cmo_hit_stops/roots/one/level/helper/foo.cml

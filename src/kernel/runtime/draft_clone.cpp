@@ -188,7 +188,8 @@ std::span<const gc_node_ref_t> portsOf(const GCGraph &graph, uint32_t id) {
 template <typename Source>
 void adoptRegions(
     GraphTransaction &transaction, const Source &source,
-    const std::vector<gc_node_ref_t> &sourceToCloned, uint32_t intoRegion) {
+    const std::vector<gc_node_ref_t> &sourceToCloned, uint32_t intoRegion,
+    const std::unordered_set<gc_node_ref_t> *skipNodes = nullptr) {
     auto &owner = transaction.edit();
     const size_t count = source.regionCount();
     if (count == 0 && intoRegion == 0) {
@@ -221,6 +222,9 @@ void adoptRegions(
         owner.setRegionPorts(made, ports);
     }
     for (gc_node_ref_t ref = 0; ref < sourceToCloned.size(); ++ref) {
+        if (skipNodes != nullptr && skipNodes->contains(ref)) {
+            continue;
+        }
         const gc_node_ref_t cloned = sourceToCloned[ref];
         if (cloned == kInvalidNodeRef) {
             continue;
@@ -484,8 +488,11 @@ DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, cons
     return cloned;
 }
 
-DraftGraphCloneResult cloneDraftGraphIntoDraft(
-    GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion) {
+namespace {
+
+DraftGraphCloneResult cloneDraftGraphIntoDraftImpl(
+    GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion,
+    const DraftGraphCloneOptions *options) {
     auto &owner             = target.edit();
     const auto &sourceDraft = source.graph();
     for (GraphId graph : sourceDraft.dependencies()) {
@@ -515,7 +522,28 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
         if (!sourceDraft.alive(sourceRef)) {
             continue;
         }
-        result.sourceToCloned[sourceRef] = static_cast<gc_node_ref_t>(baseId + ordinal);
+        const bool skipped     = options != nullptr && options->skipNodes != nullptr &&
+                                 options->skipNodes->contains(sourceRef);
+        gc_node_ref_t assigned = kInvalidNodeRef;
+        if (options != nullptr && options->nodeTargets != nullptr) {
+            const auto found = options->nodeTargets->find(sourceRef);
+            if (found != options->nodeTargets->end()) {
+                assigned = found->second;
+            } else {
+                ASSERT(
+                    skipped,
+                    "Draft graph clone was given target ids for some nodes and none for a node it "
+                    "would clone.");
+            }
+        }
+        if (skipped) {
+            result.sourceToCloned[sourceRef] = assigned;
+            continue;
+        }
+        if (assigned == kInvalidNodeRef) {
+            assigned = static_cast<gc_node_ref_t>(baseId + ordinal);
+        }
+        result.sourceToCloned[sourceRef] = assigned;
         ++ordinal;
     }
 
@@ -528,8 +556,11 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     pendingOrderInputs.reserve(ordinal);
     pendingSyncInputs.reserve(ordinal);
 
-    ordinal = 0;
     for (gc_node_ref_t sourceRef = 0; sourceRef < sourceDraft.nodeSlotCount(); ++sourceRef) {
+        if (options != nullptr && options->skipNodes != nullptr &&
+            options->skipNodes->contains(sourceRef)) {
+            continue;
+        }
         const DraftNodeHeader *sourceNode = sourceDraft.header(sourceRef);
         if (!sourceNode) {
             continue;
@@ -590,15 +621,15 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
             .attrs        = sourceNode->attrs,
             .payload      = payload,
         };
-        const gc_node_ref_t clonedId = owner.addNode(init);
+        const gc_node_ref_t plannedId = result.sourceToCloned[sourceRef];
+        const gc_node_ref_t clonedId  = owner.addNode(init);
         if (sourceNode->tangentArgs != 0) {
             owner.setFuncTangentArgs(clonedId, sourceNode->tangentArgs);
         }
         ASSERT(
-            clonedId == static_cast<gc_node_ref_t>(baseId + ordinal),
+            clonedId == plannedId,
             "Draft graph clone node allocation order diverged from the planned id mapping.");
         result.clonedNodes.push_back(clonedId);
-        ++ordinal;
     }
 
     for (size_t i = 0; i < result.clonedNodes.size(); ++i) {
@@ -626,8 +657,26 @@ DraftGraphCloneResult cloneDraftGraphIntoDraft(
     result.outputNode = remapNodeRef(sourceDraft.outputNode(), result.sourceToCloned);
     result.returnNode = remapNodeRef(sourceDraft.returnNode(), result.sourceToCloned);
     result.returnKind = sourceDraft.returnKind();
-    adoptRegions(target, sourceDraft, result.sourceToCloned, intoRegion);
+    adoptRegions(
+        target,
+        sourceDraft,
+        result.sourceToCloned,
+        intoRegion,
+        options != nullptr ? options->skipNodes : nullptr);
     return result;
+}
+
+} // namespace
+
+DraftGraphCloneResult cloneDraftGraphIntoDraft(
+    GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion) {
+    return cloneDraftGraphIntoDraftImpl(target, source, intoRegion, nullptr);
+}
+
+DraftGraphCloneResult cloneDraftGraphIntoDraft(
+    GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion,
+    const DraftGraphCloneOptions &options) {
+    return cloneDraftGraphIntoDraftImpl(target, source, intoRegion, &options);
 }
 
 gc_node_ref_t GraphDraft::ensureDraftNode(gc_node_ref_t sourceRef) {

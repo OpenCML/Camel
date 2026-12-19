@@ -79,6 +79,16 @@ bool Builder::enclosesOrigin(node_handle_t origin) const {
             return true;
         }
     }
+    // A unit's top graph is a compile-time container under the root: its nodes are program-level
+    // values like the root's, and a graph anywhere under the root may reach them.
+    if (isTopLevelGraph(nodeGraphOf(origin))) {
+        for (DraftGraphBuilder *outer = currGraph_.get(); outer != nullptr;
+             outer                    = outer->outerGraph().get()) {
+            if (outer == program_->rootGraph_.get()) {
+                return true;
+            }
+        }
+    }
     return false;
 }
 
@@ -129,22 +139,28 @@ node_handle_t Builder::captureInto(
     // Every reading is safe here: `nodeGraphOf(origin)` was answered earlier in this call, so the
     // handle names a live draft by the time this line is reached, and the node id lives in the
     // handle rather than in the draft.
-    GUARD(
-        graph->outerGraph() != nullptr,
-        std::format(
-            "A captured value must belong to a graph that encloses the capturing one: node {} of "
-            "graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it reached "
-            "'{}' (#{}), which has no enclosing graph. The builder stands in graph '{}' (#{}).",
-            nodeIdOf(origin),
-            nodeGraphOf(origin)->name(),
-            static_cast<uint32_t>(nodeGraphOf(origin)->graphId()),
-            capturingGraph->name(),
-            static_cast<uint32_t>(capturingGraph->graphId()),
-            graph->name(),
-            static_cast<uint32_t>(graph->graphId()),
-            currGraph_ != nullptr ? currGraph_->name() : std::string("<no current graph>"),
-            currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
-    (void)captureInto(graph->outerGraph(), origin, name, capturingGraph);
+    // The root is the program's top level: it has no enclosing graph to hand a capture on to.
+    // Its port stands for a value of a unit's top graph and the splice makes it a root node.
+    if (graph->outerGraph() != nullptr) {
+        (void)captureInto(graph->outerGraph(), origin, name, capturingGraph);
+    } else {
+        GUARD(
+            graph.get() == program_->rootGraph_.get(),
+            std::format(
+                "A captured value must belong to a graph that encloses the capturing one: node {} "
+                "of graph '{}' (#{}) is captured into graph '{}' (#{}), and the walk up from it "
+                "reached '{}' (#{}), which has no enclosing graph. The builder stands in graph "
+                "'{}' (#{}).",
+                nodeIdOf(origin),
+                nodeGraphOf(origin)->name(),
+                static_cast<uint32_t>(nodeGraphOf(origin)->graphId()),
+                capturingGraph->name(),
+                static_cast<uint32_t>(capturingGraph->graphId()),
+                graph->name(),
+                static_cast<uint32_t>(graph->graphId()),
+                currGraph_ != nullptr ? currGraph_->name() : std::string("<no current graph>"),
+                currGraph_ != nullptr ? static_cast<uint32_t>(currGraph_->graphId()) : 0u));
+    }
 
     // A function value holds the captures its graph had when it was made; a direct call is
     // given a capture made later at the link step (linkCaptureSites). Function bodies are built

@@ -55,6 +55,8 @@ class CacheBodyLoadFailure : public std::runtime_error {
 /// the function is called, so that a function keeps its meaning wherever it is used.
 class Builder {
   public:
+    struct UnitManifest;
+    struct ProgramManifest;
     /// A builder for a program of its own: it owns the program's export table (ProgramExports).
     explicit Builder(const camel::core::context::context_ptr_t &context)
         : context_(camel::core::context::Context::handleOf(context)),
@@ -231,6 +233,14 @@ class Builder {
     /// no root graph.
     UnitNumbers unitNumbers() const;
 
+    /// The in-memory manifests of the program's units, in declaration order. The rows are what
+    /// the build installed and what each module's environment table holds, not an encoded body;
+    /// after a loaded body is linked the same rows name its installed graph ids. `filled` is set
+    /// once the final rows are in place.
+    std::vector<UnitManifest> unitManifests();
+    /// The same rows grouped into one table per module, plus the program-wide module-to-unit map.
+    ProgramManifest programManifest();
+
     /// What the built program's nodes and root subgraphs belong to, as `reportUnitOwnership`
     /// prints it: how many each unit's build made, and the references that leave a unit's segment.
     /// Of each kind of disagreement only the first is kept, not a list.
@@ -395,6 +405,142 @@ class Builder {
         // The graph of a function (made when the module was declared).
         compile_graph_ptr_t graph;
     };
+
+  public:
+    /// The manifest of one unit: what the build installed for it and the tables its module keeps.
+    /// It is in memory on the unit; nothing of it is encoded, and it is not the module cache's
+    /// body. A row of a top-level value or a generic instance is a row of the loaded body too, so
+    /// the same structure holds both what a source build wrote and what a body brought back.
+    struct UnitManifest {
+        struct GraphRow {
+            std::uint32_t localId   = 0;
+            std::uint32_t programId = 0;
+            compile_graph_ptr_t graph;
+            std::string name;
+            /// `function`, `instance` or `lambda` (a graph a top-level value made by value).
+            std::string kind;
+            std::string ownerModule;
+            std::string declaringModule;
+            std::string templateModule;
+            std::string signature;
+            std::string closedSignature;
+            std::vector<std::string> typeArgs;
+            std::vector<std::string> constArgs;
+            std::uint32_t parentProgramId = 0;
+            bool rootSubgraph             = false;
+            bool fromCache                = false;
+            bool installed                = false;
+            bool exported                 = false;
+        };
+        struct TableRow {
+            std::string module;
+            std::string qualifiedName;
+            std::string signature;
+            std::string closedSignature;
+            std::uint32_t localId   = 0;
+            std::uint32_t programId = 0;
+            compile_graph_ptr_t graph;
+            bool installed = false;
+            bool exported  = false;
+        };
+        struct InstanceRow {
+            /// The table this row belongs to: the template's module, the owner of the environment.
+            std::string module;
+            std::string key;
+            std::string templateModule;
+            std::string templateName;
+            std::string instanceName;
+            std::string qualifiedName;
+            std::string signature;
+            std::string closedSignature;
+            std::vector<std::string> typeArgs;
+            std::vector<std::string> constArgs;
+            std::uint32_t localId   = 0;
+            std::uint32_t programId = 0;
+            compile_graph_ptr_t graph;
+            /// The units that asked for the instance, first requester first; one merged row names
+            /// the one graph however many asked for it.
+            std::vector<std::string> requesters;
+        };
+        struct TopValueRow {
+            std::string module;
+            std::string name;
+            std::string qualifiedName;
+            std::string type;
+            std::uint32_t topNode  = 0;
+            std::uint32_t rootNode = 0;
+            node_handle_t node;
+            bool exported = false;
+        };
+        struct CaptureRootRow {
+            std::string graphModule;
+            std::string graphName;
+            std::uint32_t graphId      = 0;
+            std::uint32_t graphLocalId = 0;
+            compile_graph_ptr_t graph;
+            std::uint32_t portLocalId = 0;
+            std::uint32_t portId      = 0;
+            node_handle_t port;
+            std::string bindingModule;
+            std::string bindingName;
+            std::uint32_t targetRootNode = 0;
+            node_handle_t target;
+        };
+        struct TopSegment {
+            bool present                 = false;
+            std::uint32_t topGraphId     = 0;
+            std::uint32_t topNodes       = 0;
+            std::uint32_t copied         = 0;
+            std::uint32_t rootNodes      = 0;
+            std::uint32_t totalRootNodes = 0;
+            /// (top graph node, root node) for each node that is part of the segment.
+            std::vector<std::pair<std::uint32_t, std::uint32_t>> nodeMap;
+        };
+        struct ModuleRef {
+            std::string module;
+            std::string targetModule;
+            std::string targetUnitModule;
+            std::uint32_t graphId = 0;
+            bool syntaxImport     = false;
+            bool graphRef         = false;
+        };
+
+        bool filled = false;
+        std::string moduleKey;
+        std::string modulePath;
+        std::uint32_t declarationOrder = 0;
+        std::uint32_t linkOrder        = 0;
+        std::uint32_t base             = 0;
+        std::uint32_t span             = 0;
+        bool entry                     = false;
+        bool hasSegment                = false;
+        bool fromCache                 = false;
+        TopSegment topSegment;
+        std::vector<GraphRow> graphs;
+        std::vector<TableRow> functionRows;
+        std::vector<InstanceRow> instanceRows;
+        std::vector<TopValueRow> topValues;
+        std::vector<CaptureRootRow> captureRoots;
+        std::vector<ModuleRef> imports;
+    };
+
+    struct ModuleTable {
+        std::string module;
+        std::vector<UnitManifest::TableRow> functions;
+        std::vector<UnitManifest::InstanceRow> instances;
+    };
+
+    struct ProgramManifest {
+        std::vector<UnitManifest> units;
+        std::map<std::string, ModuleTable> moduleTables;
+        /// Program-wide module key -> the module key of the unit that declares it.
+        std::map<std::string, std::string> moduleUnits;
+    };
+
+  private:
+    /// A unit top graph is compile-time only: its id is outside the program's graph numbering.
+    static constexpr std::uint32_t kUnitTopGraphIdBase = 0x40000000u;
+
     struct ModuleUnit {
         camel::core::module::module_ptr_t module;
         GCT::Tree *tree = nullptr;
@@ -474,6 +620,18 @@ class Builder {
         // is one scope, so a name a later declaration gives is not a misspelling.
         std::unordered_set<std::string> sourceNames;
         bool sourceNamesRead = false;
+        // The unit's compile-time top graph. The entry's is the program root; another unit's holds
+        // only its top-level value nodes until the splice copies them into the root, and it is not
+        // one of the root's subgraphs.
+        compile_graph_ptr_t topGraph;
+        struct TopGraphInfo {
+            bool present             = false;
+            std::uint32_t topGraphId = 0;
+            // (top graph node, root node) for each node the splice copied.
+            std::vector<std::pair<node_handle_t, node_handle_t>> nodeMap;
+        };
+        TopGraphInfo topGraphInfo;
+        UnitManifest manifest;
     };
     /// The name of a graph inside its own unit: the unit that built it, and the id it holds there.
     ///
@@ -704,7 +862,30 @@ class Builder {
     // written there runs when the module is loaded, before `main` (design principles 205). Nodes
     // below `firstNode` belong to declarations built before this one, and a node a declaration
     // built inside this one reported is skipped, so one effect is reported once.
-    void reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode);
+    void reportTopLevelValueEffect(
+        const TopLevelDeclaration &declaration, size_t firstNode, const compile_graph_ptr_t &graph);
+    // The unit's compile-time top graph: the root for the entry unit, a graph outside the
+    // program's numbering for another unit. Made when the unit first needs it; `enterUnitTopLevel`
+    // still puts the builder on the root, and only a top-level value's build stands in the unit's
+    // top graph.
+    compile_graph_ptr_t ensureUnitTopGraph(ModuleUnit &unit);
+    // Whether `graph` is a unit's compile-time top graph (the root counts as the entry's).
+    bool isTopLevelGraph(const DraftGraphBuilder *graph) const;
+    // Whether the builder stands in a module's top level: the root or a unit's top graph.
+    bool atTopLevel() const;
+    // Records the nodes `firstNode` and after that the entry unit's top level just built, without
+    // its capture placeholders or nodes an earlier record already holds.
+    void recordEntryTopNodes(ModuleUnit &unit, const compile_graph_ptr_t &graph, size_t firstNode);
+    // Copies each imported unit's top graph into the root first, in `order`, and remaps every
+    // node-keyed table. Called before the entry unit builds, so its references to imported top
+    // values see nodes of the root.
+    void spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order);
+    // The in-memory manifest of one unit, filled once its graphs and the root's top nodes are in
+    // their final places. A loaded body fills the same rows; the fields do not change for it.
+    void fillUnitManifest(ModuleUnit &unit);
+    void fillUnitManifests(const std::vector<ModuleUnit *> &order);
+    // The per-unit top-segment reading: `top nodes N copied M; root nodes R`.
+    void reportUnitRoots() const;
     // Builds the body of the top-level function `graph` unless it is built or being built (a
     // recursive call). An error in it is reported and leaves the caller's build going.
     void ensureFunctionBuilt(const compile_graph_ptr_t &graph);
@@ -5032,6 +5213,24 @@ class Builder {
         std::vector<const ModuleUnit *> rootNodeOwners_;
         // The modules in the order they were declared.
         std::vector<ModuleUnit *> unitOrder_;
+        // The next id a compile-time unit top graph takes; its range is outside the program's.
+        std::uint32_t nextUnitTopGraphId_ = kUnitTopGraphIdBase;
+        // The top-level generic instances the build asked for, in the order they were made. A
+        // unit's table row is read here; the body's rows are added to the same rows when it loads.
+        struct GenericInstanceRecord {
+            const ModuleUnit *owner                           = nullptr;
+            const camel::core::module::Module *templateModule = nullptr;
+            std::string templateName;
+            std::string instanceName;
+            std::string qualifiedName;
+            std::string signature;
+            std::string closedSignature;
+            std::vector<std::string> typeArgs;
+            std::vector<std::string> constArgs;
+            compile_graph_ptr_t graph;
+            bool named = false;
+        };
+        std::vector<GenericInstanceRecord> genericInstances_;
         // ---- The root graph, and which unit owns which part of it ----
         compile_graph_ptr_t rootGraph_;
         // generic instance of one, a lambda at the top level): the root graph lists as its own
@@ -5155,7 +5354,7 @@ class Builder {
         // The program's one effect analysis: the walk, the inferred sets and the effectful
         // graphs live here and are reached by every unit builder.
         EffectAnalysis effects_;
-        std::unordered_set<size_t> topLevelEffectsReported_;
+        std::unordered_set<node_handle_t> topLevelEffectsReported_;
         std::unordered_set<const void *> failedBodies_;
         std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> capturedValues_;
         std::unordered_map<node_handle_t, node_handle_t> captureOriginOf_;
@@ -5264,7 +5463,8 @@ class Builder {
     // ---- The program's tables, reached through the one state the builders share ----
     // Each is the member of the same name in ProgramState: a unit builder and the builder that
     // owns the program see one table, not a copy of it.
-    std::unordered_set<size_t> &topLevelEffectsReported_ = program_->topLevelEffectsReported_;
+    std::unordered_set<node_handle_t> &topLevelEffectsReported_ =
+        program_->topLevelEffectsReported_;
     std::unordered_set<const void *> &failedBodies_      = program_->failedBodies_;
     std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> &capturedValues_ =
         program_->capturedValues_;

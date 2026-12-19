@@ -1,7 +1,7 @@
 id = "modules.module_cache_unit_root"
 tier = "fast"
 tags = ["feat","modules","module-cache"]
-desc = "Three minimal programs for locating one link that crosses two graphs under the unit-top step."
+desc = "Minimal programs for locating one link that crosses two graphs under the unit-top step."
 
 [[tests]]
 name = "single_unit"
@@ -33,5 +33,16 @@ case = "../../../cases/modules/module_cache_unit_root/use_value_lib.cml"
 args = ["${case}", "std::fvm"]
 expect_exit = 0
 expect_output_contains = ["8"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 20000
+
+[[tests]]
+name = "import_two_top_level_values"
+desc = "The entry unit imports two units whose top levels each hold a value: the two segments are copied into the root in import order, and each call reaches its own unit's value."
+kind = "behavior"
+case = "../../../cases/modules/module_cache_unit_root/use_two_value_libs.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+expect_output_contains = ["30"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 20000
