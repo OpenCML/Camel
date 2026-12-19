@@ -107,10 +107,11 @@ FunctionType *transposeSignature(
     // being handed a call with the wrong arity.
     //
     // `participates` is the one exception, and it is a fact of a *call site* rather than of a type:
-    // where a call records which of its arguments are tangents, those are the parameters a
-    // cotangent is answered for and the rest are values the caller still passes. The record is a
-    // position per argument (`GCNode::tangentArgs`), not a count of trailing ones, because a rule
-    // writes a tangent where its right side writes it. That is the shape a rule's tangent function
+    // where a call's callee is a lifted label (`JvpTangent<F, T>`), its expansion names the value
+    // parameters `F` and the tangent parameters `T`; those tangents are the parameters a cotangent
+    // is answered for and the values are what the caller still passes. That is not a count of
+    // trailing ones, because a rule writes a tangent where its right side writes it. That is the
+    // shape a rule's tangent function
     // has -- `mul_tangent(x, w, dx, dw)` is linear in `(dx, dw)`, so the cotangent of such a call
     // is the cotangent of its two tangents while its first two arguments remain values, and
     // `index_into(dxs, i)` is linear in its first argument while the index stays a value. Empty
@@ -319,11 +320,11 @@ FunctionType *transposeSignature(
 /// and what the A/B of the case below flips back to: `skip=state`, with no answer at all. (The
 /// switch is gone; the rule and the reading are what remain.)
 
-/// A call's recorded tangent-argument positions are read (`GCNode::tangentArgs`, one bit per
-/// argument: which of the call's arguments a rule's expansion said are tangents). A kernel call
+/// A call's tangent arguments are read from its callee's lifted label (`JvpTangent<F, T>`): the
+/// expansion names the values `F` and the tangents `T` a rule's expansion writes. A kernel call
 /// inside an arm is transposed as the linear map it is -- the values are ports, the tangents are
 /// what the answer is a cotangent of, and the call site passes the values and the cotangent only.
-/// Before this, the record is unread, the call is a plain function of all its parameters, and the
+/// Before this, the label is unread, the call is a plain function of all its parameters, and the
 /// arm stops at the tangent that has no value: `arm-stop region=1 node=7 arg=1
 /// callee=autodiff::mul_tangent<float>`. The A/B of the two readings.
 

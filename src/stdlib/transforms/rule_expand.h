@@ -13,10 +13,18 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace camel::transforms {
+
+/// The helper variant graphs one build made, keyed by `(helper, F, T)`. The identity a call site
+/// writes is the variant's `JvpTangent<F, T>` application, so a second call to the same helper with
+/// the same value projection and tangent tuple reuses the one graph.
+using HelperVariantCache = std::unordered_map<
+    std::string, std::pair<camel::runtime::GraphId, camel::core::type::FunctionType *>>;
 
 /// The position that asks for the whole answer: a right side that answers one value, taken as it
 /// stands. Every other position asks for one name's cotangent.
@@ -205,7 +213,8 @@ camel::runtime::gc_node_ref_t expandRuleRightSide(
     const std::vector<camel::runtime::gc_node_ref_t> &tangents, std::string &why,
     size_t position                                                           = kWholeAnswer,
     const std::unordered_set<camel::runtime::gc_node_ref_t> *structurallyZero = nullptr,
-    std::vector<std::string> *omitted = nullptr, size_t *unboundOperand = nullptr);
+    std::vector<std::string> *omitted = nullptr, size_t *unboundOperand = nullptr,
+    HelperVariantCache *variants = nullptr);
 
 /// The same expansion, reached from the rule's *name*: the transform that has a rule's name and its
 /// operands -- and no instance, because it never runs a rule itself -- asks here.
@@ -235,6 +244,7 @@ camel::runtime::gc_node_ref_t expandRuleByName(
     const std::function<camel::runtime::gc_node_ref_t(size_t)> &valueOf,
     const std::vector<camel::runtime::gc_node_ref_t> &tangents, size_t position,
     const std::vector<camel::core::type::Type *> &operandTypes, std::string &why,
-    bool *noInstanceAtOperands = nullptr, size_t *unboundOperand = nullptr);
+    bool *noInstanceAtOperands = nullptr, size_t *unboundOperand = nullptr,
+    HelperVariantCache *variants = nullptr);
 
 } // namespace camel::transforms

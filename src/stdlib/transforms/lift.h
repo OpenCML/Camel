@@ -44,6 +44,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace camel::transforms {
@@ -68,6 +69,41 @@ LiftedShape liftedShapeOf(camel::core::type::Type *type);
 /// `lift_shape.cpp`; `jvpSignature` (`jvp.h`) is this with no moving with-value.
 camel::core::type::FunctionType *
 liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
+
+/// Whether a callee's type is an application of `Jvp` or `JvpTangent`. The application is the
+/// fact a call reader starts from: the type names the value function `F` and, for the helper
+/// variant, the tangent tuple `T`; the call's ordinary argument list is then read as `F`'s value
+/// parameters followed by the tangent arguments, in that flat order.
+bool isLiftedCalleeType(const camel::core::type::FunctionType *callee);
+
+/// The number of value places in a lifted callee's expansion: the **one** shared reading of
+/// "how many values does `Jvp<F, m>` / `JvpTangent<F, T, m>` put before its tangents". The label is
+/// the whole fact: `m` is the number of `F`'s captures that move, the expansion is
+/// `liftSignature(F, m)`, and its value segment is the `Value` places `liftedParametersOf` reads.
+/// A `JvpTangent` label adds `T`'s members as tangents. Nothing reads `F`'s parameter count and
+/// nothing subtracts two `with` lists. Returns nothing for a type that is not a well-formed lifted
+/// application.
+std::optional<size_t> jvpValueCountOf(const camel::core::type::FunctionType *callee);
+
+/// How a call to a lifted callee splits its ordinary arguments. Returns nothing when the callee is
+/// not an application of `Jvp` or `JvpTangent`, or when the call cannot have the shape the
+/// application names (fewer ordinary arguments than `F`'s parameters, or a `JvpTangent` call whose
+/// argument count does not match `F` and `T`). A caller that must refuse a malformed call asks
+/// `isLiftedCalleeType` first to tell "not a lift" from "a lift whose call does not fit".
+struct LiftedCallLayout {
+    /// `F`, the value projection: its ordinary parameters are the values the call passes first.
+    const camel::core::type::FunctionType *valuesFunction = nullptr;
+    /// `T`, the tangent tuple of a `JvpTangent` application; null for `Jvp`.
+    const camel::core::type::TupleType *tangentArguments = nullptr;
+    size_t valueCount                                    = 0;
+    size_t tangentCount                                  = 0;
+    /// Whether the callee is a `JvpTangent` helper variant rather than a `Jvp` lifted function.
+    bool tangentFunction = false;
+
+    bool hasTangents() const { return tangentCount != 0; }
+};
+std::optional<LiftedCallLayout>
+liftedCallLayoutOf(const camel::core::type::FunctionType *callee, size_t ordinary);
 
 /// One member of a lifted answer, **read back** into the source member it came from. This is `Lift`'s
 /// inverse on the answer side, and it is what a cut needs: `split` holds `jvp(F)`'s type, whose exit

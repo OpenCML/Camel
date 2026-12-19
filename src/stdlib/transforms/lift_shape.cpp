@@ -30,6 +30,7 @@ using camel::core::type::param_vec_t;
 using camel::core::type::TupleType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
+using camel::core::type::TypeValue;
 
 namespace {
 camel::core::type::Type *emptyTupleType() { return camel::core::type::TupleType::create(); }
@@ -93,7 +94,8 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     if (lifted == nullptr) {
         return nullptr;
     }
-    // The value half, in the order a call passes it: the ordinary parameters, and nothing else.
+    // The value half, in the order a call passes it: the ordinary parameters, then the captures
+    // that move.
     std::vector<Type *> values;
     values.reserve(function->normTypesCount());
     for (size_t i = 0; i < function->normTypesCount(); ++i) {
@@ -148,12 +150,27 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     FunctionType *const liftedType =
         FunctionType::create(withs, params, lifted)->withResources(function->resources());
     // The lift is an instance of the `Jvp` type function; the application is part of the type's
-    // identity, not of its structure. An open signature has no identity to attach yet.
+    // identity, not of its structure. An open signature has no identity to attach yet. The
+    // application names the original function and, when captures move, how many moved: the label
+    // itself then states the expansion its readers take (`liftSignature(F, m)`), with no difference
+    // of `with` lists to reconstruct the count. An unmoved lift is `Jvp<F>` and keeps the bytes it
+    // had before constant arguments existed.
     if (function->isOpen()) {
         return liftedType;
     }
     Type *argument = function;
-    return liftedType->withNominalApplication("Jvp", std::span<Type *const>(&argument, 1));
+    if (movingWith == 0) {
+        return liftedType->withNominalApplication("Jvp", std::span<Type *const>(&argument, 1));
+    }
+    size_t moved = 0;
+    for (size_t i = 0; i < function->withTypesCount(); ++i) {
+        moved += (movingWith >> i & 1U) != 0 ? 1 : 0;
+    }
+    const TypeValue value = TypeValue::ofInt(static_cast<int64_t>(moved));
+    return liftedType->withNominalApplication(
+        "Jvp",
+        std::span<Type *const>(&argument, 1),
+        std::span<const TypeValue>(&value, 1));
 }
 
 /// The signature `jvp(f)` has: `f`'s `with` list stays `f`'s own, so this answer and the declared
@@ -161,44 +178,211 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
 /// `split(jvp(f))<..ws>(..xs)`.
 FunctionType *jvpSignature(FunctionType *function) { return liftSignature(function); }
 
-/// A helper variant's signature: the values tuple and the tangents tuple in, the helper's result
-/// out. `function` is the call's value-only projection, so its ordinary parameters are the values
-/// the helper reads and its result is the helper's result. The `with` list keeps the projection's
-/// own captures, and a value with no tangent space keeps an empty slot so the two tuples line up.
-FunctionType *jvpTangentSignature(FunctionType *function) {
-    if (function == nullptr || function->isOpen()) {
+/// A helper variant's signature: the value projection's ordinary parameters, then the linear
+/// arguments whose types are the members of `tangentArgs`, and the helper's result out. `function`
+/// is the call's value-only projection, so its ordinary parameters are the values the helper reads.
+/// The `with` list keeps the projection's own captures. `tangentArgs` is a tuple type: each member
+/// is the type of one tangent argument; a tangent argument with no tangent space keeps an empty
+/// tuple member, so `T`'s size is the number of tangent places even when one is empty. The type is
+/// an application of `JvpTangent` to both arguments and, when `movingCount` is nonzero, to that
+/// count of moving captures: the value segment is then `liftSignature(F, movingCount)`'s.
+FunctionType *jvpTangentSignature(FunctionType *function, Type *tangentArgs, uint32_t movingCount) {
+    if (function == nullptr || function->isOpen() || tangentArgs == nullptr ||
+        tangentArgs->code() != TypeCode::Tuple) {
         return nullptr;
     }
-    std::vector<Type *> values;
-    values.reserve(function->normTypesCount());
-    std::vector<Type *> tangents;
-    tangents.reserve(function->normTypesCount());
-    for (size_t i = 0; i < function->normTypesCount(); ++i) {
-        Type *value = function->normTypeAt(i);
-        values.push_back(value);
-        Type *const tangent = camel::core::gradientTypeOf(value);
-        tangents.push_back(tangent != nullptr ? tangent : emptyTupleType());
+    const auto *tangentTuple = static_cast<const TupleType *>(tangentArgs);
+    if (tangentTuple->isCell() || tangentTuple->isTagged()) {
+        return nullptr;
     }
-    param_vec_t params;
-    params.emplace_back(TupleType::create(values), false);
-    params.emplace_back(TupleType::create(tangents), false);
+    param_vec_t values;
     param_vec_t withs;
-    for (size_t i = 0; i < function->withTypesCount(); ++i) {
-        Type *withType = function->withTypeAt(i);
-        if (withType == nullptr) {
+    if (movingCount == 0) {
+        values.reserve(function->normTypesCount());
+        for (size_t i = 0; i < function->normTypesCount(); ++i) {
+            values.emplace_back(function->normTypeAt(i), false);
+        }
+        for (size_t i = 0; i < function->withTypesCount(); ++i) {
+            Type *withType = function->withTypeAt(i);
+            if (withType == nullptr) {
+                return nullptr;
+            }
+            if (function->withIsVarAt(i)) {
+                if (Type *value = camel::core::type::valueTypeOf(withType)) {
+                    withType = value;
+                }
+            }
+            withs.emplace_back(withType, false);
+        }
+    } else {
+        const uint32_t movingMask =
+            movingCount >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << movingCount) - 1U);
+        FunctionType *const lifted = liftSignature(function, movingMask);
+        if (lifted == nullptr) {
             return nullptr;
         }
-        if (function->withIsVarAt(i)) {
-            if (Type *value = camel::core::type::valueTypeOf(withType)) {
-                withType = value;
-            }
+        const LiftedParameters places = liftedParametersOf(lifted, true);
+        if (!places.isLift) {
+            return nullptr;
         }
-        withs.emplace_back(withType, false);
+        size_t valueCount = 0;
+        for (const LiftedPlace place : places.places) {
+            valueCount += place == LiftedPlace::Value ? 1 : 0;
+        }
+        for (size_t i = 0; i < valueCount; ++i) {
+            values.emplace_back(lifted->normTypeAt(i), false);
+        }
+        for (size_t i = 0; i < lifted->withTypesCount(); ++i) {
+            withs.emplace_back(lifted->withTypeAt(i), false);
+        }
+    }
+    param_vec_t params;
+    params.reserve(values.size() + tangentTuple->size());
+    for (const auto &[type, mark] : values) {
+        params.emplace_back(type, mark);
+    }
+    for (size_t i = 0; i < tangentTuple->size(); ++i) {
+        params.emplace_back(tangentTuple->typeAt(i), false);
     }
     FunctionType *const signature = FunctionType::create(withs, params, function->exitType())
                                         ->withResources(function->resources());
-    Type *argument                = function;
-    return signature->withNominalApplication("JvpTangent", std::span<Type *const>(&argument, 1));
+    Type *arguments[2] = {function, tangentArgs};
+    if (movingCount == 0) {
+        return signature->withNominalApplication(
+            "JvpTangent",
+            std::span<Type *const>(arguments, 2));
+    }
+    const TypeValue value = TypeValue::ofInt(static_cast<int64_t>(movingCount));
+    return signature->withNominalApplication(
+        "JvpTangent",
+        std::span<Type *const>(arguments, 2),
+        std::span<const TypeValue>(&value, 1));
+}
+
+namespace {
+/// The value segment of the lift a label expands to: `liftSignature(function, movingCount)` where
+/// the label states how many captures move. The segment is the `Value` places the lift law reads;
+/// it is not `function`'s parameter count. Any set of `movingCount` positions has the same number
+/// of values, so the expansion is built from the first `movingCount` positions. A function whose
+/// lift has an empty parameter list has no values.
+std::optional<size_t> liftedValueCountOf(const FunctionType *function, size_t movingCount) {
+    const uint32_t movingMask =
+        movingCount >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << movingCount) - 1U);
+    FunctionType *const lifted = liftSignature(const_cast<FunctionType *>(function), movingMask);
+    if (lifted == nullptr) {
+        return std::nullopt;
+    }
+    const LiftedParameters places = liftedParametersOf(lifted, true);
+    if (!places.isLift) {
+        return std::nullopt;
+    }
+    size_t values = 0;
+    for (const LiftedPlace place : places.places) {
+        if (place == LiftedPlace::Value) {
+            ++values;
+        }
+    }
+    return values;
+}
+
+/// The count of captures a label's constant argument states; zero when it states none.
+std::optional<size_t> movingCountOf(const FunctionType *callee) {
+    const auto &values = callee->nominalValueArguments();
+    if (values.empty()) {
+        return size_t(0);
+    }
+    if (values.size() != 1 || !values.front().isInt() || values.front().number < 0) {
+        return std::nullopt;
+    }
+    return static_cast<size_t>(values.front().number);
+}
+} // namespace
+
+std::optional<size_t> jvpValueCountOf(const FunctionType *callee) {
+    if (callee == nullptr) {
+        return std::nullopt;
+    }
+    const auto &arguments = callee->nominalTypeArguments();
+    if (callee->isInstanceOfTypeFunction("Jvp")) {
+        if (arguments.size() != 1 || arguments[0] == nullptr ||
+            arguments[0]->code() != TypeCode::Function) {
+            return std::nullopt;
+        }
+        const auto *function = static_cast<const FunctionType *>(arguments[0]);
+        // `Jvp<F, m>` names the original function and the count of captures that move. Its
+        // expansion is `liftSignature(F, m)`, and the value segment of that expansion is the count
+        // the readers take; no difference of two `with` lists and no parameter count of `F`.
+        const auto moving = movingCountOf(callee);
+        if (!moving.has_value()) {
+            return std::nullopt;
+        }
+        const auto values = liftedValueCountOf(function, *moving);
+        if (!values.has_value() || callee->normTypesCount() != 2 * *values) {
+            return std::nullopt;
+        }
+        return values;
+    }
+    if (!callee->isInstanceOfTypeFunction("JvpTangent")) {
+        return std::nullopt;
+    }
+    if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr ||
+        arguments[0]->code() != TypeCode::Function || arguments[1]->code() != TypeCode::Tuple) {
+        return std::nullopt;
+    }
+    const auto *tangentTypes = static_cast<const TupleType *>(arguments[1]);
+    if (tangentTypes->isCell() || tangentTypes->isTagged()) {
+        return std::nullopt;
+    }
+    const auto *function = static_cast<const FunctionType *>(arguments[0]);
+    // `T` names only the tangents; the value count is the value segment of the label's own
+    // expansion `liftSignature(F, m)`, the same reading as `Jvp`.
+    const auto moving = movingCountOf(callee);
+    if (!moving.has_value()) {
+        return std::nullopt;
+    }
+    const auto values = liftedValueCountOf(function, *moving);
+    if (!values.has_value() || callee->normTypesCount() != *values + tangentTypes->size()) {
+        return std::nullopt;
+    }
+    return values;
+}
+
+bool isLiftedCalleeType(const FunctionType *callee) {
+    return callee != nullptr && (callee->isInstanceOfTypeFunction("Jvp") ||
+                                 callee->isInstanceOfTypeFunction("JvpTangent"));
+}
+
+std::optional<LiftedCallLayout> liftedCallLayoutOf(const FunctionType *callee, size_t ordinary) {
+    if (callee == nullptr) {
+        return std::nullopt;
+    }
+    const auto &arguments = callee->nominalTypeArguments();
+    const auto valueCount = jvpValueCountOf(callee);
+    if (!valueCount.has_value()) {
+        return std::nullopt;
+    }
+    LiftedCallLayout layout;
+    layout.valuesFunction = static_cast<const FunctionType *>(arguments[0]);
+    layout.valueCount     = *valueCount;
+    if (callee->isInstanceOfTypeFunction("Jvp")) {
+        layout.tangentFunction = false;
+        if (ordinary < layout.valueCount) {
+            return std::nullopt;
+        }
+        layout.tangentCount = ordinary - layout.valueCount;
+        return layout;
+    }
+    if (!callee->isInstanceOfTypeFunction("JvpTangent")) {
+        return std::nullopt;
+    }
+    const auto *tangentTypes = static_cast<const TupleType *>(arguments[1]);
+    layout.tangentFunction   = true;
+    layout.tangentArguments  = tangentTypes;
+    layout.tangentCount      = tangentTypes->size();
+    if (ordinary != layout.valueCount + layout.tangentCount) {
+        return std::nullopt;
+    }
+    return layout;
 }
 
 /// `Lift<T>`, the law `lift.h` states. Its three cases are the whole of it, and every shape a

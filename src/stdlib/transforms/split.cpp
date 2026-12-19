@@ -272,6 +272,20 @@ std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedTy
     if (liftedType == nullptr) {
         return values;
     }
+    // A nominal lifted callee states its value segment itself (`Jvp<F, m>` or `JvpTangent<F, T,
+    // m>`): the one reader of that fact answers the count, and the values are the flat ports before
+    // it.
+    if (isLiftedCalleeType(liftedType)) {
+        const auto count = jvpValueCountOf(liftedType);
+        if (!count.has_value()) {
+            return values;
+        }
+        values.reserve(*count);
+        for (size_t i = 0; i < *count; ++i) {
+            values.push_back(i);
+        }
+        return values;
+    }
     const size_t count = liftedType->normTypesCount();
     if (count == 0 || count % 2 != 0) {
         return values;
@@ -500,10 +514,17 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
     const std::vector<gc_node_ref_t> all = dataInputsOf(graph.view(), ref);
     const size_t withCount               = callCarriesOf(graph, ref).size();
     const size_t ordinary                = all.size() > withCount ? all.size() - withCount : 0;
-    const size_t half                    = ordinary / 2;
+    size_t half                          = ordinary / 2;
     const auto *callee                   = calleeGraphOf(graph, program, ref);
     const FunctionType *calleeType =
         callee != nullptr ? callee->funcType() : callValueSignatureOf(graph.view(), ref);
+    if (isLiftedCalleeType(calleeType)) {
+        const auto layout = liftedCallLayoutOf(calleeType, ordinary);
+        if (!layout.has_value()) {
+            return {};
+        }
+        half = layout->valueCount;
+    }
     std::vector<gc_node_ref_t> tangents;
     tangents.reserve(half);
     for (size_t i = half; i < ordinary; ++i) {
@@ -1246,13 +1267,29 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 onward.push_back(arguments[i]);
             }
         } else {
-            const uint16_t tangents = lifted.callTangentArgsOf(ref);
-            for (size_t i = 0; i < arguments.size(); ++i) {
-                if (i < ordinary && i < rt::kTangentArgumentBits &&
-                    (tangents & (uint16_t(1) << i)) != 0) {
-                    continue;
+            const FunctionType *lateType = lateCallee != nullptr
+                                               ? lateCallee->funcType()
+                                               : callValueSignatureOf(lifted.view(), ref);
+            if (isLiftedCalleeType(lateType)) {
+                const auto layout = liftedCallLayoutOf(lateType, ordinary);
+                if (!layout.has_value()) {
+                    if (why != nullptr) {
+                        *why = "a call to a lifted callee passes " + std::to_string(ordinary) +
+                               " ordinary arguments, and its type does not state the value "
+                               "segment the tangents stand behind: " +
+                               (lateCallee != nullptr ? lateCallee->name()
+                                                      : std::string("a function value"));
+                    }
+                    return false;
                 }
-                onward.push_back(arguments[i]);
+                for (size_t i = 0; i < arguments.size(); ++i) {
+                    if (i >= layout->valueCount && i < ordinary) {
+                        continue; // a tangent argument is computed after the cut
+                    }
+                    onward.push_back(arguments[i]);
+                }
+            } else {
+                onward.insert(onward.end(), arguments.begin(), arguments.end());
             }
         }
         return true;
@@ -1460,11 +1497,11 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
                 // A value the second half computes *after* the cut -- one of the tangent arguments
                 // of such a call. The walk goes through it to the values it reads, and never
                 // carries the node itself: what it reads crosses the cut by the rules below, one
-                // step further in, and its own tangents (a rule kernel's, `callTangentArgsOf`) are
-                // the second half's arguments rather than values that cross. Walking into those is
-                // what made a parameter's tangent arrive as the parameter's value: the second half
-                // then read its own argument out of the closure, and `twice(c + y)` was transposed
-                // as `3*(c+y)` instead of `3*(dc+dy)`.
+                // step further in, and its own tangents (a rule kernel's, read from the callee's
+                // lifted label) are the second half's arguments rather than values that cross.
+                // Walking into those is what made a parameter's tangent arrive as the parameter's
+                // value: the second half then read its own argument out of the closure, and
+                // `twice(c + y)` was transposed as `3*(c+y)` instead of `3*(dc+dy)`.
                 std::vector<gc_node_ref_t> onward;
                 if (!valueInputsOf(ref, onward)) {
                     return {};

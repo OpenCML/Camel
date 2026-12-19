@@ -753,7 +753,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 1ac78584bb6fdf0a ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
-13591b05cc5a6796 ok src/stdlib/types.cml
+c0ddd9f2c3753d51 ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
 607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
@@ -5801,7 +5801,7 @@ ef9087c186317b16 ok test/cases/trans/spelling/greedy.cml
 dcb72dd556ce4dd8 ok test/cases/trans/split/split_branch_arm_loop.cml
 a94c4bde08147cd7 ok test/cases/trans/split/split_branch_arms.cml
 b88925d13c7437f9 ok test/cases/trans/split/split_branch_author.cml
-8078a9e27154948a ok test/cases/trans/split/split_branch_author_vjp.cml
+aeff2d62f3b6a5a9 ok test/cases/trans/split/split_branch_author_vjp.cml
 79e6fdd8066ee56e ok test/cases/trans/split/split_branch_with.cml
 f91a91386ca8a7d0 ok test/cases/trans/split/split_branch_with_arm.cml
 4d7bf07642bfecdf ok test/cases/trans/split/split_branch_with_capture.cml

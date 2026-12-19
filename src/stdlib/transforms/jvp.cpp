@@ -298,7 +298,8 @@ gc_node_ref_t buildRuleTangent(
     std::string &ruleName, std::string &why,
     const std::unordered_set<gc_node_ref_t> *structurallyZero = nullptr,
     std::vector<std::string> *omitted                         = nullptr,
-    const std::vector<std::optional<slot_t>> *portValues      = nullptr) {
+    const std::vector<std::optional<slot_t>> *portValues      = nullptr,
+    HelperVariantCache *variants                              = nullptr) {
     // The candidates, in the order the family filed them. A key can hold several rules -- one
     // spelling names several operators (`float(x: float)` and `float(x: int)` are both `float` at
     // one operand) -- and the type decides: the instance is asked for at the type the *operand* is
@@ -352,7 +353,9 @@ gc_node_ref_t buildRuleTangent(
         why,
         kWholeAnswer,
         structurallyZero,
-        omitted);
+        omitted,
+        nullptr,
+        variants);
 }
 
 } // namespace
@@ -412,7 +415,7 @@ struct LiftState : WalkState {
         const camel::core::context::context_ptr_t &contextOf,
         const camel::runtime::Program *programOf, camel::runtime::GraphDraftGroup &groupOf,
         std::ostream &stream, const camel::core::RuleFamily &familyOf)
-        : WalkState{contextOf, programOf, groupOf, stream, {}, {}, {}, familyOf} {}
+        : WalkState{contextOf, programOf, groupOf, stream, {}, {}, {}, {}, familyOf} {}
     /// The stub of each function declared with `#vjp(rule)` this build lifted a call of, keyed by
     /// the original graph's id (`reverseStubOf`).
     std::unordered_map<uint32_t, camel::runtime::GraphId> reverseStubs;
@@ -758,20 +761,31 @@ std::optional<GraphId> reverseStubOf(
                     wanted != nullptr ? wanted->toString() : "?"));
         }
     }
-    // The stub takes what the lifted callee would: the values, then their directions.
-    camel::core::type::param_vec_t params;
-    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
-        params.emplace_back(signature->normTypeAt(i), false);
-    }
+    // The stub takes what the lifted callee would: the values, then their directions. Its type
+    // is a `JvpTangent<F, T>` application, so a call reader takes the value segment from `F` and
+    // the tangent arguments from `T`; the value-only projection answers the tangent type, so the
+    // application's exit is the tangent.
     Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
-    const GraphId stub      = state.group.reserve(
+    std::vector<Type *> directions;
+    directions.reserve(calleeType->normTypesCount());
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        Type *const tangent = camel::core::gradientTypeOf(calleeType->normTypeAt(i));
+        directions.push_back(tangent != nullptr ? tangent : camel::core::type::TupleType::create());
+    }
+    Type *const directionTuple         = camel::core::type::TupleType::create(directions);
+    FunctionType *const stubProjection = calleeType->withExitType(tangentType);
+    FunctionType *const stubType       = jvpTangentSignature(stubProjection, directionTuple);
+    if (stubType == nullptr) {
+        return refuseWith("the stub has no lifted signature");
+    }
+    const GraphId stub = state.group.reserve(
         "vjp_stub_of_" + std::string(callee.name()),
         "vjp_stub_of_" + std::string(callee.name()),
         callee.nameComesFromSource());
     auto &draft = state.group.transaction(stub).edit();
-    draft.setFuncType(FunctionType::create(camel::core::type::param_vec_t{}, params, tangentType));
-    for (size_t i = 0; i < signature->normTypesCount(); ++i) {
-        Type *const type = signature->normTypeAt(i);
+    draft.setFuncType(stubType);
+    for (size_t i = 0; i < stubType->normTypesCount(); ++i) {
+        Type *const type = stubType->normTypeAt(i);
         draft.appendNormPort(draft.addPortNode(type, draft.allocateRuntimeSlot(type)));
     }
     const auto text = [&draft](const std::string &value) {
@@ -839,17 +853,9 @@ bool liftDeclaredReverse(
         draft.addFuncNode(self, valueType, 0, draft.allocateRuntimeSlot(valueType));
     draft.setNormInputs(value, std::span<const gc_node_ref_t>(ports.data(), values));
     draft.addDependency(self);
-    uint16_t directions = 0;
-    for (size_t i = values; i < ports.size() && i < rt::kTangentArgumentBits; ++i) {
-        directions = static_cast<uint16_t>(directions | static_cast<uint16_t>(1u << i));
-    }
     Type *const tangentType       = static_cast<TupleType *>(answer.type)->typeAt(1);
-    const gc_node_ref_t direction = draft.addFuncNode(
-        *stub,
-        tangentType,
-        0,
-        draft.allocateRuntimeSlot(tangentType),
-        directions);
+    const gc_node_ref_t direction =
+        draft.addFuncNode(*stub, tangentType, 0, draft.allocateRuntimeSlot(tangentType));
     draft.setNormInputs(direction, ports);
     draft.addDependency(*stub);
     const std::array<gc_node_ref_t, 2> halves{value, direction};
@@ -3639,18 +3645,11 @@ std::optional<bool> JvpLift::liftFunc(
         }
         std::vector<gc_node_ref_t> arguments = values;
         arguments.insert(arguments.end(), tangents.begin(), tangents.end());
-        uint16_t directions = 0;
-        for (size_t position = values.size();
-             position < arguments.size() && position < rt::kTangentArgumentBits;
-             ++position) {
-            directions = static_cast<uint16_t>(directions | static_cast<uint16_t>(1u << position));
-        }
         const gc_node_ref_t direction = transaction.edit().addFuncNode(
             stubAt->second,
             tangentType,
             0,
-            transaction.edit().allocateRuntimeSlot(tangentType),
-            directions);
+            transaction.edit().allocateRuntimeSlot(tangentType));
         transaction.edit().addDependency(stubAt->second);
         transaction.edit().setNormInputs(direction, arguments);
         // The call is executed where it sat on the `sync` chain, as every copied call
@@ -3830,26 +3829,15 @@ std::optional<bool> JvpLift::liftFunc(
     }
     camel::core::type::Type *valueType =
         isValue ? static_cast<camel::core::type::Type *>(calleeSignature) : answer.type;
-    // Which of this call's arguments are tangents, written onto the call itself: the
-    // list a lifted callee takes is "every value first, and their tangents after them",
-    // so the second run of `tangents.size()` positions is the tangent half. A reader
-    // cannot recover this from the signature: the seam at `normTypesCount() / 2` is not
-    // it, because a call that passes a function value as an argument puts a value where
-    // that arithmetic expects a tangent.
-    uint16_t tangentMask = 0;
-    if (!isValue) {
-        const size_t total = values.size() + tangents.size();
-        for (size_t position = values.size(); position < total && position < 16; ++position) {
-            tangentMask =
-                static_cast<uint16_t>(tangentMask | static_cast<uint16_t>(1u << position));
-        }
-    }
+    // The lifted callee's own type names the value segment and the tangents after it; the call
+    // carries no split of its own. A reader takes the layout from `Jvp<F, m>` /
+    // `JvpTangent<F, T, m>`'s expansion, so values and tangents stay in flat order however
+    // many values are themselves functions.
     const gc_node_ref_t made = transaction.edit().addFuncNode(
         at->second,
         valueType,
         0,
-        transaction.edit().allocateRuntimeSlot(valueType),
-        tangentMask);
+        transaction.edit().allocateRuntimeSlot(valueType));
     if (!isValue) {
         if (!arguments.empty()) {
             transaction.edit().setNormInputs(made, arguments);
@@ -4769,7 +4757,8 @@ std::optional<bool> JvpLift::liftOper(
         ruleWhy,
         &structurallyZero,
         &omitted,
-        &portValues);
+        &portValues,
+        &state.helperVariants);
     if (!omitted.empty()) {
         // The reading of the omission, in the rule's own words: these are the places
         // the expansion did *not* copy, because they fed only a product whose tangent

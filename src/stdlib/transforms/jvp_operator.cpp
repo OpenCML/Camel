@@ -15,6 +15,7 @@
 #include "camel/graph/graph_view.h"
 
 #include "jvp.h"
+#include "lift.h"
 #include "readings.h"
 #include "refusal_text.h"
 #include "reinterp_operator.h"
@@ -55,6 +56,7 @@ using camel::core::type::FuncTypeResolver;
 using camel::core::type::Type;
 using camel::core::type::type_vec_t;
 using camel::core::type::TypeCode;
+using camel::core::type::TypeValue;
 
 /// The type of `jvp(f)` for a function of this type: `(f: F) => jvpSignature(F)`, or nullptr when
 /// the function has no forward transform. The parameter is named, so the type prints the way the
@@ -383,21 +385,81 @@ std::unordered_map<std::string, operator_t> operatorKernels() {
 }
 
 void registerOperatorMetadata() {
-    // The helper variant type: the values tuple and the tangents tuple in, the helper's result
-    // out. It is a type function of its own, not another expansion of `Jvp`, and it is registered
-    // beside the `Jvp` application the forward rule set uses.
+    // The helper variant type: the value projection's ordinary parameters, then the tangent
+    // arguments the second argument's tuple names, and the helper's result out. It is a type
+    // function of its own, not another expansion of `Jvp`, and it is registered beside the `Jvp`
+    // application the forward rule set uses.
     camel::core::type::TypeCallType::registerTypeFunction(
         "JvpTangent",
         [](std::span<Type *const> arguments, std::string &error) -> Type * {
-            if (arguments.size() != 1 || arguments.front() == nullptr ||
-                arguments.front()->code() != TypeCode::Function) {
+            if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr ||
+                arguments[0]->code() != TypeCode::Function ||
+                arguments[1]->code() != TypeCode::Tuple) {
+                error = "it takes a function type and a tangent tuple";
+                return nullptr;
+            }
+            auto *function       = tt::as_ptr<FunctionType>(arguments[0]);
+            FunctionType *answer = jvpTangentSignature(function, arguments[1]);
+            if (answer == nullptr) {
+                error = function->toString() + " has no tangent signature for the tangent tuple";
+                return nullptr;
+            }
+            return answer;
+        });
+    // The constant-argument forms: `Jvp<F, m>` expands to `liftSignature(F, m)` and
+    // `JvpTangent<F, T, m>` to the helper signature with the same value segment. An application
+    // whose only constant is zero is answered by the type-only evaluators above, so an unmoved lift
+    // keeps the identity it had before the count existed.
+    camel::core::type::TypeCallType::registerValueTypeFunction(
+        "Jvp",
+        [](std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)
+            -> Type * {
+            if (arguments.size() != 1 || arguments[0] == nullptr ||
+                arguments[0]->code() != TypeCode::Function) {
                 error = "it takes one function type";
                 return nullptr;
             }
-            auto *function       = tt::as_ptr<FunctionType>(arguments.front());
-            FunctionType *answer = jvpTangentSignature(function);
+            if (values.size() != 1 || !values[0].isInt() || values[0].number < 0) {
+                error = "it takes the count of captures that move";
+                return nullptr;
+            }
+            auto *function     = tt::as_ptr<FunctionType>(arguments[0]);
+            const size_t moved = static_cast<size_t>(values[0].number);
+            if (moved > function->withTypesCount()) {
+                error = "it moves more captures than the function has";
+                return nullptr;
+            }
+            const uint32_t mask  = moved >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << moved) - 1U);
+            FunctionType *answer = liftSignature(function, mask);
             if (answer == nullptr) {
-                error = function->toString() + " has no tangent signature";
+                error = function->toString() + " has no lift";
+                return nullptr;
+            }
+            return answer;
+        });
+    camel::core::type::TypeCallType::registerValueTypeFunction(
+        "JvpTangent",
+        [](std::span<Type *const> arguments, std::span<const TypeValue> values, std::string &error)
+            -> Type * {
+            if (arguments.size() != 2 || arguments[0] == nullptr || arguments[1] == nullptr ||
+                arguments[0]->code() != TypeCode::Function ||
+                arguments[1]->code() != TypeCode::Tuple) {
+                error = "it takes a function type and a tangent tuple";
+                return nullptr;
+            }
+            if (values.size() != 1 || !values[0].isInt() || values[0].number < 0) {
+                error = "it takes the count of captures that move";
+                return nullptr;
+            }
+            auto *function   = tt::as_ptr<FunctionType>(arguments[0]);
+            const auto moved = static_cast<uint32_t>(values[0].number);
+            if (moved > function->withTypesCount()) {
+                error = "it moves more captures than the function has";
+                return nullptr;
+            }
+            FunctionType *answer = jvpTangentSignature(function, arguments[1], moved);
+            if (answer == nullptr) {
+                error = function->toString() + " has no tangent signature for the tangent tuple";
                 return nullptr;
             }
             return answer;
