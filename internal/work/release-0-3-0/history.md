@@ -5648,3 +5648,33 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
   - **决策者**：`D-1219-12` ack taken；`D-1219-13` ack taken（批 4 已 20:13 起；merge-stalled=旧枝 step3）。`C-1216-232/233/234/235` 记卡。
   - **294** 20:52:14 起（`--publish`，尖 `e9578f4ad3`，对 292 表，job `20261219-125214-e9578f4a`）。队列：294 落 → 文档批（本页+backlog+item.toml）→ probes 小批 → 批 6（222＋220/221 各自绿）→ 295。
   - **留存清理（同批）**：internal 到 300/85000 上限——删 backlog 里 12-01 及以前的完成行 295 条（内容在 git）；12-19 两页报点并为一页 `2026-12-19-coordinator.cn.md`（`internal/reports/README.md` 重生成）；读后 299 文件 / 84639 行。
+
+### 2026-12-19 21:10–21:40（协调者）
+
+- **294（工具编号 293）读完**：`[done] new red and new crash`，未发布、记录未落（develop `31794d669b`、integration `e9578f4ad3`）。新崩=新红 `modules.rewrite_function/rewrite_function.ordered_explain` SIGSEGV（rc=139，850.54 ms；`why_not` 走 default 策略时；栈 `rewrite.cmo`→`invokeNativeOperator`→`callBorrowed`；292/293 尖绿、本轮未改用例）。231 旧崩不复现（`loop_gradient.for_while.fvm` 回 exit 1 与 292 表一致）。归因倾向 A（`1901e7738d`/`e3c18be380`）；seat-2 用 `modules.rewrite_function` 计划在 `08c5104f2a`(仅 231) vs `ab066fe9e5`(A) 二分（2 次合并位构建）。
+- **missing 3 条**：292 基表（尖 `31794d669b`，测于 12-18 17:07）的旧名；opt.edges 两条测的是 core-no-publish P0 删掉的提交间冲突合并（删得对）；`static_call_unknown_value` 现为 4 后端 behavior 用例且 PASS（223b 重写）→ 补 moved-entries removed 声明（卡 `C-1216-238`，派 `lane-prl-each`，0 构建）。
+- **`D-1219-14`（236）**：开卡、派 `lane-moved-witness`（树 `rule-engine-step3`、枝 `lane/rule-engine-static-failure-rollback`）；21:2x 零构建报告 + 四点裁定（按应用展开/`applyKernel` 共用完整 expander/本路径去 “left as written” 警告/用例与点名计划）。
+- **`D-1219-15`**：认 237 排 236 前、二分照做、FE-5 起；缺席 3 条补声明；`D-1219-14` 加塞按默认开工（10 分钟无回复）后获确认。**`C-1216-237`** 开卡派 `lane-moved-witness`（新枝 `lane/rule-engine-default-explain-crash`）；判据 `modules.rewrite_function` 整计划绿 + 7 条规则点名计划对 292 表 0 新红 0 新崩；≤2 Releases。
+- **`C-1216-157`**：零构建核查发现 A 的 const 规则形参只接运行期（`rewrite/module.cpp` `installBoundSpecialization`），编译期转置遍 `rule_expand.cpp:1544-1555` 无 bound、`rule_templates.cpp` 无 binding 只造 baseOnly 占位 RHS；裁：157 扩为“转置遍绑定 const 规则形参 + 两律/用例/计划”（同设计补编译期那半；≤2 Releases；不动运行期/transpose 语义）；派 `lane-kernel-tidy` 先交 0-build 清单。
+- **文档批** pushed：`44423ced52`（合并；`d28ffbeaa8` 文档提交；钩子 `check-process-traces-commits` 拒了含卡号/派工号/枝名/“coordinator” 的旧说明，改本地未推提交说明后通过）。
+- **FE-5**：`lane-rule-engine-b` 零构建落地已核，按默认批准开工（`inProgressReach_` Build 1 按单位保留；before 用 FE-0a 子集；2 Releases；从 `e9578f4ad3` 起）。
+- 队列：probes 小批（`a7efc21ab4`，builds 0）→ 若 238 已交回则它先落（builds 0）→ 批 6（222/220/221）→ 237 落 → 236 → 295。
+
+### 2026-12-19 21:45–22:10（协调者）
+
+- **批 6**（222@e46586278 → 220@8da1d54d12 → 221@714a718b4d，base 3c5a8cc9ca）21:26 起（seat-1）；21:45 在 host 重生成生成物/AST 哈希，落点待报。probes 落点 **3c5a8cc9ca**（21:25；只 test/ 9 文件 +154/−2；批内为 AST 重生成做过 1 次 178.8 s 宿主构建、编译本身 0）。
+- **237（C-1216-237）**：gdb 坐实根因——whyNot 的 Op 递归 walk 误用外层 inds（应为形参 state），A 的 whyNot 试 build 拿到未绑定  → lookupOrAdd 读 kInvalidNodeRef；旧 walk 缺陷 6e32313629f，A 的 trial 引入崩溃回归（与二分一致）。放行最小修复（writings_diag.cpp 4 处 inds→state），lane-moved-witness 修读中。
+- **238（C-1216-238）**：lane-prl-each 交回 6cac2a4c39（底 3c5a8cc9ca，只改 	est/selection/moved-entries.json +15 行，三条 plain removed：opt.edges 两条 + compile.static_expansion/static_call_unknown_value）；checker exit 0、heading 1 条（“declared gone, a plan still defines it”——同名条目仍以 4 后端副本在计划里）；**裁 (a)**：接受 heading、不加 split、不动工具，why 写明同名条目以四后端副本运行；等批 6 落点换底交最终 sha。
+- **FE-2 基 + S0 读数（lane-fmt）**：基读数 0 构建（-NoBuild 复用 build-2 指纹 470a8d57a8f，load 53.94）：fast 9134 总/8849 过/190 红/90 skip/62 build-skip/5 known/1 崩；对 292 表 0 新红；基红不在 292 表的 6 条 = 5 条 -NoBuild 布局红（带 build 转绿）+ ewrite_function.ordered_explain 崩（= C-1216-237，非 FE-2）。S0（5a47275900，1 次 Release）：185 红、0 新红 vs 基、0 新崩、5 条布局红转绿；快照 4420 例 4416 same/4 different、图 0 差；4 条归因 = 2 条 stdlib 诊断 path 拼写（安装位置差）+ 2 条 ExpressionNestedTooDeep 字符位置随 native 栈布局（用例均 pass）；install 前缀归一后 4418 same/2 different。**S0 收**（D-1219-17 认 4 条为环境差、比对脚本归一安装前缀）。
+- **D-1219-17**：FE-2 名字层取 **(a)**——先补 FE-1 尾巴：declare 里建解析表那部分（登记声明、模块与导入的名字层）挪到名字解析阶段，表先于类型检查就绪，建图只读、GIR 四张作用域表只为查名的部分删；(b)(c) 不做。派 lane-prl-each（FE-1 作者），枝 lane/release-0-3-0-fe1-name-phase（树 rity-limit，238 交回/批 6 落点后起），先 0-build 清单、≤2 Releases、快照 0 图差 0 诊断差。lane-fmt：S0 换底复读口径（新基 state 用 -NoBuild，拒则停报；rebase 后 1 次 Release 读 S0-on-新基，与新基 state 比）；S1 先做名字无关切片（表达式类型 + 期望类型控制流传播）。
+- **157 D4 判定 + D-1219-18**：A 的 static RHS 不物化 int[]（isConstantKind 只认 Int/Float/Bool/String、llowComposite 只加 Struct/Tuple、static for 只收 Tuple、ange->map 无求值路径、dataOfConstantSlot 无 Array）→ 草案 static 数组前提不成立；决策者：static 界面负责人 12-18 已定（数组/元组/结构都是值、结果同运行期），缺口是求值器实现 → **开 C-1216-239“造图时求值器收数组常量”**交 lane-kernel-tidy（枝 lane/release-0-3-0-const-array，≤3 Releases；含 oldCheckResultType 的 ResultNotConstantKind 退回运行期改成编译错）。**157 先落入口半刀**（A 组 staticBindings(by-name) + provider 重载、dataOfConstantSlot 移组、运行期 ewrite/module.cpp:978-1063 改调 provider；不动 ule_expand/转置遍/两律/用例），T∘T/两律/用例等 239 落点、不改草案写法。
+- **决策者**：D-1219-15/16/17/18 已 ack taken；D-1219-14 加塞按默认开工后获 D-1219-15 追认。
+- 文档本地提交：15233038e1（卡 238、237/236/157 状态）与本笔，待推（下次报点/批后）。
+
+### 2026-12-19 22:00–22:20（协调者）
+
+- **批 6 第一趟被钩子拒**（21:26–21:39，222@e46586278→220@8da1d54d12→221@714a718b4d，基 3c5a8cc9ca）：build 绿（613a599、755.8 s、BUILD_EXIT=0）但推被拒——未推、尖不动、exit=3（按到达检查拒记）。因：生成步骤 generate-pass-kernel-registry --check 先 exit 1 → regen 把 test 旁表 .h 的 kernelCount 138→137 却未入提交（generated-files.json 漏 test 两文件）→ 1 dirty → uildsCommitAlone=false → 无 camel-built；且批末 checkout 会丢掉 137 版。决策者 **D-1219-19** 修清单（fsh-dev 6546919845），**D-1219-20** 把 rewrite 两条也归到该生成器（fsh-dev 66c7d27b52，八文件全列，随下批）。
+- **批 6b 落**（21:55–22:02，fsh-dev 6546919845→222→220→221）：**254ec41564bd09425c8870c43ba7606c774dbaa5**；merged 4、builds 1（81.9 s 增量）、total 560.8 s、pushed yes、EXIT=0；第二父核对四枝 ✓；生成提交 c4ef69a38a（test 表 138→137，build 树 clean、camel-built/c4ef69a38a → 254ec41564 carried-from）与 254ec41564（camel-for-ai-diagnostics.md 3 行 + coverage-table.json 1416 行）；moved-entries 8712→8713（+3 222 新条目、−2 221 删行、2 moved：egistry_and_store→store_and_closure、acts.inspect_both_libraries→facts.inspect_one_library）；guards 全在基线内；tip 上 generate-pass-kernel-registry --check exit 0。归属已验（五个枝尖皆 ancestor、ls-remote 同 sha）。
+- **交回**：237 137cb06cdd（4 行；modules.rewrite_function 5/5、ordered_explain 51.43 ms；8 点名 331/268/2 旧/0 崩；1 Release）；238 6b96a662f3（checker 0/0/0 + 1 heading；换底待新尖）；157 入口半刀 146e140ae21（9 点名 609/441/13 旧/0 崩；1 Release）；FE-5 Build 1 c37c81ebb（1 Release；26 点名 278/263/2 旧/0 崩；快照 180 same/1 only-after）；FE-1 尾巴 0-build 清单（R1=A/R2a/R3 接；D-1219-21 硬要求导出集合只算一处，declare 读表不重判）。
+- **读/裁**：R1–R3 我裁后决策者 D-1219-21 追认；FE-5 Build 2 读点数改为点名计划（不跑整树快层，规则 27）、第 2 次 Release、code-size 降回基线。
+- **队列**：238（0 构建小批）→ 批 7：237 + 157 入口半刀（各换底+预留复读，编 1 次；带 fsh-dev 66c7d27b52）→ 236（237 落点后）→ FE-1 尾巴 → S1；295 等 237 落点。
