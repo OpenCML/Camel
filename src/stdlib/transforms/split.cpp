@@ -1246,21 +1246,41 @@ residualsOf(const rt::GCGraph &lifted, const rt::Program *program, std::string *
             if (lateType == nullptr && lateCallee != nullptr) {
                 lateType = lateCallee->funcType();
             }
-            const std::vector<size_t> valuePorts = valuePortsOf(lateType);
-            if (valuePorts.empty() && ordinary > 0) {
-                if (why != nullptr) {
-                    *why = "a call the backward half computes after the cut passes " +
-                           std::to_string(ordinary) +
-                           " ordinary arguments, and its callee's type does not state the "
-                           "seam the tangents stand behind: " +
-                           (lateCallee != nullptr ? lateCallee->name()
-                                                  : std::string("a function value"));
+            if (isLiftedCalleeType(lateType)) {
+                const auto layout = liftedCallLayoutOf(lateType, ordinary);
+                if (!layout.has_value()) {
+                    if (why != nullptr) {
+                        *why = "a call the backward half computes after the cut passes " +
+                               std::to_string(ordinary) +
+                               " ordinary arguments, and its callee's type does not state the "
+                               "seam the tangents stand behind: " +
+                               (lateCallee != nullptr ? lateCallee->name()
+                                                      : std::string("a function value"));
+                    }
+                    return false;
                 }
-                return false;
-            }
-            for (size_t port : valuePorts) {
-                if (port < ordinary) {
-                    onward.push_back(arguments[port]);
+                for (size_t port = 0; port < layout->valueCount; ++port) {
+                    if (port < ordinary) {
+                        onward.push_back(arguments[port]);
+                    }
+                }
+            } else {
+                const std::vector<size_t> valuePorts = valuePortsOf(lateType);
+                if (valuePorts.empty() && ordinary > 0) {
+                    if (why != nullptr) {
+                        *why = "a call the backward half computes after the cut passes " +
+                               std::to_string(ordinary) +
+                               " ordinary arguments, and its callee's type does not state the "
+                               "seam the tangents stand behind: " +
+                               (lateCallee != nullptr ? lateCallee->name()
+                                                      : std::string("a function value"));
+                    }
+                    return false;
+                }
+                for (size_t port : valuePorts) {
+                    if (port < ordinary) {
+                        onward.push_back(arguments[port]);
+                    }
                 }
             }
             for (size_t i = ordinary; i < arguments.size(); ++i) {
@@ -2538,14 +2558,28 @@ pairCallValueInputsOf(const rt::GCGraph &function, const rt::Program *program, g
         const rt::GCGraph *callee = calleeGraphOf(function, program, ref);
         liftedType                = callee != nullptr ? callee->funcType() : function.funcType();
     }
-    const std::vector<size_t> valuePorts = valuePortsOf(liftedType);
-    if (valuePorts.empty()) {
-        return all;
-    }
+    const size_t withCount = callCarriesOf(function, ref).size();
+    const size_t ordinary  = all.size() > withCount ? all.size() - withCount : 0;
     std::vector<gc_node_ref_t> values;
-    for (size_t port : valuePorts) {
-        if (port < all.size()) {
-            values.push_back(all[port]);
+    if (isLiftedCalleeType(liftedType)) {
+        const auto layout = liftedCallLayoutOf(liftedType, ordinary);
+        if (!layout.has_value()) {
+            return all;
+        }
+        for (size_t port = 0; port < layout->valueCount; ++port) {
+            if (port < all.size()) {
+                values.push_back(all[port]);
+            }
+        }
+    } else {
+        const std::vector<size_t> valuePorts = valuePortsOf(liftedType);
+        if (valuePorts.empty()) {
+            return all;
+        }
+        for (size_t port : valuePorts) {
+            if (port < all.size()) {
+                values.push_back(all[port]);
+            }
         }
     }
     for (gc_node_ref_t input : callCarriesOf(function, ref)) {

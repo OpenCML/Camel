@@ -266,6 +266,16 @@ namespace {
 /// of values, so the expansion is built from the first `movingCount` positions. A function whose
 /// lift has an empty parameter list has no values.
 std::optional<size_t> liftedValueCountOf(const FunctionType *function, size_t movingCount) {
+    if (function == nullptr || movingCount > function->withTypesCount()) {
+        return std::nullopt;
+    }
+    // The lift law puts the ordinary parameters first and the moved captures after them. A
+    // value-only projection with no parameters has an empty value segment even when its lift has
+    // nothing to build: a helper variant whose every argument is linear is such a projection, and
+    // its label is still a `JvpTangent<F, T>` with no values before `T`.
+    if (function->normTypesCount() == 0 && movingCount == 0) {
+        return size_t(0);
+    }
     const uint32_t movingMask =
         movingCount >= 32 ? 0xFFFFFFFFu : ((uint32_t(1) << movingCount) - 1U);
     FunctionType *const lifted = liftSignature(const_cast<FunctionType *>(function), movingMask);
