@@ -123,7 +123,7 @@ import { judgeReading, layerChange, splitBaselineReds } from './lib/promotion-co
 import { releaseRefusal } from './lib/promotion-build.mjs'
 import { readingProblems } from './lib/promotion-reading.mjs'
 import { nextPromotionNumber } from './lib/promotion-number.mjs'
-import { dropOldPromotionRecords } from './lib/promotion-retention.mjs'
+import { dropOldPromotionRecords, KEEP as RETENTION_KEEP } from './lib/promotion-retention.mjs'
 import { commitDurationsOnBranch } from './lib/durations-commit.mjs'
 import { landRecords, mergeRecordsOntoTip } from './lib/records-landing.mjs'
 import {
@@ -2805,7 +2805,7 @@ async function publish({ config, repo, tip, dir, out, names, promotion, recordBr
     )
     // Said only once the publish has happened: the commit that carries the deletion is the one that
     // just landed, so a line here is a deletion the tree will see, not one a tree dropped on the floor.
-    for (const number of retired) appendLog(dir, `retention: dropped promotion ${number} (3 kept)`)
+    for (const number of retired) appendLog(dir, `retention: dropped promotion ${number} (${RETENTION_KEEP} kept)`)
 }
 
 /**
