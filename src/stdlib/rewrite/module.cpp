@@ -2024,9 +2024,10 @@ class RewriteStaticArgs final : public ArgsView {
 
 /// Folds a static operator call (`op(x, y)` whose callee is matched as an operator) when all its
 /// operands are constants. The operator is the one node's record names, and its kernel is run with
-/// the operands as static slots; a step that cannot be done returns the reason instead of
-/// warning, so the application that wrote the `static` call is void and `why_not` can name it
-/// (design principles 3.9, 6.5). The result is a constant node in the draft.
+/// the operands as static slots; a step that cannot be done returns the reason, so the application
+/// that wrote the `static` call is void and `why_not` can name it (design principles 3.9, 6.5). A
+/// kernel that faults when evaluated warns once, as fold does (design principles 3.9). The result
+/// is a constant node in the draft.
 camel::runtime::StaticExpansion foldStaticOperator(
     Context &ctx, camel::runtime::DraftWritings &writings, camel::runtime::gc_node_ref_t node) {
     const auto failed = [](std::string reason) {
@@ -2089,6 +2090,11 @@ camel::runtime::StaticExpansion foldStaticOperator(
     try {
         result = kernel(with, norm, ctx);
     } catch (const camel::core::error::RuntimeFault &fault) {
+        raisePassWarning(
+            ctx,
+            camel::core::error::RuntimeDiag::ConstantExpressionFaults,
+            draft.nodeOrigin(node),
+            fault.what());
         return failed(std::format("static operator fold: the operator faulted: {}", fault.what()));
     } catch (...) {
         return failed("static operator fold: the operator raised an error");
