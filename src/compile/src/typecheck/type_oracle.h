@@ -21,13 +21,17 @@ class TypeOracle {
     virtual ~TypeOracle() = default;
 
     /// The type of an expression a written type asks about (`typeof e`), without building a graph.
-    /// Null when this stage cannot state it.
-    virtual camel::core::type::Type *typeOfExpression(const gct::Node *expression) = 0;
+    /// Null when this stage cannot state it. `candidate` and `known` are the declaration and the
+    /// values a use has fixed, for the stages that resolve a generic or `constas` type.
+    virtual camel::core::type::Type *typeOfExpression(
+        const gct::Node *expression, const Candidate *candidate = nullptr,
+        const ConstantBindings *known = nullptr) = 0;
 
     /// `type` with its `typeof` placeholders and pure type-level applications resolved as far as
     /// this stage can; null when a part cannot be stated.
-    virtual camel::core::type::Type *
-    resolveType(camel::core::type::Type *type, const gct::Node *writtenAt) = 0;
+    virtual camel::core::type::Type *resolveType(
+        camel::core::type::Type *type, const gct::Node *writtenAt,
+        const Candidate *candidate = nullptr, const ConstantBindings *known = nullptr) = 0;
 };
 
 /// A pure type-layer evaluation: a type call whose arguments are concrete and contain no guarded

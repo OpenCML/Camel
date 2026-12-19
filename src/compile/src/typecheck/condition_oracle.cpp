@@ -143,7 +143,12 @@ OracleAnswer literalAnswer(const gct::Node *node) {
 
 } // namespace
 
-OracleAnswer literalCondition(const gct::Node *condition) { return literalAnswer(condition); }
+OracleAnswer literalCondition(
+    const gct::Node *condition, const Candidate *candidate, const ConstantBindings *known) {
+    (void)candidate;
+    (void)known;
+    return literalAnswer(condition);
+}
 
 bool literalConstant(const gct::Node *node, ConstValue &value) {
     if (node == nullptr || node->type() != gct::NodeKind::DATA || node->data() == nullptr) {

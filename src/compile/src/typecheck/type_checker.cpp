@@ -47,10 +47,12 @@
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/type.h"
 #include "candidate_source.h"
@@ -81,6 +83,22 @@ using camel::core::type::TypeCode;
 bool isConcrete(Type *type) {
     return type != nullptr && !camel::core::type::containsTypeVar(type) &&
            !camel::core::type::containsTypeCall(type) && !gct::hasTypeOfPlaceholder(type);
+}
+
+/// The type a `try` block's exit has (`Builder`'s `tryBlockExitType`, builder_helpers.h): a stream
+/// body's fallible result, an already-fallible tuple, or the body's value boxed as fallible.
+Type *tryBlockExitType(Type *bodyResult) {
+    if (bodyResult == nullptr) {
+        return nullptr;
+    }
+    if (camel::core::type::asStreamType(bodyResult) != nullptr) {
+        return camel::execute::faultIsolationResultType(bodyResult);
+    }
+    if (bodyResult->code() == TypeCode::Tuple &&
+        tt::as_ptr<camel::core::type::TupleType>(bodyResult)->isFallible()) {
+        return bodyResult;
+    }
+    return camel::core::type::TupleType::fallible(bodyResult);
 }
 
 /// Whether a position of this type takes no value (the graph builder's `isVoidGraphExitType`).
@@ -226,10 +244,17 @@ struct TypeChecker::Impl {
     /// the normal pass walked is in `walkedBodies_`, while a body checked on demand is walked into
     /// the private overlay, never into the tree, and its records never reach the graph builder.
     struct FunctionFacts {
+        /// Unknown: not checked yet. Checking: a body is being walked (a repeat request is a
+        /// recursion hit). Checked: a usable exit type is cached (`exitType` non-null; `openExit`
+        /// says the body's open exit is `T!`). Failed: checked, no usable type; a later request
+        /// reads the cache as unknown rather than retrying or inventing a type.
         enum class State { Unknown, Checking, Checked, Failed };
         State state       = State::Unknown;
         Type *exitType    = nullptr;
-        bool inconclusive = false;
+        bool openExit     = false; // the cached exit is the inferred `T!` of a `try` body
+        bool sawRecursion = false; // an unwritten exit met its own body on the stack
+        bool inconclusive = false; // the body's records did not state one type
+        bool failed       = false; // Failed: no usable type (see `inconclusive` and `sawRecursion`)
     };
     std::unordered_map<const gct::Node *, FunctionFacts> functionFacts_;
     std::unordered_set<const gct::Node *> walkedBodies_;
@@ -245,6 +270,7 @@ struct TypeChecker::Impl {
     size_t inferredCount_  = 0;
     size_t typeofResolved_ = 0;
     size_t typeofUnknown_  = 0;
+    size_t typeofOverlayWalks_ = 0;
 
     /// Where a node stands: the graph builder's expected-type channel (`expectedValueType_`), the
     /// block it is written in, and whether anything takes its value.
@@ -349,7 +375,10 @@ struct TypeChecker::Impl {
           typed(&treeIn.typed()), candidates(candidatesIn) {}
 
     /// Where a node's record goes: the current tree's table in the normal pass, and the private
-    /// overlay for a node a body check on demand walks. A node of another tree is never written.
+    /// overlay for a node a body check on demand walks. A node that already has a record in its
+    /// owning tree is never written again by an overlay walk: the tree's record wins and the
+    /// overlay fills only nodes the tree has no record for. A node of another tree is never
+    /// written in that tree at all.
     gct::TypedTree::TypedNode *writableRecord(const gct::node_ptr_t &node) {
         if (node == nullptr) {
             return nullptr;
@@ -363,6 +392,11 @@ struct TypeChecker::Impl {
             return nullptr;
         }
         if (overlayDepth_ > 0) {
+            const gct::TypedTree::TypedNode *existing =
+                owner == &tree ? typed->find(id) : owner->typed().find(id);
+            if (existing != nullptr) {
+                return nullptr;
+            }
             return &overlay_[owner][id];
         }
         if (owner != &tree) {
@@ -517,17 +551,36 @@ struct TypeChecker::Impl {
     /// when no direct return is written. All of them must be concrete and the same type; `void`
     /// for a block with no value. Anything unreadable or differing leaves the type unknown (and
     /// `inconclusive` true): no placeholder type is ever invented.
-    void inferExitType(const gct::Node *func, Type *&exitType, bool &inconclusive) {
+    void inferExitType(
+        const gct::Node *func, Type *&exitType, bool &inconclusive, bool &openExit,
+        bool dropsBodyValue) {
         exitType     = nullptr;
         inconclusive = false;
+        openExit     = false;
         if (func == nullptr || func->size() < 2 || func->at(1) == nullptr) {
             return;
         }
+        const gct::Tree *owner      = gct::Tree::of(func);
+        const bool tryBlock         = owner != nullptr && owner->isTryBlock(func);
         const gct::node_ptr_t &body = func->at(1);
         if (body->type() != gct::NodeKind::EXEC) {
-            Type *type = recordedTypeOf(body);
-            if (isConcrete(type)) {
+            if (dropsBodyValue) {
+                exitType = Type::Void();
+            } else if (Type *type = recordedTypeOf(body); isConcrete(type)) {
                 exitType = type;
+            }
+            if (tryBlock && exitType != nullptr) {
+                if (dropsBodyValue || takesNoValue(exitType)) {
+                    exitType     = nullptr;
+                    inconclusive = true;
+                    return;
+                }
+                exitType = tryBlockExitType(exitType);
+                if (exitType == nullptr) {
+                    inconclusive = true;
+                    return;
+                }
+                openExit = true;
             }
             return;
         }
@@ -574,7 +627,7 @@ struct TypeChecker::Impl {
         if (returned) {
             // Only the direct returns state the exit type.
         } else if (tailSeen && tail != nullptr) {
-            add(tail);
+            add(dropsBodyValue ? Type::Void() : tail);
         } else if (!tailSeen) {
             add(Type::Void()); // an empty block, or one of declarations only
         } else {
@@ -590,6 +643,42 @@ struct TypeChecker::Impl {
             return;
         }
         exitType = chosen;
+        if (tryBlock) {
+            if (dropsBodyValue || takesNoValue(exitType)) {
+                exitType     = nullptr;
+                inconclusive = true;
+                return;
+            }
+            exitType = tryBlockExitType(exitType);
+            if (exitType == nullptr) {
+                inconclusive = true;
+                return;
+            }
+            openExit = true;
+        }
+    }
+
+    /// Write one function's fact at the one place all three routes count it: the normal walk, an
+    /// on-demand body check and a cross-tree read. `facts` counts every record; `inferred` counts a
+    /// usable exit type (a written one or one inferred from the body, `openExit` included);
+    /// `inconclusive` counts a record with no usable type.
+    void storeFunctionFacts(
+        const gct::Node *func, Type *exitType, bool openExit, bool sawRecursion,
+        bool inconclusive) {
+        auto &facts = functionFacts_[func];
+        facts.state =
+            exitType != nullptr ? FunctionFacts::State::Checked : FunctionFacts::State::Failed;
+        facts.exitType     = exitType;
+        facts.openExit     = exitType != nullptr && openExit;
+        facts.sawRecursion = sawRecursion;
+        facts.inconclusive = exitType == nullptr || inconclusive;
+        facts.failed       = exitType == nullptr;
+        ++factsCount_;
+        if (exitType != nullptr) {
+            ++inferredCount_;
+        } else {
+            ++inconclusive_;
+        }
     }
 
     /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
@@ -663,12 +752,30 @@ struct TypeChecker::Impl {
         Type *declared =
             func->size() > 0 && func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
         auto *funcType = camel::core::type::asFunctionType(declared);
-        if (funcType != nullptr && funcType->hasExitType() && isConcrete(funcType->exitType())) {
+        // The same shapes the normal walk and the on-demand body check leave out: a rest,
+        // `constas`, `with`-rest or headed generic body is not read here, and no fact is written
+        // or counted for it.
+        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
+            funcType->hasConstas() || funcType->hasWithRest() || gct::Tree::of(func) == nullptr ||
+            gct::Tree::of(func)->headTypeParamsOf(func) != nullptr) {
+            return nullptr;
+        }
+        if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding()) {
+            return nullptr;
+        }
+        if (funcType->hasExitType() && isConcrete(funcType->exitType())) {
             return funcType->exitType();
         }
         if (const auto found = functionFacts_.find(func); found != functionFacts_.end()) {
             if (found->second.state == FunctionFacts::State::Checking) {
                 ++recursionHits_;
+                // The unwritten exit of every body on the stack is part of this cycle: none of
+                // them may cache a type read before the cycle closed.
+                for (auto &entry : functionFacts_) {
+                    if (entry.second.state == FunctionFacts::State::Checking) {
+                        entry.second.sawRecursion = true;
+                    }
+                }
                 return nullptr;
             }
             if (found->second.state == FunctionFacts::State::Checked ||
@@ -689,17 +796,19 @@ struct TypeChecker::Impl {
             }
             Type *exitType    = nullptr;
             bool inconclusive = false;
-            inferExitType(func, exitType, inconclusive);
+            bool openExit     = false;
+            inferExitType(func, exitType, inconclusive, openExit, false);
+            if (inconclusive) {
+                exitType = nullptr;
+                openExit = false;
+            }
+            storeFunctionFacts(func, exitType, openExit, false, inconclusive);
             return exitType;
         }
-        auto &facts = functionFacts_[func];
-        facts.state = FunctionFacts::State::Checking;
+        auto &started        = functionFacts_[func];
+        started.state        = FunctionFacts::State::Checking;
+        started.sawRecursion = false;
         if (!walkedBodies_.contains(func)) {
-            if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding() ||
-                funcType == nullptr || !isConcrete(declared)) {
-                facts.state = FunctionFacts::State::Failed;
-                return nullptr;
-            }
             ++overlayWalks_;
             ++overlayDepth_;
             checkFunctionBody(func);
@@ -707,17 +816,18 @@ struct TypeChecker::Impl {
         }
         Type *exitType    = nullptr;
         bool inconclusive = false;
-        inferExitType(func, exitType, inconclusive);
-        if (inconclusive) {
-            ++inconclusive_;
+        bool openExit     = false;
+        inferExitType(func, exitType, inconclusive, openExit, false);
+        const bool sawRecursion = functionFacts_[func].sawRecursion;
+        if (sawRecursion) {
+            exitType     = nullptr;
+            openExit     = false;
+            inconclusive = true;
+        } else if (inconclusive) {
+            exitType = nullptr;
+            openExit = false;
         }
-        ++factsCount_;
-        if (exitType != nullptr) {
-            ++inferredCount_;
-        }
-        facts.state        = FunctionFacts::State::Checked;
-        facts.exitType     = exitType;
-        facts.inconclusive = inconclusive;
+        storeFunctionFacts(func, exitType, openExit, sawRecursion, inconclusive);
         return exitType;
     }
 
@@ -742,7 +852,7 @@ struct TypeChecker::Impl {
             ++typeofUnknown_;
             return nullptr;
         }
-        ++overlayWalks_;
+        ++typeofOverlayWalks_;
         ++overlayDepth_;
         {
             ScopeGuard scope(*this);
@@ -1874,16 +1984,31 @@ struct TypeChecker::Impl {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
-        auto &facts = functionFacts_[node];
-        facts.state = FunctionFacts::State::Checking;
+        auto &started        = functionFacts_[node];
+        started.state        = FunctionFacts::State::Checking;
+        started.sawRecursion = false;
         walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
         bool inconclusive = false;
-        inferExitType(node, exitType, inconclusive);
-        facts.state        = FunctionFacts::State::Checked;
-        facts.exitType     = exitType;
-        facts.inconclusive = inconclusive;
+        bool openExit     = false;
+        inferExitType(node, exitType, inconclusive, openExit, dropsBodyValue);
+        const bool sawRecursion = functionFacts_[node].sawRecursion;
+        if (declaredExit != nullptr) {
+            // A written exit is the fact; the body's records do not override it.
+            exitType     = declaredExit;
+            openExit     = false;
+            inconclusive = false;
+        } else if (sawRecursion) {
+            // An unwritten exit that met its own body on the stack stays unknown.
+            exitType     = nullptr;
+            openExit     = false;
+            inconclusive = true;
+        } else if (inconclusive) {
+            exitType = nullptr;
+            openExit = false;
+        }
+        storeFunctionFacts(node, exitType, openExit, sawRecursion, inconclusive);
     }
 
     /// A `return`'s value stands in the position `Builder::expectedExitTypeHere` gives the exit:
@@ -2316,6 +2441,7 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.function.inferred", inferredCount_);
         camel::utils::phase::count("typecheck.typeof.resolved", typeofResolved_);
         camel::utils::phase::count("typecheck.typeof.unknown", typeofUnknown_);
+        camel::utils::phase::count("typecheck.typeof.overlay_walks", typeofOverlayWalks_);
     }
 };
 

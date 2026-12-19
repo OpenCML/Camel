@@ -266,36 +266,14 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
 
 std::vector<Candidate> OverloadCandidates::operatorCandidates(
     const camel::core::module::Module &user, const std::string &group) {
-    std::vector<Candidate> out;
-    if (group.empty()) {
-        return out;
-    }
-    Builder::OperatorOverloads set = builder_.operatorOverloadsOf(group);
-    for (const auto &graph : set.graphs) {
-        appendGraph(out, graph.get(), -1);
-    }
-    for (const auto &tmpl : set.templates) {
-        appendTemplate(out, tmpl.get(), -1);
-    }
-    if (set.ops != nullptr) {
-        const auto &rules = set.ops->resolvers();
-        for (size_t i = 0; i < rules.size(); ++i) {
-            Candidate candidate;
-            candidate.form         = Candidate::Form::OperatorRule;
-            candidate.native       = true;
-            candidate.nativeEntity = set.ops.get();
-            candidate.nativeRule   = rules[i].second.get();
-            candidate.operGroup    = set.ops.get();
-            candidate.signature =
-                rules[i].second != nullptr ? rules[i].second->fixedSignature() : nullptr;
-            candidate.ruleIndex = i;
-            candidate.ruleUri   = rules[i].first;
-            candidate.layer     = 4;
-            out.push_back(std::move(candidate));
-        }
-    }
+    // The checker runs before the graph builder declares this module's unit, scopes and operator
+    // templates, so the builder's operator tables are not a source the checker may read here.
+    // Declaration/entity-level operator candidates are not wired in this slice: report the layer
+    // as unwired instead of returning a partial set.
     (void)user;
-    return out;
+    (void)group;
+    camel::utils::phase::count("typecheck.candidates.operator_unwired", 1);
+    return {};
 }
 
 } // namespace camel::compile::gir

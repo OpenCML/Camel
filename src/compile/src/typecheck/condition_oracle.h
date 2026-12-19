@@ -25,17 +25,27 @@ class ConditionOracle {
 
     /// Whether `condition` is a compile-time `true` / `false`, or Unknown when this stage cannot
     /// decide it. The node is the condition a declaration wrote (not the FUNC's child).
-    virtual OracleAnswer condition(const gct::Node *condition) = 0;
+    /// `candidate` is the declaration whose condition this is (it names the `constas` parameters
+    /// and the type parameters the condition may read), and `known` carries the literal values and
+    /// type bindings a call has already fixed. S2's literal-only reading ignores both; the binding
+    /// stages fill them without changing this interface.
+    virtual OracleAnswer condition(
+        const gct::Node *condition, const Candidate *candidate = nullptr,
+        const ConstantBindings *known = nullptr) = 0;
 };
 
 /// The S2 reading: literal constants and the logical connectives over them. Everything else is
 /// Unknown; no graph builder is asked.
-OracleAnswer literalCondition(const gct::Node *condition);
+OracleAnswer literalCondition(
+    const gct::Node *condition, const Candidate *candidate = nullptr,
+    const ConstantBindings *known = nullptr);
 
 class LiteralConditionOracle final : public ConditionOracle {
   public:
-    OracleAnswer condition(const gct::Node *condition) override {
-        return literalCondition(condition);
+    OracleAnswer condition(
+        const gct::Node *condition, const Candidate *candidate = nullptr,
+        const ConstantBindings *known = nullptr) override {
+        return literalCondition(condition, candidate, known);
     }
 };
 

@@ -3,11 +3,13 @@
 
 /*
  * The graph builder's adapter for the overload resolver's candidate source: the one place that
- * reads what the program exports and the operator groups it gathered, and hands the checker
- * declaration-level candidates.
+ * reads what the program exports and the entities the prelude/built-ins carry, and hands the
+ * checker declaration-level candidates.
  *
  * It reads graphs only to name the declaration a graph was made from. No graph is handed back, no
- * graph is built, and nothing the graph builder later reads is changed.
+ * graph is built, and nothing the graph builder later reads is changed. The operator layer is not
+ * wired here: the checker runs before the builder declares this module's operator tables, so the
+ * operator entry reports `typecheck.candidates.operator_unwired` and returns no candidates.
  */
 
 #pragma once

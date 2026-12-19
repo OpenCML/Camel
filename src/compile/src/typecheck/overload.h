@@ -18,6 +18,7 @@
 #pragma once
 
 #include "camel/compile/gct/tree.h"
+#include "camel/core/type/typevar.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -69,6 +70,16 @@ struct ArgView {
 struct ConstValue {
     bool known            = false;
     const gct::Node *data = nullptr;
+};
+
+/// The values an oracle may assume known for one candidate: a `constas` parameter's literal or a
+/// generic candidate's known type arguments. Empty in S2's literal-only reading; the shape is here
+/// so the oracle interfaces do not change when the binding stages fill it.
+struct ConstantBindings {
+    std::vector<std::pair<std::string, ConstValue>> values;
+    camel::core::type::type_bindings_t types;
+
+    bool empty() const { return values.empty() && types.empty(); }
 };
 
 /// The explicit type arguments a use site writes (`f::<T, U>`), and the `with` types beside them.
