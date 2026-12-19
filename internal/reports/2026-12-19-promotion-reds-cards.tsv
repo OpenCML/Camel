@@ -119,11 +119,20 @@ mm.writings	rules.from_functions	C-1216-252
 # result 30); a new negative case (callee from a runtime argument or a read resource) keeps
 # FoldCallNotEvaluable and names the call and the construct it stopped at.
 compile.fold_calls	fold_calls.not_evaluable	C-1216-255
-# R1's third reading (2026-12-20 07:28, tip 19a11479e5, base ffc673bea5) has 181 reds: all 179 of
-# the 299 table, plus `runtime.range_function_value/range_function_value.element` (non-inlined prl
-# prints p=3,p=2,p=1,p=4 while nvm/fvm are `same True`; 299 passed; the second reading at load 36.7
-# failed the same way). Per D-1220-49 the prl output order must follow the graph's dependencies; an
-# order that changes with the load is a determinism defect, not a case to wave through. Owned by
-# C-1216-256 (root cause zero-build). R1's `modules.module_manifest/cache.rows` red was the test
-# expectation missing `pure`; R1's sixth commit fixes the expectation only (implementation correct).
+# R1's fourth reading (2026-12-20 07:44, tip 1718b31d65, base ffc673bea5) has 180 reds: the 179 of the
+# 299 table plus `runtime.range_function_value/range_function_value.element`; `modules.module_manifest/
+# cache.rows` is green after the expectation fix (sixth commit), `tools.facts` is the one carried
+# unread, no vanished, no crash. The range case fails on prl on any build: reproducing it directly
+# on the 299 install gives 6/6 failures, and the non-inlined GIR is byte-identical between the 299 and
+# R1 installs, so R1 changed nothing here.
+# Root cause (D-1220-51, which retracts D-1220-49 for this case): `prelude.cml` map/filter are `each`
+# (commit 5b158c89e2, 12-09), and principle 3.6 line 219 says a program that writes `each` accepts its
+# nondeterminism; EACH rounds have no dependence edge, so the print order inside the element function
+# is not specified. prl interleaving them is language-allowed; making prl run effectful EACH in index
+# order would add an order the program gave up. The fix is the test, owned by C-1216-256: ordered
+# prints use `foreach` (LOOP) or move outside the map and read results; if the case is about the
+# effect in a map body, compare one print per round (sorted or counted), with the same handling for
+# all three backends before the compare; `same True` stays as specified.
+# `docs/design-principles.cn.md:217` ("map/filter require pure") conflicts with 5b158c89e2; that is
+# a separate card, C-1216-257, owned by the project owner.
 runtime.range_function_value	range_function_value.element	C-1216-256
