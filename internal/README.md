@@ -178,3 +178,18 @@
 | `2026-12-17-value-repr-root-cause.cn.md` | 92 | 删（无引用） | 提交历史 |
 
 **数**：`internal/` 从 301 文件 / 84639 行（本节写前）降到 296 文件 / 约 84000 行（含本节）；`internal/reports/README.md` 由 `scripts/reports-index.mjs` 重生成。
+
+## 2026-12-20 internal 留存清理：四份 12-18 报点页（为 294 的记录落点让出行数）
+
+按「留存」表执行：报点页只当轮看，无引用、内容在提交历史里；六条是上限不是目标、能更早就更早。今天 12-20，本次不是到期清理，是 294 的 record 合并被 `check-internal-lines` 停住（合并树 85140/85000，超 140；文件 300/300 恰在帽上）——`promote.mjs publish` 的 record 落点被 pre-push 拒 5 次，`develop` 与 `promotion/294` 已发、record 留在 `record/promotion-294-cf0d2869f956`。
+
+**判据读数（12-20 02:20）**：四份在 `internal/`（除 reports 自身与索引）、`docs/`、`backlog.md` 均无命中（`git grep` 逐个 0 命中）；不动名单：12-19 两份报点页与被 history 点名的 12-18 afternoon/early 两份、`reports/README.md`、`*-promotion-reds-cards.tsv`、最近三次晋级记录（292、293 与将落的 294）。
+
+| 文件 | 行 | 判定 | 内容所在 |
+|---|---|---|---|
+| `2026-12-18-morning-coordinator.cn.md` | 74 | 删（无引用；报点页只当轮看） | 提交历史 |
+| `2026-12-18-forenoon-coordinator.cn.md` | 58 | 删（无引用；报点页只当轮看） | 提交历史 |
+| `2026-12-18-midday-coordinator.cn.md` | 78 | 删（无引用；报点页只当轮看） | 提交历史 |
+| `2026-12-18-evening-coordinator.cn.md` | 83 | 删（无引用；报点页只当轮看） | 提交历史 |
+
+**数**：`internal/` 从 300 文件 / 85002 行（含 12-20 02:10 文档笔的 +5 行）降到 296 文件 / 约 84710 行（含本节）；`internal/reports/README.md` 索引由 `scripts/reports-index.mjs` 重生成；`check-doc-links` 无断。清完待 294 的 record 合并（+143 行、文件净 0）→ 预计 296 文件 / 约 84850 行（cap 300 / 85000）。

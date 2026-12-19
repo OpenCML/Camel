@@ -5767,3 +5767,9 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 
 - **D-1220-9：C-1216-244 改口取“回滚也照样警告”**（决策者：上次 D-1219-14 ③“这条路径去掉警告”认错了——同一件事（已知常量的计算一定出故障）在 C++ fold（`generic.cpp:1847`）与 `txn.cpp:573` 都发 `ConstantExpressionFaults`，Camel 规则版不发就是同一类事两条规则；而且这条警告告诉用户“这个表达式每次求值都会故障”，回滚不回滚都成立）。**改法**：`foldStaticOperator` 的 `RuntimeFault` 故障路径——本次应用照样回滚并记 `why_not`（原则 6.5 不变），同时在该表达式处发一次 `ConstantExpressionFaults`（`fault.what()`）；操作数未知、被调者定不了这类“做不了”不发（那不是故障）。registry 说明不动，测试不动（8 条应转绿）。1 次构建；点名计划加 `modules.json_value` 与 `rules*`。**改派 `lane-prl-each`**（`lane/release-0-3-0-static-fold-warning`，基 = 当刻尖；原 test-only 指示撤回、若已动不提交）；296 照发（卡表已含 C-1216-244）。
 - **296 发布**：卡表两行已随文档批进尖 `1e5d0da9c9`；seat-2 起 `publish --job 20261219-164531-cf0d2869`。
+
+### 2026-12-20 02:15–02:35（协调者）
+
+- **296 发布（一半）**：`develop` 推成 `cf0d2869f956`、tag `promotion/294` 建好；卡表判定 8/8 由 C-1216-244 认领（读于 `1e5d0da9c9`，0 unowned）。**record 未落 integration**：`publish` 5 次落 record 合并均被 pre-push 拒 —— `check-internal-lines: 85140/85000（+140）`、`check-internal-files: 300/300`（帽上）；record 枝立着 `record/promotion-294-cf0d2869f956`（`030b62481b` record + `bcb02dd0d0` durations；durations 按 12-09 起的留存规则留在 record 枝、不进 reports 树）。`develop` 推时 `promotion-record` 检查（relaxed）报 `new-reds-unattributed`（读的是 record 的 `comparison.known_by_card` 空，非 `cards_at_publish`）——警告放行。
+- **留存清理（让出 140 行）**：删 4 份 12-18 报点页（morning/forenoon/midday/evening，无引用；`internal/README.md` 记账；reports 索引重生成）→ 文档笔 + 推 → seat-2 把 record 合并 `030b62481b` 落 integration（不碰代码）。**D-1220-9** 的 C-1216-244 交回：`bbf2110885`（+9/−3，`foldStaticOperator` 故障恢复警告），1 次 Release（`20261220_021246_66788_d1jz`，json_value 8 红转绿、rules 2 红逐名不变、`-Tier all` 另见 2 条既有慢红 C-1216-233/C-1210-831）→ 快层同口径复读 0 构建后进批 12。
+- **241 B 预报告**：N=512 准（GCT 计 Data 表达式层、GIR 只计表达式节点；Debug 按 Release 口径、不动 limits.cpp；现过例变错即停报）；`-Backends ''` 首条失败未耗票；在 A 尖上 1 次 Release，批 11 后换底。
