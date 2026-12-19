@@ -2818,6 +2818,9 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             row.localId            = static_cast<std::uint32_t>(i);
             row.programId          = programId;
             row.ownerModule        = rootModule;
+            row.parentProgramId =
+                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+            row.rootSubgraph       = true;
             row.installed          = programId != 0;
             row.fromCache          = true;
             const auto declaration = i < declaredIds.size()
