@@ -93,17 +93,17 @@ check(
 check(
     'the cache-hit manifest keeps the imported unit function rows',
     warm.stderr.includes(
-        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int pure overload=0'
     ),
     warm.stderr.slice(0, 4000)
 )
 check(
     'the source and cache-hit function rows carry the same overload ordinal',
     cold.stderr.includes(
-        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+        'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int pure overload=0'
     ) &&
         warm.stderr.includes(
-            'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int overload=0'
+            'ManifestFunction module=@entry/lib.cml qualifiedName=lib::scale signature=(x: int) => int pure overload=0'
         ),
     warm.stderr.slice(0, 4000)
 )
