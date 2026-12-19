@@ -229,6 +229,8 @@ const DEFAULTS = {
     // with it, and the lanes it was running are lost.
     waitTools: ['job_output'],
     heldDispatchMinutes: 2,
+    // How old the running turn is before a dispatch queued behind it is added to its context instead.
+    turnDeliverMinutes: 15,
     limits: {},
     // Where the pushed plugin is put and loaded from. The script that puts it there and the line it is
     // taken from are not paths of a checkout: a checkout's working tree may stand on another branch or
@@ -888,8 +890,41 @@ export function apply(ctx, rawConfig) {
             }
         }
     }
+    // A dispatch is queued for the next turn so that it does not interrupt the running one. A turn that
+    // runs on and on (each handback a lane sends continues it) never ends, and the dispatch never
+    // arrives. Once the running turn is turnDeliverMinutes old, a dispatch still queued behind it is
+    // taken out of the queue and added to the turn's context instead: it is read at the next step, and
+    // the turn is neither cancelled nor steered.
+    const deliverIntoLongTurns = () => {
+        const agent = target()
+        if (!agent || agent.status !== 'running') return
+        const started = since.get(String(agent.id))
+        const now = Date.now()
+        if (typeof started !== 'number' || now - started < (config.turnDeliverMinutes ?? 15) * 60_000) return
+        for (const entry of delivered.values()) {
+            if (entry.kind !== 'say' || !entry.messageId || superseded.has(entry.id) || !stillQueued(agent, entry.messageId)) continue
+            if (!agent.inbox.remove(entry.messageId)) continue
+            const minutes = Math.round((now - started) / 60_000)
+            const message = Object.freeze({
+                id: randomUUID(),
+                role: 'user',
+                source: Object.freeze({ kind: 'user' }),
+                content: Object.freeze([Object.freeze({ type: 'text', text: `[${config.sender} · ${entry.id}${entry.item ? ` · 事项 ${entry.item}` : ''} · 本轮已跑 ${minutes} 分钟，随这一步送达] ${entry.text}` })]),
+            })
+            agent.inject(message)
+            entry.messageId = message.id
+            entry.mode = 'injected'
+            record({ kind: 'injected', id: entry.id, at: now, turnMinutes: minutes })
+        }
+    }
+
     // Same rule as the beat below: a check that throws is logged, never left to stop the host.
     ctx.effect(() => ctx.timer.interval(() => {
+        try {
+            deliverIntoLongTurns()
+        } catch (error) {
+            ctx.logger && ctx.logger.warn(`camel-oversight: delivering into a long turn failed: ${error && error.message}`)
+        }
         try {
             checkBlocking()
         } catch (error) {
