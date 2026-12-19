@@ -81,6 +81,8 @@ extern std::vector<std::string> entryArgs;
 
 extern bool profile;
 extern bool noCache;
+/// --cache-dir <path>: the root the module cache writes under, "" for `__cmc__` beside each source.
+extern std::string cacheDir;
 extern bool semanticOnly;
 extern int maxThreads;
 /// --max-recursion-depth / --max-macro-depth: the limits given on the command line, 0 when the

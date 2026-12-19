@@ -4524,6 +4524,17 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
             args.splice(at, 0, '-t', String(budget))
         }
     }
+    // The module cache writes beside each source by default; a compiler case points it at the
+    // scratch directory the case already owns under `tmp/test`, so a plan leaves no `__cmc__` in
+    // the checkout and two runs of the same case start from the same cold cache. Written where the
+    // file is, like the two settings above, so a subcommand keeps its first place on the line; a
+    // case that names a cache root of its own keeps it.
+    const namesCacheDir = args.some((word) =>
+        word === '--cache-dir' || String(word).startsWith('--cache-dir='))
+    if (toolName === 'camel' && runsAProgram && !namesCacheDir && casePath) {
+        const at = args.indexOf(casePath)
+        if (at >= 0) args.splice(at, 0, '--cache-dir', scratch)
+    }
     const env = { ...process.env }
     env.CAMEL_TEST_TMPDIR = scratch
     // Before the test's own `envs`: a value the test writes for itself wins over the default.

@@ -9,6 +9,7 @@
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/graph/node_kind.h"
 #include "camel/runtime/program.h"
@@ -275,6 +276,43 @@ void validateNodeTypeForEncode(const TypeTable &types, const GCNode &node) {
 }
 
 std::uint32_t
+localTypeForEncode(const GraphBlockEncodeContext &context, TypeId id, const char *what) {
+    if (id == 0) {
+        return 0;
+    }
+    if (context.typeTable == nullptr) {
+        fail(std::format("{} names a type and the encoding has no unit type table", what));
+    }
+    std::uint32_t local = 0;
+    std::string detail;
+    if (!context.typeTable->indexOf(id, local, detail)) {
+        fail(std::format("{} cannot be described: {}", what, detail));
+    }
+    return local;
+}
+
+TypeId typeIdForDecode(
+    const GraphBlockLoadContext &context, std::uint32_t local, const TypeTable &types,
+    const char *what) {
+    if (local == 0) {
+        return 0;
+    }
+    if (local >= context.typeTable.size()) {
+        fail(
+            std::format(
+                "{} names local type {} and the unit body's type table holds {} entries",
+                what,
+                local,
+                context.typeTable.size() - (context.typeTable.empty() ? 0 : 1)));
+    }
+    const TypeId id = context.typeTable[local];
+    if (!types.holds(id)) {
+        fail(std::format("{} names a type the unit body's type table does not hold", what));
+    }
+    return id;
+}
+
+std::uint32_t
 refTokenForEncode(GraphId id, std::string_view what, const GraphBlockEncodeContext &context) {
     if (!isValid(id)) {
         return kGraphBlockRefNone;
@@ -376,8 +414,8 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
         meta,
         refTokenForEncode(graph.typeSpecializationRoot(), "type-specialization root", context));
     appendU32(meta, refTokenForEncode(graph.outerGraphId(), "owner", context));
-    appendU32(meta, funcTypeId);
-    appendU32(meta, closureTypeId);
+    appendU32(meta, localTypeForEncode(context, funcTypeId, "the graph's function type"));
+    appendU32(meta, localTypeForEncode(context, closureTypeId, "the graph's closure type"));
     appendU32(meta, graph.entryNodeRef());
     appendU32(meta, graph.exitNodeRef());
     appendU32(meta, graph.outputNodeRef());
@@ -403,9 +441,10 @@ encodeMeta(const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTab
 }
 
 std::string encodeNodes(
-    const GCGraph &graph, TypeTable &types, std::vector<std::uint32_t> &inputs,
-    std::vector<gc_payload_word_t> &payloadWords, std::vector<std::uint32_t> &permissions,
-    std::vector<std::uint32_t> &attrs, std::vector<std::uint32_t> &nodeRegions) {
+    const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTable &types,
+    std::vector<std::uint32_t> &inputs, std::vector<gc_payload_word_t> &payloadWords,
+    std::vector<std::uint32_t> &permissions, std::vector<std::uint32_t> &attrs,
+    std::vector<std::uint32_t> &nodeRegions) {
     const std::uint32_t nodeCount = graph.nodeCount();
     if (nodeCount > kCountCeiling) {
         fail("the graph has more node places than this block format counts");
@@ -495,9 +534,20 @@ std::string encodeNodes(
                 if (body->signature != 0 && !types.holds(body->signature)) {
                     fail("an operator node names a signature type outside the type table");
                 }
+                const TypeId signature = body->signature;
                 // The implementation pointer is a scheduler cache. The operator id and signature
-                // are the node's content; the block writes no process address.
+                // are the node's content; the block writes no process address and names the
+                // signature by its index in the unit body's type table.
                 words[0] = 0;
+                if (signature != 0) {
+                    const std::uint32_t local =
+                        localTypeForEncode(context, signature, "an operator's chosen signature");
+                    std::memcpy(
+                        reinterpret_cast<std::byte *>(words.data()) +
+                            offsetof(GCOperBody, signature),
+                        &local,
+                        sizeof(local));
+                }
             } break;
             case NodeBody::FuncRef: {
                 if (words.size() != 1) {
@@ -521,7 +571,7 @@ std::string encodeNodes(
         wire.flags       = node->flags;
         wire.tangentArgs = node->tangentArgs;
         wire.dataIndex   = node->dataIndex;
-        wire.typeId      = node->typeId;
+        wire.typeId      = localTypeForEncode(context, node->typeId, "a node");
         wire.normCount   = static_cast<std::uint16_t>(normCount);
         wire.withCount   = static_cast<std::uint16_t>(withCount);
         wire.syncCount   = static_cast<std::uint16_t>(syncCount);
@@ -590,11 +640,13 @@ std::string encodeRegions(
         wire.inlineName   = region->inlineName;
         wire.paramsTypeId = 0;
         if (region->params != nullptr) {
-            wire.paramsTypeId = region->params->typeId();
-            if (!types.holds(wire.paramsTypeId) ||
-                types.get(wire.paramsTypeId)->code() != TypeCode::Function) {
+            const TypeId paramsTypeId = region->params->typeId();
+            if (!types.holds(paramsTypeId) ||
+                types.get(paramsTypeId)->code() != TypeCode::Function) {
                 fail("a region's form parameters are not an interned function type");
             }
+            wire.paramsTypeId =
+                localTypeForEncode(context, paramsTypeId, "a region's form parameter type");
         }
         if (wire.inlineName >= SymbolTable::instance().size()) {
             fail("a region's inline name is not in the symbol table");
@@ -655,8 +707,9 @@ std::string encodePorts(const GCGraph &graph) {
 }
 
 void encodeSlotsAndStatic(
-    const GCGraph &graph, TypeTable &types, std::string &slotSection, std::string &staticSection,
-    std::uint32_t &frameSlotCount, std::uint32_t &staticSlotCount) {
+    const GCGraph &graph, const GraphBlockEncodeContext &context, TypeTable &types,
+    std::string &slotSection, std::string &staticSection, std::uint32_t &frameSlotCount,
+    std::uint32_t &staticSlotCount) {
     const std::uint32_t branchCount = [&graph] {
         std::uint32_t count = 0;
         for (const GCNode *node : graph.nodes()) {
@@ -687,7 +740,7 @@ void encodeSlotsAndStatic(
             }
             const TypeId id = slot->typeId();
             validateTypeIdForEncode(types, id, "a frame slot");
-            appendU32(slotSection, id);
+            appendU32(slotSection, localTypeForEncode(context, id, "a frame slot"));
         }
         // The frame has one branch-choice slot per live branch after the value slots; a layout
         // whose tail is not those slots is not one this block can rebuild.
@@ -720,7 +773,9 @@ void encodeSlotsAndStatic(
     if (!types.holds(staticTypeId) || types.get(staticTypeId)->code() != TypeCode::Tuple) {
         fail("the graph's static data type is not an interned tuple type");
     }
-    appendU32(staticSection, staticTypeId);
+    appendU32(
+        staticSection,
+        localTypeForEncode(context, staticTypeId, "the graph's static data type"));
     staticSlotCount = static_cast<std::uint32_t>(slots.size());
     if (staticSlotCount > staticType->size()) {
         fail("the graph has more static slots than its static data type");
@@ -778,7 +833,7 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
     std::vector<std::uint32_t> attrs;
     std::vector<std::uint32_t> nodeRegions;
     const std::string nodes =
-        encodeNodes(graph, types, inputs, payloadWords, permissions, attrs, nodeRegions);
+        encodeNodes(graph, context, types, inputs, payloadWords, permissions, attrs, nodeRegions);
 
     std::vector<std::uint32_t> regionPorts;
     const std::string regions = encodeRegions(graph, context, types, regionPorts);
@@ -820,7 +875,14 @@ encodeGraphBlockImpl(const GCGraph &graph, const GraphBlockEncodeContext &contex
     std::string staticSection;
     std::uint32_t frameSlotCount  = 0;
     std::uint32_t staticSlotCount = 0;
-    encodeSlotsAndStatic(graph, types, slotSection, staticSection, frameSlotCount, staticSlotCount);
+    encodeSlotsAndStatic(
+        graph,
+        context,
+        types,
+        slotSection,
+        staticSection,
+        frameSlotCount,
+        staticSlotCount);
 
     std::string perm;
     std::string attr;
@@ -1108,14 +1170,11 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         node.flags       = nodeReader.u8("a node flags byte");
         node.tangentArgs = nodeReader.u16("a node tangent-argument mask");
         node.dataIndex   = std::bit_cast<std::int32_t>(nodeReader.u32("a node data index"));
-        node.typeId      = nodeReader.u32("a node type id");
+        node.typeId = typeIdForDecode(context, nodeReader.u32("a node type id"), types, "a node");
         node.normCount   = nodeReader.u16("a node's normal-input count");
         node.withCount   = nodeReader.u16("a node's with-input count");
         node.syncCount   = nodeReader.u16("a node's sync-input count");
         node.orderCount  = nodeReader.u16("a node's order-input count");
-        if (node.typeId != 0 && !types.holds(node.typeId)) {
-            fail("a node names a type id that is not in the type table");
-        }
         const std::uint32_t total = static_cast<std::uint32_t>(node.normCount) + node.withCount +
                                     node.syncCount + node.orderCount;
         if (total > 0xFFFFu) {
@@ -1216,7 +1275,11 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         region.inlineOf               = regx.u32("a region inline source");
         region.callSite               = regx.u32("a region call site");
         region.inlineName             = regx.u32("a region inline name");
-        region.paramsTypeId           = regx.u32("a region parameter type");
+        region.paramsTypeId           = typeIdForDecode(
+            context,
+            regx.u32("a region parameter type"),
+            types,
+            "a region's form parameters");
         const std::uint32_t reserved2 = regx.u32("a region's second reserved field");
         if (reserved2 != 0) {
             fail("a region has a non-zero second reserved field");
@@ -1232,11 +1295,9 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         if (region.inlineName >= SymbolTable::instance().size()) {
             fail("a region's inline name is not in the symbol table");
         }
-        if (region.paramsTypeId != 0) {
-            if (!types.holds(region.paramsTypeId) ||
-                types.get(region.paramsTypeId)->code() != TypeCode::Function) {
-                fail("a region's form parameters are not an interned function type");
-            }
+        if (region.paramsTypeId != 0 &&
+            types.get(region.paramsTypeId)->code() != TypeCode::Function) {
+            fail("a region's form parameters are not an interned function type");
         }
         if (region.portBegin > kCountCeiling || region.portCount > kCountCeiling ||
             region.portBegin + region.portCount > kCountCeiling) {
@@ -1302,9 +1363,10 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     }
     decoded.frameTypes.resize(frameSlotCount);
     for (std::uint32_t i = 0; i < frameSlotCount; ++i) {
-        const TypeId id = slot.u32("a frame slot type");
-        if (!types.holds(id)) {
-            fail("a frame slot names a type id that is not in the type table");
+        const TypeId id =
+            typeIdForDecode(context, slot.u32("a frame slot type"), types, "a frame slot");
+        if (id == 0) {
+            fail("a frame slot names no type");
         }
         decoded.frameTypes[i] = types.get(id);
     }
@@ -1312,14 +1374,18 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
 
     Reader stat(sections[kStaticSection], "the STAT section");
     decoded.staticType                  = nullptr;
-    const std::uint32_t staticTypeId    = stat.u32("the static data type id");
+    const TypeId staticTypeId           = typeIdForDecode(
+        context,
+        stat.u32("the static data type id"),
+        types,
+        "the graph's static data type");
     const std::uint32_t staticSlotCount = stat.u32("the static slot count");
     const bool hasStatic                = (decoded.flags & kBlockHasStaticData) != 0;
     if (!hasStatic && (staticTypeId != 0 || staticSlotCount != 0)) {
         fail("the block has static data and no static-data flag");
     }
     if (hasStatic) {
-        if (!types.holds(staticTypeId) || types.get(staticTypeId)->code() != TypeCode::Tuple) {
+        if (staticTypeId == 0 || types.get(staticTypeId)->code() != TypeCode::Tuple) {
             fail("the block's static data type is not a tuple type");
         }
         decoded.staticType = static_cast<const TupleType *>(types.get(staticTypeId));
@@ -1383,8 +1449,16 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     decoded.graphFlags               = meta.u32("the graph flags");
     decoded.typeSpecializationRoot   = meta.u32("the type-specialization root");
     decoded.outerGraph               = meta.u32("the graph owner");
-    decoded.funcTypeId               = meta.u32("the function type id");
-    decoded.closureTypeId            = meta.u32("the closure type id");
+    decoded.funcTypeId               = typeIdForDecode(
+        context,
+        meta.u32("the function type id"),
+        types,
+        "the block's function type");
+    decoded.closureTypeId = typeIdForDecode(
+        context,
+        meta.u32("the closure type id"),
+        types,
+        "the block's closure type");
     decoded.entry                    = meta.u32("the entry node");
     decoded.exit                     = meta.u32("the exit node");
     decoded.output                   = meta.u32("the output node");
@@ -1412,15 +1486,14 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         fail("the graph is not in the executable state");
     }
     if ((decoded.flags & kBlockHasClosure) != 0) {
-        if (!types.holds(decoded.closureTypeId) ||
+        if (decoded.closureTypeId == 0 ||
             types.get(decoded.closureTypeId)->code() != TypeCode::Tuple) {
             fail("the block's closure type is not a tuple type");
         }
     } else if (decoded.closureTypeId != 0) {
         fail("the block names a closure type without its flag");
     }
-    if (!types.holds(decoded.funcTypeId) ||
-        types.get(decoded.funcTypeId)->code() != TypeCode::Function) {
+    if (decoded.funcTypeId == 0 || types.get(decoded.funcTypeId)->code() != TypeCode::Function) {
         fail("the block's function type is not a function type");
     }
     if (decoded.returnKind > static_cast<std::uint32_t>(GCReturnKind::LastCtrlInput)) {
@@ -1573,8 +1646,22 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
             if (body.oper >= OperatorTable::instance().size()) {
                 fail("an operator node names an operator id outside the operator table");
             }
-            if (body.signature != 0 && !types.holds(body.signature)) {
-                fail("an operator node names a signature type outside the type table");
+            if (body.signature != 0) {
+                const TypeId signature = typeIdForDecode(
+                    context,
+                    body.signature,
+                    types,
+                    "an operator's chosen signature");
+                if (types.get(signature)->code() != TypeCode::Function) {
+                    fail("an operator's chosen signature is not a function type");
+                }
+                // The graph reads its payload as C++ values; put the TypeId this process gave the
+                // signature back where the block stored the body's local index.
+                std::memcpy(
+                    reinterpret_cast<std::byte *>(&decoded.payloadWords[payloadAt]) +
+                        offsetof(GCOperBody, signature),
+                    &signature,
+                    sizeof(signature));
             }
         } else if (facts.body == NodeBody::FuncRef) {
             if (words != 1) {
@@ -1664,6 +1751,12 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     }
     shape.branchCount = branchCount;
     shape.base        = nullptr;
+
+    if (context.preflightOnly) {
+        GraphBlockLoad answer;
+        answer.loaded = true;
+        return answer;
+    }
 
     GCGraphDebugRecord *debug =
         createGraphDebugRecord(decoded.mangledName, decoded.name, decoded.nameComesFromSource);

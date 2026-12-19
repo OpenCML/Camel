@@ -29,7 +29,6 @@
 #include "core/module/entity_internal.h"
 #include "core/module/userdef_internal.h"
 
-#include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/gct.h"
 #include "camel/compile/gir/draft_graph_builder.h"
 #include "camel/compile/gir/encode.h"
@@ -87,10 +86,6 @@ struct UserDefinedModuleFrontEnd {
     /// compileAsProgram(): the graph builder of each program of its own, one per entry function,
     /// kept with the module for as long as the graphs it made are used.
     std::vector<std::shared_ptr<void>> programBuilders;
-    /// What the module cache answered before the source was read: the record, the unit's bytes when
-    /// the container carried them, and the line naming the key that decided it. Kept with the
-    /// module for the loader that will take a unit from its container; nothing takes it yet.
-    camel::compile::cache::UnitCacheReading cache;
 };
 
 namespace {
@@ -114,77 +109,6 @@ template <typename NodePtr> uint64_t countNodes(const NodePtr &root) {
 /// The module as the graph builder takes it: the same object, and the builder's own signature
 /// names the kernel's pointer type.
 module_ptr_t asModule(UserDefinedModule &module) { return module.shared_from_this(); }
-
-/// The record a compile of `module` hands the writer: the unit's name, and the warnings its compile
-/// produced, because a load from the cache has to print them exactly as the compile did
-/// (`unit_cache.h`). Nothing of the body is here, because no compile of this tree writes one: both
-/// counts stay 0, which is what the record's own note says of a unit whose body is not written, and
-/// the interface fingerprint -- the number an importer's cache is valid under -- is a number no
-/// part of this tree computes yet.
-camel::compile::cache::UnitRecord recordOfTheUnit(const UserDefinedModule &module) {
-    camel::compile::cache::UnitRecord record;
-    record.unit = module.name();
-    for (const Diagnostic *warning : module.diagnostics()->warnings()) {
-        record.warnings.push_back(warning->message);
-    }
-    return record;
-}
-
-/// Puts the unit's container beside its source once the unit is built: the body is there, the
-/// unit's name is its file's stem, and the answer of the read that opened the module is a miss by
-/// construction, so a write here is a write on a miss.
-///
-/// The write is asked whether the container would be read back at all, and the answer is no while
-/// this build cannot compute every key: a container that can never be taken is a file that looks
-/// like a cache and is not one, and a reader that found one would spend a read deciding what it
-/// already knows -- so the gate is the writer's, not a switch somebody has to remember.
-void rememberUnitInTheCache(UserDefinedModule &module) {
-    if (!camel::compile::cache::enabled() || module.path().empty()) {
-        return;
-    }
-    if (!camel::compile::cache::unitIsCacheable(
-            module.context()->mainModule() == module.shared_from_this())) {
-        return;
-    }
-    const camel::compile::cache::UnitCacheKeys keys =
-        camel::compile::cache::keysForUnit(module.path());
-    std::string why;
-    if (!camel::compile::cache::containerWouldBeReadBack(keys, why)) {
-        CAMEL_LOG_INFO_S("Module", "Module '{}' is not cached: {}.", module.name(), why);
-        return;
-    }
-    const camel::compile::cache::UnitCacheWrite written =
-        camel::compile::cache::writeUnitCache(keys, recordOfTheUnit(module));
-    if (!written.written) {
-        CAMEL_LOG_INFO_S(
-            "Module",
-            "Module '{}' was not cached: {}.",
-            module.name(),
-            written.detail);
-    }
-}
-
-/// Offers every unit `root` built to the writer: the step that finishes a build is the only place
-/// that knows which units exist, because a program builds the modules it imports inside its own
-/// build -- an imported module is never built on its own (the kernel hands it to its program's
-/// builder and returns). Reading the writer's question off the import closure is what makes the
-/// gate reachable from a run, and it is also why a unit is offered once: the closure visits each
-/// module once, however many paths reach it.
-void rememberTheUnitsInTheCache(UserDefinedModule &root) {
-    std::vector<UserDefinedModule *> units{&root};
-    std::unordered_set<const UserDefinedModule *> visited{&root};
-    for (size_t at = 0; at < units.size(); ++at) {
-        for (const auto &site : units[at]->importSites()) {
-            auto imported = std::dynamic_pointer_cast<UserDefinedModule>(site.mod);
-            if (imported != nullptr && visited.insert(imported.get()).second) {
-                units.push_back(imported.get());
-            }
-        }
-    }
-    for (UserDefinedModule *unit : units) {
-        rememberUnitInTheCache(*unit);
-    }
-}
 
 } // namespace
 
@@ -225,21 +149,10 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         const diagnostics_ptr_t &diagnostics = module.diagnostics();
         if (!frontEnd->parser->ast()) {
-            // The module cache's question, asked before the source is read: is there a unit beside
-            // this file that this build could read back instead of compiling it? The answer is kept
-            // with the module, and the branch below is where a `hit` would stop the parse -- it is
-            // not taken, and cannot be, while `unitBodyLoadable` answers false: no compiler in this
-            // tree writes a unit body, so every answer here is a miss and the source is read and
-            // built exactly as it was before (camel/compile/cache/unit_cache.h says what the
-            // loading half will be).
-            frontEnd->cache = camel::compile::cache::readBackUnit(module.name(), module.path());
-            if (frontEnd->cache.bodyPresent && camel::compile::cache::unitBodyLoadable()) {
-                // A unit taken from its container is not parsed: the loading half installs the
-                // graphs the record and the body describe and the steps after this one get them
-                // from there. Reached only when a body this build can decode is in the container,
-                // which no compile of this tree writes.
-                return !diagnostics->hasErrors();
-            }
+            // The module cache is asked by the graph builder, after this parse and the declarations
+            // are done and the imports are known (camel/compile/cache/unit_cache.h): a hit stops
+            // the build of the unit's function bodies, not its source reading, because the read key
+            // is computed over what parsing and declaring the module tell the builder.
             camel::utils::phase::Scope phaseScope("parse", module.name());
             const auto override = module.context()->sourceOverride(module.path());
             std::istringstream buffer(override.value_or(""));
@@ -303,7 +216,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         if (!ok || module.diagnostics()->hasErrors()) {
             return false;
         }
-        rememberTheUnitsInTheCache(module);
         return true;
     }
 
@@ -333,7 +245,6 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         // buildLibrary set the program graph (the kernel's stage is Done now); the builder owns
         // what the graphs of the module refer to and lives as long as the module.
         frontEnd->libraryBuilder = module.context()->graphBuildSession();
-        rememberTheUnitsInTheCache(module);
         return true;
     }
 
@@ -579,6 +490,14 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
         }
         camel::compile::gir::encodeToRuntimeProgram(
             root, program, freshIds ? &module.context()->graphIds() : nullptr);
+        if (!freshIds) {
+            // The program's graphs now exist: a unit whose body was taken from the cache is loaded
+            // at the graph numbers its declarations already have, and the units built from source
+            // are offered to the writer. A program of its own (fresh numbers) is neither.
+            auto &builder = camel::compile::gir::Builder::of(module.context());
+            builder.loadCachedUnitBodies(program);
+            builder.writeUnitsToCache(program);
+        }
     }
 
     std::shared_ptr<void> definitionGraph(

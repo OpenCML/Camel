@@ -1364,6 +1364,22 @@ int main(int argc, char *argv[]) {
             // read (camel/compile/cache/unit_cache.h). The cache is on unless a run asks not to
             // use it: it is an optimization no run should have to know about.
             camel::compile::cache::setEnabled(false);
+        } else if (i > 0 && arg == "--cache-dir") {
+            // Where the cache writes, taken out here for the same reason: it has to hold before
+            // the first unit is asked about. The directory is made and probed after the loop, so
+            // a run that also says `--no-cache` touches no cache at all.
+            if (i + 1 >= arguments.size()) {
+                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
+                return 1;
+            }
+            Run::cacheDir = arguments[++i];
+        } else if (i > 0 && arg.starts_with("--cache-dir=")) {
+            std::string dir = arg.substr(std::string_view("--cache-dir=").size());
+            if (dir.empty()) {
+                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
+                return 1;
+            }
+            Run::cacheDir = std::move(dir);
         } else if (i > 0 && (arg == "-I" || arg == "--include")) {
             if (i + 1 >= arguments.size()) {
                 std::cerr << "Error: " << arg << " requires a directory." << std::endl;
@@ -1383,6 +1399,16 @@ int main(int argc, char *argv[]) {
             // The parser only reads an argument; the strings above outlive the call.
             args.push_back(arg.data());
         }
+    }
+    // `--cache-dir`: the directory is made and proved writable before the first unit is looked at.
+    // A run that also said `--no-cache` touches no cache at all, so that path is not made then.
+    if (!Run::cacheDir.empty() && camel::compile::cache::enabled()) {
+        std::string detail;
+        if (!camel::compile::cache::prepareCacheDirectory(Run::cacheDir, detail)) {
+            std::cerr << "Error: --cache-dir '" << Run::cacheDir << "': " << detail << std::endl;
+            return 1;
+        }
+        camel::compile::cache::setCacheDirectory(Run::cacheDir);
     }
     args.push_back(nullptr);
     const int code = runCommand(static_cast<int>(args.size()) - 1, args.data());

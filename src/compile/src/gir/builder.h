@@ -12,16 +12,36 @@
 #include "name_layers.h"
 #include "name_resolver.h"
 
+#include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/gir/static_expand.h"
 
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 
+namespace camel::runtime {
+class Program;
+}
+
+namespace camel::core::type {
+struct StableTypeContext;
+}
+
 namespace camel::compile::gir {
+
+/// A body the hit accepted could not be bound after the program was encoded. The preflight in
+/// `readUnitFromTheCache` reads every block and the type table before the hit; this names the
+/// remaining failure -- a cross-graph validation that only the bound program can run -- and keeps
+/// the unit, graph and field the link reported. It is not a cache miss the source can replace
+/// after the program exists, so it travels as itself instead of a generic internal error.
+class CacheBodyLoadFailure : public std::runtime_error {
+  public:
+    using std::runtime_error::runtime_error;
+};
 
 /// The graph builder of a program (design principles 10.1, "模块"; the graph model,
 /// docs/design/graph-model/README.cn.md 3.9). One builder serves every module of the program:
@@ -295,14 +315,49 @@ class Builder {
     // The resolutions recorded for the later steps (`name_resolver.h`); an observation of the
     // lookups the builder already makes, never a second place a name is decided.
     NameResolver nameResolver_;
+    struct ModuleUnit;
+
+  public:
+    /// Takes the cache's answer for this unit, after the module is declared and its imports are
+    /// known. A `Hit` is accepted only when the body names the unit's own declared function graphs
+    /// and its interface is the one this source exports; the unit's function bodies are then not
+    /// built and the body is loaded at the unit's graph numbers after the program is encoded.
+    /// Returns true when the unit was taken from the cache. Opens the unit's `cache.*` row; a unit
+    /// this slice does not cache says why in that row.
+    bool readUnitFromTheCache(ModuleUnit &unit);
+    /// Loads the accepted cache bodies at the graph numbers their units already have, after the
+    /// program is encoded. Every graph removed here was an empty placeholder the encode made.
+    void loadCachedUnitBodies(camel::runtime::Program &program);
+    /// Writes the bodies of the units that were built from source, once the encoded graphs exist:
+    /// the body is the runtime graph blocks of the unit, its interface and its record.
+    void writeUnitsToCache(const camel::runtime::Program &program);
+
+  private:
     // ---- The modules of the program ----
     // What the builder keeps of one module: its tree, its diagnostics and the scopes of its
     // top level (the names it declares; its functions are graphs whose scopes are entered
     // from these). A function body of the module is built with these in force, whichever
     // module asks for it.
     struct PendingIgnoredWrite;
-    struct ModuleUnit;
     class SpeculativeInstantiation;
+
+    /// The unit's interface and graph shape, once its body has been built (or, for a hit, once the
+    /// cached interface has been checked): the fingerprint an importer keys on, and whether the
+    /// unit's graphs are exactly its declared function graphs, which is what a body can carry.
+    void finishUnitCache(ModuleUnit &unit);
+    /// The graph ids of the unit's declarations that are function graphs, sorted by id.
+    std::vector<camel::runtime::GraphId> declaredFunctionGraphs(const ModuleUnit &unit) const;
+    /// The graphs the unit owns under the root, sorted by id.
+    std::vector<const DraftGraphBuilder *> ownedGraphs(const ModuleUnit &unit) const;
+    /// The canonical fingerprint of the units this one imports, or false when one of their
+    /// interfaces is not known yet.
+    bool importsFingerprintOf(const ModuleUnit &unit, std::string &fingerprint) const;
+    /// The cache is a feature of the context's own program: a program of its own numbers its
+    /// graphs afresh and is not read back or written.
+    bool cacheAppliesToThisBuilder() const;
+    /// Resolves the named struct and enum declarations a cached body's type table describes
+    /// against the modules of this program.
+    camel::core::type::StableTypeContext stableTypeContext() const;
 
     /// Records that `unit` has just been given a graph, and with it the first id it was handed:
     /// the position in `linkOrder_` is the numbering order of the program (`linkUnits`).
@@ -749,6 +804,10 @@ class Builder {
     void enterUnitTopLevel(ModuleUnit &unit);
     std::unique_ptr<ProgramState> programStorage_;
     ProgramState *program_ = nullptr;
+    // The module cache's two switches belong to the entry program's build, not to one builder:
+    // each unit has a builder of its own and every one of them asks whether the unit may be read
+    // from the cache. They live in ProgramState (`cacheReadEnabled_`, `cacheProgram_`) and the
+    // aliases at the foot of the class reach them.
     camel::core::module::module_ptr_t module_;
     camel::core::error::diagnostics_ptr_t diags_;
     /// The modules the headed blocks whose bodies are being built read (design 15.1), innermost
@@ -4953,6 +5012,15 @@ class Builder {
         // The link table of the units whose graphs came from a body. It is the program's, like the
         // ownership and numbering tables above; a unit's own row is in it after the link.
         camel::compile::cache::LoadedUnits loadedUnits_;
+        // The module cache belongs to the entry program's build: a library build or a program of
+        // its own numbers its graphs afresh and is encoded without the entry program's numbers, so
+        // it neither takes a body nor writes one. `cacheReadEnabled_` says a build of the entry
+        // program is in progress; `cacheProgram_` says this program is the entry program's, which
+        // is what lets the encoder load the accepted bodies and write the units it built. They are
+        // program state because each unit is built by a builder of its own and every one of them
+        // asks the cache, while the encoder asks from the entry builder.
+        bool cacheReadEnabled_ = false;
+        bool cacheProgram_     = false;
         // ---- What is true of the program, kept once and reached by every unit builder ----
         // These are the build tables a graph, a declaration, a type or a body names: a unit's build
         // reads what another unit's build wrote and the link reads what every unit wrote, so they
@@ -5036,6 +5104,33 @@ class Builder {
         size_t guardRuns_          = 0;
         size_t guardHits_          = 0;
         std::unordered_map<std::string, bool> guardPairs_;
+        // What the cache said about each unit: the keys it was asked under, the interface its
+        // importers key on, whether a body was taken, and whether it was written. Kept per unit so
+        // the builder can answer an importer before the unit is compiled and write once after the
+        // program's graphs exist.
+        struct CacheUnit {
+            camel::compile::cache::UnitCacheKeys keys;
+            std::string interfaceBytes;
+            std::string interfaceFingerprint;
+            /// The interface the unit's declarations had before their bodies were built: what a
+            /// hit compares with, and the first half of what the writer stores. The exit type each
+            /// declared graph had then is kept by its mangle (empty when it had none), so the
+            /// writer can say whether a body moved it.
+            std::string declaredInterfaceFingerprint;
+            std::vector<std::string> declaredExitMangles;
+            /// What the bodies made of the exported graphs, one per interface entry, for the
+            /// record a hit reads before it applies them to the declarations.
+            std::vector<camel::compile::cache::UnitGraphEffect> effects;
+            camel::compile::cache::UnitBody body;
+            bool declaredReady  = false;
+            bool interfaceReady = false;
+            bool effectsReady   = false;
+            bool graphShape     = false;
+            bool hit            = false;
+            bool loaded         = false;
+            bool written        = false;
+        };
+        std::unordered_map<const ModuleUnit *, CacheUnit> cacheUnits_;
     };
 
     // ---- The program's tables, reached through the one state the builders share ----
@@ -5150,6 +5245,8 @@ class Builder {
     size_t &guardRuns_                                     = program_->guardRuns_;
     size_t &guardHits_                                     = program_->guardHits_;
     std::unordered_map<std::string, bool> &guardPairs_     = program_->guardPairs_;
+    bool &cacheReadEnabled_                                = program_->cacheReadEnabled_;
+    bool &cacheProgram_                                    = program_->cacheProgram_;
 };
 
 } // namespace camel::compile::gir
