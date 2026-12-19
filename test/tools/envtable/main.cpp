@@ -242,12 +242,35 @@ std::vector<const EnvEntry *> namedEntries(
     return found;
 }
 
+/// The module identity the loader gives a fixture module: the entry-root-relative path, named by
+/// its root. The fixture files sit directly beside the entry file.
+std::string fixtureModuleKey(std::string_view name) {
+    return "@entry/" + std::string(name) + ".cml";
+}
+
+/// The standard-library table for `name`: the root label is `stdlib`, with `#n` when the search
+/// order has more than one root of that name before the one the module is in, so the table is
+/// found by its root label and relative path rather than by assuming it is the first root.
+std::string ambientModuleKey(const EnvTableSet &set, std::string_view name) {
+    const std::string suffix = "/" + std::string(name) + ".cml";
+    for (const std::shared_ptr<const EnvTable> &table : set.all()) {
+        const std::string &key = table->moduleKey();
+        if (key.size() > suffix.size() && key.ends_with(suffix) &&
+            key.compare(0, 7, "@stdlib") == 0 &&
+            (key.size() == 7 || key[7] == '/' || key[7] == '#')) {
+            return key;
+        }
+    }
+    return std::string();
+}
+
 /// The modules the fixture itself writes. Every other table the program carries belongs to an
 /// ambient module (the prelude and the modules it imports); the checks read the fixture's counts
 /// and only hold the ambient tables to the structural rules.
 bool fixtureModule(std::string_view module) {
-    return module == "purelib" || module == "lib" || module == "types_only" ||
-           module == "other" || module == "main";
+    return module == fixtureModuleKey("purelib") || module == fixtureModuleKey("lib") ||
+           module == fixtureModuleKey("types_only") || module == fixtureModuleKey("other") ||
+           module == fixtureModuleKey("main");
 }
 
 struct TableFacts {
@@ -310,17 +333,20 @@ void checkTableStructure(const Program &program, TableFacts &facts) {
     facts.allTables = set->size();
     check(set->all().size() == set->size(), "the set holds each module's table once");
 
-    facts.purelib = set->table("purelib");
-    facts.lib = set->table("lib");
-    facts.typesOnly = set->table("types_only");
-    facts.other = set->table("other");
-    facts.main = set->table("main");
+    facts.purelib = set->table(fixtureModuleKey("purelib"));
+    facts.lib = set->table(fixtureModuleKey("lib"));
+    facts.typesOnly = set->table(fixtureModuleKey("types_only"));
+    facts.other = set->table(fixtureModuleKey("other"));
+    facts.main = set->table(fixtureModuleKey("main"));
     check(
         facts.purelib != nullptr && facts.lib != nullptr && facts.typesOnly != nullptr &&
             facts.other != nullptr && facts.main != nullptr,
         "every fixture module has its table");
+    const std::string preludeKey = ambientModuleKey(*set, "prelude");
+    const std::string typesKey   = ambientModuleKey(*set, "types");
     check(
-        set->table("prelude") != nullptr && set->table("types") != nullptr,
+        !preludeKey.empty() && !typesKey.empty() && set->table(preludeKey) != nullptr &&
+            set->table(typesKey) != nullptr,
         "the ambient prelude and types modules have their tables");
     check(
         set->table("no_such_module") == nullptr && !set->contains("no_such_module"),
@@ -383,7 +409,8 @@ void checkTableStructure(const Program &program, TableFacts &facts) {
             entryGraphs.push_back(entry.graph);
         }
         if (fixture) {
-            check(first || !table->entries().empty() || table->moduleKey() == "types_only",
+            check(first || !table->entries().empty() ||
+                      table->moduleKey() == fixtureModuleKey("types_only"),
                   "only the type-only fixture table is empty");
         }
     }
@@ -481,7 +508,8 @@ void checkMembership(const Program &program, const TableFacts &facts) {
     bool topLevelValueIsAnEntry = false;
     for (const std::shared_ptr<const EnvTable> &table : facts.set->all()) {
         for (const EnvEntry &entry : table->entries()) {
-            if (entry.key.kind == EnvEntryKind::Instance && table->moduleKey() != "lib") {
+            if (entry.key.kind == EnvEntryKind::Instance &&
+                table->moduleKey() != fixtureModuleKey("lib")) {
                 instanceOutsideTemplateModule = true;
             }
             if (isNamed(entry.key.qualifiedName, "factor") ||
@@ -511,11 +539,22 @@ void checkMembership(const Program &program, const TableFacts &facts) {
     plain.module = "m";
     plain.qualifiedName = "m::f";
     plain.signature = "(x: int) -> int";
+    plain.overload = "0";
     plain.kind = EnvEntryKind::Plain;
     EnvEntryKey same = plain;
     check(
         camel::runtime::envEntryKey(plain) == camel::runtime::envEntryKey(same),
         "the same entry key encodes to the same string");
+    EnvEntryKey otherOverload = plain;
+    otherOverload.overload = "1";
+    check(
+        camel::runtime::envEntryKey(plain) != camel::runtime::envEntryKey(otherOverload),
+        "a different overload ordinal is a different key");
+    EnvEntryKey otherModule = plain;
+    otherModule.module = "@entry/two/a/lib.cml";
+    check(
+        camel::runtime::envEntryKey(plain) != camel::runtime::envEntryKey(otherModule),
+        "a different module identity is a different key");
     EnvEntryKey otherSignature = plain;
     otherSignature.signature = "(x: float) -> float";
     check(
@@ -534,11 +573,11 @@ void checkMembership(const Program &program, const TableFacts &facts) {
         "a constant argument is part of the key");
     check(
         camel::runtime::envEntryKey(plain) ==
-            "1:m4:m::f15:(x: int) -> int1:01:05:plain",
+            "1:m4:m::f15:(x: int) -> int1:01:01:05:plain",
         "a plain key is the manifest byte order with empty argument lists");
     check(
         camel::runtime::envEntryKey(withConstant) ==
-            "1:m4:m::f15:(x: int) -> int1:13:int1:14:true8:instance",
+            "1:m4:m::f15:(x: int) -> int1:01:13:int1:14:true8:instance",
         "an instance key is the manifest byte order with its arguments and kind");
 
     // The builder refuses a row it cannot place instead of dropping it.
@@ -551,6 +590,7 @@ void checkMembership(const Program &program, const TableFacts &facts) {
     key.module = "m";
     key.qualifiedName = "m::f";
     key.signature = "(x: int) -> int";
+    key.overload = "0";
     key.kind = EnvEntryKind::Plain;
 
     {
@@ -618,6 +658,19 @@ void checkMembership(const Program &program, const TableFacts &facts) {
                 built->table("m")->findOwn(camel::runtime::envEntryKey(key)) != nullptr,
             "a valid entry builds a table that finds its own key");
     }
+    {
+        EnvTableSetBuilder builder;
+        builder.addModule("m");
+        EnvEntryKey second = key;
+        second.overload = "1";
+        builder.addEntry(key, someGraph);
+        builder.addEntry(second, someGraph);
+        const std::shared_ptr<const EnvTableSet> built = builder.build();
+        check(
+            built != nullptr && builder.error().empty() && built->table("m") != nullptr &&
+                built->table("m")->entries().size() == 2,
+            "same-signature overloads are two entries, not a duplicate");
+    }
 }
 
 std::vector<std::string> importNames(const EnvTable &table) {
@@ -646,11 +699,17 @@ void checkImports(const Program &program, const TableFacts &facts) {
 
     const std::vector<std::string> mainImports = importNames(main);
     check(
-        containsName(mainImports, "purelib") && containsName(mainImports, "lib") &&
-            containsName(mainImports, "other"),
+        containsName(mainImports, fixtureModuleKey("purelib")) &&
+            containsName(mainImports, fixtureModuleKey("lib")) &&
+            containsName(mainImports, fixtureModuleKey("other")),
         "main's table links the modules whose entries it names");
     const std::vector<std::string> mainAllowed = {
-        "purelib", "lib", "other", "types_only", "prelude", "types"};
+        fixtureModuleKey("purelib"),
+        fixtureModuleKey("lib"),
+        fixtureModuleKey("other"),
+        fixtureModuleKey("types_only"),
+        ambientModuleKey(*facts.set, "prelude"),
+        ambientModuleKey(*facts.set, "types")};
     bool mainUnexpected = false;
     for (const std::string &target : mainImports) {
         if (std::find(mainAllowed.begin(), mainAllowed.end(), target) == mainAllowed.end()) {
@@ -661,7 +720,7 @@ void checkImports(const Program &program, const TableFacts &facts) {
         !mainUnexpected,
         "main links only the modules it imports, its named targets and the ambient modules");
     check(
-        importNames(other) == std::vector<std::string>{"lib"},
+        importNames(other) == std::vector<std::string>{fixtureModuleKey("lib")},
         "other's table links its one imported module");
     check(importNames(purelib).empty(), "purelib's table links nothing");
     check(importNames(lib).empty(), "lib's table links nothing");
@@ -770,9 +829,10 @@ void checkImports(const Program &program, const TableFacts &facts) {
     }
 
     EnvEntryKey missing;
-    missing.module = "purelib";
+    missing.module = fixtureModuleKey("purelib");
     missing.qualifiedName = "purelib::missing";
     missing.signature = "() -> int";
+    missing.overload = "0";
     missing.kind = EnvEntryKind::Plain;
     check(purelib.lookup(missing) == nullptr, "a target table does not answer an unknown key");
     check(main.lookup(missing) == nullptr, "an importer does not answer an unknown key");
@@ -858,7 +918,7 @@ void checkNoGraph(const Program &program, const TableFacts &facts) {
         builtGraphs == graphs && builtNodes == nodes,
         "building a table set adds no graph to the program");
     check(
-        facts.set->table("lib")->entries().size() == 6 && rowsBefore == 13,
+        facts.set->table(fixtureModuleKey("lib"))->entries().size() == 6 && rowsBefore == 13,
         "the lookup and the fresh table set do not change the load's tables");
 }
 

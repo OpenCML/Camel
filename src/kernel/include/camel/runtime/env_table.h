@@ -37,14 +37,18 @@ enum class EnvEntryKind : std::uint8_t {
     Instance,
 };
 
-/// The identity of one table entry: module + qualified name + overload signature (the template's
-/// declaration for an instance), plus the type and constant arguments for an instance. For a plain
-/// function the two argument lists are empty. The module is the declaring module: the template's
-/// module for an instance, even when another unit requested it (its owner only owns the graph).
+/// The identity of one table entry: module identity + qualified name + overload signature (the
+/// template's declaration for an instance) + the declaration's ordinal among same-signature
+/// overloads, plus the type and constant arguments for an instance. For a plain function the two
+/// argument lists are empty. The module is the declaring module's identity: the template's module
+/// for an instance, even when another unit requested it (its owner only owns the graph). The
+/// ordinal tells apart same-signature overloads whose only difference is a `when` condition; a
+/// unique declaration has ordinal `"0"`.
 struct EnvEntryKey {
     std::string module;
     std::string qualifiedName;
     std::string signature;
+    std::string overload;
     std::vector<std::string> typeArguments;
     std::vector<std::string> constArguments;
     EnvEntryKind kind = EnvEntryKind::Plain;
@@ -53,13 +57,13 @@ struct EnvEntryKey {
 };
 
 /// The stable string a by-name reference names an entry by. It is the fields module, qualified
-/// name, signature, the type argument list, the constant argument list and the kind (`plain` or
-/// `instance`), in that order. A field is its decimal byte length, `:`, and its bytes; a list is
-/// its decimal count written as such a field, then that many argument fields. A plain function has
-/// two empty lists and ends `1:01:05:plain`; an instance ends `8:instance`. Lengths make the string
-/// unambiguous without separators. These are the manifest instance key's bytes: the type and
-/// constant argument strings are the compiler's stable identities for those arguments, in
-/// declaration order, and this function does not re-encode a type.
+/// name, signature, overload ordinal, the type argument list, the constant argument list and the
+/// kind (`plain` or `instance`), in that order. A field is its decimal byte length, `:`, and its
+/// bytes; a list is its decimal count written as such a field, then that many argument fields. A
+/// plain function has two empty lists and ends `1:01:05:plain`; an instance ends `8:instance`.
+/// Lengths make the string unambiguous without separators. These are the manifest instance key's
+/// bytes: the type and constant argument strings are the compiler's stable identities for those
+/// arguments, in declaration order, and this function does not re-encode a type.
 std::string envEntryKey(const EnvEntryKey &key);
 
 /// One entry: its key and the graph it names. The graph is not owned; the program or its

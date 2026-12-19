@@ -43,6 +43,7 @@ std::string envEntryKey(const EnvEntryKey &key) {
     appendField(out, key.module);
     appendField(out, key.qualifiedName);
     appendField(out, key.signature);
+    appendField(out, key.overload);
     appendList(out, key.typeArguments);
     appendList(out, key.constArguments);
     appendField(out, kindName(key.kind));

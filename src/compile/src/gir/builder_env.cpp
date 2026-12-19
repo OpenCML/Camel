@@ -75,25 +75,32 @@ void Builder::buildEnvTables(camel::runtime::Program &program) {
                 noteDead(row.programId, functionName(moduleKey, row.qualifiedName));
                 continue;
             }
-            if (row.qualifiedName.empty() || row.signature.empty()) {
+            if (row.qualifiedName.empty() || row.signature.empty() || row.overload.empty()) {
                 fail(
                     "a function row of module '" + moduleKey +
-                    "' has no qualified name or signature");
+                    "' has no qualified name, signature or overload identity");
             }
             camel::runtime::EnvEntryKey key;
             key.module        = moduleKey;
             key.qualifiedName = row.qualifiedName;
             key.signature     = row.signature;
+            key.overload      = row.overload;
             key.kind          = camel::runtime::EnvEntryKind::Plain;
             builder.addEntry(std::move(key), graph);
         }
     }
 
     for (const auto &[rowKey, row] : manifest.mergedInstances) {
+        if (row.templateOverload.empty()) {
+            fail(
+                "an instance row for template '" + row.module + "::" + row.templateQualifiedName +
+                "' has no template overload identity");
+        }
         camel::runtime::EnvEntryKey key;
         key.module                = row.module;
         key.qualifiedName         = row.templateQualifiedName;
         key.signature             = row.templateSignature;
+        key.overload              = row.templateOverload;
         key.typeArguments         = row.typeArgs;
         key.constArguments        = row.constArgs;
         key.kind                  = camel::runtime::EnvEntryKind::Instance;
