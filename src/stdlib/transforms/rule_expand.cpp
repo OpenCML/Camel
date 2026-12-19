@@ -785,7 +785,17 @@ std::optional<std::pair<GraphId, camel::core::type::FunctionType *>> helperVaria
         why = "the helper variant has no lifted signature";
         return std::nullopt;
     }
-    const std::string key = std::to_string(camel::runtime::toValue(helperId)) + ":" +
+    // The variant's ports are the helper's inputs in their original order, split into values and
+    // tangents by these positions. Two calls can give the same projection and the same tangent
+    // tuple types while giving their tangents at different positions (two arguments of one type,
+    // each linear at a different call); they need two variants, not one graph read two ways.
+    std::string places;
+    places.reserve(inputs.size());
+    for (gc_node_ref_t input : inputs) {
+        places.push_back(
+            std::find(tangents.begin(), tangents.end(), input) != tangents.end() ? '1' : '0');
+    }
+    const std::string key = std::to_string(camel::runtime::toValue(helperId)) + ":" + places + ":" +
                             projection->toString() + ":" + tangentArgs->toString();
     if (const auto known = cache.find(key); known != cache.end()) {
         return known->second;
