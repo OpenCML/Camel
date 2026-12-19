@@ -5773,3 +5773,11 @@ merge-batch: 1 lane(s) of the atomic batch were not merged, so nothing was pushe
 - **296 发布（一半）**：`develop` 推成 `cf0d2869f956`、tag `promotion/294` 建好；卡表判定 8/8 由 C-1216-244 认领（读于 `1e5d0da9c9`，0 unowned）。**record 未落 integration**：`publish` 5 次落 record 合并均被 pre-push 拒 —— `check-internal-lines: 85140/85000（+140）`、`check-internal-files: 300/300`（帽上）；record 枝立着 `record/promotion-294-cf0d2869f956`（`030b62481b` record + `bcb02dd0d0` durations；durations 按 12-09 起的留存规则留在 record 枝、不进 reports 树）。`develop` 推时 `promotion-record` 检查（relaxed）报 `new-reds-unattributed`（读的是 record 的 `comparison.known_by_card` 空，非 `cards_at_publish`）——警告放行。
 - **留存清理（让出 140 行）**：删 4 份 12-18 报点页（morning/forenoon/midday/evening，无引用；`internal/README.md` 记账；reports 索引重生成）→ 文档笔 + 推 → seat-2 把 record 合并 `030b62481b` 落 integration（不碰代码）。**D-1220-9** 的 C-1216-244 交回：`bbf2110885`（+9/−3，`foldStaticOperator` 故障恢复警告），1 次 Release（`20261220_021246_66788_d1jz`，json_value 8 红转绿、rules 2 红逐名不变、`-Tier all` 另见 2 条既有慢红 C-1216-233/C-1210-831）→ 快层同口径复读 0 构建后进批 12。
 - **241 B 预报告**：N=512 准（GCT 计 Data 表达式层、GIR 只计表达式节点；Debug 按 Release 口径、不动 limits.cpp；现过例变错即停报）；`-Backends ''` 首条失败未耗票；在 A 尖上 1 次 Release，批 11 后换底。
+
+### 2026-12-20 02:30–02:45（协调者）
+
+- **record 落定**：seat-2 手落 `2eca0a5adb`（p1 `4c3373b8ee`、p2 `030b62481b`，records-only，不合 durations）；树 296 文件/84801 行；291→294 改名，292/293 仍在。**develop `cf0d2869f956`、tag `promotion/294`**；下一趟基线 `2026-12-20-promotion-294-reds.tsv`（196 红 + 2 unread）。
+- **D-1220-11（留存改一行）**：晋级记录只留最新一次；294 落定同批删 292/293。fsh-dev `03b2bed3c9` 删 291+292，但与 291→294 改名冲突（rename/delete），**不整笔合**；它的设计页两笔（`d4fc9e136e`、`2609b0de59`）随本笔进；上一节四份报点页清理是当日权宜，此后不靠清报点页。
+- **批 11**（决策者 D-1220-10）：因 `03b2bed3c9` 与落点冲突，批 11 = smoke-slow-tier `8a946e9cdc` → FE-1 `5d73c2a150` → S1 `1fd04de367`（一车一编；fsh-dev 内容随本批前的文档笔落）。
+- **C-1216-244 快层复读**：`-NoBuild -Tier fast`，run `20261220_022341_50336_kf7s`，`[SUMMARY] total: 267, pass: 265, fail: 2`；json_value 8/8 pass、rules 2 红逐名不变、0 新红 0 崩；票 1/1。进批 12 待换底。C-1216-242 起只读核查。
+- **C3**（lane-stream-s3-fuse）：`be7adebfbb` 已可开写；R1 前尚有 3 条 SIGSEGV 回归（`compile.gir/canonical.recursive_program_terminates`、`modules.graph_values/pipeline_rewrites_its_only_holder.inline_fvm`、`discarded_rewrite_does_not_reach_the_run.fvm`）在定位；批 11 落点后换底起 R1。
