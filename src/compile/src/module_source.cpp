@@ -184,17 +184,23 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             camel::utils::phase::Scope phaseScope("gct", module.name());
             auto gctBuilder    = GCT::Builder(module.context(), asModule(module));
             frontEnd->tree     = gctBuilder.build(ast, diagnostics);
+            if (frontEnd->tree != nullptr) {
+                // The name phase: the module's declarations and its export set are read into the
+                // program's name table before the type-checking stage reads names, so the table
+                // is complete for the module when that stage runs.
+                camel::compile::gir::Builder::of(module.context())
+                    .declareNames(asModule(module), *frontEnd->tree);
+            }
             // The type-checking stage reads the construction tree before the graph builder
             // declares or builds it, and leaves its records in the tree beside the nodes.
             if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
-                camel::compile::typecheck::TypeChecker(*frontEnd->tree, diagnostics).check();
+                camel::compile::typecheck::TypeChecker(
+                    *frontEnd->tree,
+                    diagnostics,
+                    *asModule(module),
+                    camel::compile::gir::Builder::of(module.context()).nameTables())
+                    .check();
             }
-        }
-        if (frontEnd->tree != nullptr) {
-            // The name phase: the module's declarations and its export set are read into the
-            // program's name table, before the module is declared and before its GIR is built.
-            camel::compile::gir::Builder::of(module.context())
-                .declareNames(asModule(module), *frontEnd->tree);
         }
         if (camel::utils::phase::counting()) {
             // Counting walks both trees: a phase of its own, so that the cost of measuring is not

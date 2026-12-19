@@ -158,6 +158,13 @@ bool hasTypeOfPlaceholder(const Type *type) {
     return false;
 }
 
+Type *variableHeldType(Type *type, bool declaredType) {
+    if (type == nullptr) {
+        return nullptr;
+    }
+    return declaredType && type->code() == TypeCode::Array ? type : type->widened();
+}
+
 void collectTypeVarsWithoutPlaceholders(Type *type, std::vector<std::string> &names) {
     const size_t from = names.size();
     collectTypeVars(type, names);
