@@ -5500,19 +5500,25 @@ node_handle_t Builder::visitAnnoNode(const GCT::node_ptr_t &gct) {
 
 node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     ENTER("EXIT");
-    ExpectedValueScope expectedScope(expectedValueType_, expectedExitTypeHere());
+    // A `return` whose value the type-checking stage recorded stands in the declared exit
+    // type's position; every other exit stands in the position of the construct it is in.
+    Type *exitExpected = typedExpectedOf(gct->at(0));
+    if (exitExpected == nullptr) {
+        exitExpected = expectedExitTypeHere();
+    }
+    ExpectedValueScope expectedScope(expectedValueType_, exitExpected);
     // `return f`: the function value of a function named here. The name itself is not a
     // value, and left in place it reached the end of compilation as a DREF node.
     node_handle_t resNode = functionValueOf(valueNodeOf(visit(gct->at(0))), gct);
     // The value a `return` hands back takes the declared return type: the return slot is a
     // position like a declaration, as `test/cases/compile/array_shape/rank_zero_slot_return.cml`
     // says in its own words, and a rank-zero return does take it. The position's type is already
-    // in scope above (`expectedExitTypeHere`), but a literal whose elements are all written is a
+    // in scope above (`exitExpected`), but a literal whose elements are all written is a
     // finished constant by the time it is read here, so it is asked for the shape only where the
     // position states one and the value leaves it open (`compositeDataInType`); a value that
     // states more than the position does is left as it is, for the check below to speak about.
     if (const data_ptr_t written = constantOfNode(resNode); written != nullptr) {
-        Type *declaredExit = expectedExitTypeHere();
+        Type *declaredExit = exitExpected;
         if (declaredExit != nullptr && declaredExit->code() == TypeCode::Array &&
             written->type()->code() == TypeCode::Array && !declaredExit->equals(written->type())) {
             if (const data_ptr_t built = compositeDataInType(written, declaredExit, gct->at(0));
@@ -5537,7 +5543,7 @@ node_handle_t Builder::visitExitNode(const GCT::node_ptr_t &gct) {
     }
     if (genericDrefs_.contains(resNode)) {
         // `return id` under a declared function type: that type is the function wanted.
-        resNode = genericValueFor(resNode, expectedExitTypeHere(), gct->at(0));
+        resNode = genericValueFor(resNode, exitExpected, gct->at(0));
     }
     if (isDrefNode(resNode)) {
         const auto &returned = gct->at(0);

@@ -7,6 +7,7 @@
  */
 
 #include "camel/compile/gct/tree.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_semantics.h"
@@ -49,6 +50,8 @@ std::string pointerToHex(const void *ptr) {
 // Arena
 // =============================================================================
 
+Tree::Tree() : typed_(std::make_unique<TypedTree>()) {}
+
 Tree::~Tree() {
     while (chunks_ != nullptr) {
         Chunk *older = chunks_->next;
@@ -56,6 +59,22 @@ Tree::~Tree() {
         chunks_ = older;
     }
 }
+
+Tree::NodeId Tree::idOf(const Node *node) const {
+    if (node == nullptr) {
+        return kInvalidNodeId;
+    }
+    const auto found = nodeIds_.find(node);
+    return found == nodeIds_.end() ? kInvalidNodeId : found->second;
+}
+
+const Node *Tree::nodeOf(NodeId id) const {
+    return id < nodesById_.size() ? nodesById_[id] : nullptr;
+}
+
+TypedTree &Tree::typed() { return *typed_; }
+
+const TypedTree &Tree::typed() const { return *typed_; }
 
 void Tree::addUsings(const Node *node, const std::vector<Reference> &usings) {
     if (!usings.empty()) {
@@ -397,7 +416,13 @@ void *Tree::allocate(size_t bytes) {
 
 Node *Tree::makeNode(NodeKind kind) {
     ++nodeCount_;
-    return new (allocate(sizeof(Node))) Node(kind);
+    Node *node = new (allocate(sizeof(Node))) Node(kind);
+    // The number is the node's place in the order the tree made nodes; a copy (`clone`) makes
+    // its nodes afresh and so has numbers of its own, with no records.
+    const NodeId id = static_cast<NodeId>(nodesById_.size());
+    nodesById_.push_back(node);
+    nodeIds_.emplace(node, id);
+    return node;
 }
 
 const std::string *Tree::intern(std::string_view name) {

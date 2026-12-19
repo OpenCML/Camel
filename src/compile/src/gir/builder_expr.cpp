@@ -1262,7 +1262,15 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     if (inferred) {
         written = resolveTypeNode(written, gct);
     }
-    ExpectedValueScope expectedScope(expectedValueType_, boundType(written));
+    // A cast whose target the type-checking stage recorded takes it from the record; the
+    // stage also states what the value written in the cast stands in.
+    if (Type *recorded = typedTypeOf(gct); recorded != nullptr) {
+        written = recorded;
+    }
+    Type *operandExpected = gct->size() > 0 ? typedExpectedOf(gct->at(0)) : nullptr;
+    ExpectedValueScope expectedScope(
+        expectedValueType_,
+        operandExpected != nullptr ? operandExpected : boundType(written));
     if (const auto &operand = gct->at(0);
         operand->type() == GCT::NodeKind::DATA && (inferred || containsTypeVar(written)) &&
         asTagged(written) == nullptr && asCollectionTypeOrPrototype(written) == nullptr) {
@@ -1303,7 +1311,10 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     }
     // The declared type is a type expression like any other position (design principles 5.6): a
     // `typeof` written in it is resolved here, without evaluating the expression it names.
-    Type *targetType = resolveTypeNode(boundType(written), gct);
+    Type *targetType = typedTypeOf(gct);
+    if (targetType == nullptr) {
+        targetType = resolveTypeNode(boundType(written), gct);
+    }
     if (targetType != nullptr && targetType->code() == TypeCode::Function) {
         // A function type written for a function: it says which function a name stands for
         // (the instance of a generic function, one of several overloads, a partial

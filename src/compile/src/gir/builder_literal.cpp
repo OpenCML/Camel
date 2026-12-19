@@ -912,7 +912,36 @@ Builder::checkValue(node_handle_t node, Type *expected, const GCT::node_ptr_t &o
     return coerceTo(node, expected, origin);
 }
 
+const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &gct) const {
+    if (gct == nullptr) {
+        return nullptr;
+    }
+    // The tree the node belongs to: an instance of a generic function is built from the tree
+    // that wrote it, and only that tree's records are about it.
+    const GCT::Tree *tree = GCT::Tree::of(gct);
+    if (tree == nullptr) {
+        return nullptr;
+    }
+    const GCT::Tree::NodeId id = tree->idOf(gct);
+    return id == GCT::Tree::kInvalidNodeId ? nullptr : tree->typed().find(id);
+}
+
+Type *Builder::typedTypeOf(const GCT::node_ptr_t &gct) const {
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+    return record == nullptr ? nullptr : record->type;
+}
+
+Type *Builder::typedExpectedOf(const GCT::node_ptr_t &gct) const {
+    const GCT::TypedTree::TypedNode *record = typedRecordOf(gct);
+    return record == nullptr ? nullptr : record->expected;
+}
+
 node_handle_t Builder::visitInPosition(const GCT::node_ptr_t &gct, Type *expected) {
+    // The expectation a covered node's position gives it is the type-checking stage's record;
+    // a node the stage has no record for keeps the position its caller names.
+    if (Type *recorded = typedExpectedOf(gct); recorded != nullptr) {
+        expected = recorded;
+    }
     ExpectedValueScope scope(expectedValueType_, expected);
     if (node_handle_t literal = literalDataInType(gct, expected); literal != nullptr) {
         return literal;

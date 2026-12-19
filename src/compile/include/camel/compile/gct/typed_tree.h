@@ -1,0 +1,84 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * The type-checking records of one construction tree: what each expression node's type is,
+ * what type its position expects, and what declaration a use selected. The tree itself stays
+ * the one the parser and the construction builder make; a record is kept beside it under the
+ * node's tree-internal number (Tree::idOf), so a node keeps its 32-byte layout and the records
+ * never stand between a node and the graph.
+ *
+ * A record is written by the type-checking stage before the graph is built, and read by the
+ * graph builder. It is not copied by Tree::clone: a copy is another node in another context
+ * (an instance, an expansion, a lowered form), and its type is that context's. Only a syntax
+ * copy of the same expression in the same context is given the original's record, by `adopt`.
+ */
+
+#pragma once
+
+#include <cstdint>
+#include <unordered_map>
+
+#include "camel/compile/gct/tree.h"
+
+namespace camel::compile::gct {
+
+class TypedTree {
+  public:
+    using NodeId = Tree::NodeId;
+
+    /// What a use selected: the declaration (a function, a generic template, an operator rule)
+    /// that answered it. The identity is a source declaration, never a graph or a graph node.
+    /// The overload resolver defines the full shape; a record that has not selected anything
+    /// leaves it empty.
+    struct SelectedDecl {
+        enum class Kind : uint8_t {
+            None,
+            Function,
+            Template,
+            Operator,
+            Rule,
+        };
+        Kind kind               = Kind::None;
+        const void *declaration = nullptr;
+    };
+
+    /// What the type checker knows about one expression node.
+    struct TypedNode {
+        /// The type of the value the node stands for.
+        Type *type = nullptr;
+        /// The type the node's position expects; null where the position expects none.
+        Type *expected = nullptr;
+        /// The declaration a name or a call selected; empty when nothing was selected.
+        SelectedDecl selected{};
+        /// Only a generic candidate's record may wait on an instance; an ordinary expression
+        /// is complete or it has no record.
+        bool pending = false;
+    };
+
+    const TypedNode *find(NodeId id) const;
+    TypedNode *find(NodeId id);
+    /// The record of `id`, made empty when there is none.
+    TypedNode &entry(NodeId id);
+
+    void setType(NodeId id, Type *type);
+    void setExpected(NodeId id, Type *expected);
+
+    Type *typeOf(NodeId id) const { return fieldOf(id, &TypedNode::type); }
+    Type *expectedOf(NodeId id) const { return fieldOf(id, &TypedNode::expected); }
+
+    /// The number of nodes that have a record.
+    size_t size() const { return records_.size(); }
+
+    /// Gives `to` the record of `from`. For the one case a record may be shared -- the same
+    /// expression in the same checking context, copied by a syntax clone. A node with no record
+    /// of its own is left without one.
+    void adopt(NodeId from, NodeId to);
+
+  private:
+    Type *fieldOf(NodeId id, Type *TypedNode::*field) const;
+
+    std::unordered_map<NodeId, TypedNode> records_;
+};
+
+} // namespace camel::compile::gct
