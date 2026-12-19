@@ -4057,6 +4057,21 @@
           "plan": "test/plans/feat/modules/graph_facts.plan.toml",
           "added": true,
           "why": "The closure a fact's `Dependence::Anchors` stamp carries now reaches every graph the fact's graph reaches through calls and references, and this is the entry that asks it directly. `test::facts_closure` on `two_functions.cml` commits a change to the callee `f` and reads a fact on `main` stale while `main`'s own revision is unchanged."
+        },
+        {
+          "old": "opt.edges/commit_conflict_is_detected",
+          "removed": true,
+          "why": "旧条目钉的是共享当前程序上的提交间冲突：第一个会话提交后，写同一张图的第二个会话的 `commitChecked()` 被 `GraphCommitConflict` 拒绝。现在一次提交只把新程序交给调用者，不装进共享状态，`conflicts()`、`commitChecked()` 与那条拒绝都不存在了；同一个程序与用例由 `two_edits_of_one_graph_are_independent` 度量：三个会话从同一程序出发，各得一个程序、没有一个被拒，出发时的程序保持原样。"
+        },
+        {
+          "old": "opt.edges/stale_commit_merges_into_the_newest_snapshot",
+          "removed": true,
+          "why": "旧条目钉的是从旧程序出发的会话把提交并入最新快照：它改动别人没动过的图，所以不与最新程序冲突、直接装进去（`stale`、`installed`、`first_kept`、`second_kept`、`root_edited`）。现在没有共享的当前程序，也没有最新快照：从旧程序出发的会话同样交出自己的新程序，同样由 `two_edits_of_one_graph_are_independent` 度量（三个会话从同一程序出发，各得一个程序、没有一个被拒，出发时的程序保持原样）。"
+        },
+        {
+          "old": "compile.static_expansion/static_call_unknown_value",
+          "removed": true,
+          "why": "旧条目是单条 negative：`static` 调用必须在建图时全部求值，`scaled` 的体读到程序启动时才算的顶层值 `computed`，于是调用处报 `FoldCallArgumentNotConstant`（`The call of 'scaled' cannot be evaluated at build time`）；旧的无后端单键已不在。`static` 调用现在在调用处展开、已知部分就地算，构建不认识的值保留为运行时计算它的代码；同名计划条目仍在，以 nvm、fvm、jit、prl 四个后端副本运行并全部通过（退出 0、打印 `13` 与 `11`），故旧键按 removed 声明。"
         }
       ]
 }
