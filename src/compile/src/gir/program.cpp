@@ -38,6 +38,7 @@
 #include "camel/core/tags.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/graph/draft_view.h"
+#include "camel/runtime/draft_clone.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
@@ -58,6 +59,7 @@
 using namespace camel::core::error;
 using namespace camel::core::context;
 using namespace camel::core::module;
+using camel::runtime::gc_node_ref_t;
 
 namespace camel::compile::gir {
 
@@ -237,6 +239,11 @@ void Builder::enterUnitTopLevel(ModuleUnit &unit) {
     recorder_             = static_cast<camel::compile::SemanticRecorder *>(
         context_ ? context_->semanticRecorder() : nullptr);
     currGraph_            = program_->rootGraph_;
+    if (unit.entry && program_->rootGraph_) {
+        unit.topGraph                = program_->rootGraph_;
+        unit.topGraphInfo.present    = true;
+        unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
+    }
     nodeScope_            = unit.nodeScope;
     graphScope_           = unit.graphScope;
     decoratedScope_       = unit.decoratedScope;
@@ -934,10 +941,15 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
     // Built in the namespace it is declared in, with the `using namespace` of its blocks.
     namespacePath_ = namespacesOf(declaration);
     UsingScope usings(*this, declaration.unit->tree->usingsOf(declaration.gct));
-    const size_t firstNode = program_->rootGraph_->view().nodeSlotCount();
+    // A non-entry unit's top value is built in that unit's top graph; the entry's top graph is
+    // the program root. The nodes reach the root by the splice, before the entry unit builds.
+    const compile_graph_ptr_t topGraph = ensureUnitTopGraph(*declaration.unit);
+    currGraph_                         = topGraph;
+    const size_t firstNode             = topGraph->view().nodeSlotCount();
+    const bool topIsRoot               = topGraph == program_->rootGraph_;
     try {
         (void)visit(declaration.gct);
-        reportTopLevelValueEffect(declaration, firstNode);
+        reportTopLevelValueEffect(declaration, firstNode, topGraph);
         declaration.state = BuildState::Built;
         if (declaration.isVar) {
             for (const std::string &name : declaration.names) {
@@ -947,6 +959,9 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
                 }
             }
         }
+        if (topIsRoot) {
+            recordEntryTopNodes(*declaration.unit, topGraph, firstNode);
+        }
     } catch (...) {
         declaration.state = BuildState::Failed;
         for (const std::string &name : declaration.names) {
@@ -954,15 +969,20 @@ void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
                 poisonedNames_[nodeScope_].insert(name);
             }
         }
-        claimRootNodes(firstNode);
+        if (topIsRoot) {
+            claimRootNodes(firstNode);
+        }
         program_->buildStack_.pop_back();
         throw;
     }
-    claimRootNodes(firstNode);
+    if (topIsRoot) {
+        claimRootNodes(firstNode);
+    }
     program_->buildStack_.pop_back();
 }
 
-void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, size_t firstNode) {
+void Builder::reportTopLevelValueEffect(
+    const TopLevelDeclaration &declaration, size_t firstNode, const compile_graph_ptr_t &graph) {
     // A module's top level holds the values it declares; a statement that writes outside the
     // program belongs in a function or in the entry (design principles 205). The top level is
     // evaluated once, when the module is loaded -- in every program that imports it, whether or
@@ -973,22 +993,544 @@ void Builder::reportTopLevelValueEffect(const TopLevelDeclaration &declaration, 
     // allocates a resource and writes nothing -- so neither is a statement to move into a
     // function (design principles 10.1). `writesOutsideAtLoad` states the test; the diagnostic
     // names the value it was written in.
-    auto &draft = program_->rootGraph_->transaction().edit();
+    auto &draft = graph->transaction().edit();
     for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
          ++id) {
         if (!draft.alive(id)) {
             continue;
         }
-        if (!writesOutsideAtLoad(program_->rootGraph_.get(), draft.ref(id))) {
+        if (!writesOutsideAtLoad(graph.get(), draft.ref(id))) {
             continue;
         }
-        if (!topLevelEffectsReported_.insert(static_cast<size_t>(id)).second) {
+        if (!topLevelEffectsReported_.insert(draft.ref(id)).second) {
             continue; // a declaration built inside this one reported it
         }
         diags_->of(SemanticDiag::TopLevelValueHasEffect)
             .atOrigin(draft.nodeOrigin(id))
             .commit(shownName(declaration));
         return;
+    }
+}
+
+void Builder::recordEntryTopNodes(
+    ModuleUnit &unit, const compile_graph_ptr_t &graph, size_t firstNode) {
+    if (!graph || graph != program_->rootGraph_) {
+        return;
+    }
+    unit.topGraphInfo.present    = true;
+    unit.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
+    std::unordered_set<node_handle_t> ports;
+    if (auto found = capturedValues_.find(graph.get()); found != capturedValues_.end()) {
+        for (const CapturedValue &captured : found->second) {
+            ports.insert(captured.port);
+        }
+    }
+    std::unordered_set<node_handle_t> seen;
+    for (const auto &[top, root] : unit.topGraphInfo.nodeMap) {
+        seen.insert(root);
+    }
+    auto &draft = graph->view();
+    for (draft_node_ref_t id = static_cast<draft_node_ref_t>(firstNode); id < draft.nodeSlotCount();
+         ++id) {
+        if (!draft.alive(id)) {
+            continue;
+        }
+        const node_handle_t node = graph->view().ref(id);
+        if (ports.contains(node) || !seen.insert(node).second) {
+            continue;
+        }
+        unit.topGraphInfo.nodeMap.emplace_back(node, node);
+    }
+}
+
+void Builder::spliceUnitTopGraphs(const std::vector<ModuleUnit *> &order) {
+    if (!program_->rootGraph_) {
+        return;
+    }
+    struct Candidate {
+        ModuleUnit *unit = nullptr;
+        compile_graph_ptr_t graph;
+        std::vector<node_handle_t> nodes;
+        std::vector<node_handle_t> ports;
+        std::unordered_set<gc_node_ref_t> skip;
+        std::unordered_map<gc_node_ref_t, gc_node_ref_t> targets;
+        size_t base = 0;
+    };
+    std::unordered_set<node_handle_t> capturePorts;
+    for (const auto &[graph, captured] : capturedValues_) {
+        (void)graph;
+        for (const CapturedValue &value : captured) {
+            capturePorts.insert(value.port);
+        }
+    }
+    std::vector<Candidate> candidates;
+    for (ModuleUnit *unit : order) {
+        if (unit == nullptr || unit->entry || !unit->topGraph ||
+            unit->topGraph == program_->rootGraph_) {
+            continue;
+        }
+        Candidate candidate;
+        candidate.unit    = unit;
+        candidate.graph   = unit->topGraph;
+        const auto &draft = candidate.graph->view();
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            const node_handle_t node = candidate.graph->view().ref(id);
+            if (capturePorts.contains(node)) {
+                candidate.ports.push_back(node);
+                candidate.skip.insert(id);
+            } else {
+                candidate.nodes.push_back(node);
+            }
+        }
+        unit->topGraphInfo.present    = true;
+        unit->topGraphInfo.topGraphId = camel::runtime::toValue(candidate.graph->graphId());
+        unit->topGraphInfo.nodeMap.clear();
+        candidates.push_back(std::move(candidate));
+    }
+    if (candidates.empty()) {
+        return;
+    }
+
+    // Targets of the copied nodes are ids in the root the clone is about to append; they are
+    // not handles yet, because `view().ref` answers the null handle for a node not made.
+    std::unordered_map<node_handle_t, gc_node_ref_t> topTarget;
+    size_t nextRoot = program_->rootGraph_->view().nodeSlotCount();
+    for (Candidate &candidate : candidates) {
+        candidate.base = nextRoot;
+        for (const node_handle_t node : candidate.nodes) {
+            const gc_node_ref_t targetId = static_cast<gc_node_ref_t>(nextRoot++);
+            topTarget.emplace(node, targetId);
+            candidate.targets.emplace(nodeIdOf(node), targetId);
+        }
+    }
+
+    struct Resolved {
+        DraftGraphBuilder *graph = nullptr;
+        gc_node_ref_t id         = 0;
+    };
+    std::function<std::optional<Resolved>(node_handle_t, int)> resolve =
+        [&](node_handle_t node, int depth) -> std::optional<Resolved> {
+        GUARD(node != nullptr, "A unit top graph's capture has no origin.");
+        GUARD(depth < 64, "A unit top graph's capture chain does not end at a value.");
+        const DraftGraphBuilder *graph = nodeGraphOf(node);
+        if (graph == program_->rootGraph_.get()) {
+            if (capturePorts.contains(node)) {
+                const auto origin = captureOriginOf_.find(node);
+                if (origin != captureOriginOf_.end()) {
+                    return resolve(origin->second, depth + 1);
+                }
+            }
+            return Resolved{program_->rootGraph_.get(), nodeIdOf(node)};
+        }
+        if (isTopLevelGraph(graph)) {
+            if (capturePorts.contains(node)) {
+                const auto origin = captureOriginOf_.find(node);
+                GUARD(
+                    origin != captureOriginOf_.end(),
+                    "A unit top graph's capture port has no origin in the capture table.");
+                return resolve(origin->second, depth + 1);
+            }
+            const auto target = topTarget.find(node);
+            if (target != topTarget.end()) {
+                return Resolved{program_->rootGraph_.get(), target->second};
+            }
+            return std::nullopt;
+        }
+        return Resolved{const_cast<DraftGraphBuilder *>(graph), nodeIdOf(node)};
+    };
+
+    std::unordered_map<node_handle_t, gc_node_ref_t> portTargetIds;
+    for (Candidate &candidate : candidates) {
+        for (const node_handle_t port : candidate.ports) {
+            const auto target = resolve(port, 0);
+            GUARD(
+                target.has_value() && target->graph == program_->rootGraph_.get(),
+                "A unit top graph's capture port has no root value after the splice.");
+            portTargetIds.emplace(port, target->id);
+            candidate.targets[nodeIdOf(port)] = target->id;
+        }
+    }
+    std::unordered_map<node_handle_t, gc_node_ref_t> rootPortIds;
+    if (auto rootCaptures = capturedValues_.find(program_->rootGraph_.get());
+        rootCaptures != capturedValues_.end()) {
+        for (const CapturedValue &captured : rootCaptures->second) {
+            const auto target = resolve(captured.port, 0);
+            if (target.has_value() && target->graph == program_->rootGraph_.get()) {
+                rootPortIds.emplace(captured.port, target->id);
+            }
+        }
+    }
+
+    for (Candidate &candidate : candidates) {
+        const auto baseNow =
+            static_cast<gc_node_ref_t>(program_->rootGraph_->view().nodeSlotCount());
+        GUARD(
+            baseNow == candidate.base,
+            "A unit top graph splice found the root's node count moved under it.");
+        camel::runtime::DraftGraphCloneOptions options;
+        options.nodeTargets = &candidate.targets;
+        options.skipNodes   = &candidate.skip;
+        (void)cloneDraftGraphIntoDraft(
+            program_->rootGraph_->transaction(),
+            candidate.graph->transaction(),
+            0,
+            options);
+        for (const node_handle_t node : candidate.nodes) {
+            const auto target = topTarget.find(node);
+            GUARD(target != topTarget.end(), "A copied unit top node has no root node.");
+            const gc_node_ref_t targetId   = target->second;
+            const node_handle_t rootHandle = program_->rootGraph_->view().ref(targetId);
+            GUARD(
+                rootHandle != nullptr,
+                "A copied unit top node is not in the root after the clone.");
+            if (program_->rootNodeOwners_.size() <= targetId) {
+                program_->rootNodeOwners_.resize(targetId + 1, nullptr);
+            }
+            program_->rootNodeOwners_[targetId] = candidate.unit;
+            // A cloned node is a new node of the root: the builder-side facts the node was
+            // registered with travel with it, the same way its payload and edges do.
+            if (candidate.graph->hasFuncTarget(node)) {
+                program_->rootGraph_->registerFuncTarget(
+                    rootHandle,
+                    candidate.graph->funcTarget(node));
+            }
+            if (candidate.graph->hasDrefTarget(node)) {
+                program_->rootGraph_->registerDrefTarget(
+                    rootHandle,
+                    candidate.graph->drefTarget(node));
+            }
+            if (const auto *oper = candidate.graph->operTarget(node)) {
+                program_->rootGraph_->registerOperTarget(rootHandle, *oper);
+            }
+            candidate.unit->topGraphInfo.nodeMap.emplace_back(node, rootHandle);
+        }
+        for (const compile_graph_ptr_t &sub : candidate.graph->subGraphs()) {
+            if (sub == nullptr || sub == program_->rootGraph_) {
+                continue;
+            }
+            if (sub->outerGraph() == candidate.graph) {
+                sub->setOuterGraph(program_->rootGraph_);
+            }
+            program_->rootGraph_->addSubGraph(sub);
+            if (!program_->rootSubGraphOwners_.contains(sub.get())) {
+                program_->rootSubGraphOwners_[sub.get()] = candidate.unit;
+                noteUnitBuilt(candidate.unit);
+            }
+        }
+        // The builder-side graph reference lists are what the encoder reads (the draft's own
+        // lists are not the same thing): a call or a function value a top node holds names its
+        // callee in them, so they travel to the root with the nodes.
+        for (const compile_graph_ptr_t &dep : candidate.graph->dependencyGraphs()) {
+            program_->rootGraph_->addDependencyGraph(dep);
+        }
+        for (const compile_graph_ptr_t &ref : candidate.graph->staticGraphRefs()) {
+            program_->rootGraph_->addStaticGraphRef(ref);
+        }
+        for (const compile_graph_ptr_t &ref : candidate.graph->ruleGraphs()) {
+            program_->rootGraph_->addRuleGraphRef(ref);
+        }
+    }
+
+    // A root capture port was a placeholder for a value of a unit top graph; the value is a root
+    // node now, so the root's nodes name it directly and the placeholder goes.
+    if (!rootPortIds.empty()) {
+        auto &rootDraft = program_->rootGraph_->transaction().edit();
+        std::unordered_map<gc_node_ref_t, gc_node_ref_t> portIds;
+        for (const auto &[port, target] : rootPortIds) {
+            portIds[nodeIdOf(port)] = target;
+        }
+        const auto rewrite = [&](std::span<const gc_node_ref_t> inputs,
+                                 std::vector<gc_node_ref_t> &out) {
+            out.assign(inputs.begin(), inputs.end());
+            for (gc_node_ref_t &ref : out) {
+                const auto found = portIds.find(ref);
+                if (found != portIds.end()) {
+                    ref = found->second;
+                }
+            }
+        };
+        std::vector<gc_node_ref_t> rewritten;
+        for (gc_node_ref_t id = 0; id < rootDraft.nodeSlotCount(); ++id) {
+            if (!rootDraft.alive(id)) {
+                continue;
+            }
+            rewrite(rootDraft.normInputsOf(id), rewritten);
+            rootDraft.setNormInputs(id, rewritten);
+            rewrite(rootDraft.withInputsOf(id), rewritten);
+            rootDraft.setWithInputs(id, rewritten);
+            rewrite(rootDraft.orderInputsOf(id), rewritten);
+            rootDraft.setOrderInputs(id, rewritten);
+            rewrite(rootDraft.syncInputsOf(id), rewritten);
+            rootDraft.setSyncInputs(id, rewritten);
+        }
+        for (const auto &[port, target] : rootPortIds) {
+            (void)target;
+            rootDraft.eraseNode(nodeIdOf(port));
+        }
+    }
+
+    std::unordered_map<node_handle_t, node_handle_t> remap;
+    for (const auto &[top, rootId] : topTarget) {
+        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        if (rootHandle != nullptr) {
+            remap.emplace(top, rootHandle);
+        }
+    }
+    for (const auto &[port, rootId] : portTargetIds) {
+        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        if (rootHandle != nullptr) {
+            remap.emplace(port, rootHandle);
+        }
+    }
+    for (const auto &[port, rootId] : rootPortIds) {
+        const node_handle_t rootHandle = program_->rootGraph_->view().ref(rootId);
+        if (rootHandle != nullptr) {
+            remap.emplace(port, rootHandle);
+        }
+    }
+    const auto mapNode = [&](node_handle_t node) -> node_handle_t {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        const auto found = remap.find(node);
+        return found != remap.end() ? found->second : node;
+    };
+    const auto isCapture = [&](node_handle_t node) { return capturePorts.contains(node); };
+
+    auto remapKeyMap = [&](auto &table) {
+        using Table = std::decay_t<decltype(table)>;
+        Table updated;
+        for (auto &entry : table) {
+            const node_handle_t key = mapNode(entry.first);
+            if (key != nullptr) {
+                updated.emplace(key, std::move(entry.second));
+            }
+        }
+        table.swap(updated);
+    };
+    auto remapSet = [&](auto &set) {
+        using Set = std::decay_t<decltype(set)>;
+        Set updated;
+        for (const node_handle_t node : set) {
+            const node_handle_t mapped = mapNode(node);
+            if (mapped != nullptr) {
+                updated.insert(mapped);
+            }
+        }
+        set.swap(updated);
+    };
+
+    remapKeyMap(program_->topLevelValues_);
+    remapKeyMap(originNames_);
+    remapKeyMap(moduleVariableResources_);
+    remapKeyMap(operatorOverloads_);
+    remapKeyMap(typeFoldedValues_);
+    remapKeyMap(arrayElementStatics_);
+    remapKeyMap(constantNodes_);
+    remapKeyMap(boundWithCallee_);
+    remapKeyMap(boundWithOrigin_);
+    remapKeyMap(defaultsOfValue_);
+    remapKeyMap(writeNodes_);
+    remapSet(negatedEqualities_);
+    remapSet(narrowedValues_);
+    remapSet(discardedValues_);
+    remapSet(topLevelEffectsReported_);
+
+    {
+        std::unordered_map<node_handle_t, node_handle_t> updated;
+        for (const auto &[key, value] : machinePortOrigin_) {
+            if (isCapture(key) && key != nullptr &&
+                (nodeGraphOf(key) == program_->rootGraph_.get() ||
+                 isTopLevelGraph(nodeGraphOf(key)))) {
+                continue;
+            }
+            const node_handle_t newKey   = mapNode(key);
+            const node_handle_t newValue = mapNode(value);
+            if (newKey != nullptr && newValue != nullptr) {
+                updated.emplace(newKey, newValue);
+            }
+        }
+        machinePortOrigin_.swap(updated);
+    }
+    {
+        std::unordered_map<node_handle_t, node_handle_t> updated;
+        for (const auto &[key, value] : captureOriginOf_) {
+            if (isCapture(key) && key != nullptr &&
+                (nodeGraphOf(key) == program_->rootGraph_.get() ||
+                 isTopLevelGraph(nodeGraphOf(key)))) {
+                continue;
+            }
+            const node_handle_t newKey   = mapNode(key);
+            const node_handle_t newValue = mapNode(value);
+            if (newKey != nullptr && newValue != nullptr) {
+                updated.emplace(newKey, newValue);
+            }
+        }
+        captureOriginOf_.swap(updated);
+    }
+    {
+        std::unordered_map<DraftGraphBuilder *, std::vector<CapturedValue>> updated;
+        for (auto &[graph, captured] : capturedValues_) {
+            if (graph == program_->rootGraph_.get() || isTopLevelGraph(graph)) {
+                continue;
+            }
+            std::vector<CapturedValue> values;
+            values.reserve(captured.size());
+            for (CapturedValue &value : captured) {
+                value.origin = mapNode(value.origin);
+                if (value.origin != nullptr) {
+                    values.push_back(std::move(value));
+                }
+            }
+            updated.emplace(graph, std::move(values));
+        }
+        capturedValues_.swap(updated);
+    }
+    {
+        std::vector<CaptureSite> updated;
+        for (CaptureSite &site : captureSites_) {
+            if (site.caller && isTopLevelGraph(site.caller.get()) &&
+                site.caller != program_->rootGraph_) {
+                site.caller = program_->rootGraph_;
+            }
+            site.call = mapNode(site.call);
+            if (site.call != nullptr) {
+                updated.push_back(std::move(site));
+            }
+        }
+        captureSites_.swap(updated);
+    }
+    {
+        std::unordered_map<node_handle_t, std::vector<Argument>> updated;
+        for (auto &[key, arguments] : boundWithArgs_) {
+            const node_handle_t newKey = mapNode(key);
+            if (newKey == nullptr) {
+                continue;
+            }
+            for (Argument &argument : arguments) {
+                argument.node = mapNode(argument.node);
+            }
+            updated.emplace(newKey, std::move(arguments));
+        }
+        boundWithArgs_.swap(updated);
+    }
+    {
+        std::unordered_map<node_handle_t, node_handle_t> updated;
+        for (const auto &[key, value] : loopStateWrites_) {
+            const node_handle_t newKey   = mapNode(key);
+            const node_handle_t newValue = mapNode(value);
+            if (newKey != nullptr && newValue != nullptr) {
+                updated.emplace(newKey, newValue);
+            }
+        }
+        loopStateWrites_.swap(updated);
+    }
+    {
+        std::unordered_map<node_handle_t, node_handle_t> updated;
+        for (const auto &[key, value] : handedBackPlaces_) {
+            const node_handle_t newKey   = mapNode(key);
+            const node_handle_t newValue = mapNode(value);
+            if (newKey != nullptr && newValue != nullptr) {
+                updated.emplace(newKey, newValue);
+            }
+        }
+        handedBackPlaces_.swap(updated);
+    }
+    {
+        std::unordered_map<node_handle_t, std::vector<node_handle_t>> updated;
+        for (auto &[key, parts] : callParts_) {
+            const node_handle_t newKey = mapNode(key);
+            if (newKey == nullptr) {
+                continue;
+            }
+            for (node_handle_t &part : parts) {
+                part = mapNode(part);
+            }
+            updated.emplace(newKey, std::move(parts));
+        }
+        callParts_.swap(updated);
+    }
+    {
+        std::map<std::pair<node_handle_t, std::string>, node_handle_t> updated;
+        for (const auto &[key, value] : staticAccessCache_) {
+            const node_handle_t newKey   = mapNode(key.first);
+            const node_handle_t newValue = mapNode(value);
+            if (newKey != nullptr && newValue != nullptr) {
+                updated.emplace(std::make_pair(newKey, key.second), newValue);
+            }
+        }
+        staticAccessCache_.swap(updated);
+    }
+    {
+        std::unordered_map<const void *, std::unordered_map<const void *, node_handle_t>> updated;
+        for (const auto &[graphKey, nodes] : defaultNodes_) {
+            DraftGraphBuilder *newGraph =
+                const_cast<DraftGraphBuilder *>(static_cast<const DraftGraphBuilder *>(graphKey));
+            if (newGraph != nullptr && isTopLevelGraph(newGraph) &&
+                newGraph != program_->rootGraph_.get()) {
+                newGraph = program_->rootGraph_.get();
+            }
+            auto &destination = updated[newGraph];
+            for (const auto &[declaration, node] : nodes) {
+                const node_handle_t mapped = mapNode(node);
+                if (mapped != nullptr) {
+                    destination.emplace(declaration, mapped);
+                }
+            }
+        }
+        defaultNodes_.swap(updated);
+    }
+    {
+        std::set<std::pair<DraftGraphBuilder *, node_handle_t>> updated;
+        for (const auto &[graph, node] : lateCaptures_) {
+            DraftGraphBuilder *newGraph = graph;
+            if (graph != nullptr && isTopLevelGraph(graph) && graph != program_->rootGraph_.get()) {
+                newGraph = program_->rootGraph_.get();
+            }
+            const node_handle_t mapped = mapNode(node);
+            if (mapped != nullptr) {
+                updated.emplace(newGraph, mapped);
+            }
+        }
+        lateCaptures_.swap(updated);
+    }
+    {
+        std::unordered_set<DraftGraphBuilder *> updated;
+        for (DraftGraphBuilder *graph : valueUsedGraphs_) {
+            if (graph != nullptr && isTopLevelGraph(graph) && graph != program_->rootGraph_.get()) {
+                graph = program_->rootGraph_.get();
+            }
+            updated.insert(graph);
+        }
+        valueUsedGraphs_.swap(updated);
+    }
+
+    for (auto &[unit, builder] : program_->unitBuilders_) {
+        (void)unit;
+        if (builder) {
+            builder->ssa_.remapNodes(remap);
+        }
+    }
+
+    for (ModuleUnit *unit : order) {
+        if (unit == nullptr || !unit->nodeScope) {
+            continue;
+        }
+        for (auto &[name, node] : unit->nodeScope->map()) {
+            (void)name;
+            const node_handle_t mapped = mapNode(node);
+            if (mapped != nullptr) {
+                node = mapped;
+            }
+        }
+        for (auto &exported : unit->exportedValues) {
+            if (exported) {
+                exported->node = mapNode(exported->node);
+            }
+        }
     }
 }
 
@@ -1926,11 +2468,43 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     };
     visitUnit(entry);
 
+    // The unit this build is entered at is the program's top level: its top values live in the
+    // root, whether it is the context's main module or a library built as a program of its own.
+    if (program_->rootGraph_) {
+        entry.topGraph                = program_->rootGraph_;
+        entry.topGraphInfo.present    = true;
+        entry.topGraphInfo.topGraphId = camel::runtime::toValue(program_->rootGraph_->graphId());
+        entry.topGraphInfo.nodeMap.clear();
+    }
+
     const auto inError = [](const ModuleUnit *unit) {
         return unit->failed || (unit->diags && unit->diags->hasErrors());
     };
     for (ModuleUnit *unit : order) {
+        if (unit == &entry) {
+            continue;
+        }
         builderFor(*unit).buildFrom(*unit);
+    }
+    // Every imported unit's top values are built by now. Copy their top graphs into the root
+    // before the entry unit builds, so a reference to an imported top value is a root reference
+    // when the entry's own top graph and function graphs are made. A unit that failed leaves the
+    // program unbuilt; the splice has nothing to assemble then.
+    const bool importedOk   = std::none_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
+        return unit != &entry && inError(unit);
+    });
+    const bool hasTopGraphs = std::any_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
+        return unit != &entry && unit->topGraph != nullptr;
+    });
+    if (importedOk && hasTopGraphs) {
+        UnitContext context(*this, entry);
+        spliceUnitTopGraphs(order);
+    }
+    for (ModuleUnit *unit : order) {
+        if (unit == &entry) {
+            builderFor(*unit).buildFrom(*unit);
+            break;
+        }
     }
     bool ok = std::none_of(order.begin(), order.end(), inError);
 
@@ -2043,7 +2617,13 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // graphs the program does not keep: the ids were handed out while every unit's graphs were
     // here, so that is where they can be read, and this is the numbering a compile per unit has to
     // match.
+    if (ok) {
+        fillUnitManifests(order);
+    }
     reportUnitNumbers();
+    if (ok) {
+        reportUnitRoots();
+    }
 
     std::vector<compile_graph_ptr_t> imported;
     for (const compile_graph_ptr_t &graph : program_->rootGraph_->subGraphs()) {
@@ -2088,6 +2668,499 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         }
     }
     return ok;
+}
+
+namespace {
+
+std::string joinNames(const std::vector<std::string> &names) {
+    std::string text;
+    for (const std::string &name : names) {
+        text += (text.empty() ? "" : ",") + name;
+    }
+    return text;
+}
+
+} // namespace
+
+void Builder::fillUnitManifest(ModuleUnit &unit) {
+    UnitManifest manifest;
+    if (unit.module == nullptr) {
+        unit.manifest = std::move(manifest);
+        return;
+    }
+    const std::string moduleKey = unit.module->name();
+    manifest.moduleKey          = moduleKey;
+    manifest.modulePath         = unit.module->path();
+    // The unit whose top values are the program root is the entry, including a library built as a
+    // program of its own and a unit whose entry flag belongs to the outer program.
+    manifest.entry =
+        unit.entry || (unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_);
+    for (std::size_t i = 0; i < program_->unitOrder_.size(); ++i) {
+        if (program_->unitOrder_[i] == &unit) {
+            manifest.declarationOrder = static_cast<std::uint32_t>(i);
+            break;
+        }
+    }
+    for (std::size_t i = 0; i < program_->linkOrder_.size(); ++i) {
+        if (program_->linkOrder_[i] == &unit) {
+            manifest.linkOrder = static_cast<std::uint32_t>(i);
+            break;
+        }
+    }
+    const UnitNumbers numbers = unitNumbers();
+    for (const UnitNumbers::Unit &row : numbers.units) {
+        if (row.module == unit.module.get()) {
+            manifest.base = row.base;
+            manifest.span = row.span;
+            break;
+        }
+    }
+
+    if (auto found = program_->cacheUnits_.find(&unit);
+        found != program_->cacheUnits_.end() && found->second.hit) {
+        manifest.fromCache = true;
+    }
+    const camel::compile::cache::LoadedUnit *loaded = program_->loadedUnits_.find(moduleKey);
+    if (loaded != nullptr) {
+        manifest.fromCache = true;
+    }
+
+    const camel::compile::name::ModuleNames *unitNames =
+        unit.module != nullptr ? nameTableFor(*unit.module) : nullptr;
+    const auto exportedName = [&](const std::string &name) {
+        return unitNames != nullptr && unitNames->isExported(name);
+    };
+    const auto graphNumber = [](const camel::runtime::GraphId id) {
+        return static_cast<std::uint32_t>(camel::runtime::toValue(id));
+    };
+
+    std::vector<camel::runtime::GraphId> declaredIds;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr) {
+            continue;
+        }
+        const camel::runtime::GraphId id = declaration->graph->graphId();
+        if (camel::runtime::isValid(id)) {
+            declaredIds.push_back(id);
+        }
+    }
+    std::sort(declaredIds.begin(), declaredIds.end(), [&](auto a, auto b) {
+        return graphNumber(a) < graphNumber(b);
+    });
+    declaredIds.erase(std::unique(declaredIds.begin(), declaredIds.end()), declaredIds.end());
+    std::unordered_map<std::uint32_t, std::size_t> declaredLocal;
+    for (std::size_t i = 0; i < declaredIds.size(); ++i) {
+        declaredLocal.emplace(graphNumber(declaredIds[i]), i);
+    }
+    std::unordered_map<std::uint32_t, TopLevelDeclaration *> declarationByGraph;
+    for (auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            declarationByGraph.emplace(
+                graphNumber(declaration->graph->graphId()),
+                declaration.get());
+        }
+    }
+    std::unordered_map<const DraftGraphBuilder *, ProgramState::GenericInstanceRecord *>
+        instanceOfGraph;
+    const auto &instances = program_->genericInstances_;
+    for (const auto &record : instances) {
+        if (record.owner == &unit && record.graph != nullptr) {
+            instanceOfGraph.emplace(
+                record.graph.get(),
+                const_cast<ProgramState::GenericInstanceRecord *>(&record));
+        }
+    }
+
+    const auto programIdOfLocal = [&](std::uint32_t localId) -> std::uint32_t {
+        if (loaded != nullptr && localId < loaded->graphs.size()) {
+            return graphNumber(loaded->graphs[localId]);
+        }
+        if (localId < declaredIds.size()) {
+            return graphNumber(declaredIds[localId]);
+        }
+        return 0;
+    };
+
+    const std::string rootModule = moduleKey;
+    for (auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph == nullptr || declaration->isVar ||
+            declaration->names.empty()) {
+            continue;
+        }
+        const std::string name = declaration->names.front();
+        if (name.empty()) {
+            continue;
+        }
+        const std::uint32_t graphId = graphNumber(declaration->graph->graphId());
+        const auto local            = declaredLocal.find(graphId);
+        if (local == declaredLocal.end()) {
+            continue;
+        }
+        const FunctionType *type = declaration->graph->funcType();
+        UnitManifest::TableRow row;
+        row.module          = moduleKey;
+        row.qualifiedName   = unit.module->qualifiedName(Reference(name));
+        row.signature       = type != nullptr ? type->toString() : std::string();
+        row.closedSignature = type != nullptr ? type->closed()->toString() : std::string();
+        row.localId         = static_cast<std::uint32_t>(local->second);
+        row.programId       = loaded != nullptr ? programIdOfLocal(row.localId) : graphId;
+        row.graph           = loaded != nullptr ? nullptr : declaration->graph;
+        row.installed       = row.programId != 0;
+        row.exported        = exportedName(name);
+        manifest.functionRows.push_back(row);
+    }
+
+    if (loaded != nullptr) {
+        for (std::size_t i = 0; i < loaded->graphs.size(); ++i) {
+            const std::uint32_t programId = graphNumber(loaded->graphs[i]);
+            UnitManifest::GraphRow row;
+            row.localId     = static_cast<std::uint32_t>(i);
+            row.programId   = programId;
+            row.ownerModule = rootModule;
+            row.parentProgramId =
+                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+            row.rootSubgraph       = true;
+            row.installed          = programId != 0;
+            row.fromCache          = true;
+            const auto declaration = i < declaredIds.size()
+                                         ? declarationByGraph.find(graphNumber(declaredIds[i]))
+                                         : declarationByGraph.end();
+            if (declaration != declarationByGraph.end() && declaration->second != nullptr) {
+                row.name                 = declaration->second->graph != nullptr
+                                               ? declaration->second->graph->name()
+                                               : std::string();
+                row.kind                 = "function";
+                const FunctionType *type = declaration->second->graph != nullptr
+                                               ? declaration->second->graph->funcType()
+                                               : nullptr;
+                row.signature            = type != nullptr ? type->toString() : std::string();
+                row.closedSignature = type != nullptr ? type->closed()->toString() : std::string();
+                if (!declaration->second->names.empty()) {
+                    row.exported = exportedName(declaration->second->names.front());
+                }
+            } else {
+                row.kind = "function";
+            }
+            row.declaringModule = row.ownerModule;
+            manifest.graphs.push_back(row);
+        }
+    } else {
+        std::vector<const DraftGraphBuilder *> owned;
+        for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
+            if (graph != nullptr && owner == &unit) {
+                owned.push_back(graph);
+            }
+        }
+        std::sort(
+            owned.begin(),
+            owned.end(),
+            [&](const DraftGraphBuilder *a, const DraftGraphBuilder *b) {
+                return graphNumber(a->graphId()) < graphNumber(b->graphId());
+            });
+        std::size_t nextLocal = declaredIds.size();
+        for (const DraftGraphBuilder *graph : owned) {
+            UnitManifest::GraphRow row;
+            row.localId = static_cast<std::uint32_t>(
+                declaredLocal.contains(graphNumber(graph->graphId()))
+                    ? declaredLocal[graphNumber(graph->graphId())]
+                    : nextLocal++);
+            row.programId = graphNumber(graph->graphId());
+            row.graph     = std::shared_ptr<DraftGraphBuilder>(
+                const_cast<DraftGraphBuilder *>(graph),
+                [](DraftGraphBuilder *) {});
+            // The row names the graph without owning it: an empty deleter keeps the handle
+            // readable while the build owns the graph itself.
+            row.name        = graph->name();
+            row.ownerModule = rootModule;
+            row.signature =
+                graph->funcType() != nullptr ? graph->funcType()->toString() : std::string();
+            row.closedSignature = graph->funcType() != nullptr
+                                      ? graph->funcType()->closed()->toString()
+                                      : std::string();
+            row.parentProgramId =
+                program_->rootGraph_ != nullptr ? graphNumber(program_->rootGraph_->graphId()) : 0;
+            row.rootSubgraph = true;
+            row.installed    = true;
+            row.fromCache    = false;
+            if (const auto instance = instanceOfGraph.find(graph);
+                instance != instanceOfGraph.end()) {
+                row.kind           = "instance";
+                row.templateModule = instance->second->templateModule != nullptr
+                                         ? instance->second->templateModule->name()
+                                         : std::string();
+            } else if (
+                program_->topLevelFunctions_.contains(const_cast<DraftGraphBuilder *>(graph))) {
+                row.kind = "function";
+            } else {
+                row.kind = "lambda";
+            }
+            const auto declaration = declarationByGraph.find(graphNumber(graph->graphId()));
+            if (declaration != declarationByGraph.end() && declaration->second != nullptr &&
+                !declaration->second->names.empty()) {
+                row.exported = exportedName(declaration->second->names.front());
+            }
+            if (const auto declarer =
+                    program_->rootSubGraphDeclarers_.find(const_cast<DraftGraphBuilder *>(graph));
+                declarer != program_->rootSubGraphDeclarers_.end() && declarer->second != nullptr &&
+                declarer->second->module != nullptr) {
+                row.declaringModule = declarer->second->module->name();
+            } else {
+                row.declaringModule = row.ownerModule;
+            }
+            manifest.graphs.push_back(row);
+        }
+    }
+
+    std::size_t nextInstanceLocal =
+        declaredIds.size() + (manifest.graphs.size() > declaredIds.size()
+                                  ? manifest.graphs.size() - declaredIds.size()
+                                  : 0);
+    for (const auto &record : instances) {
+        if (record.owner != &unit || record.graph == nullptr) {
+            continue;
+        }
+        UnitManifest::InstanceRow row;
+        row.module = record.templateModule != nullptr ? record.templateModule->name() : moduleKey;
+        row.templateModule  = row.module;
+        row.templateName    = record.templateName;
+        row.instanceName    = record.instanceName;
+        row.qualifiedName   = record.qualifiedName;
+        row.signature       = record.signature;
+        row.closedSignature = record.closedSignature;
+        row.typeArgs        = record.typeArgs;
+        row.constArgs       = record.constArgs;
+        row.localId         = static_cast<std::uint32_t>(nextInstanceLocal++);
+        row.programId       = graphNumber(record.graph->graphId());
+        row.graph           = record.graph;
+        row.key             = std::format(
+            "{}|{}|{}|{}|{}",
+            row.module,
+            row.qualifiedName,
+            row.signature,
+            joinNames(row.typeArgs),
+            joinNames(row.constArgs));
+        row.requesters.push_back(moduleKey);
+        manifest.instanceRows.push_back(row);
+    }
+
+    for (const auto &declaration : unit.declarations) {
+        if (declaration == nullptr || declaration->graph != nullptr || declaration->names.empty()) {
+            continue;
+        }
+        for (const std::string &name : declaration->names) {
+            if (!unit.values.contains(name)) {
+                continue;
+            }
+            const auto found = unit.nodeScope ? unit.nodeScope->get(name, false) : std::nullopt;
+            if (!found.has_value()) {
+                continue;
+            }
+            const node_handle_t node = *found;
+            UnitManifest::TopValueRow row;
+            row.module        = moduleKey;
+            row.name          = name;
+            row.qualifiedName = unit.module->qualifiedName(Reference(name));
+            row.node          = node;
+            row.rootNode      = nodeIdOf(node);
+            row.topNode       = row.rootNode;
+            for (const auto &[top, root] : unit.topGraphInfo.nodeMap) {
+                if (root == node) {
+                    row.topNode = nodeIdOf(top);
+                    break;
+                }
+            }
+            row.type     = nodeTypeOf(node)->toString();
+            row.exported = exportedName(name);
+            manifest.topValues.push_back(row);
+        }
+    }
+
+    for (const auto &[graph, captured] : capturedValues_) {
+        if (graph == nullptr) {
+            continue;
+        }
+        if (const auto owner = program_->rootSubGraphOwners_.find(graph);
+            owner == program_->rootSubGraphOwners_.end() || owner->second != &unit) {
+            continue;
+        }
+        std::uint32_t localId = 0;
+        for (const auto &row : manifest.graphs) {
+            if (row.graph.get() == graph) {
+                localId = row.localId;
+                break;
+            }
+        }
+        for (const CapturedValue &value : captured) {
+            std::uint32_t portId = nodeIdOf(value.port);
+            node_handle_t target = value.origin;
+            for (int depth = 0; depth < 64 && target != nullptr; ++depth) {
+                const auto origin = captureOriginOf_.find(target);
+                if (origin == captureOriginOf_.end() || origin->second == target) {
+                    break;
+                }
+                target = origin->second;
+            }
+            UnitManifest::CaptureRootRow row;
+            row.graphModule  = moduleKey;
+            row.graphName    = graph->name();
+            row.graphId      = graphNumber(graph->graphId());
+            row.graphLocalId = localId;
+            row.graph        = std::shared_ptr<DraftGraphBuilder>(
+                const_cast<DraftGraphBuilder *>(graph),
+                [](DraftGraphBuilder *) {});
+            row.portLocalId    = portId;
+            row.portId         = portId;
+            row.port           = value.port;
+            row.targetRootNode = target != nullptr ? nodeIdOf(target) : 0;
+            row.target         = target;
+            if (target != nullptr) {
+                if (const auto top = program_->topLevelValues_.find(target);
+                    top != program_->topLevelValues_.end()) {
+                    row.bindingModule =
+                        top->second.module != nullptr ? top->second.module->name() : std::string();
+                    row.bindingName = top->second.name;
+                } else {
+                    const auto named = originNames_.find(target);
+                    row.bindingName  = named != originNames_.end() ? named->second : std::string();
+                    const gc_node_ref_t rootId = nodeIdOf(target);
+                    if (rootId < program_->rootNodeOwners_.size() &&
+                        program_->rootNodeOwners_[rootId] != nullptr &&
+                        program_->rootNodeOwners_[rootId]->module != nullptr) {
+                        row.bindingModule = program_->rootNodeOwners_[rootId]->module->name();
+                    }
+                }
+            }
+            manifest.captureRoots.push_back(row);
+        }
+    }
+
+    for (const auto &site : unit.module->importSites()) {
+        if (site.mod == nullptr) {
+            continue;
+        }
+        UnitManifest::ModuleRef ref;
+        ref.module           = moduleKey;
+        ref.targetModule     = site.mod->name();
+        ref.targetUnitModule = ref.targetModule;
+        ref.syntaxImport     = true;
+        manifest.imports.push_back(ref);
+    }
+    for (const auto &row : manifest.captureRoots) {
+        if (row.bindingModule.empty() || row.bindingModule == moduleKey) {
+            continue;
+        }
+        UnitManifest::ModuleRef ref;
+        ref.module           = moduleKey;
+        ref.targetModule     = row.bindingModule;
+        ref.targetUnitModule = row.bindingModule;
+        ref.graphId          = row.graphId;
+        ref.graphRef         = true;
+        manifest.imports.push_back(ref);
+    }
+
+    manifest.hasSegment            = unit.topGraphInfo.present;
+    manifest.topSegment.present    = unit.topGraphInfo.present;
+    manifest.topSegment.topGraphId = unit.topGraphInfo.topGraphId;
+    manifest.topSegment.topNodes   = static_cast<std::uint32_t>(unit.topGraphInfo.nodeMap.size());
+    manifest.topSegment.copied = unit.topGraph != nullptr && unit.topGraph == program_->rootGraph_
+                                     ? 0
+                                     : manifest.topSegment.topNodes;
+    manifest.topSegment.rootNodes = manifest.topSegment.topNodes;
+    if (program_->rootGraph_ != nullptr) {
+        const auto &draft = program_->rootGraph_->view();
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (draft.alive(id)) {
+                ++manifest.topSegment.totalRootNodes;
+            }
+        }
+    }
+    for (const auto &[top, root] : unit.topGraphInfo.nodeMap) {
+        manifest.topSegment.nodeMap.emplace_back(nodeIdOf(top), nodeIdOf(root));
+    }
+    manifest.filled = true;
+    unit.manifest   = std::move(manifest);
+}
+
+void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
+    for (ModuleUnit *unit : order) {
+        if (unit != nullptr) {
+            fillUnitManifest(*unit);
+        }
+    }
+}
+
+std::vector<Builder::UnitManifest> Builder::unitManifests() {
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit != nullptr && !unit->manifest.filled) {
+            fillUnitManifest(*unit);
+        }
+    }
+    std::vector<UnitManifest> manifests;
+    manifests.reserve(program_->unitOrder_.size());
+    for (ModuleUnit *unit : program_->unitOrder_) {
+        if (unit != nullptr) {
+            manifests.push_back(unit->manifest);
+        }
+    }
+    return manifests;
+}
+
+Builder::ProgramManifest Builder::programManifest() {
+    ProgramManifest result;
+    result.units = unitManifests();
+    for (const UnitManifest &manifest : result.units) {
+        result.moduleUnits[manifest.moduleKey] = manifest.moduleKey;
+        ModuleTable &table                     = result.moduleTables[manifest.moduleKey];
+        table.module                           = manifest.moduleKey;
+        for (const UnitManifest::TableRow &row : manifest.functionRows) {
+            table.functions.push_back(row);
+        }
+        for (const UnitManifest::InstanceRow &row : manifest.instanceRows) {
+            auto found = std::find_if(
+                table.instances.begin(),
+                table.instances.end(),
+                [&](const UnitManifest::InstanceRow &existing) { return existing.key == row.key; });
+            if (found == table.instances.end()) {
+                table.instances.push_back(row);
+            } else {
+                for (const std::string &requester : row.requesters) {
+                    if (std::find(found->requesters.begin(), found->requesters.end(), requester) ==
+                        found->requesters.end()) {
+                        found->requesters.push_back(requester);
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
+
+void Builder::reportUnitRoots() const {
+    if (program_->rootGraph_ == nullptr) {
+        return;
+    }
+    std::uint32_t total = 0;
+    const auto &draft   = program_->rootGraph_->view();
+    for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+        if (draft.alive(id)) {
+            ++total;
+        }
+    }
+    std::string line = std::format("root nodes {}", total);
+    for (const ModuleUnit *unit : program_->unitOrder_) {
+        if (unit == nullptr) {
+            continue;
+        }
+        const UnitManifest &manifest = unit->manifest;
+        line += std::format(
+            "; {} top nodes {} copied {} root nodes {}",
+            manifest.moduleKey,
+            manifest.topSegment.topNodes,
+            manifest.topSegment.copied,
+            manifest.topSegment.rootNodes);
+    }
+    CAMEL_LOG_INFO_S("Module", "UnitRoots {}", line);
 }
 
 } // namespace camel::compile::gir

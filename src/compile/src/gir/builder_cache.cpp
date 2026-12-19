@@ -833,6 +833,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
         }
         if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
             info.loaded = true;
+            fillUnitManifest(*unit);
             continue;
         }
         for (std::size_t i = 0; i < declared.size(); ++i) {
@@ -855,6 +856,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                     "' cannot be loaded: " + linked.detail);
         }
         info.loaded = true;
+        fillUnitManifest(*unit);
     }
 }
 

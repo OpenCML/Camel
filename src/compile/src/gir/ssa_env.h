@@ -175,6 +175,24 @@ class SsaEnv {
     const std::unordered_map<node_handle_t, camel::source::origin_id_t> &writes() const {
         return writes_;
     }
+    /// Moves the values a write or a loop port stands for through `mapping`; a value the table
+    /// does not name is unchanged. A top-level value built in a unit top graph is copied into the
+    /// root before the reads that report the build, so the rows have to name the copy.
+    void remapNodes(const std::unordered_map<node_handle_t, node_handle_t> &mapping) {
+        std::unordered_map<node_handle_t, camel::source::origin_id_t> writes;
+        writes.reserve(writes_.size());
+        for (const auto &[value, origin] : writes_) {
+            const auto found = mapping.find(value);
+            writes.emplace(found != mapping.end() ? found->second : value, origin);
+        }
+        writes_.swap(writes);
+        std::unordered_set<node_handle_t> ports;
+        for (const node_handle_t port : ports_) {
+            const auto found = mapping.find(port);
+            ports.insert(found != mapping.end() ? found->second : port);
+        }
+        ports_.swap(ports);
+    }
 
   private:
     /// One region's part of the environment: the declarations it made, by the name it made each

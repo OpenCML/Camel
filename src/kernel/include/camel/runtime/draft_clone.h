@@ -16,6 +16,7 @@
 #include "camel/runtime/draft.h"
 
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace camel::runtime {
@@ -44,5 +45,19 @@ DraftGraphCloneResult cloneRuntimeGraphIntoDraft(
 DraftGraphCloneResult cloneRuntimeGraphWhole(GraphTransaction &transaction, const GCGraph *sourceGraph);
 DraftGraphCloneResult cloneDraftGraphIntoDraft(
     GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion = 0);
+
+/// A clone that leaves some source nodes where they are and places the rest at named target ids.
+/// `nodeTargets` gives the target ref of every source node a cloned node may refer to, including a
+/// node that is skipped. `skipNodes` names source nodes that are not cloned; their refs travel as
+/// `nodeTargets` says. Both are optional and absent from the plain clone above, which keeps its
+/// allocation and its mapping exactly as it had them.
+struct DraftGraphCloneOptions {
+    const std::unordered_map<gc_node_ref_t, gc_node_ref_t> *nodeTargets = nullptr;
+    const std::unordered_set<gc_node_ref_t> *skipNodes                  = nullptr;
+};
+
+DraftGraphCloneResult cloneDraftGraphIntoDraft(
+    GraphTransaction &target, const GraphTransaction &source, uint32_t intoRegion,
+    const DraftGraphCloneOptions &options);
 
 } // namespace camel::runtime
