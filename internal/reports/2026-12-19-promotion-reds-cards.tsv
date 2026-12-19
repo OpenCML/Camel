@@ -44,3 +44,10 @@ modules.tiles	argmax_axis_scope_reasons	C-1216-240
 modules.tiles	matmul_relu_gradient_lowering	C-1216-240
 modules.tiles	native_host_addition	C-1216-240
 tools.facts	facts.inspect_one_library	C-1216-229
+# Measured tip cf0d2869f956 (reading 2026-12-20-promotion-294): 8 new reds, 0 new crashes.
+# All 8 are two entries of modules.json_value across four backends: the tests expect the
+# ConstantExpressionFaults warning a static operator fold used to emit when its kernel faults,
+# and the roll-back of a failed application (1c1907ea33) stops emitting it on that path by
+# ruling. Owned by C-1216-244; the fix is the two test entries following the ruled behaviour.
+modules.json_value	json.decode_as.no_document	C-1216-244
+modules.json_value	json.kind.no_document	C-1216-244
