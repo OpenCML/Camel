@@ -4,6 +4,12 @@
 # `C-...` card), never a decision number. The promotion and the review plugin read the newest table
 # of this name from the tip they measure, and nothing else.
 #
+# `entry` is the case name the red table's `test` column spells for that plan: a `tools.*` plan's
+# test name can carry the plan prefix (plan `tools.unitcache`, entry
+# `tools.unitcache.body_bytes_survive_a_write_and_a_read`), so copy that column verbatim instead of
+# shortening it. The promotion groups a row as `<plan>/<entry>` (`caseOf`); a shortened entry
+# answers for no case -- promotion 297's unitcache row was refused as unowned for exactly that.
+#
 # Measured tip 31794d669b (reading 2026-12-19-promotion-292): 19 new reds, 0 new crashes.
 # 17 of the 19 are one defect introduced when the two fact stores got one shared kind directory
 # (dc7759cdce, 04e386044d in the 292 lane kernel-slim): the directory record was given a moved key,
