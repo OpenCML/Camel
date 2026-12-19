@@ -1,18 +1,26 @@
-# The one thing that must not happen to a long expression: the process dying of a signal.
+# The one thing that must not happen to a long expression: the process dying of a signal, or its
+# answer moving with the stack the process happens to have left.
 #
-# Two shapes, two recursions (they are the two `git show` backtraces behind
-# the two limits below): a variable chain is walked by the GIR builder, about 13 KiB
-# of stack an operand; a literal chain by the GCT builder, about 2 KiB an operand. Both used to end
-# in a signal with no diagnostic at all, at a depth that moved with the stack (7x between the two
-# shapes), so no fixed N could be asserted.
+# Both builders count expression layers and refuse the layer past a fixed limit of 448. A
+# left-associative chain of `n` operands nests `n` layers, so the first refused layer is 449:
+# it is reached at a binary node for a chain longer than 449 operands, and at the innermost
+# operand for a chain of exactly 449. The two old long cases are named by their `+` count, so
+# they hold 5001 and 4586 operands; their first refused nodes are at line 2 column 22349 and
+# 20311. Both chains are refused there in every process. The count leaves at least 56 layers
+# below the depth at which the Release stack guard stopped a variable chain in the calibration
+# (504 operands); the remaining-stack guard is still asked at every layer, but only as the last
+# resort for a stack that cannot hold the counted limit, and no longer decides where either
+# shape stops.
 #
-# What is asserted is therefore the shape of the answer and not a depth: no signal, and the refusal
-# is a diagnostic with a name. `var_chain_200` is a depth every stack holds -- it stays green, which
-# is the other half: the guard must not refuse a legal program.
+# What is asserted is the layer and the position, not the stack left. `var_chain_200` is a chain
+# of 201 operands (the file is named by its `+` count), far below the count: it stays green, the
+# other half being that the limit does not refuse a legal program. The near-threshold cases pin
+# the boundary: 448 operands are built, 449 are refused at the innermost operand. Five separate
+# processes each compile the two long chains and must report the same position.
 
 [[tests]]
 name = "compile.long_expression.var_chain_200"
-desc = "A 200-term left-associative chain is built: a depth every stack holds -- including the Debug build's -- is not refused."
+desc = "A left-associative chain of 201 operands (the file is named by its 200 `+` operators) is built: the limit of 448 layers is far above it and does not refuse a legal program."
 kind = "behavior"
 case = "../../../cases/compile/long_expression/var_chain_200.cml"
 args = ["${case}", "std::nop"]
@@ -20,7 +28,7 @@ expect_exit = 0
 
 [[tests]]
 name = "compile.long_expression.var_chain_5000"
-desc = "A 5000-term variable chain is refused by name (`ExpressionNestedTooDeep`) instead of taking the process down with a signal."
+desc = "A chain of 5001 variable operands is refused at layer 449 as `ExpressionNestedTooDeep` with the limit in its message, at line 2 column 22349 instead of taking the process down with a signal."
 kind = "behavior"
 case = "../../../cases/compile/long_expression/var_chain_5000.cml"
 args = ["${case}", "std::nop"]
@@ -30,11 +38,13 @@ assert(input.signal === null, `died of signal ${input.signal}`)
 assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
 assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
 assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+assert(input.diagnostics[0].line === 2 && input.diagnostics[0].column === 22349, `refused at ${input.diagnostics[0].line}:${input.diagnostics[0].column}`)
+assert(input.normalized.stderr.includes('limit of 448 layers'), input.normalized.stderr)
 """
 
 [[tests]]
 name = "compile.long_expression.literal_chain_4585"
-desc = "A 4585-term literal chain is refused by name too: the other recursion (the GCT walk) is guarded by the same stack question."
+desc = "A chain of 4586 literal operands is refused at layer 449 as `ExpressionNestedTooDeep` with the limit in its message, at line 2 column 20311: the GCT walk counts the same layers as the GIR walk."
 kind = "behavior"
 case = "../../../cases/compile/long_expression/lit_chain_4585.cml"
 args = ["${case}", "std::nop"]
@@ -44,4 +54,66 @@ assert(input.signal === null, `died of signal ${input.signal}`)
 assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
 assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
 assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+assert(input.diagnostics[0].line === 2 && input.diagnostics[0].column === 20311, `refused at ${input.diagnostics[0].line}:${input.diagnostics[0].column}`)
+assert(input.normalized.stderr.includes('limit of 448 layers'), input.normalized.stderr)
 """
+
+[[tests]]
+name = "compile.long_expression.var_chain_448_terms"
+desc = "A chain of exactly 448 variable operands is built: its deepest layer is 448, and the limit of 448 layers permits it."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/var_chain_448_terms.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "compile.long_expression.var_chain_449_terms"
+desc = "A chain of 449 variable operands is refused: the innermost operand is the first layer past the limit, and it is reported at line 2 column 12."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/var_chain_449_terms.cml"
+args = ["${case}", "std::nop"]
+expect_exit = "script"
+verify_script = """
+assert(input.signal === null, `died of signal ${input.signal}`)
+assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
+assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
+assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+assert(input.diagnostics[0].line === 2 && input.diagnostics[0].column === 12, `refused at ${input.diagnostics[0].line}:${input.diagnostics[0].column}`)
+assert(input.normalized.stderr.includes('limit of 448 layers'), input.normalized.stderr)
+"""
+
+[[tests]]
+name = "compile.long_expression.lit_chain_448_terms"
+desc = "A chain of exactly 448 literal operands is built: the literal shape reaches the same limit from the same layer count."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/lit_chain_448_terms.cml"
+args = ["${case}", "std::nop"]
+expect_exit = 0
+
+[[tests]]
+name = "compile.long_expression.lit_chain_449_terms"
+desc = "A chain of 449 literal operands is refused at the innermost operand, line 2 column 13: one layer past the limit."
+kind = "behavior"
+case = "../../../cases/compile/long_expression/lit_chain_449_terms.cml"
+args = ["${case}", "std::nop"]
+expect_exit = "script"
+verify_script = """
+assert(input.signal === null, `died of signal ${input.signal}`)
+assert(input.exit_code === 1, `exit ${input.exit_code} with stderr: ${input.normalized.stderr}`)
+assert(input.diagnostics.length > 0, 'no diagnostic: the build said nothing')
+assert(input.diagnostics[0].name === 'SemanticDiag::ExpressionNestedTooDeep', input.diagnostics[0].name)
+assert(input.diagnostics[0].line === 2 && input.diagnostics[0].column === 13, `refused at ${input.diagnostics[0].line}:${input.diagnostics[0].column}`)
+assert(input.normalized.stderr.includes('limit of 448 layers'), input.normalized.stderr)
+"""
+
+[[tests]]
+name = "compile.long_expression.five_process_positions"
+desc = "The two long chains are each compiled in five separate processes: every process refuses at the same line and column with the named diagnostic and the limit in the message."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/expression-nesting.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

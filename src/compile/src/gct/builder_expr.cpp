@@ -701,19 +701,27 @@ node_ptr_t Builder::visitStmtBlock(const AST::node_ptr_t &ast, bool decorators) 
 
 node_ptr_t Builder::visitData(const AST::node_ptr_t &ast) {
     ENTER("Data");
-    // The same refusal as the GIR builder's (builder.cpp, `Builder::visit`): the AST is walked
-    // one operand at a time, so a chain of `n` binary operators is `n` frames of this descent and
-    // the native stack is what pays. About 2 KiB an operand here against about 13 KiB there, which
-    // is why the limit is the stack's usage and not a count -- one count would refuse a legal
-    // depth of one shape and still crash on the other.
-    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
-        const size_t usedKib  = camel::execute::nativeStackUsed() / 1024;
-        const size_t totalKib = camel::execute::nativeStackSize() / 1024;
+    // The AST is read one operand at a time: a left-associative chain of `n` terms is `n` nested
+    // Data expressions, and the count refuses the layer past
+    // `camel::compile::kMaxExpressionNestingDepth`. The stack guard after it stays as the last
+    // resort for a shape that gets this deep on a stack that cannot hold it.
+    if (expressionDepth_ >= camel::compile::kMaxExpressionNestingDepth) [[unlikely]] {
         diags_->of(SemanticDiag::ExpressionNestedTooDeep)
             .atOrigin(ast->load()->origin())
-            .commit(usedKib, totalKib);
+            .commit(camel::compile::kMaxExpressionNestingDepth);
         throw camel::core::error::BuildAbortException{};
     }
+    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
+        diags_->of(SemanticDiag::ExpressionNestedTooDeep)
+            .atOrigin(ast->load()->origin())
+            .commit(camel::compile::kMaxExpressionNestingDepth);
+        throw camel::core::error::BuildAbortException{};
+    }
+    struct ExpressionDepthScope {
+        size_t &depth;
+        explicit ExpressionDepthScope(size_t &depth) : depth(depth) { ++depth; }
+        ~ExpressionDepthScope() { --depth; }
+    } depthScope(expressionDepth_);
     GUARD(ast->type() == AST::LoadType::Data, "Expected DataLoad type for visitData");
     const auto &data    = ast->loadAs<AST::DataLoad>();
     node_ptr_t dataNode = nullptr;

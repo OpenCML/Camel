@@ -1383,8 +1383,12 @@ fadf941983b62979 ok test/cases/compile/literals/integer_limits.cml
 1c3687b962e4e75e ok test/cases/compile/literals/real_literals.cml
 b067693788429b81 ok test/cases/compile/literals/tensor_literal_out_of_range.cml
 a3c4344453c2d76b ok test/cases/compile/literals/tensor_scalar_mismatch.cml
+ccbfb4805df26688 ok test/cases/compile/long_expression/lit_chain_448_terms.cml
+1f36c385a7058d6a ok test/cases/compile/long_expression/lit_chain_449_terms.cml
 2dc4c01bfe4ddc97 ok test/cases/compile/long_expression/lit_chain_4585.cml
 123fe9164de0aa7b ok test/cases/compile/long_expression/var_chain_200.cml
+361200996424d13f ok test/cases/compile/long_expression/var_chain_448_terms.cml
+4826ffe6e61c52fb ok test/cases/compile/long_expression/var_chain_449_terms.cml
 475698929e478d75 ok test/cases/compile/long_expression/var_chain_5000.cml
 31cd735f13e5242d ok test/cases/compile/match/generic_instances.cml
 415195dcd74cc58c ok test/cases/compile/match/generic_target.cml

@@ -9512,13 +9512,13 @@ None: choice: how to split a long chain is the writer's
 **Message**
 
 ```text
-The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used.
+The expression nests deeper than the compiler's limit of {0} layers.
 ```
 
 **Help**
 
 ```text
-The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms costs stack for every term. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.
+The compiler reads an expression one operand at a time, so a left-associative chain of thousands of terms nests one layer per term. The limit is {0} layers. Split the chain into several statements (let a = ... + ...; let b = a + ...), or write the sum as a loop over the terms.
 ```
 
 **Example** (`test/cases/compile/long_expression/var_chain_5000.cml`, run as `camel test/cases/compile/long_expression/var_chain_5000.cml std::nop`)
