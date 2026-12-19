@@ -306,7 +306,7 @@ Source: `diagnostics/registry.tsv`, the one place a diagnostic is declared. Rege
 | `HandleOutsideBlock` | A graph handle is held where no block is running: this value has the type {0}. |
 | `EditNeedsEditBlock` | {0} changes a graph and needs a node of an edit block; the handles of a view block read a graph that is not being edited. |
 | `TopLevelVarMutable` | A `var` at the top level of a module has nothing to rebind: write `let`. |
-| `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's stack holds: {0} KiB of {1} KiB used. |
+| `ExpressionNestedTooDeep` | The expression nests deeper than the compiler's limit of {0} layers. |
 | `ExclusiveUnorderedResource` | The resource '{0}' is declared both 'exclusive' and 'unordered'. |
 | `ExclusiveReadonlyResource` | The resource '{0}' is declared both 'exclusive' and 'readonly'. |
 | `AtomicNested` | An 'atomic' block cannot be written inside another 'atomic' block. |

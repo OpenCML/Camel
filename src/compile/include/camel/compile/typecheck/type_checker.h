@@ -6,8 +6,10 @@
  * the side table (compile/gct/typed_tree.h) out. The stage reads the tree's shapes and the types
  * written in it; it builds no graph and asks no graph builder for an answer.
  *
- * One checker runs for one module's construction tree, after the tree is built and before the
- * graph builder declares or builds the module.
+ * One checker runs for one module's construction tree, after the tree is built and after the
+ * module's name phase (its declarations and export set are in the program's name table), before
+ * the graph builder declares or builds the module. What a written name means is asked of that
+ * table, in the one row order (compile/src/name_layers.h), and is not decided again here.
  */
 
 #pragma once
@@ -17,11 +19,21 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/core/error/diagnostics.h"
 
+namespace camel::core::module {
+class Module;
+}
+
+namespace camel::compile::name {
+class NameTable;
+}
+
 namespace camel::compile::typecheck {
 
 class TypeChecker {
   public:
-    TypeChecker(gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics);
+    TypeChecker(
+        gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
+        const camel::core::module::Module &module, const camel::compile::name::NameTable &names);
     ~TypeChecker();
 
     TypeChecker(const TypeChecker &)            = delete;

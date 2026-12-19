@@ -11,6 +11,7 @@
 #include <unordered_set>
 
 #include "camel/common/scope.h"
+#include "camel/compile/expression_depth.h"
 #include "camel/compile/gct.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/abort.h"
@@ -45,7 +46,8 @@ class Builder {
     /// The tree of the module whose AST is `node`. Null when the module could not be lowered
     /// at all; errors that leave a tree behind are in `diags`.
     std::unique_ptr<Tree> build(AST::node_ptr_t node, camel::core::error::diagnostics_ptr_t diags) {
-        idIndex_ = 0;
+        idIndex_         = 0;
+        expressionDepth_ = 0;
         pendingNames_.clear();
         diags_ = diags;
         tree_  = std::make_unique<Tree>();
@@ -128,6 +130,9 @@ class Builder {
     camel::core::context::context_ptr_t context_;
     camel::core::module::module_ptr_t module_;
     camel::core::error::diagnostics_ptr_t diags_;
+    /// How many Data expressions are being read on the way to the one at hand: the count
+    /// `visitData` refuses at `camel::compile::kMaxExpressionNestingDepth`.
+    size_t expressionDepth_ = 0;
 
     void initInnerTypes();
 

@@ -172,4 +172,18 @@ inline constexpr const char *kPassedValueName = "$passed";
 /// (design principles 3.9). An NREF with this name declares nothing.
 inline constexpr const char *kDiscardName = "_";
 
+/// The type a `var` holds, which its writes enter their value as (the graph builder's
+/// `variableHeldType`). A name written with a type holds that type, and it is the bound its later
+/// values fit (design principles 3.5: a `var`'s type annotation is an upper bound): the value was
+/// already entered into it at the declaration, so the binding keeps it as written -- including an
+/// array's shape, which `widened()` would forget along with every dimension value
+/// (kernel/core/type/composite/array.cpp, `ArrayType::widened`). A name written without a type
+/// holds the value it was given, widened: `widened()` still lets a narrower value enter it
+/// (`var x: int?` holds an `int`), and an array's extents stay forgotten, so a rank-2 binding still
+/// fills a rank-2 parameter. A write whose value does not fit the bound is refused by the write's
+/// own check (gir/builder_operator_writes.cpp: `held->equals(have)`, then `checkValue`), the same
+/// check a `let` with a declared shape answers with. The type checker records what a binding's
+/// reads stand for, so it reads the same rule from here.
+camel::core::type::Type *variableHeldType(camel::core::type::Type *type, bool declaredType);
+
 } // namespace camel::compile::gct

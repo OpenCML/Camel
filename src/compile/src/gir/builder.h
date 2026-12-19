@@ -15,6 +15,7 @@
 
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_link.h"
+#include "camel/compile/expression_depth.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gir/static_expand.h"
 
@@ -1552,6 +1553,10 @@ class Builder {
     const GCT::Node *syncedBlockOverride_ = nullptr;
     /// How many `match type` bodies are being built, to stop a pathological nesting early.
     size_t staticDepth_ = 0;
+    /// How many expression nodes of the GCT are being visited on the way to the one at hand: the
+    /// count `visit` refuses at `camel::compile::kMaxExpressionNestingDepth`. The wrappers a value
+    /// is carried through are not layers (see `countsAsExpressionLayer` in `builder.cpp`).
+    size_t expressionDepth_ = 0;
     /// The `n` of the `static for` bodies being built, innermost scope last. `n` is a
     /// compile-time string; it is not put in nodeScope_, so a body that only uses it as a key
     /// builds no node for it. For `indices`, the binding also carries the round's index as a
