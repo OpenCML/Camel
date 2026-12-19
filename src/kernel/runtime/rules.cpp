@@ -385,6 +385,32 @@ class SideReader {
             }
             return patCall(std::move(args), node->dataType(), node->hasFlag(kGCNodeFlagStaticCall));
         }
+        case camel::graph::NodeKind::Func: {
+            // A right side's direct call of a declared function: the FUNC node is the call, and
+            // the graph it names is what the rule builds and, when marked static, expands with
+            // the values the match gave. A left side has no direct function to match here: its
+            // calls are written through a function parameter and are CALL nodes.
+            if (!right_) {
+                fail("has a term that is not an operator, a constant or a parameter");
+            }
+            const KernelArguments arguments = kernelArgumentsOf(graph_, ref);
+            if (!arguments.with.empty()) {
+                fail("has a call with a context argument");
+            }
+            const GraphId callee = graph_.calleeIdOf(ref);
+            if (callee == kInvalidGraphId) {
+                fail("calls a function with no graph");
+            }
+            std::vector<Pattern> args;
+            for (gc_node_ref_t in : arguments.norm) {
+                args.push_back(term(in));
+            }
+            return patDirectCall(
+                callee,
+                std::move(args),
+                node->dataType(),
+                node->hasFlag(kGCNodeFlagStaticCall));
+        }
         default:
             fail("has a term that is not an operator, a constant or a parameter");
         }
@@ -456,7 +482,8 @@ bool samePattern(const Pattern &a, const Pattern &b) {
         }
         return true;
     case Pattern::Kind::Call:
-        if (a.staticCall != b.staticCall || a.args.size() != b.args.size()) {
+        if (a.staticCall != b.staticCall || a.calleeGraph != b.calleeGraph ||
+            a.args.size() != b.args.size()) {
             return false;
         }
         for (size_t i = 0; i < a.args.size(); ++i) {

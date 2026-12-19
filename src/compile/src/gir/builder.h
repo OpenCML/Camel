@@ -443,6 +443,10 @@ class Builder {
         // operator no loaded module implements; a `#impl` tag compares the kernel's written
         // signature with the tagged function's, and that comparison needs neither.
         std::unordered_map<std::string, FunctionType *> nativeOperatorSignatures;
+        // The body-less declaration itself, by name: a build-time evaluation that reads a native
+        // function's value (the `range` a `map` walks) needs its declaration and signature, and
+        // the graph table has no graph for a declaration with no body.
+        std::unordered_map<std::string, GCT::node_ptr_t> nativeOperatorDeclarations;
         // The names of the body-less declarations of the module that declare a pass, not an
         // operator (design principles 9.3): `when is_function::<F>()` is the pass's
         // applicability. The pipeline reads the declaration from the module's `.cml` file and
@@ -2508,8 +2512,12 @@ class Builder {
     /// prefix, then the prelude. `problem` is set when the name exists but cannot be called at
     /// compile time (imported and not a generic function, or two imports that both bring it).
     /// nullopt with `problem` still NotEvaluable when the name is not found by those layers.
-    std::optional<generic_ref_t>
-    whenPredicateNamed(const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem);
+    /// `allTemplates` hands back every generic form of the name the layer resolves (`map` has
+    /// three), for a call folded into a value; a condition's predicate takes the one it names.
+    /// `held` says a layer above the prelude held the name even when it gave no generic.
+    std::optional<generic_ref_t> whenPredicateNamed(
+        const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem,
+        bool allTemplates = false, bool *held = nullptr);
     // ---- evaluateWhenCondition, in the steps it is made of ----
     /// What a condition is read against: the declaration's signature, the bindings of its type
     /// variables and the `with` values the call gave.
@@ -2719,6 +2727,21 @@ class Builder {
         const FoldTarget &target, const std::unordered_map<std::string, data_ptr_t> &withValues,
         FoldedCall &result);
     bool foldCheckResultType(const FoldTarget &target, FoldedCall &result, bool allowComposite);
+    /// Whether the resolved declaration is a native read the build computes from its value: the
+    /// length of an array, or the three numbers a range (`range`, `to_range`) is made of. Such a
+    /// call has no body to walk and is answered before a fold tries to.
+    bool isKnownNativeRead(const GCT::node_ptr_t &func);
+    bool
+    foldKnownNativeRead(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
+    /// A range value the build can make from its three integer ends and step, before the result
+    /// kind is checked: `Range` is a composite, not a constant kind, but a known `map` reads it.
+    bool
+    foldKnownRangeRead(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
+    /// Whether the target is the prelude's `map` overload for an array or a range and the call
+    /// gives it one closure. The closure is applied by the evaluator, element by element; no
+    /// other use of a function value is read.
+    bool isKnownMapClosure(const FoldTarget &target, const FoldRequest &request);
+    data_ptr_t evaluateMapClosure(const FoldTarget &target, const FoldRequest &request);
     void foldRunBody(const FoldTarget &target, const FoldRequest &request, FoldedCall &result);
     /// The functions whose body reported errors when it was built for a fold: not folded again.
     /// evaluateCallAtBuildTime for a call inside a body being evaluated: a refusal becomes an
