@@ -85,7 +85,7 @@ GCT 的节点种类在 `src/compile/include/camel/compile/gct/types.h#NodeKind`�
 
 1. **声明**（`Builder::declareModule`）：模块的 GCT 一建好就声明。把根下的 `DECL` 节点逐个建成没有函数体的函数图，登记泛型函数为模板（`GenericTemplate`，见 `generics.cn.md`）、顶层值与类型，填导出表；没有函数体的声明按名字合成算子组导出。这一步不看别的模块的任何东西，所以模块可以互相导入。
 2. **建图**（`buildProgram`、`buildModuleBody`）：按导入的次序逐个模块，每个顶层声明按书写次序；但函数体与顶层值在第一次被用到时才建，谁先用到谁建（`ensureFunctionBuilt`、`buildTopLevelValue`，跨模块也一样），所以顶层与书写顺序无关，函数的返回类型与捕获在使用处已知。一个正在建的值又被用到是 `ModuleValueCycle`，诊断列出整条链（原则 10.1）。导入的模块有错误时，导入它的模块不建，只在 `import` 处报 `ImportedModuleHasErrors`。
-3. **链接**：按函数图的端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，求最小不动点），建对 `main` 的调用，测量各函数体触碰的资源并求效应摘要的不动点（`measureInferredResources`、`settleEffectfulGraphs`），然后逐模块做依赖这些摘要的检查与警告（被丢弃的效应、未接收的可失败值、`atomic` 块、`Ref` 的内容规则、句柄的范围）。
+3. **链接**：按函数图的端口次序给直接调用接上还欠的捕获（`linkCaptureSites`，求最小不动点），建对 `main` 的调用，测量各函数体触碰的资源并求效应摘要的不动点（`settleInferredResources`、`settleEffects`），然后逐模块做依赖这些摘要的检查与警告（被丢弃的效应、未接收的可失败值、`atomic` 块、`Ref` 的内容规则、句柄的范围）。
 
 建图器在模块之间切换时，把"当前在哪里"（所在模块的树、诊断、作用域、当前图、类型绑定、命名空间路径、`using` 的栈、`sync` 状态）整个保存再恢复（`program.cpp#UnitContext`）。每个模块在建图器里是一个 `ModuleUnit`：它的树、诊断、顶层作用域与导出的值。
 

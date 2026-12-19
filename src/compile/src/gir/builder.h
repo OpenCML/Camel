@@ -3036,12 +3036,12 @@ class Builder {
     // that is not pure, a cast that may fail, a branch or loop with a region -- is asked of the
     // node itself by `runtime::isChainStatement`.
     bool callIsChainStatement(node_handle_t node);
-    // Once the body of `graph` is built: records whether its exit depends on an effect, and
-    // reports a value nobody uses (a write to a `var` that no read takes, a `fail` on a line of
-    // its own). A statement that does not run is not reported at all: what a region writes is a
-    // root of that region, so a call, a loop and a block run with it.
-    // With `report` false it only records whether the exit depends on an effect.
-    void reportDroppedEffects(const compile_graph_ptr_t &graph, bool report = true);
+    // Once the body of `graph` is built and the effect analysis has settled its facts: reports a
+    // value nobody uses (a write to a `var` that no read takes, a `fail` on a line of its own).
+    // The needed nodes and the effectful set are settled facts now; this report only reads them.
+    // A statement that does not run is not reported at all: what a region writes is a root of that
+    // region, so a call, a loop and a block run with it.
+    void reportDroppedEffects(const compile_graph_ptr_t &graph);
     // Once the bodies' inferred resources have been measured: connects every write a region owes --
     // an operator whose declaration writes outside the program or to a handle -- and every branch
     // written as a statement, by a sync edge to the exit of the region it is written in
@@ -4692,6 +4692,14 @@ class Builder {
         bool measuredThroughOpenCallee_ = false;
         std::vector<ResourceConflict> resourceConflicts_;
         std::unordered_map<runtime::gc_node_ref_t, uint32_t> blockTailEffects_;
+        // The bodies the settle walks, the call graph the two facts settle on, and the nodes each
+        // graph's exit depends on. The call graph is built once, from every node that can read
+        // another body's footprint; both the measurements and the effectful set read it.
+        std::vector<DraftGraphBuilder *> bodies_;
+        std::unordered_map<DraftGraphBuilder *, size_t> bodyIndex_;
+        std::vector<std::vector<size_t>> callees_;
+        std::vector<std::vector<size_t>> callers_;
+        std::unordered_map<DraftGraphBuilder *, std::unordered_set<draft_node_ref_t>> neededNodes_;
 
         EffectAnalysis &withHost(const Builder &host) {
             host_ = const_cast<Builder *>(&host);
@@ -4702,7 +4710,6 @@ class Builder {
         }
         InProgressMap &inProgressReach() { return inProgressReachFor(*host_); }
         bool &measuredThroughOpenCallee() { return measuredThroughOpenCallee_; }
-        std::unordered_set<DraftGraphBuilder *> &effectfulGraphs() { return effectfulGraphs_; }
         std::unordered_map<runtime::gc_node_ref_t, bool> &regionWrites() { return regionWrites_; }
         std::unordered_map<DraftGraphBuilder *, camel::core::sem::ResourceSignature> &
         inferredResources() {
@@ -4914,9 +4921,21 @@ class Builder {
         // The walk behind `calleeIsFreelyArranged`: one body's nodes, a direct call followed into
         // the body it names, and nothing else looked at.
         bool bodyHoldsNoChainStatement(DraftGraphBuilder *graph);
-        // Once every body of the program is built: settles which graphs are effectful (a callee
-        // may be written after its caller, in another module).
-        void settleEffectfulGraphs();
+        // Builds the call graph of the bodies the settle walks: a direct call, a call through a
+        // value and a higher-order operator's function operand each read the callee's footprint.
+        // The graph is indexed in the order the bodies were built and kept for both settles.
+        void buildCallGraph();
+        // The nodes a graph's exit depends on through data, control and sync edges, computed once
+        // and kept as a fact: the dropped-effect report reads it instead of walking the graph.
+        const std::unordered_set<draft_node_ref_t> &neededNodesOf(DraftGraphBuilder *graph);
+        // Whether a graph holds an effect that runs, read against the effectful set as it stands:
+        // the least fixpoint of the call graph is found by reopening the callers of a graph when
+        // that graph becomes effectful.
+        bool graphIsEffectful(DraftGraphBuilder *graph);
+        // Once every body of the program is built and the region GATEs are laid: closes which
+        // graphs are effectful along the call graph, from the needed nodes of every graph. A callee
+        // may be written after its caller, in another module.
+        void settleEffects();
         /// Settles one atomic block of the unit being reported: the walk, its diagnostics and the
         /// lock set written into the block's region.
         void settleAtomicBlock(AtomicBlock &block);

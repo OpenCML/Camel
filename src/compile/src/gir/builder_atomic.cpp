@@ -19,22 +19,8 @@
  */
 
 #include "builder.h"
-#include "builder_helpers.h"
-
-#include "camel/compile/gir/draft_graph_builder.h"
-#include "camel/core/operator_table.h"
-#include "camel/runtime/atomic_region.h"
 
 #include <algorithm>
-#include <map>
-#include <set>
-#include <string>
-#include <vector>
-
-using namespace std;
-using namespace camel::core::type;
-
-namespace sem = camel::core::sem;
 
 namespace camel::compile::gir {
 
@@ -55,6 +41,5 @@ void Builder::checkAtomicBlocks() {
         block.region = 0; // settled: a later module's pass over the list leaves it alone
     }
 }
-
 
 } // namespace camel::compile::gir

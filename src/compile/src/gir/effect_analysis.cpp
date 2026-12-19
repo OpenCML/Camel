@@ -1305,7 +1305,7 @@ std::optional<camel::core::sem::ResourceSignature> Builder::EffectAnalysis::foot
     // another body calls (`via(step, n)` reaching `step` again through its parameter). What
     // re-entering contributes is what the body's own statements already contribute, so the re-entry
     // answers "nothing" and the outer measurement stands as the whole of it: the least fixpoint,
-    // which is the same reading the fixpoint over a body's effects takes (`settleEffectfulGraphs`).
+    // which is the same reading the fixpoint over a body's effects takes (`settleEffects`).
     if (std::ranges::find(measuringReach_, graph) != measuringReach_.end()) {
         if (valueKeys != nullptr) {
             valueKeys->clear();
@@ -1677,41 +1677,61 @@ bool Builder::EffectAnalysis::recordResourceConflict(
 void Builder::EffectAnalysis::settleInferredResources() {
     // What a body touches depends on its callees, which may be written after their caller and in
     // another module, so the measurements settle against each other first -- and a body may call
-    // itself, so they settle from the bottom: every body is recorded as reaching nothing, and each
-    // round recomputes every body from what its callees currently reach, taking the union with what
-    // that body reached before. A recursive function therefore reads its own reach from the round
-    // before, and the answer it settles at is the least one its body satisfies. The sets only grow,
-    // so the rounds end.
-    std::vector<compile_graph_ptr_t> bodies;
-    // TEST-ONLY, the R3 transition: a GraphId belongs to one program, and a later compile in this
-    // process may give the same id to another body, so this compile's measurements replace the
-    // earlier ones (resource_transition.h).
+    // itself, so they settle from the bottom. The bodies and the edges between them are one call
+    // graph; each strongly connected component is solved from the bottom, with a worklist that
+    // reopens the callers of a body whose reach grew. A recursive function reads its component's
+    // current reach, and the answer it settles at is the least one its body satisfies.
     clearMeasuredReaches();
-    // The provisional values a build read from a body that was still open are replaced by this
-    // settle's own reading of every body: from here on a call reads `inferredResources_`, which
-    // starts at bottom for every body and grows to the least fixed point.
     inProgressReach().clear();
     measuredThroughOpenCallee_ = false;
+    bodies_.clear();
     for (const ModuleUnit *unit : host_->program_->unitOrder_) {
         for (const compile_graph_ptr_t &graph : unit->builtBodies) {
-            bodies.push_back(graph);
+            bodies_.push_back(graph.get());
             inferredResources_[graph.get()] = emptyReach();
         }
     }
-    // The bodies whose walk reads another body's signature: a direct call or a call through a
-    // function value. Everything else is settled by its first walk, so only these are walked again.
-    std::vector<DraftGraphBuilder *> unsettled;
-    for (const auto &graph : bodies) {
-        bool readsAnother = false;
-        for (draft_node_ref_t id = 0; id < graph->view().nodeSlotCount() && !readsAnother; ++id) {
-            if (!graph->view().alive(id)) {
-                continue;
+    buildCallGraph();
+    const size_t count = bodies_.size();
+    // Tarjan over `callees_` (caller -> callee): a component is finished after every component it
+    // calls, so the list is already in the order the settle needs. A component is sorted by the
+    // order the bodies were built, which only keeps the initial queue deterministic.
+    std::vector<int> index(count, -1), low(count, 0);
+    std::vector<uint8_t> onStack(count, 0);
+    std::vector<size_t> stack;
+    std::vector<std::vector<size_t>> components;
+    int nextIndex      = 0;
+    const auto connect = [&](auto &&self, size_t at) -> void {
+        index[at] = low[at] = nextIndex++;
+        stack.push_back(at);
+        onStack[at] = 1;
+        for (size_t callee : callees_[at]) {
+            if (index[callee] == -1) {
+                self(self, callee);
+                low[at] = std::min(low[at], low[callee]);
+            } else if (onStack[callee]) {
+                low[at] = std::min(low[at], index[callee]);
             }
-            const auto kind = nodeKindOf(graph->view().ref(id));
-            readsAnother = kind == runtime::GCNodeKind::Func || kind == runtime::GCNodeKind::Call;
         }
-        if (readsAnother) {
-            unsettled.push_back(graph.get());
+        if (low[at] != index[at]) {
+            return;
+        }
+        std::vector<size_t> component;
+        for (;;) {
+            const size_t member = stack.back();
+            stack.pop_back();
+            onStack[member] = 0;
+            component.push_back(member);
+            if (member == at) {
+                break;
+            }
+        }
+        std::sort(component.begin(), component.end());
+        components.push_back(std::move(component));
+    };
+    for (size_t at = 0; at < count; ++at) {
+        if (index[at] == -1) {
+            connect(connect, at);
         }
     }
     const auto walk = [&](DraftGraphBuilder *body) {
@@ -1724,13 +1744,28 @@ void Builder::EffectAnalysis::settleInferredResources() {
         inferredResources_[body] = settled;
         return grew;
     };
-    for (const auto &graph : bodies) {
-        walk(graph.get());
-    }
-    for (bool changed = true; changed;) {
-        changed = false;
-        for (DraftGraphBuilder *body : unsettled) {
-            changed = walk(body) || changed;
+    std::vector<uint8_t> queued(count, 0);
+    std::vector<size_t> componentOf(count, count);
+    for (size_t component = 0; component < components.size(); ++component) {
+        std::vector<size_t> work;
+        for (size_t at : components[component]) {
+            componentOf[at] = component;
+            queued[at]      = 1;
+            work.push_back(at);
+        }
+        for (size_t head = 0; head < work.size(); ++head) {
+            const size_t at = work[head];
+            queued[at]      = 0;
+            if (!walk(bodies_[at])) {
+                continue;
+            }
+            for (size_t caller : callers_[at]) {
+                if (componentOf[caller] != component || queued[caller]) {
+                    continue;
+                }
+                queued[caller] = 1;
+                work.push_back(caller);
+            }
         }
     }
     // The settled measurement is published on the signature of the bodies that carry an inferred
@@ -1740,15 +1775,15 @@ void Builder::EffectAnalysis::settleInferredResources() {
     // the clause: that is its contract with its callers. A set that cannot be written as a clause
     // (`anyOf`: a class the clause has no name for) leaves the signature as it is rather than
     // promising too little; a call through it is read conservatively.
-    for (const auto &graph : bodies) {
-        const auto &settled = inferredResources_[graph.get()];
+    for (DraftGraphBuilder *graph : bodies_) {
+        const auto &settled = inferredResources_[graph];
         // TEST-ONLY, the R3 transition: the settled reach of every body, including a set the clause
         // language cannot carry and a body whose type keeps the clause it wrote. A type is the
         // place a caller reads a function's resources from; it is not the whole of what this walk
         // measured, and the case that asks both copies of the masking rule the same question reads
         // the measurement here (resource_transition.h).
         publishMeasuredReach(graph->graphId(), settled);
-        if (!inferredSignatures_.contains(graph.get())) {
+        if (!inferredSignatures_.contains(graph)) {
             continue;
         }
         if (settled.anyOf.empty()) {
@@ -1762,6 +1797,185 @@ void Builder::EffectAnalysis::settleInferredResources() {
             published.spelling          = false;
             graph->setResources(published);
         }
+    }
+}
+
+void Builder::EffectAnalysis::buildCallGraph() {
+    // Every node whose walk reads another body's footprint is an edge: a direct call, a call
+    // through a value, and a higher-order operator's function operand. The body's own callees are
+    // reached through those bodies, so the graph is closed without a separate pass for captures or
+    // streams. A stream's pull reads the resources baked into its type, and an open return is
+    // resolved when its body is built (`resolveOpenReturnStream`), so neither adds a settle edge;
+    // a branch arm or a loop body is a region of the same body, not another node. Bodies that are
+    // not built here are not nodes; the walk reads nothing they settle.
+    bodyIndex_.clear();
+    callees_.assign(bodies_.size(), {});
+    callers_.assign(bodies_.size(), {});
+    for (size_t at = 0; at < bodies_.size(); ++at) {
+        bodyIndex_.emplace(bodies_[at], at);
+    }
+    const auto &table = camel::core::OperatorTable::instance();
+    for (size_t at = 0; at < bodies_.size(); ++at) {
+        DraftGraphBuilder *graph                     = bodies_[at];
+        const runtime::GraphTransaction &transaction = graph->transaction();
+        const auto &draft                            = transaction.graph();
+        std::vector<DraftGraphBuilder *> targets;
+        for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
+            if (!draft.alive(id)) {
+                continue;
+            }
+            const node_handle_t node = draft.ref(id);
+            switch (nodeKindOf(node)) {
+            case runtime::GCNodeKind::Func: {
+                if (const compile_graph_ptr_t callee = graph->funcTarget(node); callee != nullptr) {
+                    targets.push_back(callee.get());
+                }
+                break;
+            }
+            case runtime::GCNodeKind::Call: {
+                const auto value = functionValueAt(
+                    transaction,
+                    id,
+                    camel::core::sem::ResourceBinding{
+                        .kind = camel::core::sem::ResourceBinding::Kind::With});
+                if (value.has_value() && value->body != nullptr) {
+                    targets.push_back(value->body.get());
+                }
+                break;
+            }
+            case runtime::GCNodeKind::Oper: {
+                const oper_idx_ptr_t *op = graph->operTarget(node);
+                if (op == nullptr) {
+                    break;
+                }
+                const auto opId = table.lookup((*op)->uri());
+                if (!opId.has_value()) {
+                    break;
+                }
+                const auto *facts = table.semantics(*opId);
+                if (facts == nullptr || !facts->resources || !facts->resources->functionOperand) {
+                    break;
+                }
+                const auto value =
+                    functionValueAt(transaction, id, *facts->resources->functionOperand);
+                if (value.has_value() && value->body != nullptr) {
+                    targets.push_back(value->body.get());
+                }
+                break;
+            }
+            default:
+                break;
+            }
+        }
+        std::unordered_set<DraftGraphBuilder *> seen;
+        for (DraftGraphBuilder *target : targets) {
+            if (!seen.insert(target).second) {
+                continue;
+            }
+            const auto found = bodyIndex_.find(target);
+            if (found == bodyIndex_.end()) {
+                continue;
+            }
+            callees_[at].push_back(found->second);
+            callers_[found->second].push_back(at);
+        }
+    }
+}
+
+const std::unordered_set<draft_node_ref_t> &
+Builder::EffectAnalysis::neededNodesOf(DraftGraphBuilder *graph) {
+    const auto found = neededNodes_.find(graph);
+    if (found != neededNodes_.end()) {
+        return found->second;
+    }
+    auto at           = neededNodes_.try_emplace(graph).first;
+    auto &needed      = at->second;
+    const auto &draft = graph->transaction().graph();
+    std::vector<draft_node_ref_t> work;
+    for (draft_node_ref_t root : {draft.outputNode(), draft.exitNode(), draft.returnNode()}) {
+        if (root != runtime::kInvalidNodeRef && needed.insert(root).second) {
+            work.push_back(root);
+        }
+    }
+    while (!work.empty()) {
+        const draft_node_ref_t id = work.back();
+        work.pop_back();
+        for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
+            for (draft_node_ref_t input : inputs) {
+                if (needed.insert(input).second) {
+                    work.push_back(input);
+                }
+            }
+        }
+        // A statement of a `sync` block is used by the one written after it (and the block's
+        // value by its chain tail): liveness follows a sync edge as it follows a data input.
+        for (draft_node_ref_t input : draft.syncInputsOf(id)) {
+            if (needed.insert(input).second) {
+                work.push_back(input);
+            }
+        }
+    }
+    return needed;
+}
+
+bool Builder::EffectAnalysis::graphIsEffectful(DraftGraphBuilder *graph) {
+    const auto found = neededNodes_.find(graph);
+    if (found == neededNodes_.end() || found->second.empty()) {
+        return false;
+    }
+    const auto &draft = graph->transaction().graph();
+    for (draft_node_ref_t id : found->second) {
+        if (draft.alive(id) && isEffectNode(graph, draft.ref(id))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Builder::EffectAnalysis::settleEffects() {
+    // Whether a call is an effect depends on its callee's body, which may be written later,
+    // in another module, or be the caller itself: the set of effectful graphs is the least
+    // fixpoint over the bodies of the whole program (a part of the link step), and only then
+    // are the warnings issued, per module, in the order its bodies were built. The needed nodes
+    // are the fact the report reads; the effectful set is closed over the call graph, reopening
+    // the callers of a graph when that graph becomes effectful.
+    neededNodes_.clear();
+    effectfulGraphs_.clear();
+    for (DraftGraphBuilder *graph : bodies_) {
+        neededNodesOf(graph);
+    }
+    if (host_->program_ != nullptr && host_->program_->rootGraph_ != nullptr) {
+        neededNodesOf(host_->program_->rootGraph_.get());
+    }
+    const size_t count = bodies_.size();
+    std::vector<size_t> work;
+    std::vector<uint8_t> queued(count, 0);
+    const auto enqueueCallers = [&](size_t at) {
+        for (size_t caller : callers_[at]) {
+            if (queued[caller]) {
+                continue;
+            }
+            queued[caller] = 1;
+            work.push_back(caller);
+        }
+    };
+    for (size_t at = 0; at < count; ++at) {
+        if (!graphIsEffectful(bodies_[at])) {
+            continue;
+        }
+        if (!effectfulGraphs_.insert(bodies_[at]).second) {
+            continue;
+        }
+        enqueueCallers(at);
+    }
+    for (size_t head = 0; head < work.size(); ++head) {
+        const size_t at = work[head];
+        queued[at]      = 0;
+        if (effectfulGraphs_.contains(bodies_[at]) || !graphIsEffectful(bodies_[at])) {
+            continue;
+        }
+        effectfulGraphs_.insert(bodies_[at]);
+        enqueueCallers(at);
     }
 }
 
@@ -2190,21 +2404,6 @@ bool Builder::EffectAnalysis::writesForRegionOf(DraftGraphBuilder *graph, node_h
         // over the region table once the whole body has been collected (`layRegionWriteEdges`),
         // not here.
         return answer(false);
-    }
-}
-
-void Builder::EffectAnalysis::settleEffectfulGraphs() {
-    // Whether a call is an effect depends on its callee's body, which may be written later,
-    // in another module, or be the caller itself: the set of effectful graphs is the least
-    // fixpoint over the bodies of the whole program (a part of the link step), and only then
-    // are the warnings issued, per module, in the order its bodies were built.
-    for (size_t known = effectfulGraphs_.size() + 1; known != effectfulGraphs_.size();) {
-        known = effectfulGraphs_.size();
-        for (const ModuleUnit *unit : host_->program_->unitOrder_) {
-            for (const compile_graph_ptr_t &graph : unit->builtBodies) {
-                host_->reportDroppedEffects(graph, false);
-            }
-        }
     }
 }
 

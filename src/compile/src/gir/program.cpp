@@ -2010,7 +2010,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         // walk that asks what runs (the warning's, the liveness of a graph, the encode, the
         // execution order) -- they follow these edges.
         layRegionWriteEdges();
-        effects().withHost(*this).settleEffectfulGraphs();
+        effects().withHost(*this).settleEffects();
         // The effects that reach one resource are ordered by the order they are written in
         // (design principles 3.3). This runs on the settled measurements, before anything reads
         // the graphs as a schedule: an order edge is not a use, so it neither runs an effect nor

@@ -615,7 +615,7 @@ void Builder::reportResourceConflict(
 
 void Builder::reportDroppedEffectsOfBodies() {
     for (const compile_graph_ptr_t &graph : currentUnit()->builtBodies) {
-        reportDroppedEffects(graph, true);
+        reportDroppedEffects(graph);
     }
     currentUnit()->builtBodies.clear();
     // Every body of this unit has been reported: what a `fail` left behind is answered, and the
@@ -624,56 +624,13 @@ void Builder::reportDroppedEffectsOfBodies() {
     statementsAfterFail_.clear();
 }
 
-void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph, bool report) {
+void Builder::reportDroppedEffects(const compile_graph_ptr_t &graph) {
     auto &draft = graph->transaction().edit();
-    // What the exit depends on, through data, control and sync edges.
-    std::unordered_set<draft_node_ref_t> needed;
-    std::vector<draft_node_ref_t> work;
-    const auto reach = [&] {
-        while (!work.empty()) {
-            const draft_node_ref_t id = work.back();
-            work.pop_back();
-            for (auto inputs : {draft.normInputsOf(id), draft.withInputsOf(id)}) {
-                for (draft_node_ref_t input : inputs) {
-                    if (needed.insert(input).second) {
-                        work.push_back(input);
-                    }
-                }
-            }
-            // A statement of a `sync` block is used by the one written after it (and the block's
-            // value by its chain tail): liveness follows a sync edge as it follows a data input.
-            for (draft_node_ref_t input : draft.syncInputsOf(id)) {
-                if (needed.insert(input).second) {
-                    work.push_back(input);
-                }
-            }
-        }
-    };
-    for (draft_node_ref_t root : {draft.outputNode(), draft.exitNode(), draft.returnNode()}) {
-        if (root != runtime::kInvalidNodeRef && needed.insert(root).second) {
-            work.push_back(root);
-        }
-    }
-    if (work.empty()) {
-        return; // the body did not build (an error was reported)
-    }
-    reach();
-
-    // Which graphs hold an effect that runs. `settleEffectfulGraphs` reads this, so it is asked
-    // whether anything is reported here or not. A statement that does not run is not reported: the
-    // rule of design principles 3.1 makes what a region writes a root of
-    // that region, so a call, a loop and a block run with the region they are written in even when
-    // nothing takes the value they give. What such a statement leaves behind is a value nobody
-    // uses, and that is a value -- never an effect that failed to run.
-    for (draft_node_ref_t id = 0; id < draft.nodeSlotCount(); ++id) {
-        if (!draft.alive(id) || !isEffectNode(graph.get(), draft.ref(id))) {
-            continue;
-        }
-        if (needed.contains(id)) {
-            effects().effectfulGraphs().insert(graph.get());
-        }
-    }
-    if (!report) {
+    // What the exit depends on, through data, control and sync edges, is a settled fact of the
+    // effect analysis; this report reads it rather than walking the graph again. An empty set means
+    // the body did not build (an error was reported).
+    const auto &needed = effects().neededNodesOf(graph.get());
+    if (needed.empty()) {
         return;
     }
     auto sourceContext = context_ ? context_->sourceContext() : nullptr;

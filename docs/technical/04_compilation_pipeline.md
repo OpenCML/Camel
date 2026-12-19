@@ -65,7 +65,7 @@
 - **三步加载**：
   1. *声明*：`import` 只绑定名字。GCT 先声明本模块的类型（导出的类型立即导出），再把被导入的模块编译到 `CompileStage::Declared`，再建其余部分；之后 `Builder::declareModule` 建函数图（无函数体）、登记模板、顶层值与类型、填导出表。导出的值是 `ExportedValue`（`compile/include/camel/compile/gir/value_entity.h`）。
   2. *建图*：入口模块的 `compile(Done)` 调 `Builder::buildProgram`：按导入次序建各模块的顶层声明；函数与值在第一次被用到时按需建（`ensureFunctionBuilt`、`buildTopLevelValue`，跨模块也是），所以顶层与书写顺序无关；正在建的值又被用到是 `ModuleValueCycle`。
-  3. *链接*：捕获接线、入口调用、效应摘要的不动点（`settleEffectfulGraphs`）与依赖它的告警，逐模块报告。
+  3. *链接*：捕获接线、入口调用、效应摘要的不动点（`settleEffects`）与依赖它的告警，逐模块报告。
 - **名字**（`compile/src/gir/names.cpp`，类型在 GCT 的 `lookupType`）：一条优先级规则——局部 > 本模块（所在命名空间、外层命名空间、顶层；模块名可作限定）> 按名字导入的 > `using namespace` 带来的 > 内建。`using namespace` 按块生效：模块顶层、命名空间块（作为声明的 `scopeUsings`）、函数体里的块，GCT 树的旁表 `Tree::usingsOf` 记着每个块与顶层声明的 `using`。导入分 `ImportLayer::Named` 与 `ImportLayer::Ambient` 两层。
 
 ### 2.5 图优化与 Pass
