@@ -753,7 +753,7 @@ a3ac49ac09dcaed1 ok src/stdlib/this.cml
 1ac78584bb6fdf0a ok src/stdlib/time.cml
 4bc7fb5a7923fc65 ok src/stdlib/transforms.cml
 ab4d52a751c95e25 ok src/stdlib/tree.cml
-3a2038fc50bd40bd ok src/stdlib/types.cml
+13591b05cc5a6796 ok src/stdlib/types.cml
 2275ad8f67a258c5 ok src/stdlib/vjp.cml
 607e104e7029619d ok src/stdlib/autodiff/signatures/autodiff.cml
 6ae5ad8be3ee4eec ok src/stdlib/ckpt/signatures/ckpt.cml
