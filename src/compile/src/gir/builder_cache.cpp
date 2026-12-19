@@ -648,7 +648,7 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         // The hit's bodies will not build the declarations they came from, so the
                         // caller's question about a freely arranged callee is answered from the
                         // record before any caller body is built.
-                        effects_.freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
+                        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
                     }
                 }
             }
@@ -760,7 +760,7 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         }
         effect.signature = type->closed()->toString();
         effect.freelyArranged =
-            effects_.calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(owned[i]));
+            effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(owned[i]));
         effects.push_back(std::move(effect));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
