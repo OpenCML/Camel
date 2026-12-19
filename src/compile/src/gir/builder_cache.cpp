@@ -808,56 +808,65 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
             "the cached body could not be loaded: " + why);
         throw CacheBodyLoadFailure(why);
     };
-    for (ModuleUnit *unit : program_->unitOrder_) {
-        if (unit == nullptr || unit->module == nullptr) {
-            continue;
-        }
-        auto found = program_->cacheUnits_.find(unit);
-        if (found == program_->cacheUnits_.end() || !found->second.hit || found->second.loaded) {
-            continue;
-        }
-        auto &info                                          = found->second;
-        const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
-        if (declared.empty()) {
-            failLoad(
-                unit->module->name(),
-                "a cached unit has no declared function graph: " + unit->module->name());
-        }
-        const std::uint32_t first = graphNumber(declared.front());
-        for (std::size_t i = 0; i < declared.size(); ++i) {
-            if (graphNumber(declared[i]) != first + i) {
+    program_->runtimeProgram_ = &program;
+    try {
+        for (ModuleUnit *unit : program_->unitOrder_) {
+            if (unit == nullptr || unit->module == nullptr) {
+                continue;
+            }
+            auto found = program_->cacheUnits_.find(unit);
+            if (found == program_->cacheUnits_.end() || !found->second.hit ||
+                found->second.loaded) {
+                continue;
+            }
+            auto &info                                          = found->second;
+            const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(*unit);
+            if (declared.empty()) {
                 failLoad(
                     unit->module->name(),
-                    "a cached unit's graphs are not one stretch: " + unit->module->name());
+                    "a cached unit has no declared function graph: " + unit->module->name());
             }
-        }
-        if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
+            const std::uint32_t first = graphNumber(declared.front());
+            for (std::size_t i = 0; i < declared.size(); ++i) {
+                if (graphNumber(declared[i]) != first + i) {
+                    failLoad(
+                        unit->module->name(),
+                        "a cached unit's graphs are not one stretch: " + unit->module->name());
+                }
+            }
+            if (program_->loadedUnits_.find(unit->module->name()) != nullptr) {
+                info.loaded = true;
+                fillUnitManifest(*unit);
+                continue;
+            }
+            for (std::size_t i = 0; i < declared.size(); ++i) {
+                program.bind(declared[i], nullptr);
+            }
+            std::vector<camel::compile::cache::UnitNumbering> otherUnits;
+            const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+            const auto linked = camel::compile::cache::linkUnitBodyIntoProgram(
+                info.body,
+                declared.front(),
+                program.root()->id(),
+                program,
+                program_->loadedUnits_,
+                otherUnits,
+                &typeContext);
+            if (!linked.linked) {
+                failLoad(
+                    unit->module->name(),
+                    "the cached body of unit '" + unit->module->name() +
+                        "' cannot be loaded: " + linked.detail);
+            }
             info.loaded = true;
             fillUnitManifest(*unit);
-            continue;
         }
-        for (std::size_t i = 0; i < declared.size(); ++i) {
-            program.bind(declared[i], nullptr);
-        }
-        std::vector<camel::compile::cache::UnitNumbering> otherUnits;
-        const camel::core::type::StableTypeContext typeContext = stableTypeContext();
-        const auto linked = camel::compile::cache::linkUnitBodyIntoProgram(
-            info.body,
-            declared.front(),
-            program.root()->id(),
-            program,
-            program_->loadedUnits_,
-            otherUnits,
-            &typeContext);
-        if (!linked.linked) {
-            failLoad(
-                unit->module->name(),
-                "the cached body of unit '" + unit->module->name() +
-                    "' cannot be loaded: " + linked.detail);
-        }
-        info.loaded = true;
-        fillUnitManifest(*unit);
+    } catch (...) {
+        program_->runtimeProgram_ = nullptr;
+        throw;
     }
+    program_->runtimeProgram_ = nullptr;
+    reportProgramManifest();
 }
 
 void Builder::writeUnitsToCache(const camel::runtime::Program &program) {

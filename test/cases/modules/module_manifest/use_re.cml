@@ -1,0 +1,11 @@
+// Imports the re-exporting module only. `a + b` names the operator declared in `leaf`, so the
+// manifest's import rows have to name `leaf` as the actual target of a by-name reference.
+
+import facade
+
+export func sum_points() => int {
+    let a: facade::P = facade::mk(1, 2)
+    let b: facade::P = facade::mk(3, 4)
+    let c = a + b
+    return c.x + c.y
+}

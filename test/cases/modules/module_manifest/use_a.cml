@@ -1,0 +1,10 @@
+// Asks for three instances of the same template at the top level: one type with both constant
+// arguments, and a second type with the same constant. The first requester owns each instance.
+
+import tmpl_lib
+
+export let yes = tmpl_lib::Tools::choose(true, 1)
+
+export let no = tmpl_lib::Tools::choose(false, 2)
+
+export let word = tmpl_lib::Tools::choose(true, "hi")

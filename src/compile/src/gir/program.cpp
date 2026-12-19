@@ -40,6 +40,7 @@
 #include "camel/graph/draft_view.h"
 #include "camel/runtime/draft_clone.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/program.h"
 #include "camel/utils/log.h"
 #include "camel/utils/phase_timer.h"
 
@@ -2468,6 +2469,35 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     };
     visitUnit(entry);
 
+    // The prelude is ambient: no import site names it, so the import order never holds it, yet
+    // its top values are declarations the program's root holds however the entry reaches them.
+    // Build those values into the prelude's own top graph before the root is assembled, and
+    // splice it with the imported units. Its functions stay on demand, as before.
+    std::vector<ModuleUnit *> spliceUnits = order;
+    if (context_ != nullptr && context_->preludeModule() != nullptr) {
+        const auto prelude = context_->preludeModule();
+        if (auto found = program_->units_.find(prelude.get()); found != program_->units_.end()) {
+            ModuleUnit *preludeUnit = found->second.get();
+            if (preludeUnit != nullptr && preludeUnit != &entry &&
+                std::find(order.begin(), order.end(), preludeUnit) == order.end()) {
+                Builder &preludeBuilder = builderFor(*preludeUnit);
+                for (const auto &declaration : preludeUnit->declarations) {
+                    if (declaration == nullptr || declaration->graph != nullptr ||
+                        declaration->names.empty()) {
+                        continue;
+                    }
+                    try {
+                        preludeBuilder.buildTopLevelValue(*declaration);
+                    } catch (const BuildAbortException &) {
+                    } catch (Diagnostic &d) {
+                        preludeBuilder.diags_->add(std::move(d));
+                    }
+                }
+                spliceUnits.push_back(preludeUnit);
+            }
+        }
+    }
+
     // The unit this build is entered at is the program's top level: its top values live in the
     // root, whether it is the context's main module or a library built as a program of its own.
     if (program_->rootGraph_) {
@@ -2486,19 +2516,21 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
         }
         builderFor(*unit).buildFrom(*unit);
     }
-    // Every imported unit's top values are built by now. Copy their top graphs into the root
-    // before the entry unit builds, so a reference to an imported top value is a root reference
-    // when the entry's own top graph and function graphs are made. A unit that failed leaves the
-    // program unbuilt; the splice has nothing to assemble then.
-    const bool importedOk   = std::none_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
-        return unit != &entry && inError(unit);
-    });
-    const bool hasTopGraphs = std::any_of(order.begin(), order.end(), [&](const ModuleUnit *unit) {
-        return unit != &entry && unit->topGraph != nullptr;
-    });
+    // Every imported unit's top values are built by now, and the prelude's with them. Copy those
+    // top graphs into the root before the entry unit builds, so a reference to a top value is a
+    // root reference when the entry's own top graph and function graphs are made. A unit that
+    // failed leaves the program unbuilt; the splice has nothing to assemble then.
+    const bool importedOk =
+        std::none_of(spliceUnits.begin(), spliceUnits.end(), [&](const ModuleUnit *unit) {
+            return unit != &entry && inError(unit);
+        });
+    const bool hasTopGraphs =
+        std::any_of(spliceUnits.begin(), spliceUnits.end(), [&](const ModuleUnit *unit) {
+            return unit != &entry && unit->topGraph != nullptr;
+        });
     if (importedOk && hasTopGraphs) {
         UnitContext context(*this, entry);
-        spliceUnitTopGraphs(order);
+        spliceUnitTopGraphs(spliceUnits);
     }
     for (ModuleUnit *unit : order) {
         if (unit == &entry) {
@@ -2506,7 +2538,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
             break;
         }
     }
-    bool ok = std::none_of(order.begin(), order.end(), inError);
+    bool ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
 
     // Step three: link.
     if (ok) {
@@ -2598,7 +2630,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
                 unitBuilder.diags_->add(std::move(d));
             }
         }
-        ok = std::none_of(order.begin(), order.end(), inError);
+        ok = std::none_of(spliceUnits.begin(), spliceUnits.end(), inError);
     }
 
     // The functions of an imported module are part of the program as far as something calls
@@ -2618,7 +2650,7 @@ bool Builder::buildUnits(ModuleUnit &entry, bool callEntry) {
     // here, so that is where they can be read, and this is the numbering a compile per unit has to
     // match.
     if (ok) {
-        fillUnitManifests(order);
+        fillUnitManifests(spliceUnits);
     }
     reportUnitNumbers();
     if (ok) {
@@ -2678,6 +2710,160 @@ std::string joinNames(const std::vector<std::string> &names) {
         text += (text.empty() ? "" : ",") + name;
     }
     return text;
+}
+
+std::string listText(const std::vector<std::string> &values) {
+    return "[" + joinNames(values) + "]";
+}
+
+void appendKeyField(std::string &key, std::string_view field) {
+    key += std::to_string(field.size());
+    key.push_back(':');
+    key.append(field);
+}
+
+/// The environment-table key of an instance: the template's identity (declaration module,
+/// qualified name, declaration overload signature), its type and constant arguments, and its
+/// kind, each field length-prefixed. The kind keeps an instance apart from a plain function with
+/// the same module and name.
+std::string instanceKeyOf(const Builder::UnitManifest::InstanceRow &row) {
+    std::string key;
+    appendKeyField(key, row.module);
+    appendKeyField(key, row.templateQualifiedName);
+    appendKeyField(key, row.templateSignature);
+    appendKeyField(key, std::to_string(row.typeArgs.size()));
+    for (const std::string &argument : row.typeArgs) {
+        appendKeyField(key, argument);
+    }
+    appendKeyField(key, std::to_string(row.constArgs.size()));
+    for (const std::string &argument : row.constArgs) {
+        appendKeyField(key, argument);
+    }
+    appendKeyField(key, "instance");
+    return key;
+}
+
+/// The manifest rows are asked for by name: a routine `-vv` build keeps its existing output, and
+/// a reading that wants the rows passes `--log-include Manifest`.
+bool manifestRowsRequested() {
+    if (!Logger::ShouldEmit(LogLevel::Info, "Manifest")) {
+        return false;
+    }
+    for (const std::string &prefix : Logger::GetScopeAllowPrefixes()) {
+        if (prefix == "Manifest") {
+            return true;
+        }
+    }
+    return false;
+}
+
+void logManifest(const char *tag, const std::string &fields) {
+    CAMEL_LOG_INFO_S("Manifest", "{} {}", tag, fields);
+}
+
+/// Writes one unit's manifest rows at the manifest log level. The rows are the same in-memory
+/// rows the table builder reads; nothing here is encoded or written to a cache body.
+void reportUnitManifestRows(const Builder::UnitManifest &manifest) {
+    if (!manifestRowsRequested()) {
+        return;
+    }
+    logManifest(
+        "ManifestUnit",
+        std::format(
+            "module={} entry={} fromCache={} functions={} instances={} topValues={} "
+            "captureRoots={} imports={}",
+            manifest.moduleKey,
+            manifest.entry ? 1 : 0,
+            manifest.fromCache ? 1 : 0,
+            manifest.functionRows.size(),
+            manifest.instanceRows.size(),
+            manifest.topValues.size(),
+            manifest.captureRoots.size(),
+            manifest.imports.size()));
+    for (const Builder::UnitManifest::TableRow &row : manifest.functionRows) {
+        logManifest(
+            "ManifestFunction",
+            std::format(
+                "module={} qualifiedName={} signature={} localId={} programId={} exported={}",
+                row.module,
+                row.qualifiedName,
+                row.signature,
+                row.localId,
+                row.programId,
+                row.exported ? 1 : 0));
+    }
+    for (const Builder::UnitManifest::InstanceRow &row : manifest.instanceRows) {
+        logManifest(
+            "ManifestInstance",
+            std::format(
+                "table={} templateModule={} templateName={} templateNamespace={} "
+                "templateQualifiedName={} templateSignature={} key={} typeArgs={} constArgs={} "
+                "owner={} requesters={} localId={} programId={} instanceName={} "
+                "qualifiedName={} signature={} closedSignature={}",
+                row.module,
+                row.templateModule,
+                row.templateName,
+                listText(row.templateNamespace),
+                row.templateQualifiedName,
+                row.templateSignature,
+                row.key,
+                listText(row.typeArgs),
+                listText(row.constArgs),
+                row.ownerModule,
+                listText(row.requesters),
+                row.localId,
+                row.programId,
+                row.instanceName,
+                row.qualifiedName,
+                row.signature,
+                row.closedSignature));
+    }
+    for (const Builder::UnitManifest::ModuleRef &row : manifest.imports) {
+        logManifest(
+            "ManifestImport",
+            std::format(
+                "module={} targetModule={} targetUnitModule={} graphId={} syntaxImport={} "
+                "graphRef={} nameRef={}",
+                row.module,
+                row.targetModule,
+                row.targetUnitModule,
+                row.graphId,
+                row.syntaxImport ? 1 : 0,
+                row.graphRef ? 1 : 0,
+                row.nameRef ? 1 : 0));
+    }
+}
+
+void reportProgramManifestRows(const Builder::ProgramManifest &manifest) {
+    for (const auto &[module, table] : manifest.moduleTables) {
+        logManifest(
+            "ManifestTable",
+            std::format(
+                "module={} functions={} instances={}",
+                module,
+                table.functions.size(),
+                table.instances.size()));
+    }
+    for (const auto &[key, row] : manifest.mergedInstances) {
+        logManifest(
+            "ManifestMergedInstance",
+            std::format(
+                "key={} table={} templateModule={} templateName={} templateNamespace={} "
+                "templateQualifiedName={} templateSignature={} typeArgs={} constArgs={} owner={} "
+                "requesters={} programId={}",
+                key,
+                row.module,
+                row.templateModule,
+                row.templateName,
+                listText(row.templateNamespace),
+                row.templateQualifiedName,
+                row.templateSignature,
+                listText(row.typeArgs),
+                listText(row.constArgs),
+                row.ownerModule,
+                listText(row.requesters),
+                row.programId));
+    }
 }
 
 } // namespace
@@ -2922,25 +3108,28 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         }
         UnitManifest::InstanceRow row;
         row.module = record.templateModule != nullptr ? record.templateModule->name() : moduleKey;
-        row.templateModule  = row.module;
-        row.templateName    = record.templateName;
-        row.instanceName    = record.instanceName;
-        row.qualifiedName   = record.qualifiedName;
-        row.signature       = record.signature;
-        row.closedSignature = record.closedSignature;
-        row.typeArgs        = record.typeArgs;
-        row.constArgs       = record.constArgs;
-        row.localId         = static_cast<std::uint32_t>(nextInstanceLocal++);
-        row.programId       = graphNumber(record.graph->graphId());
-        row.graph           = record.graph;
-        row.key             = std::format(
-            "{}|{}|{}|{}|{}",
-            row.module,
-            row.qualifiedName,
-            row.signature,
-            joinNames(row.typeArgs),
-            joinNames(row.constArgs));
-        row.requesters.push_back(moduleKey);
+        row.templateModule = row.module;
+        row.templateName   = record.templateName;
+        row.templateNamespace     = record.templateNamespace;
+        row.templateQualifiedName = record.templateQualifiedName;
+        row.templateSignature     = record.templateSignature;
+        row.instanceName          = record.instanceName;
+        row.qualifiedName         = record.qualifiedName;
+        row.signature             = record.signature;
+        row.closedSignature       = record.closedSignature;
+        row.typeArgs              = record.typeArgs;
+        row.constArgs             = record.constArgs;
+        row.ownerModule           = record.owner != nullptr && record.owner->module != nullptr
+                                        ? record.owner->module->name()
+                                        : moduleKey;
+        row.localId               = static_cast<std::uint32_t>(nextInstanceLocal++);
+        row.programId             = graphNumber(record.graph->graphId());
+        row.graph                 = record.graph;
+        row.requesters            = record.requesters;
+        if (row.requesters.empty()) {
+            row.requesters.push_back(row.ownerModule);
+        }
+        row.key = instanceKeyOf(row);
         manifest.instanceRows.push_back(row);
     }
 
@@ -3059,6 +3248,134 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         manifest.imports.push_back(ref);
     }
 
+    // A graph reference names the graph, not the module it came from: the module that actually
+    // holds a by-name function or a generic instance is the owner/declarer table's answer, which
+    // is also the answer for a value reached through a wrapper, an alias or a re-export. A syntax
+    // import says only where a name was written; the rows below add the modules the unit's graph
+    // bodies actually name.
+    std::map<std::string, std::uint32_t> nameRefs;
+    auto recordNameRef = [&](const std::string &targetModule, std::uint32_t graphId) {
+        if (targetModule.empty() || targetModule == moduleKey) {
+            return;
+        }
+        nameRefs.try_emplace(targetModule, graphId);
+    };
+    if (loaded == nullptr) {
+        std::unordered_map<const DraftGraphBuilder *, std::string> graphModules;
+        auto addGraphModule = [&](const DraftGraphBuilder *graph, const ModuleUnit *unitOwner) {
+            if (graph != nullptr && unitOwner != nullptr && unitOwner->module != nullptr &&
+                !graphModules.contains(graph)) {
+                graphModules.emplace(graph, unitOwner->module->name());
+            }
+        };
+        for (const auto &[graph, declared] : program_->rootSubGraphDeclarers_) {
+            addGraphModule(graph, declared);
+        }
+        for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
+            addGraphModule(graph, owner);
+        }
+        const auto graphModule = [&](const DraftGraphBuilder *graph) -> std::string {
+            const auto found = graphModules.find(graph);
+            return found == graphModules.end() ? std::string() : found->second;
+        };
+        const auto graphIsOwnedByUnit = [&](DraftGraphBuilder *graph) {
+            const auto owner = program_->rootSubGraphOwners_.find(graph);
+            return owner != program_->rootSubGraphOwners_.end() && owner->second == &unit;
+        };
+        std::unordered_set<const DraftGraphBuilder *> visited;
+        std::vector<const DraftGraphBuilder *> work;
+        for (const UnitManifest::GraphRow &row : manifest.graphs) {
+            if (row.graph != nullptr) {
+                work.push_back(row.graph.get());
+            }
+        }
+        if (unit.topGraph != nullptr && unit.topGraph != program_->rootGraph_) {
+            work.push_back(unit.topGraph.get());
+        }
+        if (unit.entry && program_->rootGraph_ != nullptr) {
+            // The entry's top graph is the root. Its nodes can call another module's graph
+            // directly, so its reference rows are the same reading as a unit top graph's.
+            work.push_back(program_->rootGraph_.get());
+        }
+        while (!work.empty()) {
+            const DraftGraphBuilder *graph = work.back();
+            work.pop_back();
+            if (graph == nullptr || !visited.insert(graph).second) {
+                continue;
+            }
+            const bool fromTopGraph =
+                graph == unit.topGraph.get() || graph == program_->rootGraph_.get();
+            const std::uint32_t referencingGraphId =
+                fromTopGraph ? 0U : graphNumber(graph->graphId());
+            const auto visit = [&](DraftGraphBuilder *target) {
+                if (target == nullptr || target == program_->rootGraph_.get()) {
+                    return;
+                }
+                const std::string targetModule = graphModule(target);
+                const bool local =
+                    targetModule.empty() || targetModule == moduleKey || graphIsOwnedByUnit(target);
+                recordNameRef(targetModule, referencingGraphId);
+                if (local) {
+                    work.push_back(target);
+                }
+            };
+            for (const compile_graph_ptr_t &target : graph->dependencyGraphs()) {
+                visit(target.get());
+            }
+            for (const compile_graph_ptr_t &target : graph->subGraphs()) {
+                visit(target.get());
+            }
+            for (const compile_graph_ptr_t &target : graph->staticGraphRefs()) {
+                visit(target.get());
+            }
+            for (const compile_graph_ptr_t &target : graph->ruleGraphs()) {
+                visit(target.get());
+            }
+        }
+    } else if (program_ != nullptr && program_->runtimeProgram_ != nullptr) {
+        // A loaded body has no compile-time reference table; its runtime reference table names
+        // program graph ids. The source maps and the loaded units' numbering say which module
+        // each id belongs to.
+        std::unordered_map<std::uint32_t, std::string> graphModules;
+        for (const auto &[graph, declared] : program_->rootSubGraphDeclarers_) {
+            if (graph != nullptr && declared != nullptr && declared->module != nullptr) {
+                graphModules.emplace(graphNumber(graph->graphId()), declared->module->name());
+            }
+        }
+        for (const auto &[graph, owner] : program_->rootSubGraphOwners_) {
+            if (graph != nullptr && owner != nullptr && owner->module != nullptr) {
+                graphModules.try_emplace(graphNumber(graph->graphId()), owner->module->name());
+            }
+        }
+        for (const auto &numbering : program_->loadedUnits_.numberings()) {
+            for (std::uint32_t offset = 0; offset < numbering.graphCount; ++offset) {
+                graphModules.try_emplace(numbering.firstGraphNumber + offset, numbering.moduleKey);
+            }
+        }
+        for (const camel::runtime::GraphId loadedId : loaded->graphs) {
+            const std::uint32_t referencedId     = camel::runtime::toValue(loadedId);
+            const camel::runtime::GCGraph *graph = program_->runtimeProgram_->graph(loadedId);
+            if (graph == nullptr) {
+                continue;
+            }
+            for (const camel::runtime::GraphId target : graph->refs()) {
+                const auto targetModule = graphModules.find(camel::runtime::toValue(target));
+                if (targetModule != graphModules.end()) {
+                    recordNameRef(targetModule->second, referencedId);
+                }
+            }
+        }
+    }
+    for (const auto &[targetModule, graphId] : nameRefs) {
+        UnitManifest::ModuleRef ref;
+        ref.module           = moduleKey;
+        ref.targetModule     = targetModule;
+        ref.targetUnitModule = targetModule;
+        ref.graphId          = graphId;
+        ref.nameRef          = true;
+        manifest.imports.push_back(ref);
+    }
+
     manifest.hasSegment            = unit.topGraphInfo.present;
     manifest.topSegment.present    = unit.topGraphInfo.present;
     manifest.topSegment.topGraphId = unit.topGraphInfo.topGraphId;
@@ -3080,6 +3397,7 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
     }
     manifest.filled = true;
     unit.manifest   = std::move(manifest);
+    reportUnitManifestRows(unit.manifest);
 }
 
 void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
@@ -3088,6 +3406,7 @@ void Builder::fillUnitManifests(const std::vector<ModuleUnit *> &order) {
             fillUnitManifest(*unit);
         }
     }
+    reportProgramManifest();
 }
 
 std::vector<Builder::UnitManifest> Builder::unitManifests() {
@@ -3109,6 +3428,15 @@ std::vector<Builder::UnitManifest> Builder::unitManifests() {
 Builder::ProgramManifest Builder::programManifest() {
     ProgramManifest result;
     result.units = unitManifests();
+    const auto mergeRequesters = [](UnitManifest::InstanceRow &into,
+                                    const UnitManifest::InstanceRow &from) {
+        for (const std::string &requester : from.requesters) {
+            if (std::find(into.requesters.begin(), into.requesters.end(), requester) ==
+                into.requesters.end()) {
+                into.requesters.push_back(requester);
+            }
+        }
+    };
     for (const UnitManifest &manifest : result.units) {
         result.moduleUnits[manifest.moduleKey] = manifest.moduleKey;
         ModuleTable &table                     = result.moduleTables[manifest.moduleKey];
@@ -3117,23 +3445,35 @@ Builder::ProgramManifest Builder::programManifest() {
             table.functions.push_back(row);
         }
         for (const UnitManifest::InstanceRow &row : manifest.instanceRows) {
-            auto found = std::find_if(
-                table.instances.begin(),
-                table.instances.end(),
+            // An instance is written in its template's module, whichever unit asked for it: its
+            // row goes to the template module's table, not the requesting unit's table.
+            ModuleTable &targetTable = result.moduleTables[row.module];
+            targetTable.module       = row.module;
+            auto found               = std::find_if(
+                targetTable.instances.begin(),
+                targetTable.instances.end(),
                 [&](const UnitManifest::InstanceRow &existing) { return existing.key == row.key; });
-            if (found == table.instances.end()) {
-                table.instances.push_back(row);
+            if (found == targetTable.instances.end()) {
+                targetTable.instances.push_back(row);
             } else {
-                for (const std::string &requester : row.requesters) {
-                    if (std::find(found->requesters.begin(), found->requesters.end(), requester) ==
-                        found->requesters.end()) {
-                        found->requesters.push_back(requester);
-                    }
-                }
+                mergeRequesters(*found, row);
+            }
+            const auto merged = result.mergedInstances.find(row.key);
+            if (merged == result.mergedInstances.end()) {
+                result.mergedInstances.emplace(row.key, row);
+            } else {
+                mergeRequesters(merged->second, row);
             }
         }
     }
     return result;
+}
+
+void Builder::reportProgramManifest() {
+    if (!manifestRowsRequested()) {
+        return;
+    }
+    reportProgramManifestRows(programManifest());
 }
 
 void Builder::reportUnitRoots() const {

@@ -1,0 +1,75 @@
+id = "modules.module_manifest"
+tier = "fast"
+tags = ["feat", "modules", "module-cache", "manifest"]
+desc = "The unit manifest as a run prints it: an instance row keeps its template's module, qualified name, namespace and overload signature beside its type and constant arguments, the key is the length-prefixed template identity and arguments, a by-name reference names the module that actually holds the function, instance or re-exported operator, instances live in the template's module table, and the program's merged table keeps every requester; the cache read of a function-only unit prints the same manifest rows from its loaded body."
+
+build = ["release"]
+
+# The key is the environment-table byte spelling: module, template qualified name, declaration
+# signature, type-argument count and arguments, constant-argument count and arguments, and kind,
+# each field length-prefixed. `choose` declares one type parameter and one compile-time value
+# parameter, so the three top-level values in `use_a` and `use_b` are three instances of the one
+# template; `yes` and `again` share the `int, true` key and keep both requesters.
+
+[[tests]]
+name = "rows.cold"
+desc = "a cold build prints the manifest rows of the templates, the top-level values and the modules; the operator reached through a re-export is a by-name reference to the module that declares it, and the instance table is the template's module's table"
+kind = "behavior"
+case = "../../../cases/modules/module_manifest/main.cml"
+args = ["-vv", "--log-include", "Manifest", "${case}", "std::fvm"]
+expect_exit = 0
+expect_stdout_exact = "10\n1\n2\n3\nhi\n"
+expect_stderr_contains = ["ManifestInstance table=tmpl_lib templateModule=tmpl_lib templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T key=8:tmpl_lib13:Tools::choose31:(constas pick: bool, x: T) => T1:13:int1:14:true8:instance typeArgs=[int] constArgs=[true] owner=use_a requesters=[use_a,use_b]", "ManifestInstance table=tmpl_lib templateModule=tmpl_lib templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T key=8:tmpl_lib13:Tools::choose31:(constas pick: bool, x: T) => T1:13:int1:15:false8:instance typeArgs=[int] constArgs=[false] owner=use_a requesters=[use_a]", "ManifestInstance table=tmpl_lib templateModule=tmpl_lib templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T key=8:tmpl_lib13:Tools::choose31:(constas pick: bool, x: T) => T1:16:string1:14:true8:instance typeArgs=[string] constArgs=[true] owner=use_a requesters=[use_a]", "ManifestMergedInstance key=8:tmpl_lib13:Tools::choose31:(constas pick: bool, x: T) => T1:13:int1:14:true8:instance table=tmpl_lib templateModule=tmpl_lib templateName=choose templateNamespace=[Tools] templateQualifiedName=Tools::choose templateSignature=(constas pick: bool, x: T) => T typeArgs=[int] constArgs=[true] owner=use_a requesters=[use_a,use_b]", "ManifestImport module=use_re targetModule=leaf targetUnitModule=leaf", "ManifestImport module=use_re targetModule=facade targetUnitModule=facade", "ManifestImport module=use_a targetModule=tmpl_lib targetUnitModule=tmpl_lib", "ManifestImport module=use_b targetModule=tmpl_lib targetUnitModule=tmpl_lib", "ManifestImport module=main targetModule=use_re targetUnitModule=use_re"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 30000
+verify_script = '''
+const stderr = input.normalized.stderr
+const table = (module) => {
+    const found = [...stderr.matchAll(new RegExp(`ManifestTable module=${module} functions=(\\d+) instances=(\\d+)`, 'g'))]
+    return found.length === 0 ? null : { functions: Number(found[0][1]), instances: Number(found[0][2]) }
+}
+const importRow = (module, target, expected) =>
+    [...stderr.matchAll(new RegExp(`ManifestImport module=${module} targetModule=${target} targetUnitModule=${target} [^\n]*`, 'g'))].some((found) => expected.test(found[0]))
+
+const template = table('tmpl_lib')
+assert(template !== null, 'the template module has no manifest table: ' + stderr.slice(0, 4000))
+assert(template.instances === 3, `the template module table has ${template.instances} instances, not the three the program asked for`)
+assert(table('use_a').instances === 0, 'an instance row is in the requesting module use_a instead of the template module')
+assert(table('use_b').instances === 0, 'an instance row is in the requesting module use_b instead of the template module')
+assert(table('use_re').instances === 0, 'an instance row is in use_re')
+
+assert(
+    /ManifestImport module=use_re targetModule=facade targetUnitModule=facade [^\n]*syntaxImport=1/.test(stderr),
+    'use_re has no syntax import row naming facade'
+)
+assert(
+    /ManifestImport module=use_re targetModule=facade targetUnitModule=facade [^\n]*nameRef=1/.test(stderr),
+    'use_re does not name facade as the actual target of the by-name function it calls'
+)
+assert(
+    /ManifestImport module=use_re targetModule=leaf targetUnitModule=leaf [^\n]*nameRef=1/.test(stderr),
+    'use_re does not name leaf, the module that declares the operator and the type, as the actual target'
+)
+assert(importRow('use_a', 'tmpl_lib', /nameRef=1/), 'use_a does not name tmpl_lib as the actual target of its instance')
+assert(importRow('use_b', 'tmpl_lib', /nameRef=1/), 'use_b does not name tmpl_lib as the actual target of its instance')
+assert(importRow('main', 'use_re', /nameRef=1/), 'main does not name use_re as the actual target of the function it calls')
+
+const merged = [...stderr.matchAll(/ManifestMergedInstance key=([^\n]*) table=/g)]
+assert(merged.length === 3, `the program table merged ${merged.length} instance rows, not three`)
+assert(
+    merged.filter((found) => found[0].includes('requesters=[use_a,use_b]')).length === 1,
+    'the shared instance does not keep both requesters in the merged table'
+)
+'''
+
+[[tests]]
+name = "cache.rows"
+desc = "a function-only imported unit is written on the cold run and read from the cache on the warm run; its manifest rows name the unit, keep its function rows, and the program table still holds it; a plain -vv run does not print manifest rows"
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/module-manifest.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = ["checks, 0 failed"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000

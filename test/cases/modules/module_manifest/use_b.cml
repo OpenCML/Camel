@@ -1,0 +1,6 @@
+// Asks again for the `choose<int, true>` instance `use_a` made. This second requester must be
+// kept on the same row.
+
+import tmpl_lib
+
+export let again = tmpl_lib::Tools::choose(true, 3)

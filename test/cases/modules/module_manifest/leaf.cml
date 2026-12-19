@@ -1,0 +1,8 @@
+// The module that declares the type and its operator. The type is reached by another module
+// through an alias only; the operator travels with the type (design principles 5.7).
+
+export type Point = { x: int, y: int }
+
+export func operator +(a: Point, b: Point) => Point {
+    return { x: a.x + b.x, y: a.y + b.y }
+}
