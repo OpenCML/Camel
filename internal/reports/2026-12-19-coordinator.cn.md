@@ -1,4 +1,4 @@
-# 2026-12-19 下午协调者报点（北京时间 20:15 补落笔；覆盖 02:00 之后的这一段：会话中断 17.5 h 与复工）
+# 2026-12-19 协调者报点（覆盖 02:00 之后：停摆复工 → 批 4/5 → 294 起；20:15 与 21:10 两次落笔）
 
 上一页是 02:00 落笔的 `2026-12-19-early-coordinator.cn.md`。本页覆盖 12-19 02:00 之后：**协调者会话在 01:50–02:00 之间整段退出（`D-1219-9`/`D-1219-10`：上一会话 12-18 17:45 伦敦额度用光后每轮报错；`D-1219-8` 记轮次 945–948 每轮十几秒 error、子代理一个接一个 failed）** → 0 条车道、0 个后台 run、合并与晋级停摆约 17.5 h → **19:3x 新会话接任**（`oversight_claim`；`D-1219-9`/`D-1219-10`/`D-1219-11` ack taken）→ **重起 2 个合并位 + 6 条车道**（从枝尖续做、不重做）→ **293 晋级**（`20261219-114116-148403e6`，起尖 `148403e6a5`，对 292 红表，`--publish`）：**`[done] new crash`、未发布**（`loop_gradient.for_while.fvm` 292 是 `exit 1`、293 变 SIGABRT；新红 0、消失 2、unread 1、known 5）→ **新崩开卡 `C-1216-231` 交 lane-fmt 修**（fvm 故障路径）→ **工具批落 `4add637d81`**（fsh-dev 尖 `cb026d53df`，含 `D-1219-11` 两件元层；builds 0）→ 文档批（本页）→ **批 4**（229 修、230、static-call、T4 C1/C2、cmc-readback-c；A 待 guard 修 + 末次重读）。
 
@@ -68,3 +68,52 @@ queue          文档批（本页）→ 批 4（facts-inspect@`a01901e530`、ove
 - 231 交回 → lane-fmt 起 FE-2 三刀（C-1216-218）；FE-5 四问核对报行；探针/已知崩交回。
 - 222 >16 小枝落 → 222 名义标签（等 220 落 + tag/intern 接口；`resnetbn` 19 实参 slow 后果报决策者）。
 - 收工事项照旧：CI 一轮、papers→Camel-Archive、reports 12-05 后只留 promotion records、旧临时枝与已合车道枝 archive 后删、`item.toml` 枝名清。
+
+## 八、位置（21:10 落笔时）
+
+```
+develop        `31794d669b`（292；294 20:52:14 起、`--publish`、对 292 表、尖 `e9578f4ad3`、未读完）
+integration    `e9578f4ad3`（批 5 落点：231+A；294 跑时不动）
+批 4           `6e2076e1dc`（20:1x；base `64bafeb381`；4 条；build 225.3 s；guards 0；moved +15；总 958.4 s）
+批 5           `e9578f4ad3`（20:39:30 起；base `6e2076e1dc`；231→A；build 234.5 s；guards 0；moved +9；总 675.5 s）
+221            `1d2d57f123`（第 6 次红；第 7 次（末次）在修：`store_and_closure` 期望、`the_kind_list` golden、`anchors_closure` (a)）
+222            `fe46586278`（交回，批 6 候选）；枝 `lane/release-0-3-0-call-arity`
+220            `dcd0c835aa` + `--cache-dir`（第 6 次（末次）在编）；枝 `lane/release-0-3-0-cmc-readback-c`
+探针           `a7efc21ab4`（rebase 到 `e9578f4ad3`，merge-tree 干净）→ 294 后小批（builds 0）
+213            `lane-kernel-tidy`（树 `fn-values`、枝 `lane/release-0-3-0-lowest-index-jit`、基 `e9578f4ad3`）
+FE-2           `lane-fmt`（树 `jit-fault-boundary`、枝 `lane/release-0-3-0-fe-step2`、基 `6e2076e1dc`）
+队列           294 → 文档批（本页 + backlog + item.toml）→ 探针小批 → 批 6（222＋220/221 各自绿）→ 295
+```
+
+## 九、批 4（20:13 起 → `6e2076e1dc`）
+
+- 4 条：facts-inspect@`a01901e530`、oversight-removed@`ae277eb3f9`、static-call-expansion@`135c636eb8`、T4 C1/C2@`f272df3529`（seat-1；第二父逐条核过；build 1 次 profile 225.3 s；guards 0 超基；moved +15；tip 批末 coverage 再生成；总 958.4 s）。
+- 220 与 T4 两序都冲突（`builder.h`/`program.cpp`）、A 读数未齐 → 留批 5；A 的 `coverage-table.json` 生成物冲突由批末重生成。
+- 231 未落前 293 仍不能发（293 `[done] new crash`；红表停 292）。
+
+## 十、批 5（20:39:30 起 → `e9578f4ad3`）
+
+- 2 条：231 `lane/release-0-3-0-loop-fault-crash@52f4714e2a` → A `lane/release-0-3-0-rule-engine-step3-a@e3c18be380`（seat-1；第二父逐条核；build 1 次 profile 234.5 s、load 82.14；guards 0；moved +9 `rules_picking`/`rules_static_for`/`rules_static_loop`；tip 批末 coverage 再生成 96.1 s；总 675.5 s）。
+- **231**：`compileLate` 未把 `linked.loopPcs` 并入 `loopPcs_` → `callBorrowed` 的 `pcs != nullptr` GUARD（`gotovm.cpp:895`）。修前复现 SIGABRT、修后 `loop_gradient.for_while.fvm` 回 exit 1；48/32/16 全 16 = 292 表；213/10 五 plans 552/543/7 全 292；0 新红 0 新崩；guards 0；2 build + 1 `-NoBuild`。卡面 stderr 更正（`autodiff` 行是 nvm 同题的，fvm 只有 invariant）。
+- **A**：`e3c18be380`（`1901e7738d` + 守卫修：`StaticBinding` 移到 `rule_templates.h`）。rules fast 130/128/2 两红 = 292；rules all 177/173/4 = 2 fast（292）+ 2 slow（`rules.when_in_saturation` → `C-1216-233` 观察；`rules.every_exported_rule_enters_the_check` = 已知慢红 C-1210-831）；6 改动计划全绿；AST 5861/0；guards 0；预算 2/2。旧枝 `rule-engine-step3@aaeab34ba4` tag `archive/2026-12-19-release-0-3-0-rule-engine-step3` 后删。
+
+## 十一、交回与裁定（20:15 之后）
+
+- **222**（`lane-prl-each`，`fe46586278`，11 文件）：>16 实参拒绝 `CallTooManyArguments`（0x000244）；17 拒/16 过；`compile.call_arity`+`call_syntax` 9/9（四后端）；`compile.effects_syntax` 119/119（`err.many_parameters_pure` 改经函数值调用，原行→新行与旧尖 PASS 已写）；`compile.static_expansion` 131/2 两红 = 292；AST 5862/0；guards 0、TREE clean。→ 批 6。
+- **220**（`lane-rule-engine-b`）：换底 `6e2076e1dc` 解 T4 冲突 → `dcd0c835aa`（`cacheReadEnabled_/cacheProgram_` 移入 `ProgramState` + Builder 别名，T4 每单位 Builder 必需）。第 5 次 4 plans 全绿（32/32、3 skip）但 `TREE` 红：缓存默认开后普通用例在 `test/cases` 写 `__cmc__`；`--cache-dir` 只在文档（`docs/cli.md:47`、module-cache README）、CLI/runner 未实现。**裁 (i)** 按文档补 CLI `--cache-dir` + runner 每用例 per-test scratch（`tmp/test/run-<pid>/<plan>/<test>`），准第 6 次（末次，6/6）；runner 属元层一事已报决策者。
+- **221**（`lane-exec-unify`）：换底 `6e2076e1dc` 3 处冲突按裁（`pass.cpp` 取 `ec552b995f` 新语义 + `ctx->factsStore()`；`kind_registry.h` one store + `kindLibraryOf`；`main.cpp` 旧库删 → absent+factsFailed）→ 修法① `1d2d57f123`。第 6 次 `20261219_203154_62296_6ljy`（tier all）40/33/7 无崩：`store_and_closure`（原 `registry_and_store` 改名）唯一新 fast 红 = B4 期望 gap（一库 anchors 按 graph 对象认）；`rewrite_opt`/`rewrite_macro_simplify` 慢层 harness gap → `C-1216-235` 观察；`facts.inspect_one_library`（原 `inspect_both_libraries`）改名仍红 → `--accept-missing`；`rewrite_inline` known；`the_kind_list` known（golden 只改序转绿）；`anchors_closure` 新慢取 (a) 断言 `stamp.versions`。准第 7 次（末次，7/6 续一）。
+- **探针**（`lane-loop-delivery`，task-10，交回 `7daf920a21`）：5 探针 + README + selection rule + AST +5 + coverage；AST 5854/0、TREE clean；compare 实况 `0 same / 7 different`（两原 case 仅崩溃 backtrace 的 ASLR 地址不同、归一化后同；5 探针 `only after`；2 对照图字节同一）。**裁**：按实况接受、README 照实写、**0a 冻结不动 `scripts/fe-snapshot.mjs`**；开 `C-1216-234` 待裁；读数另花 1 次 Release 42.5 s。rebase `a7efc21ab4` → 294 后小批（builds 0）。
+- **222 主体**（两元组承载）：只读清单已报（`jvp.cpp` 3 个 mask 点 `842-852`/`3642-3653`/`3839-3852`；`LastCtrlInput` 仍在 `graph.h:114`、`graph_block.cpp:1426`；卡上 `jvp.cpp:1068-1078,4059-4078` 已漂移），等 220 落点开工。
+- **FE-2**：`lane-fmt` 起（树 `jit-fault-boundary`、枝 `lane/release-0-3-0-fe-step2`、基 `6e2076e1dc`）；三刀顺序/第一刀落点已报并准。
+- **task-12 / `C-1216-232`**（`lane-kernel-tidy`，只读、零构建）：resnetbn 旧梯度与 PyTorch 对得上（12-13 两条 slow 对照 PASS，7.8e-6/5.4e-6；19 实参 `block_ds` mask=0 走 pair 路径、结果正确）；**无** resnetbn 训练步/损失曲线的 PyTorch 数值对照（论文 Loss curve = c2 MLP）；E6/E16 训练读数早于 mask 提交、不受影响；E16 T12e 29 mismatch 全 resnetbn = 另一论文记账点；222 小枝一落，`block_ds` 3 处 19 实参直调被拒 → resnetbn 3 条 slow（feat+perf 6 案）变红，已记 222；当前尖未重跑两条 slow 梯度。结论交回决策者。
+- **`C-1216-213`** 派 `lane-kernel-tidy`（树 `fn-values`、枝 `lane/release-0-3-0-lowest-index-jit`、基 `e9578f4ad3`；修法照 `internals/faults.cn.md` 第 5 节；≤2 Release）。
+
+## 十二、卡与派工
+
+- 卡：`C-1216-232`（结论已记）、`C-1216-233`（slow 观察）、`C-1216-234`（0a compare 地址归一化，待裁）、`C-1216-235`（221 后慢层 harness gap，观察）。
+- 派工：`D-1219-12` ack taken；`D-1219-13` ack taken（批 4 已 20:13 起；`merge-stalled` = 旧 `lane/release-0-3-0-rule-engine-step3` 枝，已归档删除）。
+
+## 十三、队列（21:10）
+
+- 294 读完 → 文档批（本页 + backlog + item.toml）→ 探针小批（builds 0）→ 批 6（222 就绪；220 第 6 次绿后进；221 第 7 次绿后进）→ 295。
+- 294 未发布前不推 integration；批 4/批 5 的枝与树在 294 发布后清（`loop-fault-crash`、`rule-engine-step3-a`、`facts-inspect`、`oversight-removed`、`static-call-expansion`、`module-cache-t4-builders`）。
