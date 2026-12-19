@@ -159,12 +159,19 @@ Type *TypeFunctionType::apply(
     GUARD(
         typeArguments.size() == typeParamsCount(),
         "Type function applied to a wrong number of type arguments.");
-    if (moduleProvided_) {
-        // A declaration without a body that a module answers (`Jvp<F, m>`): the module's
-        // evaluators compute the type from the type and value arguments. Values are the constant
-        // arguments in declaration order; an application whose values are all zero is the one
-        // written with the default and keeps the type-only application's identity, so a type that
-        // needs no constant argument is what it was before constant arguments existed.
+    const bool takesValues =
+        std::any_of(valueParams_.begin(), valueParams_.end(), [](bool takes) { return takes; });
+    if (moduleProvided_ && takesValues) {
+        // A declaration without a body that a module answers with value parameters (`Jvp<F, m>`):
+        // the module's evaluators compute the type from the type and value arguments. Values are
+        // the constant arguments in declaration order; an application whose values are all zero is
+        // the one written with the default and keeps the type-only application's identity, so a
+        // type that needs no constant argument is what it was before constant arguments existed.
+        //
+        // A declaration whose parameters are all types (`KeyOf<T>`, `WithOf<F>`, ...) still goes
+        // through the body substitution below. Its body is the type call that names it, and the use
+        // may be written with type variables (`KeyOf<T>` in a declaration's own body) which only a
+        // later binding resolves: evaluating it here would refuse a use that is not concrete yet.
         std::vector<TypeValue> values;
         bool anyNonZero = false;
         for (size_t i = 0; i < params_.size(); ++i) {
@@ -178,6 +185,16 @@ Type *TypeFunctionType::apply(
             const int64_t number = found->second.constant();
             values.push_back(TypeValue::ofInt(number));
             anyNonZero = anyNonZero || number != 0;
+        }
+        if (std::any_of(typeArguments.begin(), typeArguments.end(), [](Type *argument) {
+                return containsTypeVar(argument);
+            })) {
+            // The type arguments are not concrete yet (`Jvp<F>` in the type of a generic function).
+            // Keep the module application and its values until the binding gives the type: the
+            // substitution in `substituteTypeVars` then evaluates it with the same values. An
+            // all-zero application keeps the type-only shape, as it does when concrete.
+            return anyNonZero ? TypeCallType::create(name_, typeArguments, values)
+                              : TypeCallType::create(name_, typeArguments);
         }
         std::string error;
         if (!anyNonZero) {
@@ -1210,12 +1227,13 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
         // yet to give. It stays the application it is, values and all, and the build that binds
         // them computes it (typevar.h, `substituteTypeValues`).
         bool waitsForValues = false;
+        std::span<const TypeValue> heldValues;
         if (type->code() == TypeCallType::typeCode()) {
-            const std::span<const TypeValue> held =
-                static_cast<const TypeCallType *>(type)->valuesSpan();
-            waitsForValues = std::any_of(held.begin(), held.end(), [](const TypeValue &value) {
-                return value.isParam();
-            });
+            heldValues = static_cast<const TypeCallType *>(type)->valuesSpan();
+            waitsForValues =
+                std::any_of(heldValues.begin(), heldValues.end(), [](const TypeValue &value) {
+                    return value.isParam();
+                });
         }
         if (!waitsForValues && type->code() == TypeCallType::typeCode() &&
             std::none_of(params.begin(), params.end(), containsTypeVar)) {
@@ -1223,11 +1241,31 @@ Type *substituteTypeVars(Type *type, const type_bindings_t &bindings) {
             // does not accept stays a call, and is reported where the type is used). The
             // placeholder of a `typeof e` is a type variable to this layer, so an unresolved one
             // counts as not concrete: the front end resolves it before this call.
+            //
+            // A module application kept while its type arguments held type variables (`Jvp<F, m>`)
+            // carries concrete values by now: a nonzero constant is what the module's value
+            // evaluator reads, and `evaluate` alone would compute the zero default. The type-only
+            // evaluation remains the first answer for an application whose values are all zero or
+            // none (`Jvp<F>`), which keeps its old identity.
+            const auto *call = static_cast<const TypeCallType *>(type);
             std::string error;
-            if (Type *computed = TypeCallType::evaluate(
-                    static_cast<TypeCallType *>(type)->name(),
-                    arguments,
-                    error)) {
+            const bool anyNonZero =
+                std::any_of(heldValues.begin(), heldValues.end(), [](const TypeValue &value) {
+                    return value.isInt() && value.number != 0;
+                });
+            if (anyNonZero) {
+                if (Type *computed = TypeCallType::evaluateWithValues(
+                        call->name(),
+                        arguments,
+                        heldValues,
+                        error)) {
+                    if (gPackScope != nullptr && TypeCallType::isPack(computed)) {
+                        return packMemberFor(*gPackScope, type->toString(), computed);
+                    }
+                    return computed;
+                }
+            }
+            if (Type *computed = TypeCallType::evaluate(call->name(), arguments, error)) {
                 if (gPackScope != nullptr && TypeCallType::isPack(computed)) {
                     return packMemberFor(*gPackScope, type->toString(), computed);
                 }
