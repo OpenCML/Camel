@@ -1873,8 +1873,20 @@ async function runWorker(flags) {
         // names is known or news there, and it is neither here. Reading them here as well is what made
         // one red arrive as two -- a case the layer measured counted once as a layer red and once as an
         // observation -- and made the observation's list follow this host's cards rather than the code.
+        // A red of the previous table that the tree's moved-entries table renames is the same red under
+        // its new name: known, not new. Without this a rename turns an owned red into a new one, and the
+        // card that owns it has to be written again under the new name to let the promotion through.
+        const knownNames = new Set(previous.names)
+        {
+            const renameRunner = await import('../test/tools/run-tests.mjs')
+            const movedAll = movedEntries(tree)
+            for (const key of previous.names) {
+                const to = movedTarget(movedAll, key.replace('\t', '/'), renameRunner.isBackEndName)
+                if (to) knownNames.add(to.replace('/', '\t'))
+            }
+        }
         const judged = judgeReading(rows, {
-            known: previous.names,
+            known: knownNames,
             added: layers.added,
             tierOfCase,
         })
