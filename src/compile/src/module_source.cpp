@@ -42,6 +42,7 @@
 #include "camel/utils/type.h"
 #include "src/compile/src/gct/builder.h"
 #include "src/compile/src/gir/builder.h"
+#include "src/compile/src/gir/overload_candidates.h"
 
 #include "camel/core/error/diagnostics.h"
 
@@ -194,11 +195,15 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // The type-checking stage reads the construction tree before the graph builder
             // declares or builds it, and leaves its records in the tree beside the nodes.
             if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
+                camel::compile::gir::OverloadCandidates candidates(
+                    camel::compile::gir::Builder::of(module.context()),
+                    *asModule(module));
                 camel::compile::typecheck::TypeChecker(
                     *frontEnd->tree,
                     diagnostics,
                     *asModule(module),
-                    camel::compile::gir::Builder::of(module.context()).nameTables())
+                    camel::compile::gir::Builder::of(module.context()).nameTables(),
+                    &candidates)
                     .check();
             }
         }

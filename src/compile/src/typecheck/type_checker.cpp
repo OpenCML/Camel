@@ -47,14 +47,19 @@
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
+#include "camel/execute/fault_isolation.h"
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/type.h"
+#include "candidate_source.h"
 #include "name_layers.h"
 #include "name_table.h"
+#include "overload.h"
+#include "type_oracle.h"
 
 #include <algorithm>
 #include <optional>
@@ -78,6 +83,22 @@ using camel::core::type::TypeCode;
 bool isConcrete(Type *type) {
     return type != nullptr && !camel::core::type::containsTypeVar(type) &&
            !camel::core::type::containsTypeCall(type) && !gct::hasTypeOfPlaceholder(type);
+}
+
+/// The type a `try` block's exit has (`Builder`'s `tryBlockExitType`, builder_helpers.h): a stream
+/// body's fallible result, an already-fallible tuple, or the body's value boxed as fallible.
+Type *tryBlockExitType(Type *bodyResult) {
+    if (bodyResult == nullptr) {
+        return nullptr;
+    }
+    if (camel::core::type::asStreamType(bodyResult) != nullptr) {
+        return camel::execute::faultIsolationResultType(bodyResult);
+    }
+    if (bodyResult->code() == TypeCode::Tuple &&
+        tt::as_ptr<camel::core::type::TupleType>(bodyResult)->isFallible()) {
+        return bodyResult;
+    }
+    return camel::core::type::TupleType::fallible(bodyResult);
 }
 
 /// Whether a position of this type takes no value (the graph builder's `isVoidGraphExitType`).
@@ -184,6 +205,26 @@ std::vector<std::string> pathOfName(const std::string &name) {
     return path;
 }
 
+/// Whether a function node is a generic template: the same reading the name table gives the
+/// declaration (a type parameter at its head, a signature that keeps a type variable, or a rest /
+/// constas / `with`-pack function). A generic function's body is checked when it is instantiated;
+/// the body this stage pairs with a declaration is the ordinary one.
+bool functionIsGeneric(const gct::Node *func, const gct::Tree *tree) {
+    if (func == nullptr || func->type() != gct::NodeKind::FUNC || tree == nullptr) {
+        return false;
+    }
+    if (tree->headTypeParamsOf(func) != nullptr) {
+        return true;
+    }
+    Type *type = func->size() > 0 && func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
+    auto *signature = camel::core::type::asFunctionType(type);
+    if (signature == nullptr) {
+        return false;
+    }
+    return signature->hasRest() || signature->hasConstas() || signature->hasWithRest() ||
+           camel::core::type::containsTypeVar(type);
+}
+
 } // namespace
 
 struct TypeChecker::Impl {
@@ -195,6 +236,41 @@ struct TypeChecker::Impl {
     size_t visited        = 0;
     size_t typedCount     = 0;
     size_t expectedCount  = 0;
+    /// Where the resolver asks for the candidates a name's row does not spell as declarations.
+    OverloadCandidateSource *candidates = nullptr;
+
+    /// The types the checker supplies for a function whose body the graph builder would
+    /// otherwise build to learn its exit type. A function's fact is keyed by its FUNC node; a body
+    /// the normal pass walked is in `walkedBodies_`, while a body checked on demand is walked into
+    /// the private overlay, never into the tree, and its records never reach the graph builder.
+    struct FunctionFacts {
+        /// Unknown: not checked yet. Checking: a body is being walked (a repeat request is a
+        /// recursion hit). Checked: a usable exit type is cached (`exitType` non-null; `openExit`
+        /// says the body's open exit is `T!`). Failed: checked, no usable type; a later request
+        /// reads the cache as unknown rather than retrying or inventing a type.
+        enum class State { Unknown, Checking, Checked, Failed };
+        State state       = State::Unknown;
+        Type *exitType    = nullptr;
+        bool openExit     = false; // the cached exit is the inferred `T!` of a `try` body
+        bool sawRecursion = false; // an unwritten exit met its own body on the stack
+        bool inconclusive = false; // the body's records did not state one type
+        bool failed       = false; // Failed: no usable type (see `inconclusive` and `sawRecursion`)
+    };
+    std::unordered_map<const gct::Node *, FunctionFacts> functionFacts_;
+    std::unordered_set<const gct::Node *> walkedBodies_;
+    std::unordered_map<
+        const gct::Tree *, std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode>>
+        overlay_;
+    std::unordered_map<const name::Declaration *, const gct::Node *> bodyOfDecl_;
+    size_t overlayDepth_       = 0;
+    size_t overlayWalks_       = 0;
+    size_t recursionHits_      = 0;
+    size_t inconclusive_       = 0;
+    size_t factsCount_         = 0;
+    size_t inferredCount_      = 0;
+    size_t typeofResolved_     = 0;
+    size_t typeofUnknown_      = 0;
+    size_t typeofOverlayWalks_ = 0;
 
     /// Where a node stands: the graph builder's expected-type channel (`expectedValueType_`), the
     /// block it is written in, and whether anything takes its value.
@@ -293,50 +369,526 @@ struct TypeChecker::Impl {
 
     Impl(
         gct::Tree &treeIn, camel::core::error::diagnostics_ptr_t diagnosticsIn,
-        const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn)
+        const camel::core::module::Module &moduleIn, const camel::compile::name::NameTable &namesIn,
+        OverloadCandidateSource *candidatesIn)
         : tree(treeIn), diagnostics(std::move(diagnosticsIn)), module(moduleIn), names(namesIn),
-          typed(&treeIn.typed()) {}
+          typed(&treeIn.typed()), candidates(candidatesIn) {}
+
+    /// Where a node's record goes: the current tree's table in the normal pass, and the private
+    /// overlay for a node a body check on demand walks. A node that already has a record in its
+    /// owning tree is never written again by an overlay walk: the tree's record wins and the
+    /// overlay fills only nodes the tree has no record for. A node of another tree is never
+    /// written in that tree at all.
+    gct::TypedTree::TypedNode *writableRecord(const gct::node_ptr_t &node) {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        if (overlayDepth_ > 0) {
+            const gct::TypedTree::TypedNode *existing =
+                owner == &tree ? typed->find(id) : owner->typed().find(id);
+            if (existing != nullptr) {
+                return nullptr;
+            }
+            return &overlay_[owner][id];
+        }
+        if (owner != &tree) {
+            return nullptr;
+        }
+        return &typed->entry(id);
+    }
+
+    /// A node's record, read from its owning tree first (a body the normal pass walked) and from
+    /// the overlay when the tree has none (a body checked on demand). Never writes.
+    const gct::TypedTree::TypedNode *findRecord(const gct::node_ptr_t &node) const {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return nullptr;
+        }
+        if (owner == &tree) {
+            if (const gct::TypedTree::TypedNode *record = typed->find(id); record != nullptr) {
+                return record;
+            }
+        } else if (
+            const gct::TypedTree::TypedNode *record = owner->typed().find(id); record != nullptr) {
+            return record;
+        }
+        const auto found = overlay_.find(owner);
+        if (found != overlay_.end()) {
+            const auto record = found->second.find(id);
+            if (record != found->second.end()) {
+                return &record->second;
+            }
+        }
+        return nullptr;
+    }
 
     void recordType(const gct::node_ptr_t &node, Type *type) {
         if (node == nullptr || type == nullptr) {
             return;
         }
-        const gct::Tree::NodeId id = tree.idOf(node);
-        if (id == gct::Tree::kInvalidNodeId) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
             return;
         }
-        gct::TypedTree::TypedNode &record = typed->entry(id);
-        if (record.type == nullptr) {
+        if (overlayDepth_ == 0 && record->type == nullptr) {
             ++typedCount;
         }
-        record.type = type;
+        record->type = type;
     }
 
     void recordExpected(const gct::node_ptr_t &node, Type *expected) {
         if (node == nullptr || expected == nullptr) {
             return;
         }
-        const gct::Tree::NodeId id = tree.idOf(node);
-        if (id == gct::Tree::kInvalidNodeId) {
+        gct::TypedTree::TypedNode *record = writableRecord(node);
+        if (record == nullptr) {
             return;
         }
-        gct::TypedTree::TypedNode &record = typed->entry(id);
-        if (record.expected == nullptr) {
+        if (overlayDepth_ == 0 && record->expected == nullptr) {
             ++expectedCount;
         }
-        record.expected = expected;
+        record->expected = expected;
     }
 
     Type *recordedTypeOf(const gct::node_ptr_t &node) const {
-        if (node == nullptr) {
-            return nullptr;
-        }
-        const gct::Tree::NodeId id = tree.idOf(node);
-        if (id == gct::Tree::kInvalidNodeId) {
-            return nullptr;
-        }
-        const gct::TypedTree::TypedNode *record = typed->find(id);
+        const gct::TypedTree::TypedNode *record = findRecord(node);
         return record == nullptr ? nullptr : record->type;
+    }
+
+    /// The choices the overload resolver records: the declaration it selected, and whether a
+    /// generic candidate still waits on an instance. Both go through the same routing as types:
+    /// a body checked on demand keeps its answer in the overlay.
+    void recordSelected(const gct::node_ptr_t &node, gct::TypedTree::SelectedDecl selected) {
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->selected = selected;
+        }
+    }
+
+    void recordPending(const gct::node_ptr_t &node, bool pending) {
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->pending = pending;
+        }
+    }
+
+    // ---- The exit type of a function whose body is not built yet ----------------------------
+
+    /// The FUNC node of a top-level declaration's body. The name table keeps the declaration (the
+    /// DECL node) and the tree keeps the function; both are written in declaration order, so the
+    /// same name and kind pair them. A body-less declaration, and one this stage cannot pair, has
+    /// no function.
+    const gct::Node *functionOfDeclaration(const name::Declaration &decl) {
+        if (decl.node == nullptr || decl.module == nullptr) {
+            return nullptr;
+        }
+        if (decl.node->nativeDeclaration() || decl.operatorGroup) {
+            return nullptr;
+        }
+        if (decl.kind != NameKind::Function && decl.kind != NameKind::Generic) {
+            return nullptr;
+        }
+        if (const auto cached = bodyOfDecl_.find(&decl); cached != bodyOfDecl_.end()) {
+            return cached->second;
+        }
+        const gct::Node *func = nullptr;
+        if (const name::ModuleNames *mn = names.find(decl.module);
+            mn != nullptr && mn->tree != nullptr && mn->tree->root() != nullptr) {
+            const bool generic = decl.kind == NameKind::Generic;
+            const auto &list   = generic ? mn->generics : mn->functions;
+            if (const auto found = list.find(decl.name); found != list.end()) {
+                size_t ordinal = found->second.size();
+                for (size_t i = 0; i < found->second.size(); ++i) {
+                    if (found->second[i] == &decl) {
+                        ordinal = i;
+                        break;
+                    }
+                }
+                if (ordinal < found->second.size()) {
+                    size_t seen                 = 0;
+                    const gct::node_ptr_t &root = mn->tree->root();
+                    for (size_t i = 0; i < root->size(); ++i) {
+                        const gct::Node *child = root->at(i);
+                        if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                            child->name().empty() || child->name() != decl.name ||
+                            child->nativeDeclaration() || child->ruleBinding()) {
+                            continue;
+                        }
+                        if (functionIsGeneric(child, mn->tree) != generic) {
+                            continue;
+                        }
+                        if (seen == ordinal) {
+                            func = child;
+                            break;
+                        }
+                        ++seen;
+                    }
+                }
+            }
+        }
+        if (func == nullptr) {
+            camel::utils::phase::count("typecheck.function.body_pair_miss", 1);
+        }
+        bodyOfDecl_[&decl] = func;
+        return func;
+    }
+
+    /// The exit type a function body states when its written signature leaves the exit open: the
+    /// type of a body that is one expression; for a block, its direct returns, or its tail value
+    /// when no direct return is written. All of them must be concrete and the same type; `void`
+    /// for a block with no value. Anything unreadable or differing leaves the type unknown (and
+    /// `inconclusive` true): no placeholder type is ever invented.
+    void inferExitType(
+        const gct::Node *func, Type *&exitType, bool &inconclusive, bool &openExit,
+        bool dropsBodyValue) {
+        exitType     = nullptr;
+        inconclusive = false;
+        openExit     = false;
+        if (func == nullptr || func->size() < 2 || func->at(1) == nullptr) {
+            return;
+        }
+        const gct::Tree *owner      = gct::Tree::of(func);
+        const bool tryBlock         = owner != nullptr && owner->isTryBlock(func);
+        const gct::node_ptr_t &body = func->at(1);
+        if (body->type() != gct::NodeKind::EXEC) {
+            if (dropsBodyValue) {
+                exitType = Type::Void();
+            } else if (Type *type = recordedTypeOf(body); isConcrete(type)) {
+                exitType = type;
+            }
+            if (tryBlock && exitType != nullptr) {
+                if (dropsBodyValue || takesNoValue(exitType)) {
+                    exitType     = nullptr;
+                    inconclusive = true;
+                    return;
+                }
+                exitType = tryBlockExitType(exitType);
+                if (exitType == nullptr) {
+                    inconclusive = true;
+                    return;
+                }
+                openExit = true;
+            }
+            return;
+        }
+        Type *chosen    = nullptr;
+        bool saw        = false;
+        bool mismatch   = false;
+        bool unreadable = false;
+        const auto add  = [&](Type *type) {
+            if (type == nullptr || !isConcrete(type)) {
+                unreadable = true;
+                return;
+            }
+            if (!saw) {
+                chosen = type;
+                saw    = true;
+                return;
+            }
+            if (chosen != type && !chosen->equals(type)) {
+                mismatch = true;
+            }
+        };
+        bool returned = false;
+        Type *tail    = nullptr;
+        bool tailSeen = false;
+        for (size_t i = 0; i < body->size(); ++i) {
+            const gct::node_ptr_t &statement = body->at(i);
+            if (statement == nullptr) {
+                continue;
+            }
+            if (statement->type() == gct::NodeKind::FUNC && !statement->name().empty()) {
+                continue; // a function declaration is a statement, not a value
+            }
+            if (statement->type() == gct::NodeKind::EXIT &&
+                statement->exitType() == ExitType::Return) {
+                // A function body's direct `return` gives the body's value; nothing after it is
+                // reached. A value statement before it is a statement whose value is dropped.
+                add(statement->size() > 0 ? recordedTypeOf(statement->at(0)) : Type::Void());
+                returned = true;
+                break;
+            }
+            tail     = recordedTypeOf(statement);
+            tailSeen = true;
+        }
+        if (returned) {
+            // Only the direct returns state the exit type.
+        } else if (tailSeen && tail != nullptr) {
+            add(dropsBodyValue ? Type::Void() : tail);
+        } else if (!tailSeen) {
+            add(Type::Void()); // an empty block, or one of declarations only
+        } else {
+            Type *blockType = recordedTypeOf(body);
+            if (blockType != nullptr) {
+                add(blockType);
+            } else {
+                unreadable = true;
+            }
+        }
+        if (mismatch || unreadable || !saw) {
+            inconclusive = true;
+            return;
+        }
+        exitType = chosen;
+        if (tryBlock) {
+            if (dropsBodyValue || takesNoValue(exitType)) {
+                exitType     = nullptr;
+                inconclusive = true;
+                return;
+            }
+            exitType = tryBlockExitType(exitType);
+            if (exitType == nullptr) {
+                inconclusive = true;
+                return;
+            }
+            openExit = true;
+        }
+    }
+
+    /// Write one function's fact at the one place all three routes count it: the normal walk, an
+    /// on-demand body check and a cross-tree read. `facts` counts every record; `inferred` counts a
+    /// usable exit type (a written one or one inferred from the body, `openExit` included);
+    /// `inconclusive` counts a record with no usable type.
+    void storeFunctionFacts(
+        const gct::Node *func, Type *exitType, bool openExit, bool sawRecursion,
+        bool inconclusive) {
+        auto &facts = functionFacts_[func];
+        facts.state =
+            exitType != nullptr ? FunctionFacts::State::Checked : FunctionFacts::State::Failed;
+        facts.exitType     = exitType;
+        facts.openExit     = exitType != nullptr && openExit;
+        facts.sawRecursion = sawRecursion;
+        facts.inconclusive = exitType == nullptr || inconclusive;
+        facts.failed       = exitType == nullptr;
+        ++factsCount_;
+        if (exitType != nullptr) {
+            ++inferredCount_;
+        } else {
+            ++inconclusive_;
+        }
+    }
+
+    /// A function body as the normal walk checks it (a scope of its own, its parameters bound,
+    /// its block a function body). Shared by the normal walk and by a body checked on demand.
+    void walkFunctionBody(
+        const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
+        bool dropsBodyValue, bool withDecorators) {
+        // The body is a scope of its own: its parameters and its lets are names of the body, not
+        // of the place the function is written in. A headed block's head module answers for the
+        // names its body reads (`Builder::buildFuncBody`).
+        ScopeGuard scope(*this);
+        bindParameters(funcType, node);
+        const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
+        if (head != nullptr) {
+            headStack_.push_back(head);
+        }
+        const gct::node_ptr_t &body = node->at(1);
+        if (body != nullptr) {
+            if (body->type() == gct::NodeKind::EXEC) {
+                walkExec(body, Place{nullptr, true, declaredExit, dropsBodyValue}, declaredExit);
+            } else {
+                if (declaredExit != nullptr) {
+                    recordExpected(body, declaredExit);
+                }
+                walk(body, Place{declaredExit, false, nullptr, false});
+            }
+        }
+        if (head != nullptr) {
+            headStack_.pop_back();
+        }
+        if (withDecorators) {
+            // Whatever the function node carries after its type and body (its decorators, when it
+            // has any) is walked for the leaves in it, in no declared position.
+            for (size_t i = 2; i < node->size(); ++i) {
+                walk(node->at(i), Place{});
+            }
+        }
+    }
+
+    /// A body the normal pass has not reached yet, checked on demand into the private overlay.
+    /// No declaration is bound (the body check is the callee's own scope, not a statement of the
+    /// caller's block), no diagnostic is raised and no graph is built.
+    void checkFunctionBody(const gct::Node *func) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC) {
+            return;
+        }
+        if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding()) {
+            return;
+        }
+        Type *declared = func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
+        auto *funcType = camel::core::type::asFunctionType(declared);
+        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
+            funcType->hasConstas() || funcType->hasWithRest() ||
+            gct::Tree::of(func)->headTypeParamsOf(func) != nullptr) {
+            return;
+        }
+        Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
+                                 ? funcType->exitType()
+                                 : nullptr;
+        walkFunctionBody(func, funcType, declaredExit, false, false);
+    }
+
+    /// The exit type of a function, supplying the type the graph builder would otherwise build a
+    /// body for. A concrete written exit answers directly; otherwise the body's own records
+    /// answer when it was walked, and a body not yet walked is checked into the overlay first.
+    /// No graph is built, no builder is called, and no body the normal pass walked is rewritten.
+    Type *exitTypeOfFunction(const gct::Node *func) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC) {
+            return nullptr;
+        }
+        Type *declared =
+            func->size() > 0 && func->at(0) != nullptr ? func->at(0)->dataType() : nullptr;
+        auto *funcType = camel::core::type::asFunctionType(declared);
+        // The same shapes the normal walk and the on-demand body check leave out: a rest,
+        // `constas`, `with`-rest or headed generic body is not read here, and no fact is written
+        // or counted for it.
+        if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
+            funcType->hasConstas() || funcType->hasWithRest() || gct::Tree::of(func) == nullptr ||
+            gct::Tree::of(func)->headTypeParamsOf(func) != nullptr) {
+            return nullptr;
+        }
+        if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding()) {
+            return nullptr;
+        }
+        if (funcType->hasExitType() && isConcrete(funcType->exitType())) {
+            return funcType->exitType();
+        }
+        if (const auto found = functionFacts_.find(func); found != functionFacts_.end()) {
+            if (found->second.state == FunctionFacts::State::Checking) {
+                ++recursionHits_;
+                // The unwritten exit of every body on the stack is part of this cycle: none of
+                // them may cache a type read before the cycle closed.
+                for (auto &entry : functionFacts_) {
+                    if (entry.second.state == FunctionFacts::State::Checking) {
+                        entry.second.sawRecursion = true;
+                    }
+                }
+                return nullptr;
+            }
+            if (found->second.state == FunctionFacts::State::Checked ||
+                found->second.state == FunctionFacts::State::Failed) {
+                return found->second.exitType;
+            }
+        }
+        gct::Tree *owner = gct::Tree::of(func);
+        if (owner == nullptr) {
+            return nullptr;
+        }
+        if (owner != &tree) {
+            // Another module's own pass has already walked its ordinary bodies: its records are
+            // all this stage reads there. A body it left unread is not walked here, because the
+            // tree's metadata (usings, case guards) belongs to that module's tree, not this one.
+            if (owner->typed().size() == 0) {
+                return nullptr;
+            }
+            Type *exitType    = nullptr;
+            bool inconclusive = false;
+            bool openExit     = false;
+            inferExitType(func, exitType, inconclusive, openExit, false);
+            if (inconclusive) {
+                exitType = nullptr;
+                openExit = false;
+            }
+            storeFunctionFacts(func, exitType, openExit, false, inconclusive);
+            return exitType;
+        }
+        auto &started        = functionFacts_[func];
+        started.state        = FunctionFacts::State::Checking;
+        started.sawRecursion = false;
+        if (!walkedBodies_.contains(func)) {
+            ++overlayWalks_;
+            ++overlayDepth_;
+            checkFunctionBody(func);
+            --overlayDepth_;
+        }
+        Type *exitType    = nullptr;
+        bool inconclusive = false;
+        bool openExit     = false;
+        inferExitType(func, exitType, inconclusive, openExit, false);
+        const bool sawRecursion = functionFacts_[func].sawRecursion;
+        if (sawRecursion) {
+            exitType     = nullptr;
+            openExit     = false;
+            inconclusive = true;
+        } else if (inconclusive) {
+            exitType = nullptr;
+            openExit = false;
+        }
+        storeFunctionFacts(func, exitType, openExit, sawRecursion, inconclusive);
+        return exitType;
+    }
+
+    /// The type of an expression a written type asks about (`typeof e`). A recorded type answers
+    /// first; an expression of the current tree the normal pass has not recorded is walked into
+    /// the overlay. An operand of another tree is never walked here.
+    Type *typeOfExpression(const gct::node_ptr_t &expression) {
+        if (expression == nullptr) {
+            ++typeofUnknown_;
+            return nullptr;
+        }
+        const gct::Tree *owner = gct::Tree::of(expression);
+        if (owner == nullptr) {
+            ++typeofUnknown_;
+            return nullptr;
+        }
+        if (Type *known = recordedTypeOf(expression); isConcrete(known)) {
+            ++typeofResolved_;
+            return known;
+        }
+        if (owner != &tree || owner->idOf(expression) == gct::Tree::kInvalidNodeId) {
+            ++typeofUnknown_;
+            return nullptr;
+        }
+        ++typeofOverlayWalks_;
+        ++overlayDepth_;
+        {
+            ScopeGuard scope(*this);
+            walk(expression, Place{});
+        }
+        --overlayDepth_;
+        Type *type = recordedTypeOf(expression);
+        if (isConcrete(type)) {
+            ++typeofResolved_;
+            return type;
+        }
+        ++typeofUnknown_;
+        return nullptr;
+    }
+
+    /// `type` with a `typeof` placeholder resolved from its operand's type and a pure type-level
+    /// application evaluated; null when a part cannot be stated.
+    Type *resolveTypeOf(Type *type, const gct::Node *writtenAt) {
+        if (type == nullptr) {
+            return nullptr;
+        }
+        if (isConcrete(type)) {
+            return type;
+        }
+        if (gct::hasTypeOfPlaceholder(type)) {
+            const gct::Tree *owner = writtenAt != nullptr ? gct::Tree::of(writtenAt) : &tree;
+            if (owner == nullptr) {
+                owner = &tree;
+            }
+            const auto *var = tt::as_ptr<camel::core::type::TypeVarType>(type);
+            if (var == nullptr) {
+                return nullptr;
+            }
+            return typeOfExpression(owner->typeOfOperandOf(var->name()));
+        }
+        return evaluateTypeLayer(type);
     }
 
     /// A name the checker holds in a local scope (`Builder::nodeAt`, `genericAt`, `graphsAt`):
@@ -421,8 +973,8 @@ struct TypeChecker::Impl {
     }
 
     /// A parameter of a function body: it resolves to the function that declares it.
-    void bindParameter(
-        std::string_view name, Type *type, bool isVar, const gct::node_ptr_t &declaration) {
+    void
+    bindParameter(std::string_view name, Type *type, bool isVar, const gct::Node *declaration) {
         Binding binding;
         binding.type   = isConcrete(type) ? type : nullptr;
         binding.record = bindingRecord(BindingRef::Kind::Parameter, declaration, isVar);
@@ -435,11 +987,9 @@ struct TypeChecker::Impl {
         if (node == nullptr || binding.kind == BindingRef::Kind::None) {
             return;
         }
-        const gct::Tree::NodeId id = tree.idOf(node);
-        if (id == gct::Tree::kInvalidNodeId) {
-            return;
+        if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
+            record->binding = binding;
         }
-        typed->entry(id).binding = binding;
     }
 
     /// Whether the builder's node scope holds `name` as a `var` (`Builder`'s `ssa_.find`):
@@ -1212,8 +1762,7 @@ struct TypeChecker::Impl {
 
     /// The parameters of a function body (`Builder::buildFuncBody`): the `with` parameters then
     /// the ordinary ones, by name, as values of the body's scope.
-    void
-    bindParameters(camel::core::type::FunctionType *funcType, const gct::node_ptr_t &declaration) {
+    void bindParameters(camel::core::type::FunctionType *funcType, const gct::Node *declaration) {
         if (funcType == nullptr || !funcType->hasArgNames()) {
             return;
         }
@@ -1435,31 +1984,31 @@ struct TypeChecker::Impl {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
-        ScopeGuard scope(*this);
-        bindParameters(funcType, node);
-        const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
-        if (head != nullptr) {
-            headStack_.push_back(head);
+        auto &started        = functionFacts_[node];
+        started.state        = FunctionFacts::State::Checking;
+        started.sawRecursion = false;
+        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true);
+        walkedBodies_.insert(node);
+        Type *exitType    = nullptr;
+        bool inconclusive = false;
+        bool openExit     = false;
+        inferExitType(node, exitType, inconclusive, openExit, dropsBodyValue);
+        const bool sawRecursion = functionFacts_[node].sawRecursion;
+        if (declaredExit != nullptr) {
+            // A written exit is the fact; the body's records do not override it.
+            exitType     = declaredExit;
+            openExit     = false;
+            inconclusive = false;
+        } else if (sawRecursion) {
+            // An unwritten exit that met its own body on the stack stays unknown.
+            exitType     = nullptr;
+            openExit     = false;
+            inconclusive = true;
+        } else if (inconclusive) {
+            exitType = nullptr;
+            openExit = false;
         }
-        const gct::node_ptr_t &body = node->at(1);
-        if (body != nullptr) {
-            if (body->type() == gct::NodeKind::EXEC) {
-                walkExec(body, Place{nullptr, true, declaredExit, dropsBodyValue}, declaredExit);
-            } else {
-                if (declaredExit != nullptr) {
-                    recordExpected(body, declaredExit);
-                }
-                walk(body, Place{declaredExit, false, nullptr, false});
-            }
-        }
-        if (head != nullptr) {
-            headStack_.pop_back();
-        }
-        // Whatever the function node carries after its type and body (its decorators, when it
-        // has any) is walked for the leaves in it, in no declared position.
-        for (size_t i = 2; i < node->size(); ++i) {
-            walk(node->at(i), Place{});
-        }
+        storeFunctionFacts(node, exitType, openExit, sawRecursion, inconclusive);
     }
 
     /// A `return`'s value stands in the position `Builder::expectedExitTypeHere` gives the exit:
@@ -1885,13 +2434,22 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.nodes", visited);
         camel::utils::phase::count("typecheck.typed", typedCount);
         camel::utils::phase::count("typecheck.expected", expectedCount);
+        camel::utils::phase::count("typecheck.function.overlay_walks", overlayWalks_);
+        camel::utils::phase::count("typecheck.function.recursions", recursionHits_);
+        camel::utils::phase::count("typecheck.function.inconclusive", inconclusive_);
+        camel::utils::phase::count("typecheck.function.facts", factsCount_);
+        camel::utils::phase::count("typecheck.function.inferred", inferredCount_);
+        camel::utils::phase::count("typecheck.typeof.resolved", typeofResolved_);
+        camel::utils::phase::count("typecheck.typeof.unknown", typeofUnknown_);
+        camel::utils::phase::count("typecheck.typeof.overlay_walks", typeofOverlayWalks_);
     }
 };
 
 TypeChecker::TypeChecker(
     gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
-    const camel::core::module::Module &module, const camel::compile::name::NameTable &names)
-    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names)) {}
+    const camel::core::module::Module &module, const camel::compile::name::NameTable &names,
+    OverloadCandidateSource *candidates)
+    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names, candidates)) {}
 
 TypeChecker::~TypeChecker() = default;
 
