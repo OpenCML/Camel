@@ -761,10 +761,10 @@ std::optional<GraphId> reverseStubOf(
                     wanted != nullptr ? wanted->toString() : "?"));
         }
     }
-    // The stub takes what the lifted callee would: the values, then their directions. Its type
-    // is a `JvpTangent<F, T>` application, so a call reader takes the value segment from `F` and
-    // the tangent arguments from `T`; the value-only projection answers the tangent type, so the
-    // application's exit is the tangent.
+    // The stub takes what the lifted callee would: the values, then their directions. Its own
+    // `F` is those value parameters with the tangent type as its exit and no captures, and its
+    // type is a `JvpTangent<F, T>` application, so a call reader takes the value segment from `F`
+    // and the tangent arguments from `T`; the application's exit is the tangent.
     Type *const tangentType = static_cast<TupleType *>(answer.type)->typeAt(1);
     std::vector<Type *> directions;
     directions.reserve(calleeType->normTypesCount());
@@ -772,9 +772,15 @@ std::optional<GraphId> reverseStubOf(
         Type *const tangent = camel::core::gradientTypeOf(calleeType->normTypeAt(i));
         directions.push_back(tangent != nullptr ? tangent : camel::core::type::TupleType::create());
     }
-    Type *const directionTuple         = camel::core::type::TupleType::create(directions);
-    FunctionType *const stubProjection = calleeType->withExitType(tangentType);
-    FunctionType *const stubType       = jvpTangentSignature(stubProjection, directionTuple);
+    Type *const directionTuple = camel::core::type::TupleType::create(directions);
+    camel::core::type::param_vec_t stubValues;
+    stubValues.reserve(calleeType->normTypesCount());
+    for (size_t i = 0; i < calleeType->normTypesCount(); ++i) {
+        stubValues.emplace_back(calleeType->normTypeAt(i), false);
+    }
+    FunctionType *const stubProjection =
+        FunctionType::create(camel::core::type::param_vec_t{}, stubValues, tangentType);
+    FunctionType *const stubType = jvpTangentSignature(stubProjection, directionTuple);
     if (stubType == nullptr) {
         return refuseWith("the stub has no lifted signature");
     }
