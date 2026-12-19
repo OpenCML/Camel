@@ -19,11 +19,13 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from './lib/child-process.mjs'
+import { DumpScanner } from './lib/kind-dump-scan.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const SCRIPT = path.join(ROOT, 'scripts', 'check-node-kind-switch.mjs')
 const UNREADABLE = path.join(ROOT, 'test', 'fixtures', 'census-unreadable-unit.cpp')
 const SIX = path.join(ROOT, 'test', 'fixtures', 'census-six-switches.cpp')
+const FAKE = path.join(ROOT, 'test', 'fixtures', 'census-fake-dump.js')
 const HALF = path.join(ROOT, 'test', 'fixtures', 'census-half-document.js')
 
 /** The reader the check will use, with the same candidates and the same override. */
@@ -76,6 +78,29 @@ test('a unit whose six switches are known is counted six, arms thirteen', { skip
     assert.match(run.stdout, /home exceptions: 0 files \/ 0 places/)
 })
 
+test('the fast scan reads only the switches, however the dump is cut into chunks', () => {
+    const dump = spawnSync(process.execPath, [FAKE], { encoding: 'buffer', maxBuffer: 1 << 24 }).stdout
+    const scan = (pieces) => {
+        const scanner = new DumpScanner(/GCNodeKind/)
+        for (const piece of pieces) scanner.write(piece)
+        return scanner.finish()
+    }
+    const whole = scan([dump])
+    const bytes = scan(Array.from(dump, (byte) => Buffer.from([byte])))
+    assert.equal(whole.whole, true)
+    assert.deepEqual(bytes, whole, 'one byte at a time must read what one chunk reads')
+    assert.equal(whole.records.length, 1, 'the switch over int is not a switch over the kind')
+    assert.equal(whole.records[0].arms, 2)
+    assert.equal(whole.records[0].hasDefault, true)
+    assert.equal(whole.records[0].line, 12)
+    assert.equal(scan([dump.subarray(0, dump.length - 3)]).whole, false, 'a cut-off dump is not whole')
+    assert.equal(scan([Buffer.concat([dump, Buffer.from('}')])]).whole, false, 'a stray close is not whole')
+    const run = census(FAKE, { CML_CLANG: process.execPath })
+    assert.equal(run.status, 0, `stderr: ${run.stderr}`)
+    assert.match(run.stdout, /census-fake-dump\.js: 1 switch\(es\), 2 arm\(s\), default yes/)
+    assert.match(run.stdout, /guard-count: check-node-kind-switch 2/)
+})
+
 test('with no compiler at all the check says so instead of counting nothing', () => {
     const run = census(SIX, { CML_CLANG: 'census-no-such-compiler', PATH: '' })
     assert.equal(run.status, 2, `expected exit 2, got ${run.status}\nstderr: ${run.stderr}`)
@@ -120,6 +145,8 @@ function batchTree(change) {
         'home-ownership.mjs',
         'kind-prefilter.mjs',
         'changed-base.mjs',
+        'kind-dump-scan.mjs',
+        'kind-dump-worker.mjs',
     ])
         put(`scripts/lib/${one}`, fs.readFileSync(path.join(ROOT, 'scripts', 'lib', one)))
     put('src/a/h.h', 'enum class GCNodeKind { A };\n')
