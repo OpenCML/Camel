@@ -103,3 +103,14 @@ compile.tags	place.values	C-1216-248
 # Two 297 new reds vanished (compile.tags/place.values, tools.unitcache body bytes); unread 2 carried.
 # The 298 publish goes with this card.
 mm.writings	rules.from_functions	C-1216-252
+# Measured tip ffc673bea5 (reading 2026-12-20-promotion-299, batches 22-24: 239, 252, S1-3): 1 new red, 0 new crashes.
+# `compile.fold_calls/fold_calls.not_evaluable` asserts the build-time diagnostic names `first_of_list`
+# with "does not read"; after 239's evaluator (builder_when.cpp, closure/function-value support) enters
+# the body, it stops at the local function value call `step(1)` and prints "The call of 'step' cannot
+# be evaluated at build time: it calls 'step', which this build-time evaluation cannot read: no
+# function of that name is declared here" (SemanticDiag::FoldCallNotEvaluable, line 17, exit 1). The
+# callee is a local function value, not an undeclared name; the expected message is gone. The plan
+# desc still says `first_of_list` holds an array (the case holds a function literal). Owned by
+# C-1216-255: report a local function value callee as such (or the body-level refusal) and update the
+# plan's expectation and desc without weakening the assertion. The 299 publish goes with this card.
+compile.fold_calls	fold_calls.not_evaluable	C-1216-255
