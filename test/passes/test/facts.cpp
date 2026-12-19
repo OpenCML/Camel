@@ -19,6 +19,7 @@
 #include "camel/facts/range.h"
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_session.h"
+#include "camel/runtime/graph.h"
 #include "camel/runtime/reachable.h"
 #include "camel/graph/graph_view.h"
 #include "execute/camel_pass.h"
@@ -344,6 +345,26 @@ FactClosureTestPass::apply(const camel::runtime::Program *program, std::ostream 
     probe(os, store, "closure_before_main", k.kind, {Anchor{main, 0}});
     const uint64_t mainRevision = main->revision();
     const uint64_t fRevision    = f->revision();
+    // The stamp of an Anchors fact holds the closure of its graph: every graph that graph reaches
+    // at any depth, by identity and revision. Read it from the stored fact: the caller's own
+    // revision does not name the callee, and a commit that changes f replaces both objects, so a
+    // probe on the new objects cannot show the closure either.
+    const std::uint64_t fIdentity =
+        std::uint64_t(camel::runtime::toValue(camel::runtime::graphIdentity(*f)));
+    bool stampReadsF = false;
+    store.forEach([&](const StoredFact &fact) {
+        if (fact.kind != k.kind || fact.anchors.size() != 1 ||
+            fact.anchors[0].graph != static_cast<const camel::graph::Graph *>(main) ||
+            fact.anchors[0].node != 0) {
+            return;
+        }
+        for (const VersionMark &mark : fact.versions) {
+            if (mark.identity == fIdentity && mark.revision == fRevision) {
+                stampReadsF = true;
+            }
+        }
+    });
+    os << "FACTS closure_reads_f " << (stampReadsF ? "yes" : "no") << "\n";
 
     RuntimeGraphDraftSession session(context_, program);
     (void)session.edit(f).edit().materializeStaticValue(

@@ -323,7 +323,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.the_kind_list_is_one_set_in_one_order"
-desc = "`inspect --facts` prints one FACT line per fact of every registered kind; the distinct kinds, in the order the tool first prints them, are the fact-kind table: the same names in the same order as the golden holds, so a kind added, removed or moved is a red line."
+desc = "`inspect --facts` prints one FACT line per fact of every registered kind; the distinct kinds, in the order the tool first prints them, are the fact-kind table: the same names in the same order as the golden holds, so a kind added, removed or moved is a red line. The golden records the one store's registration order (the old two-store reading listed the old store's kinds first); the set of sixteen names is the same."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/tools/facts/fact_kind_names.mjs"
