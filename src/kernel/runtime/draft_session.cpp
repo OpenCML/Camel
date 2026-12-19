@@ -26,6 +26,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/composite.h"
+#include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/profile.h"
@@ -887,8 +888,9 @@ bool sameContent(const GCGraph &before, const GCGraph &after) {
         return n == 0 || (x != nullptr && y != nullptr && std::memcmp(x, y, n * sizeof(*x)) == 0);
     };
     // A node record's own typeId counts by its canonical id: two records whose types are one type
-    // under `equals` (the names in a type's key erased) are the same content, which is the whole
-    // point of a type having no identity but its structure.
+    // under `equals` (the names in a type's key erased) are the same content. A function type's
+    // type function application is not part of its structure; the graph's own function type
+    // compares that identity separately below.
     const auto &table    = camel::core::type::TypeTable::instance();
     const auto sameNodes = [&table](const GCNode *x, const GCNode *y, size_t n) {
         if (n == 0) {
@@ -923,6 +925,8 @@ bool sameContent(const GCGraph &before, const GCGraph &after) {
         a->outputNode != b->outputNode || a->returnNode != b->returnNode ||
         a->returnKind != b->returnKind ||
         table.canonicalId(before.funcType()) != table.canonicalId(after.funcType()) ||
+        !camel::core::type::sameNominalApplication(
+            before.funcType(), after.funcType()) ||
         table.canonicalId(before.closureType()) != table.canonicalId(after.closureType()) ||
         table.canonicalId(before.staticDataType()) != table.canonicalId(after.staticDataType()) ||
         before.hasNodePermissions() != after.hasNodePermissions() ||

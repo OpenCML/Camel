@@ -113,7 +113,8 @@ FunctionType::FunctionType(const Parts &parts, bool open)
       normCount_(static_cast<uint16_t>(parts.params.size() - parts.withCount)),
       hasNames_(parts.hasNames), hasRest_(parts.hasRest), hasWithRest_(parts.hasWithRest),
       constasIndices_(parts.constasIndices), withCompileTimeIndices_(parts.withCompileTimeIndices),
-      resources_(parts.resources), open_(open) {
+      open_(open), resources_(parts.resources), nominalTypeFunction_(parts.nominalName),
+      nominalTypeArguments_(parts.nominalArgs) {
     for (size_t i = 0; i < parts.params.size(); ++i) {
         const auto &[type, isVar] = parts.params[i];
         types()[i]                = type;
@@ -189,14 +190,22 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     // right side is a function value is exactly such a component -- the closure's signature, which
     // the builder made open and never registered -- so a signature whose parts are not frozen first
     // records a result of 0.
-    const Parts parts = frozenParts(unfrozen);
+    Parts parts = frozenParts(unfrozen);
+    // A type function application's arguments are its canonical structure: parameter names and
+    // nested applications do not change which application this is.
+    for (Type *&argument : parts.nominalArgs) {
+        argument = TypeTable::instance().canonical(internComponent(argument));
+    }
     // The key is everything a signature consists of (see intern.h; the component types by id):
-    // the counts, the result type, each parameter with its `var` mark, and the
-    // names. Parameter names are in the key because a type prints them, but `equals` ignores them
-    // (text.cpp: sameType), so the signature of the same parameters with the names erased is this
-    // type's canonical form: `(a: int) => int` and `(int) => int` are one type.
+    // the counts, the result type, each parameter with its `var` mark, the
+    // names, and the type function application. Parameter names and the application are in the
+    // key because a type prints the names and the application keeps its identity, but `equals`
+    // ignores both (text.cpp: sameType), so the signature with both erased is this type's canonical
+    // form: `(a: int) => int` and `(int) => int` are one type, and so are an application and the
+    // plain structure it expands to.
     std::vector<uintptr_t> key;
-    key.reserve(6 + parts.params.size() * (parts.hasNames ? 3 : 2));
+    key.reserve(
+        8 + parts.nominalArgs.size() + parts.params.size() * (parts.hasNames ? 3 : 2));
     key.push_back(parts.withCount);
     key.push_back(parts.params.size());
     key.push_back(typeKeyWord(parts.exitType));
@@ -240,14 +249,16 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
         key.push_back(internSymbol(parts.resources.allocates->name));
     }
     key.push_back(parts.resources.external ? 1 : 0);
-    // A closed half -- the backward half `split` hands out, whose parameters are the tangents and
-    // whose values are its captures -- is part of what the signature is: two signatures that differ
-    // there are not one type, because `transpose` answers them different shapes. It is in the **key
-    // only**, the way parameter names are (see the comment at the top of intern()): a type prints it
-    // nowhere and `equals` ignores it (text.cpp: sameTypeWith compares the parameters, the result and
-    // the resources), so a marked signature is compatible with the plain one and is accepted where
-    // the plain type is expected.
-    // The head ends here; the parameters and the names follow, so the canonical key can reuse it.
+    // The type function application is part of what the signature is, in the key only. A plain
+    // signature records the zero name and the empty argument list, so the canonical key below can
+    // share the same head.
+    const size_t baseHead = key.size();
+    key.push_back(parts.nominalName.empty() ? 0 : internSymbol(parts.nominalName));
+    key.push_back(parts.nominalArgs.size());
+    for (Type *argument : parts.nominalArgs) {
+        key.push_back(typeKeyWord(argument));
+    }
+    // The head ends here; the parameters and the names follow.
     const size_t head = key.size();
     for (const auto &[type, isVar] : parts.params) {
         key.push_back(typeKeyWord(type));
@@ -259,17 +270,21 @@ FunctionType *FunctionType::intern(const Parts &unfrozen) {
     TypeTable::Canonical canonical;
     std::vector<uintptr_t> plainKey;
     Parts plainParts;
-    if (parts.hasNames) {
-        plainParts          = parts;
-        plainParts.hasNames = false;
+    if (parts.hasNames || !parts.nominalName.empty()) {
+        plainParts             = parts;
+        plainParts.hasNames    = false;
         plainParts.names.clear();
+        plainParts.nominalName.clear();
+        plainParts.nominalArgs.clear();
         plainParts.exitType = TypeTable::instance().canonical(parts.exitType);
         for (auto &[type, isVar] : plainParts.params) {
             type = TypeTable::instance().canonical(type);
         }
-        plainKey.assign(key.begin(), key.begin() + head);
-        plainKey[4] = 0; // hasNames
-        plainKey[3] = typeKeyWord(plainParts.exitType);
+        plainKey.assign(key.begin(), key.begin() + baseHead);
+        plainKey.push_back(0); // nominal name
+        plainKey.push_back(0); // nominal arguments
+        plainKey[3] = 0;       // hasNames
+        plainKey[2] = typeKeyWord(plainParts.exitType);
         for (const auto &[type, isVar] : plainParts.params) {
             plainKey.push_back(typeKeyWord(type));
             plainKey.push_back(isVar ? 1 : 0);
@@ -293,6 +308,8 @@ FunctionType::Parts FunctionType::parts() const {
     parts.constasIndices = constasIndices_;
     parts.withCompileTimeIndices = withCompileTimeIndices_;
     parts.resources = resources_;
+    parts.nominalName = nominalTypeFunction_;
+    parts.nominalArgs = nominalTypeArguments_;
     parts.params.reserve(paramCount());
     for (size_t i = 0; i < paramCount(); ++i) {
         parts.params.emplace_back(types()[i], varMarks()[i] != 0);
@@ -360,6 +377,15 @@ FunctionType *FunctionType::withResources(const sem::ResourceSignature &resource
     }
     Parts changed     = parts();
     changed.resources = resources;
+    return intern(changed);
+}
+
+FunctionType *FunctionType::withNominalApplication(
+    std::string_view typeFunction, std::span<Type *const> arguments) const {
+    GUARD(!open_, "An open signature cannot carry a type function application.");
+    Parts changed       = parts();
+    changed.nominalName = std::string(typeFunction);
+    changed.nominalArgs.assign(arguments.begin(), arguments.end());
     return intern(changed);
 }
 
@@ -622,6 +648,48 @@ Type *FunctionType::withRestType() const {
     }
     Type *slot = withTypeAt(withCount_ - 1);
     return slot == nullptr || slot->code() == TypeCode::Void ? nullptr : slot;
+}
+
+bool sameNominalApplication(const FunctionType *left, const FunctionType *right) {
+    if (left == nullptr || right == nullptr) {
+        return left == right;
+    }
+    if (left->nominalTypeFunction() != right->nominalTypeFunction()) {
+        return false;
+    }
+    const auto &leftArgs  = left->nominalTypeArguments();
+    const auto &rightArgs = right->nominalTypeArguments();
+    if (leftArgs.size() != rightArgs.size()) {
+        return false;
+    }
+    if (leftArgs.empty()) {
+        return true;
+    }
+    const TypeTable &table = TypeTable::instance();
+    for (size_t i = 0; i < leftArgs.size(); ++i) {
+        const TypeId leftId  = table.canonicalId(leftArgs[i]);
+        const TypeId rightId = table.canonicalId(rightArgs[i]);
+        if (leftId != rightId) {
+            return false;
+        }
+        if (leftId == kNoTypeId && leftArgs[i] != rightArgs[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::string functionTypeNominalKey(const FunctionType *function) {
+    if (function == nullptr || !function->hasNominalApplication()) {
+        return {};
+    }
+    std::string key = "@" + std::to_string(function->nominalTypeFunction().size()) + ":" +
+                      function->nominalTypeFunction() + "(";
+    for (Type *argument : function->nominalTypeArguments()) {
+        const std::string mangled = argument != nullptr ? argument->mangle() : std::string();
+        key += std::to_string(mangled.size()) + ":" + mangled;
+    }
+    return key + ")";
 }
 
 const FunctionType *asFunctionType(const Type *type) {

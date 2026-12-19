@@ -30,6 +30,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tangent_space.h"
 #include "camel/core/type/resolver.h"
+#include "camel/core/type/typecall.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/writings.h"
 #include "camel/utils/type.h"
@@ -382,6 +383,25 @@ std::unordered_map<std::string, operator_t> operatorKernels() {
 }
 
 void registerOperatorMetadata() {
+    // The helper variant type: the values tuple and the tangents tuple in, the helper's result
+    // out. It is a type function of its own, not another expansion of `Jvp`, and it is registered
+    // beside the `Jvp` application the forward rule set uses.
+    camel::core::type::TypeCallType::registerTypeFunction(
+        "JvpTangent",
+        [](std::span<Type *const> arguments, std::string &error) -> Type * {
+            if (arguments.size() != 1 || arguments.front() == nullptr ||
+                arguments.front()->code() != TypeCode::Function) {
+                error = "it takes one function type";
+                return nullptr;
+            }
+            auto *function    = tt::as_ptr<FunctionType>(arguments.front());
+            FunctionType *answer = jvpTangentSignature(function);
+            if (answer == nullptr) {
+                error = function->toString() + " has no tangent signature";
+                return nullptr;
+            }
+            return answer;
+        });
     // The forward-mode rule set, as a host of `reinterp`: `reinterp<jvp>(f)` is `jvp(f)`.
     registerReinterpHost(
         ReinterpHost{

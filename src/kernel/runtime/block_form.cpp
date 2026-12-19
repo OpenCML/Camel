@@ -7,6 +7,7 @@
 
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/func.h"
+#include "camel/core/type/composite/func.h"
 
 #include "fnv.h"
 
@@ -60,8 +61,10 @@ class Walker {
         Fnv1a h;
         h.str("graph");
         // The function type mangled: the mangling keeps the parameters' types and drops their
-        // names.
+        // names. The type function application is not part of the structure, so its identity is
+        // hashed beside the mangling.
         h.str(graph->funcType() != nullptr ? graph->funcType()->mangle() : std::string_view{});
+        h.str(camel::core::type::functionTypeNominalKey(graph->funcType()));
         h.u64(graph->normPorts().size());
         h.u64(graph->withPorts().size());
         h.u64(static_cast<uint64_t>(graph->returnKind()));

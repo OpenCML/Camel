@@ -75,6 +75,11 @@ struct JvpGraph {
 /// transform (its result is not a float, or it takes no `float` parameter).
 camel::core::type::FunctionType *jvpSignature(camel::core::type::FunctionType *function);
 
+/// The signature of the helper variant a lifted body calls for a value-only projection `function`:
+/// the values tuple and the tangents tuple in, the projected result out. The type function
+/// `JvpTangent<F>` expands to it; helper variants keep it as their application identity.
+camel::core::type::FunctionType *jvpTangentSignature(camel::core::type::FunctionType *function);
+
 /// Builds the graph of `reinterp<jvp>(f)` for the graph `function` of `program`. The graph
 /// `function` is read, never changed; the new graph is a member of a program of its own, the way
 /// `buildGradientGraph` builds the reverse direction. `os` receives what was built: a graph the
