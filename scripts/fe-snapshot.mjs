@@ -156,6 +156,10 @@ function oneRun(camel, install, caseFile, timeoutMs) {
         const child = spawn(
             camel,
             [
+                // Every unit is compiled: a snapshot of the front end compares what the front end builds,
+                // and a cache hit hands back a body built earlier (by another tree, or another run of this
+                // one). It also keeps the run from writing `__cmc__` files into the case directories.
+                '--no-cache',
                 '--diag-format',
                 'json',
                 '--color',
