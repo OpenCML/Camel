@@ -17,7 +17,7 @@ tags = ["feat", "tools", "module-cache", "cache"]
 # at once, the entry module that is never cached, and the gate that keeps a compile from leaving a
 # container no read could take.
 #
-# The unit's own bytes have a format of their own (`unit_body.h`), version 4, and its interface is
+# The unit's own bytes have a format of their own (`unit_body.h`), version 5, and its interface is
 # `unit_interface.h`. The body carries a type table whose entries are the stable descriptions of its
 # graph blocks' types, and a block names a type by its index in that table. `camel-unitcache --body`
 # checks them: one body encoded, decoded and encoded

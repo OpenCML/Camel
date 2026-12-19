@@ -10,9 +10,8 @@
  * Sync and Order, 8-byte payload words, and the permission, attribute and region columns. It is
  * deliberately not the target layout of the
  * graph model's section 4.1 (a 16-byte node, Norm/With and 4-byte payload words): that layout
- * is the graph model's step 3 and is not the storage this tree has. A block of version 2.x is
- * therefore a transitional format, and a tree that stores graph blocks under the target layout
- * writes a later version.
+ * is the graph model's step 3 and is not the storage this tree has. A tree that stores graph
+ * blocks under the target layout writes a later version.
  *
  * The format is a header, a section table and named sections, all little-endian. Each section is a
  * single byte string whose length the table states; counts are checked against the section before
