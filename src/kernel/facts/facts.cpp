@@ -294,13 +294,18 @@ void collectReachableGraphs(
         return;
     }
     for (graph::NodeRef node : view->nodes()) {
-        const graph::CalleeRef callee = view->calleeOf(node);
-        if (callee.kind == graph::CalleeRef::Kind::None) {
-            continue;
-        }
-        const graph::Graph *target = graphs.callee ? graphs.callee(graph, node) : nullptr;
-        if (target == nullptr && callee.kind == graph::CalleeRef::Kind::Value) {
-            target = callee.graph;
+        // A graph does not know the program that holds it: the owner's answer is the one that
+        // names a callee by value (`GraphAccess::callee`). The view is asked only when no owner
+        // hook is there, because an adapter built without a resolver refuses a callee rather
+        // than answer "no callee".
+        const graph::Graph *target = nullptr;
+        if (graphs.callee) {
+            target = graphs.callee(graph, node);
+        } else {
+            const graph::CalleeRef callee = view->calleeOf(node);
+            if (callee.kind == graph::CalleeRef::Kind::Value) {
+                target = callee.graph;
+            }
         }
         if (target != nullptr) {
             collectReachableGraphs(*target, graphs, reached, seen);

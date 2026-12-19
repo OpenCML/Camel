@@ -1795,7 +1795,9 @@ struct SequenceUseAnalysis {
         if (graphs.callee && function.graph != nullptr) {
             calleeGraph = graphs.callee(*function.graph, static_cast<NodeId>(ref));
         }
-        if (calleeGraph == nullptr) {
+        // The owner's answer names a callee by identity; a store without that hook falls back to
+        // the view, whose adapter refuses a callee when it was built without a resolver.
+        if (calleeGraph == nullptr && !graphs.callee) {
             const graph::CalleeRef callee = view.calleeOf(ref);
             if (callee.kind == graph::CalleeRef::Kind::Value) {
                 calleeGraph = callee.graph;
