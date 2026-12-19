@@ -57,22 +57,34 @@ for g in graphs.values():
             # the document carries the regions and no `condition`/`body` graph slot.
             assert n["loop"]["bodyRegion"] != 0
             assert "condition" not in n["loop"] and "body" not in n["loop"]
-            # The node's own type is the state it hands on, not the sequence of the rounds (that
-            # sequence is the value attached beside the node): the root graph's eager `for`
-            # loops over arrays hand on their state (`int`), and its `while`-only loops hand on
-            # a stream (`int..`, `(int, int)..`). The prelude graphs beside it may also carry
-            # their own state types; every one still names a type.
+            # The node's own type is the state it hands on followed by its collection outputs,
+            # not the sequence of the rounds (that sequence is the value attached beside the
+            # node): the entry function's graph (`main`) has eager `for` loops over arrays that
+            # hand on `(int, int[])`, and `while`-only loops that hand on a stream (`int..`,
+            # `(int, int)..`). The prelude graphs beside it may also carry their own state types;
+            # every one still names a type.
             assert isinstance(n["outputType"], str) and n["outputType"], f"loop output type {n['outputType']}"
         if n.get("callee") is not None:
             assert n["callee"] in graphs
         if "source" in n:
-            assert n["source"]["file"].endswith("captures.cml")
+            # The case's nodes are written in the case; the prelude graphs beside it (the
+            # instantiated `last` readers) are written in the prelude and name it. Nothing else
+            # may appear.
+            assert n["source"]["file"].endswith(("captures.cml", "prelude.cml")), f"node source {n['source']['file']}"
             assert n["source"]["start"]["line"] >= 0
         if "origin" in n:
             assert isinstance(n["origin"], str) and n["origin"].isdigit()
-        if g["id"] == data["root"]:
-            root_loops = {n["outputType"] for n in g["nodes"] if n["kind"] == "LOOP"}
-            assert root_loops == {"int", "int..", "(int, int).."}, f"root loop output types {root_loops}"
+    if g["id"] == data["root"]:
+        # The root graph is the program's entry graph: it only calls the entry function, and the
+        # body of `main` is the graph that call names (design/release graph-model model.cn.md 2.4,
+        # modules/graph_pass/entry_body.cml). The loops this program writes are not in the root
+        # graph; reading them follows the call to the entry function's own graph.
+        entry = [n["callee"] for n in g["nodes"] if n.get("callee") is not None]
+        assert len(entry) == 1 and entry[0] in graphs, f"root graph names the entry graph {entry}"
+        entry_loops = {
+            n["outputType"] for n in graphs[entry[0]]["nodes"] if n["kind"] == "LOOP"
+        }
+        assert entry_loops == {"int..", "(int, int[])", "(int, int).."}, f"entry loop output types {entry_loops}"
     for e in g["edges"]:
         assert e["source"] in local and e["target"] in local
         # The edge kinds the graph IR defines (docs/design/effects/edges.cn.md 1): the data kinds

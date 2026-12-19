@@ -97,20 +97,25 @@ struct UnitCacheKeys {
 /// that filled the cache did; a library that warned once and then went silent would make the
 /// cache's presence observable (`docs/design-principles.cn.md` §10.3).
 /// What one of a unit's declared function graphs became after its body was built, for the facts a
-/// declaration does not already carry: the resources the body was measured to reach and the exit
-/// type its body inferred. The declaration's interface is what a hit compares with; these are what
-/// the hit applies to the unit's declarations before anyone reads them, so a caller sees the same
-/// signatures after a hit as after a cold compile, and a body graph whose function signature the
-/// body changed finds its type in the process's type table when the body is loaded.
+/// declaration does not already carry: the resources the body was measured to reach, the exit type
+/// its body inferred, and whether a call of the body can be arranged freely. The declaration's
+/// interface is what a hit compares with; these are what the hit applies to the unit's declarations
+/// before anyone reads them, so a caller sees the same signatures after a hit as after a cold
+/// compile, and a body graph whose function signature the body changed finds its type in the
+/// process's type table when the body is loaded.
 ///
 /// The resources are `encodeUnitResources`' bytes, opaque to the record; `signature` is the
 /// post-body closed signature the body's graph block names; `exitType` is the mangled post-body
 /// exit type, kept only when it differs from the declaration's. One entry is written for every
-/// declared function graph, exported or not.
+/// declared function graph, exported or not. `freelyArranged` is what the body's call order rests
+/// on: the body holds no chain statement and reaches only bodies that hold none either. A caller
+/// asks this before the hit's body can be built, so the record carries the answer with the effects
+/// instead of leaving a caller to read an unbuilt body as not freely arranged.
 struct UnitGraphEffect {
     /// The graph's id inside the unit's body, as the interface names it.
     std::uint32_t localId = 0;
     bool exitTypeChanged  = false;
+    bool freelyArranged   = false;
     std::string signature;
     std::string exitType;
     std::string resources;
@@ -127,8 +132,9 @@ bool decodeUnitResources(
 struct UnitRecord {
     /// The unit's name: the file's stem, which is the module's name -- the only source of it.
     std::string unit;
-    /// The interface's fingerprint: the one number an importer's cache is valid under, and the
-    /// same number this unit's importers store as their `imports` key.
+    /// The interface's fingerprint: the number an importer's cache keys on for the declarations
+    /// this unit exports. An importer's `imports` key also carries the arrangement facts of this
+    /// unit's declared function graphs, because a caller's graph depends on them as well.
     std::string interfaceFingerprint;
     /// The fingerprint of the interface the unit's declarations had before their bodies were
     /// built. A hit compares this with the interface the source declares now; the interface in the
@@ -155,7 +161,9 @@ struct UnitRecord {
 /// declared function graph, then one `instance` line per generic instance and one `warning` line
 /// per warning. A warning's `%`, newlines and carriage returns are written as `%25`, `%0A` and
 /// `%0D`, and the effect's signature, exit mangle and resource bytes as hex, so a record always
-/// occupies whole lines.
+/// occupies whole lines. The effect line's sixth field is the freely-arranged flag, 0 or 1; a
+/// record written before that field has none and reads as 0, since its compiler key cannot be this
+/// build's.
 std::string renderUnitRecord(const UnitRecord &record);
 
 /// The inverse of `renderUnitRecord`. False when a line is not one this format writes; a caller

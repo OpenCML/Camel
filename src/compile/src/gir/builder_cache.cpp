@@ -54,6 +54,32 @@ std::string interfaceFingerprintOf(const std::string &bytes) {
     return "sha256:" + camel::utils::sha256Hex(bytes);
 }
 
+/// The body-derived fact an importer's key carries for a unit it calls: whether each declared
+/// function graph can be arranged freely. The effects record carries that fact after a hit has
+/// restored the body's signatures; the imports fingerprint includes it so a caller whose graph
+/// depends on the answer cannot take a key built under another answer.
+std::string
+arrangementFingerprintOf(const std::vector<camel::compile::cache::UnitGraphEffect> &effects) {
+    std::vector<const camel::compile::cache::UnitGraphEffect *> ordered;
+    ordered.reserve(effects.size());
+    for (const camel::compile::cache::UnitGraphEffect &effect : effects) {
+        ordered.push_back(&effect);
+    }
+    std::sort(ordered.begin(), ordered.end(), [](const auto *a, const auto *b) {
+        return a->localId < b->localId;
+    });
+    std::string text;
+    text += std::to_string(ordered.size());
+    text += ';';
+    for (const camel::compile::cache::UnitGraphEffect *effect : ordered) {
+        text += std::to_string(effect->localId);
+        text += ':';
+        text += effect->freelyArranged ? '1' : '0';
+        text += ';';
+    }
+    return "arrange:sha256:" + camel::utils::sha256Hex(text);
+}
+
 /// The post-body exit type as a mangle, or empty when the signature has none. The cached body's
 /// interface keeps the signature and the record keeps this when the body moved the exit type; a
 /// hit finds the type by the same mangle in the process's type table.
@@ -126,6 +152,7 @@ struct PreparedGraphEffect {
     DraftGraphBuilder *graph = nullptr;
     camel::core::sem::ResourceSignature resources;
     bool setExit                      = false;
+    bool freelyArranged               = false;
     camel::core::type::Type *exitType = nullptr;
 };
 
@@ -167,7 +194,8 @@ bool prepareCachedGraphEffects(
             return false;
         }
         PreparedGraphEffect entry;
-        entry.graph = const_cast<DraftGraphBuilder *>(graphs[i]);
+        entry.graph          = const_cast<DraftGraphBuilder *>(graphs[i]);
+        entry.freelyArranged = effect->freelyArranged;
         std::string detail;
         if (!camel::compile::cache::decodeUnitResources(
                 effect->resources,
@@ -388,6 +416,7 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
     struct Entry {
         std::string name;
         std::string interfaceKey;
+        std::string arrangementKey;
     };
     std::vector<Entry> entries;
     if (unit.module != nullptr) {
@@ -398,16 +427,20 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
             const auto imported = program_->units_.find(site.mod.get());
             if (imported != program_->units_.end()) {
                 const auto found = program_->cacheUnits_.find(imported->second.get());
-                if (found == program_->cacheUnits_.end() || !found->second.interfaceReady) {
+                if (found == program_->cacheUnits_.end() || !found->second.interfaceReady ||
+                    !found->second.arrangementReady) {
                     return false;
                 }
-                entries.push_back({site.mod->name(), found->second.interfaceFingerprint});
+                entries.push_back(
+                    {site.mod->name(),
+                     found->second.interfaceFingerprint,
+                     found->second.arrangementFingerprint});
             } else {
                 // A module the compiler is built with, not one of this program's units: its
                 // identity is the module's, and the compiler's build fingerprint already covers
                 // the binary that carries it.
                 entries.push_back(
-                    {site.mod->name(), "module:" + site.mod->name() + ":" + site.mod->path()});
+                    {site.mod->name(), "module:" + site.mod->name() + ":" + site.mod->path(), {}});
             }
         }
     }
@@ -415,7 +448,10 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
         if (a.name != b.name) {
             return a.name < b.name;
         }
-        return a.interfaceKey < b.interfaceKey;
+        if (a.interfaceKey != b.interfaceKey) {
+            return a.interfaceKey < b.interfaceKey;
+        }
+        return a.arrangementKey < b.arrangementKey;
     });
     std::string text;
     for (const Entry &entry : entries) {
@@ -425,6 +461,9 @@ bool Builder::importsFingerprintOf(const ModuleUnit &unit, std::string &fingerpr
         text += std::to_string(entry.interfaceKey.size());
         text += ':';
         text += entry.interfaceKey;
+        text += std::to_string(entry.arrangementKey.size());
+        text += ':';
+        text += entry.arrangementKey;
         text += ';';
     }
     fingerprint = "imports:sha256:" + camel::utils::sha256Hex(text);
@@ -606,6 +645,10 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                         if (effect.setExit) {
                             effect.graph->setExitType(effect.exitType);
                         }
+                        // The hit's bodies will not build the declarations they came from, so the
+                        // caller's question about a freely arranged callee is answered from the
+                        // record before any caller body is built.
+                        effects().freelyArrangedGraphs_[effect.graph] = effect.freelyArranged;
                     }
                 }
             }
@@ -616,7 +659,11 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
             info.interfaceReady       = true;
             info.graphShape           = true;
             info.hit                  = true;
+            info.effects                = reading.record.effects;
+            info.effectsReady           = true;
             info.body                 = std::move(reading.body);
+            info.arrangementFingerprint = arrangementFingerprintOf(info.effects);
+            info.arrangementReady       = true;
             // The unit's function graphs are in the body, not in the draft: a caller that names one
             // must not build its body from the source tree when it reaches for a function node.
             for (auto &declaration : unit.declarations) {
@@ -645,6 +692,39 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
         return;
     }
     const std::vector<camel::runtime::GraphId> declared = declaredFunctionGraphs(unit);
+    // The arrangement fact each declared function's body gives its callers is known here, even
+    // when the unit itself is not one the cache can carry: its bodies have all been built by now.
+    std::vector<compile_graph_ptr_t> declaredGraphs;
+    for (const auto &declaration : unit.declarations) {
+        if (declaration != nullptr && declaration->graph != nullptr &&
+            camel::runtime::isValid(declaration->graph->graphId())) {
+            declaredGraphs.push_back(declaration->graph);
+        }
+    }
+    std::sort(
+        declaredGraphs.begin(),
+        declaredGraphs.end(),
+        [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+            return graphNumber(a->graphId()) < graphNumber(b->graphId());
+        });
+    declaredGraphs.erase(
+        std::unique(
+            declaredGraphs.begin(),
+            declaredGraphs.end(),
+            [](const compile_graph_ptr_t &a, const compile_graph_ptr_t &b) {
+                return graphNumber(a->graphId()) == graphNumber(b->graphId());
+            }),
+        declaredGraphs.end());
+    std::vector<camel::compile::cache::UnitGraphEffect> arrangementFacts;
+    arrangementFacts.reserve(declaredGraphs.size());
+    for (std::size_t i = 0; i < declaredGraphs.size(); ++i) {
+        camel::compile::cache::UnitGraphEffect fact;
+        fact.localId        = static_cast<std::uint32_t>(i);
+        fact.freelyArranged = effects().calleeIsFreelyArranged(declaredGraphs[i].get());
+        arrangementFacts.push_back(std::move(fact));
+    }
+    info.arrangementFingerprint = arrangementFingerprintOf(arrangementFacts);
+    info.arrangementReady       = true;
     camel::compile::cache::UnitInterface iface;
     std::string detail;
     if (camel::compile::cache::unitInterfaceFromExports(
@@ -704,6 +784,8 @@ void Builder::finishUnitCache(ModuleUnit &unit) {
             effect.exitType        = postExit;
         }
         effect.signature = type->closed()->toString();
+        effect.freelyArranged =
+            this->effects().calleeIsFreelyArranged(const_cast<DraftGraphBuilder *>(owned[i]));
         effects.push_back(std::move(effect));
     }
     for (const camel::compile::cache::UnitInterfaceEntry &entry : iface.entries) {
