@@ -1,10 +1,9 @@
-# 190 failed in this layer; 5 taken in as known; 185 left in this table
+# 204 failed in this layer; 5 taken in as known; 3 ended by the host and not reds here (0 passed once alone, 3 read as the window's, 0 unmeasured); 198 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 benchmarks.smoke	benchmarks.rq3.rnn_residual.fvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual.jit	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
-benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.fvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.jit	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 benchmarks.smoke	benchmarks.rq3.rnn_residual_one_round.nvm	assertion	expect_stdout_matches: /^RESIDUAL forward_only live_blocks=0 bytes=0$/ (a legal regular expression) matches no line of the normalized stdout
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -39,7 +38,7 @@ feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, go
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
 linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds
 '
@@ -110,6 +109,14 @@ modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, go
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
 modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.fvm	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.jit	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.nvm	assertion	verification exited 1
+modules.json_value	json.decode_as.no_document.prl	assertion	verification exited 1
+modules.json_value	json.kind.no_document.fvm	assertion	verification exited 1
+modules.json_value	json.kind.no_document.jit	assertion	verification exited 1
+modules.json_value	json.kind.no_document.nvm	assertion	verification exited 1
+modules.json_value	json.kind.no_document.prl	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_collect_reverse_refused_by_name	assertion	output does not contain ''std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2'
 modules.onnx	export_each_if	exit	expected exit 0, got exit 1
@@ -125,6 +132,9 @@ modules.onnx_loop_collect	loop_collect_while_scan_output	exit	expected exit 0, g
 modules.rules	rules.accuracy_check_compares_error	assertion	verification exited 1
 modules.rules	rules.accuracy_library_passes_the_check	assertion	output contains 'refuted'
 modules.stdlib_registry	registry.verify_ops	exit	expected exit 0, got exit 1
+modules.tiles	argmax_axis_scope_reasons	exit	expected exit 0, got exit 1
+modules.tiles	compiled_region_i64_leaf_reads_back	exit	expected exit 0, got exit 1
+modules.tiles	compiled_region_invalidation_and_ownership	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.inspect_segments	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_facts	exit	expected exit 0, got exit 1
 modules.tiles	gpu_scope.placement_without_a_device	exit	expected exit 0, got exit 1
@@ -132,6 +142,8 @@ modules.tiles	loop_structure_fvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_jit	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_nvm	exit	expected exit 0, got exit 1
 modules.tiles	loop_structure_prl	exit	expected exit 0, got exit 1
+modules.tiles	matmul_relu_gradient_lowering	exit	expected exit 0, got exit 1
+modules.tiles	native_host_addition	assertion	verification exited 1
 opt.camel_inline_order_edge	camel_inline.fs_copies_order	exit	expected exit 0, got exit 1
 opt.camel_inline_order_edge	camel_inline.two_call_sites.order_edge_and_boundary	assertion	verification exited 1
 opt.camel_optimize	camel_optimize.rounds.by_camel	assertion	stdout does not contain '"nodes":14,'
@@ -160,6 +172,7 @@ runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assert
 runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
+tools.facts	facts.inspect_both_libraries	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 trans.cpp	empty_struct_text	exit	expected exit 0, got exit 1
 trans.cpp	iterate_rows	exit	expected exit 0, got exit 1
 trans.cpp	narrow_argmax	exit	expected exit 0, got exit 1

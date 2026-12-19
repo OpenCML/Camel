@@ -1,16 +1,16 @@
 {
   "kind": "promotion",
-  "promotion": 291,
-  "tip": "bc5cb7517388221fe00b429e183c4323a440130e",
+  "promotion": 294,
+  "tip": "cf0d2869f956ce407659518079e18bec7838c702",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/nvm/nodevm.cpp (nvm), src/stdlib/std/fvm/fastvm.cpp (fvm), src/stdlib/std/fvm/fastvm.h (fvm), src/stdlib/std/fvm/gotovm.cpp (fvm), src/stdlib/std/fvm/jit/backend/x64/x64_backend.cpp (fvm), src/stdlib/std/fvm/jit/mir/mir.cpp (fvm) and 34 more changed)",
-    "note": "1242 entries of the fast layer declare more than one back end (4214 copies); the reading names all, so the other copies are not read",
-    "entries_declaring_more_than_one": 1242,
-    "copies": 4214,
+    "why": "all (because src/compile/include/camel/compile/gct/tree.h (shared), src/compile/include/camel/compile/gct/typed_tree.h (shared), src/compile/include/camel/compile/gir/resource_transition.h (shared), src/compile/include/camel/compile/typecheck/type_checker.h (shared), src/compile/src/gct/tree.cpp (shared), src/compile/src/gct/typed_tree.cpp (shared) and 18 more changed)",
+    "note": "1258 entries of the fast layer declare more than one back end (4280 copies); the reading names all, so the other copies are not read",
+    "entries_declaring_more_than_one": 1258,
+    "copies": 4280,
     "names": [
       "fvm",
       "inline_fvm",
@@ -21,6 +21,7 @@
       "jit_hot_threshold0",
       "nvm",
       "prl",
+      "prl_fanout_all",
       "prl_no_bytecode"
     ]
   },
@@ -37,6 +38,7 @@
       "test/plans/feat/compile/blockscope.plan.toml",
       "test/plans/feat/compile/branch_exit.plan.toml",
       "test/plans/feat/compile/broadcast_product_gradient.plan.toml",
+      "test/plans/feat/compile/call_arity.plan.toml",
       "test/plans/feat/compile/call_syntax.plan.toml",
       "test/plans/feat/compile/capture_order.plan.toml",
       "test/plans/feat/compile/casts.plan.toml",
@@ -327,6 +329,8 @@
       "test/plans/feat/modules/rules_proofs.plan.toml",
       "test/plans/feat/modules/rules_quant.plan.toml",
       "test/plans/feat/modules/rules_statement_blocks.plan.toml",
+      "test/plans/feat/modules/rules_static_for.plan.toml",
+      "test/plans/feat/modules/rules_static_loop.plan.toml",
       "test/plans/feat/modules/selected_protection.plan.toml",
       "test/plans/feat/modules/static_link.plan.toml",
       "test/plans/feat/modules/std.plan.toml",
@@ -511,18 +515,18 @@
       "test/plans/regress/nested_loop_stale_read.plan.toml",
       "test/plans/smoke/core.plan.toml"
     ],
-    "count": 483,
-    "hash": "73b29fffb504f371a6c2f633aad95900d1428a2a1769bb3c319d0b282bda97f0"
+    "count": 486,
+    "hash": "80a42d53328b118028a5507eb345cacd7dca9d0acaebe8b02fad3645225f714b"
   },
   "jobs": 8,
-  "measured_at": "2026-12-18T15:32:53.629Z",
+  "measured_at": "2026-12-19T18:03:52.537Z",
   "readings": {
-    "total": 9056,
-    "pass": 8785,
-    "fail": 185,
-    "red": 185,
+    "total": 9141,
+    "pass": 8847,
+    "fail": 199,
+    "red": 196,
     "not_run": 0,
-    "skip": 81,
+    "skip": 90,
     "known": 5,
     "host": "tangshan88",
     "known_names": [
@@ -531,60 +535,186 @@
       "compositions compositions.grad_vmap_f.fvm",
       "compositions compositions.grad_vmap_f.nvm",
       "modules.graph view_node_count_builds"
-    ]
+    ],
+    "crashed": 0,
+    "hung": 0,
+    "load_induced": 3,
+    "unmeasured": 0
   },
   "comparison": {
-    "against": "2026-12-18-promotion-289-reds.tsv",
-    "baseline_note": "baseline is promotion 289: promotion 290 read fvm, which does not cover this reading's back ends (all)",
-    "new_reds": 0,
+    "against": "2026-12-19-promotion-293-reds.tsv",
+    "baseline_note": null,
+    "new_reds": 8,
     "new_crashes": 0,
     "new_crash_names": [],
     "not_judged_twice": 0,
     "attributed_reds": 0,
-    "unattributed_reds": [],
-    "vanished_reds": 0,
-    "unread_reds": 0,
-    "unread_red_names": [],
-    "unread_note": null,
+    "unattributed_reds": [
+      "modules.json_value json.decode_as.no_document.fvm",
+      "modules.json_value json.decode_as.no_document.jit",
+      "modules.json_value json.decode_as.no_document.nvm",
+      "modules.json_value json.decode_as.no_document.prl",
+      "modules.json_value json.kind.no_document.fvm",
+      "modules.json_value json.kind.no_document.jit",
+      "modules.json_value json.kind.no_document.nvm",
+      "modules.json_value json.kind.no_document.prl"
+    ],
+    "vanished_reds": 2,
+    "unread_reds": 2,
+    "unread_red_names": [
+      "gpu.block_residency adam_three_rounds_cuda",
+      "tools.facts facts.inspect_both_libraries"
+    ],
+    "unread_note": "baseline read all, this reading read all; 2 red copies of the baseline were not read here and are not in the comparison",
     "unjudgeable_reds": 0,
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-18-promotion-291-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-20-promotion-294-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 9,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [],
-    "still_red_not_timeout": []
+    "green": [
+      "opt.budget_bound/budget_bound.2048"
+    ],
+    "still_red_not_timeout": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.fvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.jit",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.prl",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.fvm",
+        "reason": "timed out again at the doubled limit"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.nvm",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.jit",
+        "reason": "the re-run ended fail"
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.prl",
+        "reason": "timed out again at the doubled limit"
+      }
+    ]
   },
-  "missing_cases": [
-    "modules.onnx/as_refusal.constant_fails.pass",
-    "modules.onnx/example_refusal.shape.pass",
-    "modules.onnx/example_refusal.tuple.pass",
-    "modules.rules_actions/rules.action_fold_mul_rewrites",
-    "modules.rules_actions/rules.action_saturate_adds_and_voids"
+  "host_fate": {
+    "judged_by": "the layer's rows: `signal`, `timed_out`, and `cpu_ms` against `child_ms`",
+    "rule": "crashed: a signal ended it. hung: timed out with cpu/wall < 0.25. load-induced: timed out with cpu/wall >= 0.25, or passed once alone. unmeasured: no CPU reading on this host -- neither red nor green.",
+    "hung_cpu_share": 0.25,
+    "memory_reason": "absent: the runner reports no memory figure, and a host memory reading would be a new instrument in this flow",
+    "crashed": [],
+    "hung": [],
+    "load_induced": [
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual.prl",
+        "cpu_ms": 288190.999,
+        "wall_ms": 300027.1,
+        "share": 0.9605
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.fvm",
+        "cpu_ms": 214234.661,
+        "wall_ms": 240015.1,
+        "share": 0.8926
+      },
+      {
+        "case": "benchmarks.smoke/benchmarks.rq3.rnn_residual_one_round.prl",
+        "cpu_ms": 228692.599,
+        "wall_ms": 240021.8,
+        "share": 0.9528
+      }
+    ],
+    "unmeasured": []
+  },
+  "red_table": "internal/reports/2026-12-20-promotion-294-reds.tsv",
+  "red_table_rows": 196,
+  "durations_file": "internal/reports/2026-12-20-promotion-294-durations.tsv",
+  "durations_on": "record/promotion-294-cf0d2869f956",
+  "next_promotion_compares_against": "internal/reports/2026-12-20-promotion-294-reds.tsv",
+  "new_red_names": [
+    "modules.json_value json.decode_as.no_document.fvm",
+    "modules.json_value json.decode_as.no_document.jit",
+    "modules.json_value json.decode_as.no_document.nvm",
+    "modules.json_value json.decode_as.no_document.prl",
+    "modules.json_value json.kind.no_document.fvm",
+    "modules.json_value json.kind.no_document.jit",
+    "modules.json_value json.kind.no_document.nvm",
+    "modules.json_value json.kind.no_document.prl"
   ],
-  "renamed_cases": [
-    "modules.onnx/pass_export_var_arm -> modules.onnx/export_var_arm",
-    "modules.onnx/pass_export_var_outer -> modules.onnx/export_var_outer"
+  "merges_in_range": [
+    "cf0d2869f9 docs: the branch ledger of the landed lanes and the open ones",
+    "30bfe390c9 generated files checked and regenerated on the merged tree",
+    "dcf2767d56 Merge lane/release-0-3-0-fe-step2 into integration",
+    "013a4a4065 generated files checked and regenerated on the merged tree",
+    "4d8a6c070e Merge lane/release-0-3-0-facts-one-library-assert into integration",
+    "c9ef6936e4 Merge fsh-dev into integration",
+    "e787ea0dd9 docs: the graph nondeterminism card, the early-morning record and the facts test correction",
+    "a1a9c345df generated files checked and regenerated on the merged tree",
+    "9568208dc4 Merge lane/rule-engine-static-failure-rollback-2 into integration",
+    "bf6285acf7 Merge lane/release-0-3-0-fe-whole-program into integration",
+    "1fa97f8465 Merge record/promotion-293-df596dd04aaf into integration",
+    "d8ae7eae12 docs: the tile facts card, the facts kind list row, the array-constant budget and the name-table reading"
   ],
-  "red_table": "internal/reports/2026-12-18-promotion-291-reds.tsv",
-  "red_table_rows": 185,
-  "durations_file": "internal/reports/2026-12-18-promotion-291-durations.tsv",
-  "durations_on": "record/promotion-291-bc5cb7517388",
-  "next_promotion_compares_against": "internal/reports/2026-12-18-promotion-291-reds.tsv",
-  "cards_read_at": "bc5cb7517388221fe00b429e183c4323a440130e",
+  "cards_read_at": "1e5d0da9c9d4ccc0c35853b611560d6c7e6944f4",
   "cards_at_publish": {
-    "read_at": "bc5cb7517388221fe00b429e183c4323a440130e",
-    "known_by_card": [],
+    "read_at": "1e5d0da9c9d4ccc0c35853b611560d6c7e6944f4",
+    "known_by_card": [
+      {
+        "case": "modules.json_value json.decode_as.no_document.fvm",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.decode_as.no_document.jit",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.decode_as.no_document.nvm",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.decode_as.no_document.prl",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.kind.no_document.fvm",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.kind.no_document.jit",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.kind.no_document.nvm",
+        "card": "C-1216-244"
+      },
+      {
+        "case": "modules.json_value json.kind.no_document.prl",
+        "card": "C-1216-244"
+      }
+    ],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "a00d2dbc9771fdda6457a83a92579b72f1330041",
-  "pushed_develop_sha": "bc5cb7517388221fe00b429e183c4323a440130e",
-  "published_by": "promote.mjs start --publish, after the measurement"
+  "develop_before": "df596dd04aaf6b7d83c7eaf146ac42b4a1c7ec2f",
+  "pushed_develop_sha": "cf0d2869f956ce407659518079e18bec7838c702",
+  "published_by": "promote.mjs publish, after the measurement"
 }
