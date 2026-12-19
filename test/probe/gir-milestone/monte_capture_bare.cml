@@ -1,0 +1,7 @@
+// The captured name is used in the comprehension body without a call. If the round's first build
+// leaves a capture port that the second build reuses, the node is gone from the lambda's draft.
+func main(base: int) {
+    let make = func (u: int) => int[] { [ base for i in 0 .. 2 ] }
+    let values = make(1)
+    println(values[0])
+}

@@ -5843,6 +5843,11 @@ ac1d78723320e567 ok test/plans/feat/format/golden/wrap_wide_func.cml
 eb818a47dfec0664 ok test/plans/feat/modules/golden/with_format.cml
 118b1640da3e61a5 ok test/plans/feat/parse/golden/numbers_format.cml
 8ede6cc403b64b35 ok test/plans/feat/parse/golden/rules_format.cml
+54eb21405dd3343b ok test/probe/gir-milestone/merge_branch_carry.cml
+1d0105e2b191c4b3 ok test/probe/gir-milestone/merge_branch_carry_ordered.cml
+03fc148ab57d6a5e ok test/probe/gir-milestone/monte_capture_bare.cml
+4b9a43c71029caf0 ok test/probe/gir-milestone/monte_capture_erased.cml
+1ae19d58f35340d3 ok test/probe/gir-milestone/monte_capture_precreated.cml
 af8c0581b7875dcc ok test/probe/refleak/box_of_a_round.cml
 90f1f341218d1d57 ok test/probe/refleak/call_box.cml
 41ceeb544cafc87b ok test/probe/refleak/call_box_loop_outer.cml

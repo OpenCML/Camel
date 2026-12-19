@@ -1,0 +1,10 @@
+// The captured name has a capture port in the lambda's graph before the comprehension is built,
+// so the round's two builds both name a node that outlives them.
+func main(base: int) {
+    let make = func (u: int) => int[] {
+        let prior = base
+        [ base + u + prior for i in 0 .. 2 ]
+    }
+    let values = make(1)
+    println(values[0])
+}

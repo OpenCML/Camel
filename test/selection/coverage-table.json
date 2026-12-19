@@ -2,8 +2,8 @@
     "version": 1,
     "tool": "scripts/coverage-table.mjs",
     "tier": "fast",
-    "inputs": {"selection":"sha256:188a3081b72e7e5489694b78ee5f03e17face1db01960cb67990bd75b5aa0808","files":"sha256:71990883c659c716bb1f75ba727eb85bd8bbe7f1649b06283050ab19bc0eb195","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:0c93b7ea3bd7f6ec57ac4918700d50ec1f8bd234296f507758c701ad1fc5dcde"},
-    "totals": {"files":10308,"rows":2490,"dirRows":967,"fileRows":1067,"noneRows":456,"uncoveredRows":415,"excludedRows":41,"uncoveredNotAllowlisted":29,"planFiles":600,"casesInLayer":9133},
+    "inputs": {"selection":"sha256:94f8358f25f1e50627edd5af6e3c7ca122d5a118f865edd44be4617d2e6e51d8","files":"sha256:c73aa62900b16f075596e11b0b68f5d96cd9601c2c3df4fcdf1e0a06bbcf0819","filesScope":"every tracked or untracked file that is not ignored, except a page under internal/ that no selection rule matches and the records under internal/reports/ and internal/work/","plans":"sha256:0c93b7ea3bd7f6ec57ac4918700d50ec1f8bd234296f507758c701ad1fc5dcde"},
+    "totals": {"files":10314,"rows":2491,"dirRows":968,"fileRows":1067,"noneRows":456,"uncoveredRows":415,"excludedRows":41,"uncoveredNotAllowlisted":29,"planFiles":600,"casesInLayer":9133},
     "groups": [
         {"group":"benchmark","files":235,"excludedByRule":0,"allowlisted":true},
         {"group":"marketing","files":80,"excludedByRule":0,"allowlisted":true},
@@ -914,6 +914,7 @@
         {"kind":"dir","pattern":"test/passes/impl_body/","scope":"test/passes/impl_body","files":4,"plans":["test/plans/feat/modules/impl_body_effect_beyond_type.plan.toml"],"cases":4},
         {"kind":"dir","pattern":"test/passes/test/","scope":"test/passes/test","files":94,"plans":["test/plans/feat/compile","test/plans/feat/linear","test/plans/feat/mm","test/plans/feat/modules","test/plans/feat/opt","test/plans/feat/runtime/block_body.plan.toml","test/plans/feat/runtime/block_scheduler.plan.toml","test/plans/feat/runtime/draft_erase_unread.plan.toml","test/plans/feat/runtime/edit_record.plan.toml","test/plans/smoke"],"cases":6950},
         {"kind":"dir","pattern":"test/passes/test/include/camel/passes/","scope":"test/passes/test/include/camel/passes/test","files":59,"plans":["test/plans/feat/linear","test/plans/feat/opt","test/plans/feat/runtime/draft_erase_unread.plan.toml","test/plans/feat/runtime/edit_record.plan.toml","test/plans/feat/trans","test/plans/smoke"],"cases":1725},
+        {"kind":"dir","pattern":"test/probe/gir-milestone/","scope":"test/probe/gir-milestone","files":6,"plans":["test/plans/feat/parse/frontend.plan.toml"],"cases":7},
         {"kind":"dir","pattern":"test/probe/mixed_parameter_resources/","scope":"test/probe/mixed_parameter_resources","files":2,"plans":["test/plans/feat/probe/refleak.plan.toml"],"cases":32},
         {"kind":"dir","pattern":"test/probe/refleak/","scope":"test/probe/refleak","files":8,"plans":["test/plans/feat/parse/frontend.plan.toml","test/plans/feat/probe/refleak.plan.toml"],"cases":39},
         {"kind":"dir","pattern":"test/selection/","scope":"test/selection","files":4,"plans":["test/plans/feat/tools/selfchecks.plan.toml","test/plans/smoke"],"cases":24},

@@ -1,0 +1,15 @@
+// The callee is built before the function whose branch arm calls it, so no arm is open while its
+// body is built.
+func callee(x: int) => int {
+    var y = 0
+    y = x
+    return y
+}
+
+func caller(flag: bool) => int {
+    return if flag then callee(1) else 0
+}
+
+func main() {
+    println(caller(true))
+}
