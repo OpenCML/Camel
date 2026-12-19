@@ -2713,16 +2713,10 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
         manifest.fromCache = true;
     }
 
+    const camel::compile::name::ModuleNames *unitNames =
+        unit.module != nullptr ? nameTableFor(*unit.module) : nullptr;
     const auto exportedName = [&](const std::string &name) {
-        if (!unit.exportList) {
-            return false;
-        }
-        for (std::size_t i = 0; i < unit.exportList->exportCount(); ++i) {
-            if (Reference(unit.exportList->exportName(i)).toString() == name) {
-                return true;
-            }
-        }
-        return false;
+        return unitNames != nullptr && unitNames->isExported(name);
     };
     const auto graphNumber = [](const camel::runtime::GraphId id) {
         return static_cast<std::uint32_t>(camel::runtime::toValue(id));
