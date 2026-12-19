@@ -2,19 +2,18 @@
 // SPDX-License-Identifier: MIT
 
 /*
- * The one directory of fact-kind keys shared by the runtime fact store (`camel/runtime/facts.h`)
- * and the fact framework (`camel/facts/facts.h`).
+ * The one directory of fact-kind keys of the fact store (`camel/facts/facts.h`).
  *
- * Two registries numbering and naming their kinds apart would hand out the same id for different
- * keys and the same key for different kinds. Registration goes through this directory: a key names
- * one kind across both, and every kind of either store has a process-wide id. Each store keeps its
- * own record of a kind -- the two `KindInfo` types describe different stores -- and this directory
- * keeps only the key, the owning store and the record's index there.
+ * The directory was shared by the runtime fact store and the fact framework while both existed;
+ * `KindLibrary::Runtime` keeps the id the retired store used, and every registration now writes
+ * `KindLibrary::Facts`. Registration goes through this directory: a key names one kind, and every
+ * kind has a process-wide id. A store keeps its own record of a kind (`KindInfo`) and this
+ * directory keeps only the key, the owning library and the record's index there.
  *
- * A store enumerates its own kinds: `registeredKinds` of either store lists only the ids its
- * records answer for. `findKind` reads the shared key table and answers any key, whichever store
- * registered it; `kindLibraryOf` answers which store that is. `kindInfo` reads the record of the
- * calling store; an id of the other store has no record of that type and is refused.
+ * `registeredKinds` lists the ids the store's records answer for. `findKind` reads the shared key
+ * table and answers any key it holds; `kindLibraryOf` answers which library registered it.
+ * `kindInfo` reads the record of the store; an id of the retired library has no record of that
+ * type and is refused.
  */
 
 #pragma once

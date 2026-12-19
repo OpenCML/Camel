@@ -529,7 +529,10 @@ std::string dumpJsonRuntimeGraph(
             // member of an aggregate dies with the statement that made it.
             const camel::graph::FrozenGraphAdapter viewAdapter(*g);
             const camel::runtime::NodeRoleSite roleSite{
-                viewAdapter, g, &program, ctx != nullptr ? &ctx->facts() : nullptr};
+                viewAdapter,
+                g,
+                &program,
+                ctx != nullptr ? &ctx->factsStore() : nullptr};
             for (const auto &role : NodeRoleRegistry::instance().classify(roleSite, ref))
                 value["roles"].push_back(role.spec.name);
             // What the node does to resources besides its operands' values

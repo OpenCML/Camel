@@ -3,6 +3,7 @@
 
 #include "camel/compile/cache/unit_body_load.h"
 
+#include "camel/core/type/stable.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/graph_block.h"
 #include "camel/runtime/program.h"
@@ -35,7 +36,8 @@ UnitBodyLoadResult refuse(std::string detail) {
 
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, Program &program, GraphId unitRoot,
-    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees) {
+    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees,
+    const camel::core::type::StableTypeContext *typeContext) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -168,6 +170,25 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         return static_cast<GraphId>(first + localId);
     };
 
+    // The type table belongs to the body, not to a graph: intern it once, in entry order, and
+    // hand every block the same local-index-to-TypeId map. Index 0 is no type and holds 0.
+    std::vector<camel::core::type::TypeId> typeIds;
+    typeIds.reserve(body.typeTable.size() + 1);
+    typeIds.push_back(0);
+    for (std::size_t i = 0; i < body.typeTable.size(); ++i) {
+        camel::core::type::TypeId id = 0;
+        std::string why;
+        if (!camel::core::type::internStableType(body.typeTable[i], id, why, typeContext) ||
+            id == 0) {
+            return refuse(
+                std::format(
+                    "the body's type table entry {} cannot be read: {}",
+                    i + 1,
+                    why.empty() ? "the description names no type" : why));
+        }
+        typeIds.push_back(id);
+    }
+
     UnitBodyLoadResult result;
     result.graphs.resize(count, nullptr);
     for (std::size_t i = 0; i < count; ++i) {
@@ -177,6 +198,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         context.refs                = std::span<const GraphId>(refs[i].data(), refs[i].size());
         context.resolveLocal        = resolveLocal;
         context.unitRoot            = unitRoot;
+        context.typeTable =
+            std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
         const GraphBlockLoad loaded = camel::runtime::loadGraphBlock(body.graphs[i].block, context);
         if (!loaded.loaded) {
             return refuse(std::format("the body's graph {}: {}", i, loaded.detail));

@@ -11,11 +11,9 @@ tags = ["feat", "tools", "facts", "kernel"]
 # `no_old` counts the graphs with no nodes: there is no union of node answers to compare against,
 # so the graph is counted and left out rather than counted as an agreement.
 #
-# The new fact layer registers no `core.effects` yet, so that side is not read at all and `no_new`
-# is zero. It is asserted as zero here so that a comparison which silently compared nothing cannot
-# read as green: the same test also pins `diff=0` and requires `same` to be at least one graph.
-# When the kind is registered in the new store, `no_new` becomes the number of graphs the new store
-# cannot answer for and this assertion changes to `> 0` with `diff` still pinned at zero.
+# The core's `core.effects` is one kind in the one store now, so every graph the program reaches is
+# read there; `no_new` stays in the line as the count of graphs the store could not answer for and
+# is pinned at zero, with `diff` still pinned at zero and `same` at least one graph.
 
 [[tests]]
 name = "facts.compare_effects"
@@ -34,7 +32,7 @@ const num = (name) => { const m = line.match(new RegExp(name + '=([0-9]+)')); as
 assert(num('graphs') > 0, 'no graph was compared')
 assert(num('same') >= 1, `no graph's two effect answers were compared: ${line}`)
 assert(num('diff') === 0, `the graph answer and the union of node answers differ: ${line}`)
-assert(num('no_new') === 0, `a graph was answered by the new store, which registers no core.effects yet: ${line}`)
+assert(num('no_new') === 0, `a graph was not answered by the one store: ${line}`)
 assert(num('no_context') === 0, `a graph's program ran outside a context, so its effects were not compared: ${line}`)
 }
 """

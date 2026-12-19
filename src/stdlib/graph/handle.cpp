@@ -8,6 +8,7 @@
 #include "camel/core/resource_semantics.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/stable.h"
 #include "camel/core/type/text.h"
 #include "camel/runtime/draft.h"
 #include "camel/runtime/graph_txn.h"
@@ -499,5 +500,85 @@ void Handle::updateRefs(const rtdata::Object::RefRelocator &relocate, const Type
             .slotName  = "program",
         });
 }
+
+namespace {
+
+/// The kind a handle type is, read off its registered name. The hook is registered once per kind,
+/// so the expected kind is the one the description's name stands for.
+void registerHandleStableTypes() {
+    constexpr size_t kKinds = static_cast<size_t>(HandleKind::Tag) + 1;
+    for (size_t i = 0; i < kKinds; ++i) {
+        const HandleKind kind = static_cast<HandleKind>(i);
+        StableOtherTypeHooks hooks;
+        hooks.encode = [kind](const OtherType &type, std::string &payload, std::string &detail) {
+            const auto *handle = static_cast<const HandleType *>(&type);
+            if (handle->kind() != kind) {
+                detail = "the handle type does not carry the kind its name says";
+                return false;
+            }
+            payload.push_back(static_cast<char>(kind));
+            payload.push_back(handle->draft() ? 1 : 0);
+            if (handle->valueType() == nullptr) {
+                payload.push_back(0);
+                return true;
+            }
+            payload.push_back(1);
+            return encodeStableType(handle->valueType(), payload, detail);
+        };
+        hooks.decode = [kind](
+                           std::string_view &in,
+                           const StableTypeContext *context,
+                           std::string &detail) -> Type * {
+            if (in.size() < 3) {
+                detail = "a handle type description ends before its kind and arguments";
+                return nullptr;
+            }
+            const auto storedKind = static_cast<HandleKind>(static_cast<unsigned char>(in[0]));
+            const bool draft      = in[1] != 0;
+            const bool hasValue   = in[2] != 0;
+            in.remove_prefix(3);
+            if (storedKind != kind) {
+                detail = "a handle type description names another handle kind";
+                return nullptr;
+            }
+            Type *value = nullptr;
+            if (hasValue) {
+                if (!decodeStableType(in, value, detail, context) || value == nullptr) {
+                    return nullptr;
+                }
+                std::string written;
+                std::string why;
+                if (!encodeStableType(value, written, why) || written != in) {
+                    detail = "a handle type description has bytes after its value type";
+                    return nullptr;
+                }
+                in = {};
+            }
+            if (draft) {
+                if (value == nullptr || value->code() != TypeCode::Function) {
+                    detail = "a draft handle type has no function type";
+                    return nullptr;
+                }
+                return HandleType::ofDraft(value);
+            }
+            if (value != nullptr) {
+                if (kind != HandleKind::Node) {
+                    detail = "only a node handle type carries a value type";
+                    return nullptr;
+                }
+                return HandleType::ofValueType(value);
+            }
+            return HandleType::get(kind);
+        };
+        registerStableOtherType(std::string("graph::") + handleKindName(kind), std::move(hooks));
+    }
+}
+
+const bool kHandleStableTypesRegistered = [] {
+    registerHandleStableTypes();
+    return true;
+}();
+
+} // namespace
 
 } // namespace camel::graphmod

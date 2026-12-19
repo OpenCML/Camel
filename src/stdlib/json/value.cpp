@@ -13,6 +13,7 @@
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
+#include "camel/core/type/stable.h"
 #include "camel/utils/assert.h"
 
 #include <algorithm>
@@ -361,5 +362,31 @@ void JsonValue::updateRefs(const Object::RefRelocator &relocate, const Type *typ
             .slotIndex = RefTraceInfo::npos,
         }));
 }
+
+namespace {
+
+const bool kJsonStableTypeRegistered = [] {
+    StableOtherTypeHooks hooks;
+    hooks.encode = [](const OtherType &type, std::string &payload, std::string &detail) {
+        (void)payload;
+        if (!isJsonType(&type)) {
+            detail = "the type named Json is not the Json type";
+            return false;
+        }
+        return true;
+    };
+    hooks.decode =
+        [](std::string_view &in, const StableTypeContext *, std::string &detail) -> Type * {
+        if (!in.empty()) {
+            detail = "a Json type description carries bytes after its name";
+            return nullptr;
+        }
+        return JsonType::get();
+    };
+    registerStableOtherType("Json", std::move(hooks));
+    return true;
+}();
+
+} // namespace
 
 } // namespace camel::json

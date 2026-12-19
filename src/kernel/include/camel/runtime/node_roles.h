@@ -32,13 +32,14 @@
 #include <string>
 #include <vector>
 
+namespace camel::facts {
+class Store;
+} // namespace camel::facts
+
 namespace camel::runtime {
 
 class Program;
 class GCGraph;
-namespace fact {
-class FactStore;
-} // namespace fact
 
 struct NodeRoleSpec {
     std::string name;  // stable identifier, e.g. "scalar-boundary"
@@ -58,7 +59,7 @@ struct NodeRoleSite {
     const camel::graph::GraphView &view;
     const camel::runtime::GCGraph *graph   = nullptr;
     const camel::runtime::Program *program = nullptr;
-    camel::runtime::fact::FactStore *facts = nullptr;
+    camel::facts::Store *facts             = nullptr;
 };
 
 /// The role's detail for node `ref` of the site's graph when the node has the role, else nullopt.

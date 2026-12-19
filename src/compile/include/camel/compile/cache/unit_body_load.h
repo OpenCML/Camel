@@ -4,10 +4,9 @@
 /*
  * The loading half of a unit body: turn the graph blocks a body carries into graphs of a program.
  *
- * This is the core the cache's read path can call once the rest of a load exists. It is not wired
- * into the module cache yet: `unitBodyLoadable()` still answers false, a container that carries a
- * body is still read as its record and the unit is still compiled from source. What this file
- * decides is only how the blocks of one body become graphs:
+ * This is the core the graph builder calls when it takes a unit from the cache:
+ * `unitBodyLoadable()` answers true, and a container that carries a body is a `Hit` when the
+ * builder can load it. What this file decides is only how the blocks of one body become graphs:
  *
  *  - every graph block is decoded by the runtime graph block format and bound under the program
  *    number its unit-local id has in this load (`firstGraphId + localId`);
@@ -47,6 +46,10 @@ class Program;
 class GCGraph;
 } // namespace camel::runtime
 
+namespace camel::core::type {
+struct StableTypeContext;
+}
+
 namespace camel::compile::cache {
 
 struct UnitBodyLoadResult {
@@ -72,9 +75,15 @@ struct UnitBodyLoadResult {
 ///
 /// The body's interface bytes and its segment count are not read here. A graph must name a segment
 /// the body has, and every graph block must be a function graph of this slice's format.
+///
+/// `typeContext`, when given, resolves the named struct and enum declarations the body's type
+/// table describes. A named type with no resolver, or one the resolver cannot find, refuses the
+/// load: the blocks cannot be rebuilt from a type the reader does not hold, and guessing one would
+/// make a cached graph mean something else.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
-    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {});
+    std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
+    const camel::core::type::StableTypeContext *typeContext            = nullptr);
 
 } // namespace camel::compile::cache

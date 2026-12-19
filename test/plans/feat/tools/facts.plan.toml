@@ -22,14 +22,13 @@ expect_stdout_contains = ["a kind registers and is found again by its key", "a k
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
-# `camel inspect --facts` is the fact framework's viewer switch (item 2, answered in
-# pass"). Two stores exist and one command has to say which answered: the framework's
-# (`camel/facts/facts.h`) and the older one (`camel/runtime/facts.h`), whose seven kinds are the
-# baseline the remaining moves will be measured against. Every FACT line names its `library`.
+# `camel inspect --facts` is the one store's viewer switch: the framework
+# (`camel/facts/facts.h`) registers the core kinds and the modules' kinds, and every FACT line
+# names the one library that answered it.
 
 [[tests]]
-name = "facts.inspect_both_libraries"
-desc = "camel inspect --facts on a compiled program prints one FACT line per fact of every registered kind, from the framework (core.arrangeable at the program's nodes, core.controlRegions on its root graph) and from the older store (core.shape and its six others), each line naming the library that answered it. The framework's kinds are registered when the library loads, not when a reader first asks, so an enumeration sees them without another reader having asked first."
+name = "facts.inspect_one_library"
+desc = "camel inspect --facts on a compiled program prints one FACT line per fact of every registered kind, from the one store: the core's effect and resource kinds, core.arrangeable at the program's nodes, core.controlRegions on its root graph, core.shape and the other kinds the core registers. Every line names the one library (`facts`). The kinds are registered when the library loads, not when a reader first asks, so an enumeration sees them without another reader having asked first."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["inspect", "--facts", "${case}"]
@@ -42,13 +41,12 @@ const facts = out.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.p
 assert(facts.length > 0, 'no FACT line at all')
 const framework = facts.filter(f => f.library === 'facts')
 const older = facts.filter(f => f.library === 'runtime.facts')
-assert(framework.length > 0, 'no line from the fact framework')
-assert(older.length > 0, 'no line from the older store: --facts stopped printing its seven kinds')
-for (const kind of ['core.arrangeable', 'core.controlRegions']) {
-  assert(framework.some(f => f.kind === kind), `the framework registers ${kind} but no line says it`)
+assert(framework.length > 0, 'no line from the one fact store')
+assert(older.length === 0, 'a FACT line still names the removed older store')
+for (const kind of ['core.arrangeable', 'core.controlRegions', 'core.effects', 'core.shape']) {
+  assert(framework.some(f => f.kind === kind), `the store registers ${kind} but no line says it`)
 }
-assert(older.some(f => f.kind === 'core.effects'), "the older store's core.effects is missing")
-// The framework's lines are about the graph the tool compiled, and a node kind anchors nodes.
+// The lines are about the graph the tool compiled, and a node kind anchors nodes.
 const arrangeable = framework.filter(f => f.kind === 'core.arrangeable')
 assert(arrangeable.every(f => f.anchors.length === 1 && f.anchors[0].graph === 'root' && f.anchors[0].node !== undefined),
   "core.arrangeable lines are not one node each of the program's root graph")
@@ -60,7 +58,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.inspect_kind_by_name"
-desc = "camel inspect --fact <key> prints the facts of the one kind named and nothing else, so a reader can read one kind without the other library's lines in the way."
+desc = "camel inspect --fact <key> prints the facts of the one kind named and nothing else, so a reader can read one kind without the rest of the table in the way."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["inspect", "--fact", "core.controlRegions", "${case}"]
@@ -73,7 +71,7 @@ const facts = out.split('\n').filter(l => l.startsWith('FACT ')).map(l => JSON.p
 assert(facts.length === 1, `expected one FACT line, got ${facts.length}`)
 assert(facts[0].library === 'facts' && facts[0].kind === 'core.controlRegions',
   `wrong fact: ${facts[0].library}/${facts[0].kind}`)
-assert(!out.includes('runtime.facts'), 'a kind was named, and the other store still printed')
+assert(!out.includes('runtime.facts'), 'a kind was named, and a removed store still printed')
 }
 """
 timeout_ms = 20000
@@ -318,15 +316,14 @@ expect_output_not_contains = ["FACT-KIND-ABSENT", "no such fact kind"]
 normalizers = ["strip_ansi", "normalize_newlines", "normalize_paths", "trim_trailing_space"]
 timeout_ms = 20000
 
-# The kinds of fact `--facts` prints are the fact-kind table read from outside: the framework's
-# kinds and the older store's, one `FACT {json}` line each. The criterion the split is measured by
-# is that the table is the same one as before the split, which is a claim about the kind names and
-# their order -- so the golden holds one kind name per line and nothing of a fact's own: no
-# `anchors`, no `library`, no value.
+# The kinds of fact `--facts` prints are the fact-kind table read from outside: the one store's
+# kinds, one `FACT {json}` line each. The table is a claim about the kind names and their order --
+# so the golden holds one kind name per line and nothing of a fact's own: no `anchors`, no
+# `library`, no value.
 
 [[tests]]
 name = "facts.the_kind_list_is_one_set_in_one_order"
-desc = "`inspect --facts` prints one FACT line per fact of every registered kind; the distinct kinds, in the order the tool first prints them, are the fact-kind table: the same names in the same order as the golden holds, so a kind added, removed or moved is a red line."
+desc = "`inspect --facts` prints one FACT line per fact of every registered kind; the distinct kinds, in the order the tool first prints them, are the fact-kind table: the same names in the same order as the golden holds, so a kind added, removed or moved is a red line. The golden records the one store's registration order (the old two-store reading listed the old store's kinds first); the set of sixteen names is the same."
 kind = "behavior"
 tool = "node"
 case = "../../../cases/tools/facts/fact_kind_names.mjs"

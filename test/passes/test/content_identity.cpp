@@ -6,7 +6,7 @@
 #include "camel/core/context/context.h"
 #include "camel/execute/pass/registration.h"
 #include "camel/runtime/definitions.h"
-#include "camel/runtime/fact_persist.h"
+#include "camel/runtime/graph_hash.h"
 
 #include <format>
 #include <optional>
@@ -42,7 +42,7 @@ uint64_t hashOf(camel::core::context::Context &context, const char *function, st
         os << "CONTENT_IDENTITY " << function << " refused: " << problem << "\n";
         return 0;
     }
-    const uint64_t hash = rt::fact::portableGraphHash(*found->program, found->graph);
+    const uint64_t hash = rt::portableGraphHash(*found->program, found->graph);
     os << "CONTENT_IDENTITY " << function << " graph=" << found->graph->name()
        << " hash=" << std::format("{:016x}", hash) << "\n";
     return hash;

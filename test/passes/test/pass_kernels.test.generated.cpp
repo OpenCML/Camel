@@ -81,15 +81,14 @@ std::size_t installAll() {
     camelRegisterPass_exhaustPermSpaceKernel();
     camelRegisterPass_expandDefinitionsKernel();
     camelRegisterPass_factCheckKernel();
+    camelRegisterPass_factClosureKernel();
     camelRegisterPass_factLoadRulesKernel();
-    camelRegisterPass_factNodeKernel();
-    camelRegisterPass_factPersistKernel();
     camelRegisterPass_factSeedKernel();
     camelRegisterPass_factSlotsKernel();
-    camelRegisterPass_factStoreKernel();
     camelRegisterPass_factUpstreamCheckKernel();
     camelRegisterPass_factUpstreamSeedKernel();
     camelRegisterPass_factsCompareKernel();
+    camelRegisterPass_factsKernel();
     camelRegisterPass_failsWithValueKernel();
     camelRegisterPass_foldFunctionTypeKernel();
     camelRegisterPass_frameBytesKernel();

@@ -32,6 +32,10 @@
 #include "camel/compile/cache/unit_body.h"
 #include "camel/core/graph_id.h"
 
+namespace camel::core::type {
+struct StableTypeContext;
+}
+
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -111,6 +115,7 @@ struct UnitLinkResult {
 UnitLinkResult linkUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::GraphId unitRoot,
     camel::runtime::Program &program, LoadedUnits &loaded,
-    std::span<const UnitNumbering> otherUnits = {});
+    std::span<const UnitNumbering> otherUnits               = {},
+    const camel::core::type::StableTypeContext *typeContext = nullptr);
 
 } // namespace camel::compile::cache

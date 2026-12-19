@@ -1722,16 +1722,16 @@ class CmlPrinter {
 
     // ---- needs ---------------------------------------------------------------------------
 
-    /// The facts of the program being printed (camel/runtime/facts.h): where a region's effects are
+    /// The facts of the program being printed (camel/facts/facts.h): where a region's effects are
     /// read from. A printer built without the context cannot ask for one, and says so instead of
     /// computing a second answer beside the store.
-    camel::runtime::fact::FactStore &facts() const {
+    camel::facts::Store &facts() const {
         if (context_ == nullptr) {
             throw std::logic_error(
                 "std::cml: the context this program was compiled on is not available, so there is "
                 "no fact store to read a region's effects from");
         }
-        return context_->facts();
+        return context_->factsStore();
     }
 
     bool isEffectful(const GCGraph *graph) {

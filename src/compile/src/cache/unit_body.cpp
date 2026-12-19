@@ -86,6 +86,16 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
         detail = "the body holds more graphs than this format counts";
         return false;
     }
+    if (body.typeTable.size() > kCountCeiling) {
+        detail = "the body holds more types than this format counts";
+        return false;
+    }
+    for (std::size_t index = 0; index < body.typeTable.size(); ++index) {
+        if (body.typeTable[index].empty()) {
+            detail = "type table entry " + std::to_string(index + 1) + " is empty";
+            return false;
+        }
+    }
     if (!body.graphs.empty() && body.segmentCount == 0) {
         detail = "the body holds graphs and no segment to put them in";
         return false;
@@ -167,6 +177,10 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
     putU32(bytes, static_cast<std::uint32_t>(body.graphs.size()));
     putString(bytes, body.unit);
     putString(bytes, body.interfaceBytes);
+    putU32(bytes, static_cast<std::uint32_t>(body.typeTable.size()));
+    for (const std::string &entry : body.typeTable) {
+        putString(bytes, entry);
+    }
     for (const UnitBodyGraph &graph : body.graphs) {
         putU32(bytes, graph.localId);
         putU32(bytes, graph.segment);
@@ -216,6 +230,22 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
     if (!cursor.text(body.unit) || !cursor.text(body.interfaceBytes)) {
         detail = "the body ends inside its unit's name or interface";
         return false;
+    }
+    std::uint32_t typeCount = 0;
+    if (!cursor.u32(typeCount)) {
+        detail = "the body ends before its type table count";
+        return false;
+    }
+    if (typeCount > kCountCeiling) {
+        detail = "the body counts " + std::to_string(typeCount) + " types";
+        return false;
+    }
+    body.typeTable.resize(typeCount);
+    for (std::uint32_t index = 0; index < typeCount; ++index) {
+        if (!cursor.text(body.typeTable[index]) || body.typeTable[index].empty()) {
+            detail = "the body ends inside type table entry " + std::to_string(index + 1);
+            return false;
+        }
     }
     body.graphs.resize(graphCount);
     for (std::uint32_t index = 0; index < graphCount; ++index) {
@@ -305,6 +335,6 @@ bool resolveUnitBody(
     return true;
 }
 
-bool unitBodyLoadable() { return false; }
+bool unitBodyLoadable() { return true; }
 
 } // namespace camel::compile::cache

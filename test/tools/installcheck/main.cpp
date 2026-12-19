@@ -78,7 +78,7 @@
 #include "camel/init.h"
 #include "camel/registrations.kernel.analysis.generated.h"
 #include "camel/registrations.kernel.builtin.generated.h"
-#include "camel/runtime/facts.h"
+#include "camel/facts/facts.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/program.h"
 #include "camel/std/install.h"
@@ -531,8 +531,8 @@ int askFactKind(bool withAnalysis) {
     }
     std::cout << "step: kernel installed"
               << (withAnalysis ? ", analysis installed" : ", analysis not installed") << "\n";
-    const camel::runtime::fact::KindId kind = camel::runtime::fact::findKind("core.effects");
-    const bool registered = kind != camel::runtime::fact::kNoKind;
+    const camel::facts::KindId kind = camel::facts::findKind("core.effects");
+    const bool registered = kind != camel::facts::kNoKind;
     std::cout << "fact-kind: core.effects=" << (registered ? "registered" : "absent") << "\n";
     if (!registered) {
         std::cout << "reason: no kind is registered under that key\n";

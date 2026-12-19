@@ -558,7 +558,7 @@ std::string debugRunTypeIdentitySelfTest() {
     }
 
     // Every code a plain `Type` carries has a spelling, and it is the one a graph's content hash
-    // uses (`fact::portableGraphHash` mangles each node's type). The composite and auxiliary
+    // uses (`portableGraphHash` mangles each node's type). The composite and auxiliary
     // codes are not in this table: their objects are subclasses and spell themselves
     // (`typeMangle`, `TypeVarType`, `TypeFunctionType`). A code with no spelling reaches the end
     // of `Type::mangle()` and throws; this loop turns the `-Wswitch` warning the exhaustive

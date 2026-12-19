@@ -205,7 +205,7 @@ Program prepare(ArgsView &with, ArgsView &norm, Context &ctx, bool staticRegion 
         for (size_t i = 0; i < type->size(); ++i)
             args.push_back({tuple->get<slot_t>(i), type->typeAt(i)});
     }
-    return prepareProgram(fn, args, ctx.facts(), staticRegion);
+    return prepareProgram(fn, args, ctx.factsStore(), staticRegion);
 }
 
 // A scope a pass has cut is a wrapper graph: its statements are the exec calls of
@@ -228,10 +228,11 @@ std::string segmentEntry(const RegionSegment &segment, const std::string &field,
     const auto &graph = *segment.graph->graph();
     const auto entry =
         "{\"call\":" + std::to_string(segment.call) + ",\"graph\":" + jsonString(graph.name());
-    if (!canCompileRegionTemplate(segment.graph, ctx.facts()))
+    if (!canCompileRegionTemplate(segment.graph, ctx.factsStore()))
         return entry + ",\"specialization\":\"at_invocation\"}";
     return entry + ",\"" + field +
-           "\":" + inspect(compileTypes(segment.graph, ctx.facts()), InputBindings::Deferred) + "}";
+           "\":" + inspect(compileTypes(segment.graph, ctx.factsStore()), InputBindings::Deferred) +
+           "}";
 }
 // What a segment report does not have: the values of the segment's inputs, which the call that
 // runs it binds while the scope runs. Saying it keeps the reading from being taken for a run.
@@ -250,8 +251,8 @@ std::string segmentSourceReport(const std::vector<RegionSegment> &segments, Cont
         text += "// segment " + std::to_string(i) + ": " + graph.name() + " (call " +
                 std::to_string(segments[i].call) +
                 "), inputs unbound: the call that runs it binds them\n";
-        if (canCompileRegionTemplate(segments[i].graph, ctx.facts()))
-            text += compileTypes(segments[i].graph, ctx.facts()).source() + "\n";
+        if (canCompileRegionTemplate(segments[i].graph, ctx.factsStore()))
+            text += compileTypes(segments[i].graph, ctx.factsStore()).source() + "\n";
         else
             text += "// CUDA source specializes from the invocation shapes\n";
     }
@@ -273,7 +274,10 @@ slot_t regionsKernel(ArgsView &with, ArgsView &, Context &ctx) {
     return checked(Ask{"tiles:regions", std::string(fn->graph()->name())}, [&] {
         core::mm::NoCollectionScope noCollection;
         auto text = inspectRegions(
-            *fn->program(), *fn->graph(), ctx.facts(), regionSegments(*fn->graph()));
+            *fn->program(),
+            *fn->graph(),
+            ctx.factsStore(),
+            regionSegments(*fn->graph()));
         return td::toSlot(::String::from(text, core::mm::autoSpace()));
     });
 }
@@ -677,8 +681,8 @@ slot_t runPreferredResident(
     if (blocks && with.size() == 1 && execute::selectedDevices().cpu) {
         auto *fn   = with.get<::Function *>(0);
         auto *type = static_cast<FunctionType *>(with.type(0))->exitType();
-        if (deviceArrayType(type) && isQueuedRegion(fn, ctx.facts()) &&
-            canCompileRegionTemplate(fn, ctx.facts())) {
+        if (deviceArrayType(type) && isQueuedRegion(fn, ctx.factsStore()) &&
+            canCompileRegionTemplate(fn, ctx.factsStore())) {
             std::string reason;
             std::optional<kernel::HostResult> result;
             checked([&] {
@@ -686,7 +690,7 @@ slot_t runPreferredResident(
                 std::optional<Program> bound;
                 try {
                     core::mm::NoCollectionScope noCollection;
-                    image = kernel::hostExecutable(fn, ctx.facts(), reason);
+                    image = kernel::hostExecutable(fn, ctx.factsStore(), reason);
                     if (image)
                         bound = prepare(with, norm, ctx, true);
                 } catch (const UnsupportedComputation &miss) {
@@ -713,10 +717,10 @@ slot_t runPreferredResident(
         // The pass already selected and ordered the device regions. Calling this
         // wrapper runs those required submissions and their explicit host code.
         // Recompiling the wrapper would mistake the generated exec for a kernel.
-        if (!isQueuedRegion(segment, ctx.facts())) {
+        if (!isQueuedRegion(segment, ctx.factsStore())) {
             const auto regions = regionSegments(*segment->graph());
             if (std::ranges::any_of(regions, [&](const RegionSegment &region) {
-                    return isQueuedRegion(region.graph, ctx.facts());
+                    return isQueuedRegion(region.graph, ctx.factsStore());
                 }))
                 return wrapInputExports(
                     with,
@@ -725,7 +729,7 @@ slot_t runPreferredResident(
                     exports);
         }
         checked(Ask{"tiles:run_preferred_resident", std::string(segment->graph()->name())}, [&] {
-            if (canCompileRegionTemplate(segment, ctx.facts())) {
+            if (canCompileRegionTemplate(segment, ctx.factsStore())) {
                 try {
                     program = std::make_shared<Program>(prepare(with, norm, ctx, true));
                     return slot_t{};
@@ -797,7 +801,7 @@ slot_t runPreferredResident(
     return runResidentPrepared(
         with,
         std::move(program),
-        isQueuedRegion(with.get<::Function *>(0), ctx.facts()),
+        isQueuedRegion(with.get<::Function *>(0), ctx.factsStore()),
         blocks,
         &norm,
         exports,

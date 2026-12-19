@@ -30,7 +30,6 @@
 #include "camel/parse/parse.h"
 #include "camel/profile/profile.h"
 #include "camel/runtime/canonical.h"
-#include "camel/runtime/facts.h"
 #include "camel/runtime/install.h"
 #include "camel/runtime/operator_instance.h"
 #include "camel/runtime/operator_reuse.h"
@@ -670,30 +669,23 @@ int runCommand(int argc, char *argv[]) {
                 }
             }
             if (Inspect::dumpFacts || !Inspect::factKind.empty()) {
-                // Two stores, one command. The older store (`camel/runtime/facts.h`,
-                // `Context::facts()`) has the seven kinds it always had and no successor for them
-                // yet; the fact framework (`camel/facts/facts.h`) has the kinds its readers ask
-                // it. Those seven are the baseline the remaining moves are measured against, so
-                // retiring them here would delete the comparison before it is made, and printing
-                // only them is what the framework's own header calls a framework with no reader.
-                // Both, and every line names the store that answered ("library"), because the two
-                // agree on kind names.
+                // One store, one command: every FACT line names the one library it came from.
                 bool factsFailed = false;
                 // The kind asked for by name, when one was (`--fact`). An enumeration of the
                 // registered kinds cannot report a kind nobody registered, so the absence is
                 // resolved here, by name, and printed as its own answer.
                 std::vector<camel::facts::KindId> wantedFacts;
-                std::vector<camel::runtime::fact::KindId> wantedOlder;
                 const bool allKinds = Inspect::dumpFacts;
                 if (!allKinds) {
-                    // A kind id names one store's record, while both stores' `findKind` answer
-                    // any key: ask the directory which store registered the kind, and ask that
-                    // store for the id.
+                    // A kind id names one store's record, while the one store's `findKind`
+                    // answers any key: ask the directory which library registered the kind, and
+                    // ask that library for the id. The retired library's store was deleted with
+                    // the merge, so a kind it once owned has no store to ask here; such a kind,
+                    // like a key nobody registered, falls to `factKindAbsent` below and fails
+                    // the inspect.
                     const std::optional<camel::fact_detail::KindLibrary> owner =
                         camel::fact_detail::kindLibraryOf(Inspect::factKind);
-                    if (owner == camel::fact_detail::KindLibrary::Runtime) {
-                        wantedOlder.push_back(camel::runtime::fact::findKind(Inspect::factKind));
-                    } else if (owner == camel::fact_detail::KindLibrary::Facts) {
+                    if (owner == camel::fact_detail::KindLibrary::Facts) {
                         wantedFacts.push_back(camel::facts::findKind(Inspect::factKind));
                     } else {
                         os << factKindAbsent(
@@ -703,15 +695,7 @@ int runCommand(int argc, char *argv[]) {
                         factsFailed = true;
                     }
                 }
-                if (allKinds || !wantedOlder.empty()) {
-                    camel::runtime::fact::FactStore &olderStore = ctx->facts();
-                    camel::runtime::fact::computeFacts(olderStore, *ctx->entryProgram());
-                    camel::runtime::fact::dumpFacts(
-                        olderStore,
-                        *ctx->entryProgram(),
-                        os,
-                        wantedOlder);
-                }
+
                 if (allKinds || !wantedFacts.empty()) {
                     auto *root = ctx->entryProgram()->root();
                     camel::facts::Store *store =
@@ -732,18 +716,19 @@ int runCommand(int argc, char *argv[]) {
                         // answer ("this graph has no plan until its values are extracted"), so it
                         // fails the command only when that kind was asked for by name.
                         //
-                        // Every graph the program reaches, not only the root graph: the kinds a
-                        // move has carried answer per graph and are counted per graph, and asking
-                        // only the root graph printed none of the four while their answers existed
-                        // -- an empty half of the table that read like an answer.
-                        // The core kinds a move has carried answer per graph and are counted per
-                        // graph; asking only the root graph printed none of them while their
-                        // answers existed -- an empty half of the table that read like an answer.
-                        // They are computed and dumped graph by graph, and the dump below leaves
-                        // them out so a root graph's answers are not printed twice. A kind asked
-                        // for by name is isolated: `--fact` prints that kind and nothing else, so
-                        // the per-graph pass covers only the moved kinds the command names.
+                        // Every graph the program reaches, not only the root graph: the kinds
+                        // computed per graph are counted per graph, and asking only the root graph
+                        // printed none of them while their answers existed -- an empty half of the
+                        // table that read like an answer. They are computed and dumped graph by
+                        // graph, and the dump below leaves them out so a root graph's answers are
+                        // not printed twice. A kind asked for by name is isolated: `--fact` prints
+                        // that kind and nothing else, so the per-graph pass covers only the kinds
+                        // the command names.
                         const std::vector<camel::facts::KindId> moved{
+                            camel::facts::effectsKind(),
+                            camel::facts::loopDomainKind(),
+                            camel::facts::resourcesKind(),
+                            camel::facts::portNeedsWholeSequenceKind(),
                             camel::facts::shapeKind(),
                             camel::facts::constantKind(),
                             camel::facts::instanceKind(),
@@ -1364,6 +1349,22 @@ int main(int argc, char *argv[]) {
             // read (camel/compile/cache/unit_cache.h). The cache is on unless a run asks not to
             // use it: it is an optimization no run should have to know about.
             camel::compile::cache::setEnabled(false);
+        } else if (i > 0 && arg == "--cache-dir") {
+            // Where the cache writes, taken out here for the same reason: it has to hold before
+            // the first unit is asked about. The directory is made and probed after the loop, so
+            // a run that also says `--no-cache` touches no cache at all.
+            if (i + 1 >= arguments.size()) {
+                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
+                return 1;
+            }
+            Run::cacheDir = arguments[++i];
+        } else if (i > 0 && arg.starts_with("--cache-dir=")) {
+            std::string dir = arg.substr(std::string_view("--cache-dir=").size());
+            if (dir.empty()) {
+                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
+                return 1;
+            }
+            Run::cacheDir = std::move(dir);
         } else if (i > 0 && (arg == "-I" || arg == "--include")) {
             if (i + 1 >= arguments.size()) {
                 std::cerr << "Error: " << arg << " requires a directory." << std::endl;
@@ -1383,6 +1384,16 @@ int main(int argc, char *argv[]) {
             // The parser only reads an argument; the strings above outlive the call.
             args.push_back(arg.data());
         }
+    }
+    // `--cache-dir`: the directory is made and proved writable before the first unit is looked at.
+    // A run that also said `--no-cache` touches no cache at all, so that path is not made then.
+    if (!Run::cacheDir.empty() && camel::compile::cache::enabled()) {
+        std::string detail;
+        if (!camel::compile::cache::prepareCacheDirectory(Run::cacheDir, detail)) {
+            std::cerr << "Error: --cache-dir '" << Run::cacheDir << "': " << detail << std::endl;
+            return 1;
+        }
+        camel::compile::cache::setCacheDirectory(Run::cacheDir);
     }
     args.push_back(nullptr);
     const int code = runCommand(static_cast<int>(args.size()) - 1, args.data());

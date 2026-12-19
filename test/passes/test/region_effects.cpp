@@ -45,7 +45,7 @@ class RegionEffectsPrinter : public RuntimeGraphRewritePass {
             os << "REGION-FX none\n";
             return program;
         }
-        fact::FactStore &store = context_->facts();
+        camel::facts::Store &store = context_->factsStore();
         for (GCGraph *graph : collectReachableGraphs(*program, root)) {
             for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
                 const GCNode *node = graph->node(ref);

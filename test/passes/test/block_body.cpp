@@ -18,9 +18,8 @@
 #include "camel/runtime/core_facts.h"
 #include "camel/runtime/draft_session.h"
 #include "camel/runtime/effects.h"
-#include "camel/runtime/fact_persist.h"
-#include "camel/runtime/facts.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_hash.h"
 #include "graph_caller.h"
 
 #include <algorithm>
@@ -564,7 +563,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
         }
         // And its record is what that body does, read from the body's own graphs: an effect outside
         // the program's variables, a write to one, a fault, a run that may not end.
-        camel::runtime::fact::FactStore &facts = context_->facts();
+        camel::facts::Store &facts = context_->factsStore();
         compiled.effects =
             camel::runtime::fact::graphEffects(facts, *compiled.program, compiled.graph);
         camel::core::OperatorTraits traits;
@@ -588,7 +587,7 @@ BlockBodyTestPass::apply(const camel::runtime::Program *program, std::ostream &o
             // The other hash, printed beside this one: it is the cache key -- names and node refs
             // in creation order -- and not the name of a block. Where spelling differs the two
             // disagree, which is what the case reads them for.
-            camel::runtime::fact::portableGraphHash(*compiled.program, compiled.graph));
+            camel::runtime::portableGraphHash(*compiled.program, compiled.graph));
     }
 
     // The trait bits are packed in one place (`camel::core::operatorTraitBits`), and both hashes

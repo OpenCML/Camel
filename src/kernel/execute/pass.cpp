@@ -1254,8 +1254,8 @@ bool programContentChanged(
 /// the tree's one judgement of it; a second reading of the operator table here would be a second
 /// model to keep in step with that one.
 bool nodeHasEffect(
-    camel::runtime::fact::FactStore &facts, const camel::runtime::Program &program,
-    const GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
+    camel::facts::Store &facts, const camel::runtime::Program &program, const GCGraph &graph,
+    camel::runtime::gc_node_ref_t ref) {
     const camel::runtime::GCNode *node = graph.node(ref);
     if (node == nullptr || node->kind != camel::runtime::GCNodeKind::Oper) {
         return false;
@@ -1463,7 +1463,7 @@ bool effectStandsOnSomething(const GCGraph &graph, camel::runtime::gc_node_ref_t
 
 /// The effects of `program`: every effect node of every graph of it, each at its position in one
 /// topological order of its graph and each with the ambient resources it names.
-ProgramEffects collectEffects(camel::runtime::fact::FactStore &facts, const camel::runtime::Program &program) {
+ProgramEffects collectEffects(camel::facts::Store &facts, const camel::runtime::Program &program) {
     using camel::runtime::gc_node_ref_t;
     ProgramEffects effects;
     // What the program would do if it ran: the graphs the entry reaches, every reference followed
@@ -1973,7 +1973,7 @@ std::vector<std::string> portDeclarationViolation(const camel::runtime::Program 
 /// about *effects* rather than about every node: without it the invariant would ask a pure
 /// operation for a credential it never needs, and the first graph a program builds would fail it.
 bool nodeRunsForItsEffect(
-    camel::runtime::fact::FactStore &facts, const camel::runtime::Program &program,
+    camel::facts::Store &facts, const camel::runtime::Program &program,
     const camel::runtime::GCGraph &graph, camel::runtime::gc_node_ref_t ref) {
     if (!nodeHasEffect(facts, program, graph, ref)) {
         return false;
@@ -2038,7 +2038,7 @@ effectCredentialViolation(const camel::runtime::Program &program, const context_
             // A removed node leaves a record of kind `Dead` and no inputs (graph.h, GCNodeKind); it
             // is not part of the graph a pass returned.
             if (node == nullptr || node->kind == camel::runtime::GCNodeKind::Dead ||
-                !nodeRunsForItsEffect(context->facts(), program, *graph, ref) ||
+                !nodeRunsForItsEffect(context->factsStore(), program, *graph, ref) ||
                 effectStandsOnSomething(*graph, ref)) {
                 continue;
             }
@@ -2310,7 +2310,7 @@ bool passBoundaryViolation(
             return true;
         }
     }
-    const ProgramEffects effectsAfter = collectEffects(ctx->facts(), program);
+    const ProgramEffects effectsAfter = collectEffects(ctx->factsStore(), program);
     const std::vector<std::pair<size_t, size_t>> pairs =
         matchedEffects(effectsBefore, effectsAfter);
     const std::string violation = effectOrderViolation(effectsBefore, effectsAfter, pairs);
@@ -2577,7 +2577,7 @@ PassRunResult applyRegisteredPass(
     // context there is no store to ask and no diagnostic to report a violation with (the check
     // below is skipped in that case), so the effects are not read either.
     const ProgramEffects effectsBefore = program != nullptr && ctx != nullptr
-                                             ? collectEffects(ctx->facts(), *program)
+                                             ? collectEffects(ctx->factsStore(), *program)
                                              : ProgramEffects{};
     // A scheduling pass is the one kind that executes, so it is the one kind for which "which graph
     // the run starts from" is a question: `applyFrom` answers it and its default is `apply`.
@@ -2639,7 +2639,7 @@ PassRunResult applyRegisteredPass(
 bool checkPassBoundary(
     const context_ptr_t &ctx, const std::string &spec, const camel::runtime::Program &before,
     const camel::runtime::Program &after) {
-    return passBoundaryViolation(ctx, spec, after, collectEffects(ctx->facts(), before), true);
+    return passBoundaryViolation(ctx, spec, after, collectEffects(ctx->factsStore(), before), true);
 }
 
 void setRunPassTarget(const std::string &name) { runPassTargetOverride() = name; }
@@ -2964,7 +2964,7 @@ PassApplyResult applyPassesDetailed(
             // runs: the effects on one resource keep that order through every pass (design
             // principles 3.3), and the end of this iteration compares. Read here rather than after
             // the pass because the program the pass is given is not read once it has returned.
-            const ProgramEffects effectsBefore = collectEffects(ctx->facts(), *program);
+            const ProgramEffects effectsBefore = collectEffects(ctx->factsStore(), *program);
             // The graphs the program holds, kept to the boundary check below, which names the
             // graphs the pass hands back and the program did not hold
             // (`introducedGraphsViolation`). The ids are read here because the program a pass is

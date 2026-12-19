@@ -37,6 +37,8 @@
 
 #include "camel/compile/cache/unit_cache.h"
 
+#include "camel/core/type/stable.h"
+#include "camel/runtime/graph_block.h"
 #include "camel/utils/install_layout.h"
 #include "camel/utils/path.h"
 #include "camel/utils/phase_timer.h"
@@ -67,6 +69,13 @@ namespace {
 std::atomic<bool> &cacheSwitch() {
     static std::atomic<bool> on{true};
     return on;
+}
+
+/// The cache root `--cache-dir` names, empty for the `__cmc__` beside each source. Set before the
+/// first unit is asked about and read by the read and the write path; no second switch for it.
+std::string &cacheRoot() {
+    static std::string root;
+    return root;
 }
 
 /// `path`, as the filesystem sees it, or an empty path when the text names none.
@@ -315,6 +324,35 @@ bool unescapeField(const std::string &text, std::string &field) {
     return true;
 }
 
+std::string hexOfBytes(std::string_view bytes) {
+    static constexpr char digits[] = "0123456789abcdef";
+    std::string out;
+    out.resize(bytes.size() * 2);
+    for (std::size_t index = 0; index < bytes.size(); ++index) {
+        const unsigned value = static_cast<unsigned char>(bytes[index]);
+        out[index * 2]       = digits[(value >> 4) & 0x0Fu];
+        out[index * 2 + 1]   = digits[value & 0x0Fu];
+    }
+    return out;
+}
+
+bool bytesOfHex(std::string_view text, std::string &bytes) {
+    if (text.size() % 2 != 0) {
+        return false;
+    }
+    bytes.clear();
+    bytes.reserve(text.size() / 2);
+    for (std::size_t index = 0; index < text.size(); index += 2) {
+        const int high = hexDigit(text[index]);
+        const int low  = hexDigit(text[index + 1]);
+        if (high < 0 || low < 0) {
+            return false;
+        }
+        bytes.push_back(static_cast<char>(high * 16 + low));
+    }
+    return true;
+}
+
 /// A suffix that tells two writes of the same unit apart, so the temporary file one of them is
 /// writing is never the one the other renames into place.
 std::uint64_t temporarySuffix() {
@@ -330,6 +368,16 @@ std::uint64_t temporarySuffix() {
 constexpr std::int64_t kBodyCeiling = 1LL << 30;
 
 } // namespace
+
+bool encodeUnitResources(
+    const camel::core::sem::ResourceSignature &resources, std::string &bytes, std::string &detail) {
+    return camel::core::type::encodeStableResources(resources, bytes, detail);
+}
+
+bool decodeUnitResources(
+    std::string_view bytes, camel::core::sem::ResourceSignature &resources, std::string &detail) {
+    return camel::core::type::decodeStableResources(bytes, resources, detail);
+}
 
 std::string_view outcomeName(UnitCacheOutcome outcome) {
     switch (outcome) {
@@ -364,11 +412,59 @@ std::string unitCachePath(const std::string &source) {
     if (path.empty() || path.filename().empty()) {
         return std::string();
     }
+    const std::string stem = path.stem().string();
+    if (!cacheRoot().empty()) {
+        // Two units with the same stem in different directories get two files; the suffix is taken
+        // from the source path the run named, so the path is stable across runs that name it the
+        // same way.
+        const std::string suffix = camel::utils::sha256Hex(source).substr(0, 8);
+        return camel::utils::pathToUtf8(asPath(cacheRoot()) / (stem + "-" + suffix + ".cmc"));
+    }
     std::filesystem::path directory = path.parent_path();
     if (directory.empty()) {
         directory = std::filesystem::path(".");
     }
-    return camel::utils::pathToUtf8(directory / "__cmc__" / (path.stem().string() + ".cmc"));
+    return camel::utils::pathToUtf8(directory / "__cmc__" / (stem + ".cmc"));
+}
+
+void setCacheDirectory(const std::string &directory) { cacheRoot() = directory; }
+
+const std::string &cacheDirectory() { return cacheRoot(); }
+
+bool prepareCacheDirectory(const std::string &directory, std::string &detail) {
+    if (directory.empty()) {
+        detail = "the cache directory has no name";
+        return false;
+    }
+    const std::filesystem::path root = asPath(directory);
+    std::error_code error;
+    std::filesystem::create_directories(root, error);
+    if (error || !std::filesystem::is_directory(root, error) || error) {
+        detail = "the cache directory cannot be created";
+        return false;
+    }
+    // A probe file proves the directory can be written before any unit is looked at; a failure is
+    // an error naming the path, not a cache quietly turned off.
+    const std::filesystem::path probe = root / (".probe-" + std::to_string(temporarySuffix()));
+    {
+        std::ofstream output(probe, std::ios::binary | std::ios::trunc);
+        if (!output.good()) {
+            detail = "the cache directory cannot be written";
+            return false;
+        }
+        output << "camel module cache\n";
+        output.flush();
+        if (!output.good()) {
+            output.close();
+            std::error_code ignored;
+            std::filesystem::remove(probe, ignored);
+            detail = "the cache directory cannot be written";
+            return false;
+        }
+    }
+    std::error_code ignored;
+    std::filesystem::remove(probe, ignored);
+    return true;
 }
 
 UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
@@ -475,7 +571,7 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
     if (isUnset(keys.importsFingerprint)) {
         return miss(
             UnitCacheOutcome::KeyUnavailable,
-            "no import fingerprint is computed in this tree");
+            "the imports' interface fingerprints were not computed for this read");
     }
     if (fieldOf(fields, "imports") != keys.importsFingerprint) {
         return miss(UnitCacheOutcome::KeyMismatch, "an imported unit's interface moved");
@@ -499,7 +595,7 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
             "the graph format or the options are not numbers");
     }
     if (keys.graphFormatVersion == 0 || keys.optionsHash == 0) {
-        return miss(UnitCacheOutcome::KeyUnavailable, "the front-end options are not keyed yet");
+        return miss(UnitCacheOutcome::KeyUnavailable, "a key this read needs was not computed");
     }
     if (static_cast<std::uint32_t>(graphFormat) != keys.graphFormatVersion) {
         return miss(UnitCacheOutcome::KeyMismatch, "the graph format moved");
@@ -571,18 +667,19 @@ UnitCacheReading readUnitCache(const UnitCacheKeys &keys) {
             // half, when it exists, will be checked against.
             reading.outcome = UnitCacheOutcome::RecordOnly;
             reading.detail  = "the keys agree, the record and the unit's body are there, and this "
-                              "build has no loading half: the unit is compiled from its source";
+                              "build cannot load the body: the unit is compiled from its source";
             return reading;
         }
         reading.outcome = UnitCacheOutcome::Hit;
-        reading.detail  = "the cached unit is valid under every key";
+        reading.detail = "the keys agree, the record and a unit body this build can load are there";
         return reading;
     }
     if (recordPresent) {
         // What this tree writes when it has no body to write: every key agrees and the unit's
         // record is there.
         reading.outcome = UnitCacheOutcome::RecordOnly;
-        reading.detail  = "the keys agree and the record is there; this build writes no unit body";
+        reading.detail  = "the keys agree and the record is there; no unit body is written under "
+                          "these keys";
         return reading;
     }
     return miss(UnitCacheOutcome::Unreadable, "the file holds a header and no unit");
@@ -595,8 +692,20 @@ std::string renderUnitRecord(const UnitRecord &record) {
          << (record.interfaceFingerprint.empty() ? std::string("-")
                                                  : escapeField(record.interfaceFingerprint))
          << '\n';
+    if (!record.declaredInterfaceFingerprint.empty()) {
+        text << "declared-interface " << escapeField(record.declaredInterfaceFingerprint) << '\n';
+    }
     text << "top-segments " << record.topLevelSegments << '\n';
     text << "function-graphs " << record.functionGraphs << '\n';
+    for (const UnitGraphEffect &effect : record.effects) {
+        const auto field = [](const std::string &bytes) {
+            const std::string hex = hexOfBytes(bytes);
+            return hex.empty() ? std::string("-") : hex;
+        };
+        text << "effect " << effect.localId << ' ' << (effect.exitTypeChanged ? 1 : 0) << ' '
+             << field(effect.signature) << ' ' << field(effect.exitType) << ' '
+             << field(effect.resources) << '\n';
+    }
     std::vector<std::string> instances = record.genericInstances;
     std::sort(instances.begin(), instances.end());
     instances.erase(std::unique(instances.begin(), instances.end()), instances.end());
@@ -650,6 +759,46 @@ bool parseUnitRecord(std::string_view text, UnitRecord &record) {
                 parsed.interfaceFingerprint = std::move(field);
             }
             sawInterface = true;
+        } else if (name == "declared-interface") {
+            if (value != "-") {
+                if (!unescapeField(value, field)) {
+                    return false;
+                }
+                parsed.declaredInterfaceFingerprint = std::move(field);
+            }
+        } else if (name == "effect") {
+            std::istringstream fields(value);
+            std::string idText;
+            std::string movedText;
+            std::string signatureHex;
+            std::string exitHex;
+            std::string resourcesHex;
+            std::string extra;
+            if (!(fields >> idText >> movedText >> signatureHex >> exitHex >> resourcesHex) ||
+                (fields >> extra)) {
+                return false;
+            }
+            std::int64_t localId = 0;
+            if (!parseNumber(idText, localId) || localId < 0 ||
+                localId > static_cast<std::int64_t>(0xFFFFFFFFu) ||
+                (movedText != "0" && movedText != "1")) {
+                return false;
+            }
+            const auto hexField = [](const std::string &token, std::string &bytes) {
+                if (token == "-") {
+                    bytes.clear();
+                    return true;
+                }
+                return bytesOfHex(token, bytes);
+            };
+            UnitGraphEffect effect;
+            effect.localId         = static_cast<std::uint32_t>(localId);
+            effect.exitTypeChanged = movedText == "1";
+            if (!hexField(signatureHex, effect.signature) || !hexField(exitHex, effect.exitType) ||
+                !hexField(resourcesHex, effect.resources)) {
+                return false;
+            }
+            parsed.effects.push_back(std::move(effect));
         } else if (name == "top-segments" || name == "function-graphs") {
             std::int64_t number = 0;
             if (!parseNumber(value, number) || number < 0) {
@@ -773,6 +922,11 @@ writeUnitCache(const UnitCacheKeys &keys, const UnitRecord &record, const std::s
 
 bool unitIsCacheable(bool isEntry) { return !isEntry; }
 
+std::uint32_t graphFormatVersion() {
+    return (static_cast<std::uint32_t>(camel::runtime::kGraphBlockMajorVersion) << 16) |
+           static_cast<std::uint32_t>(camel::runtime::kGraphBlockMinorVersion);
+}
+
 bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
     // The reader compares every key below against the file. A build that cannot compute one of them
     // cannot write a container that a read of the same build will take, so the write is refused and
@@ -788,13 +942,13 @@ bool containerWouldBeReadBack(const UnitCacheKeys &keys, std::string &why) {
         return false;
     }
     if (isUnset(keys.importsFingerprint)) {
-        why =
-            "the imports' interface fingerprints are not computed: they are what parsing the unit "
-            "says, and this build does not write a container it cannot read back";
+        why = "the imports' interface fingerprints are not computed for this unit: without them no "
+              "container can be read back";
         return false;
     }
     if (keys.graphFormatVersion == 0) {
-        why = "the graph format's version is not stated: this tree has no frozen graph format yet";
+        why = "the graph format's version is not stated: this build writes no container it cannot "
+              "read back";
         return false;
     }
     if (keys.optionsHash == 0) {
@@ -829,16 +983,33 @@ UnitCacheKeys keysForUnit(const std::string &source) {
     // the graph format's version are not computed here -- see the note on the declaration.
     keys.compilerFingerprint = compilerFingerprintOfTheInstall();
     keys.optionsHash         = hashOfText(frontEndOptionsText());
+    keys.graphFormatVersion  = graphFormatVersion();
     return keys;
+}
+
+void recordCacheReading(std::string_view moduleName, const UnitCacheReading &reading) {
+    // The row says what the answer was, not how long deciding it took: `--time-phases` reads the
+    // name of a `cache.*` row as the unit's fate. A miss carries the sentence that decided it
+    // beside the unit's name, so a unit the builder does not even ask about says why.
+    const std::string row = std::string("cache.") + std::string(outcomeName(reading.outcome));
+    std::string detail(moduleName);
+    if (reading.outcome != UnitCacheOutcome::Hit &&
+        reading.outcome != UnitCacheOutcome::RecordOnly && !reading.detail.empty()) {
+        detail += " (" + reading.detail + ")";
+    }
+    const camel::utils::phase::Scope scope(row, detail);
+}
+
+void recordCacheMiss(std::string_view moduleName, std::string_view detail) {
+    UnitCacheReading reading;
+    reading.outcome = UnitCacheOutcome::NoFile;
+    reading.detail  = std::string(detail);
+    recordCacheReading(moduleName, reading);
 }
 
 UnitCacheReading readBackUnit(std::string_view moduleName, const std::string &modulePath) {
     UnitCacheReading reading = readUnitCache(keysForUnit(modulePath));
-    // The row says what the answer was, not how long deciding it took: `--time-phases` reads the
-    // name of a `cache.*` row as the unit's fate. The compile that follows is the `parse` and `gct`
-    // rows the loader already opens.
-    const std::string row = std::string("cache.") + std::string(outcomeName(reading.outcome));
-    const camel::utils::phase::Scope scope(row, moduleName);
+    recordCacheReading(moduleName, reading);
     return reading;
 }
 

@@ -4025,6 +4025,38 @@
           "old": "tools.selfchecks/selfchecks.oversight_test_time",
           "removed": true,
           "why": "The oversight checks now run by hand through `internal/tools/camel-oversight/self-check.mjs`, so the plan no longer starts this test (66b8994c96)."
+        },
+        {
+          "old": "modules.graph_facts/registry_and_store",
+          "new": "modules.graph_facts/store_and_closure",
+          "plan": "test/plans/feat/modules/graph_facts.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "tools.facts/facts.inspect_both_libraries",
+          "new": "tools.facts/facts.inspect_one_library",
+          "plan": "test/plans/feat/tools/facts.plan.toml",
+          "split": false,
+          "derived": true
+        },
+        {
+          "old": "modules.graph_facts/persistence_round_trip",
+          "plan": "test/plans/feat/modules/graph_facts.plan.toml",
+          "removed": true,
+          "why": "The older fact store went with its persistence layer: the encodable-fact export and load round trip no longer exists, and the one store keeps its facts in memory beside the graphs it holds. The case file `tensors_and_loops.cml` stays for the store's other entries, but nothing runs it as a persistence round trip."
+        },
+        {
+          "old": "modules.graph_facts/node_versions",
+          "plan": "test/plans/feat/modules/graph_facts.plan.toml",
+          "removed": true,
+          "why": "This entry tested the older store's per-node version API through `test::facts_node`, and both the store and that kernel were removed with the merge. The one store's node-version reporting is pinned by `camel-facts --self-check` (`versionedAccess.nodeVersion` in `test/tools/facts/main.cpp`), so no separate plan entry replaces it."
+        },
+        {
+          "new": "modules.graph_facts/anchors_closure",
+          "plan": "test/plans/feat/modules/graph_facts.plan.toml",
+          "added": true,
+          "why": "The closure a fact's `Dependence::Anchors` stamp carries now reaches every graph the fact's graph reaches through calls and references, and this is the entry that asks it directly. `test::facts_closure` on `two_functions.cml` commits a change to the callee `f` and reads a fact on `main` stale while `main`'s own revision is unchanged."
         }
       ]
 }

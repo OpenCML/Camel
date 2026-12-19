@@ -12,8 +12,8 @@
 
 #include "camel/core/tags.h"
 #include "camel/execute/pass/registration.h"
-#include "camel/runtime/fact_persist.h"
 #include "camel/runtime/graph.h"
+#include "camel/runtime/graph_hash.h"
 
 #include <algorithm>
 #include <format>
@@ -33,7 +33,7 @@ TagsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
         os << std::format(
             "TAGS hash {} {:016x}\n",
             graph->name(),
-            camel::runtime::fact::portableGraphHash(*program, graph));
+            camel::runtime::portableGraphHash(*program, graph));
     }
     return program;
 }

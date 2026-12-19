@@ -22,7 +22,7 @@
 #include "camel/runtime/draft.h"
 #include "camel/runtime/draft_inline.h"
 #include "camel/runtime/draft_session.h"
-#include "camel/runtime/fact_persist.h"
+#include "camel/runtime/graph_hash.h"
 #include "camel/runtime/loop.h"
 #include "camel/runtime/program.h"
 #include "camel/runtime/reachable.h"
@@ -514,7 +514,7 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     // The effects (design 9.2): within the operator's. Read as the graph's fact (`core.effects`),
     // the answer every other reader of this graph's effects gets.
     const auto traits           = table.find(oper);
-    const EffectSummary effects = fact::graphEffects(context_.facts(), *program, graph);
+    const EffectSummary effects = fact::graphEffects(context_.factsStore(), *program, graph);
     if (traits && traits->pure && (effects.external || effects.writesVariables)) {
         return refuse("the operator is pure and its definition has an effect");
     }
@@ -525,13 +525,13 @@ DefinitionStore::Entry &DefinitionStore::build(core::OperId oper) {
     Entry &entry = fresh();
     entry.uses   = operatorsUsedBy(*program, graph);
     entry.built  = std::make_unique<DefinitionGraph>(DefinitionGraph{
-         .oper        = oper,
-         .key         = s->key,
-         .definition  = d,
-         .graph       = graph,
-         .program     = program,
-         .contentHash = fact::portableGraphHash(*program, graph),
-     });
+        .oper        = oper,
+        .key         = s->key,
+        .definition  = d,
+        .graph       = graph,
+        .program     = program,
+        .contentHash = portableGraphHash(*program, graph),
+    });
     return entry;
 }
 

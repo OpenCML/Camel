@@ -890,7 +890,7 @@ class GCGraph : public camel::core::rtdata::Object, public camel::graph::Graph {
     std::optional<GraphId> declaredRule(std::string_view tagName) const;
     /// The graph this one is written in, invalid for a root graph.
     GraphId outerGraphId() const { return outerGraphId_; }
-    /// The graph's revision (graph facts, camel/runtime/facts.h): a process-wide number. A
+    /// The graph's revision (graph facts, camel/facts/facts.h): a process-wide number. A
     /// commit keeps it for a graph it did not change and gives a new one to a graph a pass edited
     /// into different content. It says nothing about the graphs this one refers to
     /// (closureRevision in reachable.h does). Equal revisions of one GraphId mean equal content.

@@ -637,7 +637,7 @@ gradient matrix primitives use that same protocol. Tensor's private index
 callbacks are not invoked directly, so a replaced core declaration supplies both
 the selected maps and the laws against which they are validated. Static slots
 are borrowed only inside extraction's no-collection scope and never retained in
-the owned execution plan. Extraction uses the execution context's FactStore to
+the owned execution plan. Extraction uses the execution context's facts store to
 obtain `core.instance` when graph operand types match the concrete call and every
 instance parameter is known. Each read checks the graph revision and declaration
 epoch through the core store. Unknown graph facts remain unknown: call-specific
