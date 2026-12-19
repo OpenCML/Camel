@@ -179,68 +179,6 @@ data::data_ptr_t dataOfRuleValue(ArgsView &norm, size_t index) {
     }
 }
 
-/// The datum a constant slot holds, read by its type. A scalar slot is its value; a tuple slot is
-/// the object, copied into the compile-time shape so a right side that walks `indices ts` reads
-/// the same elements the match found.
-data::data_ptr_t dataOfConstantSlot(slot_t slot, type::Type *type) {
-    if (type == nullptr) {
-        return nullptr;
-    }
-    switch (type->code()) {
-    case TypeCode::Int32:
-        return std::make_shared<data::PrimaryData<int32_t>>(
-            camel::core::rtdata::fromSlot<int32_t>(slot));
-    case TypeCode::Int64:
-        return std::make_shared<data::PrimaryData<int64_t>>(
-            camel::core::rtdata::fromSlot<int64_t>(slot));
-    case TypeCode::Float32:
-        return std::make_shared<data::PrimaryData<float>>(
-            camel::core::rtdata::fromSlot<float>(slot));
-    case TypeCode::Float64:
-        return std::make_shared<data::PrimaryData<double>>(
-            camel::core::rtdata::fromSlot<double>(slot));
-    case TypeCode::Bool:
-        return std::make_shared<data::PrimaryData<bool>>(
-            static_cast<bool>(camel::core::rtdata::fromSlot<rtdata::Bool>(slot)));
-    case TypeCode::String: {
-        auto *text = camel::core::rtdata::fromSlot<String *>(slot);
-        return text != nullptr ? std::make_shared<data::StringData>(std::string(text->view()))
-                               : nullptr;
-    }
-    case TypeCode::Float16:
-    case TypeCode::BFloat16:
-        return std::make_shared<data::HalfData>(
-            static_cast<uint16_t>(camel::core::rtdata::fromSlot<rtdata::Int64>(slot)),
-            type);
-    case TypeCode::Tuple: {
-        auto *tuple     = camel::core::rtdata::fromSlot<::Tuple *>(slot);
-        auto *tupleType = static_cast<type::TupleType *>(type);
-        if (tuple == nullptr || tuple->size() != tupleType->size()) {
-            return nullptr;
-        }
-        std::vector<data::data_ptr_t> elements;
-        elements.reserve(tuple->size());
-        for (size_t i = 0; i < tuple->size(); ++i) {
-            data::data_ptr_t element = dataOfConstantSlot(tuple->slotAt(i), tupleType->typeAt(i));
-            if (element == nullptr) {
-                return nullptr;
-            }
-            elements.push_back(std::move(element));
-        }
-        return data::TupleData::create(type, std::move(elements));
-    }
-    default:
-        return nullptr;
-    }
-}
-
-/// The value a match's constant slot stands for, as the compile-time datum a bound instance is
-/// keyed by and reads from a static slot. The kinds are the ones a rule's `const` parameter can
-/// hold; anything else has no datum, and the application that would bind it is abandoned.
-data::data_ptr_t dataOfMatchedConstant(const std::pair<slot_t, type::Type *> &constant) {
-    return dataOfConstantSlot(constant.first, constant.second);
-}
-
 slot_t ruleKernel(ArgsView &, ArgsView &norm, Context &) {
     const auto name = camel::core::internSymbol(norm.get<String *>(0)->view());
     // The seventh argument, when the declaration writes one, says the right side is an action
@@ -981,21 +919,8 @@ void installBoundSpecialization(
     if (entry.boundParams.empty() || rule.specialize) {
         return;
     }
-    std::vector<std::string> names =
-        camel::compile::gir::ruleStaticBindings(ctx, ruleObject.ruleId(), types);
-    if (names.empty()) {
+    if (camel::compile::gir::ruleStaticBindings(ctx, ruleObject.ruleId(), types).empty()) {
         return;
-    }
-    std::vector<std::pair<std::string, uint32_t>> boundVars;
-    for (const std::string &name : names) {
-        uint32_t at = std::numeric_limits<uint32_t>::max();
-        for (size_t i = 0; i < rule.paramNames.size(); ++i) {
-            if (rule.paramNames[i] == name) {
-                at = static_cast<uint32_t>(i);
-                break;
-            }
-        }
-        boundVars.push_back({name, at});
     }
     auto rooted = std::make_shared<mm::RootHandle>(
         mm::autoSpace(),
@@ -1006,45 +931,40 @@ void installBoundSpecialization(
     const uint64_t ruleId                       = ruleObject.ruleId();
     camel::compile::gir::RuleWithArguments with = ruleObject.withValues();
     std::vector<Type *> boundTypes              = rule.paramTypes;
-    rule.specialize = [rooted, context, ruleId, types, with, boundVars, boundTypes](
+    rule.specialize = [rooted, context, ruleId, types, with, boundTypes](
                           const camel::runtime::Match &match,
                           std::string &why) -> std::shared_ptr<const camel::runtime::Rule> {
-        camel::compile::gir::StaticBindings bindings;
-        for (const auto &[name, at] : boundVars) {
-            if (at == std::numeric_limits<uint32_t>::max()) {
-                why = std::format(
-                    "the rule's right side reads the matched value '{}' at build time, and the "
-                    "rule has no parameter of that name",
-                    name);
-                return nullptr;
-            }
-            const auto constant = match.constant(at);
+        const camel::compile::gir::StaticBindingProvider provider =
+            [&match, &boundTypes](const camel::compile::gir::StaticBindingSite &site)
+            -> camel::compile::gir::StaticBindingAnswer {
+            camel::compile::gir::StaticBindingAnswer answer;
+            const auto constant = match.constant(site.position);
             if (!constant) {
-                why = std::format(
-                    "the matched value of '{}' is not a constant when the rule is applied; its "
-                    "right side needs it to unroll a static step",
-                    name);
-                return nullptr;
+                answer.lookup = camel::compile::gir::StaticBindingLookup::NotConstant;
+                return answer;
             }
-            data::data_ptr_t value = dataOfMatchedConstant(*constant);
-            if (!value) {
-                why = std::format(
-                    "the matched value of '{}' cannot be used as a compile-time constant by its "
-                    "right side",
-                    name);
-                return nullptr;
-            }
-            Type *declared = at < boundTypes.size() ? boundTypes[at] : constant->second;
-            bindings.push_back({name, std::move(value), declared});
+            answer.lookup = camel::compile::gir::StaticBindingLookup::Found;
+            answer.slot   = constant->first;
+            answer.type   = constant->second;
+            answer.declared =
+                site.position < boundTypes.size() ? boundTypes[site.position] : constant->second;
+            return answer;
+        };
+        size_t index = 0;
+        if (camel::compile::gir::genericRuleInstanceBound(
+                *context,
+                ruleId,
+                types,
+                with,
+                provider,
+                why,
+                nullptr,
+                &index) == nullptr) {
+            return nullptr;
         }
-        const size_t index =
-            camel::compile::gir::genericRuleInstanceBound(*context, ruleId, types, with, bindings);
         GenericRuleEntry *currentEntry = camel::compile::gir::genericRuleEntry(*context, ruleId);
-        if (currentEntry == nullptr || index >= currentEntry->instances.size() ||
-            !currentEntry->instances[index].made) {
-            why = currentEntry != nullptr && index < currentEntry->instances.size()
-                      ? currentEntry->instances[index].why
-                      : std::string("the rule's bound instance could not be built");
+        if (currentEntry == nullptr || index >= currentEntry->instances.size()) {
+            why = "the rule's bound instance could not be built";
             return nullptr;
         }
         RuleObject *current = rooted->getAs<RuleObject>();
