@@ -62,14 +62,15 @@ modules.json_value	json.kind.no_document	C-1216-244
 # publish goes with this card, and the red was already on the tip before it.
 opt.pass_params	declaration.guard_script	C-1216-245
 # Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297): 1 new red, 0 new crashes.
-# `tools.unitcache/body_bytes_survive_a_write_and_a_read` writes a unit body with one version byte
+# `tools.unitcache/tools.unitcache.body_bytes_survive_a_write_and_a_read` (the entry carries the plan
+# prefix here) writes a unit body with one version byte
 # (`kBodyVersion` 3 -> 4, from the tangent-tuple type identity change 552911d93f, the A slice of
 # 222 B, merged at e0f00ef7b5, batch 16) and compares the bytes with an expected hash that is still
 # the version-3 one (a525fa4c...; version 4 hashes to 50bf9ecb...). The C3 reading before A was
 # version 3, and A's three named reading sets did not include tools.unitcache, so neither named set
 # saw it. Owned by C-1216-246: update the plan's expected hash and description to version 4 and run
 # tools.unitcache; test-only, the version is the compiled-in one A brought.
-tools.unitcache	body_bytes_survive_a_write_and_a_read	C-1216-246
+tools.unitcache	tools.unitcache.body_bytes_survive_a_write_and_a_read	C-1216-246
 # Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297), the other new red: 0 new crashes.
 # `compile.tags/place.values` runs `place_value.cml` (imports tiles; prints host.kind and host.index,
 # tiles::gpu(2).kind and tiles::gpu(2).index; expects `std.host|0|tiles.gpu|2`) and fails at run time
