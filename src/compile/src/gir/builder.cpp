@@ -5,6 +5,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/compile/expression_depth.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/error/abort.h"
 #include "camel/core/numeric_convert.h"
@@ -871,6 +872,34 @@ Builder::capturePositionOf(DraftGraphBuilder *graph, node_handle_t port) const {
     return std::nullopt;
 }
 
+namespace {
+
+/// Whether a GCT node is one layer of expression nesting. The GCT builder counts every Data
+/// expression it reads at `Builder::visitData`; the nodes named here carry a value through a
+/// declaration, a function, a binding, a block, a `return`, an export list or a case, and are not
+/// layers of the expression they carry. Everything else counts, as an expression whose operand
+/// holds another expression does. A node not counted here still asks the native stack guard, as
+/// every visit did before the count.
+bool countsAsExpressionLayer(GCT::NodeKind kind) {
+    switch (kind) {
+    case GCT::NodeKind::DECL:
+    case GCT::NodeKind::FUNC:
+    case GCT::NodeKind::TYPE:
+    case GCT::NodeKind::NREF:
+    case GCT::NodeKind::VARI:
+    case GCT::NodeKind::EXIT:
+    case GCT::NodeKind::EXEC:
+    case GCT::NodeKind::EXPT:
+    case GCT::NodeKind::CASE:
+    case GCT::NodeKind::TCASE:
+        return false;
+    default:
+        return true;
+    }
+}
+
+} // namespace
+
 void Builder::recordResult(const GCT::node_ptr_t &gct, const std::any &res) {
     if (res.type() != typeid(node_handle_t)) {
         return;
@@ -883,21 +912,42 @@ void Builder::recordResult(const GCT::node_ptr_t &gct, const std::any &res) {
 }
 
 any Builder::visit(const GCT::node_ptr_t &node) {
-    // One frame per operand: a left-associative chain of `n` operators is `n` visits deep, and
-    // what pays for it is the thread's native stack. The limit that holds is therefore the
-    // stack's, not a count (camel/execute/limits.h, the same guard the interpreters use): a long
-    // chain is refused here as a diagnostic, where it used to take the process down with a
-    // signal. Nothing is refused that the stack holds, and the depth refused is the depth the
-    // operand costs -- 13 KiB for a call's operand against 2 KiB for a binary one -- so no count
-    // can stand in for it.
-    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
-        const size_t usedKib  = camel::execute::nativeStackUsed() / 1024;
-        const size_t totalKib = camel::execute::nativeStackSize() / 1024;
+    // One layer per expression: a left-associative chain of `n` operands is `n` nested
+    // expressions, and the count refuses the layer past
+    // `camel::compile::kMaxExpressionNestingDepth`. The wrappers a value is carried through are
+    // not layers (`countsAsExpressionLayer`), so the depth is the expression's and not the
+    // builder's call depth. The token count is a contract: it is the same in every process, and
+    // it names the layer it refused. The stack guard after it stays as the last resort for a
+    // shape whose stack use is larger than a Release build's.
+    const bool expressionLayer = countsAsExpressionLayer(node->type());
+    const bool pastLimit =
+        expressionLayer && expressionDepth_ >= camel::compile::kMaxExpressionNestingDepth;
+    if (pastLimit) [[unlikely]] {
         diags_->of(SemanticDiag::ExpressionNestedTooDeep)
             .atOrigin(node->origin())
-            .commit(usedKib, totalKib);
+            .commit(camel::compile::kMaxExpressionNestingDepth);
         throw camel::core::error::BuildAbortException{};
     }
+    if (camel::execute::nativeStackNearlyExhausted()) [[unlikely]] {
+        diags_->of(SemanticDiag::ExpressionNestedTooDeep)
+            .atOrigin(node->origin())
+            .commit(camel::compile::kMaxExpressionNestingDepth);
+        throw camel::core::error::BuildAbortException{};
+    }
+    struct ExpressionDepthScope {
+        size_t &depth;
+        bool counted;
+        ExpressionDepthScope(size_t &depth, bool counted) : depth(depth), counted(counted) {
+            if (counted) {
+                ++depth;
+            }
+        }
+        ~ExpressionDepthScope() {
+            if (counted) {
+                --depth;
+            }
+        }
+    } depthScope(expressionDepth_, expressionLayer);
     if (recorder_ == nullptr) [[likely]] {
         return dispatch(node);
     }
