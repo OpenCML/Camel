@@ -28,7 +28,7 @@ timeout_ms = 20000
 
 [[tests]]
 name = "facts.inspect_one_library"
-desc = "camel inspect --facts on a compiled program prints one FACT line per fact of every registered kind, from the one store: the core's effect and resource kinds, core.arrangeable at the program's nodes, core.controlRegions on its root graph, core.shape and the other kinds the core registers. Every line names the one library (`facts`). The kinds are registered when the library loads, not when a reader first asks, so an enumeration sees them without another reader having asked first."
+desc = "camel inspect --facts on a compiled program prints one FACT line per stored fact, from the one store: the core's effect and resource kinds, core.arrangeable at the program's nodes, core.controlRegions on its root graph and the other kinds this program has. Every line names the one library (`facts`). The kinds are registered when the library loads, not when a reader first asks, so an enumeration sees them without another reader having asked first."
 kind = "behavior"
 case = "../../../cases/tools/facts/two_functions.cml"
 args = ["inspect", "--facts", "${case}"]
@@ -43,7 +43,8 @@ const framework = facts.filter(f => f.library === 'facts')
 const older = facts.filter(f => f.library === 'runtime.facts')
 assert(framework.length > 0, 'no line from the one fact store')
 assert(older.length === 0, 'a FACT line still names the removed older store')
-for (const kind of ['core.arrangeable', 'core.controlRegions', 'core.effects', 'core.shape']) {
+// core.shape is computed only for a node whose type has a shape; this scalar-only program has none.
+for (const kind of ['core.arrangeable', 'core.controlRegions', 'core.effects']) {
   assert(framework.some(f => f.kind === kind), `the store registers ${kind} but no line says it`)
 }
 // The lines are about the graph the tool compiled, and a node kind anchors nodes.
