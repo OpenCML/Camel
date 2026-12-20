@@ -117,7 +117,7 @@ void RefBox::setLocked(slot_t value) {
     Object *newContent = fromSlot<Object *>(value);
     if (oldContent != newContent) {
         if (newContent != nullptr) {
-            newContent->retainCount();
+            retainChild(newContent);
         }
         if (oldContent != nullptr) {
             oldContent->releaseCount();

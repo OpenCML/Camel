@@ -112,9 +112,9 @@ Table *makeBranch(
         Table::createBranch(count, children[0]->height() + 1, size, width, allocator, type);
     for (size_t i = 0; i < count; ++i) {
         branch->keys()[i] = children[i]->keys()[0];
-        retainSlot(branch->keys()[i], type->keyType());
+        retainSlot(branch->keys()[i], type->keyType(), branch);
         branch->children()[i] = children[i];
-        children[i]->retainCount();
+        branch->retainChild(children[i]);
     }
 
     return branch;

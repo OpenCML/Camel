@@ -5,6 +5,7 @@
 
 #include "camel/core/mm.h"
 #include "camel/core/mm/value_size.h"
+#include "camel/core/rt/make.h"
 
 #include <vector>
 
@@ -46,11 +47,35 @@ void Object::release() noexcept {
             continue;
         }
         const uint32_t bytes = camel::core::mm::sizeForFree(object->kind(), object);
+        if (object->isCountedAllocation()) {
+            camel::rt::detail::noteCountedValueRelease();
+        }
         object->dropReferences(&queue);
         object->releaseExternal();
         object->finalizeOnce();
         camel::core::mm::autoSpace().forgetFinalizable(object);
         camel::core::mm::autoSpace().free(object, bytes);
+    }
+}
+
+void releaseRegionObjects(Object *const *objects, size_t count) noexcept {
+    ReleaseQueue queue;
+    // Every region object drops its references before the counted children they reach are
+    // released: a child can be held by more than one of them, and releasing one early would
+    // free it before the others drop their counts.
+    for (size_t i = 0; i < count; ++i) {
+        Object *object = objects[i];
+        if (object == nullptr) {
+            continue;
+        }
+        object->dropReferences(&queue);
+        object->releaseExternal();
+        object->finalizeOnce();
+    }
+    while (!queue.pending.empty()) {
+        Object *child = queue.pending.back();
+        queue.pending.pop_back();
+        child->release();
     }
 }
 

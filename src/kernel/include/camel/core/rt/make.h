@@ -6,6 +6,7 @@
 #include "camel/core/rtdata/base.h"
 
 #include <cstdint>
+#include <cstdio>
 #include <new>
 #include <source_location>
 #include <stdexcept>
@@ -14,6 +15,20 @@
 #include <utility>
 
 namespace camel::rt {
+
+namespace detail {
+
+// Allocation readings. The counters are kept by the value heap and by value regions, and the
+// runtime writes one line at exit when a program is compiled with CAMEL_RT_ALLOCATIONS. A
+// program without the macro keeps no output; the counters are the same arithmetic either way.
+void noteCountedValueAllocation(size_t bytes) noexcept;
+void noteCountedValueRelease() noexcept;
+void noteRegionBlockAllocation(size_t bytes) noexcept;
+void noteRegionObjectAllocation(size_t bytes) noexcept;
+void noteRegionObjectsReleased(size_t objects, size_t bytes) noexcept;
+void printAllocationReadings(std::FILE *out) noexcept;
+
+} // namespace detail
 
 /// The allocation target a later value-region entry can name. Only the value heap exists now, so
 /// a non-null target is refused rather than silently allocated there.
@@ -82,12 +97,14 @@ T *makeSizedAt(
         throw std::invalid_argument(
             "A value allocation cannot be smaller than the value's own fields");
     }
-    void *memory = allocator.alloc(size, align);
+    const bool region = allocator.isRegionAllocator();
+    void *memory      = allocator.alloc(size, align);
     if (memory == nullptr) {
         throw std::bad_alloc();
     }
     T *value = nullptr;
     try {
+        camel::core::rtdata::detail::RegionConstructionScope regionScope(region);
         value = std::forward<Init>(init)(memory);
     } catch (...) {
         allocator.free(memory, size);
@@ -104,6 +121,13 @@ T *makeSizedAt(
 #else
     (void)site;
 #endif
+    if (region) {
+        value->markRegionObject();
+        allocator.noteRegionObject(value, size);
+    } else if (!value->countIsZero()) {
+        value->markCountedAllocation();
+        detail::noteCountedValueAllocation(size);
+    }
     return value;
 }
 
