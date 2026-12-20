@@ -8,10 +8,11 @@
 // no node of the running graph answers "not found" instead, and an instruction that names no place
 // at all answers that; both are answers, and neither is "nothing".
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { runTest, check, checkEq, fixture } from '../../../tools/debugger/client.mjs'
 
 const CALLS = fixture('calls.cml')
-const NAMES = fixture('names.cml')
 const VALUES = fixture('values.cml')
 
 /** The counts of the run's `DBG_INDEX` line, or null when the run printed no line or several. */
@@ -28,6 +29,13 @@ function indexCounts(text) {
 }
 
 await runTest(async (t) => {
+    // The compiler's module cache writes `__cmc__` beside each imported module. Run a copy of
+    // the fixture and its imports from the test's scratch directory, so no cache lands in the checkout.
+    const namesDir = t.dir()
+    for (const name of ['names.cml', 'names_lib.cml', 'names_other.cml']) {
+        fs.copyFileSync(fixture(name), path.join(namesDir, name))
+    }
+    const NAMES = path.join(namesDir, 'names.cml')
     // A program read as it is written, one whose instructions are partly nameless (`names.cml` has
     // library code of its own), and one the optimiser rewrote. `required` names a count that the
     // run has to have for its own reason: the tests below are about the relations, not numbers

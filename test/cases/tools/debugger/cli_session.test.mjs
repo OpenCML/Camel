@@ -3,12 +3,20 @@
 // 12.1): the arm of a branch is a region of the frame of its function; a line step that goes
 // past a line nothing uses the result of says so; functions are named and found by their full names.
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { runTest, check, checkEq, fixture, lineOf } from '../../../tools/debugger/client.mjs'
 
 const FOLDED = fixture('folded.cml')
-const NAMES = fixture('names.cml')
 
 await runTest(async (t) => {
+    // The compiler's module cache writes `__cmc__` beside each imported module. Run a copy of
+    // the fixture and its imports from the test's scratch directory, so no cache lands in the checkout.
+    const namesDir = t.dir()
+    for (const name of ['names.cml', 'names_lib.cml', 'names_other.cml']) {
+        fs.copyFileSync(fixture(name), path.join(namesDir, name))
+    }
+    const NAMES = path.join(namesDir, 'names.cml')
     const L = (mark) => lineOf(FOLDED, `mark:${mark}`)
     for (const backend of ['std::fvm', 'std::nvm']) {
         const on = (what) => `${backend}: ${what}`

@@ -9,13 +9,21 @@
 //    own; function breakpoints take them, or the name without the module when only one
 //    module has it; a captured value of a module is shown and found by its full name.
 
+import fs from 'node:fs'
+import path from 'node:path'
 import { runTest, check, checkEq, fixture, lineOf } from '../../../tools/debugger/client.mjs'
 
 const FOLDED = fixture('folded.cml')
-const NAMES = fixture('names.cml')
-const NAMES_LIB = fixture('names_lib.cml')
 
 await runTest(async (t) => {
+    // The compiler's module cache writes `__cmc__` beside each imported module. Run a copy of
+    // the fixture and its imports from the test's scratch directory, so no cache lands in the checkout.
+    const namesDir = t.dir()
+    for (const name of ['names.cml', 'names_lib.cml', 'names_other.cml']) {
+        fs.copyFileSync(fixture(name), path.join(namesDir, name))
+    }
+    const NAMES = path.join(namesDir, 'names.cml')
+    const NAMES_LIB = path.join(namesDir, 'names_lib.cml')
     for (const backend of ['std::fvm', 'std::nvm']) {
         const on = (what) => `${backend}: ${what}`
         const at = (stop) => (stop ? `${stop.name}:${stop.line}` : 'no stop')
