@@ -5,9 +5,13 @@
  * The type oracle: the types a written type asks the checker for -- a `typeof` operand's type and
  * a pure type-level application -- without building a graph.
  *
- * S2 reads only what the type layer can already compute on its own: the type functions
- * `TypeCallType::evaluate` accepts on concrete arguments, with no type variable, no `typeof` and
- * no guarded `match type`. Everything else stays Unknown for the later stages.
+ * The checker's adapter asks the type layer's pure evaluation (a top-level `TypeCallType::evaluate`
+ * on concrete arguments) and a `typeof` whose operand's type the walk records. A composite holding
+ * a type call, `expandTypePacks`, a guarded `match type` and a type read in a local scope are the
+ * full type-layer adapter's work, so this stage leaves them Unknown.
+ *
+ * The interface was declared first with no caller; the minimal adapter now asks it from the call,
+ * predicate and explicit-type paths, and the full type-layer adapter belongs to the later change.
  */
 
 #pragma once

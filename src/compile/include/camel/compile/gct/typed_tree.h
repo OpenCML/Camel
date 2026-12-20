@@ -17,15 +17,43 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <unordered_map>
 
 #include "camel/compile/gct/tree.h"
+#include "camel/core/oper_id.h"
+
+class OperatorGroup;
+
+namespace camel::core::type {
+class FunctionType;
+}
+
+namespace camel::compile::name {
+struct Declaration;
+}
 
 namespace camel::compile::gct {
 
 class TypedTree {
   public:
     using NodeId = Tree::NodeId;
+
+    /// The resolved operator rule a use selected: the rule's identity and the signature it
+    /// resolved to, without a graph, a bound value or a kernel handle. `native` says the rule may
+    /// be routed to its kernel; `negated` says the rule's result is taken negated (`!=` over
+    /// `==`). A program operator carries no kernel identity.
+    struct ResolvedOperator {
+        const OperatorGroup *group = nullptr;
+        uint32_t ruleIndex         = 0;
+        std::string uri;
+        camel::core::OperId oper{};
+        const camel::core::type::FunctionType *funcType = nullptr;
+        const void *ruleEntity                          = nullptr;
+        const name::Declaration *declaration            = nullptr;
+        bool native                                     = false;
+        bool negated                                    = false;
+    };
 
     /// What a use selected: the declaration (a function, a generic template, an operator rule)
     /// that answered it. The identity is a source declaration, never a graph or a graph node.
@@ -41,6 +69,7 @@ class TypedTree {
         };
         Kind kind               = Kind::None;
         const void *declaration = nullptr;
+        ResolvedOperator resolvedOperator{};
     };
 
     /// A name use's binding: the declaration that bound the name, how it was bound, and whether

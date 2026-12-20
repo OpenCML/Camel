@@ -56,9 +56,12 @@
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/type.h"
 #include "candidate_source.h"
+#include "condition_oracle.h"
+#include "const_oracle.h"
 #include "name_layers.h"
 #include "name_table.h"
 #include "overload.h"
+#include "overload_resolver.h"
 #include "type_oracle.h"
 
 #include <algorithm>
@@ -236,6 +239,22 @@ struct TypeChecker::Impl {
     size_t visited        = 0;
     size_t typedCount     = 0;
     size_t expectedCount  = 0;
+    size_t resolverSites_      = 0;
+    size_t resolverCandidates_ = 0;
+    size_t resolverSelected_   = 0;
+    size_t resolverPending_    = 0;
+    size_t resolverUndecided_  = 0;
+    size_t resolverNoMatch_    = 0;
+    size_t resolverAmbiguous_  = 0;
+    size_t resolverUnmet_      = 0;
+    size_t resolverCalls_      = 0;
+    size_t resolverValues_     = 0;
+    size_t resolverPredicates_ = 0;
+    size_t resolverTapps_      = 0;
+    size_t resolverLocalRow_   = 0;
+    size_t resolverModuleRow_  = 0;
+    size_t resolverImportRow_  = 0;
+    size_t resolverPreludeRow_ = 0;
     /// Where the resolver asks for the candidates a name's row does not spell as declarations.
     OverloadCandidateSource *candidates = nullptr;
 
@@ -298,6 +317,10 @@ struct TypeChecker::Impl {
         std::unordered_map<std::string, Type *>
             functions;                             // null: a name the builder has, untyped here
         std::unordered_set<std::string> templates; // generics hoisted when the block opened
+        /// Every named function/template node this scope declares under the name, in declaration
+        /// order. The resolver reads these as the local row's candidates; the lookups above keep
+        /// their own single-type answers.
+        std::unordered_map<std::string, std::vector<const gct::Node *>> overloads;
     };
     std::vector<Scope> scopes_;
     /// The names the module's top level has bound so far: a top-level value statement's bindings,
@@ -310,6 +333,12 @@ struct TypeChecker::Impl {
     /// function or a generic declared in a top-level expression block), which a later body can
     /// resolve: the stage keeps a null type so a lookup under the name stops there.
     std::unordered_set<std::string> moduleShadows_;
+    /// The FUNC nodes of a top-level expression block's functions, which the name table holds no
+    /// declaration for; the resolver's module-row candidates.
+    std::unordered_map<std::string, std::vector<const gct::Node *>> moduleShadowOverloads_;
+    /// The declaration whose `when` condition is being walked, or null outside one. A condition is
+    /// checked in the private overlay and only predicate selections are recorded from it.
+    const gct::Node *conditionOwner_ = nullptr;
     /// The heads of the headed function bodies being walked, innermost last.
     std::vector<std::shared_ptr<camel::core::module::Module>> headStack_;
     /// How many enclosing blocks (or the module) carry a `using namespace` in force: a lookup
@@ -485,6 +514,383 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// Add a named function/template node to a row's candidate list once, keeping declaration
+    /// order.
+    void addOverloadNode(std::vector<const gct::Node *> &nodes, const gct::Node *node) const {
+        if (node == nullptr || std::find(nodes.begin(), nodes.end(), node) != nodes.end()) {
+            return;
+        }
+        nodes.push_back(node);
+    }
+
+    /// The local row a call/value/TAPP use starts from: the innermost local scope that holds the
+    /// name, with the function or template nodes that scope declares under it. A local value
+    /// binding stops the row with no candidates, as `lookupLocal` does.
+    RowView rowForName(const std::string &written, std::vector<const gct::Node *> &local) const {
+        RowView row;
+        if (localValueBinding(written) != nullptr) {
+            row.held = true;
+            return row;
+        }
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (it->templates.contains(written)) {
+                row.held = true;
+                if (const auto found = it->overloads.find(written); found != it->overloads.end()) {
+                    local = found->second;
+                }
+                return row;
+            }
+        }
+        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
+            if (it->functions.contains(written)) {
+                row.held = true;
+                if (const auto found = it->overloads.find(written); found != it->overloads.end()) {
+                    local = found->second;
+                }
+                return row;
+            }
+        }
+
+        const std::string preludeName = moduleLevelName(written);
+        row.own                       = true;
+        if (moduleValues_.contains(preludeName)) {
+            row.held = true;
+            return row;
+        }
+        if (const auto shadows = moduleShadowOverloads_.find(preludeName);
+            shadows != moduleShadowOverloads_.end()) {
+            row.held = true;
+            row.own  = false;
+            local    = shadows->second;
+            return row;
+        }
+        if (moduleShadows_.contains(preludeName)) {
+            row.held = true;
+            row.own  = false;
+            return row;
+        }
+        const name::ModuleNames *table = names.find(&module);
+        if (table != nullptr) {
+            if (table->values.contains(preludeName) || table->operators.contains(preludeName) ||
+                table->passes.contains(preludeName)) {
+                row.held = true;
+                return row;
+            }
+            const auto add = [&](const auto &found) {
+                for (const name::Declaration *declaration : found) {
+                    if (declaration != nullptr) {
+                        row.declarations.push_back(declaration);
+                    }
+                }
+            };
+            if (auto functions = table->functions.find(preludeName);
+                functions != table->functions.end()) {
+                add(functions->second);
+            }
+            if (auto generics = table->generics.find(preludeName);
+                generics != table->generics.end()) {
+                add(generics->second);
+            }
+            if (!row.declarations.empty()) {
+                row.held = true;
+                return row;
+            }
+            if (table->decoratedNames.contains(preludeName)) {
+                row.held = true;
+                return row;
+            }
+        }
+        if (const auto own = module.getNativeEntity(Reference(preludeName)); own.has_value()) {
+            row.held = true;
+            return row;
+        }
+        row.own = false;
+
+        for (auto head = headStack_.rbegin(); head != headStack_.rend(); ++head) {
+            if (*head == nullptr) {
+                continue;
+            }
+            if (names.headAnswer(**head, written) != name::ExportAnswer::Entity) {
+                continue;
+            }
+            row.held                           = true;
+            const name::ModuleNames *headTable = names.find(head->get());
+            if (headTable == nullptr) {
+                return row;
+            }
+            for (const name::Declaration *declaration : headTable->exportedDeclarations(written)) {
+                if (declaration != nullptr) {
+                    row.declarations.push_back(declaration);
+                }
+            }
+            return row;
+        }
+
+        for (const NameRowMeaning &meaning : rowsFrom(NameRow::ImportedByName)) {
+            switch (meaning.row) {
+            case NameRow::ImportedByName: {
+                const name::RowResult found =
+                    names.importedRow(module, NameRow::ImportedByName, written, false);
+                if (found.status == name::RowResult::Status::Held) {
+                    row.held         = true;
+                    row.builtin      = found.builtin;
+                    row.imported     = !found.builtin;
+                    row.declarations = found.declarations;
+                    return row;
+                }
+                continue;
+            }
+            case NameRow::UsingNamespace:
+                if (usingDepth_ > 0) {
+                    row.held = true;
+                    return row;
+                }
+                continue;
+            case NameRow::EveryImport: {
+                const name::RowResult found =
+                    names.importedRow(module, NameRow::EveryImport, written, false);
+                if (found.status == name::RowResult::Status::Absent) {
+                    continue;
+                }
+                row.held         = true;
+                row.builtin      = found.builtin;
+                row.imported     = !found.builtin;
+                row.declarations = found.declarations;
+                return row;
+            }
+            case NameRow::AmbientImport: {
+                const name::RowResult found =
+                    names.importedRow(module, NameRow::AmbientImport, written, false);
+                if (found.status == name::RowResult::Status::Absent) {
+                    continue;
+                }
+                row.held         = true;
+                row.builtin      = found.builtin;
+                row.imported     = !found.builtin;
+                row.declarations = found.declarations;
+                return row;
+            }
+            case NameRow::Prelude: {
+                const name::RowResult found =
+                    names.importedRow(module, NameRow::Prelude, preludeName, false);
+                if (found.status != name::RowResult::Status::Held) {
+                    continue;
+                }
+                row.held         = true;
+                row.builtin      = true;
+                row.declarations = found.declarations;
+                return row;
+            }
+            default:
+                continue;
+            }
+        }
+        return row;
+    }
+
+    // ---- Use-site resolution and the records it writes -------------------------------------
+
+    struct TypeOracleAdapter final : TypeOracle {
+        Impl &self;
+        explicit TypeOracleAdapter(Impl &impl) : self(impl) {}
+        Type *typeOfExpression(
+            const gct::Node *expression, const Candidate * = nullptr,
+            const ConstantBindings * = nullptr) override {
+            const gct::node_ptr_t node = const_cast<gct::Node *>(expression);
+            return self.typeOfExpression(node);
+        }
+        Type *resolveType(
+            Type *type, const gct::Node *writtenAt, const Candidate * = nullptr,
+            const ConstantBindings * = nullptr) override {
+            return self.resolveTypeOf(type, writtenAt);
+        }
+    };
+
+    Type *exitTypeForCandidate(const Candidate &candidate) {
+        if (candidate.declaration != nullptr) {
+            const gct::Node *func = functionOfDeclaration(*candidate.declaration);
+            if (func != nullptr) {
+                if (Type *exit = exitTypeOfFunction(func); exit != nullptr) {
+                    return exit;
+                }
+            }
+        }
+        if (candidate.node != nullptr && candidate.node->type() == gct::NodeKind::FUNC) {
+            if (Type *exit = exitTypeOfFunction(candidate.node); exit != nullptr) {
+                return exit;
+            }
+        }
+        if (candidate.signature != nullptr && candidate.signature->hasExitType() &&
+            isConcrete(const_cast<Type *>(candidate.signature->exitType()))) {
+            return const_cast<Type *>(candidate.signature->exitType());
+        }
+        return nullptr;
+    }
+
+    /// The explicit types a TAPP node writes: positional TYPE children, with a written name
+    /// (`A = int`) making the use named and therefore undecided at this stage.
+    void fillExplicitTypes(const gct::node_ptr_t &tapp, TypeArgView &out) const {
+        if (tapp == nullptr) {
+            return;
+        }
+        if (tapp->size() > 0 && tapp->at(0) != nullptr &&
+            tapp->at(0)->type() == gct::NodeKind::TAPP) {
+            fillExplicitTypes(tapp->at(0), out);
+        }
+        for (size_t i = 1; i < tapp->size(); ++i) {
+            const gct::node_ptr_t &child = tapp->at(i);
+            if (child == nullptr) {
+                continue;
+            }
+            if (child->type() == gct::NodeKind::DATA && i + 1 < tapp->size()) {
+                out.named = true;
+                ++i;
+                continue;
+            }
+            if (child->type() == gct::NodeKind::TYPE) {
+                out.types.push_back(child->dataType());
+            } else {
+                out.named = true;
+            }
+        }
+    }
+
+    ArgView
+    argumentView(const gct::node_ptr_t &child, const std::optional<std::string> &name) const {
+        ArgView arg;
+        arg.node = child;
+        if (child == nullptr) {
+            arg.missing = true;
+            return arg;
+        }
+        arg.type = recordedTypeOf(child);
+        arg.name = name;
+        arg.left = child->type() == gct::NodeKind::SPRD;
+        ConstValue value;
+        if (literalConstant(child, value)) {
+            arg.literalData = true;
+            arg.value       = value;
+        }
+        return arg;
+    }
+
+    Resolution resolveSite(const UseSite &site) {
+        TypeOracleAdapter typeOracle(*this);
+        LiteralConditionOracle conditionOracle;
+        LiteralConstOracle constOracle;
+        ResolveEnv env;
+        env.user       = &module;
+        env.tree       = &tree;
+        env.names      = &names;
+        env.candidates = candidates;
+        env.conditions = &conditionOracle;
+        env.constants  = &constOracle;
+        env.types      = &typeOracle;
+        env.exitTypeOf = [](void *context, const Candidate &candidate) -> Type * {
+            return static_cast<Impl *>(context)->exitTypeForCandidate(candidate);
+        };
+        env.exitContext = this;
+        if (!site.localCandidates.empty()) {
+            ++resolverLocalRow_;
+        } else if (site.row.own) {
+            ++resolverModuleRow_;
+        } else if (site.row.imported) {
+            ++resolverImportRow_;
+        } else if (site.row.builtin) {
+            ++resolverPreludeRow_;
+        }
+        return resolveOverload(site, env);
+    }
+
+    void
+    recordResolution(const gct::node_ptr_t &node, UseSiteKind kind, const Resolution &resolution) {
+        ++resolverSites_;
+        resolverCandidates_ += resolution.candidates.size();
+        switch (kind) {
+        case UseSiteKind::Call:
+            ++resolverCalls_;
+            break;
+        case UseSiteKind::Value:
+            ++resolverValues_;
+            break;
+        case UseSiteKind::Predicate:
+            ++resolverPredicates_;
+            break;
+        case UseSiteKind::ExplicitTypeApplication:
+            ++resolverTapps_;
+            break;
+        case UseSiteKind::Operator:
+            break;
+        }
+        switch (resolution.status) {
+        case Resolution::Status::Selected:
+            ++resolverSelected_;
+            break;
+        case Resolution::Status::Undecided:
+            ++resolverUndecided_;
+            break;
+        case Resolution::Status::NoMatch:
+            ++resolverNoMatch_;
+            break;
+        case Resolution::Status::Ambiguous:
+            ++resolverAmbiguous_;
+            break;
+        case Resolution::Status::UnmetCondition:
+            ++resolverUnmet_;
+            break;
+        }
+        if (resolution.pending) {
+            ++resolverPending_;
+        }
+        if (const Candidate *candidate = resolution.selectedCandidate(); candidate != nullptr) {
+            gct::TypedTree::SelectedDecl selected;
+            const auto identity = [&]() -> const void * {
+                if (candidate->nativeRule != nullptr) {
+                    return candidate->nativeRule;
+                }
+                if (candidate->declaration != nullptr) {
+                    return candidate->declaration;
+                }
+                return candidate->node;
+            };
+            switch (candidate->form) {
+            case Candidate::Form::CamelFunction:
+            case Candidate::Form::NativeFunction:
+                selected.kind        = gct::TypedTree::SelectedDecl::Kind::Function;
+                selected.declaration = identity();
+                break;
+            case Candidate::Form::CamelGeneric:
+            case Candidate::Form::NativeGeneric:
+                selected.kind        = gct::TypedTree::SelectedDecl::Kind::Template;
+                selected.declaration = identity();
+                break;
+            case Candidate::Form::OperatorRule:
+                selected.kind = gct::TypedTree::SelectedDecl::Kind::Rule;
+                selected.declaration =
+                    candidate->nativeRule != nullptr ? candidate->nativeRule : identity();
+                break;
+            case Candidate::Form::OperatorGroup:
+                selected.kind        = gct::TypedTree::SelectedDecl::Kind::Operator;
+                selected.declaration = candidate->operGroup != nullptr
+                                           ? static_cast<const void *>(candidate->operGroup)
+                                           : identity();
+                break;
+            }
+            if (kind == UseSiteKind::Operator) {
+                selected.resolvedOperator = resolution.resolvedOperator;
+            }
+            recordSelected(node, selected);
+            recordPending(node, resolution.pending);
+        } else if (resolution.pending) {
+            recordPending(node, true);
+        }
+        // A selected call records the result type this stage can state; a condition's predicate
+        // call records its selection only, in the private overlay.
+        if (kind != UseSiteKind::Predicate && resolution.resultType != nullptr) {
+            recordType(node, resolution.resultType);
+        }
+    }
+
     // ---- The exit type of a function whose body is not built yet ----------------------------
 
     /// The FUNC node of a top-level declaration's body. The name table keeps the declaration (the
@@ -541,6 +947,13 @@ struct TypeChecker::Impl {
         }
         if (func == nullptr) {
             camel::utils::phase::count("typecheck.function.body_pair_miss", 1);
+            std::string detail = "typecheck.function.body_pair_miss.";
+            detail += decl.module != nullptr ? decl.module->name() : std::string();
+            detail += "::";
+            detail += decl.name;
+            camel::utils::phase::count(detail, 1);
+        } else {
+            camel::utils::phase::count("typecheck.function.body_pair_ok", 1);
         }
         bodyOfDecl_[&decl] = func;
         return func;
@@ -617,7 +1030,8 @@ struct TypeChecker::Impl {
                 statement->exitType() == ExitType::Return) {
                 // A function body's direct `return` gives the body's value; nothing after it is
                 // reached. A value statement before it is a statement whose value is dropped.
-                add(statement->size() > 0 ? recordedTypeOf(statement->at(0)) : Type::Void());
+                add(dropsBodyValue || statement->size() == 0 ? Type::Void()
+                                                             : recordedTypeOf(statement->at(0)));
                 returned = true;
                 break;
             }
@@ -722,7 +1136,10 @@ struct TypeChecker::Impl {
     /// No declaration is bound (the body check is the callee's own scope, not a statement of the
     /// caller's block), no diagnostic is raised and no graph is built.
     void checkFunctionBody(const gct::Node *func) {
-        if (func == nullptr || func->type() != gct::NodeKind::FUNC) {
+        // Only a named function's body is checked here: an unnamed lambda's dropped value is a
+        // position its caller writes and this private check has no caller position to read, so
+        // the normal walk keeps that case.
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || func->name().empty()) {
             return;
         }
         if (func->nativeDeclaration() || func->size() < 2 || func->ruleBinding()) {
@@ -746,7 +1163,9 @@ struct TypeChecker::Impl {
     /// answer when it was walked, and a body not yet walked is checked into the overlay first.
     /// No graph is built, no builder is called, and no body the normal pass walked is rewritten.
     Type *exitTypeOfFunction(const gct::Node *func) {
-        if (func == nullptr || func->type() != gct::NodeKind::FUNC) {
+        // The on-demand route serves named functions; an unnamed lambda is reached through the
+        // normal walk that knows the position whose value it drops, never through this cache.
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || func->name().empty()) {
             return nullptr;
         }
         Type *declared =
@@ -1017,6 +1436,9 @@ struct TypeChecker::Impl {
         if (scopes_.empty()) {
             if (!atRootLevel_) {
                 moduleShadows_.insert(name);
+                if (!node->nativeDeclaration() && !node->ruleBinding()) {
+                    addOverloadNode(moduleShadowOverloads_[name], node);
+                }
             }
             return;
         }
@@ -1030,6 +1452,9 @@ struct TypeChecker::Impl {
                             !funcType->hasExitType() || !isConcrete(funcType->exitType()) ||
                             node->size() > 2;
         scopes_.back().functions[name] = shadow ? nullptr : declared;
+        if (!node->nativeDeclaration() && !node->ruleBinding()) {
+            addOverloadNode(scopes_.back().overloads[name], node);
+        }
     }
 
     /// The type of a name the module's own declarations answer for, when the table names it and
@@ -1625,6 +2050,127 @@ struct TypeChecker::Impl {
     /// The compiler's own reads -- an operator by id, a built-in operator's name, an operator
     /// group's name, a DREF that states type arguments -- and the names this coverage cannot type
     /// are left unrecorded.
+    /// A call (`Builder::visitLinkNode`): the callee and arguments keep the walk they had; after
+    /// them the use site is resolved and its selection recorded. A call written inside a `when`
+    /// condition is a predicate use; an operator callee stays for the operator path.
+    void walkLink(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            const bool childBody =
+                node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+            walk(node->at(i), Place{nullptr, childBody, place.declaredExit, false});
+        }
+        if (node->size() == 0) {
+            return;
+        }
+        gct::node_ptr_t callee          = node->at(0);
+        const gct::node_ptr_t *withNode = nullptr;
+        gct::node_ptr_t target          = callee;
+        if (target != nullptr && target->type() == gct::NodeKind::WITH) {
+            withNode = &callee;
+            target   = target->size() > 0 ? target->at(0) : nullptr;
+        }
+        const gct::node_ptr_t *tapp = nullptr;
+        if (target != nullptr && target->type() == gct::NodeKind::TAPP) {
+            tapp = &target;
+        }
+        const gct::node_ptr_t named = tapp != nullptr ? (*tapp)->at(0) : target;
+        if (named == nullptr || named->type() != gct::NodeKind::DREF) {
+            return;
+        }
+        const std::string &name = named->name();
+        if (name.empty() || tree.operRefOf(named).has_value() ||
+            name.starts_with(camel::core::kBuiltinPrefix) ||
+            camel::core::isOverloadableOperatorGroup(name) || isOperatorName(name) ||
+            tree.typeArgsOf(named) != nullptr) {
+            return;
+        }
+        const bool predicate = conditionOwner_ != nullptr;
+        if (predicate && tapp == nullptr) {
+            // A `when` condition's operator call is the operator path's.
+            return;
+        }
+        UseSite site;
+        site.kind       = predicate ? UseSiteKind::Predicate : UseSiteKind::Call;
+        site.node       = node;
+        site.callee     = target;
+        site.name       = name;
+        site.tree       = &tree;
+        site.row        = rowForName(name, site.localCandidates);
+        site.expected   = place.expected;
+        site.expectedAt = node;
+        site.whenOwner  = conditionOwner_;
+        if (tapp != nullptr) {
+            fillExplicitTypes(*tapp, site.explicitTypes);
+        }
+        if (withNode != nullptr) {
+            const std::vector<std::optional<std::string>> *withNames =
+                tree.argumentNamesOf(*withNode);
+            for (size_t i = 1; i < (*withNode)->size(); ++i) {
+                std::optional<std::string> written;
+                if (withNames != nullptr && i - 1 < withNames->size()) {
+                    written = (*withNames)[i - 1];
+                }
+                site.withArgs.push_back(argumentView((*withNode)->at(i), written));
+            }
+        }
+        const std::vector<std::optional<std::string>> *names = tree.argumentNamesOf(node);
+        for (size_t i = 1; i < node->size(); ++i) {
+            std::optional<std::string> written;
+            if (names != nullptr && i - 1 < names->size()) {
+                written = (*names)[i - 1];
+            }
+            site.normArgs.push_back(argumentView(node->at(i), written));
+        }
+        const Resolution resolution = resolveSite(site);
+        recordResolution(node, site.kind, resolution);
+    }
+
+    /// An explicit type application (`Builder::visitTypeApplication`): its callee and type
+    /// children keep the walk they had, then the application is resolved as a template use.
+    void walkTApp(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            const bool childBody =
+                node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+            walk(node->at(i), Place{nullptr, childBody, place.declaredExit, false});
+        }
+        if (node->size() == 0) {
+            return;
+        }
+        gct::node_ptr_t named = node->at(0);
+        while (named != nullptr && named->type() == gct::NodeKind::TAPP && named->size() > 0) {
+            named = named->at(0);
+        }
+        if (named == nullptr || named->type() != gct::NodeKind::DREF) {
+            return;
+        }
+        const std::string &name = named->name();
+        if (name.empty() || tree.operRefOf(named).has_value() ||
+            name.starts_with(camel::core::kBuiltinPrefix) ||
+            camel::core::isOverloadableOperatorGroup(name) || isOperatorName(name) ||
+            tree.typeArgsOf(named) != nullptr) {
+            return;
+        }
+        UseSite site;
+        site.kind       = UseSiteKind::ExplicitTypeApplication;
+        site.node       = node;
+        site.callee     = node->at(0);
+        site.name       = name;
+        site.tree       = &tree;
+        site.row        = rowForName(name, site.localCandidates);
+        site.expected   = place.expected;
+        site.expectedAt = node;
+        site.whenOwner  = conditionOwner_;
+        fillExplicitTypes(node, site.explicitTypes);
+        const Resolution resolution = resolveSite(site);
+        recordResolution(node, site.kind, resolution);
+    }
+
     void walkDRef(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -1644,6 +2190,19 @@ struct TypeChecker::Impl {
         }
         if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
             recordBinding(node, binding->record);
+        }
+        if (conditionOwner_ == nullptr && place.expected != nullptr) {
+            UseSite site;
+            site.kind                   = UseSiteKind::Value;
+            site.node                   = node;
+            site.callee                 = node;
+            site.name                   = written;
+            site.tree                   = &tree;
+            site.row                    = rowForName(written, site.localCandidates);
+            site.expected               = place.expected;
+            site.expectedAt             = node;
+            const Resolution resolution = resolveSite(site);
+            recordResolution(node, site.kind, resolution);
         }
     }
 
@@ -1741,6 +2300,9 @@ struct TypeChecker::Impl {
                 // The ordinary graphs of a block registered in the root's own scopes: a rule's
                 // binding function is one of them (it is not a template), a generic is not.
                 moduleShadows_.insert(name);
+                if (!child->ruleBinding()) {
+                    addOverloadNode(moduleShadowOverloads_[name], child);
+                }
                 continue;
             }
             if (child->ruleBinding()) {
@@ -1756,6 +2318,7 @@ struct TypeChecker::Impl {
                 (declared != nullptr && camel::core::type::containsTypeVar(declared));
             if (generic) {
                 scopes_.back().templates.insert(name);
+                addOverloadNode(scopes_.back().overloads[name], child);
             }
         }
     }
@@ -1948,12 +2511,39 @@ struct TypeChecker::Impl {
 
     /// Function declarations and lambdas. A generic template's body is checked when it is
     /// instantiated; a rule's binding function is a value the rule's own selection makes.
+    /// A declaration's `when` condition: walked in the declaration's context, in the private
+    /// overlay so no type or expectation record reaches the graph builder, with only predicate
+    /// selections recorded where the condition asks a predicate. It never binds a value or expands
+    /// a template.
+    void walkConditionOf(const gct::node_ptr_t &owner) {
+        if (owner == nullptr) {
+            return;
+        }
+        const auto *when = tree.whenOf(owner);
+        if (when == nullptr || when->condition == nullptr) {
+            return;
+        }
+        const gct::Node *outerOwner                   = conditionOwner_;
+        const std::vector<std::string> outerNamespace = namespacePath_;
+        conditionOwner_                               = owner;
+        ++overlayDepth_;
+        {
+            ScopeGuard scope(*this);
+            namespacePath_ = namespacesOf(owner);
+            walk(when->condition, Place{});
+        }
+        --overlayDepth_;
+        namespacePath_  = outerNamespace;
+        conditionOwner_ = outerOwner;
+    }
+
     void walkFunction(const gct::node_ptr_t &node, Type *position) {
         // The declaration is read where its statement stands: from there on the name means this
         // function in the scope around it (a block's generic templates were hoisted when the block
         // was entered). A top-level function is the name table's.
         bindFunctionDeclaration(node);
         if (node->nativeDeclaration() || node->size() < 2 || node->ruleBinding()) {
+            walkConditionOf(node);
             return;
         }
         Type *declared = node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
@@ -1961,6 +2551,7 @@ struct TypeChecker::Impl {
         if (funcType == nullptr || !isConcrete(declared) || funcType->hasRest() ||
             funcType->hasConstas() || funcType->hasWithRest() ||
             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr) {
+            walkConditionOf(node);
             return;
         }
         if (node->name().empty()) {
@@ -1987,6 +2578,10 @@ struct TypeChecker::Impl {
         auto &started        = functionFacts_[node];
         started.state        = FunctionFacts::State::Checking;
         started.sawRecursion = false;
+        // The declaration's condition is read while the body is on the stack too: a predicate it
+        // asks may resolve a call whose result type reaches this function, and that read has to
+        // see the `Checking` fact to mark the recursion.
+        walkConditionOf(node);
         walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
@@ -2326,6 +2921,12 @@ struct TypeChecker::Impl {
         case gct::NodeKind::DREF:
             walkDRef(node, place);
             return;
+        case gct::NodeKind::LINK:
+            walkLink(node, place);
+            return;
+        case gct::NodeKind::TAPP:
+            walkTApp(node, place);
+            return;
         case gct::NodeKind::ACCS:
             walkAccs(node, place);
             return;
@@ -2442,6 +3043,22 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.typeof.resolved", typeofResolved_);
         camel::utils::phase::count("typecheck.typeof.unknown", typeofUnknown_);
         camel::utils::phase::count("typecheck.typeof.overlay_walks", typeofOverlayWalks_);
+        camel::utils::phase::count("typecheck.overload.sites", resolverSites_);
+        camel::utils::phase::count("typecheck.overload.candidates", resolverCandidates_);
+        camel::utils::phase::count("typecheck.overload.selected", resolverSelected_);
+        camel::utils::phase::count("typecheck.overload.pending", resolverPending_);
+        camel::utils::phase::count("typecheck.overload.undecided", resolverUndecided_);
+        camel::utils::phase::count("typecheck.overload.no_match", resolverNoMatch_);
+        camel::utils::phase::count("typecheck.overload.ambiguous", resolverAmbiguous_);
+        camel::utils::phase::count("typecheck.overload.unmet_condition", resolverUnmet_);
+        camel::utils::phase::count("typecheck.overload.call", resolverCalls_);
+        camel::utils::phase::count("typecheck.overload.value", resolverValues_);
+        camel::utils::phase::count("typecheck.overload.predicate", resolverPredicates_);
+        camel::utils::phase::count("typecheck.overload.type_application", resolverTapps_);
+        camel::utils::phase::count("typecheck.overload.local_row", resolverLocalRow_);
+        camel::utils::phase::count("typecheck.overload.module_row", resolverModuleRow_);
+        camel::utils::phase::count("typecheck.overload.import_row", resolverImportRow_);
+        camel::utils::phase::count("typecheck.overload.prelude_row", resolverPreludeRow_);
     }
 };
 
