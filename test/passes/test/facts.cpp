@@ -418,90 +418,126 @@ std::set<Store *> storesOf(const Program &program, GCGraph *root) {
     return stores;
 }
 
-/// Resolves an entry's anchors against the program now: the graph of the same identity, or
-/// nullopt when one of the graphs has gone. `present` says whether every named node still exists.
-std::optional<std::vector<Anchor>> anchorsNow(
-    const StoredFact &fact, const std::unordered_map<GraphId, GCGraph *> &byId, bool &present) {
+/// One fact the seed pass stored: the kind, the GraphId and node of each anchor, and the target
+/// hash. The seed names the core kinds it computes, and computing them keeps the facts they read
+/// (core.arrangeable, core.calls, core.constant, core.controlRegions, core.sequenceUse,
+/// core.targets): those are seeded facts too. The shared store holds more by the time the check
+/// reads it -- facts about graph objects a pass has replaced, graphs it has dropped, and facts a
+/// pass stored itself -- and the check asks only about the facts the seed left.
+struct SeededFact {
+    KindId kind = kNoKind;
+    std::vector<std::pair<GraphId, NodeId>> anchors;
+    std::uint64_t target = 0;
+};
+
+std::vector<SeededFact> &seededFacts() {
+    static std::vector<SeededFact> facts;
+    return facts;
+}
+
+/// Where a seeded fact stands against the program now: the store that holds its graph, its anchors
+/// on the graphs the program has now (the graph of the same GraphId), and whether every node it
+/// names still exists. `graphs` is false when the program no longer has one of the graphs. A graph
+/// a rewrite changed is a new graph object (facts.cpp#sameAnchors matches the object, not the
+/// identity): the fact the seed stored is about the old object, and the new graph holds none of
+/// the seed's facts unless something computed them again.
+struct Placed {
+    Store *store        = nullptr;
     std::vector<Anchor> anchors;
-    present = true;
-    for (const Anchor &anchor : fact.anchors) {
-        const auto *seen = dynamic_cast<const GCGraph *>(anchor.graph);
-        if (seen == nullptr) {
-            return std::nullopt;
-        }
-        const auto it = byId.find(seen->id());
+    bool graphs         = true;
+    bool present        = true;
+};
+
+Placed placedNow(
+    const SeededFact &fact, const std::unordered_map<GraphId, GCGraph *> &byId) {
+    Placed placed;
+    for (const auto &[id, node] : fact.anchors) {
+        const auto it = byId.find(id);
         if (it == byId.end()) {
-            return std::nullopt;
+            placed.graphs = false;
+            return placed;
         }
-        anchors.push_back(Anchor{it->second, anchor.node});
-        if (anchor.node != kWholeGraph && !it->second->view().contains(anchor.node)) {
-            present = false;
+        placed.anchors.push_back(Anchor{it->second, node});
+        if (node != kWholeGraph && !it->second->view().contains(node)) {
+            placed.present = false;
         }
     }
-    if (anchors.empty()) {
-        return std::nullopt;
+    if (placed.anchors.empty()) {
+        placed.graphs = false;
+        return placed;
     }
-    return anchors;
+    placed.store = storeHolding(*placed.anchors[0].graph);
+    return placed;
 }
 
 struct Tally {
-    size_t valid = 0, revalidated = 0, stale = 0;
+    size_t valid = 0, revalidated = 0, stale = 0, gone = 0;
 };
 
-/// Reads every stored fact against the program of `root`, prints the tallies and returns the
-/// number of facts about graphs the program no longer has.
-size_t tally(
-    std::ostream &os, const Program &program, GCGraph *root, std::string_view prefix) {
-    const auto byId = graphsById(program, root);
+/// The tallies of a scan of the seeded facts: per graph and per kind. `gone` counts the seeded
+/// facts the program cannot answer now: its graph is gone, or the node it names, or the store holds
+/// no fact for the anchor the program has (a fact the store did not carry to the graph the program
+/// has now, or a kind that holds no fact for that node now).
+struct Scan {
     std::map<std::string, Tally> perGraph;
     std::map<std::pair<std::string, std::string>, Tally> perKind;
     size_t gone = 0;
-    for (Store *store : storesOf(program, root)) {
-        store->forEach([&](const StoredFact &fact) {
-            bool present = true;
-            const auto anchors = anchorsNow(fact, byId, present);
-            if (!anchors) {
-                ++gone;
-                return;
-            }
-            const auto *anchoredGraph = dynamic_cast<const GCGraph *>(anchors->at(0).graph);
-            const std::string graphName =
-                anchoredGraph != nullptr ? anchoredGraph->name() : std::string("?");
-            const std::string kindName  = kindInfo(fact.kind).key;
-            Tally &t                    = perGraph[graphName];
-            Tally &k                    = perKind[{graphName, kindName}];
-            const auto bump             = [&](size_t Tally::*field) {
-                ++(t.*field);
-                ++(k.*field);
-            };
-            if (!present) {
-                bump(&Tally::stale);
-                return;
-            }
-            switch (store->probe(fact.kind, *anchors, fact.target)) {
-            case Status::Valid:
-                bump(&Tally::valid);
-                break;
-            case Status::Revalidated:
-                bump(&Tally::revalidated);
-                break;
-            default:
-                bump(&Tally::stale);
-                break;
-            }
-        });
+};
+
+/// Reads every seeded fact against the program of `root` and prints the tallies of what the reads
+/// find: valid, revalidated (a revision moved, what the computation reported did not), stale (the
+/// stamp no longer matches: a consumer computes it again) and gone (no fact for the program now).
+Scan tally(std::ostream &os, const Program &program, GCGraph *root, std::string_view prefix) {
+    const auto byId = graphsById(program, root);
+    Scan scan;
+    for (const SeededFact &fact : seededFacts()) {
+        const Placed placed = placedNow(fact, byId);
+        if (!placed.graphs || placed.store == nullptr) {
+            ++scan.gone;
+            continue;
+        }
+        const auto *anchoredGraph = dynamic_cast<const GCGraph *>(placed.anchors.at(0).graph);
+        const std::string graphName =
+            anchoredGraph != nullptr ? anchoredGraph->name() : std::string("?");
+        const std::string kindName              = kindInfo(fact.kind).key;
+        Tally &t                                = scan.perGraph[graphName];
+        Tally &k                                = scan.perKind[{graphName, kindName}];
+        const auto bump                         = [&](size_t Tally::*field) {
+            ++(t.*field);
+            ++(k.*field);
+        };
+        if (!placed.present) {
+            bump(&Tally::gone);
+            ++scan.gone;
+            continue;
+        }
+        switch (placed.store->probe(fact.kind, placed.anchors, fact.target)) {
+        case Status::Valid:
+            bump(&Tally::valid);
+            break;
+        case Status::Revalidated:
+            bump(&Tally::revalidated);
+            break;
+        case Status::Stale:
+            bump(&Tally::stale);
+            break;
+        default:
+            bump(&Tally::gone);
+            ++scan.gone;
+            break;
+        }
     }
-    for (const auto &[name, t] : perGraph) {
+    for (const auto &[name, t] : scan.perGraph) {
         os << std::format(
-            "FACTS {} {} valid={} revalidated={} stale={}\n",
-            prefix, name, t.valid, t.revalidated, t.stale);
+            "FACTS {} {} valid={} revalidated={} stale={} gone={}\n",
+            prefix, name, t.valid, t.revalidated, t.stale, t.gone);
     }
-    for (const auto &[key, t] : perKind) {
+    for (const auto &[key, t] : scan.perKind) {
         os << std::format(
-            "FACTS {} kind {} {} valid={} revalidated={} stale={}\n",
-            prefix, key.first, key.second, t.valid, t.revalidated, t.stale);
+            "FACTS {} kind {} {} valid={} revalidated={} stale={} gone={}\n",
+            prefix, key.first, key.second, t.valid, t.revalidated, t.stale, t.gone);
     }
-    return gone;
+    return scan;
 }
 
 const std::vector<KindId> &seededKinds() {
@@ -571,12 +607,43 @@ FactLoadRulesTestPass::apply(const camel::runtime::Program *program, std::ostrea
 const camel::runtime::Program *
 FactSeedTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
     seedCore(*program);
-    std::map<std::string, size_t> perKind;
+    // Record the facts the seed left for the check: every stored fact, the kinds the seed named
+    // and the kinds computing them kept. The shared store is not only these by the time the check
+    // reads it (a pass replaces graphs, drops graphs and stores facts of its own), so the check
+    // asks about this record and not about whatever the store holds then.
+    seededFacts().clear();
+    std::map<std::string, size_t> perGraph;
     for (Store *store : storesOf(*program, program->root())) {
-        store->forEach([&](const StoredFact &fact) { ++perKind[kindInfo(fact.kind).key]; });
+        store->forEach([&](const StoredFact &fact) {
+            SeededFact seeded;
+            seeded.kind   = fact.kind;
+            seeded.target = fact.target;
+            for (const Anchor &anchor : fact.anchors) {
+                const auto *graph = dynamic_cast<const GCGraph *>(anchor.graph);
+                seeded.anchors.emplace_back(
+                    graph != nullptr ? graph->id() : kInvalidGraphId, anchor.node);
+            }
+            seededFacts().push_back(std::move(seeded));
+        });
+    }
+    std::map<std::string, size_t> perKind;
+    const auto byId = graphsById(*program, program->root());
+    for (const SeededFact &fact : seededFacts()) {
+        ++perKind[kindInfo(fact.kind).key];
+        const Placed placed = placedNow(fact, byId);
+        if (placed.anchors.empty()) {
+            continue;
+        }
+        const auto *graph = dynamic_cast<const GCGraph *>(placed.anchors[0].graph);
+        if (graph != nullptr) {
+            ++perGraph[graph->name()];
+        }
     }
     for (const auto &[kind, n] : perKind) {
         os << "FACTS seeded " << kind << " " << n << "\n";
+    }
+    for (const auto &[name, n] : perGraph) {
+        os << "FACTS seeded graph " << name << " " << n << "\n";
     }
     os << std::format(
         "FACTS epoch seed={}\n", camel::core::OperatorTable::instance().declarationEpoch());
@@ -590,70 +657,97 @@ FactCheckTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     os << std::format(
         "FACTS epoch check={}\n", camel::core::OperatorTable::instance().declarationEpoch());
     context_->collectRuntimeGraphs();
-    const size_t gone = tally(os, *program, graph, "graph");
-    os << "FACTS gone " << gone << "\n";
+    const Scan scan = tally(os, *program, graph, "graph");
+    os << "FACTS gone " << scan.gone << "\n";
     printRevisions(os, *program, graph, "check");
 
-    std::map<std::string, size_t> storedBefore;
-    for (Store *store : storesOf(*program, graph)) {
-        store->forEach([&](const StoredFact &fact) {
-            ++storedBefore[kindInfo(fact.kind).key];
-        });
+    std::map<std::string, size_t> validBefore;
+    for (const auto &[key, t] : scan.perKind) {
+        validBefore[key.second] += t.valid + t.revalidated;
     }
     std::map<Store *, Counts> before;
     for (Store *store : storesOf(*program, graph)) {
         before[store] = store->counts();
     }
     const auto started = std::chrono::steady_clock::now();
+    const auto byId   = graphsById(*program, graph);
     seedCore(*program);
+    // Compute again every seeded fact the program can still answer: the kinds the seed names on
+    // every graph, the recorded facts whose graph and node the program still has (the kinds
+    // computing the seed's kinds kept, and any node `seedCore` did not reach).
+    for (const SeededFact &fact : seededFacts()) {
+        const Placed placed = placedNow(fact, byId);
+        if (!placed.graphs || !placed.present || placed.store == nullptr) {
+            continue;
+        }
+        try {
+            (void)placed.store->obtainValue(fact.kind, placed.anchors, fact.target);
+        } catch (const std::exception &) {
+            // A kind that refuses this anchor has no fact on it; the fact stays unreadable.
+        }
+    }
     const std::chrono::duration<double, std::micro> elapsed =
         std::chrono::steady_clock::now() - started;
     size_t computed = 0, puts = 0;
-    std::map<std::string, size_t> storedAfter;
     for (Store *store : storesOf(*program, graph)) {
         const Counts after = store->counts();
         const Counts was   = before.count(store) ? before.at(store) : Counts{};
         computed += after.computed - was.computed;
         puts += after.puts - was.puts;
-        store->forEach([&](const StoredFact &fact) {
-            ++storedAfter[kindInfo(fact.kind).key];
-        });
     }
     os << "FACTS recomputed " << computed << "\n";
-    os << std::format("FACTS recompute us={:.1f} calls={} stored={}\n", elapsed.count(), computed, puts);
-    for (const auto &[kind, n] : storedAfter) {
-        const auto was = storedBefore.find(kind);
-        const size_t had = was == storedBefore.end() ? 0 : was->second;
-        if (n != had) {
-            os << std::format("FACTS recomputed kind {} {}\n", kind, n - had);
-        }
-    }
+    os << std::format(
+        "FACTS recompute us={:.1f} calls={} stored={}\n", elapsed.count(), computed, puts);
 
-    const auto byId = graphsById(*program, graph);
-    size_t equal = 0, differ = 0, readableValid = 0, readableStale = 0, unreadable = 0;
-    for (Store *store : storesOf(*program, graph)) {
-        std::vector<StoredFact> stored;
-        store->forEach([&](const StoredFact &fact) { stored.push_back(fact); });
-        for (const StoredFact &fact : stored) {
-            bool present = true;
-            const auto anchors = anchorsNow(fact, byId, present);
-            if (!anchors || !present) {
-                ++unreadable;
-                continue;
-            }
-            const Status status = store->probe(fact.kind, *anchors, fact.target);
-            if (status == Status::Valid || status == Status::Revalidated) {
-                ++readableValid;
-            } else {
-                ++readableStale;
-            }
-            if (const auto same = store->verify(fact.kind, *anchors)) {
-                ++(*same ? equal : differ);
-            }
+    // Every seeded fact the program can still answer must read valid now: what the tally found
+    // stale was computed again above, and a fact whose graph or node is gone, or whose kind holds
+    // no fact for what the graph has now, is gone (there is nothing a consumer can read). This is
+    // the no-silent-staleness check for the facts the seed left behind.
+    size_t equal = 0, differ = 0;
+    size_t afterValid = 0, afterStale = 0, afterGone = 0;
+    std::map<std::string, size_t> validAfter;
+    for (const SeededFact &fact : seededFacts()) {
+        const Placed placed = placedNow(fact, byId);
+        if (!placed.graphs || placed.store == nullptr) {
+            ++afterGone;
+            continue;
+        }
+        const auto *anchoredGraph = dynamic_cast<const GCGraph *>(placed.anchors.at(0).graph);
+        const std::string graphName =
+            anchoredGraph != nullptr ? anchoredGraph->name() : std::string("?");
+        const std::string kindName = kindInfo(fact.kind).key;
+        const NodeId node          = fact.anchors.at(0).second;
+        if (!placed.present) {
+            ++afterGone;
+            continue;
+        }
+        switch (placed.store->probe(fact.kind, placed.anchors, fact.target)) {
+        case Status::Valid:
+        case Status::Revalidated:
+            ++afterValid;
+            ++validAfter[kindName];
+            break;
+        case Status::Stale:
+            ++afterStale;
+            os << std::format("FACTS after stale {} {} {}\n", graphName, kindName, node);
+            break;
+        default:
+            ++afterGone;
+            os << std::format("FACTS after gone {} {} {}\n", graphName, kindName, node);
+            break;
+        }
+        if (const auto same = placed.store->verify(fact.kind, placed.anchors)) {
+            ++(*same ? equal : differ);
         }
     }
     os << std::format(
-        "FACTS after recompute valid={} stale={} gone={}\n", readableValid, readableStale, unreadable);
+        "FACTS after recompute valid={} stale={} gone={}\n", afterValid, afterStale, afterGone);
+    for (const auto &[kind, n] : validAfter) {
+        const size_t had = validBefore.count(kind) ? validBefore.at(kind) : 0;
+        if (n > had) {
+            os << std::format("FACTS recomputed kind {} {}\n", kind, n - had);
+        }
+    }
     os << std::format("FACTS verify equal={} differ={}\n", equal, differ);
     Counts total;
     for (Store *store : storesOf(*program, graph)) {
