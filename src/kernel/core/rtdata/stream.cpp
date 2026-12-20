@@ -18,8 +18,8 @@ Stream *Stream::createSequenceAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
-            Stream *stream        = new (mem) Stream(Form::Sequence, source);
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Sequence, memorySource);
             stream->sequence_     = source;
             stream->sequenceType_ = sourceType;
             stream->elemType_     = elemType;
@@ -43,8 +43,8 @@ Stream *Stream::createRegionAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
-            Stream *stream       = new (mem) Stream(Form::Region, source);
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Region, memorySource);
             stream->program_     = program;
             stream->graphId_     = graph;
             stream->construct_   = construct;
@@ -76,8 +76,8 @@ Stream *Stream::createJoinAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
-            Stream *stream       = new (mem) Stream(Form::Join, source);
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Join, memorySource);
             stream->program_     = program;
             stream->graphId_     = graph;
             stream->construct_   = construct;
@@ -111,8 +111,8 @@ Stream *Stream::createTryAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
-            Stream *stream        = new (mem) Stream(Form::Try, source);
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Try, memorySource);
             stream->child_        = child;
             stream->elemType_     = elemType;
             stream->boxesNormals_ = boxesNormals;
@@ -134,8 +134,8 @@ Stream *Stream::createFailedAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
-            Stream *stream    = new (mem) Stream(Form::Failed, source);
+        [&](void *mem, camel::core::rtdata::MemorySource memorySource) -> Stream * {
+            Stream *stream    = new (mem) Stream(Form::Failed, memorySource);
             stream->error_    = errorElement;
             stream->elemType_ = elemType;
             return stream;
