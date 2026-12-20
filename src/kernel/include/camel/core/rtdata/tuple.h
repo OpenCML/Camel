@@ -112,7 +112,7 @@ class Tuple : public rtdata::Object {
             alignof(Tuple),
             [&](void *memory) -> Tuple * {
                 Tuple *t = new (memory) Tuple(slotCount);
-                std::fill(t->data_, t->data_ + slotCount, NullSlot);
+                rtdata::initializeSlots(t->data_, slotCount);
                 return t;
             },
             allocator);
@@ -123,7 +123,7 @@ class Tuple : public rtdata::Object {
     /// must be large enough for `allocSize(slotCount)` and aligned for this class.
     static Tuple *initInPlace(void *memory, size_t slotCount) {
         Tuple *t = new (memory) Tuple(slotCount);
-        std::fill(t->data_, t->data_ + slotCount, NullSlot);
+        rtdata::initializeSlots(t->data_, slotCount);
         return t;
     }
 

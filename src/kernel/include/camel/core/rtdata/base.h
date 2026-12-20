@@ -10,6 +10,7 @@
 #include "camel/core/type.h"
 #include "camel/utils/brpred.h"
 
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cstdint>
@@ -27,6 +28,14 @@ class Block;
 }
 
 namespace camel::core::rtdata {
+
+/// A new value's slots start empty. A setter reads the slot it replaces to release the reference
+/// it held, and the allocator may hand back memory that held a dead object; filling the slots
+/// before any setter runs keeps a fresh object from reading that memory
+/// (rtdata/variant.cpp#Variant::set).
+inline void initializeSlots(slot_t *slots, size_t count) noexcept {
+    std::fill(slots, slots + count, NullSlot);
+}
 
 /// The kinds of value the design names (section 1.3), one byte in the object header: what a
 /// release and a copy read instead of a virtual call, and what a size lookup goes by -- the kind

@@ -55,7 +55,11 @@ class Variant : public Object {
             site,
             allocSize(fieldCount),
             alignof(Variant),
-            [&](void *memory) -> Variant * { return new (memory) Variant(tag, fieldCount); },
+            [&](void *memory) -> Variant * {
+                Variant *variant = new (memory) Variant(tag, fieldCount);
+                initializeSlots(variant->data_, fieldCount);
+                return variant;
+            },
             allocator);
     }
 
