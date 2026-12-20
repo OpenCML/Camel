@@ -90,43 +90,66 @@ void Array::reportHostAccess(std::string_view op) const {
 }
 
 Array *Array::create(camel::core::mm::IAllocator &allocator, size_t initSize) {
-    return createSlots(allocator, initSize, std::max(initSize, kInlineSlots));
+    return createAt(std::source_location{}, allocator, initSize);
+}
+
+Array *Array::createAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator, size_t initSize) {
+    return createSlots(site, allocator, initSize, std::max(initSize, kInlineSlots));
 }
 
 Array *Array::create(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
     std::span<const int64_t> extents, bool zeroInit) {
+    return createAt(std::source_location{}, allocator, arrayType, extents, zeroInit);
+}
+
+Array *Array::createAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::ArrayType *arrayType, std::span<const int64_t> extents, bool zeroInit) {
     const uint64_t numel = checkedNumel(extents);
     const type::Type *elemType = arrayType != nullptr ? arrayType->elemType() : nullptr;
     const TypeCode elemCode    = elemType != nullptr ? elemType->code() : TypeCode::Void;
     const type::ArrayStorage storage = type::arrayStorageFor(elemType);
 
     if (storage == type::ArrayStorage::Slots) {
-        Array *array = createSlotsRank(allocator, extents, static_cast<size_t>(numel));
+        Array *array = createSlotsRank(site, allocator, extents, static_cast<size_t>(numel));
         array->elemTypeCode_ = elemCode;
         array->elemType_     = elemType;
         return array;
     }
 
-    return createCompact(allocator, elemType, extents, nullptr, 0, zeroInit, false);
+    return createCompact(site, allocator, elemType, extents, nullptr, 0, zeroInit, false);
 }
 
 Array *Array::create(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, size_t size,
     bool zeroInit) {
+    return createAt(std::source_location{}, allocator, arrayType, size, zeroInit);
+}
+
+Array *Array::createAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::ArrayType *arrayType, size_t size, bool zeroInit) {
     const int64_t extent = static_cast<int64_t>(size);
-    return create(allocator, arrayType, std::span<const int64_t>(&extent, 1), zeroInit);
+    return createAt(site, allocator, arrayType, std::span<const int64_t>(&extent, 1), zeroInit);
 }
 
 Array *Array::createRankZero(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value) {
+    return createRankZeroAt(std::source_location{}, allocator, arrayType, value);
+}
+
+Array *Array::createRankZeroAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::ArrayType *arrayType, slot_t value) {
     GUARD(
         arrayType != nullptr,
         "A rank-zero array needs its type, and this call passed none: the one element it holds "
         "would have no type to be read by");
     // No extents at all: the value has no dimension, and `create` gives it the one element an
     // empty product counts (design principles 5.4 -- a rank-zero array is the element itself).
-    Array *array = create(allocator, arrayType, std::span<const int64_t>(), false);
+    Array *array = createAt(site, allocator, arrayType, std::span<const int64_t>(), false);
     GUARD(
         array->rank() == 0 && array->numel() == 1,
         "A rank-zero array holds one element, and this one does not: the value would be stored at "
@@ -137,6 +160,12 @@ Array *Array::createRankZero(
 
 Array *
 Array::view(Array *source, std::span<const int64_t> extents, uint64_t elementOffset) {
+    return viewAt(std::source_location{}, source, extents, elementOffset);
+}
+
+Array *Array::viewAt(
+    const std::source_location &site, Array *source, std::span<const int64_t> extents,
+    uint64_t elementOffset) {
     GUARD(source != nullptr, "A view needs a source array, and the call passed none");
     GUARD(source->isCompact(), "Only a compact pure-data array can be viewed, and the source this view names is not one");
     const uint64_t elements = checkedNumel(extents);
@@ -147,9 +176,15 @@ Array::view(Array *source, std::span<const int64_t> extents, uint64_t elementOff
     Block *block = source->block_;
     const size_t byteOffset =
         source->offset_ + static_cast<size_t>(elementOffset) * source->elementSize_;
-    Array *view =
-        createCompact(*source->allocator_, source->elemType_, extents, block, byteOffset,
-                      false, true);
+    Array *view = createCompact(
+        site,
+        *source->allocator_,
+        source->elemType_,
+        extents,
+        block,
+        byteOffset,
+        false,
+        true);
     // The block counts its views: a view only reads what was there when it was made, so an
     // append to the array it views -- which writes past that array's end -- may still happen in
     // place over a block views hold (mm/block.h, `appendOnlyShared`).
@@ -160,6 +195,13 @@ Array::view(Array *source, std::span<const int64_t> extents, uint64_t elementOff
 Array *Array::wrap(
     camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
     std::span<const int64_t> extents, Block *block, size_t byteOffset, bool view) {
+    return wrapAt(std::source_location{}, allocator, arrayType, extents, block, byteOffset, view);
+}
+
+Array *Array::wrapAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::ArrayType *arrayType, std::span<const int64_t> extents, Block *block,
+    size_t byteOffset, bool view) {
     GUARD(block != nullptr, "An array wrap needs a block to wrap, and the call passed none");
     GUARD(arrayType != nullptr, "An array wrap needs the element type of what it wraps, and the call passed none");
     GUARD(
@@ -167,7 +209,14 @@ Array *Array::wrap(
         "Only a pure-data array can wrap an external block, and this one holds slots: the wrapped "
         "bytes would be read by a layout that does not describe them");
     return createCompact(
-        allocator, arrayType->elemType(), extents, block, byteOffset, false, view);
+        site,
+        allocator,
+        arrayType->elemType(),
+        extents,
+        block,
+        byteOffset,
+        false,
+        view);
 }
 
 slot_t Array::firstDimensionElement(uint64_t index) {
@@ -193,7 +242,8 @@ slot_t Array::firstDimensionElement(uint64_t index) {
     // copied into an array of the row's shape. The copy is the same value, because an array is
     // immutable.
     const std::span<const int64_t> rowExtents(extents_ + 1, rank_ - 1);
-    Array *elements = createSlotsRank(*allocator_, rowExtents, static_cast<size_t>(row));
+    Array *elements =
+        createSlotsRank(std::source_location{}, *allocator_, rowExtents, static_cast<size_t>(row));
     elements->elemTypeCode_ = elemTypeCode_;
     elements->elemType_     = elemType_;
     // The row's type, for the write barrier of every reference the copy stores: the elements are
@@ -209,55 +259,70 @@ slot_t Array::firstDimensionElement(uint64_t index) {
 }
 
 Array *Array::createSlots(
-    camel::core::mm::IAllocator &allocator, size_t initSize, size_t capacity) {
+    const std::source_location &site, camel::core::mm::IAllocator &allocator, size_t initSize,
+    size_t capacity) {
     const int64_t extent = static_cast<int64_t>(initSize);
-    return createSlotsRank(allocator, std::span<const int64_t>(&extent, 1), capacity);
+    return createSlotsRank(site, allocator, std::span<const int64_t>(&extent, 1), capacity);
 }
 
 Array *Array::createSlotsRank(
-    camel::core::mm::IAllocator &allocator, std::span<const int64_t> extents, size_t capacity) {
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    std::span<const int64_t> extents, size_t capacity) {
     const uint64_t numel = checkedNumel(extents);
     const size_t rank    = extents.size();
     const size_t total   = allocSizeSlots(rank);
-    void *memory         = allocator.alloc(total, alignof(Array));
-    if (!memory) {
-        throw std::bad_alloc();
-    }
-    Array *array        = new (memory) Array();
-    array->allocator_   = &allocator;
-    array->storage_     = Storage::Slots;
-    array->setKind(camel::core::rtdata::ValueKind::ArraySlots);
-    array->rank_        = static_cast<uint32_t>(rank);
-    array->elementSize_ = sizeof(slot_t);
-    array->extents_     = reinterpret_cast<int64_t *>(array + 1);
-    array->strides_     = array->extents_ + rank;
-    for (size_t i = 0; i < rank; ++i) {
-        array->extents_[i] = extents[i];
-    }
-    fillStrides(extents, array->strides_);
+    return camel::rt::makeSizedAt<Array>(
+        site,
+        total,
+        alignof(Array),
+        [&](void *memory) -> Array * {
+            Array *array = new (memory) Array();
+            try {
+                array->allocator_ = &allocator;
+                array->storage_   = Storage::Slots;
+                array->setKind(camel::core::rtdata::ValueKind::ArraySlots);
+                array->rank_        = static_cast<uint32_t>(rank);
+                array->elementSize_ = sizeof(slot_t);
+                array->extents_     = reinterpret_cast<int64_t *>(array + 1);
+                array->strides_     = array->extents_ + rank;
+                for (size_t i = 0; i < rank; ++i) {
+                    array->extents_[i] = extents[i];
+                }
+                fillStrides(extents, array->strides_);
 
-    // A value with no dimension holds its one element: size is that element's count, not the 0
-    // an empty extent would give (design principles 5.4).
-    array->size_     = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
-    array->numel_    = numel;
-    array->capacity_ = std::max(capacity, kInlineSlots);
+                // A value with no dimension holds its one element: size is that element's count,
+                // not the 0 an empty extent would give (design principles 5.4).
+                array->size_     = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
+                array->numel_    = numel;
+                array->capacity_ = std::max(capacity, kInlineSlots);
 
-    if (array->capacity_ > kInlineSlots) {
-        array->fixedArray_ = FixedArray::create(array->capacity_, allocator);
-        array->dataPtr_    = reinterpret_cast<std::byte *>(array->fixedArray_->data());
-        std::fill(
-            array->fixedArray_->data(), array->fixedArray_->data() + array->capacity_, NullSlot);
-    } else {
-        array->fixedArray_ = nullptr;
-        array->dataPtr_    = reinterpret_cast<std::byte *>(array->inlineData_);
-        std::fill(array->inlineData_, array->inlineData_ + kInlineSlots, NullSlot);
-    }
-    return array;
+                if (array->capacity_ > kInlineSlots) {
+                    // The backing store is a value of its own and records the caller's site.
+                    array->fixedArray_ = FixedArray::createAt(site, array->capacity_, allocator);
+                    array->dataPtr_    = reinterpret_cast<std::byte *>(array->fixedArray_->data());
+                    std::fill(
+                        array->fixedArray_->data(),
+                        array->fixedArray_->data() + array->capacity_,
+                        NullSlot);
+                } else {
+                    array->fixedArray_ = nullptr;
+                    array->dataPtr_    = reinterpret_cast<std::byte *>(array->inlineData_);
+                    std::fill(array->inlineData_, array->inlineData_ + kInlineSlots, NullSlot);
+                }
+                return array;
+            } catch (...) {
+                array->fixedArray_ = nullptr;
+                array->~Array();
+                throw;
+            }
+        },
+        allocator);
 }
 
 Array *Array::createCompact(
-    camel::core::mm::IAllocator &allocator, const type::Type *elemType,
-    std::span<const int64_t> extents, Block *block, size_t byteOffset, bool zeroInit, bool view) {
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::Type *elemType, std::span<const int64_t> extents, Block *block, size_t byteOffset,
+    bool zeroInit, bool view) {
     GUARD(elemType != nullptr, "A compact array needs its element type, and the call passed none");
     const type::DataLayout *layout = type::pureDataLayout(elemType);
     GUARD(layout != nullptr, "A compact array needs the layout of its element type, and the type has none");
@@ -284,65 +349,84 @@ Array *Array::createCompact(
     const size_t rank     = extents.size();
     const bool inlineData = block == nullptr && bytes <= camel::core::mm::kInlineBlockBytes;
 
-    size_t total = allocSizeCompact(rank, inlineData ? bytes : 0);
-    void *memory = allocator.alloc(total, alignof(Array));
-    if (!memory) {
-        throw std::bad_alloc();
-    }
-    Array *array         = new (memory) Array();
-    array->allocator_    = &allocator;
-    array->storage_      = Storage::Compact;
-    array->setKind(camel::core::rtdata::ValueKind::ArrayData);
-    array->elemTypeCode_ = elemType->code();
-    array->elemType_     = elemType;
-    // The trailing inline area is the only part of this allocation a value field records: the
-    // object is not reallocated when the array grows into a block, so a release reads it from here
-    // (mm/value_size.cpp, `sizeForFree`).
-    array->inlineBytes_  = inlineData ? static_cast<uint32_t>(bytes) : 0;
-    array->elementSize_  = static_cast<uint32_t>(elemSize);
-    array->rank_         = static_cast<uint32_t>(rank);
-    array->numel_        = numel;
-    // A value with no dimension holds its one element (design principles 5.4): size is that
-    // element's count, not the 0 an empty extent would give.
-    array->size_         = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
-    array->view_         = view;
-    array->slotShaped_   = layout != nullptr && layout->slotShaped;
-    array->extents_      = reinterpret_cast<int64_t *>(array + 1);
-    array->strides_      = array->extents_ + rank;
-    for (size_t i = 0; i < rank; ++i) {
-        array->extents_[i] = extents[i];
-    }
-    fillStrides(extents, array->strides_);
+    const size_t total = allocSizeCompact(rank, inlineData ? bytes : 0);
+    return camel::rt::makeSizedAt<Array>(
+        site,
+        total,
+        alignof(Array),
+        [&](void *memory) -> Array * {
+            Array *array       = new (memory) Array();
+            bool blockRetained = false;
+            try {
+                array->allocator_ = &allocator;
+                array->storage_   = Storage::Compact;
+                array->setKind(camel::core::rtdata::ValueKind::ArrayData);
+                array->elemTypeCode_ = elemType->code();
+                array->elemType_     = elemType;
+                // The trailing inline area is the only part of this allocation a value field
+                // records: the object is not reallocated when the array grows into a block, so a
+                // release reads it from here (mm/value_size.cpp, `sizeForFree`).
+                array->inlineBytes_ = inlineData ? static_cast<uint32_t>(bytes) : 0;
+                array->elementSize_ = static_cast<uint32_t>(elemSize);
+                array->rank_        = static_cast<uint32_t>(rank);
+                array->numel_       = numel;
+                // A value with no dimension holds its one element (design principles 5.4): size is
+                // that element's count, not the 0 an empty extent would give.
+                array->size_       = extents.empty() ? numel : static_cast<uint64_t>(extents[0]);
+                array->view_       = view;
+                array->slotShaped_ = layout != nullptr && layout->slotShaped;
+                array->extents_    = reinterpret_cast<int64_t *>(array + 1);
+                array->strides_    = array->extents_ + rank;
+                for (size_t i = 0; i < rank; ++i) {
+                    array->extents_[i] = extents[i];
+                }
+                fillStrides(extents, array->strides_);
 
-    if (block != nullptr) {
-        array->block_ = block;
-        block->retain();
-        array->offset_ = byteOffset;
-        // A view never grows into the source's storage: any append copies first.
-        array->capacity_ = view || !elemSize ? numel : (block->bytes() - byteOffset) / elemSize;
-        array->dataPtr_  = hostBlockData(*block, byteOffset);
-        array->noteFinalizable();
-        array->noteBlockHeld(block);
-    } else if (inlineData) {
-        array->block_    = nullptr;
-        array->capacity_  = numel;
-        array->dataPtr_   = reinterpret_cast<std::byte *>(array->strides_ + rank);
-        if (zeroInit && bytes > 0) {
-            std::memset(array->dataPtr_, 0, bytes);
-        }
-    } else {
-        Block *created = camel::core::mm::Block::create(bytes);
-        array->block_  = created;
-        array->offset_  = 0;
-        array->capacity_ = numel;
-        array->dataPtr_  = created->data();
-        if (zeroInit && bytes > 0) {
-            std::memset(array->dataPtr_, 0, bytes);
-        }
-        array->noteFinalizable();
-        array->noteBlockHeld(created);
-    }
-    return array;
+                if (block != nullptr) {
+                    array->block_ = block;
+                    block->retain();
+                    blockRetained  = true;
+                    array->offset_ = byteOffset;
+                    // A view never grows into the source's storage: any append copies first.
+                    array->capacity_ =
+                        view || !elemSize ? numel : (block->bytes() - byteOffset) / elemSize;
+                    array->dataPtr_ = hostBlockData(*block, byteOffset);
+                    array->noteFinalizable();
+                    array->noteBlockHeld(block);
+                } else if (inlineData) {
+                    array->block_    = nullptr;
+                    array->capacity_ = numel;
+                    array->dataPtr_  = reinterpret_cast<std::byte *>(array->strides_ + rank);
+                    if (zeroInit && bytes > 0) {
+                        std::memset(array->dataPtr_, 0, bytes);
+                    }
+                } else {
+                    Block *created   = camel::core::mm::Block::create(bytes);
+                    array->block_    = created;
+                    array->offset_   = 0;
+                    array->capacity_ = numel;
+                    array->dataPtr_  = created->data();
+                    if (zeroInit && bytes > 0) {
+                        std::memset(array->dataPtr_, 0, bytes);
+                    }
+                    array->noteFinalizable();
+                    array->noteBlockHeld(created);
+                }
+                return array;
+            } catch (...) {
+                allocator.forgetFinalizable(array);
+                Block *held   = array->block_;
+                array->block_ = nullptr;
+                if (blockRetained) {
+                    block->release();
+                } else if (held != nullptr) {
+                    held->release();
+                }
+                array->~Array();
+                throw;
+            }
+        },
+        allocator);
 }
 
 void Array::noteFinalizable() {
@@ -558,6 +642,12 @@ namespace camel::core::rtdata {
 
 rtdata::Object *
 materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core::mm::IAllocator &allocator) {
+    return materializeAggregateAt(std::source_location{}, bytes, type, allocator);
+}
+
+rtdata::Object *materializeAggregateAt(
+    const std::source_location &site, const std::byte *bytes, const type::Type *type,
+    camel::core::mm::IAllocator &allocator) {
     const type::DataLayout *layout = type::pureDataLayout(type);
     GUARD(
         layout != nullptr && layout->aggregate,
@@ -587,7 +677,7 @@ materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core
     std::unique_ptr<camel::core::mm::RootHandle> root;
 
     if (type->code() == TypeCode::Struct) {
-        auto *object = ::Struct::create(layout->fieldCount, allocator);
+        auto *object = ::Struct::createAt(site, layout->fieldCount, allocator);
         if (gc) {
             root = std::make_unique<camel::core::mm::RootHandle>(
                 *gc, object, type, "materializeAggregate");
@@ -597,10 +687,12 @@ materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core
             const type::DataLayout *fieldLayout = type::pureDataLayout(field);
             GUARD(fieldLayout != nullptr, "A pure-data field needs the layout of its type, and that type has no layout");
             const std::byte *fieldBytes = bytes + layout->fieldOffsets[i];
-            const slot_t value = fieldLayout->aggregate
-                                     ? rtdata::toSlot(static_cast<rtdata::Object *>(
-                                           rtdata::materializeAggregate(fieldBytes, field, allocator)))
-                                     : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
+            const slot_t value =
+                fieldLayout->aggregate
+                    ? rtdata::toSlot(
+                          static_cast<rtdata::Object *>(
+                              rtdata::materializeAggregateAt(site, fieldBytes, field, allocator)))
+                    : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
             if (root) {
                 object = root->getAs<::Struct>();
             }
@@ -609,7 +701,7 @@ materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core
         return object;
     }
 
-    auto *object = ::Tuple::create(layout->fieldCount, allocator);
+    auto *object = ::Tuple::createAt(site, layout->fieldCount, allocator);
     if (gc) {
         root = std::make_unique<camel::core::mm::RootHandle>(
             *gc, object, type, "materializeAggregate");
@@ -619,10 +711,12 @@ materializeAggregate(const std::byte *bytes, const type::Type *type, camel::core
         const type::DataLayout *fieldLayout = type::pureDataLayout(field);
         GUARD(fieldLayout != nullptr, "A pure-data field needs the layout of its type, and that type has no layout");
         const std::byte *fieldBytes = bytes + layout->fieldOffsets[i];
-        const slot_t value          = fieldLayout->aggregate
-                                          ? rtdata::toSlot(static_cast<rtdata::Object *>(
-                                                rtdata::materializeAggregate(fieldBytes, field, allocator)))
-                                          : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
+        const slot_t value =
+            fieldLayout->aggregate
+                ? rtdata::toSlot(
+                      static_cast<rtdata::Object *>(
+                          rtdata::materializeAggregateAt(site, fieldBytes, field, allocator)))
+                : readLeaf(fieldBytes, fieldLayout->scalar, allocator);
         if (root) {
             object = root->getAs<::Tuple>();
         }
@@ -1230,6 +1324,11 @@ void Array::ensureBlock() {
 }
 
 Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
+    return shareForSecondNameAt(std::source_location{}, allocator);
+}
+
+Array *Array::shareForSecondNameAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator) {
     // A write through one name is visible through another only when the two names are the same
     // storage. An array no write can reach -- a view, one shifted from its block's start, an
     // imported block -- hands itself out.
@@ -1246,14 +1345,15 @@ Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
         }
         const type::ArrayType *arrayType = type::ArrayType::create(
             const_cast<type::Type *>(elemType), std::span<const int64_t>(extents_, rank_));
-        return static_cast<Array *>(clone(allocator, arrayType, false));
+        return cloneAt(site, allocator, arrayType, false);
     }
     const std::span<const int64_t> extents(extents_, rank_);
     if (block_ == nullptr) {
         // Inline data: two names for one inline storage would be two names for one array, so the
         // second name gets its own copy of the data. It stays inline (the bytes fit the limit),
         // so no block is made and each name is the storage of its own value again.
-        Array *second = createCompact(allocator, elemType_, extents, nullptr, 0, false, false);
+        Array *second =
+            createCompact(site, allocator, elemType_, extents, nullptr, 0, false, false);
         if (numel_ > 0) {
             std::memcpy(second->dataAt(), dataAt(), byteSize());
             camel::profile::arrayCopy(
@@ -1271,7 +1371,7 @@ Array *Array::shareForSecondName(camel::core::mm::IAllocator &allocator) {
     }
     // The block is this value's alone: the second name is a value over the same block, so the
     // block's references count the names and the next write that needs the only one copies.
-    return createCompact(allocator, elemType_, extents, block_, offset_, false, false);
+    return createCompact(site, allocator, elemType_, extents, block_, offset_, false, false);
 }
 
 void Array::releaseBlock() noexcept {
@@ -1461,6 +1561,12 @@ bool Array::equalsContent(
 
 rtdata::Object *Array::clone(
     camel::core::mm::IAllocator &allocator, const type::Type *typeInfo, bool deep) const {
+    return cloneAt(std::source_location{}, allocator, typeInfo, deep);
+}
+
+Array *Array::cloneAt(
+    const std::source_location &site, camel::core::mm::IAllocator &allocator,
+    const type::Type *typeInfo, bool deep) const {
     if (isCompact()) {
         requireHostElements("array clone");
         // A compact aggregate is copied through a snapshot: creating the destination can move
@@ -1473,7 +1579,13 @@ rtdata::Object *Array::clone(
             }
             std::vector<int64_t> extents(extents_, extents_ + rank_);
             Array *copy = createCompact(
-                allocator, elemType_, std::span<const int64_t>(extents.data(), extents.size()), nullptr, 0, false,
+                site,
+                allocator,
+                elemType_,
+                std::span<const int64_t>(extents.data(), extents.size()),
+                nullptr,
+                0,
+                false,
                 false);
             if (byteCount > 0) {
                 std::memcpy(copy->dataPtr_, bytes.data(), byteCount);
@@ -1482,7 +1594,13 @@ rtdata::Object *Array::clone(
             return copy;
         }
         Array *copy = createCompact(
-            allocator, elemType_, std::span<const int64_t>(extents_, rank_), nullptr, 0, false,
+            site,
+            allocator,
+            elemType_,
+            std::span<const int64_t>(extents_, rank_),
+            nullptr,
+            0,
+            false,
             false);
         if (byteSize() > 0) {
             std::memcpy(copy->dataAt(), dataAt(), byteSize());
@@ -1501,7 +1619,8 @@ rtdata::Object *Array::clone(
     // A slot array of any rank keeps its shape: `size_` is the first extent only, so a rank-2
     // value copied over it would come out as its first row (design principles 5.4). Every element
     // is `numel_`, which is `size_` for the rank-1 arrays this has always copied.
-    Array *copy = createSlotsRank(allocator, std::span<const int64_t>(extents_, rank_), capacity_);
+    Array *copy =
+        createSlotsRank(site, allocator, std::span<const int64_t>(extents_, rank_), capacity_);
     copy->elemTypeCode_ = elemTypeCode;
     copy->elemType_     = arrayType->elemType();
     const rtdata::Object *const *srcArr = reinterpret_cast<const rtdata::Object *const *>(dataAt());
@@ -1529,8 +1648,8 @@ rtdata::Object *Array::clone(
     }
 
     if (fixedArray_ != nullptr) {
-        copy->fixedArray_ = static_cast<FixedArray *>(
-            fixedArray_->clone(allocator, typeInfo, deep));
+        copy->fixedArray_ =
+            static_cast<FixedArray *>(fixedArray_->cloneAt(site, allocator, typeInfo, deep));
         copy->dataPtr_ = reinterpret_cast<std::byte *>(copy->fixedArray_->data());
     } else {
         std::memcpy(copy->inlineData_, dataAt(), numel_ * sizeof(slot_t));

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 #include "camel/core/rt/make.h"
+#include "camel/core/mm.h"
 
 #include <atomic>
 #include <map>
@@ -109,5 +110,11 @@ void recordAllocation(
     }
     object->recordAllocationSite(registerAllocationSite(site), currentThreadId());
 }
+
+namespace detail {
+
+camel::core::mm::IAllocator &valueAllocator() { return camel::core::mm::autoSpace(); }
+
+} // namespace detail
 
 } // namespace camel::rt

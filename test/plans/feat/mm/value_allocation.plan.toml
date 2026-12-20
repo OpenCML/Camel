@@ -1,0 +1,37 @@
+id = "mm.value_allocation"
+order = 375
+tier = "fast"
+tags = ["feat", "mm", "value-allocation"]
+
+# The site-bearing value factories and their seams: a caller's std::source_location reaches the
+# value's allocation record in Debug and is absent in Release, size and align are honoured, bad
+# sizes and reservation targets are refused before an allocation, construction failure frees the
+# raw memory, and every class releases to zero with its block. The test binary links the kernel
+# archives alone and selects the collector mode before the first value is made.
+
+[[tests]]
+name = "allocation.count"
+desc = "Every value class records the caller's site in Debug and none in Release; allocation size and alignment are honoured, too-small sizes and non-null targets are rejected before allocation, throwing or null construction frees the raw memory, and Count-mode release returns every value and block to zero; the tagged, view-materialisation and second-name seams forward the caller's site while the old entries record none."
+kind = "behavior"
+tool = "camel-value-allocation-test"
+case = "../../../tools/value-allocation/test_allocation.cpp"
+args = ["--gtest_color=no"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_ALLOCATION_OK", "[  PASSED  ] 14 tests.", "SITE tagged makeSome tuple:", "SITE tagged error info string:", "SITE view materialized struct:", "SITE view materialized tuple:", "SITE fill inline second name:"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "allocation.count_check"
+desc = "The same cases under mark-sweep with the count reading on: after every test explicitly releases what it made to zero, a collection reports no reachable zero-count value and no unreachable positive-count value."
+kind = "behavior"
+tool = "camel-value-allocation-test"
+case = "../../../tools/value-allocation/test_allocation.cpp"
+args = ["--gtest_color=no", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_ALLOCATION_OK", "[  PASSED  ] 14 tests."]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000

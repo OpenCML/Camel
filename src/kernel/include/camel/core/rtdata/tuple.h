@@ -5,6 +5,7 @@
 
 #include "base.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/pure.h"
@@ -15,6 +16,7 @@
 #include <cstdio>
 #include <mutex>
 #include <new>
+#include <source_location>
 #include <unordered_set>
 
 namespace rtdata = camel::core::rtdata;
@@ -97,15 +99,23 @@ class Tuple : public rtdata::Object {
 
     /// Create a Tuple instance.
     static Tuple *create(size_t slotCount, camel::core::mm::IAllocator &allocator) {
-        size_t totalSize = allocSize(slotCount);
+        return createAt(std::source_location{}, slotCount, allocator);
+    }
 
-        void *memory = allocator.alloc(totalSize, alignof(Tuple));
-        if (!memory)
-            throw std::bad_alloc();
-
-        Tuple *t = new (memory) Tuple(slotCount);
-        std::fill(t->data_, t->data_ + slotCount, NullSlot);
-        return t;
+    /// The sized factory with the caller's site; the slot area and its null fill stay here.
+    static Tuple *createAt(
+        const std::source_location &site, size_t slotCount,
+        camel::core::mm::IAllocator &allocator) {
+        return camel::rt::makeSizedAt<Tuple>(
+            site,
+            allocSize(slotCount),
+            alignof(Tuple),
+            [&](void *memory) -> Tuple * {
+                Tuple *t = new (memory) Tuple(slotCount);
+                std::fill(t->data_, t->data_ + slotCount, NullSlot);
+                return t;
+            },
+            allocator);
     }
 
     /// A tuple placed inside another value's allocation: the function value keeps its captures

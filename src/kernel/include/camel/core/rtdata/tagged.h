@@ -24,6 +24,7 @@
 #include "camel/core/type/composite/tuple.h"
 
 #include <ostream>
+#include <source_location>
 #include <string_view>
 
 namespace camel::core::rtdata {
@@ -51,6 +52,9 @@ bool isAbsent(const type::Type *type, slot_t word);
 slot_t nullablePayload(slot_t nullable);
 /// A `T?` holding `value`.
 slot_t makeSome(slot_t value, const type::TupleType *nullableType);
+/// The same with the caller's site for the tagged tuple.
+slot_t
+makeSomeAt(const std::source_location &site, slot_t value, const type::TupleType *nullableType);
 
 /// Tag of a `T!`.
 bool isErrorValue(slot_t fallible);
@@ -60,13 +64,26 @@ slot_t falliblePayload(slot_t fallible);
 slot_t fallibleError(slot_t fallible);
 /// A `T!` holding `value`.
 slot_t makeOk(slot_t value, const type::TupleType *fallibleType);
+/// The same with the caller's site for the fallible tuple.
+slot_t
+makeOkAt(const std::source_location &site, slot_t value, const type::TupleType *fallibleType);
 /// A failed `T!` carrying the Error structure `error` (type::errorType()).
 slot_t makeFailed(slot_t error);
+/// The same with the caller's site for the failed tuple.
+slot_t makeFailedAt(const std::source_location &site, slot_t error);
 /// A new Error structure.
 slot_t
 makeErrorInfo(std::string_view kind, std::string_view message, std::string_view location);
+/// The same with the caller's site for the Error structure and its strings.
+slot_t makeErrorInfoAt(
+    const std::source_location &site, std::string_view kind, std::string_view message,
+    std::string_view location);
 /// A failed `T!` with a new Error structure.
 slot_t makeError(std::string_view kind, std::string_view message, std::string_view location);
+/// The same with the caller's site for the failed tuple and its Error structure.
+slot_t makeErrorAt(
+    const std::source_location &site, std::string_view kind, std::string_view message,
+    std::string_view location);
 
 /// Prints a tagged value: `null`, the value, or `error <kind>: <message>`.
 void printTaggedSlots(std::ostream &os, const slot_t *slots, const type::TupleType *type);

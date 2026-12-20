@@ -22,6 +22,7 @@
 
 #include <cstddef>
 #include <cstring>
+#include <source_location>
 #include <string_view>
 
 namespace camel::core::type {
@@ -103,9 +104,18 @@ void assertStoredValueIsNotView(
 /// compact pure-data aggregate can be a view; the value is allocated in the auto space.
 slot_t materializeIfView(slot_t value, const camel::core::type::Type *type);
 
+/// The materialising entry with the caller's site; the whole materialised tree carries it.
+slot_t materializeIfViewAt(
+    const std::source_location &site, slot_t value, const camel::core::type::Type *type);
+
 /// Materialises the compact bytes of `type` into a real Struct/Tuple.
 Object *materializeAggregate(
     const std::byte *bytes, const camel::core::type::Type *type,
+    camel::core::mm::IAllocator &allocator);
+
+/// The materialising entry with the caller's site for the outer value and its nested fields.
+Object *materializeAggregateAt(
+    const std::source_location &site, const std::byte *bytes, const camel::core::type::Type *type,
     camel::core::mm::IAllocator &allocator);
 
 } // namespace camel::core::rtdata

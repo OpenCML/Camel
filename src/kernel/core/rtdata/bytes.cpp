@@ -6,47 +6,79 @@
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/utils/utf8.h"
 #include <cstring>
 #include <limits>
 #include <ostream>
+#include <source_location>
+#include <stdexcept>
 #include <string>
 namespace camel::core::rtdata {
 BytesObject::BytesObject(size_t length, mm::Block *block)
     : Object(camel::core::rtdata::ValueKind::Bytes, static_cast<uint32_t>(sizeof(BytesObject))),
       length_(length), block_(block) {}
 BytesObject *BytesObject::from(std::string_view bytes, mm::IAllocator &allocator) {
+    return fromAt(std::source_location{}, bytes, allocator);
+}
+BytesObject *BytesObject::fromAt(
+    const std::source_location &site, std::string_view bytes, mm::IAllocator &allocator) {
     // Snapshot first: the source may be a GC value, and both the allocation below and the
     // block creation can move it at a safepoint.
     const std::string copy(bytes);
     if (copy.size() < mm::kInlineBlockBytes) {
         if (copy.size() > std::numeric_limits<size_t>::max() - sizeof(BytesObject))
             throw std::length_error("Bytes allocation size overflow");
-        auto *memory = allocator.alloc(BytesObject::allocSize(copy.size()), alignof(BytesObject));
-        if (!memory)
-            throw std::bad_alloc();
-        auto *out = new (memory) BytesObject(copy.size(), nullptr);
-        if (!copy.empty())
-            std::memcpy(out->data_, copy.data(), copy.size());
-        return out;
+        return camel::rt::makeSizedAt<BytesObject>(
+            site,
+            BytesObject::allocSize(copy.size()),
+            alignof(BytesObject),
+            [&](void *memory) -> BytesObject * {
+                auto *out = new (memory) BytesObject(copy.size(), nullptr);
+                if (!copy.empty())
+                    std::memcpy(out->data_, copy.data(), copy.size());
+                return out;
+            },
+            allocator);
     }
 
     mm::Block *block = mm::Block::create(copy.size());
     if (!copy.empty())
         std::memcpy(block->data(), copy.data(), copy.size());
-    return adopt(block, copy.size(), allocator);
+    return adoptAt(site, block, copy.size(), allocator);
 }
 BytesObject *BytesObject::adopt(mm::Block *block, size_t length, mm::IAllocator &allocator) {
-    auto *memory = allocator.alloc(sizeof(BytesObject), alignof(BytesObject));
-    if (!memory) {
-        block->release();
-        throw std::bad_alloc();
+    return adoptAt(std::source_location{}, block, length, allocator);
+}
+BytesObject *BytesObject::adoptAt(
+    const std::source_location &site, mm::Block *block, size_t length, mm::IAllocator &allocator) {
+    if (block == nullptr) {
+        throw std::invalid_argument(
+            "A Bytes value cannot adopt a block, and this call passed none");
     }
-    auto *out = new (memory) BytesObject(length, block);
-    allocator.noteFinalizable(out);
-    allocator.noteBlockHeld(out, block);
-    return out;
+    try {
+        return camel::rt::makeSizedAt<BytesObject>(
+            site,
+            sizeof(BytesObject),
+            alignof(BytesObject),
+            [&](void *memory) -> BytesObject * {
+                auto *out = new (memory) BytesObject(length, block);
+                try {
+                    allocator.noteFinalizable(out);
+                    allocator.noteBlockHeld(out, block);
+                } catch (...) {
+                    allocator.forgetFinalizable(out);
+                    out->~BytesObject();
+                    throw;
+                }
+                return out;
+            },
+            allocator);
+    } catch (...) {
+        block->release();
+        throw;
+    }
 }
 std::string_view BytesObject::view() const {
     return {block_ != nullptr ? reinterpret_cast<const char *>(block_->data()) : data_, size()};

@@ -37,6 +37,7 @@
 #include "base.h"
 #include "camel/core/mm/block.h"
 #include "camel/core/oper_id.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/array.h"
@@ -48,6 +49,7 @@
 #include <cstring>
 #include <new>
 #include <ostream>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -78,15 +80,22 @@ class FixedArray : public rtdata::Object {
     size_t allocatedSize() const noexcept { return allocSize(size()); }
 
     static FixedArray *create(size_t size, camel::core::mm::IAllocator &allocator) {
-        size_t totalSize = allocSize(size);
+        return createAt(std::source_location{}, size, allocator);
+    }
 
-        void *memory = allocator.alloc(totalSize, alignof(FixedArray));
-        if (!memory)
-            throw std::bad_alloc();
-
-        FixedArray *array = new (memory) FixedArray(size);
-        std::fill(array->data_, array->data_ + size, NullSlot);
-        return array;
+    /// The backing store of a slot array; the array hands it the same site.
+    static FixedArray *createAt(
+        const std::source_location &site, size_t size, camel::core::mm::IAllocator &allocator) {
+        return camel::rt::makeSizedAt<FixedArray>(
+            site,
+            allocSize(size),
+            alignof(FixedArray),
+            [&](void *memory) -> FixedArray * {
+                FixedArray *array = new (memory) FixedArray(size);
+                std::fill(array->data_, array->data_ + size, NullSlot);
+                return array;
+            },
+            allocator);
     }
 
     size_t size() const { return size_; }
@@ -171,6 +180,14 @@ class FixedArray : public rtdata::Object {
     virtual rtdata::Object *clone(
         camel::core::mm::IAllocator &allocator, const type::Type *type,
         bool deep = false) const override {
+        return cloneAt(std::source_location{}, allocator, type, deep);
+    }
+
+    /// The clone with a site for the new backing store; a deep copy's children keep their own
+    /// clone paths and are not given this site.
+    FixedArray *cloneAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::Type *type, bool deep = false) const {
         GUARD(
             type != nullptr && type->code() == type::TypeCode::Array,
             std::string("Type must be ArrayType, and this call passed ") +
@@ -180,7 +197,7 @@ class FixedArray : public rtdata::Object {
         const type::ArrayType *arrayType = static_cast<const type::ArrayType *>(type);
         type::TypeCode elemTypeCode      = arrayType->elemTypeCode();
 
-        FixedArray *newArray = FixedArray::create(size_, allocator);
+        FixedArray *newArray = FixedArray::createAt(site, size_, allocator);
         const rtdata::Object *const *srcArr =
             reinterpret_cast<const rtdata::Object *const *>(data_);
         rtdata::Object **dstArr = reinterpret_cast<rtdata::Object **>(newArray->data_);
@@ -209,7 +226,7 @@ class FixedArray : public rtdata::Object {
             std::memcpy(dstArr, srcArr, size_ * sizeof(slot_t));
         }
 
-        return reinterpret_cast<rtdata::Object *>(newArray);
+        return newArray;
     }
 
     virtual void print(std::ostream &os, const type::Type *type) const override {
@@ -287,16 +304,32 @@ class Array : public rtdata::Object {
     /// type is not numeric, or is not known yet (array literals, argument lists).
     static Array *create(camel::core::mm::IAllocator &allocator, size_t initSize = 0);
 
+    /// The slot-array factory with the caller's site; storage shape and capacity stay here.
+    static Array *createAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        size_t initSize = 0);
+
     /// An array of `arrayType`'s element type and `extents`. Storage follows the element type
     /// (type::arrayStorageFor). `zeroInit` clears compact data; slot arrays are null-filled.
     static Array *create(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
         std::span<const int64_t> extents, bool zeroInit = false);
 
+    /// The typed array factory with the caller's site. A slot array hands the same site to its
+    /// backing FixedArray; a compact array keeps its inline/block rule and zero fill.
+    static Array *createAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::ArrayType *arrayType, std::span<const int64_t> extents, bool zeroInit = false);
+
     /// The rank-1 convenience.
     static Array *create(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, size_t size,
         bool zeroInit = false);
+
+    /// The rank-1 convenience with the caller's site.
+    static Array *createAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::ArrayType *arrayType, size_t size, bool zeroInit = false);
 
     /// A rank-zero array holding `value`: no dimensions, one element (design principles 5.4 -- a
     /// rank-zero array is the element itself, and the run's value of it is this one). `rank()` is
@@ -306,11 +339,21 @@ class Array : public rtdata::Object {
     static Array *createRankZero(
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType, slot_t value);
 
+    /// The rank-zero factory with the caller's site.
+    static Array *createRankZeroAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::ArrayType *arrayType, slot_t value);
+
     /// A view of `source`'s compact data: `extents` elements starting at `elementOffset`.
     /// The view shares the block; an inline source is promoted (copied once) first. Only
     /// compact arrays can be viewed.
     static Array *
     view(Array *source, std::span<const int64_t> extents, uint64_t elementOffset = 0);
+
+    /// The view factory with the caller's site; the shared block and its view count stay here.
+    static Array *viewAt(
+        const std::source_location &site, Array *source, std::span<const int64_t> extents,
+        uint64_t elementOffset = 0);
 
     /// An array over `block`'s bytes (DLPack import, external memory). The array retains the
     /// block; `byteOffset` is in bytes and `view` marks the storage as not owned for growth.
@@ -318,6 +361,12 @@ class Array : public rtdata::Object {
         camel::core::mm::IAllocator &allocator, const type::ArrayType *arrayType,
         std::span<const int64_t> extents, Block *block, size_t byteOffset = 0,
         bool view = false);
+
+    /// The wrapping factory with the caller's site; block retention and view marking stay here.
+    static Array *wrapAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::ArrayType *arrayType, std::span<const int64_t> extents, Block *block,
+        size_t byteOffset = 0, bool view = false);
 
     // ---- Shape ----------------------------------------------------------------------------
 
@@ -373,6 +422,10 @@ class Array : public rtdata::Object {
     /// several values already hold: nothing has to be counted to keep a write out of the other
     /// names' sight.
     Array *shareForSecondName(camel::core::mm::IAllocator &allocator);
+
+    /// The second-name handoff with the caller's site for the copy it may make.
+    Array *
+    shareForSecondNameAt(const std::source_location &site, camel::core::mm::IAllocator &allocator);
 
     size_t size() const { return static_cast<size_t>(size_); }
     uint64_t numel() const { return numel_; }
@@ -845,6 +898,11 @@ class Array : public rtdata::Object {
     rtdata::Object *
     clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bool deep = false)
         const override;
+    /// The clone with a site for this array and its FixedArray; deep children use their own
+    /// clone paths.
+    Array *cloneAt(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const type::Type *type, bool deep = false) const;
     void print(std::ostream &os, const type::Type *type) const override;
 
     void updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) override;
@@ -861,18 +919,19 @@ class Array : public rtdata::Object {
     }
 
     /// Builds a rank-1 slot array of `initSize` null slots.
-    static Array *
-    createSlots(camel::core::mm::IAllocator &allocator, size_t initSize, size_t capacity);
+    static Array *createSlots(
+        const std::source_location &site, camel::core::mm::IAllocator &allocator, size_t initSize,
+        size_t capacity);
     /// A slot array of any rank.
     static Array *createSlotsRank(
-        camel::core::mm::IAllocator &allocator, std::span<const int64_t> extents,
-        size_t capacity);
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        std::span<const int64_t> extents, size_t capacity);
     /// Builds a compact array; `block` may be null, in which case the data is inline when it
     /// fits and a fresh block otherwise.
     static Array *createCompact(
-        camel::core::mm::IAllocator &allocator, const camel::core::type::Type *elemType,
-        std::span<const int64_t> extents, Block *block, size_t byteOffset, bool zeroInit,
-        bool view);
+        const std::source_location &site, camel::core::mm::IAllocator &allocator,
+        const camel::core::type::Type *elemType, std::span<const int64_t> extents, Block *block,
+        size_t byteOffset, bool zeroInit, bool view);
 
     void noteFinalizable();
     /// Tells the allocator that this array now holds `block`. A collector that paces promoted

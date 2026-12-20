@@ -44,8 +44,13 @@ bool isAbsent(const type::Type *type, slot_t word) {
 }
 
 slot_t makeSome(slot_t value, const type::TupleType *nullableType) {
+    return makeSomeAt(std::source_location{}, value, nullableType);
+}
+
+slot_t
+makeSomeAt(const std::source_location &site, slot_t value, const type::TupleType *nullableType) {
     GUARD(nullableType && nullableType->isNullable(), "makeSome needs a nullable type, and the type it was handed is not one: the value would be tagged as present on a type that has no absent form");
-    ::Tuple *box = ::Tuple::create(1, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, 1, mm::autoSpace());
     box->set<slot_t>(kValueSlot, value, nullableType);
     return toSlot(box);
 }
@@ -64,28 +69,41 @@ slot_t fallibleError(slot_t fallible) {
 }
 
 slot_t makeOk(slot_t value, const type::TupleType *fallibleType) {
+    return makeOkAt(std::source_location{}, value, fallibleType);
+}
+
+slot_t
+makeOkAt(const std::source_location &site, slot_t value, const type::TupleType *fallibleType) {
     GUARD(fallibleType && fallibleType->isFallible(), "makeOk needs a fallible type, and the type it was handed is not one: an Ok would be tagged on a type with no Error arm");
-    ::Tuple *box = ::Tuple::create(2, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, 2, mm::autoSpace());
     box->set<slot_t>(kValueSlot, value, fallibleType);
     return toSlot(box);
 }
 
-slot_t makeFailed(slot_t error) {
+slot_t makeFailed(slot_t error) { return makeFailedAt(std::source_location{}, error); }
+
+slot_t makeFailedAt(const std::source_location &site, slot_t error) {
     GUARD(error != NullSlot, "A failed value needs its Error structure, and the slot it was given is the null slot: a failure with no error is not a failure");
     // The payload slot stays the zero slot whatever its type; only the error slot is a
     // reference, and every fallible type declares it as one.
     static const type::TupleType *anyFallible = type::TupleType::fallible(type::Type::Void());
-    ::Tuple *box                              = ::Tuple::create(2, mm::autoSpace());
+    ::Tuple *box                              = ::Tuple::createAt(site, 2, mm::autoSpace());
     box->set<slot_t>(kErrorSlot, error, anyFallible);
     return toSlot(box);
 }
 
 slot_t
 makeErrorInfo(std::string_view kind, std::string_view message, std::string_view location) {
+    return makeErrorInfoAt(std::source_location{}, kind, message, location);
+}
+
+slot_t makeErrorInfoAt(
+    const std::source_location &site, std::string_view kind, std::string_view message,
+    std::string_view location) {
     const type::StructType *errorType = type::errorType();
-    ::Struct *info                    = ::Struct::create(errorType->size(), mm::autoSpace());
-    const auto put                    = [&](std::string_view field, std::string_view text) {
-        ::String *str = ::String::from(std::string(text), mm::autoSpace());
+    ::Struct *info = ::Struct::createAt(site, errorType->size(), mm::autoSpace());
+    const auto put = [&](std::string_view field, std::string_view text) {
+        ::String *str = ::String::fromAt(site, text, mm::autoSpace());
         info->set<::String *>(type::errorFieldIndex(field), str, errorType);
     };
     put("kind", kind);
@@ -95,7 +113,13 @@ makeErrorInfo(std::string_view kind, std::string_view message, std::string_view 
 }
 
 slot_t makeError(std::string_view kind, std::string_view message, std::string_view location) {
-    return makeFailed(makeErrorInfo(kind, message, location));
+    return makeErrorAt(std::source_location{}, kind, message, location);
+}
+
+slot_t makeErrorAt(
+    const std::source_location &site, std::string_view kind, std::string_view message,
+    std::string_view location) {
+    return makeFailedAt(site, makeErrorInfoAt(site, kind, message, location));
 }
 
 void printTaggedSlots(std::ostream &os, const slot_t *slots, const type::TupleType *type) {

@@ -15,11 +15,13 @@
 #pragma once
 
 #include "base.h"
+#include "camel/core/rt/make.h"
 
 #include "camel/utils/assert.h"
 
 #include <cstdint>
 #include <new>
+#include <source_location>
 #include <string>
 
 namespace camel::core::type {
@@ -42,13 +44,19 @@ class Variant : public Object {
 
     static Variant *
     create(uint32_t tag, size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        const size_t totalSize = allocSize(fieldCount);
-        void *memory           = allocator.alloc(totalSize, alignof(Variant));
-        if (!memory) {
-            throw std::bad_alloc();
-        }
-        Variant *variant = new (memory) Variant(tag, fieldCount);
-        return variant;
+        return createAt(std::source_location{}, tag, fieldCount, allocator);
+    }
+
+    /// The sized factory with the caller's site; the tag and field count stay here.
+    static Variant *createAt(
+        const std::source_location &site, uint32_t tag, size_t fieldCount,
+        camel::core::mm::IAllocator &allocator) {
+        return camel::rt::makeSizedAt<Variant>(
+            site,
+            allocSize(fieldCount),
+            alignof(Variant),
+            [&](void *memory) -> Variant * { return new (memory) Variant(tag, fieldCount); },
+            allocator);
     }
 
     /// The position of the variant in its declaration.

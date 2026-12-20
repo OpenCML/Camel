@@ -3,6 +3,7 @@
 
 #include "camel/core/rtdata/func.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/runtime/graph.h"
 #include "camel/runtime/program.h"
 
@@ -134,6 +135,13 @@ const type::TupleType *Function::tupleType() const {
 Function *Function::create(
     const camel::runtime::Program *program, camel::runtime::GraphId graph,
     const type::Type *tupleType, camel::core::mm::IAllocator &allocator) {
+    return createAt(std::source_location{}, program, graph, tupleType, allocator);
+}
+
+Function *Function::createAt(
+    const std::source_location &site, const camel::runtime::Program *program,
+    camel::runtime::GraphId graph, const type::Type *tupleType,
+    camel::core::mm::IAllocator &allocator) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(camel::runtime::isValid(graph), "Runtime Function graph cannot be null: this function value names a graph the program does not hold");
     GUARD(
@@ -144,15 +152,18 @@ Function *Function::create(
 
     // The captures live in the function allocation itself, after the function fields and the tuple
     // header: a function value is one object and one release.
-    void *mem = allocator.alloc(sizeof(Function) + Tuple::allocSize(tt->size()), alignof(Function));
-    if (!mem)
-        throw std::bad_alloc();
-
-    auto *fn = new (mem) Function(program, graph, tt);
-    fn->closure_ =
-        Tuple::initInPlace(reinterpret_cast<std::byte *>(fn) + sizeof(Function), tt->size());
-
-    return fn;
+    return camel::rt::makeSizedAt<Function>(
+        site,
+        sizeof(Function) + Tuple::allocSize(tt->size()),
+        alignof(Function),
+        [&](void *memory) -> Function * {
+            auto *fn     = new (memory) Function(program, graph, tt);
+            fn->closure_ = Tuple::initInPlace(
+                reinterpret_cast<std::byte *>(fn) + sizeof(Function),
+                tt->size());
+            return fn;
+        },
+        allocator);
 }
 
 void Function::print(std::ostream &os, const type::Type *type) const {

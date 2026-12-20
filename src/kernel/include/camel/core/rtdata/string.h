@@ -5,8 +5,11 @@
 
 #include "base.h"
 #include "camel/core/mm/block.h"
+#include "camel/core/rt/make.h"
 
 #include <new>
+#include <source_location>
+#include <string_view>
 
 namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
@@ -26,21 +29,43 @@ class String : public rtdata::Object {
     }
 
     static String *create(size_t length, camel::core::mm::IAllocator &allocator) {
+        return createAt(std::source_location{}, length, allocator);
+    }
+
+    /// The sized factory with the caller's site. The inline/block choice and the finalizer and
+    /// block accounting stay in this factory; the site only labels the allocation in a debug build.
+    static String *createAt(
+        const std::source_location &site, size_t length, camel::core::mm::IAllocator &allocator) {
         const bool inBlock = length + 1 >= camel::core::mm::kInlineBlockBytes;
-        size_t totalSize   = inBlock ? allocSize(0) : allocSize(length);
-        void *memory       = allocator.alloc(totalSize, alignof(String));
-        if (!memory)
-            throw std::bad_alloc();
-        auto *str = new (memory) String(length);
-        if (inBlock) {
-            camel::core::mm::Block *block = camel::core::mm::Block::create(length + 1);
-            str->block_                   = block;
-            allocator.noteFinalizable(str);
-            allocator.noteBlockHeld(str, block);
-        }
-        str->mutableData()[length] = '\0';
-        str->size_                 = static_cast<uint32_t>(length);
-        return str;
+        const size_t totalSize = inBlock ? allocSize(0) : allocSize(length);
+        return camel::rt::makeSizedAt<String>(
+            site,
+            totalSize,
+            alignof(String),
+            [&](void *memory) -> String * {
+                auto *str = new (memory) String(length);
+                if (inBlock) {
+                    camel::core::mm::Block *block = nullptr;
+                    try {
+                        block       = camel::core::mm::Block::create(length + 1);
+                        str->block_ = block;
+                        allocator.noteFinalizable(str);
+                        allocator.noteBlockHeld(str, block);
+                    } catch (...) {
+                        allocator.forgetFinalizable(str);
+                        str->block_ = nullptr;
+                        if (block != nullptr) {
+                            block->release();
+                        }
+                        str->~String();
+                        throw;
+                    }
+                }
+                str->mutableData()[length] = '\0';
+                str->size_                 = static_cast<uint32_t>(length);
+                return str;
+            },
+            allocator);
     }
 
     static String *from(const char *src, camel::core::mm::IAllocator &allocator) {
@@ -54,6 +79,20 @@ class String : public rtdata::Object {
         auto *str = create(s.size(), allocator);
         std::memcpy(str->mutableData(), s.data(), s.size());
         str->mutableData()[s.size()] = '\0';
+        return str;
+    }
+
+    /// The text-copying factory with the caller's site. The input is snapshotted first because it
+    /// may point into a value the allocation can move.
+    static String *fromAt(
+        const std::source_location &site, std::string_view text,
+        camel::core::mm::IAllocator &allocator) {
+        const std::string copy(text);
+        String *str = createAt(site, copy.size(), allocator);
+        if (!copy.empty()) {
+            std::memcpy(str->mutableData(), copy.data(), copy.size());
+        }
+        str->mutableData()[copy.size()] = '\0';
         return str;
     }
 
