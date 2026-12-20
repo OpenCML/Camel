@@ -1588,6 +1588,16 @@ loop_start: {
             continue;
         }
 
+        // A blocked branch is prepared by marking its head, arms and merge and letting the head
+        // run; the merge itself has no value to hand on when an arm faulted, because the fault is
+        // recorded on the frame and the arm's result slot was never written. Running the merge
+        // would read that empty slot. Its dependants are gated by the fault, so skip it like any
+        // other node whose value a fault took.
+        if (currPlan->step[i] == camel::runtime::ExecStep::BranchMerge &&
+            camel::execute::nodeIsFaulted(*currFrame, nodeRef)) {
+            continue;
+        }
+
         // Debugger hook: live in release builds, one load of a pointer when no observer
         // is installed. It fires after branch-skip resolution and before the node
         // executes, so breakpoints and steps stop at the node that is about to run.
