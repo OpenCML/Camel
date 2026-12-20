@@ -341,8 +341,10 @@ std::string debugRunTypeIdentitySelfTest() {
         functionOf({i}, i)->unify(functionOf({f}, i)) == nullptr,
         "functions that take other parameters unify");
 
-    // `as` between primitive types: one table, and it admits only a type to itself. A number of
-    // another type is converted by the conversion function, not by `as` (design principles 5.1)
+    // `as` between primitive types: one table, shared with the conversion functions `T(x)`
+    // (design `operators/integers` 4, 7). A pair the table converts is a checked conversion
+    // (`Unsafe`); a pair outside it -- a complex number, or a number read as a bool -- is
+    // refused. A type converts to itself with nothing to check (`Safe`).
     const std::vector<Type *> primitives = {
         Type::Int32(),
         Type::Int64(),
@@ -362,6 +364,10 @@ std::string debugRunTypeIdentitySelfTest() {
                 require(
                     safety == CastSafety::Safe,
                     "`" + show(from) + " as " + show(to) + "` is refused");
+            } else if (isScalarConversionPair(to->code(), from->code())) {
+                require(
+                    safety == CastSafety::Unsafe,
+                    "`" + show(from) + " as " + show(to) + "` is not the checked conversion");
             } else {
                 require(
                     safety == CastSafety::Forbidden,

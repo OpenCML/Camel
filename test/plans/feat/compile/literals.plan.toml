@@ -369,53 +369,57 @@ timeout_ms = 8000
 
 [[tests]]
 name = "literal_conversion.float_to_int"
-desc = "A conversion whose argument is a literal that does not fit is refused when the program is compiled, as a literal given such a type is; it was a fault at run time (and a warning of the folding pass)."
+desc = "A conversion call whose constant argument does not fit is not folded away: the fold pass warns `ConstantExpressionFaults` and the call runs, faulting `ConversionOutOfRange` with its position (design `operators/integers` 6)."
 kind = "negative"
 case = "../../../cases/compile/literals/convert_float_to_int.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 2
-expect_output_contains = ["The literal '1.0e30' cannot be represented as type 'int': out of range (-9223372036854775808 to 9223372036854775807)"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert 1e+30 to int", "outside the range of int (-9223372036854775808 to 9223372036854775807)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "literal_conversion.int_to_i32"
-desc = "A conversion whose argument is a literal that does not fit is refused when the program is compiled, as a literal given such a type is; it was a fault at run time (and a warning of the folding pass)."
+desc = "A conversion call whose constant argument does not fit is not folded away: the fold pass warns `ConstantExpressionFaults` and the call runs, faulting `ConversionOutOfRange` with its position (design `operators/integers` 6)."
 kind = "negative"
 case = "../../../cases/compile/literals/convert_int_to_i32.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 2
-expect_output_contains = ["The literal '5000000000' cannot be represented as type 'i32': out of range (-2147483648 to 2147483647)"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert 5000000000 to i32", "outside the range of i32 (-2147483648 to 2147483647)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "literal_conversion.text_to_int"
-desc = "A conversion whose argument is a literal that does not fit is refused when the program is compiled, as a literal given such a type is; it was a fault at run time (and a warning of the folding pass)."
+desc = "A conversion call whose constant argument is a text that is not one whole number runs and faults `InvalidNumberText` at the conversion; the fold pass does not fold it (design `operators/integers` 4, 6)."
 kind = "negative"
 case = "../../../cases/compile/literals/convert_text_to_int.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_line = 2
-expect_output_contains = ["cannot be represented as type 'int': the text is not a number"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert the string '12abc' to int", "The whole string must be an integer"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
 [[tests]]
 name = "literal_conversion.text_to_float"
-desc = "A conversion whose argument is a literal that does not fit is refused when the program is compiled, as a literal given such a type is; it was a fault at run time (and a warning of the folding pass)."
+desc = "A conversion call whose constant argument is a text that is not one whole number runs and faults `InvalidNumberText` at the conversion; the fold pass does not fold it (design `operators/integers` 4, 6)."
 kind = "negative"
 case = "../../../cases/compile/literals/convert_text_to_float.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_line = 2
-expect_output_contains = ["cannot be represented as type 'float': the text is not a number"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert the string '1.5x' to float", "The whole string must be a number"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 

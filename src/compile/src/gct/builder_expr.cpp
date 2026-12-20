@@ -1709,20 +1709,15 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
             asTagged(dstType) == nullptr && !intoCollection) {
             const auto &data        = dataNode->data();
             const CastSafety safety = dstType->castSafetyFrom(data->type());
-            // A text mismatch, and a cast the one table of `as` (Type::castSafetyFrom) forbids
-            // (`5 as float`, `'42' as int`), is reported by the GIR type check at the same cast
-            // position; the GCT leaves the literal under a CAST for it. A numeric literal the
-            // cast would lose is still reported here.
-            const bool deferToGir = containsTextMismatch(data, dstType) ||
-                                    (safety == CastSafety::Forbidden &&
-                                     data->type()->isPrimitive() && dstType->isPrimitive());
-            if (deferToGir) {
-                buildCastNode();
-            } else {
-                if (safety != CastSafety::Safe) {
-                    reportLiteralCastFailure(diags_, ast->load()->tokenRange(), data, dstType, {});
-                    throw BuildAbortException();
-                }
+            // `as` is the conversion `T(x)` (design/release/operators/integers, section 4): a
+            // pair the table conversion accepts (`5 as float`, `200 as i8`, `'42' as int`) is a
+            // CAST node like any other cast, so the conversion happens when the program runs --
+            // a value the target cannot hold is the run-time fault of section 4, warned about
+            // and left to run time when the operands are constants (section 6). A cast the
+            // table forbids (`5 as bool`) is reported by the GIR type check at the same cast
+            // position. Only a cast that changes nothing (to the type the literal already has)
+            // stays a literal here.
+            if (safety == CastSafety::Safe) {
                 auto convertedData = data->convertTo(dstType);
                 if (convertedData) {
                     res = tree_->makeData(convertedData);
@@ -1730,6 +1725,8 @@ node_ptr_t Builder::visitReservedExpr(const AST::node_ptr_t &ast) {
                     reportLiteralCastFailure(diags_, ast->load()->tokenRange(), data, dstType, {});
                     throw BuildAbortException();
                 }
+            } else {
+                buildCastNode();
             }
         } else {
             buildCastNode();

@@ -327,6 +327,12 @@ enum class Tag : std::uint8_t {
     BFloat16            = 10,
     Float16             = 11,
     Never               = 12,
+    Int8                = 13,
+    Int16               = 14,
+    UInt8               = 15,
+    UInt16              = 16,
+    UInt32              = 17,
+    UInt64              = 18,
     Array               = 20,
     Tuple               = 21,
     Function            = 22,
@@ -348,6 +354,18 @@ enum class Tag : std::uint8_t {
 
 std::optional<Tag> primitiveTag(TypeCode code) {
     switch (code) {
+    case TypeCode::Int8:
+        return Tag::Int8;
+    case TypeCode::Int16:
+        return Tag::Int16;
+    case TypeCode::UInt8:
+        return Tag::UInt8;
+    case TypeCode::UInt16:
+        return Tag::UInt16;
+    case TypeCode::UInt32:
+        return Tag::UInt32;
+    case TypeCode::UInt64:
+        return Tag::UInt64;
     case TypeCode::Int32:
         return Tag::Int32;
     case TypeCode::Int64:
@@ -379,6 +397,18 @@ std::optional<Tag> primitiveTag(TypeCode code) {
 
 std::optional<TypeCode> primitiveCode(Tag tag) {
     switch (tag) {
+    case Tag::Int8:
+        return TypeCode::Int8;
+    case Tag::Int16:
+        return TypeCode::Int16;
+    case Tag::UInt8:
+        return TypeCode::UInt8;
+    case Tag::UInt16:
+        return TypeCode::UInt16;
+    case Tag::UInt32:
+        return TypeCode::UInt32;
+    case Tag::UInt64:
+        return TypeCode::UInt64;
     case Tag::Int32:
         return TypeCode::Int32;
     case Tag::Int64:

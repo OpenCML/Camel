@@ -266,15 +266,16 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.not_a_number"
-desc = "`int('12abc')` is `LiteralNotRepresentable`: the text is not a number, quoted as written."
+desc = "`int('12abc')` is a conversion call whose argument is a constant: a text that is not a number is a run-time fault `InvalidNumberText` (design `operators/integers` 4, 6), located at the conversion."
 kind = "negative"
 case = "../../../cases/compile/literals/context_not_a_number.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
 expect_diagnostic_line = 6
-expect_diagnostic_column = 16
-expect_output_contains = ["12abc", "type 'int'", "the text is not a number"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert the string '12abc' to int", "The whole string must be an integer"]
+expect_output_not_contains = ["LiteralNotRepresentable"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
@@ -325,58 +326,53 @@ timeout_ms = 8000
 
 [[tests]]
 name = "context.text_as_int"
-desc = "`'42' as int` is a forbidden cast of a text to a number, not text that is not a number: DynamicCastForbidden says `string` cannot become `int`, and the help names `int(s)` / `parse_int(s)`."
-kind = "negative"
+desc = "`'42' as int` is the conversion `int('42')`: `as` is another spelling of the scalar conversion table (design `operators/integers` 4), and a text that is one whole number becomes it."
+kind = "behavior"
 case = "../../../cases/compile/literals/context_text_as_int.cml"
 args = ["--diag-format", "short", "${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
-expect_diagnostic_line = 8
-expect_diagnostic_column = 13
-expect_output_contains = ["Dynamic cast from 'string' to 'int' is not allowed", "'int(s)' or 'parse_int(s)'"]
-expect_output_not_contains = ["the text is not a number", "LiteralNotRepresentable"]
+expect_stdout_exact = "42\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "context.text_out_of_range"
-desc = "`int('99999999999999999999')` is `LiteralNotRepresentable` with the reason out of range and the range, not 'the text is not a number'."
+desc = "`int('99999999999999999999')` is a conversion call with a constant argument whose text is a number the type cannot hold: a run-time fault `ConversionOutOfRange` (design `operators/integers` 4, 6), with the range in the message."
 kind = "negative"
 case = "../../../cases/compile/literals/context_text_out_of_range.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 7
-expect_diagnostic_column = 16
-expect_output_contains = ["99999999999999999999", "type 'int'", "out of range (-9223372036854775808 to 9223372036854775807)"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert '99999999999999999999' to int", "outside the range of int (-9223372036854775808 to 9223372036854775807)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "context.text_float_out_of_range"
-desc = "`float('1e999')` is `LiteralNotRepresentable` with the reason out of range and the float range, not 'the text is not a number'."
+desc = "`float('1e999')` is a conversion call with a constant argument whose text is a number the float type cannot hold: a run-time fault `ConversionOutOfRange` (design `operators/integers` 4, 6), with the float range in the message."
 kind = "negative"
 case = "../../../cases/compile/literals/context_text_float_out_of_range.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 7
-expect_diagnostic_column = 18
-expect_output_contains = ["1e999", "type 'float'", "out of range (at most about 1.8e308 in magnitude)"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert '1e999' to float", "outside the range of float (at most about 1.8e308 in magnitude)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 
 [[tests]]
 name = "context.conversion_out_of_range"
-desc = "A conversion written by the program with a literal argument (`i32(5000000000)`) is the same diagnostic, saying the value is out of the range."
+desc = "A conversion written by the program with a constant argument (`i32(5000000000)`) is not folded: the fold pass warns `ConstantExpressionFaults` and leaves it to run time, where it faults `ConversionOutOfRange` (design `operators/integers` 6)."
 kind = "negative"
 case = "../../../cases/compile/literals/context_conversion_out_of_range.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
 expect_diagnostic_line = 7
-expect_diagnostic_column = 16
-expect_output_contains = ["'5000000000'", "type 'i32'", "out of range (-2147483648 to 2147483647)"]
+expect_diagnostic_column = 13
+expect_output_contains = ["Cannot convert 5000000000 to i32", "outside the range of i32 (-2147483648 to 2147483647)"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 8000
 

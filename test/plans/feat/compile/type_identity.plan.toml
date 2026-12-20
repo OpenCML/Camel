@@ -2,7 +2,7 @@ id = "compile.type_identity"
 order = 925
 tier = "fast"
 tags = ["feat", "compile", "types", "identity", "casts"]
-desc = "One identity per type and one table for `as` (design principles 5.1, 5.2): `equals`, assignability and the canonical id agree; `void` discards only in the result of a function; the common type of two branch arms exists for tuples, structs, `T?` and functions; `as` converts a type to itself and never a number to a number."
+desc = "One identity per type and one table for `as` (design principles 5.1, 5.2): `equals`, assignability and the canonical id agree; `void` discards only in the result of a function; the common type of two branch arms exists for tuples, structs, `T?` and functions; `as` is another spelling of the scalar conversion table (`operators/integers` 4)."
 
 [defaults]
 kind = "behavior"
@@ -49,32 +49,24 @@ expect_output_contains = ["not the declared type 'void'"]
 
 [[tests]]
 name = "type_identity.numeric_as_variable"
-desc = "`n as float` with `n` an int is refused: `as` does not convert a number to a number."
-kind = "negative"
+desc = "`n as float` with `n` an int is the conversion `float(n)`: `as` is another spelling of the scalar conversion table (design `operators/integers` 4)."
 case = "../../../cases/compile/casts/numeric_as_variable.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
-expect_output_contains = ["Dynamic cast from 'int' to 'float' is not allowed"]
+expect_stdout_exact = "5.0\n"
 
 [[tests]]
 name = "type_identity.numeric_as_literal"
-desc = "`5 as float` is the same answer as `n as float`: one table decides, for a literal as for a variable."
-kind = "negative"
+desc = "`5 as float` is the same conversion as `n as float`: one table decides, for a literal as for a variable."
 case = "../../../cases/compile/casts/numeric_as_literal.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
-expect_output_contains = ["Dynamic cast from 'int' to 'float' is not allowed"]
+expect_stdout_exact = "5.0\n"
 
 [[tests]]
 name = "type_identity.bool_as_int"
-desc = "`true as int` is refused: a bool is not a number by `as`."
-kind = "negative"
+desc = "`true as int` is the conversion `int(true)`: a bool becomes 0 or 1, as the table says."
 case = "../../../cases/compile/casts/bool_as_int.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
+expect_stdout_exact = "1\n"
 
 [[tests]]
 name = "type_identity.int_as_bool"

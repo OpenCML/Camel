@@ -406,8 +406,18 @@ template <typename T> constexpr slot_t toSlot(const T &value) noexcept {
 // type that fills its slot (i64, f64) already has as many bits as the word holds.
 inline slot_t narrowSlotByType(camel::core::type::TypeCode code, slot_t raw) noexcept {
     switch (code) {
+    case camel::core::type::TypeCode::Int8:
+        return toSlot<int8_t>(static_cast<int8_t>(static_cast<uint8_t>(raw)));
+    case camel::core::type::TypeCode::Int16:
+        return toSlot<int16_t>(static_cast<int16_t>(static_cast<uint16_t>(raw)));
     case camel::core::type::TypeCode::Int32:
         return toSlot<int32_t>(static_cast<int32_t>(static_cast<uint32_t>(raw)));
+    case camel::core::type::TypeCode::UInt8:
+        return toSlot<uint8_t>(static_cast<uint8_t>(raw));
+    case camel::core::type::TypeCode::UInt16:
+        return toSlot<uint16_t>(static_cast<uint16_t>(raw));
+    case camel::core::type::TypeCode::UInt32:
+        return toSlot<uint32_t>(static_cast<uint32_t>(raw));
     default:
         return raw;
     }
@@ -439,8 +449,14 @@ template <typename T> constexpr T fromSlot(slot_t slot_value) noexcept {
     }
 }
 
+using Int8    = int8_t;
+using Int16   = int16_t;
 using Int32   = int32_t;
 using Int64   = int64_t;
+using UInt8   = uint8_t;
+using UInt16  = uint16_t;
+using UInt32  = uint32_t;
+using UInt64  = uint64_t;
 using Int     = Int64;
 using Float32 = float;
 using Float64 = double;
@@ -482,11 +498,29 @@ inline void printSlotSafe(std::ostream &os, const slot_t data, camel::core::type
     }
     // Non-reference types follow printSlot.
     switch (t->code()) {
+    case camel::core::type::TypeCode::Int8:
+        os << static_cast<int>(fromSlot<Int8>(data));
+        break;
+    case camel::core::type::TypeCode::Int16:
+        os << static_cast<int>(fromSlot<Int16>(data));
+        break;
     case camel::core::type::TypeCode::Int32:
         os << fromSlot<Int32>(data);
         break;
     case camel::core::type::TypeCode::Int64:
         os << fromSlot<Int64>(data);
+        break;
+    case camel::core::type::TypeCode::UInt8:
+        os << static_cast<unsigned>(fromSlot<UInt8>(data));
+        break;
+    case camel::core::type::TypeCode::UInt16:
+        os << static_cast<unsigned>(fromSlot<UInt16>(data));
+        break;
+    case camel::core::type::TypeCode::UInt32:
+        os << fromSlot<UInt32>(data);
+        break;
+    case camel::core::type::TypeCode::UInt64:
+        os << fromSlot<UInt64>(data);
         break;
     case camel::core::type::TypeCode::Float32:
         os << camel::utils::floatText(fromSlot<Float32>(data));

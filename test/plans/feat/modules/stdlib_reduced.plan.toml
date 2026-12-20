@@ -2,7 +2,7 @@ id = "modules.stdlib_reduced"
 order = 376
 tier = "fast"
 tags = ["feat", "modules", "stdlib", "types", "tensor"]
-desc = "The reduced-precision floating types are scalar types of the language (design principles 7.3): `bf16` and `f16` have literals that round once to the nearest member of the type, written conversions (`bf16(x)`, `f16(x)`, `x as f32`) that need no numeric permission, the scalar arithmetic and comparison of any other float computed in f32 and rounded once into the element type, and a place in an array; `is_float` names both, so `is_numeric` and `is_ordered` inherit them; and `array::sum` over one of them accumulates in f64 and rounds once, as the tensor reduction does. What is left refused is refused by name, with the element type and the operation that cannot take it."
+desc = "The reduced-precision floating types are scalar types of the language (design principles 7.3): `bf16` and `f16` have literals that round once to the nearest member of the type, conversions (`bf16(x)`, `f16(x)`, `x as f32`, and `as` to either half as another spelling of the conversion table, design `operators/integers` 4) that need no numeric permission, the scalar arithmetic and comparison of any other float computed in f32 and rounded once into the element type, and a place in an array; `is_float` names both, so `is_numeric` and `is_ordered` inherit them; and `array::sum` over one of them accumulates in f64 and rounds once, as the tensor reduction does. What is left refused is refused by name, with the element type and the operation that cannot take it."
 
 # The predicates: the element types belong to the float family, and the composed predicates follow.
 
@@ -182,17 +182,17 @@ expect_output_contains = ["(f16, f16)", "operator '%' is not defined for these o
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 
-# The other half of the conversion rule: `as` refuses the narrowing, the written conversion is it.
+# `as` is another spelling of the scalar conversion (design `operators/integers` 4): the narrowing
+# rounds, as the written conversion does.
 
 [[tests]]
-name = "reduced_narrowing_as_refused"
-desc = "`x as bf16` on an f32 is refused with SemanticDiag::DynamicCastForbidden: the conversion rounds, so a cast that says nothing about that is the wrong form for it, exactly as `x as i32` on an f32 is refused. `bf16(x)` is the written conversion and needs no permission; `b as f32` widens and is accepted, which reduced_scalar writes."
-kind = "negative"
-case = "../../../cases/modules/stdlib/reduced_narrowing_as_refused.cml"
+name = "reduced_narrowing_as_converts"
+desc = "`x as bf16` on an f32 is the conversion `bf16(x)`: `as` and the conversion function share one table, so the narrowing rounds to the nearest bf16 and never faults (design `operators/integers` 4). `b as f32` widens the same way, as reduced_scalar writes."
+kind = "behavior"
+case = "../../../cases/modules/stdlib/reduced_narrowing_as_converts.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::DynamicCastForbidden"
-expect_output_contains = ["f32", "bf16"]
+expect_exit = 0
+expect_stdout_exact = "0.1\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
 

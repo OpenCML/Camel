@@ -1,0 +1,6 @@
+// A float to an integer width truncates toward zero and is checked: `256.0 as u8` is out of the
+// range of the target (design `operators/integers` 4).
+func main() sync {
+    println('before')
+    println(256.0 as u8)
+}

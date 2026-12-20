@@ -2018,130 +2018,6 @@ void Builder::rejectUnusedPureResult(const GCT::node_ptr_t &stmt, node_handle_t 
     discardedValues_.insert(node);
 }
 
-namespace {
-
-namespace rtdata = camel::core::rtdata;
-using rtdata::Float32;
-using rtdata::Float64;
-using rtdata::Int32;
-using rtdata::Int64;
-
-/// Whether the conversion function of `to` applied to the literal `value` of `from` has no
-/// value, by the rule of the conversion functions themselves (camel/core/numeric_convert.h,
-/// the operators in builtin/operators/cast.cpp): a float to an integer truncates and faults
-/// when the result does not fit, an integer to i32 faults when it does not fit, an integer to
-/// a float rounds (an f32 overflow is an infinity, not a fault), and a real to a complex
-/// number is always representable. This is not the `as` conversion: a CAST node is built only
-/// where castSafetyFrom says Safe, and Type::castSlotFrom asserts exactly that. `int(x)` and
-/// `x as int` share their arithmetic but not their legality (design principles 5.1), so a
-/// literal argument is checked here by the conversion function's rule.
-void checkLiteralNumericConversion(TypeCode from, TypeCode to, slot_t value) {
-    // A bf16 or f16 source is the f32 it widens to, exactly, so `bf16(6.0)` as an int is checked
-    // as `f32(6.0)` is (design principles 7.3). A target of either type is not checked here: the
-    // conversion into it is the written one, and its rule (`halfFromText`,
-    // camel/core/numeric_convert_half.h) is the one the call reports at run time.
-    const bool fromHalf = from == TypeCode::BFloat16 || from == TypeCode::Float16;
-    const float fromValue =
-        !fromHalf ? 0.0f
-                  : (from == TypeCode::BFloat16 ? rtdata::halfToFloat<rtdata::BFloat16>(value)
-                                                : rtdata::halfToFloat<rtdata::Float16>(value));
-    switch (to) {
-    case TypeCode::Int32:
-        if (from == TypeCode::Int64) {
-            (void)camel::core::checkedNarrow<Int32>(rtdata::fromSlot<Int64>(value), "i32");
-        } else if (fromHalf) {
-            (void)camel::core::checkedTruncate<Int32>(fromValue, "i32");
-        } else if (from == TypeCode::Float32) {
-            (void)camel::core::checkedTruncate<Int32>(rtdata::fromSlot<Float32>(value), "i32");
-        } else if (from == TypeCode::Float64) {
-            (void)camel::core::checkedTruncate<Int32>(rtdata::fromSlot<Float64>(value), "i32");
-        }
-        break;
-    case TypeCode::Int64:
-        if (fromHalf) {
-            (void)camel::core::checkedTruncate<Int64>(fromValue, "int");
-        } else if (from == TypeCode::Float32) {
-            (void)camel::core::checkedTruncate<Int64>(rtdata::fromSlot<Float32>(value), "int");
-        } else if (from == TypeCode::Float64) {
-            (void)camel::core::checkedTruncate<Int64>(rtdata::fromSlot<Float64>(value), "int");
-        }
-        break;
-    default:
-        break;
-    }
-}
-
-} // namespace
-
-void Builder::rejectLiteralConversion(
-    const std::string &group, FunctionType *funcType, const std::vector<Argument> &operands,
-    const GCT::node_ptr_t &call) {
-    static const std::unordered_set<std::string> kConversions =
-        {"int", "i64", "i32", "float", "f64", "f32", "c64", "c128"};
-    if (!kConversions.contains(group) || operands.size() != 1 || funcType == nullptr ||
-        !funcType->hasExitType() || operands[0].expr->type() != GCT::NodeKind::DATA) {
-        return;
-    }
-    // `int(1.0e30)`, `i32(5000000000)`, `int('12abc')`: the argument is written in the
-    // program and the conversion is known not to fit, so it is refused here as a literal
-    // given a type it cannot have is (`let b: i32 = 3000000000`). A computed argument stays
-    // a fault when the program runs.
-    const data_ptr_t data = operands[0].expr->data();
-    Type *target          = funcType->exitType();
-    if (data == nullptr) {
-        return;
-    }
-    const bool text = data->type()->code() == TypeCode::String;
-    if (!text && !data->type()->isPrimitive()) {
-        return;
-    }
-    try {
-        if (text) {
-            // The rule of the conversion itself (camel/core/numeric_convert.h).
-            const std::string &written = std::dynamic_pointer_cast<StringData>(data)->data();
-            switch (target->code()) {
-            case TypeCode::Int32:
-                (void)camel::core::integerFromText<int32_t>(written, "i32");
-                break;
-            case TypeCode::Int64:
-                (void)camel::core::integerFromText<int64_t>(written, "int");
-                break;
-            case TypeCode::Float32:
-                (void)camel::core::floatFromText<float>(written, "f32");
-                break;
-            case TypeCode::Float64:
-                (void)camel::core::floatFromText<double>(written, "float");
-                break;
-            default:
-                break;
-            }
-        } else if (const auto value = staticArgOf(operands[0].node).value) {
-            checkLiteralNumericConversion(data->type()->code(), target->code(), *value);
-        }
-        return;
-    } catch (const camel::core::error::RuntimeFault &fault) {
-        // Why the conversion has no value, in the words the conversion uses: the text is not a
-        // number, or it is a number the type cannot hold (which names the range, as an
-        // out-of-range literal does). The fault's identity is read here, not raised: the
-        // conversion the compiler runs to reject a constant is the run's own
-        // (camel/core/numeric_convert.h), so it throws a RuntimeFault even when the value is a
-        // constant and the diagnostic that says so is the compile stage's. A RuntimeDiag name
-        // appearing in this file is that reading; no RuntimeDiag is constructed here.
-        const std::string reason =
-            text ? (fault.diag() == camel::core::error::RuntimeDiag::ConversionOutOfRange
-                        ? "out of range (" + literal::rangeText(target) + ")"
-                        : std::string("the text is not a number"))
-                 : std::string();
-        rejectLiteralData(
-            data,
-            target,
-            call->origin(),
-            operands.empty() ? nullptr : operands[0].expr,
-            camel::source::kInvalidOriginId,
-            reason);
-    }
-}
-
 void Builder::rejectAmbiguousCall(
     const std::string &name, const std::string &argumentTypes,
     const std::vector<std::string> &candidates, const GCT::node_ptr_t &origin) {
@@ -2397,7 +2273,7 @@ namespace {
 
 bool isIntegerType(Type *type) {
     return type != nullptr && type->isPrimitive() &&
-           (type->code() == TypeCode::Int32 || type->code() == TypeCode::Int64);
+           camel::core::type::isIntegerScalar(type->code());
 }
 
 /// The source text the origin covers (`1e40`), when it is short and on one line; empty
@@ -2426,8 +2302,8 @@ std::string textAtOrigin(
 /// Whether a numeric literal datum is a whole number (`1.0` is, `1.9` is not): put into an
 /// integer type it either fits or is out of range; a fraction would be truncated.
 bool isWholeNumber(const data_ptr_t &data) {
-    if (std::dynamic_pointer_cast<LongData>(data) != nullptr ||
-        std::dynamic_pointer_cast<IntData>(data) != nullptr) {
+    if (data != nullptr && data->type() != nullptr &&
+        camel::core::type::isIntegerScalar(data->type()->code())) {
         return true;
     }
     double value = 0.0;

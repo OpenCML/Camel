@@ -63,6 +63,36 @@ slot_t makeSlotFromPrimitiveData(const data_ptr_t &data) {
             " to a slot as a primitive, but that type is not primitive");
 
     switch (typeCode) {
+    case TypeCode::Int8: {
+        auto intData = tt::as_shared<camel::core::data::Int8Data>(data);
+        return toSlot<int8_t>(intData->data());
+    }
+
+    case TypeCode::Int16: {
+        auto intData = tt::as_shared<camel::core::data::Int16Data>(data);
+        return toSlot<int16_t>(intData->data());
+    }
+
+    case TypeCode::UInt8: {
+        auto intData = tt::as_shared<camel::core::data::UInt8Data>(data);
+        return toSlot<uint8_t>(intData->data());
+    }
+
+    case TypeCode::UInt16: {
+        auto intData = tt::as_shared<camel::core::data::UInt16Data>(data);
+        return toSlot<uint16_t>(intData->data());
+    }
+
+    case TypeCode::UInt32: {
+        auto intData = tt::as_shared<camel::core::data::UInt32Data>(data);
+        return toSlot<uint32_t>(intData->data());
+    }
+
+    case TypeCode::UInt64: {
+        auto intData = tt::as_shared<camel::core::data::UInt64Data>(data);
+        return static_cast<slot_t>(intData->data());
+    }
+
     case TypeCode::Int32: {
         auto intData = tt::as_shared<camel::core::data::IntData>(data);
         // An i32 uses the low four bytes of the slot. The rest is not part of the value, and a

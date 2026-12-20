@@ -5,6 +5,7 @@
 
 #include "builtin/operators/struct.h"
 #include "camel/core/numeric_convert.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
@@ -553,6 +554,150 @@ Rules buildRules() {
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
     r["std:op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
     r["std:op/stof6"] = halfFromTextRule("rt::F16", "f16");
+    // Conversions of the integer widths (design `operators/integers` 4): the type name is the
+    // conversion, and the rule of a pair is fixed by what the pair is -- always-succeeding
+    // widening within one sign is a cast, a narrowing or cross-sign conversion is checked against
+    // the target range, a float to an integer truncates and is checked, a text is parsed by its
+    // whole-number rule, and a bool is 0 or 1. The table is written once, from the token of each
+    // type, because the same matrix holds for every width; the eight integer widths, the four
+    // float widths and bool/string as sources are all of it (`i8`..`u64`, `f32`, `f64`, `bf16`,
+    // `f16`). A pair of the older types keeps the rule it had; a pair with a new width, the
+    // cross-half pair and bool to an older number are the rows this table adds.
+    {
+        enum class ScalarKind { Int, Float, String, Bool };
+        struct ScalarToken {
+            const char *uri;
+            const char *cpp;
+            const char *name;
+            ScalarKind kind;
+            int bits;
+            bool isSigned;
+        };
+        const ScalarToken kTargets[] = {
+            {"i8", "int8_t", "i8", ScalarKind::Int, 8, true},
+            {"i16", "int16_t", "i16", ScalarKind::Int, 16, true},
+            {"i32", "int32_t", "i32", ScalarKind::Int, 32, true},
+            {"i64", "int64_t", "int", ScalarKind::Int, 64, true},
+            {"u8", "uint8_t", "u8", ScalarKind::Int, 8, false},
+            {"u16", "uint16_t", "u16", ScalarKind::Int, 16, false},
+            {"u32", "uint32_t", "u32", ScalarKind::Int, 32, false},
+            {"u64", "uint64_t", "u64", ScalarKind::Int, 64, false},
+            {"f32", "float", "f32", ScalarKind::Float, 32, true},
+            {"f64", "double", "float", ScalarKind::Float, 64, true},
+            {"bf16", "rt::BF16", "bf16", ScalarKind::Float, 16, true},
+            {"f16", "rt::F16", "f16", ScalarKind::Float, 16, true},
+        };
+        const ScalarToken kSources[] = {
+            {"i8", "int8_t", "i8", ScalarKind::Int, 8, true},
+            {"i16", "int16_t", "i16", ScalarKind::Int, 16, true},
+            {"i32", "int32_t", "i32", ScalarKind::Int, 32, true},
+            {"i64", "int64_t", "int", ScalarKind::Int, 64, true},
+            {"u8", "uint8_t", "u8", ScalarKind::Int, 8, false},
+            {"u16", "uint16_t", "u16", ScalarKind::Int, 16, false},
+            {"u32", "uint32_t", "u32", ScalarKind::Int, 32, false},
+            {"u64", "uint64_t", "u64", ScalarKind::Int, 64, false},
+            {"f32", "float", "f32", ScalarKind::Float, 32, true},
+            {"f64", "double", "float", ScalarKind::Float, 64, true},
+            {"bf16", "rt::BF16", "bf16", ScalarKind::Float, 16, true},
+            {"f16", "rt::F16", "f16", ScalarKind::Float, 16, true},
+            {"string", nullptr, "string", ScalarKind::String, 0, false},
+            {"bool", "bool", "bool", ScalarKind::Bool, 0, false},
+        };
+        const auto isNewWidth = [](const char *uri) {
+            const std::string_view token(uri);
+            return token == "i8" || token == "i16" || token == "u8" || token == "u16" ||
+                   token == "u32" || token == "u64";
+        };
+        const auto integerRangeReason = [](const ScalarToken &token) -> std::string {
+            if (token.isSigned) {
+                switch (token.bits) {
+                case 8:
+                    return camel::core::integerRangeReason<int8_t>(token.name);
+                case 16:
+                    return camel::core::integerRangeReason<int16_t>(token.name);
+                case 32:
+                    return camel::core::integerRangeReason<int32_t>(token.name);
+                default:
+                    return camel::core::integerRangeReason<int64_t>(token.name);
+                }
+            }
+            switch (token.bits) {
+            case 8:
+                return camel::core::integerRangeReason<uint8_t>(token.name);
+            case 16:
+                return camel::core::integerRangeReason<uint16_t>(token.name);
+            case 32:
+                return camel::core::integerRangeReason<uint32_t>(token.name);
+            default:
+                return camel::core::integerRangeReason<uint64_t>(token.name);
+            }
+        };
+        for (const ScalarToken &target : kTargets) {
+            for (const ScalarToken &source : kSources) {
+                const std::string_view from(source.uri);
+                const std::string_view to(target.uri);
+                const bool crossHalf =
+                    (from == "f16" && to == "bf16") || (from == "bf16" && to == "f16");
+                const bool boolToOlderNumber =
+                    source.kind == ScalarKind::Bool && !isNewWidth(target.uri);
+                if (!isNewWidth(target.uri) && !isNewWidth(source.uri) && !crossHalf &&
+                    !boolToOlderNumber) {
+                    continue;
+                }
+                const std::string uri =
+                    camel::core::coreOperatorUri(std::format("op/{}to{}", source.uri, target.uri));
+                if (from == to) {
+                    r[uri] = identity();
+                } else if (target.kind == ScalarKind::Int) {
+                    if (source.kind == ScalarKind::Int) {
+                        if (source.isSigned == target.isSigned && source.bits < target.bits) {
+                            r[uri] = cast(target.cpp);
+                        } else {
+                            r[uri] = checkedConversion(
+                                "narrow",
+                                target.cpp,
+                                target.name,
+                                RuntimeDiag::ConversionOutOfRange);
+                        }
+                    } else if (source.kind == ScalarKind::Float) {
+                        r[uri] = checkedConversion(
+                            "truncate",
+                            target.cpp,
+                            target.name,
+                            RuntimeDiag::ConversionOutOfRange);
+                    } else if (source.kind == ScalarKind::Bool) {
+                        r[uri] = cast(target.cpp);
+                    } else {
+                        r[uri] = checkedTextConversion(
+                            "integerFromText",
+                            target.cpp,
+                            target.name,
+                            "an integer",
+                            integerRangeReason(target));
+                    }
+                } else {
+                    // A floating target: a number or a bool rounds into it and never faults; a
+                    // text is read as the whole number it writes.
+                    if (source.kind == ScalarKind::String) {
+                        if (to == "bf16" || to == "f16") {
+                            r[uri] = halfFromTextRule(target.cpp, target.name);
+                        } else {
+                            r[uri] = checkedTextConversion(
+                                "floatFromText",
+                                target.cpp,
+                                target.name,
+                                "a number",
+                                target.bits == 32
+                                    ? camel::core::floatRangeReason<float>(target.name)
+                                    : camel::core::floatRangeReason<double>(target.name));
+                        }
+                    } else {
+                        r[uri] = cast(target.cpp);
+                    }
+                }
+            }
+        }
+    }
     // A number to a complex value, and a complex value to the other width (cast.cpp, the c64
     // and c128 groups of globals.cpp): the imaginary part of a number is zero.
     r["std:op/ctoc"] = identity();
@@ -1641,6 +1786,24 @@ Rules buildRules() {
                 // The rank is the value's, not the conversion's: the elements are converted and
                 // the shape stays where it was (rt::convertArray), so a value whose rank is only
                 // known at run time -- `f32[..]` converted by `atof6` -- is carried too.
+                if (c.normCount() != 1 || value == nullptr || value->elemType() == nullptr) {
+                    return std::nullopt;
+                }
+                return std::format("rt::convertArray<{}>({})", element, c.operand(0));
+            },
+            true,
+        };
+    }
+    for (const auto &[token, element] :
+         {std::pair<const char *, const char *>{"i8", "int8_t"},
+          {"i16", "int16_t"},
+          {"u8", "uint8_t"},
+          {"u16", "uint16_t"},
+          {"u32", "uint32_t"},
+          {"u64", "uint64_t"}}) {
+        r[camel::core::coreOperatorUri(std::format("op/arrayto{}", token))] = {
+            [element](OperatorCall &c) -> std::optional<std::string> {
+                const ArrayType *value = asArrayType(c.normType(0));
                 if (c.normCount() != 1 || value == nullptr || value->elemType() == nullptr) {
                     return std::nullopt;
                 }

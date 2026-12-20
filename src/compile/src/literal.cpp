@@ -342,6 +342,12 @@ class BigInt {
                     : static_cast<std::int64_t>(magnitude);
     }
 
+    /// An unsigned 64-bit integer: only a value that is not negative and whose magnitude fits the
+    /// 64 bits of `uint64_t`.
+    bool fitsUint64() const { return !neg_ && limbs_.size() <= 2; }
+
+    std::uint64_t toUint64() const { return low64(); }
+
     std::uint64_t low64() const {
         std::uint64_t out = 0;
         if (!limbs_.empty()) {
@@ -672,6 +678,15 @@ Value Value::fromInt64(std::int64_t value) {
         std::make_shared<const Rep>(Rep{Rational{BigInt(value), BigInt(1)}}));
 }
 
+Value Value::fromUint64(std::uint64_t value) {
+    // The exact integer, including the values above INT64_MAX that only a `u64` holds.
+    Limbs limbs{static_cast<Limb>(value), static_cast<Limb>(value >> 32)};
+    return Value(
+        Kind::Integer,
+        std::make_shared<const Rep>(
+            Rep{Rational{BigInt::fromMagnitude(std::move(limbs), false), BigInt(1)}}));
+}
+
 Value Value::fromDouble(double value) {
     // The exact value of the double: mantissa * 2^exponent.
     if (!std::isfinite(value)) {
@@ -996,6 +1011,52 @@ std::optional<camel::core::data::data_ptr_t> Value::toData(camel::core::type::Ty
         return std::nullopt;
     }
     switch (type->code()) {
+    case TypeCode::Int8: {
+        const auto value = asInt64();
+        if (!value.has_value() || *value < std::numeric_limits<std::int8_t>::min() ||
+            *value > std::numeric_limits<std::int8_t>::max()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::Int8Data>(static_cast<std::int8_t>(*value));
+    }
+    case TypeCode::Int16: {
+        const auto value = asInt64();
+        if (!value.has_value() || *value < std::numeric_limits<std::int16_t>::min() ||
+            *value > std::numeric_limits<std::int16_t>::max()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::Int16Data>(static_cast<std::int16_t>(*value));
+    }
+    case TypeCode::UInt8: {
+        const auto value = asInt64();
+        if (!value.has_value() || *value < 0 || *value > std::numeric_limits<std::uint8_t>::max()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::UInt8Data>(static_cast<std::uint8_t>(*value));
+    }
+    case TypeCode::UInt16: {
+        const auto value = asInt64();
+        if (!value.has_value() || *value < 0 ||
+            *value > std::numeric_limits<std::uint16_t>::max()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::UInt16Data>(static_cast<std::uint16_t>(*value));
+    }
+    case TypeCode::UInt32: {
+        const auto value = asInt64();
+        if (!value.has_value() || *value < 0 ||
+            *value > std::numeric_limits<std::uint32_t>::max()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::UInt32Data>(static_cast<std::uint32_t>(*value));
+    }
+    case TypeCode::UInt64: {
+        const Rational &value = rep_->rational;
+        if (!value.den.isOne() || value.num.isNegative() || !value.num.fitsUint64()) {
+            return std::nullopt;
+        }
+        return std::make_shared<camel::core::data::UInt64Data>(value.num.toUint64());
+    }
     case TypeCode::Int32: {
         const auto value = asInt64();
         if (!value.has_value() || *value < std::numeric_limits<std::int32_t>::min() ||
@@ -1233,7 +1294,26 @@ std::optional<Value> Value::pow(const Value &base, const Value &exponent) {
     }
     const Rational &b = base.rep_->rational;
     const Rational &e = exponent.rep_->rational;
-    const auto power  = integerExponent(e);
+    if (base.kind_ == Kind::Integer && exponent.kind_ == Kind::Integer && e.den.isOne() &&
+        e.num.isNegative()) {
+        // An integer base raised to a negative integer: `b ^ -n` is the truncated quotient of
+        // 1 / (b ^ n) (design/release/operators/integers, section 2): zero when |b| > 1, ±1 when
+        // b is ±1 (the sign of (-1)^n), and DivisionByZero when b is zero, which has no value
+        // to fold and is left to run time (section 6).
+        if (b.num.isZero() || !b.den.isOne()) {
+            return std::nullopt;
+        }
+        const BigInt magnitude = b.num.abs();
+        std::int64_t result    = 0;
+        if (magnitude.isOne()) {
+            const bool odd = (e.num.abs().low64() & 1u) != 0;
+            result         = (b.num.isNegative() && odd) ? -1 : 1;
+        }
+        return Value(
+            Kind::Integer,
+            std::make_shared<const Rep>(Rep{Rational{BigInt(result), BigInt(1)}}));
+    }
+    const auto power = integerExponent(e);
     if (!power.has_value() || *power > 4096) {
         return std::nullopt;
     }
@@ -1245,8 +1325,8 @@ std::optional<Value> Value::pow(const Value &base, const Value &exponent) {
     }
     if (b.num.isZero()) {
         // IEEE: a zero base raised to an odd integer power keeps the base's sign, and an even one
-        // gives a positive zero. A negative power takes a zero base to an infinity, which this
-        // evaluation does not fold; that is a different reading, not the sign of a zero.
+        // gives a positive zero. A negative power of a zero base is the DivisionByZero of the
+        // integer rule above (or an infinity for a float base), neither of which is folded here.
         const bool negativeZero = base.rep_->negativeZero && (*power % 2 != 0);
         return Value(kind, std::make_shared<const Rep>(Rep{Rational{}, negativeZero}));
     }
@@ -1321,8 +1401,14 @@ bool kindEnters(const Value &value, camel::core::type::Type *type) {
         return false;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
         // An integer can be an integer of any range; a float never becomes an integer by
         // itself (`let x: int = 1.0` is an error, as `1.0 as int` is one written down).
         return value.kind() == Kind::Integer;
@@ -1346,10 +1432,22 @@ std::string rangeText(camel::core::type::Type *type) {
         return {};
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+        return camel::utils::integerRangeText<int8_t>();
+    case TypeCode::Int16:
+        return camel::utils::integerRangeText<int16_t>();
     case TypeCode::Int32:
         return camel::utils::integerRangeText<int32_t>();
     case TypeCode::Int64:
         return camel::utils::integerRangeText<int64_t>();
+    case TypeCode::UInt8:
+        return camel::utils::integerRangeText<uint8_t>();
+    case TypeCode::UInt16:
+        return camel::utils::integerRangeText<uint16_t>();
+    case TypeCode::UInt32:
+        return camel::utils::integerRangeText<uint32_t>();
+    case TypeCode::UInt64:
+        return camel::utils::integerRangeText<uint64_t>();
     case TypeCode::Float32:
         return std::string(camel::utils::floatRangeText<float>());
     case TypeCode::Float64:

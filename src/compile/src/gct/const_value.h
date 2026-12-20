@@ -92,8 +92,14 @@ inline ConstValueKind constValueKindOf(const ctype::Type *type) {
     switch (type->code()) {
     case ctype::TypeCode::Bool:
         return ConstValueKind::Bool;
+    case ctype::TypeCode::Int8:
+    case ctype::TypeCode::Int16:
     case ctype::TypeCode::Int32:
     case ctype::TypeCode::Int64:
+    case ctype::TypeCode::UInt8:
+    case ctype::TypeCode::UInt16:
+    case ctype::TypeCode::UInt32:
+    case ctype::TypeCode::UInt64:
         return ConstValueKind::Integer;
     case ctype::TypeCode::Float32:
     case ctype::TypeCode::Float64:

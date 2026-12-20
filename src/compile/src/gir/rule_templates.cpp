@@ -547,12 +547,30 @@ data::data_ptr_t dataOfConstantSlot(slot_t slot, type::Type *valueType) {
         return nullptr;
     }
     switch (valueType->code()) {
+    case type::TypeCode::Int8:
+        return std::make_shared<data::PrimaryData<int8_t>>(
+            camel::core::rtdata::fromSlot<int8_t>(slot));
+    case type::TypeCode::Int16:
+        return std::make_shared<data::PrimaryData<int16_t>>(
+            camel::core::rtdata::fromSlot<int16_t>(slot));
     case type::TypeCode::Int32:
         return std::make_shared<data::PrimaryData<int32_t>>(
             camel::core::rtdata::fromSlot<int32_t>(slot));
     case type::TypeCode::Int64:
         return std::make_shared<data::PrimaryData<int64_t>>(
             camel::core::rtdata::fromSlot<int64_t>(slot));
+    case type::TypeCode::UInt8:
+        return std::make_shared<data::PrimaryData<uint8_t>>(
+            camel::core::rtdata::fromSlot<uint8_t>(slot));
+    case type::TypeCode::UInt16:
+        return std::make_shared<data::PrimaryData<uint16_t>>(
+            camel::core::rtdata::fromSlot<uint16_t>(slot));
+    case type::TypeCode::UInt32:
+        return std::make_shared<data::PrimaryData<uint32_t>>(
+            camel::core::rtdata::fromSlot<uint32_t>(slot));
+    case type::TypeCode::UInt64:
+        return std::make_shared<data::PrimaryData<uint64_t>>(
+            camel::core::rtdata::fromSlot<uint64_t>(slot));
     case type::TypeCode::Float32:
         return std::make_shared<data::PrimaryData<float>>(
             camel::core::rtdata::fromSlot<float>(slot));

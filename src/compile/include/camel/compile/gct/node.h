@@ -130,6 +130,18 @@ class Node {
         flags_ |= kFlagA;
     }
 
+    /// DATA: the literal was built in the type its position states (`let xs: u64[] = [...]`,
+    /// an argument for a parameter of a named type): its elements were converted to that type
+    /// while it was made, so the written elements are not left at their default types.
+    bool literalInPosition() const {
+        check(NodeKind::DATA);
+        return (flags_ & kFlagB) != 0;
+    }
+    void setLiteralInPosition() {
+        check(NodeKind::DATA);
+        flags_ |= kFlagB;
+    }
+
     /// TYPE: the type.
     Type *dataType() const {
         check(NodeKind::TYPE);

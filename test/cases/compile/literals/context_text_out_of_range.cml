@@ -1,6 +1,6 @@
 /**
- * an integer text that is a number too large for int is out of range, which the
- * message says, rather than text that is not a number.
+ * an integer text that is a number too large for int is a run-time fault `ConversionOutOfRange`,
+ * not `InvalidNumberText` (design `operators/integers` 4): the conversion call runs.
  */
 
 func main() sync {

@@ -77,6 +77,13 @@ slot_t __f6tol__(ArgsView &with, ArgsView &norm, camel::core::context::Context &
 slot_t __f6tof__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __f6tod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 
+// The scalar conversions over the eight integer types (design/release/operators/integers,
+// section 4): the identity of a same-type conversion, the kernel of a pair that always succeeds,
+// and the one kernel of a pair that may fail (`camel/core/numeric_convert_slot.h`).
+slot_t __same_value__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __convert_safe__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __convert_checked__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+
 /// A conversion as an ordinary operator: `cast::<T, U>` of `lib/std/prelude.cml`, the
 /// operator the CAST node kind becomes (plan 2.3, step 2). The target type is the call's result
 /// type and the source type is the operand's own, so the kernel asks those two facts and hands them

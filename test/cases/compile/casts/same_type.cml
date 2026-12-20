@@ -1,7 +1,8 @@
 // Converting a value to its own type is legal and does nothing (design principles 5.1, Q11 of
 // docs/design/graph-model): `xs as int[]` for `xs: int[]` passes exactly as a conversion
 // through an alias does — for a primitive, a text, a complex number, an array, a tuple and a
-// struct, literals included; a cast that would convert something is still refused.
+// struct, literals included; `as` converts only the scalar pairs the conversion table has
+// (design `operators/integers` 4) and refuses the rest.
 type A = int[]
 type S = { a: int, b: string }
 

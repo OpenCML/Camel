@@ -3185,7 +3185,10 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
                     throw BuildAbortException();
                 }
             }
-            rejectLiteralConversion(ops->name(), targetOperator->funcType(), normInputs, gct);
+            // A conversion of a constant argument (`int(1.0e30)`, `int('12abc')`) is an
+            // ordinary call of the conversion operator: it is not refused here and is not
+            // folded, and the standard fold pass warns about it and leaves it to run time
+            // (design/release/operators/integers, section 6).
             // The empty literal `[]` stated no element type where it was written, and the type
             // argument the call wrote is what fixes it now (`show::<f32>([])` has an `f32[]`
             // argument, not the `void[]` it was built as): it takes the type of the parameter it

@@ -1,5 +1,5 @@
-// What converts a number is the conversion function of the target type; `as` is for the forms
-// `T?` and `T!`, module types, shapes, and a value to its own type (design principles 5.1).
+// Conversion functions and `as` share one scalar conversion table (design `operators/integers`
+// 4): `as` is another spelling of `T(x)`, beside its forms `T?`, `T!`, module types and shapes.
 func main() sync {
     let n = 5
     let x = 2.75

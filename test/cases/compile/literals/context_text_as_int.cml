@@ -1,7 +1,7 @@
 /**
- * `'42' as int` is a forbidden cast of a text to a number, not
- * text that is not a number: `as` is not the text-to-number conversion (design principles 5.1);
- * write `int(s)` or `parse_int(s)`.
+ * `'42' as int` is the conversion `int('42')`: `as` is another spelling of the scalar
+ * conversion table (design `operators/integers` 4), and a text that is one whole number
+ * becomes it.
  */
 
 func main() sync {

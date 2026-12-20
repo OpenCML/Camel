@@ -109,6 +109,24 @@ std::optional<literal::Value> exactValueOfData(const data_ptr_t &data) {
     if (const auto integer = std::dynamic_pointer_cast<IntData>(data); integer != nullptr) {
         return literal::Value::fromInt64(integer->data());
     }
+    if (const auto integer = std::dynamic_pointer_cast<Int8Data>(data); integer != nullptr) {
+        return literal::Value::fromInt64(integer->data());
+    }
+    if (const auto integer = std::dynamic_pointer_cast<Int16Data>(data); integer != nullptr) {
+        return literal::Value::fromInt64(integer->data());
+    }
+    if (const auto integer = std::dynamic_pointer_cast<UInt8Data>(data); integer != nullptr) {
+        return literal::Value::fromInt64(integer->data());
+    }
+    if (const auto integer = std::dynamic_pointer_cast<UInt16Data>(data); integer != nullptr) {
+        return literal::Value::fromInt64(integer->data());
+    }
+    if (const auto integer = std::dynamic_pointer_cast<UInt32Data>(data); integer != nullptr) {
+        return literal::Value::fromInt64(integer->data());
+    }
+    if (const auto integer = std::dynamic_pointer_cast<UInt64Data>(data); integer != nullptr) {
+        return literal::Value::fromUint64(integer->data());
+    }
     if (const auto real = std::dynamic_pointer_cast<DoubleData>(data); real != nullptr) {
         return literal::Value::fromDouble(real->data());
     }

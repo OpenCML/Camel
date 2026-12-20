@@ -33,8 +33,14 @@ bool isContentComparableImpl(const Type *type, std::vector<const Type *> &active
         return false;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
     case TypeCode::Float32:
     case TypeCode::Float64:
     case TypeCode::BFloat16:

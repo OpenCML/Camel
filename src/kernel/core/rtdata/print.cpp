@@ -135,11 +135,29 @@ void printScalar(std::ostream &os, slot_t data, const Type *type) {
         return;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+        os << static_cast<int>(fromSlot<Int8>(data));
+        break;
+    case TypeCode::Int16:
+        os << static_cast<int>(fromSlot<Int16>(data));
+        break;
     case TypeCode::Int32:
         os << fromSlot<Int32>(data);
         break;
     case TypeCode::Int64:
         os << fromSlot<Int64>(data);
+        break;
+    case TypeCode::UInt8:
+        os << static_cast<unsigned>(fromSlot<UInt8>(data));
+        break;
+    case TypeCode::UInt16:
+        os << static_cast<unsigned>(fromSlot<UInt16>(data));
+        break;
+    case TypeCode::UInt32:
+        os << fromSlot<UInt32>(data);
+        break;
+    case TypeCode::UInt64:
+        os << fromSlot<UInt64>(data);
         break;
     case TypeCode::Float32:
         os << camel::utils::floatText(fromSlot<Float32>(data));

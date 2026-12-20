@@ -34,6 +34,7 @@
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 
 namespace camel::rt {
 
@@ -198,7 +199,7 @@ template <std::signed_integral T> T intShr(T x, int64_t count, const Site &site)
 
 namespace detail {
 
-template <std::signed_integral T> std::string rangeText(const char *target) {
+template <std::integral T> std::string rangeText(const char *target) {
     return std::string("the value is outside the range of ") + target + " (" +
            std::to_string(std::numeric_limits<T>::min()) + " to " +
            std::to_string(std::numeric_limits<T>::max()) + ")";
@@ -206,12 +207,11 @@ template <std::signed_integral T> std::string rangeText(const char *target) {
 
 } // namespace detail
 
-/// An integer as the narrower integer type To (`i32(x)`); a value outside it is
+/// An integer as the integer type To (`i32(x)`); a value outside it is
 /// ConversionOutOfRange at `site`, with the value, the target's name and why (values 0, 1, 2).
-template <std::signed_integral To, std::signed_integral From>
+template <std::integral To, std::integral From>
 To narrow(From value, const char *target, const Site &site) {
-    if (value < static_cast<From>(std::numeric_limits<To>::min()) ||
-        value > static_cast<From>(std::numeric_limits<To>::max())) [[unlikely]] {
+    if (!std::in_range<To>(value)) [[unlikely]] {
         fault(site, {std::to_string(value), target, detail::rangeText<To>(target)});
     }
     return static_cast<To>(value);
@@ -219,7 +219,7 @@ To narrow(From value, const char *target, const Site &site) {
 
 /// A float truncated toward zero as the integer type To (`int(x)`); NaN, an infinity or a
 /// value outside To is ConversionOutOfRange at `site` (values as for narrow()).
-template <std::signed_integral To, std::floating_point From>
+template <std::integral To, std::floating_point From>
 To truncate(From value, const char *target, const Site &site) {
     if (!camel::utils::truncatesInto<To, From>(value)) [[unlikely]] {
         fault(
@@ -235,7 +235,7 @@ To truncate(From value, const char *target, const Site &site) {
 /// A bf16 or an f16 truncated toward zero as the integer type To (`int(x)` of one): the value is
 /// the f32 it widens to, so the rule and the report are the f32 one (`std:op/bftoi`,
 /// `std:op/f6toi`).
-template <std::signed_integral To, HalfValue Half>
+template <std::integral To, HalfValue Half>
 To truncate(Half value, const char *target, const Site &site) {
     return truncate<To>(value.toFloat(), target, site);
 }
@@ -245,7 +245,7 @@ To truncate(Half value, const char *target, const Site &site) {
 /// reports a text that is not a number, `outOfRange` a number the type cannot hold (the range is
 /// in its message). The text is the only value either report draws at run time (all others are
 /// in the rendered message).
-template <std::signed_integral To>
+template <std::integral To>
 To integerFromText(std::string_view text, const Site &invalid, const Site &outOfRange) {
     To value{};
     switch (camel::utils::parseWholeInteger<To>(text, value)) {

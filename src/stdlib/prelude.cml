@@ -502,33 +502,54 @@ export native func operator ^(x: c128, y: int) => c128 from 'std:op/pow_z_l'
 /// @example int(2.9)    // 2
 export native func int(x: i32) => int from 'std:op/itol'
 export native func int(x: int) => int from 'std:op/ltol'
-export native func int(x: f32) => int from 'std:op/ftol'
-export native func int(x: float) => int from 'std:op/dtol'
-export native func int(x: string) => int from 'std:op/stol'
-export native func int(x: bf16) => int from 'std:op/bftol'
-export native func int(x: f16) => int from 'std:op/f6tol'
+export native func int(x: f32) => int panic from 'std:op/ftol'
+export native func int(x: float) => int panic from 'std:op/dtol'
+export native func int(x: string) => int panic from 'std:op/stol'
+export native func int(x: bf16) => int panic from 'std:op/bftol'
+export native func int(x: f16) => int panic from 'std:op/f6tol'
+export native func int(x: i8) => int from 'std:op/i8toi64'
+export native func int(x: i16) => int from 'std:op/i16toi64'
+export native func int(x: u8) => int panic from 'std:op/u8toi64'
+export native func int(x: u16) => int panic from 'std:op/u16toi64'
+export native func int(x: u32) => int panic from 'std:op/u32toi64'
+export native func int(x: u64) => int panic from 'std:op/u64toi64'
+export native func int(x: bool) => int from 'std:op/booltoi64'
 
 /// The same as int.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN
 /// @example i64('42')    // 42
 export native func i64(x: i32) => int from 'std:op/itol'
 export native func i64(x: int) => int from 'std:op/ltol'
-export native func i64(x: f32) => int from 'std:op/ftol'
-export native func i64(x: float) => int from 'std:op/dtol'
-export native func i64(x: string) => int from 'std:op/stol'
-export native func i64(x: bf16) => int from 'std:op/bftol'
-export native func i64(x: f16) => int from 'std:op/f6tol'
+export native func i64(x: f32) => int panic from 'std:op/ftol'
+export native func i64(x: float) => int panic from 'std:op/dtol'
+export native func i64(x: string) => int panic from 'std:op/stol'
+export native func i64(x: bf16) => int panic from 'std:op/bftol'
+export native func i64(x: f16) => int panic from 'std:op/f6tol'
+export native func i64(x: i8) => int from 'std:op/i8toi64'
+export native func i64(x: i16) => int from 'std:op/i16toi64'
+export native func i64(x: u8) => int panic from 'std:op/u8toi64'
+export native func i64(x: u16) => int panic from 'std:op/u16toi64'
+export native func i64(x: u32) => int panic from 'std:op/u32toi64'
+export native func i64(x: u64) => int panic from 'std:op/u64toi64'
+export native func i64(x: bool) => int from 'std:op/booltoi64'
 
 /// x as a 32-bit integer.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when x is a string that is an integer beyond the range, or an int or a float beyond the range of i32, or NaN
 /// @example i32(7)    // 7
 export native func i32(x: i32) => i32 from 'std:op/itoi'
-export native func i32(x: int) => i32 from 'std:op/ltoi'
-export native func i32(x: f32) => i32 from 'std:op/ftoi'
-export native func i32(x: float) => i32 from 'std:op/dtoi'
-export native func i32(x: string) => i32 from 'std:op/stoi'
-export native func i32(x: bf16) => i32 from 'std:op/bftoi'
-export native func i32(x: f16) => i32 from 'std:op/f6toi'
+export native func i32(x: int) => i32 panic from 'std:op/ltoi'
+export native func i32(x: f32) => i32 panic from 'std:op/ftoi'
+export native func i32(x: float) => i32 panic from 'std:op/dtoi'
+export native func i32(x: string) => i32 panic from 'std:op/stoi'
+export native func i32(x: bf16) => i32 panic from 'std:op/bftoi'
+export native func i32(x: f16) => i32 panic from 'std:op/f6toi'
+export native func i32(x: i8) => i32 from 'std:op/i8toi32'
+export native func i32(x: i16) => i32 from 'std:op/i16toi32'
+export native func i32(x: u8) => i32 panic from 'std:op/u8toi32'
+export native func i32(x: u16) => i32 panic from 'std:op/u16toi32'
+export native func i32(x: u32) => i32 panic from 'std:op/u32toi32'
+export native func i32(x: u64) => i32 panic from 'std:op/u64toi32'
+export native func i32(x: bool) => i32 from 'std:op/booltoi32'
 
 /// x as a 64-bit float.
 /// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow); use parse_float to handle that in the program
@@ -537,9 +558,16 @@ export native func float(x: i32) => float from 'std:op/itod'
 export native func float(x: int) => float from 'std:op/ltod'
 export native func float(x: f32) => float from 'std:op/ftod'
 export native func float(x: float) => float from 'std:op/dtod'
-export native func float(x: string) => float from 'std:op/stod'
+export native func float(x: string) => float panic from 'std:op/stod'
 export native func float(x: bf16) => float from 'std:op/bftod'
 export native func float(x: f16) => float from 'std:op/f6tod'
+export native func float(x: i8) => float from 'std:op/i8tof64'
+export native func float(x: i16) => float from 'std:op/i16tof64'
+export native func float(x: u8) => float from 'std:op/u8tof64'
+export native func float(x: u16) => float from 'std:op/u16tof64'
+export native func float(x: u32) => float from 'std:op/u32tof64'
+export native func float(x: u64) => float from 'std:op/u64tof64'
+export native func float(x: bool) => float from 'std:op/booltof64'
 
 /// The same as float.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of float (overflow or underflow)
@@ -548,9 +576,16 @@ export native func f64(x: i32) => float from 'std:op/itod'
 export native func f64(x: int) => float from 'std:op/ltod'
 export native func f64(x: f32) => float from 'std:op/ftod'
 export native func f64(x: float) => float from 'std:op/dtod'
-export native func f64(x: string) => float from 'std:op/stod'
+export native func f64(x: string) => float panic from 'std:op/stod'
 export native func f64(x: bf16) => float from 'std:op/bftod'
 export native func f64(x: f16) => float from 'std:op/f6tod'
+export native func f64(x: i8) => float from 'std:op/i8tof64'
+export native func f64(x: i16) => float from 'std:op/i16tof64'
+export native func f64(x: u8) => float from 'std:op/u8tof64'
+export native func f64(x: u16) => float from 'std:op/u16tof64'
+export native func f64(x: u32) => float from 'std:op/u32tof64'
+export native func f64(x: u64) => float from 'std:op/u64tof64'
+export native func f64(x: bool) => float from 'std:op/booltof64'
 
 /// x as a 32-bit float.
 /// @fails fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f32 (overflow or underflow)
@@ -559,9 +594,16 @@ export native func f32(x: i32) => f32 from 'std:op/itof'
 export native func f32(x: int) => f32 from 'std:op/ltof'
 export native func f32(x: f32) => f32 from 'std:op/ftof'
 export native func f32(x: float) => f32 from 'std:op/dtof'
-export native func f32(x: string) => f32 from 'std:op/stof'
+export native func f32(x: string) => f32 panic from 'std:op/stof'
 export native func f32(x: bf16) => f32 from 'std:op/bftof'
 export native func f32(x: f16) => f32 from 'std:op/f6tof'
+export native func f32(x: i8) => f32 from 'std:op/i8tof32'
+export native func f32(x: i16) => f32 from 'std:op/i16tof32'
+export native func f32(x: u8) => f32 from 'std:op/u8tof32'
+export native func f32(x: u16) => f32 from 'std:op/u16tof32'
+export native func f32(x: u32) => f32 from 'std:op/u32tof32'
+export native func f32(x: u64) => f32 from 'std:op/u64tof32'
+export native func f32(x: bool) => f32 from 'std:op/booltof32'
 
 /// x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
 /// floating-point type of the language (design principles 7.3), not only a tensor element type,
@@ -573,7 +615,15 @@ export native func bf16(x: int) => bf16 from 'std:op/ltobf'
 export native func bf16(x: f32) => bf16 from 'std:op/ftobf'
 export native func bf16(x: float) => bf16 from 'std:op/dtobf'
 export native func bf16(x: bf16) => bf16 from 'std:op/bftobf'
-export native func bf16(x: string) => bf16 from 'std:op/stobf'
+export native func bf16(x: string) => bf16 panic from 'std:op/stobf'
+export native func bf16(x: i8) => bf16 from 'std:op/i8tobf16'
+export native func bf16(x: i16) => bf16 from 'std:op/i16tobf16'
+export native func bf16(x: u8) => bf16 from 'std:op/u8tobf16'
+export native func bf16(x: u16) => bf16 from 'std:op/u16tobf16'
+export native func bf16(x: u32) => bf16 from 'std:op/u32tobf16'
+export native func bf16(x: u64) => bf16 from 'std:op/u64tobf16'
+export native func bf16(x: bool) => bf16 from 'std:op/booltobf16'
+export native func bf16(x: f16) => bf16 from 'std:op/f16tobf16'
 
 /// x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
 /// conversion as bf16, at the other reduced precision (design principles 7.3).
@@ -584,7 +634,129 @@ export native func f16(x: int) => f16 from 'std:op/ltof6'
 export native func f16(x: f32) => f16 from 'std:op/ftof6'
 export native func f16(x: float) => f16 from 'std:op/dtof6'
 export native func f16(x: f16) => f16 from 'std:op/f6tof6'
-export native func f16(x: string) => f16 from 'std:op/stof6'
+export native func f16(x: string) => f16 panic from 'std:op/stof6'
+export native func f16(x: i8) => f16 from 'std:op/i8tof16'
+export native func f16(x: i16) => f16 from 'std:op/i16tof16'
+export native func f16(x: u8) => f16 from 'std:op/u8tof16'
+export native func f16(x: u16) => f16 from 'std:op/u16tof16'
+export native func f16(x: u32) => f16 from 'std:op/u32tof16'
+export native func f16(x: u64) => f16 from 'std:op/u64tof16'
+export native func f16(x: bool) => f16 from 'std:op/booltof16'
+export native func f16(x: bf16) => f16 from 'std:op/bf16tof16'
+
+/// x as an 8-bit signed integer (`-128` to `127`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example i8(1)    // 1
+export native func i8(x: i8) => i8 from 'std:op/i8toi8'
+export native func i8(x: i16) => i8 panic from 'std:op/i16toi8'
+export native func i8(x: i32) => i8 panic from 'std:op/i32toi8'
+export native func i8(x: int) => i8 panic from 'std:op/i64toi8'
+export native func i8(x: u8) => i8 panic from 'std:op/u8toi8'
+export native func i8(x: u16) => i8 panic from 'std:op/u16toi8'
+export native func i8(x: u32) => i8 panic from 'std:op/u32toi8'
+export native func i8(x: u64) => i8 panic from 'std:op/u64toi8'
+export native func i8(x: f32) => i8 panic from 'std:op/f32toi8'
+export native func i8(x: float) => i8 panic from 'std:op/f64toi8'
+export native func i8(x: bf16) => i8 panic from 'std:op/bf16toi8'
+export native func i8(x: f16) => i8 panic from 'std:op/f16toi8'
+export native func i8(x: string) => i8 panic from 'std:op/stringtoi8'
+export native func i8(x: bool) => i8 from 'std:op/booltoi8'
+
+/// x as a 16-bit signed integer (`-32768` to `32767`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example i16(1)    // 1
+export native func i16(x: i8) => i16 from 'std:op/i8toi16'
+export native func i16(x: i16) => i16 from 'std:op/i16toi16'
+export native func i16(x: i32) => i16 panic from 'std:op/i32toi16'
+export native func i16(x: int) => i16 panic from 'std:op/i64toi16'
+export native func i16(x: u8) => i16 panic from 'std:op/u8toi16'
+export native func i16(x: u16) => i16 panic from 'std:op/u16toi16'
+export native func i16(x: u32) => i16 panic from 'std:op/u32toi16'
+export native func i16(x: u64) => i16 panic from 'std:op/u64toi16'
+export native func i16(x: f32) => i16 panic from 'std:op/f32toi16'
+export native func i16(x: float) => i16 panic from 'std:op/f64toi16'
+export native func i16(x: bf16) => i16 panic from 'std:op/bf16toi16'
+export native func i16(x: f16) => i16 panic from 'std:op/f16toi16'
+export native func i16(x: string) => i16 panic from 'std:op/stringtoi16'
+export native func i16(x: bool) => i16 from 'std:op/booltoi16'
+
+/// x as an 8-bit unsigned integer (`0` to `255`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example u8(1)    // 1
+export native func u8(x: i8) => u8 panic from 'std:op/i8tou8'
+export native func u8(x: i16) => u8 panic from 'std:op/i16tou8'
+export native func u8(x: i32) => u8 panic from 'std:op/i32tou8'
+export native func u8(x: int) => u8 panic from 'std:op/i64tou8'
+export native func u8(x: u8) => u8 from 'std:op/u8tou8'
+export native func u8(x: u16) => u8 panic from 'std:op/u16tou8'
+export native func u8(x: u32) => u8 panic from 'std:op/u32tou8'
+export native func u8(x: u64) => u8 panic from 'std:op/u64tou8'
+export native func u8(x: f32) => u8 panic from 'std:op/f32tou8'
+export native func u8(x: float) => u8 panic from 'std:op/f64tou8'
+export native func u8(x: bf16) => u8 panic from 'std:op/bf16tou8'
+export native func u8(x: f16) => u8 panic from 'std:op/f16tou8'
+export native func u8(x: string) => u8 panic from 'std:op/stringtou8'
+export native func u8(x: bool) => u8 from 'std:op/booltou8'
+
+/// x as a 16-bit unsigned integer (`0` to `65535`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example u16(1)    // 1
+export native func u16(x: i8) => u16 panic from 'std:op/i8tou16'
+export native func u16(x: i16) => u16 panic from 'std:op/i16tou16'
+export native func u16(x: i32) => u16 panic from 'std:op/i32tou16'
+export native func u16(x: int) => u16 panic from 'std:op/i64tou16'
+export native func u16(x: u8) => u16 from 'std:op/u8tou16'
+export native func u16(x: u16) => u16 from 'std:op/u16tou16'
+export native func u16(x: u32) => u16 panic from 'std:op/u32tou16'
+export native func u16(x: u64) => u16 panic from 'std:op/u64tou16'
+export native func u16(x: f32) => u16 panic from 'std:op/f32tou16'
+export native func u16(x: float) => u16 panic from 'std:op/f64tou16'
+export native func u16(x: bf16) => u16 panic from 'std:op/bf16tou16'
+export native func u16(x: f16) => u16 panic from 'std:op/f16tou16'
+export native func u16(x: string) => u16 panic from 'std:op/stringtou16'
+export native func u16(x: bool) => u16 from 'std:op/booltou16'
+
+/// x as a 32-bit unsigned integer (`0` to `4294967295`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example u32(1)    // 1
+export native func u32(x: i8) => u32 panic from 'std:op/i8tou32'
+export native func u32(x: i16) => u32 panic from 'std:op/i16tou32'
+export native func u32(x: i32) => u32 panic from 'std:op/i32tou32'
+export native func u32(x: int) => u32 panic from 'std:op/i64tou32'
+export native func u32(x: u8) => u32 from 'std:op/u8tou32'
+export native func u32(x: u16) => u32 from 'std:op/u16tou32'
+export native func u32(x: u32) => u32 from 'std:op/u32tou32'
+export native func u32(x: u64) => u32 panic from 'std:op/u64tou32'
+export native func u32(x: f32) => u32 panic from 'std:op/f32tou32'
+export native func u32(x: float) => u32 panic from 'std:op/f64tou32'
+export native func u32(x: bf16) => u32 panic from 'std:op/bf16tou32'
+export native func u32(x: f16) => u32 panic from 'std:op/f16tou32'
+export native func u32(x: string) => u32 panic from 'std:op/stringtou32'
+export native func u32(x: bool) => u32 from 'std:op/booltou32'
+
+/// x as a 64-bit unsigned integer (`0` to `18446744073709551615`): the value when it fits, `ConversionOutOfRange` otherwise; a
+/// float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+/// @fails fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite
+/// @example u64(1)    // 1
+export native func u64(x: i8) => u64 panic from 'std:op/i8tou64'
+export native func u64(x: i16) => u64 panic from 'std:op/i16tou64'
+export native func u64(x: i32) => u64 panic from 'std:op/i32tou64'
+export native func u64(x: int) => u64 panic from 'std:op/i64tou64'
+export native func u64(x: u8) => u64 from 'std:op/u8tou64'
+export native func u64(x: u16) => u64 from 'std:op/u16tou64'
+export native func u64(x: u32) => u64 from 'std:op/u32tou64'
+export native func u64(x: u64) => u64 from 'std:op/u64tou64'
+export native func u64(x: f32) => u64 panic from 'std:op/f32tou64'
+export native func u64(x: float) => u64 panic from 'std:op/f64tou64'
+export native func u64(x: bf16) => u64 panic from 'std:op/bf16tou64'
+export native func u64(x: f16) => u64 panic from 'std:op/f16tou64'
+export native func u64(x: string) => u64 panic from 'std:op/stringtou64'
+export native func u64(x: bool) => u64 from 'std:op/booltou64'
 
 /// The conversion `i32` applied to every element of a numeric array: the result has the input's extents and element type `i32`. A scalar converts by the declaration above.
 /// @pure
@@ -625,6 +797,36 @@ export native func bf16::<A>(x: A) => WithElement<A, bf16> when is_compact_array
 /// @pure
 /// @example f16([1.0, 2.0])
 export native func f16::<A>(x: A) => WithElement<A, f16> when is_compact_array::<A>() from 'std:op/atof6'
+
+/// The conversion `i8` applied to every element of a numeric array: the result has the input's extents and element type `i8`. A scalar converts by the declaration above.
+/// @pure
+/// @example i8([1.0, 2.0])
+export native func i8::<A>(x: A) => WithElement<A, i8> when is_compact_array::<A>() from 'std:op/arraytoi8'
+
+/// The conversion `i16` applied to every element of a numeric array: the result has the input's extents and element type `i16`. A scalar converts by the declaration above.
+/// @pure
+/// @example i16([1.0, 2.0])
+export native func i16::<A>(x: A) => WithElement<A, i16> when is_compact_array::<A>() from 'std:op/arraytoi16'
+
+/// The conversion `u8` applied to every element of a numeric array: the result has the input's extents and element type `u8`. A scalar converts by the declaration above.
+/// @pure
+/// @example u8([1.0, 2.0])
+export native func u8::<A>(x: A) => WithElement<A, u8> when is_compact_array::<A>() from 'std:op/arraytou8'
+
+/// The conversion `u16` applied to every element of a numeric array: the result has the input's extents and element type `u16`. A scalar converts by the declaration above.
+/// @pure
+/// @example u16([1.0, 2.0])
+export native func u16::<A>(x: A) => WithElement<A, u16> when is_compact_array::<A>() from 'std:op/arraytou16'
+
+/// The conversion `u32` applied to every element of a numeric array: the result has the input's extents and element type `u32`. A scalar converts by the declaration above.
+/// @pure
+/// @example u32([1.0, 2.0])
+export native func u32::<A>(x: A) => WithElement<A, u32> when is_compact_array::<A>() from 'std:op/arraytou32'
+
+/// The conversion `u64` applied to every element of a numeric array: the result has the input's extents and element type `u64`. A scalar converts by the declaration above.
+/// @pure
+/// @example u64([1.0, 2.0])
+export native func u64::<A>(x: A) => WithElement<A, u64> when is_compact_array::<A>() from 'std:op/arraytou64'
 
 /// x as a 64-bit complex number: the real part is x and the imaginary part is zero. A c128
 /// keeps both parts as they are.

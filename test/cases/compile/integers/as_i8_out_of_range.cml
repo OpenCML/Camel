@@ -1,0 +1,6 @@
+// `as` is another spelling of the conversion: `128 as i8` faults `ConversionOutOfRange` when the
+// program runs and never wraps (design `operators/integers` 4).
+func main() sync {
+    println('before')
+    println(128 as i8)
+}

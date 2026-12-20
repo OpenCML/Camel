@@ -447,11 +447,11 @@ inline bool validateIdent(const std::string &str) {
 // did not write (start 0, step 1) out of it.
 template <typename T> inline data_ptr_t makeDataFromLiteral(const T &value);
 
-// A primitive type whose values are integers (`i32`, `int`): a float literal is not converted
-// to one by itself (design principles 5.1, "数值类型不做隐式转换").
+// A primitive type whose values are integers (`i8`..`i64`, `u8`..`u64`, `int`): a float literal
+// is not converted to one by itself (design principles 5.1, "数值类型不做隐式转换").
 inline bool isIntegerPrimitive(Type *type) {
     return type != nullptr && type->isPrimitive() &&
-           (type->code() == TypeCode::Int32 || type->code() == TypeCode::Int64);
+           camel::core::type::isIntegerScalar(type->code());
 }
 
 // A literal that could not be converted to the type its position asks for: out of the range
@@ -511,10 +511,22 @@ inline data_ptr_t zeroValueOf(Type *type) {
         return nullptr;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+        return makeDataFromLiteral<int8_t>(0);
+    case TypeCode::Int16:
+        return makeDataFromLiteral<int16_t>(0);
     case TypeCode::Int32:
         return makeDataFromLiteral<int32_t>(0);
     case TypeCode::Int64:
         return makeDataFromLiteral<int64_t>(0);
+    case TypeCode::UInt8:
+        return makeDataFromLiteral<uint8_t>(0);
+    case TypeCode::UInt16:
+        return makeDataFromLiteral<uint16_t>(0);
+    case TypeCode::UInt32:
+        return makeDataFromLiteral<uint32_t>(0);
+    case TypeCode::UInt64:
+        return makeDataFromLiteral<uint64_t>(0);
     case TypeCode::Float32:
         return makeDataFromLiteral<float>(0.0F);
     case TypeCode::Float64:

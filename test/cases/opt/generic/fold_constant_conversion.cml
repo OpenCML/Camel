@@ -1,0 +1,11 @@
+/**
+ * A conversion call with a constant argument that necessarily faults is not folded (design
+ * `operators/integers` 6): std::cxx::fold warns at the call and leaves it to run time, where
+ * the conversion faults at the same place, after "before" was printed.
+ */
+
+func main() sync {
+    println('before')
+    let a: u8 = u8(300)
+    println(a)
+}

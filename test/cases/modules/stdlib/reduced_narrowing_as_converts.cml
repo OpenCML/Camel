@@ -1,0 +1,11 @@
+/**
+ * `x as bf16` is the conversion `bf16(x)` (design `operators/integers` 4): `as` is another
+ * spelling of the scalar conversion table, so a narrowing between two float types rounds to the
+ * nearest element of the target and never faults, exactly as the written conversion does.
+ */
+
+func main() sync {
+    let x: f32 = 0.1
+    let y = x as bf16
+    println(y)
+}

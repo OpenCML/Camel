@@ -16,6 +16,7 @@
 #include <memory>
 #include <sstream>
 #include <type_traits>
+#include <utility>
 
 namespace camel::core::data {
 
@@ -26,10 +27,22 @@ template <typename T> class PrimaryData : public Data {
   public:
     PrimaryData() = delete;
     PrimaryData(const T &data) : Data(), data_(data) {
-        if constexpr (std::is_same_v<T, int32_t>) {
+        if constexpr (std::is_same_v<T, int8_t>) {
+            type_ = type::Type::Int8();
+        } else if constexpr (std::is_same_v<T, int16_t>) {
+            type_ = type::Type::Int16();
+        } else if constexpr (std::is_same_v<T, int32_t>) {
             type_ = type::Type::Int32();
         } else if constexpr (std::is_same_v<T, int64_t>) {
             type_ = type::Type::Int64();
+        } else if constexpr (std::is_same_v<T, uint8_t>) {
+            type_ = type::Type::UInt8();
+        } else if constexpr (std::is_same_v<T, uint16_t>) {
+            type_ = type::Type::UInt16();
+        } else if constexpr (std::is_same_v<T, uint32_t>) {
+            type_ = type::Type::UInt32();
+        } else if constexpr (std::is_same_v<T, uint64_t>) {
+            type_ = type::Type::UInt64();
         } else if constexpr (std::is_same_v<T, float>) {
             type_ = type::Type::Float32();
         } else if constexpr (std::is_same_v<T, double>) {
@@ -44,12 +57,8 @@ template <typename T> class PrimaryData : public Data {
     T &data() const { return data_; }
 
     bool isZero() const {
-        if constexpr (
-            std::is_same_v<T, int32_t> || std::is_same_v<T, int64_t> || std::is_same_v<T, float> ||
-            std::is_same_v<T, double>) {
+        if constexpr (std::is_arithmetic_v<T>) {
             return data_ == 0;
-        } else if constexpr (std::is_same_v<T, bool>) {
-            return data_ == false;
         } else {
             static_cml_assert(!std::is_same_v<T, T>, "Unsupported type");
         }
@@ -99,8 +108,14 @@ template <typename T> class PrimaryData : public Data {
     virtual data_ptr_t convertTo(type::Type *type) override;
 };
 
+using Int8Data   = PrimaryData<int8_t>;
+using Int16Data  = PrimaryData<int16_t>;
 using IntData    = PrimaryData<int32_t>;
 using LongData   = PrimaryData<int64_t>;
+using UInt8Data  = PrimaryData<uint8_t>;
+using UInt16Data = PrimaryData<uint16_t>;
+using UInt32Data = PrimaryData<uint32_t>;
+using UInt64Data = PrimaryData<uint64_t>;
 using FloatData  = PrimaryData<float>;
 using DoubleData = PrimaryData<double>;
 using BoolData   = PrimaryData<bool>;
@@ -261,6 +276,55 @@ class ComplexData : public Data {
     double imaginary_ = 0.0;
 };
 
+/// Whether an integer value fits the integer type `to`: the same range question a conversion asks
+/// at run time, asked of a literal at compile time (design/release/operators/integers, section 3).
+template <typename T> bool literalIntegerFits(T value, type::TypeCode to) {
+    switch (to) {
+    case type::TypeCode::Int8:
+        return std::in_range<int8_t>(value);
+    case type::TypeCode::Int16:
+        return std::in_range<int16_t>(value);
+    case type::TypeCode::Int32:
+        return std::in_range<int32_t>(value);
+    case type::TypeCode::Int64:
+        return std::in_range<int64_t>(value);
+    case type::TypeCode::UInt8:
+        return std::in_range<uint8_t>(value);
+    case type::TypeCode::UInt16:
+        return std::in_range<uint16_t>(value);
+    case type::TypeCode::UInt32:
+        return std::in_range<uint32_t>(value);
+    case type::TypeCode::UInt64:
+        return std::in_range<uint64_t>(value);
+    default:
+        return true;
+    }
+}
+
+/// The range of an integer type as a diagnostic writes it (`-128 to 127`, `0 to 255`).
+inline std::string integerTypeRangeText(type::TypeCode code) {
+    switch (code) {
+    case type::TypeCode::Int8:
+        return camel::utils::integerRangeText<int8_t>();
+    case type::TypeCode::Int16:
+        return camel::utils::integerRangeText<int16_t>();
+    case type::TypeCode::Int32:
+        return camel::utils::integerRangeText<int32_t>();
+    case type::TypeCode::Int64:
+        return camel::utils::integerRangeText<int64_t>();
+    case type::TypeCode::UInt8:
+        return camel::utils::integerRangeText<uint8_t>();
+    case type::TypeCode::UInt16:
+        return camel::utils::integerRangeText<uint16_t>();
+    case type::TypeCode::UInt32:
+        return camel::utils::integerRangeText<uint32_t>();
+    case type::TypeCode::UInt64:
+        return camel::utils::integerRangeText<uint64_t>();
+    default:
+        return {};
+    }
+}
+
 // Why a literal datum cannot be a value of `type`, as the reason clause of a diagnostic; empty
 // when there is no such case. An overflow says which range the type has; an underflow says that
 // the nearest value would be zero, which is not the same statement and is not written as
@@ -297,6 +361,59 @@ inline std::string literalNotFitReason(const data_ptr_t &data, type::Type *type)
         if (value && !primaryFitsType(value->data(), to)) {
             return "out of range (-2147483648 to 2147483647)";
         }
+    } else if (
+        camel::core::type::isIntegerScalar(from) && camel::core::type::isIntegerScalar(to) &&
+        from != to) {
+        // An integer literal that does not fit another integer type (a narrow or unsigned one):
+        // the range the target has. A literal in a position of that type is reported, never cut.
+        bool fits = true;
+        switch (from) {
+        case type::TypeCode::Int8:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::Int16:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::Int32:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::Int64:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::UInt8:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::UInt16:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::UInt32:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        case type::TypeCode::UInt64:
+            if (auto v = std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)) {
+                fits = literalIntegerFits(v->data(), to);
+            }
+            break;
+        default:
+            break;
+        }
+        if (!fits) {
+            return "out of range (" + integerTypeRangeText(to) + ")";
+        }
     } else if (from == type::TypeCode::Float64 && to == type::TypeCode::Float32) {
         const auto value = std::dynamic_pointer_cast<PrimaryData<double>>(data);
         if (value && !primaryFitsType(value->data(), to)) {
@@ -323,6 +440,55 @@ inline std::string literalValueText(const data_ptr_t &data) {
     return text;
 }
 
+/// The integer datum of `value` as `to`, or nullptr when the type cannot hold it. Used where a
+/// datum that already has a type is given another integer type by the literal rules.
+template <typename V> data_ptr_t integerDataOf(V value, type::TypeCode to) {
+    switch (to) {
+    case type::TypeCode::Int8:
+        if (std::in_range<int8_t>(value)) {
+            return std::make_shared<Int8Data>(static_cast<int8_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::Int16:
+        if (std::in_range<int16_t>(value)) {
+            return std::make_shared<Int16Data>(static_cast<int16_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::Int32:
+        if (std::in_range<int32_t>(value)) {
+            return std::make_shared<IntData>(static_cast<int32_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::Int64:
+        if (std::in_range<int64_t>(value)) {
+            return std::make_shared<LongData>(static_cast<int64_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::UInt8:
+        if (std::in_range<uint8_t>(value)) {
+            return std::make_shared<UInt8Data>(static_cast<uint8_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::UInt16:
+        if (std::in_range<uint16_t>(value)) {
+            return std::make_shared<UInt16Data>(static_cast<uint16_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::UInt32:
+        if (std::in_range<uint32_t>(value)) {
+            return std::make_shared<UInt32Data>(static_cast<uint32_t>(value));
+        }
+        return nullptr;
+    case type::TypeCode::UInt64:
+        if (std::in_range<uint64_t>(value)) {
+            return std::make_shared<UInt64Data>(static_cast<uint64_t>(value));
+        }
+        return nullptr;
+    default:
+        return nullptr;
+    }
+}
+
 template <typename T> data_ptr_t PrimaryData<T>::convertTo(type::Type *type) {
     if (type->equals(type_)) {
         return shared_from_this();
@@ -338,6 +504,13 @@ template <typename T> data_ptr_t PrimaryData<T>::convertTo(type::Type *type) {
     }
     if (type->isPrimitive()) {
         type::TypeCode from = type_->code(), to = type->code();
+        if constexpr (std::is_integral_v<T> && !std::is_same_v<T, bool>) {
+            // Any integer type, signed or unsigned: the same value when the target holds it, and
+            // nothing when it does not (the caller reports LiteralNotRepresentable).
+            if (camel::core::type::isIntegerScalar(to) && from != to) {
+                return integerDataOf(data_, to);
+            }
+        }
         if (from == type::TypeCode::Int32 && to == type::TypeCode::Int64) {
             return std::make_shared<LongData>(static_cast<int64_t>(data_));
         } else if (from == type::TypeCode::Int64 && to == type::TypeCode::Int32) {

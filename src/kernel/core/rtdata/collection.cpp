@@ -268,10 +268,22 @@ int compareKeys(slot_t a, slot_t b, const type::Type *keyType) {
         return 0;
     }
     switch (keyType->code()) {
+    case TypeCode::Int8:
+        return three(fromSlot<Int8>(a), fromSlot<Int8>(b));
+    case TypeCode::Int16:
+        return three(fromSlot<Int16>(a), fromSlot<Int16>(b));
     case TypeCode::Int64:
         return three(fromSlot<Int64>(a), fromSlot<Int64>(b));
     case TypeCode::Int32:
         return three(fromSlot<Int32>(a), fromSlot<Int32>(b));
+    case TypeCode::UInt8:
+        return three(fromSlot<UInt8>(a), fromSlot<UInt8>(b));
+    case TypeCode::UInt16:
+        return three(fromSlot<UInt16>(a), fromSlot<UInt16>(b));
+    case TypeCode::UInt32:
+        return three(fromSlot<UInt32>(a), fromSlot<UInt32>(b));
+    case TypeCode::UInt64:
+        return three(fromSlot<UInt64>(a), fromSlot<UInt64>(b));
     case TypeCode::Bool:
         return three(fromSlot<Bool>(a), fromSlot<Bool>(b));
     case TypeCode::String: {
