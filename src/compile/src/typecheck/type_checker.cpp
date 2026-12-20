@@ -2135,6 +2135,13 @@ struct TypeChecker::Impl {
                 if (type == nullptr) {
                     return nullptr;
                 }
+                // An element with no type of its own yet (the literal `null` before its
+                // position gives it one) leaves the composite without a type: the builder
+                // joins it with the other elements, and a type stated here must not claim
+                // one the graph builder would not choose.
+                if (type->code() == TypeCode::Void) {
+                    return nullptr;
+                }
                 refTypes.push_back(type);
             }
             auto *own = dynamic_cast<camel::core::type::CompositeType *>(data->type());
