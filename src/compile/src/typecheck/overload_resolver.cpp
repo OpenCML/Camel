@@ -5,17 +5,23 @@
 
 #include "candidate_source.h"
 #include "condition_oracle.h"
+#include "const_eval.h"
 #include "const_oracle.h"
 #include "name_table.h"
 #include "type_oracle.h"
 
+#include "camel/compile/gct/argument_entering.h"
+#include "camel/compile/gct/literal_entering.h"
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
+#include "camel/core/data/composite/composite.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"
+#include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
+#include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/resolver.h"
 #include "camel/core/type/typevar.h"
 
@@ -964,10 +970,181 @@ Type *selectedResultType(
     return nullptr;
 }
 
+gct::EnteringEvidence enteringEvidenceFor(const ArgView &arg, const ResolveEnv &env) {
+    gct::EnteringEvidence evidence;
+    if (arg.value.known && arg.value.data != nullptr && env.tree != nullptr) {
+        const gct::Node *dataNode = arg.value.data;
+        const gct::Tree *tree     = env.tree;
+        evidence.literalValue     = [dataNode, tree]() -> std::optional<literal::Value> {
+            const literal::Value *value = tree->literalValueOf(dataNode);
+            if (value == nullptr) {
+                return std::nullopt;
+            }
+            return *value;
+        };
+    }
+    // Only a constant composite that was fully written is a literal the builder enters through
+    // the position (Builder::compositeLiteralEntersIn); a computed composite keeps its own type.
+    if (arg.node != nullptr && arg.node->type() == gct::NodeKind::DATA) {
+        const gct::data_ptr_t data = arg.node->data();
+        if (data != nullptr && data->type() != nullptr &&
+            camel::core::type::isComposite(data->type()->code())) {
+            const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+            if (composed != nullptr && composed->resolved()) {
+                const gct::node_ptr_t origin = arg.node;
+                evidence.compositeEnters     = [data, origin](Type *wanted, Type *) {
+                    return gct::compositeEntersIn(data, wanted, origin);
+                };
+                evidence.streamElementEnters = [data, origin](Type *element) {
+                    return gct::compositeEntersIn(
+                        data,
+                        camel::core::type::ArrayType::create(element),
+                        origin);
+                };
+            }
+        }
+    }
+    return evidence;
+}
+
+// Enter one call candidate's arguments into its declared parameters without writing the entered
+// types back to the typed tree: the builder converts the argument where it links it, and the
+// recorded argument type stays the one the argument was written with.
+void enterCallCandidate(
+    const UseSite &site, const Candidate &candidate, const ResolveEnv &env, int stage,
+    UseSite &enteredSite) {
+    enteredSite             = site;
+    FunctionType *signature = signatureOf(candidate);
+    if (signature == nullptr) {
+        return;
+    }
+    const bool streamsEnter = stage == 2;
+    const size_t withCount  = std::min(site.withArgs.size(), signature->withTypesCount());
+    for (size_t i = 0; i < withCount; ++i) {
+        ArgView &arg     = enteredSite.withArgs[i];
+        Type *param      = signature->withTypeAt(i);
+        const bool isVar = signature->withIsVarAt(i);
+        arg.type         = gct::enteringArgumentType(
+            param,
+            arg.type,
+            isVar,
+            true,
+            streamsEnter,
+            enteringEvidenceFor(arg, env));
+        arg.type = gct::declaredArgumentType(param, arg.type, arg.node);
+    }
+    const size_t normCount = std::min(site.normArgs.size(), signature->normTypesCount());
+    for (size_t i = 0; i < normCount; ++i) {
+        ArgView &arg     = enteredSite.normArgs[i];
+        Type *param      = signature->normTypeAt(i);
+        const bool isVar = signature->normIsVarAt(i);
+        arg.type         = gct::enteringArgumentType(
+            param,
+            arg.type,
+            isVar,
+            false,
+            streamsEnter,
+            enteringEvidenceFor(arg, env));
+        arg.type = gct::declaredArgumentType(param, arg.type, arg.node);
+    }
+}
+
+struct OperandAdaptation {
+    bool applicable = false;
+    bool rejected   = false;
+    type_vec_t types;
+};
+
+// The pure type part of Builder::adaptLiteralOperands: the reader of the literal value and the
+// representability check are the shared gct helper, and a value the builder would refuse is
+// reported as rejected so the checking stage never selects a candidate the builder cannot build.
+OperandAdaptation adaptOperatorOperands(
+    const std::vector<ArgView> &args, const ResolveEnv &env, bool anyOperatorCall) {
+    OperandAdaptation result;
+    result.types.reserve(args.size());
+    for (const ArgView &arg : args) {
+        result.types.push_back(arg.type);
+    }
+    if (args.size() < 2) {
+        return result;
+    }
+    std::vector<gct::LiteralOperand> operands;
+    operands.reserve(args.size());
+    for (const ArgView &arg : args) {
+        gct::LiteralOperand operand;
+        operand.type = arg.type;
+        if (arg.value.known && arg.value.data != nullptr && env.tree != nullptr) {
+            if (const literal::Value *value = env.tree->literalValueOf(arg.value.data);
+                value != nullptr) {
+                operand.value = *value;
+            }
+        }
+        operands.push_back(std::move(operand));
+    }
+    result.applicable = true;
+    gct::LiteralOperandAdaptation adapted =
+        gct::adaptLiteralOperandTypes(operands, anyOperatorCall);
+    if (adapted.rejected.has_value()) {
+        result.rejected = true;
+        return result;
+    }
+    result.types = std::move(adapted.types);
+    return result;
+}
+
+bool sameOperandTypes(const type_vec_t &a, const type_vec_t &b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin());
+}
+
+// The pure type part of Builder::enteredFormTypes: a parameter that writes `T?` / `T!` states the
+// form its payload enters, from the signatures of the operator group's rules. A position that
+// wrote a constant keeps the type it wrote, as it does in the builder.
+bool enterOperatorForms(
+    const Resolution &resolution, const std::vector<ArgView> &args, type_vec_t &entered) {
+    entered.clear();
+    entered.reserve(args.size());
+    for (const ArgView &arg : args) {
+        entered.push_back(arg.type);
+    }
+    bool changed = false;
+    for (size_t i = 0; i < entered.size(); ++i) {
+        if (entered[i] == nullptr || asTagged(entered[i]) != nullptr) {
+            continue;
+        }
+        if (i < args.size() && (args[i].value.known || args[i].literalData)) {
+            continue;
+        }
+        for (const Candidate &candidate : resolution.candidates) {
+            FunctionType *signature = signatureOf(candidate);
+            if (signature == nullptr || i >= signature->normTypesCount()) {
+                continue;
+            }
+            Type *param = signature->normTypeAt(i);
+            if (param == nullptr || asTagged(param) == nullptr ||
+                !entersImplicitly(param, entered[i])) {
+                continue;
+            }
+            entered[i] = param;
+            changed    = true;
+            break;
+        }
+    }
+    return changed;
+}
+
+Resolution undecidedResolution(std::vector<Candidate> candidates, std::uint8_t stage) {
+    Resolution resolution;
+    resolution.status     = Resolution::Status::Undecided;
+    resolution.candidates = std::move(candidates);
+    resolution.stage      = stage;
+    return resolution;
+}
+
 } // namespace
 
-Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
+Resolution resolveStage(const UseSite &site, const ResolveEnv &env, int stage) {
     Resolution resolution;
+    resolution.stage = static_cast<std::uint8_t>(stage);
     // `x != y` is `x == y` followed by `!` on the result; selection names the equality operator
     // and records that the call negates its result. The condition oracle reads that flag and
     // never decides a negated operator from the written group name.
@@ -982,6 +1159,10 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     std::vector<Fit> fits;
     fits.reserve(resolution.candidates.size());
     for (const Candidate &candidate : resolution.candidates) {
+        UseSite candidateSite = effectiveSite;
+        if (stage != 0 && effectiveSite.kind == UseSiteKind::Call) {
+            enterCallCandidate(effectiveSite, candidate, env, stage, candidateSite);
+        }
         Fit fit;
         if (effectiveSite.kind == UseSiteKind::Value) {
             fit = fitValue(effectiveSite, candidate, env);
@@ -992,7 +1173,7 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         } else if (effectiveSite.kind == UseSiteKind::Operator) {
             fit = fitOperator(effectiveSite, candidate, env);
         } else {
-            fit = fitCall(effectiveSite, candidate, env);
+            fit = fitCall(candidateSite, candidate, env);
         }
         if (fit.conditionFailed) {
             resolution.unmetConditions.push_back(
@@ -1147,6 +1328,138 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
         }
     } else {
         resolution.pending = anyGenericUndecided;
+    }
+    return resolution;
+}
+
+namespace {
+
+bool operatorRangeCouldEnter(const Resolution &resolution, const std::vector<ArgView> &args) {
+    // The range's own type is read by the graph builder from the prelude declaration it converts
+    // through; this stage has no pure query for it. A rule that writes an array position for an
+    // argument that is a struct could be that entrance, so the form retry after it is left for
+    // the stage that has that reading rather than guessing the form answer in its place.
+    for (const Candidate &candidate : resolution.candidates) {
+        FunctionType *signature = signatureOf(candidate);
+        if (signature == nullptr) {
+            continue;
+        }
+        for (size_t i = 0; i < args.size() && i < signature->normTypesCount(); ++i) {
+            Type *param = signature->normTypeAt(i);
+            if (param != nullptr && param->code() == TypeCode::Array && args[i].type != nullptr &&
+                args[i].type->code() == TypeCode::Struct) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
+    Resolution resolution = resolveStage(site, env, 0);
+    if (site.kind != UseSiteKind::Call && site.kind != UseSiteKind::Operator) {
+        return resolution;
+    }
+    if (site.kind == UseSiteKind::Call) {
+        // Entering is tried only after the written types leave a definite no-match: a stage that
+        // selects, is ambiguous, or cannot decide stops the stages, and an undecided candidate
+        // never falls through to the next stage.
+        if (resolution.status != Resolution::Status::NoMatch &&
+            resolution.status != Resolution::Status::UnmetCondition) {
+            return resolution;
+        }
+        Resolution stage1 = resolveStage(site, env, 1);
+        if (stage1.status != Resolution::Status::NoMatch) {
+            return stage1;
+        }
+        Resolution stage2 = resolveStage(site, env, 2);
+        if (stage2.status != Resolution::Status::NoMatch) {
+            return stage2;
+        }
+        return resolution;
+    }
+
+    UseSite effectiveSite = site;
+    if (camel::core::isInequalityOperatorGroup(site.name)) {
+        effectiveSite.name = std::string(camel::core::equalityOperatorGroup());
+    }
+    UseSite workingSite = site;
+    bool initialChanged = false;
+    if (site.withArgs.empty() && site.normArgs.size() == 2 &&
+        camel::compile::const_eval::isFoldedOperator(effectiveSite.name)) {
+        OperandAdaptation initial = adaptOperatorOperands(site.normArgs, env, false);
+        if (initial.applicable) {
+            if (initial.rejected) {
+                return undecidedResolution(resolution.candidates, 0);
+            }
+            if (!sameOperandTypes(initial.types, [&]() {
+                    type_vec_t current;
+                    for (const ArgView &arg : workingSite.normArgs) {
+                        current.push_back(arg.type);
+                    }
+                    return current;
+                }())) {
+                for (size_t i = 0; i < initial.types.size(); ++i) {
+                    workingSite.normArgs[i].type = initial.types[i];
+                }
+                initialChanged = true;
+                resolution     = resolveStage(workingSite, env, 0);
+            }
+        }
+    }
+    if (resolution.status == Resolution::Status::Selected) {
+        resolution.initialAdapted = initialChanged;
+        return resolution;
+    }
+    if (resolution.status != Resolution::Status::NoMatch &&
+        resolution.status != Resolution::Status::UnmetCondition) {
+        return resolution;
+    }
+
+    // A failed operator call is asked again with a literal operand in the other operand's type.
+    // The retry is a whole resolution, so a candidate it selects is the record; a retry that
+    // leaves a condition unmet falls through, as the builder's does.
+    UseSite literalSite              = workingSite;
+    OperandAdaptation retriedLiteral = adaptOperatorOperands(literalSite.normArgs, env, true);
+    if (retriedLiteral.applicable) {
+        if (retriedLiteral.rejected) {
+            return undecidedResolution(resolution.candidates, 0);
+        }
+        type_vec_t current;
+        for (const ArgView &arg : literalSite.normArgs) {
+            current.push_back(arg.type);
+        }
+        if (!sameOperandTypes(retriedLiteral.types, current)) {
+            for (size_t i = 0; i < retriedLiteral.types.size(); ++i) {
+                literalSite.normArgs[i].type = retriedLiteral.types[i];
+            }
+            Resolution retried = resolveStage(literalSite, env, 0);
+            if (retried.status != Resolution::Status::NoMatch &&
+                retried.status != Resolution::Status::UnmetCondition) {
+                return retried;
+            }
+        }
+    }
+
+    // A range position is tried by the builder before a form position. This stage cannot read
+    // the range's type yet, so where that entrance may apply the form retry is left undecided
+    // rather than answered as if the range entrance had not happened.
+    if (operatorRangeCouldEnter(resolution, workingSite.normArgs)) {
+        return resolution;
+    }
+    type_vec_t formTypes;
+    if (enterOperatorForms(resolution, workingSite.normArgs, formTypes)) {
+        UseSite formSite = workingSite;
+        for (size_t i = 0; i < formTypes.size(); ++i) {
+            formSite.normArgs[i].type = formTypes[i];
+        }
+        Resolution retried = resolveStage(formSite, env, 0);
+        if (retried.status != Resolution::Status::NoMatch &&
+            retried.status != Resolution::Status::UnmetCondition) {
+            return retried;
+        }
     }
     return resolution;
 }

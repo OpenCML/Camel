@@ -65,7 +65,7 @@ struct ConstValue {
 /// literal constant; names and left-hand partial-application holes are carried for the later
 /// stages, which are the ones that bind them.
 struct ArgView {
-    const gct::Node *node         = nullptr;
+    gct::node_ptr_t node          = nullptr;
     camel::core::type::Type *type = nullptr; // S1's recorded type; null when the stage has none
     std::optional<std::string> name;         // a named argument (`with x = ...`), later stages
     bool left        = false;                // a partial-application hole, later stages
@@ -203,6 +203,12 @@ struct Resolution {
     /// one inferred from its body), null when it cannot. Never a placeholder.
     camel::core::type::Type *resultType = nullptr;
     bool pending = false;
+    /// The entering stage that produced this resolution: 0 for the first (written) types, 1 for
+    /// arguments entered into their parameter form, 2 for the stream entrance.
+    std::uint8_t stage = 0;
+    /// The operator's initial literal adaptation changed the operand types this resolution was
+    /// made with.
+    bool initialAdapted = false;
     /// The selected operator rule's identity and resolved signature (empty for non-operators).
     gct::TypedTree::ResolvedOperator resolvedOperator{};
 
