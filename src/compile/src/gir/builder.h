@@ -2404,6 +2404,16 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
         const GCT::node_ptr_t &call);
+    /// The key one instance's body is checked and kept under: the template, its own type
+    /// parameters' bindings, and its `constas` values (the same parts the instance key has).
+    std::string typedInstanceKey(
+        const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
+        const ConstasValues *constas) const;
+    /// The checked copy of a generic function's body for one instance, when the declaring tree's
+    /// type checker supplies one; otherwise the template's own function node.
+    GCT::node_ptr_t typedInstanceFunction(
+        const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key) const;
     // Enters the scope of `graph`, an existing graph, as enterScope does for one it finds.
     void enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name);
     // Builds the body of the function `gct` into `graph`, whose scope has been entered.

@@ -81,6 +81,11 @@ struct UserDefinedModuleFrontEnd {
     /// The graph construction tree of the module. It is kept for as long as the module: generic
     /// functions are lowered again from it, also by modules that import this one.
     std::unique_ptr<GCT::Tree> tree;
+    /// The module's overload candidate source and type checker, kept alive with the tree: the
+    /// graph builder asks the checker for a checked copy of a generic body in each instance,
+    /// after the module loading step has returned.
+    std::shared_ptr<camel::compile::gir::OverloadCandidates> overloadCandidates;
+    std::shared_ptr<camel::compile::typecheck::TypeChecker> typeChecker;
     /// compileAsLibrary(): the graph builder the module was built by, kept with it. It is the
     /// program's builder (Context::graphBuildSession), shared rather than owned: see
     /// buildLibrary.
@@ -195,16 +200,17 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // The type-checking stage reads the construction tree before the graph builder
             // declares or builds it, and leaves its records in the tree beside the nodes.
             if (frontEnd->tree != nullptr && !diagnostics->hasErrors()) {
-                camel::compile::gir::OverloadCandidates candidates(
-                    camel::compile::gir::Builder::of(module.context()),
-                    *asModule(module));
-                camel::compile::typecheck::TypeChecker(
+                frontEnd->overloadCandidates =
+                    std::make_shared<camel::compile::gir::OverloadCandidates>(
+                        camel::compile::gir::Builder::of(module.context()),
+                        *asModule(module));
+                frontEnd->typeChecker = std::make_shared<camel::compile::typecheck::TypeChecker>(
                     *frontEnd->tree,
                     diagnostics,
                     *asModule(module),
                     camel::compile::gir::Builder::of(module.context()).nameTables(),
-                    &candidates)
-                    .check();
+                    frontEnd->overloadCandidates.get());
+                frontEnd->typeChecker->check();
             }
         }
         if (camel::utils::phase::counting()) {

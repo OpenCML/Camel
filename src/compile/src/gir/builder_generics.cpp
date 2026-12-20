@@ -3145,6 +3145,41 @@ std::map<std::string, camel::core::type::TypeValue> Builder::constasValueBinding
     return bound;
 }
 
+std::string Builder::typedInstanceKey(
+    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
+    const ConstasValues *constas) const {
+    std::string key = std::format("{}", static_cast<const void *>(tmpl->func));
+    for (const std::string &name : typeParameterNames(tmpl)) {
+        Type *bound = findTypeBinding(bindings, name);
+        key += "|" + name + "=" + (bound != nullptr ? bound->toString() : std::string("?"));
+    }
+    if (constas != nullptr) {
+        for (const auto &[name, value] : *constas) {
+            key += "|c:" + name + "=" +
+                   (value.data != nullptr ? value.data->toString() : std::string("?"));
+        }
+    }
+    return key;
+}
+
+GCT::node_ptr_t Builder::typedInstanceFunction(
+    const generic_template_ptr_t &tmpl, FunctionType *instanceType, const type_bindings_t &bindings,
+    const std::string &key) const {
+    if (tmpl == nullptr || tmpl->func == nullptr) {
+        return tmpl == nullptr ? nullptr : tmpl->func;
+    }
+    gct::Tree *owner = GCT::Tree::of(tmpl->func);
+    if (owner == nullptr) {
+        return tmpl->func;
+    }
+    gct::TypedBodySource *source = owner->typedBodySource();
+    if (source == nullptr) {
+        return tmpl->func;
+    }
+    gct::node_ptr_t checked = source->instanceFunction(tmpl->func, instanceType, bindings, key);
+    return checked != nullptr ? checked : tmpl->func;
+}
+
 compile_graph_ptr_t Builder::instantiateGeneric(
     const generic_template_ptr_t &tmpl, const type_bindings_t &callBindings,
     const ExtentValues &extents, const ConstasValues &constas, const GCT::node_ptr_t &call) {
@@ -3624,7 +3659,10 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
-        buildFuncBody(tmpl->func, graph, funcType, instanceName, tags);
+        const std::string bodyKey = typedInstanceKey(tmpl, bindings, &constas);
+        const GCT::node_ptr_t bodyFunction =
+            typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey);
+        buildFuncBody(bodyFunction, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
         // tag::declaresMacro rather than written as a flag, and `#jit` another (tag::declaresJit).

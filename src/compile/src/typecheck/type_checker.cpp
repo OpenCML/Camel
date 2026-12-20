@@ -54,6 +54,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
+#include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/fault_isolation.h"
@@ -278,6 +279,16 @@ struct TypeChecker::Impl {
     /// The operator identity each selected operator node recorded, for the condition oracle's
     /// identity reading. A node with no selection has no entry.
     std::unordered_map<const gct::Node *, gct::TypedTree::ResolvedOperator> operatorIdentities_;
+    /// The type variables an instance binds or a static fold's `F` names, used where a written
+    /// type is read (a generic body is checked only in an instance's context, never as written).
+    camel::core::type::type_bindings_t typeBindings_;
+    /// The checked copies of generic instance bodies, one per instance key.
+    std::unordered_map<std::string, gct::node_ptr_t> instanceFunctions_;
+    /// Whether an operator selection made while types stay in the private overlay is also put on
+    /// the node's record in the tree. A generic instance copy and a static body have no types of
+    /// their own in the tree, but the graph builder's take on the operator identity is the node's
+    /// record; this is the one field those contexts write there.
+    bool captureIdentitiesToTree_ = false;
 
     static const gct::TypedTree::ResolvedOperator *
     operatorIdentityOf(void *context, const gct::Node *node) {
@@ -398,6 +409,74 @@ struct TypeChecker::Impl {
         }
     };
 
+    /// A body the normal pass leaves to the builder: its types are worked out in the private
+    /// overlay, no diagnostic it would raise is reported (the builder gives that body's answer),
+    /// and the operator identities it selects are put on the tree's records as the one answer the
+    /// builder reads there. Used for a generic instance copy and for the static forms the normal
+    /// pass does not type.
+    struct PrivateBodyGuard {
+        Impl &self;
+        camel::core::error::diagnostics_ptr_t outerDiagnostics;
+        bool outerCapture;
+        explicit PrivateBodyGuard(Impl &impl)
+            : self(impl), outerDiagnostics(impl.diagnostics),
+              outerCapture(impl.captureIdentitiesToTree_) {
+            ++self.overlayDepth_;
+            self.captureIdentitiesToTree_ = true;
+            self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
+                self.module.name(),
+                self.module.path());
+        }
+        ~PrivateBodyGuard() {
+            self.diagnostics              = outerDiagnostics;
+            self.captureIdentitiesToTree_ = outerCapture;
+            --self.overlayDepth_;
+        }
+    };
+
+    /// A generic instance's own body copy: the builder builds it as it builds any body, so the
+    /// records the normal pass writes for the declaration's body are written for the copy too.
+    /// The copy has its own node ids, so the declaration's tree records are not touched. No
+    /// diagnostic raised while checking the copy is reported; the builder gives that body's
+    /// answer.
+    struct PrivateInstanceGuard {
+        Impl &self;
+        camel::core::error::diagnostics_ptr_t outerDiagnostics;
+        int outerOverlay;
+        bool outerCapture;
+        explicit PrivateInstanceGuard(Impl &impl)
+            : self(impl), outerDiagnostics(impl.diagnostics), outerOverlay(impl.overlayDepth_),
+              outerCapture(impl.captureIdentitiesToTree_) {
+            self.overlayDepth_            = 0;
+            self.captureIdentitiesToTree_ = false;
+            self.diagnostics              = std::make_shared<camel::core::error::Diagnostics>(
+                self.module.name(),
+                self.module.path());
+        }
+        ~PrivateInstanceGuard() {
+            self.diagnostics              = outerDiagnostics;
+            self.captureIdentitiesToTree_ = outerCapture;
+            self.overlayDepth_            = outerOverlay;
+        }
+    };
+
+    /// One type variable a walk binds (`F` in a static fold, or every binding of an instance).
+    struct TypeBindingGuard {
+        Impl &self;
+        bool pushed = false;
+        TypeBindingGuard(Impl &impl, const std::string &name, Type *type) : self(impl) {
+            if (!name.empty() && type != nullptr) {
+                self.typeBindings_.emplace(self.typeBindings_.begin(), name, type);
+                pushed = true;
+            }
+        }
+        ~TypeBindingGuard() {
+            if (pushed) {
+                self.typeBindings_.erase(self.typeBindings_.begin());
+            }
+        }
+    };
+
     /// A block that is not the module's root: what its entry hoists is hoisted, and the top level
     /// is not where its statements stand.
     struct RootGuard {
@@ -454,7 +533,11 @@ struct TypeChecker::Impl {
         if (overlayDepth_ > 0) {
             const gct::TypedTree::TypedNode *existing =
                 owner == &tree ? typed->find(id) : owner->typed().find(id);
-            if (existing != nullptr) {
+            // A tree record the overlay itself wrote (the operator identities an instance body
+            // carries to the graph builder) has no type yet. The overlay still owns the types and
+            // expectations of the body it walks: a node identity was captured for is not also a
+            // node the normal pass typed.
+            if (existing != nullptr && existing->type != nullptr) {
                 return nullptr;
             }
             return &overlay_[owner][id];
@@ -479,6 +562,13 @@ struct TypeChecker::Impl {
         if (id == gct::Tree::kInvalidNodeId) {
             return nullptr;
         }
+        const auto found = overlay_.find(owner);
+        if (found != overlay_.end()) {
+            const auto record = found->second.find(id);
+            if (record != found->second.end()) {
+                return &record->second;
+            }
+        }
         if (owner == &tree) {
             if (const gct::TypedTree::TypedNode *record = typed->find(id); record != nullptr) {
                 return record;
@@ -486,13 +576,6 @@ struct TypeChecker::Impl {
         } else if (
             const gct::TypedTree::TypedNode *record = owner->typed().find(id); record != nullptr) {
             return record;
-        }
-        const auto found = overlay_.find(owner);
-        if (found != overlay_.end()) {
-            const auto record = found->second.find(id);
-            if (record != found->second.end()) {
-                return &record->second;
-            }
         }
         return nullptr;
     }
@@ -534,6 +617,19 @@ struct TypeChecker::Impl {
     /// generic candidate still waits on an instance. Both go through the same routing as types:
     /// a body checked on demand keeps its answer in the overlay.
     void recordSelected(const gct::node_ptr_t &node, gct::TypedTree::SelectedDecl selected) {
+        if (captureIdentitiesToTree_ &&
+            (selected.kind == gct::TypedTree::SelectedDecl::Kind::Operator ||
+             selected.kind == gct::TypedTree::SelectedDecl::Kind::Rule)) {
+            const gct::TypedTree::ResolvedOperator &identity = selected.resolvedOperator;
+            const bool isOperator = identity.group != nullptr || identity.declaration != nullptr ||
+                                    identity.ruleEntity != nullptr || identity.funcType != nullptr;
+            if (isOperator && gct::Tree::of(node) == &tree) {
+                const gct::Tree::NodeId id = tree.idOf(node);
+                if (id != gct::Tree::kInvalidNodeId) {
+                    tree.typed().entry(id).selected.resolvedOperator = identity;
+                }
+            }
+        }
         if (gct::TypedTree::TypedNode *record = writableRecord(node); record != nullptr) {
             record->selected = selected;
         }
@@ -1195,6 +1291,45 @@ struct TypeChecker::Impl {
         walkFunctionBody(func, funcType, declaredExit, false, false);
     }
 
+    /// The checked copy of a generic function body in one instance's context. The copy is made
+    /// in the same tree and checked with that instance's concrete function type and type bindings;
+    /// its types stay in the private overlay, its operator identities are put on the copy's
+    /// records, and the copy is kept once per key.
+    gct::node_ptr_t instanceFunction(
+        const gct::Node *func, Type *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key) {
+        if (func == nullptr || func->type() != gct::NodeKind::FUNC || key.empty() ||
+            gct::Tree::of(func) != &tree) {
+            return nullptr;
+        }
+        if (const auto found = instanceFunctions_.find(key); found != instanceFunctions_.end()) {
+            return found->second;
+        }
+        auto *funcType = camel::core::type::asFunctionType(instanceType);
+        if (funcType == nullptr) {
+            return nullptr;
+        }
+        gct::node_ptr_t copy = tree.clone(func);
+        if (copy == nullptr) {
+            return nullptr;
+        }
+        PrivateInstanceGuard guard(*this);
+        const auto outerBindings = typeBindings_;
+        try {
+            typeBindings_      = bindings;
+            Type *declaredExit = funcType->hasExitType() && isConcrete(funcType->exitType())
+                                     ? funcType->exitType()
+                                     : nullptr;
+            walkFunctionBody(copy, funcType, declaredExit, false, false);
+        } catch (...) {
+            typeBindings_ = outerBindings;
+            throw;
+        }
+        typeBindings_ = outerBindings;
+        instanceFunctions_.emplace(key, copy);
+        return copy;
+    }
+
     /// The exit type of a function, supplying the type the graph builder would otherwise build a
     /// body for. A concrete written exit answers directly; otherwise the body's own records
     /// answer when it was walked, and a body not yet walked is checked into the overlay first.
@@ -1329,6 +1464,12 @@ struct TypeChecker::Impl {
     Type *resolveTypeOf(Type *type, const gct::Node *writtenAt) {
         if (type == nullptr) {
             return nullptr;
+        }
+        if (!typeBindings_.empty()) {
+            Type *bound = camel::core::type::substituteTypeVars(type, typeBindings_);
+            if (bound != nullptr) {
+                type = bound;
+            }
         }
         if (isConcrete(type)) {
             return type;
@@ -1503,8 +1644,9 @@ struct TypeChecker::Impl {
             }
             return;
         }
-        Type *declared =
-            node->size() > 0 && node->at(0) != nullptr ? node->at(0)->dataType() : nullptr;
+        Type *declared    = node->size() > 0 && node->at(0) != nullptr
+                                ? resolveTypeOf(node->at(0)->dataType(), node->at(0))
+                                : nullptr;
         auto *funcType    = camel::core::type::asFunctionType(declared);
         const bool shadow = node->nativeDeclaration() || node->ruleBinding() || node->size() < 2 ||
                             gct::Tree::of(node)->headTypeParamsOf(node) != nullptr ||
@@ -2522,7 +2664,7 @@ struct TypeChecker::Impl {
             boundType = native;
             recordType(node, valueType);
         } else if (typedCell) {
-            Type *cellType = node->at(0)->dataType();
+            Type *cellType = resolveTypeOf(node->at(0)->dataType(), node->at(0));
             if (isVar && isConcrete(cellType)) {
                 boundType = cellType;
             }
@@ -3037,8 +3179,9 @@ struct TypeChecker::Impl {
             if (child->ruleBinding()) {
                 continue; // not a template: an ordinary function, bound where it is declared
             }
-            Type *declared =
-                child->size() > 0 && child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            Type *declared = child->size() > 0 && child->at(0) != nullptr
+                                 ? resolveTypeOf(child->at(0)->dataType(), child->at(0))
+                                 : nullptr;
             auto *funcType = camel::core::type::asFunctionType(declared);
             const bool generic =
                 gct::Tree::of(child)->headTypeParamsOf(child) != nullptr ||
@@ -3641,6 +3784,196 @@ struct TypeChecker::Impl {
         recordJoinType(node, place);
     }
 
+    /// `match type T { case ... => ... }`: the arms' values are the static forms the normal pass
+    /// leaves to the builder, so they are read with the instance's type variables bound and only
+    /// their operator identities are kept. The subject is a type, not an expression.
+    void walkTypeMatch(const gct::node_ptr_t &node, const Place &place) {
+        PrivateBodyGuard guard(*this);
+        for (size_t i = 1; i < node->size(); ++i) {
+            const gct::node_ptr_t &caseNode = node->at(i);
+            if (caseNode == nullptr || caseNode->type() != gct::NodeKind::TCASE) {
+                continue;
+            }
+            if (const gct::node_ptr_t caseGuard = tree.caseGuardOf(caseNode);
+                caseGuard != nullptr) {
+                walk(
+                    caseGuard,
+                    Place{Type::Bool(), place.atFunctionBody, place.declaredExit, false});
+            }
+            if (caseNode->size() > 0) {
+                walk(caseNode->at(0), place);
+            }
+        }
+    }
+
+    /// A static fold: its state's initial values, its walked shape and its body in each round.
+    /// The body is in a state scope and a round scope of its own, with the round's value and
+    /// field type bound under the names the head wrote.
+    void walkStaticLoop(const gct::node_ptr_t &node, const Place &place) {
+        PrivateBodyGuard guard(*this);
+        const bool byIndices    = node->staticLoopIndices();
+        const bool bySequence   = node->staticLoopSequence();
+        const bool byFields     = !byIndices && !bySequence;
+        const size_t stateCount = node->staticLoopStateCount();
+        std::vector<Type *> stateTypes(stateCount, nullptr);
+        // The first values stand outside the state's names, as the builder evaluates them.
+        for (size_t j = 0; j < stateCount; ++j) {
+            const gct::node_ptr_t initial = node->staticLoopInitial(j);
+            const gct::node_ptr_t written = node->staticLoopStateType(j);
+            Type *writtenType =
+                written != nullptr ? resolveTypeOf(written->dataType(), written) : nullptr;
+            walk(initial, Place{writtenType, false, place.declaredExit, false});
+            stateTypes[j] = writtenType != nullptr ? writtenType : typeOfExpression(initial);
+        }
+        const gct::node_ptr_t operand = node->staticLoopOperand();
+        const gct::node_ptr_t body    = node->staticLoopBody();
+        const std::string &valueName  = node->staticLoopValueName();
+        const std::string &typeName   = node->staticLoopTypeName();
+        const std::string &tagsName   = node->staticLoopTagsName();
+        std::vector<Type *> fieldTypes;
+        std::vector<Type *> roundTypes;
+        if (byFields) {
+            Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
+                                ? resolveTypeOf(operand->dataType(), operand)
+                                : nullptr;
+            if (subject != nullptr) {
+                if (const auto count = camel::core::type::tree::arity(subject); count.has_value()) {
+                    for (size_t i = 0; i < *count; ++i) {
+                        fieldTypes.push_back(camel::core::type::tree::childType(subject, i));
+                    }
+                } else {
+                    fieldTypes.push_back(nullptr);
+                }
+            } else {
+                fieldTypes.push_back(nullptr);
+            }
+        } else {
+            Type *operandType = nullptr;
+            if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
+                walk(operand, Place{});
+                operandType = typeOfExpression(operand);
+            }
+            if (byIndices) {
+                roundTypes.push_back(Type::Int64());
+            } else {
+                const bool interval  = operand != nullptr && operand->size() == 3 &&
+                                       operand->at(0)->type() == gct::NodeKind::DREF &&
+                                       operand->at(0)->name() == camel::core::kCompositionCall;
+                const bool rangeCall = operand != nullptr && operand->size() >= 1 &&
+                                       operand->at(0)->type() == gct::NodeKind::DREF &&
+                                       operand->at(0)->name() == "range";
+                if (interval || rangeCall) {
+                    roundTypes.push_back(Type::Int64());
+                } else if (operandType != nullptr && operandType->code() == TypeCode::Array) {
+                    roundTypes.push_back(
+                        static_cast<camel::core::type::ArrayType *>(operandType)->elemType());
+                } else if (operandType != nullptr && operandType->code() == TypeCode::Tuple) {
+                    if (const auto count = camel::core::type::tree::arity(operandType);
+                        count.has_value()) {
+                        for (size_t i = 0; i < *count; ++i) {
+                            roundTypes.push_back(
+                                camel::core::type::tree::childType(operandType, i));
+                        }
+                    }
+                }
+                if (roundTypes.empty()) {
+                    roundTypes.push_back(nullptr);
+                }
+            }
+        }
+        ScopeGuard stateScope(*this);
+        for (size_t j = 0; j < stateCount; ++j) {
+            const std::string &name = node->staticLoopStateName(j);
+            if (!name.empty() && name != "_") {
+                scopes_.back().values[name] = Binding{stateTypes[j], {}};
+            }
+        }
+        const auto walkRound = [&](Type *roundType, Type *fieldType) {
+            ScopeGuard roundScope(*this);
+            if (!valueName.empty() && valueName != "_") {
+                scopes_.back().values[valueName] = Binding{roundType, {}};
+            }
+            if (!tagsName.empty() && tagsName != "_") {
+                scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            }
+            TypeBindingGuard typeBinding(*this, typeName, fieldType);
+            walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+        };
+        if (byFields) {
+            for (Type *fieldType : fieldTypes) {
+                walkRound(Type::String(), fieldType);
+            }
+        } else if (byIndices) {
+            walkRound(Type::Int64(), nullptr);
+        } else {
+            for (Type *roundType : roundTypes) {
+                walkRound(roundType, nullptr);
+            }
+        }
+    }
+
+    /// A `static for` used by a comprehension: each round's body sees the walked entry under the
+    /// head's names. A static fold over a sequence also walks a `static for` over a constant
+    /// tuple's positions, where the entry's type is the position's.
+    void walkStaticFor(const gct::node_ptr_t &node, const Place &place) {
+        PrivateBodyGuard guard(*this);
+        const bool byIndices          = node->staticForIndices();
+        const gct::node_ptr_t operand = node->staticForOperand();
+        const gct::node_ptr_t body    = node->staticForBody();
+        const std::string &valueName  = node->staticForValueName();
+        const std::string &typeName   = node->staticForTypeName();
+        const std::string &tagsName   = node->staticForTagsName();
+        if (byIndices) {
+            if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
+                walk(operand, Place{});
+            }
+            ScopeGuard roundScope(*this);
+            if (!valueName.empty() && valueName != "_") {
+                scopes_.back().values[valueName] = Binding{Type::Int64(), {}};
+            }
+            if (!tagsName.empty() && tagsName != "_") {
+                scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            }
+            walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+            return;
+        }
+        Type *subject = operand != nullptr && operand->type() == gct::NodeKind::TYPE
+                            ? resolveTypeOf(operand->dataType(), operand)
+                            : nullptr;
+        std::vector<Type *> fieldTypes;
+        if (subject != nullptr) {
+            if (const auto count = camel::core::type::tree::arity(subject); count.has_value()) {
+                for (size_t i = 0; i < *count; ++i) {
+                    fieldTypes.push_back(camel::core::type::tree::childType(subject, i));
+                }
+            } else {
+                fieldTypes.push_back(nullptr);
+            }
+        } else {
+            fieldTypes.push_back(nullptr);
+        }
+        for (Type *fieldType : fieldTypes) {
+            ScopeGuard roundScope(*this);
+            if (!valueName.empty() && valueName != "_") {
+                scopes_.back().values[valueName] = Binding{Type::String(), {}};
+            }
+            if (!tagsName.empty() && tagsName != "_") {
+                scopes_.back().values[tagsName] = Binding{nullptr, {}};
+            }
+            TypeBindingGuard typeBinding(*this, typeName, fieldType);
+            walk(body, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+        }
+    }
+
+    /// A comprehension wraps its `static for`; the generator is the value-producing part.
+    void walkStaticComprehension(const gct::node_ptr_t &node, const Place &place) {
+        PrivateBodyGuard guard(*this);
+        if (const gct::node_ptr_t generator = node->comprehensionGenerator();
+            generator != nullptr) {
+            walk(generator, place);
+        }
+    }
+
     void walk(const gct::node_ptr_t &node, const Place &place) {
         if (node == nullptr) {
             return;
@@ -3696,18 +4029,37 @@ struct TypeChecker::Impl {
         case gct::NodeKind::COMPREHENSION:
             walkRepetition(node, place);
             return;
-        // A type expression, a static form and a decorator application are checked by the
-        // stage that reads them; their operands are not runtime expressions in a position here.
-        case gct::NodeKind::TYPE:
-        case gct::NodeKind::SFOR:
-        case gct::NodeKind::SACC:
-        case gct::NodeKind::SCOMP:
-        case gct::NodeKind::SLOOP:
-        case gct::NodeKind::SPRD:
         case gct::NodeKind::TMTCH:
+            walkTypeMatch(node, place);
+            return;
+        case gct::NodeKind::SLOOP:
+            walkStaticLoop(node, place);
+            return;
+        case gct::NodeKind::SFOR:
+            walkStaticFor(node, place);
+            return;
+        case gct::NodeKind::SCOMP:
+            walkStaticComprehension(node, place);
+            return;
+        // A spread, a static access and an annotation carry a runtime expression of their own.
+        // They are read only where the surrounding body is in a private overlay (a generic
+        // instance or a static form), so a normal function's ordinary walk keeps its answers.
+        case gct::NodeKind::SPRD:
+        case gct::NodeKind::SACC:
+        case gct::NodeKind::ANNO:
+            if (overlayDepth_ > 0) {
+                for (size_t i = 0; i < node->size(); ++i) {
+                    walk(
+                        node->at(i),
+                        Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+                }
+            }
+            return;
+        // A type expression, a case arm of a type match, an export list and a declaration are
+        // read by their own parts; they are not runtime expressions in a position here.
+        case gct::NodeKind::TYPE:
         case gct::NodeKind::TCASE:
         case gct::NodeKind::EXPT:
-        case gct::NodeKind::ANNO:
         case gct::NodeKind::DECL:
             return;
         default:
@@ -3828,10 +4180,23 @@ TypeChecker::TypeChecker(
     gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
     const camel::core::module::Module &module, const camel::compile::name::NameTable &names,
     OverloadCandidateSource *candidates)
-    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names, candidates)) {}
+    : impl_(std::make_unique<Impl>(tree, std::move(diagnostics), module, names, candidates)) {
+    tree.setTypedBodySource(this);
+}
 
-TypeChecker::~TypeChecker() = default;
+TypeChecker::~TypeChecker() {
+    if (impl_ != nullptr && impl_->tree.typedBodySource() == this) {
+        impl_->tree.setTypedBodySource(nullptr);
+    }
+}
 
 void TypeChecker::check() { impl_->run(); }
+
+gct::node_ptr_t TypeChecker::instanceFunction(
+    const gct::Node *function, camel::core::type::Type *instanceType,
+    const camel::core::type::type_bindings_t &bindings, const std::string &key) {
+    return impl_ == nullptr ? nullptr
+                            : impl_->instanceFunction(function, instanceType, bindings, key);
+}
 
 } // namespace camel::compile::typecheck

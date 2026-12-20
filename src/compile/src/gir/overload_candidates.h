@@ -16,6 +16,8 @@
 
 #include "src/compile/src/typecheck/candidate_source.h"
 
+#include "camel/core/operator.h"
+
 #include <unordered_map>
 #include <vector>
 
@@ -46,6 +48,11 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     /// the checker runs, so the same group is gathered once.
     mutable std::unordered_map<std::string, std::vector<camel::compile::typecheck::Candidate>>
         operatorCache_;
+
+    /// The operator groups the gathered candidates point into. The candidate cache outlives the
+    /// graph builder's export caches it was gathered from (generic bodies are checked on demand
+    /// after the module loading step), so it keeps the groups alive for its own lifetime.
+    mutable std::vector<::oper_group_ptr_t> operatorGroups_;
 
     const camel::compile::name::Declaration *
     declarationOf(const camel::core::module::Module *owner, const gct::Node *node) const;
