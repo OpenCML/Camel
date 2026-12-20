@@ -3224,7 +3224,37 @@ struct TypeChecker::Impl {
             }
             site.normArgs.push_back(argumentView(node->at(i), written));
         }
-        const Resolution resolution = resolveSite(site);
+        Resolution resolution = resolveSite(site);
+        // A pipe's receiver that is a `T?`/`T!` is taken apart when no overload takes it as it is
+        // (`Builder::visitPipeLink` / `peelPipeReceiver`): the callee sees the payload, and the
+        // receiver's tag is put back over its result. A condition this stage cannot decide is not
+        // a direct match; without taking the receiver apart, every link of a pipe chain would add
+        // a tag and the right side of `??`/`!!` would be read at the wrong payload.
+        if (site.kind == UseSiteKind::Call && resolution.status != Resolution::Status::Selected &&
+            resolution.status != Resolution::Status::Ambiguous && tree.isPipe(node) &&
+            !site.normArgs.empty()) {
+            if (camel::core::type::TupleType *tagged =
+                    camel::core::type::asTagged(site.normArgs[0].type);
+                tagged != nullptr) {
+                UseSite peeled              = site;
+                peeled.normArgs[0].type     = tagged->payloadType();
+                Resolution peeledResolution = resolveSite(peeled);
+                if (peeledResolution.resultType != nullptr &&
+                    isConcrete(peeledResolution.resultType)) {
+                    Type *result = peeledResolution.resultType;
+                    if (tagged->isNullable()) {
+                        if (result->code() != TypeCode::Void &&
+                            camel::core::type::asNullable(result) == nullptr) {
+                            result = camel::core::type::TupleType::nullable(result);
+                        }
+                    } else if (camel::core::type::asFallible(result) == nullptr) {
+                        result = camel::core::type::TupleType::fallible(result);
+                    }
+                    peeledResolution.resultType = result;
+                    resolution                  = std::move(peeledResolution);
+                }
+            }
+        }
         recordResolution(node, site.kind, resolution);
     }
 
