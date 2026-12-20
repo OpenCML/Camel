@@ -1,0 +1,36 @@
+id = "mm.value_allocation_modules"
+order = 376
+tier = "fast"
+tags = ["feat", "mm", "value-allocation"]
+
+# The site-bearing factories of the kernel and module values whose construction stays private:
+# Complex, RefBox, ForeignResourceObject, Stream, the graph module's Handle and the json module's
+# JsonValue. The test binary links the graph and json module archives with the kernel and selects
+# the collector mode before the first value is made.
+
+[[tests]]
+name = "allocation.modules"
+desc = "The fixed and module value factories record the caller's site in Debug and none in Release; RefBox keeps its content count and release protocol, Foreign disposes its resource once on release and once on allocation failure, the Stream forms keep their semantics, and the view materialisation of a Complex in a Struct, a Tuple and a nested aggregate gives the child the caller's site and releases it with the parent; the old entries keep an empty site."
+kind = "behavior"
+tool = "camel-value-allocation-modules-test"
+case = "../../../tools/value-allocation/test_module_values.cpp"
+args = ["--gtest_color=no"]
+expect_exit = 0
+expect_stdout_contains = ["[  PASSED  ] 11 tests.", "SITE complex c128:", "SITE view read complex:", "SITE RefBox:", "SITE Foreign:", "SITE Stream sequence:", "SITE graph Handle:", "SITE JsonValue:", "SITE view complex struct:", "SITE view nested inner:", "SITE old RefBox:"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
+
+[[tests]]
+name = "allocation.modules_check"
+desc = "The same cases under mark-sweep with the count reading on: after every test explicitly releases what it made to zero, a collection reports no reachable zero-count value and no unreachable positive-count value."
+kind = "behavior"
+tool = "camel-value-allocation-modules-test"
+case = "../../../tools/value-allocation/test_module_values.cpp"
+args = ["--gtest_color=no", "--gc", "kind=mark-sweep", "--gc-check", "counts"]
+expect_exit = 0
+expect_stdout_contains = ["[  PASSED  ] 11 tests."]
+expect_stderr_contains = ["[camel] GC counts: premature=0 leak=0"]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 60000
