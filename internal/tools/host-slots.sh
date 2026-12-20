@@ -29,6 +29,7 @@
 #   host-slots.sh retained-path <key> <tag>                   where the install kept for that key and tag lives
 #   host-slots.sh retain <key> <tag> <install>                keep a copy of an install, replacing the key's earlier one
 #   host-slots.sh retained-clean [days]                       remove kept installs not built for days (7), unless read
+#   host-slots.sh retain-promotion <revision> <install> [keep]  keep a promotion's install by its revision, and the last <keep> (2)
 #
 # The holder keeps the descriptor open for the life of its shell: `take` is meant to
 # be used as `eval "$(host-slots.sh take build --print-fd)"`, which exports
@@ -240,6 +241,34 @@ retain() {
     ) || { rm -rf "$new"; die "retain: could not replace $dest"; }
 }
 
+# The installs a promotion built are kept by the revision they were built from, under one key of their
+# own: a promotion's reading is the baseline the next lane compares against, and a later build in the
+# same tree must not take that baseline's install away. The newest <keep> are kept and older ones go,
+# except one a reading holds; the age cleanup leaves this key alone, since how many is its rule.
+PROMOTION_KEY=promotion
+
+# retain_promotion <revision> <install> [keep]: keep <install> as the promotion install of <revision>,
+# then remove all but the newest <keep> (2) promotion installs that no reading holds.
+retain_promotion() {
+    local revision="${1:-}" src="${2:-}" keep="${3:-2}" root d f n=0
+    [ -n "$revision" ] || die "retain-promotion needs the revision the install was built from"
+    case "$keep" in ''|*[!0-9]*|0) die "retain-promotion keeps a whole number of installs, at least 1, not '$keep'" ;; esac
+    retain "$PROMOTION_KEY" "$revision" "$src"
+    root="$(retained_root)/$PROMOTION_KEY"
+    while IFS= read -r d; do
+        [ -n "$d" ] || continue
+        n=$((n + 1))
+        [ "$n" -le "$keep" ] && continue
+        f=$(install_lock_path "$d")
+        (
+            exec 5>>"$f" || exit 1
+            flock -n -x 5 || exit 1
+            rm -rf "$d"
+        ) 2>/dev/null || true
+    done < <(ls -1dt "$root"/*/ 2>/dev/null | sed 's:/*$::' | grep -v '.new.[0-9]*$')
+    return 0
+}
+
 # retained_clean <days>: remove each retained install that was last kept more than <days> days ago and
 # that no reading holds. The lock is asked for without waiting: a held install is left, whatever its age.
 retained_clean() {
@@ -250,6 +279,7 @@ retained_clean() {
     [ -d "$root" ] || return 0
     while IFS= read -r d; do
         [ -n "$d" ] || continue
+        [ "$(basename -- "$(dirname -- "$d")")" = "$PROMOTION_KEY" ] && continue
         f=$(install_lock_path "$d")
         (
             exec 5>>"$f" || exit 1
@@ -571,6 +601,23 @@ st_retain_waits_for_reader() {
     [ -e "$st_dir/retain-c.done" ] && [ "$(cat "$p/build-info.json")" = new ]
 }
 
+# Promotion installs are kept by revision, the newest two of them; a third promotion takes the oldest
+# away, and the age cleanup leaves them however old they are.
+st_promotion_keeps_two() {
+    local src="$st_dir/../src-p" one two three
+    mkdir -p "$src"; echo x > "$src/build-info.json"
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion aaa "$src" || return 1
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion bbb "$src" || return 1
+    one=$(st_retained_path promotion aaa); two=$(st_retained_path promotion bbb)
+    [ -d "$one" ] && [ -d "$two" ] || return 1
+    touch -d '11 days ago' "$one"; touch -d '10 days ago' "$two"
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retained-clean 7 || return 1
+    [ -d "$one" ] && [ -d "$two" ] || return 1
+    CAMEL_SLOT_DIR="$st_dir" bash "$0" retain-promotion ccc "$src" || return 1
+    three=$(st_retained_path promotion ccc)
+    [ ! -e "$one" ] && [ -d "$two" ] && [ -d "$three" ]
+}
+
 # The cleanup removes a key's copy that was last kept long ago and leaves a recent one; a copy that a
 # reading holds stays however old it is.
 st_clean_spares_held() {
@@ -612,6 +659,7 @@ self_test() {
     st_check "a retained install of a key is replaced by the next one of that key" st_with_slots st_retain_replaces
     st_check "replacing a retained install waits for the reading that holds it" st_with_slots st_retain_waits_for_reader
     st_check "the cleanup removes an old key's copy and spares a held one and a recent one" st_with_slots st_clean_spares_held
+    st_check "promotion installs are kept by revision, the newest two, and the age cleanup leaves them" st_with_slots st_promotion_keeps_two
     echo "selftest: $st_checks checks, $st_failed failed"
     [ "$st_failed" = 0 ]
 }
@@ -636,6 +684,9 @@ case "${1:-}" in
         ;;
     retained-clean)
         retained_clean "${2:-7}"
+        ;;
+    retain-promotion)
+        retain_promotion "${2:-}" "${3:-}" "${4:-2}"
         ;;
     self-test)
         self_test
