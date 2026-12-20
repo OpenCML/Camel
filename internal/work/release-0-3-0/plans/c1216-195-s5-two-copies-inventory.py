@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+# Copyright (c) the OpenCML Organization
+# SPDX-License-Identifier: MIT
+
 """Inventory of generated-side runtime functions and their kernel-side copies.
 
 The generated side is everything under
