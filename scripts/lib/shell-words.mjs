@@ -1,3 +1,6 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
 /**
  * The words of an entry's `command`, split the way the shell that ran it split them: quotes group and
  * are removed, and a backslash outside single quotes takes the next character as it is. So
