@@ -1,0 +1,17 @@
+/**
+ * One rule whose right side is the matched second factor, and the pass that saturates and extracts
+ * it. Saturation makes the product and the addition two writings of one value; the product reads
+ * the addition, so the product is a writing of its own value.
+ */
+import { saturate, extract } from rewrite
+import { nodes as sizeCost } from rules
+
+rule mul_sum(x: int, y: int) { x * y => y }
+
+export func saturated::<F>(p: F) => F! {
+    let tabled = p->saturate<[mul_sum], rounds: 8>
+    return match tabled {
+        case error e => tabled
+        case q => q->extract<sizeCost>
+    }
+}
