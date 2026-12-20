@@ -327,6 +327,7 @@ timeout_ms = 8000
 [[tests]]
 name = "context.text_as_int"
 desc = "`'42' as int` is the conversion `int('42')`: `as` is another spelling of the scalar conversion table (design `operators/integers` 4), and a text that is one whole number becomes it."
+kind = "behavior"
 case = "../../../cases/compile/literals/context_text_as_int.cml"
 args = ["--diag-format", "short", "${case}"]
 expect_stdout_exact = "42\n"

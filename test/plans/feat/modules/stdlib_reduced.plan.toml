@@ -188,6 +188,7 @@ timeout_ms = 10000
 [[tests]]
 name = "reduced_narrowing_as_converts"
 desc = "`x as bf16` on an f32 is the conversion `bf16(x)`: `as` and the conversion function share one table, so the narrowing rounds to the nearest bf16 and never faults (design `operators/integers` 4). `b as f32` widens the same way, as reduced_scalar writes."
+kind = "behavior"
 case = "../../../cases/modules/stdlib/reduced_narrowing_as_converts.cml"
 args = ["${case}"]
 expect_exit = 0
