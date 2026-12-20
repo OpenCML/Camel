@@ -14,6 +14,7 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "camel/compile/gct/argument_entering.h"
 #include "camel/compile/gct/value_type_functions.h"
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/composite/array.h"
@@ -1667,93 +1668,30 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         for (size_t i = 0; i < entered.size() && i < count; ++i) {
             Type *param      = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
             const bool isVar = with ? funcType->withIsVarAt(i) : funcType->normIsVarAt(i);
-            if (isVar || param == nullptr || param->assignableFrom(entered[i])) {
-                continue;
+            const bool hasInput = i < inputs.size();
+            // The entering order and the type rules are shared with the checking stage; the
+            // readings that still need the graph node go through these callbacks.
+            GCT::EnteringEvidence evidence;
+            if (hasInput) {
+                evidence.literalValue    = [&]() { return literalValueOfExpr(inputs[i].expr); };
+                evidence.compositeEnters = [&](Type *wanted, Type *) {
+                    return compositeLiteralEntersIn(inputs[i].node, wanted, inputs[i].expr);
+                };
             }
-            if (entersImplicitly(param, entered[i])) {
-                entered[i] = param;
-                continue;
-            }
-            // A literal takes the parameter's type when its value can be one of it (design
-            // principles 5.1); whether the value fits is checked when the CAST is made.
-            std::optional<literal::Value> value;
-            if (i < inputs.size()) {
-                value = literalValueOfExpr(inputs[i].expr);
-            }
-            if (value.has_value() && literal::kindEnters(*value, param)) {
-                entered[i] = param;
-                continue;
-            }
-            // A literal in a position of `T[..]` is the element (design principles 5.4): the
-            // position states an element type and no dimension, so the value takes the element
-            // type it can be, and the rank-zero value the slot holds is made where the argument
-            // enters (coerceTo). Without this, `show(1.0)` with `v: f32[..]` has no candidate at
-            // all, and the writing the principle promises cannot be compiled.
-            if (value.has_value()) {
-                if (Type *element = rankZeroElementOf(param);
-                    element != nullptr && literal::kindEnters(*value, element)) {
-                    entered[i] = param;
-                    continue;
-                }
-            }
-            // An array or struct literal is a position with an expected type too (design
-            // principles 5.1): `pick([1.0])` with `xs: f32[]`, `norm({ x: 1.0 })` with a
-            // struct parameter. Its elements are converted once, from the values they were
-            // written as, when the callee is known (enterParameters, coerceTo); a literal that
-            // does not fit is refused there, and one that does not fit at all stays a name
-            // without a matching function.
-            if (i < inputs.size() &&
-                compositeLiteralEntersIn(inputs[i].node, param, inputs[i].expr)) {
-                entered[i] = param;
-            }
-            // A range where the parameter wants the array of its integers enters through the
-            // conversion the library declares for it (design principles 5.4): the position states
-            // the array, and the range answers it. What the candidate is asked with is that array
-            // -- `int[]` -- and not the parameter's own text: a parameter whose element is still a
-            // variable (`xs: T[]`) takes its type from the array the argument becomes, and passing
-            // the pattern back would bind the variable to itself. The conversion itself is made
-            // once the callee is known (enterParameters, coerceTo), here as for every entrance.
-            if (rangeEntersArray(param, entered[i])) {
-                entered[i] = rangeArrayType();
-            }
-            // An array in a stream position enters as the stream the array is read as (design
-            // principles 5.4; design/release streams 3). The candidate is asked with that pure
-            // stream; the insertion itself is made once the callee is known (enterParameters,
-            // coerceTo), as for every entrance. A concrete element type must take the array's
-            // element (or a literal element as that type); a type variable element is read from
-            // the array's own element so `T..` is not asked to take itself.
-            if (!with && streamsEnter && param->code() == TypeCode::Stream &&
-                entered[i]->code() == TypeCode::Array) {
-                auto *streamParam = tt::as_ptr<StreamType>(param);
-                Type *element     = streamParam != nullptr ? streamParam->elemType() : nullptr;
-                if (isUntypedArrayType(entered[i])) {
-                    // `[]` states no element type; only the position can fix it, and another
-                    // argument or the result may still leave a generic parameter undecided.
-                    entered[i] = param;
-                    continue;
-                }
-                auto *array = tt::as_ptr<ArrayType>(entered[i]);
-                if (element == nullptr || array == nullptr) {
-                    continue;
-                }
-                camel::core::sem::ResourceSignature pure;
-                pure.mode = camel::core::sem::ResourceSignature::Mode::Concrete;
-                if (containsTypeVar(element)) {
-                    entered[i] = StreamType::create(array->elemType(), pure);
-                    continue;
-                }
-                bool fits = element->assignableFrom(array->elemType());
-                if (!fits && i < inputs.size() &&
-                    compositeLiteralEntersIn(
+            evidence.rangeEnters = [&](Type *wanted, Type *current) {
+                return rangeEntersArray(wanted, current);
+            };
+            evidence.rangeArrayType = [&]() { return rangeArrayType(); };
+            if (hasInput) {
+                evidence.streamElementEnters = [&](Type *element) {
+                    return compositeLiteralEntersIn(
                         inputs[i].node,
                         ArrayType::create(element),
-                        inputs[i].expr)) {
-                    fits = true;
-                }
-                if (fits) {
-                    entered[i] = StreamType::create(element, pure);
-                }
+                        inputs[i].expr);
+                };
             }
+            entered[i] =
+                GCT::enteringArgumentType(param, entered[i], isVar, with, streamsEnter, evidence);
         }
         return entered;
     };
@@ -1767,10 +1705,8 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
         [&](FunctionType *funcType, std::vector<Argument> &inputs, type_vec_t types, bool with) {
             const size_t count = with ? funcType->withTypesCount() : funcType->normTypesCount();
             for (size_t i = 0; i < types.size() && i < count && i < inputs.size(); ++i) {
-                if (inputs[i].expr != nullptr &&
-                    GCT::Tree::of(inputs[i].expr)->isBlockValue(inputs[i].expr)) {
-                    types[i] = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
-                }
+                Type *param = with ? funcType->withTypeAt(i) : funcType->normTypeAt(i);
+                types[i]    = GCT::declaredArgumentType(param, types[i], inputs[i].expr);
             }
             return types;
         };
