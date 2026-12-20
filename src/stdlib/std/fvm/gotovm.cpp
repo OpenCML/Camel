@@ -1037,6 +1037,19 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
                     brIndex >= 0 && static_cast<size_t>(brIndex) < bc->withCnt(),
                     "JOIN opcode choosen index out of range in FastVM.");
                 if (bc->result != 0) {
+                    // A branch whose arm faulted has no arm value: its merge is marked with the
+                    // branch and its dependants are gated by the fault. Running the merge would
+                    // read the arm slot the fault never wrote; skip it like any other node whose
+                    // value a fault took.
+                    if (camel::execute::frameHasFaults(*currFrame)) {
+                        const auto merge = camel::execute::siteOfSlot(
+                            *currFrame,
+                            bc->result,
+                            camel::execute::planOf(*currFrame));
+                        if (camel::execute::nodeIsFaulted(*currFrame, merge.node)) {
+                            NEXT();
+                        }
+                    }
                     // JOIN always owns exactly one trailing extra word containing the result type.
                     // Avoid BytecodeHeader::extra() here because its generic opcode switch is on
                     // the recursive if/else join path.
