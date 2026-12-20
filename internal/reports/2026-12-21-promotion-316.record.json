@@ -1,13 +1,13 @@
 {
   "kind": "promotion",
-  "promotion": 314,
-  "tip": "285da315d5f1859d84038de4c82a1d22e545eab8",
+  "promotion": 316,
+  "tip": "76fa1a67c7efbe85ef406d51bd075c28a627934f",
   "tier": "fast",
   "reading_source": "layer run",
   "scope": "test/plans (the whole plan tree)",
   "backends": {
     "read": "all",
-    "why": "all (because src/stdlib/std/prl/taskflow_frame_pool.cpp (prl), src/stdlib/std/cpp/function_emitter.cpp (cpp), src/stdlib/std/exec/include/camel/execute/loop_frame.h (exec), src/compile/src/gir/builder_generics.cpp (shared), src/compile/src/typecheck/instantiation.cpp (shared), src/compile/src/typecheck/instantiation.h (shared) and 4 more changed)",
+    "why": "all (because src/stdlib/std/fvm/gotovm.cpp (fvm) changed)",
     "note": "1277 entries of the fast layer declare more than one back end (4352 copies); the reading names all, so the other copies are not read",
     "entries_declaring_more_than_one": 1277,
     "copies": 4352,
@@ -528,7 +528,7 @@
     "hash": "558228c2cf4d367b64ee01b9aa226f3c3e4efd9e25c344aa7efd29e3038f1fa3"
   },
   "jobs": 8,
-  "measured_at": "2026-12-20T19:52:25.763Z",
+  "measured_at": "2026-12-20T21:42:59.401Z",
   "readings": {
     "total": 9257,
     "pass": 9001,
@@ -547,7 +547,7 @@
     ]
   },
   "comparison": {
-    "against": "2026-12-21-promotion-313-reds.tsv",
+    "against": "2026-12-21-promotion-315-reds.tsv",
     "baseline_note": null,
     "new_reds": 0,
     "new_crashes": 0,
@@ -563,31 +563,32 @@
     "unjudgeable_red_names": [],
     "known_by_card": [],
     "turned_red_with_card": [],
-    "red_names_file": "internal/reports/2026-12-21-promotion-314-reds.tsv"
+    "red_names_file": "internal/reports/2026-12-21-promotion-316-reds.tsv"
   },
   "timeouts_rerun": {
     "rerun_by": "the plan runner: each timed-out case once, alone, at twice its limit",
     "promotion_reran_plans": false,
-    "count": 0,
+    "count": 1,
     "run_alone": true,
     "limit_factor": 2,
-    "green": [],
+    "green": [
+      "opt.budget_bound/budget_bound.2048"
+    ],
     "still_red_not_timeout": []
   },
-  "red_table": "internal/reports/2026-12-21-promotion-314-reds.tsv",
+  "red_table": "internal/reports/2026-12-21-promotion-316-reds.tsv",
   "red_table_rows": 169,
-  "durations_file": "internal/reports/2026-12-21-promotion-314-durations.tsv",
-  "durations_on": "record/promotion-314-285da315d5f1",
-  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-314-reds.tsv",
-  "cards_read_at": "285da315d5f1859d84038de4c82a1d22e545eab8",
+  "durations_file": "internal/reports/2026-12-21-promotion-316-durations.tsv",
+  "durations_on": "record/promotion-316-76fa1a67c7ef",
+  "next_promotion_compares_against": "internal/reports/2026-12-21-promotion-316-reds.tsv",
+  "cards_read_at": "76fa1a67c7efbe85ef406d51bd075c28a627934f",
   "cards_at_publish": {
-    "read_at": "285da315d5f1859d84038de4c82a1d22e545eab8",
+    "read_at": "76fa1a67c7efbe85ef406d51bd075c28a627934f",
     "known_by_card": [],
     "unowned": []
   },
   "pushed_as": "develop",
-  "develop_before": "fc62c05f8d83c8beb8da2bec873d90594e72e634",
-  "pushed_develop_sha": "285da315d5f1859d84038de4c82a1d22e545eab8",
-  "timing_note": "This promotion was built as a plain Release (build-info options 90b3433c9306, defaults; no stack-trace diagnostic and no stack trace compiled in). Promotion 313 was measured with the Release+StackTrace diagnostic configuration (options eefbbca0ff79), so the build and plan times of the two promotions are not comparable.",
+  "develop_before": "ce3810acb296d4c4c292e8b1ea3f03bad51e528e",
+  "pushed_develop_sha": "76fa1a67c7efbe85ef406d51bd075c28a627934f",
   "published_by": "promote.mjs start --publish, after the measurement"
 }
