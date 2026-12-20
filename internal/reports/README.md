@@ -5,10 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：4 页（`<日期>-<主题>.cn.md`）
+## 索引：5 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
+| 2026-12-21 | [`2026-12-21-count-mode-release-baseline.cn`](2026-12-21-count-mode-release-baseline.cn.md) — 计数模式整层基线：Release count 989 红 / Debug counts 46 红 |
 | 2026-12-20 | [`2026-12-20-coordinator.cn`](2026-12-20-coordinator.cn.md) — 2026-12-20 协调者报点（06:00 落笔、10:00 续写、10:10 补记；覆盖 00:00 之后：294–300 发布、批 11–28、239 救回落、222 B、C3/A、P1 R1、FE、census） |
 | 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
 | 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
