@@ -9,7 +9,10 @@
 
 #include "camel/core/data/primary.h"
 
+#include <cstddef>
 #include <memory>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace camel::compile::typecheck {
@@ -20,6 +23,19 @@ namespace {
 
 constexpr std::string_view kValueBindingPrefix    = "$value:";
 constexpr std::string_view kValueKeyBindingPrefix = "$valuekey:";
+
+constexpr std::size_t kMaxOpenInstancesPerTemplate = 8;
+constexpr std::size_t kMaxInstanceWalkDepth        = 128;
+
+thread_local InstanceRequestOrigin requestOrigin = InstanceRequestOrigin::Gir;
+
+struct OpenInstances {
+    std::unordered_set<std::string> keys;
+    std::unordered_map<const camel::compile::Template *, std::size_t> byTemplate;
+    std::size_t depth = 0;
+};
+
+thread_local OpenInstances openInstances;
 
 } // namespace
 
@@ -86,6 +102,44 @@ InstanceKey instanceKeyOf(
         key.typeArgs,
         key.constArgs);
     return key;
+}
+
+InstanceRequestOrigin currentInstanceRequestOrigin() { return requestOrigin; }
+
+InstanceRequestScope::InstanceRequestScope(InstanceRequestOrigin origin)
+    : previous_(requestOrigin) {
+    requestOrigin = origin;
+}
+
+InstanceRequestScope::~InstanceRequestScope() { requestOrigin = previous_; }
+
+bool canWalkInstance(const std::string &key, const camel::compile::Template *tmpl) {
+    if (key.empty() || tmpl == nullptr || openInstances.depth >= kMaxInstanceWalkDepth) {
+        return false;
+    }
+    if (openInstances.keys.contains(key)) {
+        return false;
+    }
+    const auto found = openInstances.byTemplate.find(tmpl);
+    return found == openInstances.byTemplate.end() || found->second < kMaxOpenInstancesPerTemplate;
+}
+
+InstanceWalkScope::InstanceWalkScope(const std::string &key, const camel::compile::Template *tmpl)
+    : key_(key), tmpl_(tmpl) {
+    openInstances.keys.insert(key_);
+    ++openInstances.byTemplate[tmpl_];
+    ++openInstances.depth;
+}
+
+InstanceWalkScope::~InstanceWalkScope() {
+    --openInstances.depth;
+    if (const auto found = openInstances.byTemplate.find(tmpl_);
+        found != openInstances.byTemplate.end()) {
+        if (--found->second == 0) {
+            openInstances.byTemplate.erase(found);
+        }
+    }
+    openInstances.keys.erase(key_);
 }
 
 } // namespace camel::compile::typecheck

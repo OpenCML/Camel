@@ -1777,6 +1777,28 @@ Resolution resolveStage(
         } else {
             resolution.pending = false;
         }
+        if (candidate.templateDecl != nullptr && fit.generic) {
+            resolution.instanceGeneric    = true;
+            resolution.instanceBindings   = fit.bindings;
+            const FunctionType *signature = signatureOf(candidate);
+            if (signature != nullptr) {
+                const ConstantBindings known = knownFor(candidate, fit, effectiveSite, env);
+                for (const uint16_t index : signature->constasIndices()) {
+                    const std::string name(signature->argNameAt(index));
+                    if (name.empty()) {
+                        continue;
+                    }
+                    for (const auto &[knownName, value] : known.values) {
+                        if (knownName == name && value.known && value.data != nullptr &&
+                            value.data->type() == gct::NodeKind::DATA &&
+                            value.data->data() != nullptr) {
+                            resolution.instanceConstas.emplace(name, value);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
         resolution.resultType = selectedResultType(effectiveSite, candidate, fit, env);
         if (effectiveSite.kind == UseSiteKind::Operator) {
             gct::TypedTree::ResolvedOperator identity;

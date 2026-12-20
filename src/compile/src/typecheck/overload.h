@@ -23,6 +23,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -216,6 +217,12 @@ struct Resolution {
     std::vector<std::size_t> undecided;       // candidate indices waiting on a later stage
     int selected = -1;                        // index into candidates; -1 when nothing is selected
     std::vector<camel::core::type::Type *> typeBindings;
+    /// The selected generic's whole fit, the literal `constas` values the resolver knows by
+    /// parameter name, and whether the resolver filled them. The checker's instance trigger reads
+    /// these instead of fitting the call again.
+    camel::core::type::type_bindings_t instanceBindings;
+    std::map<std::string, ConstValue> instanceConstas;
+    bool instanceGeneric = false;
     /// The result type of the selected declaration this stage can state (a written exit type, or
     /// one inferred from its body), null when it cannot. Never a placeholder.
     camel::core::type::Type *resultType = nullptr;
