@@ -620,7 +620,10 @@ param(
     [string]$CancelCheckout = '',
     # Diagnostic build: assertion stack traces on (`npm run build -- --stack-trace`). Off by default;
     # **its readings do not decide green or red** -- use it to read a trace, then rebuild without it.
-    [switch]$StackTrace,
+    # The switch is spelled -StackTrace; its variable has another name because $StackTrace is a
+    # PowerShell automatic variable, set to the trace of the last error, which turns a test of the
+    # switch true in a run that never gave it.
+    [Alias("StackTrace")][switch]$DiagnosticStackTrace,
     # A passing case keeps what it printed, as a failing one does (`--keep-output` of the runner). For a
     # reading that counts how often a case fails: the failing runs alone are a numerator without a
     # denominator. Off by default; it changes what is written, not what is run or judged.
@@ -1072,7 +1075,7 @@ if ($AsMerge) { $switchWords += 'AsMerge=' }
 elseif ($Changed) { $switchWords += 'Changed=' }
 else { $switchWords += "Plan=$(@($Plan) -join ',')" }
 if ($Sanitize) { $switchWords += "Sanitize=$Sanitize" }
-if ($StackTrace) { $switchWords += 'StackTrace=' }
+if ($DiagnosticStackTrace) { $switchWords += 'StackTrace=' }
 if ($NoBuild) { $switchWords += 'NoBuild=' }
 if ($AllowStale) { $switchWords += 'AllowStale=' }
 if ($Kind) { $switchWords += "Kind=$Kind" }
@@ -4224,13 +4227,13 @@ $liveTrustedFlag = if ($live.Trusted) { '1' } else { '0' }
     # both off for any reading that decides green or red: a diagnostic or instrumented build is a
     # different build.
     $buildWords = ''
-    if ($StackTrace) { $buildWords += ' --stack-trace' }
+    if ($DiagnosticStackTrace) { $buildWords += ' --stack-trace' }
     # Unquoted on purpose: the build command is placed inside the single-quoted `bash -c '...'` of the
     # host script, where a quote of its own would end that string. The value is one of the words
     # `-Sanitize` accepts (`thread`, `address`), so it needs none.
     if ($Sanitize) { $buildWords += " --sanitize $Sanitize" }
     $buildTail = if ($buildWords) { " --$buildWords" } else { '' }
-    $stackTraceFlag = if ($StackTrace) { '1' } else { '0' }
+    $stackTraceFlag = if ($DiagnosticStackTrace) { '1' } else { '0' }
     $buildCmd = if ($Config -eq 'Debug') { "npm run debug$buildTail" } elseif ($Config -eq 'RelWithDebInfo') { "npm run profile$buildTail" } else { "npm run build$buildTail" }
 
     # `--jobs "$CAMEL_JOBS"` and never `--jobs $Jobs`: the width the plan runs at is the one the
