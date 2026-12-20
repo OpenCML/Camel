@@ -18,7 +18,6 @@ namespace camel::core::error {
 
 enum class SemanticDiag : uint32_t {
     // Errors
-    // 0x0001F8 vacant
     Redeclaration               = 0x000001,
     ModuleNotFound              = 0x000002,
     ReservedIdentifier          = 0x000003,
@@ -542,6 +541,9 @@ enum class SemanticDiag : uint32_t {
     /// A metric whose Match record names a rule set held in a value the call does not write as a literal
     /// set: the record cannot be built from a set that is not known at compile time.
     MetricRuleSetNotKnown = 0x000243,
+    /// A cached unit body that passed every check made before the program existed could not be bound
+    /// into the program it was read for.
+    CacheBodyLoadFailed = 0x000244,
 
     // Warnings
     // 0x90 and up, clear of the warnings above.

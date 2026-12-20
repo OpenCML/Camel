@@ -42,11 +42,24 @@ class OverloadCandidates;
 /// `readUnitFromTheCache` reads every block and the type table before the hit; this names the
 /// remaining failure -- a cross-graph validation that only the bound program can run -- and keeps
 /// the unit, graph and field the link reported. It is not a cache miss the source can replace
-/// after the program exists, so it travels as itself instead of a generic internal error.
+/// after the program exists: the loader reports it as a compile diagnostic instead of letting it
+/// reach the CLI as a failure the compiler has no answer for.
 class CacheBodyLoadFailure : public std::runtime_error {
   public:
-    using std::runtime_error::runtime_error;
+    CacheBodyLoadFailure(std::string unit, const std::string &why)
+        : std::runtime_error(why), unit_(std::move(unit)) {}
+
+    const std::string &unitName() const noexcept { return unit_; }
+
+  private:
+    std::string unit_;
 };
+
+/// Reports `failure` on `diagnostics` as a compile diagnostic and throws that diagnostic. The
+/// cache entry passed every check made without the program, so the source cannot replace it
+/// after the program exists; the report names the unit and the link's own detail.
+[[noreturn]] void reportCacheBodyLoadFailure(
+    const CacheBodyLoadFailure &failure, camel::core::error::Diagnostics &diagnostics);
 
 /// The graph builder of a program (design principles 10.1, "模块"; the graph model,
 /// docs/design/graph-model/README.cn.md 3.9). One builder serves every module of the program:

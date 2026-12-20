@@ -98,6 +98,21 @@ func main() sync {
 }
 `
 const RULE_STDOUT = '1\n'
+const ARITY_LIB = `func add3(a: int, b: int, c: int) => int {
+    return a + b + c
+}
+
+export func one(x: int) => int {
+    return add3(x, 2, 3)
+}
+`
+const ARITY_MAIN = `import { one } from arity_lib
+
+func main() sync {
+    println(one(7))
+}
+`
+const ARITY_STDOUT = '12\n'
 
 function writeCase() {
     fs.writeFileSync(path.join(work, 'lib.cml'), LIB)
@@ -106,6 +121,8 @@ function writeCase() {
     fs.writeFileSync(path.join(work, 'value_main.cml'), VALUE_MAIN)
     fs.writeFileSync(path.join(work, 'rule_lib.cml'), RULE_LIB)
     fs.writeFileSync(path.join(work, 'rule_main.cml'), RULE_MAIN)
+    fs.writeFileSync(path.join(work, 'arity_lib.cml'), ARITY_LIB)
+    fs.writeFileSync(path.join(work, 'arity_main.cml'), ARITY_MAIN)
 }
 writeCase()
 
@@ -238,6 +255,84 @@ function withBadTypeEntry(text) {
     if (typeCount < 1) throw new Error('the container has no type-table entry to change')
     // The entry is length-prefixed; its first description byte is a tag this format never writes.
     return text.slice(0, firstEntryAt + 4) + '\x00' + text.slice(firstEntryAt + 5)
+}
+
+/** Where each graph of a unit body ends and where its callee table starts. */
+function bodyGraphsOf(text) {
+    const start = text.indexOf('CAMELCMB')
+    if (start < 0) throw new Error('the container has no unit body')
+    const graphCount = readU32At(text, start + 16)
+    let at = start + 20
+    const readString = () => {
+        const length = readU32At(text, at)
+        at += 4
+        const value = text.slice(at, at + length)
+        at += length
+        return value
+    }
+    readString() // unit name
+    readString() // interface
+    const typeCount = readU32At(text, at)
+    at += 4
+    for (let i = 0; i < typeCount; i++) readString()
+    const originCount = readU32At(text, at)
+    at += 4
+    for (let i = 0; i < originCount; i++) {
+        readString() // source identity
+        at += 8 + 8 + 4 * 4 // start, end, parent, stage, kind, synthetic
+        readString() // label
+        const inputs = readU32At(text, at)
+        at += 4 + inputs * 4
+    }
+    const graphs = []
+    for (let index = 0; index < graphCount; index++) {
+        const localId = readU32At(text, at)
+        at += 4
+        readU32At(text, at) // segment
+        at += 4
+        readString() // block
+        const calleeCount = readU32At(text, at)
+        at += 4
+        const firstCalleeAt = at
+        const callees = []
+        for (let j = 0; j < calleeCount; j++) {
+            const external = readU32At(text, at)
+            at += 4
+            const calleeLocalId = readU32At(text, at)
+            at += 4
+            const moduleKey = readString()
+            callees.push({ external, localId: calleeLocalId, moduleKey })
+        }
+        const nodeOrigins = readU32At(text, at)
+        at += 4 + nodeOrigins * 4
+        const regionOrigins = readU32At(text, at)
+        at += 4 + regionOrigins * 4
+        at += 4 // graph origin
+        graphs.push({ localId, calleeCount, firstCalleeAt, callees })
+    }
+    return graphs
+}
+
+/**
+ * A body whose graph with a callee calls itself instead of its declared target. The callee's unit
+ * key is empty and its id stays inside the body, so the body still passes every check made without
+ * the program; binding it is where the call's argument types and the callee's ports disagree.
+ */
+function withFirstCalleeCallingItsOwnGraph(text) {
+    const graph = bodyGraphsOf(text).find((one) => one.calleeCount > 0)
+    if (graph === undefined) throw new Error('the unit body has no callee to redirect')
+    if (readU32At(text, graph.firstCalleeAt) !== 0) {
+        throw new Error('the unit body has an external callee where an internal one was expected')
+    }
+    const at = graph.firstCalleeAt + 4 // skip the external flag of the first callee
+    const localId = graph.localId
+    const replacement = String.fromCharCode(
+        localId & 0xff,
+        (localId >>> 8) & 0xff,
+        (localId >>> 16) & 0xff,
+        (localId >>> 24) & 0xff
+    )
+    return text.slice(0, at) + replacement + text.slice(at + 4)
 }
 
 /** The container a real run wrote, with one or more header fields replaced and its record and body kept. */
@@ -540,6 +635,76 @@ check(
         ),
     `exit ${badTypeEntry.status}, stdout ${JSON.stringify(badTypeEntry.stdout)}, rows ${describe(cacheRows(badTypeEntry.stderr))}, stderr ${JSON.stringify(badTypeEntry.stderr.slice(-400))}`
 )
+
+// --- a body that passes every check made without the program can fail while it is loaded -------
+
+clearCache()
+const arityCold = run(['--time-phases'], 'arity_main.cml')
+const arityWarm = run(['--time-phases'], 'arity_main.cml')
+check(
+    'a unit whose functions call one another is written and read back',
+    arityCold.status === 0 &&
+        arityCold.stdout === ARITY_STDOUT &&
+        arityWarm.status === 0 &&
+        arityWarm.stdout === ARITY_STDOUT &&
+        cacheRows(arityWarm.stderr).some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('arity_lib')
+        ),
+    `exit ${arityCold.status}/${arityWarm.status}, stdout ${JSON.stringify(arityCold.stdout)}/${JSON.stringify(arityWarm.stdout)}, rows ${describe(cacheRows(arityWarm.stderr))}, stderr ${JSON.stringify(arityWarm.stderr.slice(-400))}`
+)
+if (fs.existsSync(cacheFile('arity_lib'))) {
+    const before = bodyGraphsOf(readCache('arity_lib'))
+    const mutant = withFirstCalleeCallingItsOwnGraph(readCache('arity_lib'))
+    putNamedCache('arity_lib', mutant)
+    const secondLayer = run(['--time-phases'], 'arity_main.cml')
+    check(
+        'a cached body that fails after the preflight reports SemanticDiag::CacheBodyLoadFailed, not an internal error',
+        secondLayer.status === 1 &&
+            secondLayer.stdout === '' &&
+            !secondLayer.stderr.includes('internal error') &&
+            secondLayer.stderr.startsWith(
+                'Uncaught diagnostic: error[SemanticDiag::CacheBodyLoadFailed]: '
+            ) &&
+            secondLayer.stderr.includes('arity_lib') &&
+            secondLayer.stderr.includes('which takes 1') &&
+            secondLayer.stderr.includes('--no-cache'),
+        `exit ${secondLayer.status}, signal ${secondLayer.signal}, stdout ${JSON.stringify(secondLayer.stdout)}, graphs ${JSON.stringify(before)} -> ${JSON.stringify(bodyGraphsOf(mutant))}, rows ${describe(cacheRows(secondLayer.stderr))}, stderr ${JSON.stringify(secondLayer.stderr)}`
+    )
+    const secondLayerJson = run(['--diag-format', 'json'], 'arity_main.cml')
+    let parsedJson = null
+    let jsonParseWhy = ''
+    try {
+        parsedJson = JSON.parse(secondLayerJson.stderr)
+    } catch (error) {
+        jsonParseWhy = error instanceof Error ? error.message : String(error)
+    }
+    const jsonFound = Array.isArray(parsedJson)
+        ? parsedJson.find((d) => d?.data?.name === 'SemanticDiag::CacheBodyLoadFailed')
+        : undefined
+    check(
+        'the same second-layer failure is one valid JSON diagnostic array with SemanticDiag::CacheBodyLoadFailed',
+        secondLayerJson.status === 1 &&
+            secondLayerJson.stdout === '' &&
+            !secondLayerJson.stderr.includes('internal error') &&
+            !secondLayerJson.stderr.includes('Uncaught diagnostic:') &&
+            jsonFound !== undefined &&
+            jsonFound.data?.stage === 'typecheck' &&
+            String(jsonFound.message).includes('arity_lib') &&
+            String(jsonFound.message).includes('which takes 1') &&
+            String(jsonFound.data?.suggestion).includes('--no-cache'),
+        `exit ${secondLayerJson.status}, stdout ${JSON.stringify(secondLayerJson.stdout)}, json ${jsonParseWhy || 'ok'}, stderr ${JSON.stringify(secondLayerJson.stderr)}`
+    )
+    const opening = (text) => text.split('\n').slice(0, 2).join('\n')
+    process.stdout.write(`second-layer text opening:\n${opening(secondLayer.stderr)}\n`)
+    process.stdout.write(`second-layer json opening:\n${opening(secondLayerJson.stderr)}\n`)
+} else {
+    check(
+        'a cached body that fails after the preflight reports SemanticDiag::CacheBodyLoadFailed, not an internal error',
+        false,
+        `the cold run wrote no ${cacheFile('arity_lib')}`
+    )
+}
+clearCache()
 
 putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '-' }))
 const sizeOnly = run(['--time-phases'])

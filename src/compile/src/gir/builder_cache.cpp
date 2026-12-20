@@ -23,6 +23,7 @@
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/cache/unit_origins.h"
+#include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/rule_index.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/struct.h"
@@ -885,7 +886,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
         camel::compile::cache::recordCacheMiss(
             unitName,
             "the cached body could not be loaded: " + why);
-        throw CacheBodyLoadFailure(why);
+        throw CacheBodyLoadFailure(unitName, why);
     };
     program_->runtimeProgram_ = &program;
     try {
@@ -982,10 +983,7 @@ void Builder::loadCachedUnitBodies(camel::runtime::Program &program) {
                 &typeContext,
                 std::span<const std::uint32_t>(originIds.data(), originIds.size()));
             if (!linked.linked) {
-                failLoad(
-                    unit->module->name(),
-                    "the cached body of unit '" + unit->module->name() +
-                        "' cannot be loaded: " + linked.detail);
+                failLoad(unit->module->name(), linked.detail);
             }
             for (std::size_t i = 0; i < linked.graphs.size() && i < info.body.graphs.size(); ++i) {
                 const std::uint32_t localOrigin = info.body.graphs[i].graphOrigin;
@@ -1322,6 +1320,12 @@ void Builder::writeUnitsToCache(const camel::runtime::Program &program) {
         }
         info.written = true;
     }
+}
+
+void reportCacheBodyLoadFailure(
+    const CacheBodyLoadFailure &failure, camel::core::error::Diagnostics &diagnostics) {
+    throw diagnostics.of(camel::core::error::SemanticDiag::CacheBodyLoadFailed)
+        .commit(failure.unitName(), failure.what());
 }
 
 } // namespace camel::compile::gir

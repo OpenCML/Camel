@@ -2118,6 +2118,14 @@ const std::unordered_map<SemanticDiag, DiagInfo> &getSemanticDiagInfoMap() {
             },
         },
         {
+            SemanticDiag::CacheBodyLoadFailed,
+            {
+                "CacheBodyLoadFailed",
+                "The cached body of unit '{0}' cannot be loaded: {1}",
+                "The entry passed the checks that need no program, but linking it into this program failed. Run with --no-cache, or remove the unit's cache entry, to compile the unit from source.",
+            },
+        },
+        {
             SemanticDiag::ExitInUnusedBranch,
             {
                 "ExitInUnusedBranch",
