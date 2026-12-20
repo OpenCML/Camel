@@ -145,6 +145,10 @@ size_t TypeFunctionType::typeParamsCount() const {
     return static_cast<size_t>(std::count(valueParams_.begin(), valueParams_.end(), false));
 }
 
+bool TypeFunctionType::takesValueParameters() const {
+    return std::any_of(valueParams_.begin(), valueParams_.end(), [](bool takes) { return takes; });
+}
+
 const TypeValueParam *TypeFunctionType::valueParam(const std::string &name) const {
     for (const TypeValueParam &param : valueParamDefs_) {
         if (param.name == name) {
@@ -159,8 +163,7 @@ Type *TypeFunctionType::apply(
     GUARD(
         typeArguments.size() == typeParamsCount(),
         "Type function applied to a wrong number of type arguments.");
-    const bool takesValues =
-        std::any_of(valueParams_.begin(), valueParams_.end(), [](bool takes) { return takes; });
+    const bool takesValues = takesValueParameters();
     if (moduleProvided_ && takesValues) {
         // A declaration without a body that a module answers with value parameters (`Jvp<F, m>`):
         // the module's evaluators compute the type from the type and value arguments. Values are
@@ -195,6 +198,12 @@ Type *TypeFunctionType::apply(
             // all-zero application keeps the type-only shape, as it does when concrete.
             return anyNonZero ? TypeCallType::create(name_, typeArguments, values)
                               : TypeCallType::create(name_, typeArguments);
+        }
+        if (!TypeCallType::hasValueTypeFunction(name_)) {
+            // No loaded module answers this declaration's value parameters: the application fails
+            // here, and its use reports that no module answers the type rather than that a value
+            // cannot stand where a body writes it.
+            return nullptr;
         }
         std::string error;
         if (!anyNonZero) {

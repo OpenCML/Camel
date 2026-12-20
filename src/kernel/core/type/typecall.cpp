@@ -117,6 +117,10 @@ void TypeCallType::registerValueTypeFunction(
     valueRegistry()[std::string(name)] = std::move(evaluator);
 }
 
+bool TypeCallType::hasValueTypeFunction(std::string_view name) {
+    return static_cast<bool>(registeredValueEvaluator(name));
+}
+
 Type *TypeCallType::evaluateWithValues(
     std::string_view name, std::span<Type *const> arguments, std::span<const TypeValue> values,
     std::string &error) {

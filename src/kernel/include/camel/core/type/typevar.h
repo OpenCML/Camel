@@ -153,6 +153,8 @@ class TypeFunctionType : public Type {
     bool isValueParam(size_t index) const {
         return index < valueParams_.size() && valueParams_[index];
     }
+    /// Whether any parameter takes a compile-time value (a `constas` parameter).
+    bool takesValueParameters() const;
     /// The number of parameters that take a type, which is the number of type arguments a use of
     /// the declaration gives it.
     size_t typeParamsCount() const;

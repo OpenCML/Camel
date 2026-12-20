@@ -571,13 +571,14 @@ timeout_ms = 8000
 
 [[tests]]
 name = "constas_type_no_body"
-desc = "A value parameter shapes a type the declaration computes: a declaration with no right-hand side (a type the C++ side provides) has none to shape, so it writes no value parameter."
+desc = "A declaration without a right-hand side declares a type function a module answers, and its `constas` parameters are read where that module is loaded. `Provided` is used with a value and no loaded module answers it: the use reports that no module answers the type."
 kind = "negative"
 case = "../../../cases/compile/constas/err_constas_type_no_body.cml"
 args = ["${case}"]
 expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::TypeFunctionArguments"
-expect_output_contains = ["needs a declaration whose right-hand side is a type expression"]
+expect_diagnostic_name = "SemanticDiag::TypeFunctionNotApplicable"
+expect_output_contains = ["no loaded module answers this type"]
+expect_diagnostic_line = 7
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
