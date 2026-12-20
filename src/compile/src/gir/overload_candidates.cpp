@@ -217,6 +217,7 @@ void OverloadCandidates::appendEntity(
         appendTemplate(out, tmpl.get(), layer);
     }
     if (set.ops != nullptr) {
+        operatorGroups_.push_back(set.ops);
         const auto &rules = set.ops->resolvers();
         for (size_t i = 0; i < rules.size(); ++i) {
             Candidate candidate;
