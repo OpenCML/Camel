@@ -1,0 +1,23 @@
+id = "trans.value_handles"
+order = 331
+tier = "fast"
+tags = ["feat", "trans", "value-handles"]
+
+# The runtime's nine value handles are one pointer, count holders on copy and release on
+# destruction, and move without touching the count. The array operations check the index inline
+# and fault through the visitor's site with the interpreter's index values; an update writes in
+# place only when the array has one handle and otherwise returns a copy. The check sets the
+# collector to Count before the first value is made and links the kernel archives alone.
+
+[[tests]]
+name = "handles.gtest"
+desc = "The nine handle types are one pointer, empty handles are null and copy safely, and the Str handle's count follows copy, move, assignment and destruction; every handle type adopts its own value and releases it; at reads scalar and handle elements, set writes in place only for a one-handle array and copies otherwise, and both report the same three values as the interpreter's index fault at the visitor's site."
+kind = "behavior"
+tool = "camel-value-handles-test"
+case = "../../../tools/value-handles/test_handles.cpp"
+args = ["--gtest_color=no"]
+expect_exit = 0
+expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 6 tests."]
+expect_output_not_contains = ["[  FAILED  ]"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
