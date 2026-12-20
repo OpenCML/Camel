@@ -293,3 +293,15 @@ test('a change to the tool makes every cached answer a miss', () => {
         fs.rmSync(cc.dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
     }
 })
+test('a compile command is split the way the shell that ran it split it', async () => {
+    const { shellWords } = await import('../../scripts/lib/shell-words.mjs')
+    // What CMake writes for a quoted definition and an include path with a space in it.
+    assert.deepEqual(shellWords(String.raw`clang -DNAME=\"text\" "-I/a b" -c f.cpp`), [
+        'clang',
+        '-DNAME="text"',
+        '-I/a b',
+        '-c',
+        'f.cpp',
+    ])
+    assert.deepEqual(shellWords(String.raw`x 'a\b' "" y`), ['x', String.raw`a\b`, '', 'y'])
+})

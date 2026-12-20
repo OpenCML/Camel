@@ -1611,7 +1611,7 @@ timeout_ms = 180000
 [[tests]]
 name = "selfchecks.node_kind_spellings"
 tier = "slow"
-desc = "`test/tools/node-kind-switch.test.mjs`: every spelling of the stored kind -- bare, qualified, through an alias, through `using enum` -- names the same four arms, a switch outside the kinds' home is a crossing `--enforce` refuses, the ownership table refuses a row naming a file the tree does not have, the prefilter skips only a unit whose include graph proves no kind is named, the second read of a unit is answered from the cache, and a change to the tool makes that answer a miss."
+desc = "`test/tools/node-kind-switch.test.mjs`: every spelling of the stored kind -- bare, qualified, through an alias, through `using enum` -- names the same four arms, a switch outside the kinds' home is a crossing `--enforce` refuses, the ownership table refuses a row naming a file the tree does not have, the prefilter skips only a unit whose include graph proves no kind is named, the second read of a unit is answered from the cache, a change to the tool makes that answer a miss, and a compile command is split into the words its shell gave the compiler."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/node-kind-switch.test.mjs"

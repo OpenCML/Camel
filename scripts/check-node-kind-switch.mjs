@@ -71,7 +71,7 @@
  *   node scripts/check-node-kind-switch.mjs --compile-commands <compile_commands.json>
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --enforce
  *   node scripts/check-node-kind-switch.mjs --compile-commands <...> --all-units
- *   node scripts/check-node-kind-switch.mjs --sample <file.cpp>
+ *   node scripts/check-node-kind-switch.mjs --sample <file.cpp> [--compile-commands <path>]
  *
  * `--changed-since` is the mode the build host's gate runs; the form without it reads every unit and is
  * run by hand. `--enforce` exits 1 when a switch sits outside its home. Exit 2 is a reading that could not be
@@ -91,6 +91,7 @@ import { loadOwnership, TABLE_PATH } from './lib/home-ownership.mjs'
 import { includeDirsOf, mayHoldSwitch, repoIncludes, unitTouchedBy } from './lib/kind-prefilter.mjs'
 import { resolveChangedBase } from './lib/changed-base.mjs'
 import { printGuardCount } from './lib/guard-count.mjs'
+import { shellWords } from './lib/shell-words.mjs'
 
 const NAME = 'check-node-kind-switch'
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -185,15 +186,17 @@ function compilerDriver() {
 
 /**
  * The flags of one entry, moved onto this tree when the compile commands were written for another
- * checkout: a path inside that checkout is re-rooted here when its local counterpart exists, one
- * outside is dropped, and `-o`/`-c` and the dependency-file options describe a build this is not.
+ * checkout: a path inside that checkout is re-rooted here when its local counterpart exists; a path
+ * outside it (a third-party or system include) is kept when it exists here too, as it does when the
+ * reading runs on the machine that built, and dropped otherwise. `-o`/`-c` and the dependency-file
+ * options describe a build this is not.
  */
 function localFlagsOf(entry, hostRoot) {
-    const words = Array.isArray(entry.arguments) ? entry.arguments.slice() : (entry.command ?? '').split(/\s+/)
+    const words = Array.isArray(entry.arguments) ? entry.arguments.slice() : shellWords(entry.command ?? '')
     const output = []
     const reRoot = (value) => {
         if (hostRoot === null) return value
-        if (!value.startsWith(hostRoot)) return null
+        if (!value.startsWith(hostRoot)) return fs.existsSync(value) ? value : null
         const local = ROOT + value.slice(hostRoot.length)
         return fs.existsSync(local) ? local : null
     }
@@ -522,6 +525,18 @@ async function readUnit(entry, driver) {
 const { driver, version } = compilerDriver()
 
 const units = (() => {
+    if (sample !== null && compileCommands !== null) {
+        let commands
+        try {
+            commands = JSON.parse(fs.readFileSync(compileCommands, 'utf8'))
+        } catch (error) {
+            die(`cannot read the compile commands at ${compileCommands} (${error.message})`)
+        }
+        const wanted = path.relative(ROOT, sample).split(path.sep).join('/')
+        const entry = Array.isArray(commands) ? commands.find((candidate) => relOf(candidate).rel === wanted) : undefined
+        if (entry === undefined) die(`${compileCommands} holds no unit for ${wanted}: a sample is read with its own build flags`)
+        return [entry]
+    }
     if (sample !== null) {
         return [
             {
