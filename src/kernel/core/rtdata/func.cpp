@@ -11,11 +11,21 @@ camel::runtime::GCGraph *Function::graph() const {
     return program_ != nullptr ? program_->graph(graphId_) : nullptr;
 }
 
+const camel::runtime::EnvTable *Function::envTable() const {
+    if (envTable_ != nullptr) {
+        return envTable_;
+    }
+    return program_ != nullptr ? program_->envTableOfGraph(graphId_) : nullptr;
+}
+
 void Function::rebind(const camel::runtime::Program *program, camel::runtime::GraphId graph) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(program->graph(graph) != nullptr, "Runtime Function graph must be in its program, and that graph is not one its program holds");
     program_ = program;
     graphId_ = graph;
+    if (const camel::runtime::EnvTable *table = program->envTableOfGraph(graph)) {
+        envTable_ = table;
+    }
 }
 
 void Function::updateRefs(const rtdata::Object::RefRelocator &relocate, const type::Type *type) {
@@ -93,7 +103,7 @@ Function::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, 
     if (!mem) {
         throw std::bad_alloc();
     }
-    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_);
+    auto *fnNew = new (mem) Function(program_, graphId_, tupleType_, envTable_);
     if (closure_ == nullptr) {
         return reinterpret_cast<rtdata::Object *>(fnNew);
     }
@@ -134,14 +144,15 @@ const type::TupleType *Function::tupleType() const {
 
 Function *Function::create(
     const camel::runtime::Program *program, camel::runtime::GraphId graph,
-    const type::Type *tupleType, camel::core::mm::IAllocator &allocator) {
-    return createAt(std::source_location{}, program, graph, tupleType, allocator);
+    const type::Type *tupleType, camel::core::mm::IAllocator &allocator,
+    const camel::runtime::EnvTable *envTable) {
+    return createAt(std::source_location{}, program, graph, tupleType, allocator, envTable);
 }
 
 Function *Function::createAt(
     const std::source_location &site, const camel::runtime::Program *program,
     camel::runtime::GraphId graph, const type::Type *tupleType,
-    camel::core::mm::IAllocator &allocator) {
+    camel::core::mm::IAllocator &allocator, const camel::runtime::EnvTable *envTable) {
     GUARD(program != nullptr, "Runtime Function program cannot be null, and the call passed none: a function value with no program has no graphs to name");
     GUARD(camel::runtime::isValid(graph), "Runtime Function graph cannot be null: this function value names a graph the program does not hold");
     GUARD(
@@ -152,12 +163,14 @@ Function *Function::createAt(
 
     // The captures live in the function allocation itself, after the function fields and the tuple
     // header: a function value is one object and one release.
+    const camel::runtime::EnvTable *resolvedTable =
+        envTable != nullptr ? envTable : program->envTableOfGraph(graph);
     return camel::rt::makeSizedAt<Function>(
         site,
         sizeof(Function) + Tuple::allocSize(tt->size()),
         alignof(Function),
         [&](void *memory) -> Function * {
-            auto *fn     = new (memory) Function(program, graph, tt);
+            auto *fn     = new (memory) Function(program, graph, tt, resolvedTable);
             fn->closure_ = Tuple::initInPlace(
                 reinterpret_cast<std::byte *>(fn) + sizeof(Function),
                 tt->size());

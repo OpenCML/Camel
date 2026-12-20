@@ -490,6 +490,24 @@ void visitDraftGraphs(
     }
 }
 
+std::vector<GCGraphRef> collectDraftNamedRefs(const GraphDraft &draft) {
+    std::vector<GCGraphRef> namedRefs;
+    for (const camel::core::SymId name : draft.payloadNames()) {
+        if (name == camel::core::kEmptySym) {
+            continue;
+        }
+        const auto found =
+            std::find_if(namedRefs.begin(), namedRefs.end(), [&](const GCGraphRef &entry) {
+                return entry.name == name;
+            });
+        if (found == namedRefs.end()) {
+            namedRefs.push_back(
+                GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = kGraphRefCallee});
+        }
+    }
+    return namedRefs;
+}
+
 std::vector<GraphId> collectDraftDependencyGraphs(const GraphTransaction &transaction) {
     const auto &draft = transaction.graph();
     std::vector<GraphId> dependencies;
@@ -665,6 +683,15 @@ GCGraph *encodeDraftGraph(
     const std::vector<GraphId> subGraphs =
         collectDraftSubGraphs(transaction, dependencies, staticGraphRefs);
     const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
+    const std::vector<GCGraphRef> namedRefs   = collectDraftNamedRefs(draft);
+    const std::vector<GCGraphRef> runtimeRefs = mergeGraphRefs(
+        dependencies,
+        subGraphs,
+        staticGraphRefs,
+        ruleGraphs,
+        draft.lineageRefs(),
+        namedRefs,
+        draft.baseGraph());
 
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
     // A constant no live node reads is freed: it would keep alive the graphs it refers to.
@@ -720,11 +747,7 @@ GCGraph *encodeDraftGraph(
             staticDataType,
             draft.closureType(),
             draft.outerGraphId(),
-            dependencies,
-            subGraphs,
-            staticGraphRefs,
-            ruleGraphs,
-            draft.lineageRefs(),
+            runtimeRefs,
             payloadShape,
             [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(draft, payload); },
             staticSlots);
@@ -771,23 +794,24 @@ size_t draftGraphBytes(
     const std::vector<GraphId> dependencyGraphs = collectDraftDependencyGraphs(transaction);
     const std::vector<GraphId> staticRefGraphs =
         collectDraftStaticGraphRefs(context, transaction, staticDataType);
-    const std::vector<GraphId> dependencyPlaceholders(dependencyGraphs.size(), kInvalidGraphId);
-    const std::vector<GraphId> subGraphPlaceholders(
-        collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs).size(),
-        kInvalidGraphId);
-    const std::vector<GraphId> staticRefPlaceholders(staticRefGraphs.size(), kInvalidGraphId);
-    const std::vector<GraphId> ruleGraphPlaceholders(draft.ruleGraphs().size(), kInvalidGraphId);
-    const std::vector<GraphId> lineagePlaceholders(draft.lineageRefs().size(), kInvalidGraphId);
+    const std::vector<GraphId> subGraphs =
+        collectDraftSubGraphs(transaction, dependencyGraphs, staticRefGraphs);
+    const std::vector<GraphId> ruleGraphs(draft.ruleGraphs().begin(), draft.ruleGraphs().end());
+    const std::vector<GCGraphRef> namedRefs = collectDraftNamedRefs(draft);
+    const std::vector<GCGraphRef> refs      = mergeGraphRefs(
+        dependencyGraphs,
+        subGraphs,
+        staticRefGraphs,
+        ruleGraphs,
+        draft.lineageRefs(),
+        namedRefs,
+        draft.baseGraph());
     std::vector<slot_t> staticSlots(draft.staticSlots().begin(), draft.staticSlots().end());
     if (staticDataType && staticSlots.size() < staticDataType->size()) {
         staticSlots.resize(staticDataType->size(), NullSlot);
     }
     return GCGraphBuildAccess::requiredBytes(
-        dependencyPlaceholders,
-        subGraphPlaceholders,
-        staticRefPlaceholders,
-        ruleGraphPlaceholders,
-        lineagePlaceholders,
+        refs,
         describeDraftNativePayload(draft),
         staticSlots,
         draft.frameSlotTypes());
@@ -994,7 +1018,14 @@ bool sameGraphContentImpl(const GCGraph &before, const GCGraph &after) {
         return false;
     }
     for (size_t i = 0; i < before.refs().size(); ++i) {
-        if (before.refs()[i] != after.refs()[i] || before.refRoles(i) != after.refRoles(i)) {
+        if (before.refRoles(i) != after.refRoles(i)) {
+            return false;
+        }
+        const camel::core::SymId beforeName = before.refName(i);
+        if (beforeName != after.refName(i)) {
+            return false;
+        }
+        if (beforeName == camel::core::kEmptySym && before.refs()[i] != after.refs()[i]) {
             return false;
         }
     }
@@ -1249,6 +1280,7 @@ RuntimeGraphDraftSession::RuntimeGraphDraftSession(
     ASSERT(runtimeRoot_ != nullptr, "Runtime graph draft session requires a runtime root graph.");
     work_       = ProgramHold(*context_, context_->reserveProgram());
     *work_      = *program_;
+    work_->adoptEnvironmentTables(*program_);
 #ifndef NDEBUG
     // The safepoint check finds this session through DraftRootsDebug and reports the call site
     // when a draft is left unrooted. The session is a cell of its own so that a move of the
@@ -1701,6 +1733,21 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
                     reach(next);
                 }
             }
+            // A direct call by name has no graph id in the reference table: the environment table
+            // is what turns its name into a graph, so the closure has to ask it too, or a callee
+            // the rewrite reads would be left outside the graphs this commit delivers.
+            const GraphDraft &draft = drafts_.at(graph)->transaction->graph();
+            for (gc_node_ref_t ref = 0; ref < draft.nodeSlotCount(); ++ref) {
+                const DraftNodeHeader *header = draft.header(ref);
+                if (header == nullptr ||
+                    (header->kind != GCNodeKind::Func && header->kind != GCNodeKind::Bind) ||
+                    draft.calleeNameOf(ref) == camel::core::kEmptySym) {
+                    continue;
+                }
+                if (GCGraph *target = draft.calleeGraphOf(ref)) {
+                    reach(target->id());
+                }
+            }
             continue;
         }
         if (index >= frozenKids_.size()) {
@@ -1714,6 +1761,18 @@ std::vector<GCGraph *> RuntimeGraphDraftSession::collectCommitClosure() const {
         for (const GraphId next : kids.ids) {
             if (work_->graph(next) != nullptr) {
                 reach(next);
+            }
+        }
+        // The same for a frozen caller: its by-name direct callee is resolved in the work table,
+        // and the target can change between commits without the caller's graph being re-encoded.
+        if (graph->hasNodePayload()) {
+            for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
+                if (graph->calleeNameOf(it.ref()) == camel::core::kEmptySym) {
+                    continue;
+                }
+                if (GCGraph *target = work_->calleeOf(*graph, it.ref())) {
+                    reach(target->id());
+                }
             }
         }
     }
@@ -1877,6 +1936,7 @@ const Program *RuntimeGraphDraftSession::runCommit(
     const std::unordered_set<uint32_t> keptBeforeIds = keptGraphIds(base);
 
     encodeChangedGraphs(committed, closure, encoding);
+    rebindCommittedEnvTables(committed, base, encoding);
     inheritDeliveredRevisions(encoding);
 
     if (staged) {
@@ -2163,6 +2223,12 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             return toValue(id) < indexOf.size() ? indexOf[toValue(id)] : kNone;
         };
         constexpr uint8_t kRoles = kGraphRefCallee | kGraphRefStatic | kGraphRefRule;
+        // A by-name direct call reaches its target through the environment table, not through a
+        // graph reference, so it has no edge to walk backwards along here. Replacing the binding
+        // must not give the caller a new graph version: by name means the caller keeps its graph
+        // and its old holder, and resolves the new version through the table. A plan or fact that
+        // cached the previously resolved target is a cache to invalidate, not a reason to re-encode
+        // the caller.
         std::vector<uint32_t> first(closure.size() + 1, 0), callers;
         for (auto *graph : closure) {
             for (size_t r = 0; r < graph->refs().size(); ++r) {
@@ -2179,7 +2245,7 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
         callers.resize(first.back());
         std::vector<uint32_t> fill(first.begin(), first.end() - 1);
         for (uint32_t from = 0; from < closure.size(); ++from) {
-            const auto *graph = closure[from];
+            auto *graph = closure[from];
             for (size_t r = 0; r < graph->refs().size(); ++r) {
                 if (graph->refRoles(r) & kRoles) {
                     if (const uint32_t to = indexOfId(graph->refs()[r]); to != kNone) {
@@ -2219,6 +2285,47 @@ void RuntimeGraphDraftSession::encodeChangedGraphs(
             encode(holder);
         }
     }
+}
+
+void RuntimeGraphDraftSession::rebindCommittedEnvTables(
+    Program *committed, const Program *base, const CommitEncoding &encoding) {
+    const EnvTableSet *oldTables = base != nullptr ? base->envTables() : nullptr;
+    if (oldTables == nullptr || committed == nullptr) {
+        return;
+    }
+    std::unordered_map<const GCGraph *, GCGraph *> fresh;
+    fresh.reserve(encoding.fresh.size());
+    for (const auto &[oldGraph, newGraph] : encoding.fresh) {
+        if (oldGraph != nullptr && newGraph != nullptr) {
+            fresh.emplace(oldGraph, newGraph);
+        }
+    }
+    std::shared_ptr<const EnvTableSet> tables = remapEnvTableGraphs(*oldTables, fresh);
+    if (tables == nullptr) {
+        throw std::runtime_error(
+            "the committed program's environment tables could not be rebuilt from the old ones");
+    }
+    std::unordered_map<GraphId, const EnvTable *> graphTables;
+    for (const auto &[id, oldTable] : base->graphEnvTables()) {
+        if (oldTable == nullptr) {
+            continue;
+        }
+        if (const EnvTable *table = tables->table(oldTable->moduleKey())) {
+            graphTables.emplace(id, table);
+        }
+    }
+    for (const std::shared_ptr<const EnvTable> &table : tables->all()) {
+        if (table == nullptr) {
+            continue;
+        }
+        for (const EnvEntry &entry : table->entries()) {
+            if (entry.graph != nullptr) {
+                graphTables[entry.graph->id()] = table.get();
+            }
+        }
+    }
+    committed->setEnvTables(std::move(tables));
+    committed->setGraphEnvTables(std::move(graphTables));
 }
 
 void RuntimeGraphDraftSession::inheritDeliveredRevisions(const CommitEncoding &encoding) const {
@@ -2314,7 +2421,13 @@ void RuntimeGraphDraftSession::retainNamedGraphs(
         for (auto it = graph->nodes().begin(); it != graph->nodes().end(); ++it) {
             if (const auto *node = graph->node(it.ref());
                 node != nullptr && node->kind == GCNodeKind::Func) {
-                name(graph->calleeIdOf(it.ref()));
+                if (const GraphId callee = graph->calleeIdOf(it.ref()); isValid(callee)) {
+                    name(callee);
+                } else if (const GCGraph *target = committed->calleeOf(*graph, it.ref())) {
+                    // A direct call by name carries no graph id; the environment table of the
+                    // committed program is what names the graph the delivery keeps.
+                    name(target->id());
+                }
             }
         }
     }
@@ -2720,6 +2833,7 @@ void RuntimeGraphDraftSession::resetAfterCommit(const Program *committed) {
     runtimeRoot_        = program_->root();
     work_               = ProgramHold(*context_, context_->reserveProgram());
     *work_              = *program_;
+    work_->adoptEnvironmentTables(*program_);
     closureCache_.valid = false;
 #ifndef NDEBUG
     noteDraftsCleared(*debugRoots_);
@@ -2803,6 +2917,11 @@ GraphDraftGroup::GraphDraftGroup(
     // from `base` happens with that root already taken: it binds graphs into the program.
     program_  = ProgramHold(*context_, context_->reserveProgram());
     *program_ = *base;
+    // The group holds the base program's graphs: a rule body or a lifted function the transform
+    // reads has direct calls written by name, and the group's program is the one a reader asks
+    // for a graph it holds. It shares the load's immutable tables, exactly as a working copy
+    // does, so those names resolve while the transform runs.
+    program_->adoptEnvironmentTables(*base);
     program_->makeSatellite();
     // A copy does not carry the record of what `base` made (`Program::operator=`), but a group is
     // made over the program an earlier transform of the same pass handed on -- the cut of a lifted

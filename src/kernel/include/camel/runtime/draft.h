@@ -985,6 +985,9 @@ class GraphDraft : public camel::graph::Graph {
     /// The graph FUNC node `id` calls: its id (invalid while it names none), and the graph the
     /// program of the draft holds under it (nullptr when none).
     GraphId calleeIdOf(gc_node_ref_t id) const;
+    /// The environment-table key of the callee of a FUNC/BIND node `id`, or kEmptySym when it
+    /// names none or names by value. A by-name callee has no graph id in the draft's table.
+    camel::core::SymId calleeNameOf(gc_node_ref_t id) const;
     /// The graph node `id` names, or kInvalidGraphId when its kind names none: the one place that
     /// says which kinds carry a graph reference. Only a FUNC and a BIND do (the `GCFuncRef` of
     /// their payload); a loop, an each and a branch are regions of the graph that holds them, and a
@@ -1001,9 +1004,15 @@ class GraphDraft : public camel::graph::Graph {
     /// The graphs the payloads of FUNC and LOOP nodes index (GCFuncRef, GCLoopRef): the
     /// reference table of the graph the draft was decoded from, then the graphs added since.
     std::span<const GraphId> payloadGraphs() const { return payloadGraphs_; }
+    /// The by-name entries of payloadGraphs(), aligned with it: the interned encoded key of the
+    /// entry, or kEmptySym for a by-value entry.
+    std::span<const camel::core::SymId> payloadNames() const { return payloadRefNames_; }
     /// The index of `graph` in payloadGraphs(), added when it is not there; kNoLoopGraph for
     /// an invalid id.
     uint32_t payloadGraphIndexOf(GraphId graph);
+    /// The reference-table index of a by-name callee entry; a new entry is appended when this
+    /// draft has none yet. A by-value entry of the same target is a separate entry.
+    uint32_t payloadNameIndexOf(camel::core::SymId name);
     gc_node_ref_t addFuncNode(
         GraphId calleeGraph, camel::core::type::Type *type, uint8_t runtimeFlags = 0,
         gc_slot_idx_t dataIndex = 0);
@@ -1623,7 +1632,9 @@ class GraphDraft : public camel::graph::Graph {
     camel::core::type::TupleType *closureType_ = nullptr;
     DraftNodePool pool_;
     std::vector<GraphId> payloadGraphs_;
+    std::vector<camel::core::SymId> payloadRefNames_; // aligned with payloadGraphs_
     std::unordered_map<GraphId, uint32_t> payloadGraphIndex_;
+    std::unordered_map<camel::core::SymId, uint32_t> payloadNameIndex_;
     std::vector<DraftNode *> nodesById_;
     /// The origin a pass bound to a node, by node id: what the binding pass recorded for the node,
     /// beside the node header's own `origin`. Both are the draft's, so neither outlives it.

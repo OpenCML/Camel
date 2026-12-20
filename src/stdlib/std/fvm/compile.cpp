@@ -1177,7 +1177,20 @@ LinkedBytecodeResult compileAndLinkGraphs(
                     "FastVM linker cannot resolve runtime graph for bytecode at pc {}.",
                     baseOffset + scanIndex));
             auto it = offsetMap.find(target);
-            setFuncExtraTargetPc(&bc, it != offsetMap.end() ? it->second : *known(target));
+            if (it != offsetMap.end()) {
+                setFuncExtraTargetPc(&bc, it->second);
+            } else if (const std::optional<size_t> earlier = known(target); earlier.has_value()) {
+                setFuncExtraTargetPc(&bc, *earlier);
+            } else {
+                throw std::runtime_error(
+                    std::format(
+                        "FastVM linker cannot locate the bytecode of callee graph '{}' for the "
+                        "call "
+                        "at pc {}: it is neither in the reachable closure nor in the earlier "
+                        "image.",
+                        target->name(),
+                        baseOffset + scanIndex));
+            }
         } break;
         case OpCode::LTST:
         case OpCode::LEND:

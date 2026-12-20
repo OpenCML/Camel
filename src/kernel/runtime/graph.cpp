@@ -505,6 +505,7 @@ struct GraphArenaLayout {
     size_t graphBytes       = 0;
     size_t refBytes         = 0; // the reference table
     size_t refRoleBytes     = 0; // its roles, padded to the next array's alignment
+    size_t refNameBytes     = 0; // its by-name keys, padded to the next array's alignment
     size_t tupleBytes       = 0;
     size_t chunkDirBytes    = 0; // the directory of node chunks
     size_t regionBytes      = 0; // the region table
@@ -529,18 +530,16 @@ frameWithBranchSlots(std::span<camel::core::type::Type *const> slots, gc_cnt_t b
 }
 
 GraphArenaLayout planGraphArenaLayout(
-    std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
+    std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
     std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
-    const size_t refCount = dependencies.size() + subGraphs.size() + staticGraphRefs.size() +
-                            ruleGraphs.size() + lineageRefs.size();
+    const size_t refCount = refs.size();
     GraphArenaLayout layout{
         .graphBytes = camel::core::mm::alignUp(sizeof(GCGraph), alignof(GCGraph)),
-        // Room for every graph the five lists name; a graph named twice takes one entry and
-        // leaves its room unused.
         .refBytes = camel::core::mm::alignUp(bytesForArray<GraphId>(refCount), alignof(GCGraph *)),
-        .refRoleBytes  = camel::core::mm::alignUp(refCount, alignof(GCGraph *)),
+        .refRoleBytes = camel::core::mm::alignUp(refCount, alignof(GCGraph *)),
+        .refNameBytes = camel::core::mm::alignUp(
+            bytesForArray<camel::core::SymId>(refCount),
+            alignof(GCGraph *)),
         .tupleBytes    = staticSlots.empty()
                              ? 0
                              : camel::core::mm::alignUp(
@@ -567,9 +566,9 @@ GraphArenaLayout planGraphArenaLayout(
             alignof(gc_node_ref_t)),
     };
     const size_t beforeFrameLayout =
-        layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.tupleBytes +
-        layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes + layout.writingBytes +
-        layout.normPortBytes + layout.withPortBytes + layout.closureBytes;
+        layout.graphBytes + layout.refBytes + layout.refRoleBytes + layout.refNameBytes +
+        layout.tupleBytes + layout.chunkDirBytes + layout.regionBytes + layout.regionPortBytes +
+        layout.writingBytes + layout.normPortBytes + layout.withPortBytes + layout.closureBytes;
     // The frame layout comes last. The arrays before it may end at any 4-byte boundary, so the
     // padding up to the layout's alignment is part of its share.
     if (frameSlots) {
@@ -581,6 +580,92 @@ GraphArenaLayout planGraphArenaLayout(
     layout.totalBytes = beforeFrameLayout + layout.frameLayoutBytes;
     return layout;
 }
+
+} // namespace
+
+std::vector<GCGraphRef> mergeGraphRefs(
+    std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
+    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
+    std::span<const GraphId> lineageRefs, std::span<const GCGraphRef> namedRefs,
+    const GCGraph *base) {
+    std::vector<GCGraphRef> refs;
+    std::unordered_map<GraphId, uint32_t> valueIndex;
+    std::unordered_map<camel::core::SymId, uint32_t> nameIndex;
+    const auto addValue = [&](GraphId id, uint8_t roles) {
+        if (!isValid(id) || roles == 0) {
+            return;
+        }
+        const auto [it, added] = valueIndex.emplace(id, static_cast<uint32_t>(refs.size()));
+        if (added) {
+            refs.push_back(GCGraphRef{.id = id, .name = camel::core::kEmptySym, .roles = roles});
+        } else {
+            refs[it->second].roles |= roles;
+        }
+    };
+    const auto addNamed = [&](camel::core::SymId name, uint8_t roles) {
+        if (name == camel::core::kEmptySym || roles == 0) {
+            return;
+        }
+        const auto [it, added] = nameIndex.emplace(name, static_cast<uint32_t>(refs.size()));
+        if (added) {
+            refs.push_back(GCGraphRef{.id = kInvalidGraphId, .name = name, .roles = roles});
+        } else {
+            refs[it->second].roles |= roles;
+        }
+    };
+    const auto namedRole = [&](camel::core::SymId name) -> uint8_t {
+        for (const GCGraphRef &entry : namedRefs) {
+            if (entry.name == name) {
+                return entry.roles;
+            }
+        }
+        return 0;
+    };
+    const auto listedValue = [&](GraphId id) {
+        return std::find(dependencies.begin(), dependencies.end(), id) != dependencies.end() ||
+               std::find(subGraphs.begin(), subGraphs.end(), id) != subGraphs.end() ||
+               std::find(staticGraphRefs.begin(), staticGraphRefs.end(), id) !=
+                   staticGraphRefs.end() ||
+               std::find(ruleGraphs.begin(), ruleGraphs.end(), id) != ruleGraphs.end() ||
+               std::find(lineageRefs.begin(), lineageRefs.end(), id) != lineageRefs.end();
+    };
+    // A graph made from another keeps that graph's table order for the references it still
+    // makes. Both kinds of entry keep their places; a by-name entry is matched by its name.
+    if (base != nullptr) {
+        for (size_t i = 0; i < base->refs().size(); ++i) {
+            if (base->isNamedRef(i)) {
+                const camel::core::SymId name = base->refName(i);
+                const uint8_t roles           = namedRole(name);
+                if (roles != 0) {
+                    addNamed(name, roles);
+                }
+            } else if (listedValue(base->refs()[i])) {
+                addValue(base->refs()[i], base->refRoles(i));
+            }
+        }
+    }
+    for (const GCGraphRef &entry : namedRefs) {
+        addNamed(entry.name, entry.roles);
+    }
+    for (GraphId id : dependencies) {
+        addValue(id, kGraphRefCallee);
+    }
+    for (GraphId id : subGraphs) {
+        addValue(id, kGraphRefNested);
+    }
+    for (GraphId id : staticGraphRefs) {
+        addValue(id, kGraphRefStatic);
+    }
+    for (GraphId id : ruleGraphs) {
+        addValue(id, kGraphRefRule);
+    }
+    for (GraphId id : lineageRefs) {
+        addValue(id, kGraphRefLineage);
+    }
+    return refs;
+}
+
+namespace {
 
 template <typename T> T *arenaAllocArray(FixedBufferAllocator &arena, size_t count) {
     if (count == 0) {
@@ -975,11 +1060,14 @@ void validateRuntimeGraphPayloadImpl(const GCGraph *graph) {
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
             // A graph names another graph only through its reference table (I12/I13).
             const auto *body = graph->nodeBodyAs<GCFuncRef>(ref);
-            if (!body || body->ref >= graph->refs().size() || !isValid(graph->refs()[body->ref]) ||
-                (graph->refRoles(body->ref) & kGraphRefCallee) == 0) {
+            if (!body || body->ref >= graph->refs().size() ||
+                (graph->refRoles(body->ref) & kGraphRefCallee) == 0 ||
+                (!isValid(graph->refs()[body->ref]) &&
+                 graph->refName(body->ref) == camel::core::kEmptySym)) {
                 throw std::runtime_error(
                     std::format(
-                        "Runtime graph '{}' has node {} (a FUNC or a BIND) without target graph.",
+                        "Runtime graph '{}' has node {} (a FUNC or a BIND) without target graph or "
+                        "environment-table name.",
                         graph->name(),
                         ref));
             }
@@ -1533,8 +1621,34 @@ void emitDraftPayload(
         case NodeBody::FuncRef:
             if (!payloadBytes.empty()) {
                 const GraphId callee = draft.calleeIdOf(planned.draftId);
-                // The frozen node names the callee by its index in the reference table; a
-                // callee that is not in it is a graph the encoder was not told this one calls.
+                camel::core::SymId calleeName = draft.calleeNameOf(planned.draftId);
+                if (calleeName == camel::core::kEmptySym && draftHeader->kind == GCNodeKind::Func &&
+                    payload.refNameByTarget != nullptr) {
+                    if (const auto found = payload.refNameByTarget->find(callee);
+                        found != payload.refNameByTarget->end()) {
+                        calleeName = found->second;
+                    }
+                }
+                // A by-name callee is indexed in the reference table by its encoded key; a
+                // by-value callee by its graph id. A callee that is in neither is a graph the
+                // encoder was not told this one refers to.
+                if (calleeName != camel::core::kEmptySym) {
+                    const auto *nameIndex = payload.refNameIndex;
+                    const auto found =
+                        nameIndex
+                            ? nameIndex->find(calleeName)
+                            : std::unordered_map<camel::core::SymId, uint32_t>::const_iterator{};
+                    if (nameIndex == nullptr || found == nameIndex->end()) {
+                        throw std::runtime_error(
+                            std::format(
+                                "FUNC node {} names an environment-table entry that is not among "
+                                "the references of this graph.",
+                                planned.ref));
+                    }
+                    GCFuncRef body{.ref = found->second};
+                    writeBody(payload.payload, header, body);
+                    break;
+                }
                 const auto *refIndex = payload.refIndex;
                 const auto found = refIndex
                                        ? refIndex->find(callee)
@@ -2999,20 +3113,10 @@ GCGraph *GCGraphBuildAccess::create(
     GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
     camel::core::type::FunctionType *funcType, const FrameSlotTypes &frameSlots,
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-    GraphId outerGraph, std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
+    GraphId outerGraph, std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots) {
-    const size_t bytes = requiredBytes(
-        dependencies,
-        subGraphs,
-        staticGraphRefs,
-        ruleGraphs,
-        lineageRefs,
-        payloadShape,
-        staticSlots,
-        frameSlots);
+    const size_t bytes = requiredBytes(refs, payloadShape, staticSlots, frameSlots);
     // Throws mm::MemoryExhausted when the graph space is at its limit.
     void *mem = mm::graphSpace().alloc(bytes, alignof(GCGraph));
     return constructInPlace(
@@ -3026,41 +3130,24 @@ GCGraph *GCGraphBuildAccess::create(
         staticDataType,
         closureType,
         outerGraph,
-        dependencies,
-        subGraphs,
-        staticGraphRefs,
-        ruleGraphs,
-        lineageRefs,
+        refs,
         payloadShape,
         emitPayload,
         staticSlots);
 }
 
 size_t GCGraphBuildAccess::requiredBytes(
-    std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payload,
+    std::span<const GCGraphRef> refs, const GCGraphPayloadShape &payload,
     std::span<const slot_t> staticSlots, const FrameSlotTypes &frameSlots) {
-    return planGraphArenaLayout(
-               dependencies,
-               subGraphs,
-               staticGraphRefs,
-               ruleGraphs,
-               lineageRefs,
-               payload,
-               staticSlots,
-               frameSlots)
-        .totalBytes;
+    return planGraphArenaLayout(refs, payload, staticSlots, frameSlots).totalBytes;
 }
 
 GCGraph *GCGraphBuildAccess::constructInPlace(
     void *memory, size_t bytes, GraphId id, const GCGraphDerivation &derivation,
     GCGraphDebugRecord *debugRecord, camel::core::type::FunctionType *funcType,
     const FrameSlotTypes &frameSlots, camel::core::type::TupleType *staticDataType,
-    camel::core::type::TupleType *closureType, GraphId outerGraph,
-    std::span<const GraphId> dependencies, std::span<const GraphId> subGraphs,
-    std::span<const GraphId> staticGraphRefs, std::span<const GraphId> ruleGraphs,
-    std::span<const GraphId> lineageRefs, const GCGraphPayloadShape &payloadShape,
+    camel::core::type::TupleType *closureType, GraphId outerGraph, std::span<const GCGraphRef> refs,
+    const GCGraphPayloadShape &payloadShape,
     const std::function<void(GCGraphPayloadArena &)> &emitPayload,
     std::span<const slot_t> staticSlots) {
     EXEC_WHEN_DEBUG(
@@ -3071,15 +3158,11 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     ASSERT(memory != nullptr, "GCGraph in-place construction requires valid memory.");
     CAMEL_LOG_INFO_S(
         "GCGraphBuild",
-        "constructInPlace begin: name='{}' bytes={} deps={} subs={} staticRefs={} ruleRefs={} "
-        "lineageRefs={} staticSlots={} nodes={} payloadWords={} edges={}.",
+        "constructInPlace begin: name='{}' bytes={} refs={} staticSlots={} nodes={} "
+        "payloadWords={} edges={}.",
         debugRecord ? debugRecord->name : std::string{"<null>"},
         bytes,
-        dependencies.size(),
-        subGraphs.size(),
-        staticGraphRefs.size(),
-        ruleGraphs.size(),
-        lineageRefs.size(),
+        refs.size(),
         staticSlots.size(),
         payloadShape.nodeCount,
         payloadShape.payloadWordCount,
@@ -3088,57 +3171,38 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     void *graphMem = arena.alloc(sizeof(GCGraph), alignof(GCGraph));
     ASSERT(graphMem == memory, "Graph arena must place GCGraph at the start of its owned block.");
 
-    // The reference table: the five lists merged, each graph once, with the roles it has in
-    // them (callees first, in their order, then nested graphs, then constants' graphs, then the
-    // graphs a declaration tag names, then the graph a lift took its body from).
-    const size_t refCapacity = dependencies.size() + subGraphs.size() + staticGraphRefs.size() +
-                               ruleGraphs.size() + lineageRefs.size();
+    // The reference table is supplied in its final order. Each entry is either by value (a valid
+    // graph id) or by name (an encoded environment-table key and no graph id); both kinds are
+    // distinct references even when they name the same graph.
+    const size_t refCapacity = refs.size();
     auto *refStorage         = static_cast<GraphId *>(arena.alloc(
         camel::core::mm::alignUp(bytesForArray<GraphId>(refCapacity), alignof(GCGraph *)),
         alignof(GCGraph *)));
     auto *refRoleStorage     = static_cast<uint8_t *>(
         arena.alloc(camel::core::mm::alignUp(refCapacity, alignof(GCGraph *)), alignof(GCGraph *)));
+    auto *refNameStorage = static_cast<camel::core::SymId *>(arena.alloc(
+        camel::core::mm::alignUp(
+            bytesForArray<camel::core::SymId>(refCapacity),
+            alignof(GCGraph *)),
+        alignof(GCGraph *)));
     std::unordered_map<GraphId, uint32_t> refIndex;
-    size_t refCount    = 0;
-    const auto addRefs = [&](std::span<const GraphId> graphs, uint8_t role) {
-        for (GraphId ref : graphs) {
-            if (!isValid(ref)) {
-                continue;
-            }
-            const auto [it, added] = refIndex.emplace(ref, static_cast<uint32_t>(refCount));
-            if (added) {
-                refStorage[refCount]     = ref;
-                refRoleStorage[refCount] = 0;
-                ++refCount;
-            }
-            refRoleStorage[it->second] |= role;
-        }
-    };
-    // A graph made from another keeps the order of that graph's table for the graphs it still
-    // refers to, so that payloads which index the table (FUNC, LOOP) stay the same and the
-    // node chunks that hold them can be shared.
-    if (payloadShape.base) {
-        std::unordered_set<GraphId> named;
-        for (const auto list :
-             {dependencies, subGraphs, staticGraphRefs, ruleGraphs, lineageRefs}) {
-            named.insert(list.begin(), list.end());
-        }
-        for (GraphId ref : payloadShape.base->refs()) {
-            if (isValid(ref) && named.contains(ref)) {
-                const auto [it, added] = refIndex.emplace(ref, static_cast<uint32_t>(refCount));
-                if (added) {
-                    refStorage[refCount]     = ref;
-                    refRoleStorage[refCount] = 0;
-                    ++refCount;
-                }
-            }
+    std::unordered_map<camel::core::SymId, uint32_t> refNameIndex;
+    for (size_t i = 0; i < refs.size(); ++i) {
+        const GCGraphRef &entry = refs[i];
+        GUARD(
+            entry.byName() || isValid(entry.id),
+            "a graph reference is neither a valid graph id nor a by-name reference");
+        GUARD(entry.roles != 0, "a graph reference has no role");
+        refStorage[i]     = entry.byName() ? kInvalidGraphId : entry.id;
+        refRoleStorage[i] = entry.roles;
+        refNameStorage[i] = entry.name;
+        if (entry.byName()) {
+            refNameIndex.emplace(entry.name, static_cast<uint32_t>(i));
+        } else {
+            refIndex.emplace(entry.id, static_cast<uint32_t>(i));
         }
     }
-    addRefs(dependencies, kGraphRefCallee);
-    addRefs(subGraphs, kGraphRefNested);
-    addRefs(staticGraphRefs, kGraphRefStatic);
-    addRefs(ruleGraphs, kGraphRefRule);
-    addRefs(lineageRefs, kGraphRefLineage);
+    const size_t refCount             = refCapacity;
     ::Tuple *staticArea               = buildStaticAreaInArena(arena, staticDataType, staticSlots);
     GCGraphNativePayload ownedPayload = allocPayloadInArena(arena, payloadShape);
     PayloadStaging staging;
@@ -3156,8 +3220,9 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
     staging.inputs.resize(payloadShape.edgeCount);
     staging.payload.resize(payloadShape.payloadWordCount);
     GCGraphPayloadArena payloadArena = makePayloadArenaView(ownedPayload, staging);
-    payloadArena.refs                = std::span<const GraphId>(refStorage, refCount);
+    payloadArena.refs                = refs;
     payloadArena.refIndex            = &refIndex;
+    payloadArena.refNameIndex        = &refNameIndex;
     // The frame layout is part of the graph (see TupleType::constructFrameLayout); the padding
     // planned for it lets it start aligned wherever the arrays before it ended.
     TupleType *runtimeDataType = nullptr;
@@ -3197,6 +3262,7 @@ GCGraph *GCGraphBuildAccess::constructInPlace(
         outerGraph,
         refStorage,
         refRoleStorage,
+        refNameStorage,
         static_cast<gc_cnt_t>(refCount),
         ownedPayload,
         staticArea);
@@ -3217,8 +3283,8 @@ GCGraph::GCGraph(
     GraphId id, const GCGraphDerivation &derivation, GCGraphDebugRecord *debugRecord,
     camel::core::type::FunctionType *funcType, camel::core::type::TupleType *runtimeDataType,
     camel::core::type::TupleType *staticDataType, camel::core::type::TupleType *closureType,
-    GraphId outerGraph, GraphId *refs, uint8_t *refRoles, gc_cnt_t refCount,
-    const GCGraphNativePayload &payload, ::Tuple *staticArea)
+    GraphId outerGraph, GraphId *refs, uint8_t *refRoles, camel::core::SymId *refNames,
+    gc_cnt_t refCount, const GCGraphNativePayload &payload, ::Tuple *staticArea)
     : id_(id), typeSpecializationRoot_(derivation.typeSpecializationRoot),
       flags_(
           static_cast<uint8_t>(
@@ -3226,8 +3292,8 @@ GCGraph::GCGraph(
               (payload.writingCount != 0 ? kGraphFlagHasWritings : 0))),
       debug_(debugRecord), funcType_(funcType), runtimeDataType_(runtimeDataType),
       staticDataType_(staticDataType), closureType_(closureType), outerGraphId_(outerGraph),
-      refs_(refs), refRoles_(refRoles), refCount_(refCount), nativePayload_(payload),
-      staticArea_(staticArea) {
+      refs_(refs), refRoles_(refRoles), refNames_(refNames), refCount_(refCount),
+      nativePayload_(payload), staticArea_(staticArea) {
     // A new graph: a revision of its own (graph facts, facts.h). A commit that encoded it as
     // the copy of an unchanged graph replaces it (GCGraphBuildAccess::inheritRevision).
     static std::atomic<uint64_t> revisions{0};
@@ -3283,13 +3349,26 @@ void validateRuntimeGraphCalls(const Program &program, const GCGraph *graph, Gra
         if (!node || node->kind != GCNodeKind::Func) {
             continue;
         }
+        const camel::core::SymId namedCallee = graph->calleeNameOf(it.ref());
+        // A cache body is loaded before the program's environment tables are attached; a by-name
+        // call cannot be resolved yet and is validated again once the tables exist.
+        if (namedCallee != camel::core::kEmptySym && program.envTables() == nullptr) {
+            continue;
+        }
         const auto *callee = program.calleeOf(*graph, it.ref());
         if (!callee || !callee->hasNodePayload()) {
             throw std::runtime_error(
-                std::format(
-                    "Runtime graph '{}' has FUNC node {} whose callee graph is not encoded.",
-                    graph->name(),
-                    it.ref()));
+                namedCallee != camel::core::kEmptySym
+                    ? std::format(
+                          "Runtime graph '{}' has FUNC node {} naming environment-table entry '{}' "
+                          "that the program's tables do not resolve.",
+                          graph->name(),
+                          it.ref(),
+                          camel::core::symbolText(namedCallee))
+                    : std::format(
+                          "Runtime graph '{}' has FUNC node {} whose callee graph is not encoded.",
+                          graph->name(),
+                          it.ref()));
         }
         // The two `with`-segment layouts, stated once so the next reader does not take the
         // difference for a defect. A FUNC node names its callee statically, so its `with` segment
@@ -3526,7 +3605,10 @@ bool GCGraph::isRoot() const { return !isValid(outerGraphId_); }
 std::vector<GraphId> GCGraph::refsWithRole(uint8_t role) const {
     std::vector<GraphId> graphs;
     for (gc_cnt_t i = 0; i < refCount_; ++i) {
-        if ((refRoles_[i] & role) != 0) {
+        // A by-name entry has no graph id; the callers of this view hand the ids to the program
+        // and resolve graphs, so only the by-value entries belong here. A FUNC node whose callee
+        // is by name is resolved through Program::calleeOf, not through a role view.
+        if ((refRoles_[i] & role) != 0 && refNames_[i] == camel::core::kEmptySym) {
             graphs.push_back(refs_[i]);
         }
     }
@@ -3709,7 +3791,19 @@ GraphId GCGraph::calleeIdOf(gc_node_ref_t ref) const {
         return kInvalidGraphId;
     }
     const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
-    return index < refCount_ ? refs_[index] : kInvalidGraphId;
+    if (index >= refCount_ || refNames_[index] != camel::core::kEmptySym) {
+        return kInvalidGraphId;
+    }
+    return refs_[index];
+}
+
+camel::core::SymId GCGraph::calleeNameOf(gc_node_ref_t ref) const {
+    const GCNode *n = node(ref);
+    if (!n || (n->kind != GCNodeKind::Func && n->kind != GCNodeKind::Bind) || !n->hasPayload()) {
+        return camel::core::kEmptySym;
+    }
+    const uint32_t index = nodeBodyAs<GCFuncRef>(ref)->ref;
+    return index < refCount_ ? refNames_[index] : camel::core::kEmptySym;
 }
 
 std::string GCStaticFunctionAnswer::describe() const {
@@ -4315,6 +4409,7 @@ camel::core::rtdata::Object *GCGraph::clone(
         outerGraphId_,
         refs_,
         refRoles_,
+        refNames_,
         refCount_,
         nativePayload_,
         staticArea_);

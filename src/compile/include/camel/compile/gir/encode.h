@@ -13,6 +13,9 @@
 
 #include "types.h"
 
+#include <string>
+#include <unordered_map>
+
 namespace camel::runtime {
 class Program;
 class GraphIdAllocator;
@@ -25,9 +28,13 @@ const void *compileGraphOpaque(const graph_ptr_t &graph);
 /// `program`, with the entry as its root. A runtime graph has the GraphId of the compile graph it
 /// comes from; with `freshIds` it takes a new one from there instead, for a second encoding of
 /// compile graphs that a program holds already (the definition graphs of operators), so that
-/// one program never holds two graphs of an id.
+/// one program never holds two graphs of an id. `directCalleeKeys` maps a compile graph's runtime
+/// id to the encoded environment-table key of its top-level function or instance; a direct FUNC
+/// call to such a graph is written by name. A graph id absent from the map is not a table entry
+/// and its direct calls stay by value.
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
-    camel::runtime::GraphIdAllocator *freshIds = nullptr);
+    camel::runtime::GraphIdAllocator *freshIds                                       = nullptr,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys = nullptr);
 
 } // namespace camel::compile::gir

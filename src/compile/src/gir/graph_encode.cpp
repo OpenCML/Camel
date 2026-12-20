@@ -27,6 +27,7 @@
 #include "camel/core/rtdata/func.h"
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
+#include "camel/core/symbol.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/graph/callee_graph_of.h"
 #include "camel/graph/draft_view.h"
@@ -204,6 +205,9 @@ struct PreparedGraph {
     std::vector<draft_node_ref_t> liveNodes;
     std::vector<slot_t> staticSlots;
     GCGraphPayloadShape payloadShape;
+    /// The graph's reference table, built once before allocation and used for the payload too.
+    std::vector<camel::runtime::GCGraphRef> refs;
+    std::unordered_map<camel::runtime::GraphId, camel::core::SymId> directNameByTarget;
     void *memory     = nullptr;
     size_t bytes     = 0;
     GCGraph *runtime = nullptr;
@@ -221,8 +225,10 @@ class EncodeSession {
   public:
     EncodeSession(
         graph_ptr_t rootGraph, camel::runtime::Program &program,
-        camel::runtime::GraphIdAllocator *freshIds)
-        : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds) {}
+        camel::runtime::GraphIdAllocator *freshIds,
+        const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys)
+        : rootGraph_(std::move(rootGraph)), program_(program), freshIds_(freshIds),
+          directCalleeKeys_(directCalleeKeys) {}
 
     void run() {
         GUARD(rootGraph_ != nullptr, "Cannot encode a null compile graph.");
@@ -268,9 +274,10 @@ class EncodeSession {
             // disagree is refused. It is asked of every graph of every program, which is the widest
             // form the claim can take -- a program that compiles has had it asked and answered.
             //
-            // The callee of a FUNC node is named by value, which is a `Graph *`, and the one table
-            // that holds those graphs is the program's: that is why the resolver casts what
-            // `Program::graph` answers (callee_graph_of.h says the same thing beside the type).
+            // A callee held by value is a `Graph *`, and the one table that holds those graphs is
+            // the program's: that is why the resolver casts what `Program::graph` answers
+            // (callee_graph_of.h says the same thing beside the type). A direct call to a table
+            // entry is held by name on the frozen side; `calleeNamed` below names that rule.
             const camel::graph::CalleeGraphOf calleeGraphOf =
                 [this](camel::runtime::GraphId id) -> const camel::graph::Graph * {
                 return program_.graph(id);
@@ -297,8 +304,26 @@ class EncodeSession {
                             frozenGraph,
                             static_cast<camel::runtime::gc_node_ref_t>(ref));
                     };
+                // A direct call to a table entry is written by name while the draft holds the
+                // target graph; the rule is this encoder's, so the check is told which target each
+                // name stands for and compares the two readings as that one target.
+                const camel::graph::CalleeNamed calleeNamed =
+                    [&prepared](
+                        const camel::graph::CalleeRef &draftCallee,
+                        const camel::graph::CalleeRef &frozenCallee) {
+                        if (draftCallee.kind != camel::graph::CalleeRef::Kind::Value ||
+                            frozenCallee.kind != camel::graph::CalleeRef::Kind::Name ||
+                            draftCallee.graph == nullptr) {
+                            return false;
+                        }
+                        const auto *target =
+                            static_cast<const camel::runtime::GCGraph *>(draftCallee.graph);
+                        const auto found = prepared.directNameByTarget.find(target->id());
+                        return found != prepared.directNameByTarget.end() &&
+                               found->second == frozenCallee.name;
+                    };
                 const std::string difference =
-                    camel::graph::firstDifference(draftView, frozenView, orderDropped);
+                    camel::graph::firstDifference(draftView, frozenView, orderDropped, calleeNamed);
                 GUARD(
                     difference.empty(),
                     std::format(
@@ -459,28 +484,96 @@ class EncodeSession {
             const auto &subs                          = prepared.source->subGraphs();
             const std::vector<graph_ptr_t> staticRefs = staticGraphRefsOf(prepared.source);
             const std::vector<graph_ptr_t> ruleRefs   = prepared.source->ruleGraphs();
-            std::vector<camel::runtime::GraphId> depPtrs(
-                deps.size(),
-                camel::runtime::kInvalidGraphId);
-            std::vector<camel::runtime::GraphId> subPtrs(
-                subs.size(),
-                camel::runtime::kInvalidGraphId);
-            std::vector<camel::runtime::GraphId> staticGraphPtrs(
-                staticRefs.size(),
-                camel::runtime::kInvalidGraphId);
-            std::vector<camel::runtime::GraphId> ruleGraphPtrs(
-                ruleRefs.size(),
-                camel::runtime::kInvalidGraphId);
-            prepared.bytes = GCGraphBuildAccess::requiredBytes(
-                depPtrs,
+            std::vector<camel::runtime::GraphId> depPtrs;
+            depPtrs.reserve(deps.size());
+            for (const auto &dep : deps) {
+                depPtrs.push_back(resolvePreparedGraph(dep)->runtimeId);
+            }
+            std::vector<camel::runtime::GraphId> subPtrs;
+            subPtrs.reserve(subs.size());
+            for (const auto &sub : subs) {
+                subPtrs.push_back(resolvePreparedGraph(sub)->runtimeId);
+            }
+            std::vector<camel::runtime::GraphId> staticGraphPtrs;
+            staticGraphPtrs.reserve(staticRefs.size());
+            for (const auto &ref : staticRefs) {
+                staticGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
+            }
+            std::vector<camel::runtime::GraphId> ruleGraphPtrs;
+            ruleGraphPtrs.reserve(ruleRefs.size());
+            for (const auto &ref : ruleRefs) {
+                ruleGraphPtrs.push_back(resolvePreparedGraph(ref)->runtimeId);
+            }
+            // A graph compiled from the IR is not lifted from another: the lift is a runtime
+            // operator's own build (draft.cpp passes the list), and the compile-time one lifts
+            // into a program of its own (the `jvp_instantiate.cpp` that was under
+            // `modules/transforms/`, since deleted), so nothing to reserve here.
+            std::unordered_set<camel::runtime::GraphId> bindTargets;
+            std::vector<camel::runtime::GCGraphRef> namedRefs;
+            const auto &view = prepared.source->view();
+            for (camel::runtime::gc_node_ref_t node = 0; node < view.nodeSlotCount(); ++node) {
+                if (!view.alive(node)) {
+                    continue;
+                }
+                const auto *header = view.header(node);
+                if (header == nullptr) {
+                    continue;
+                }
+                if (header->kind == GCNodeKind::Bind) {
+                    if (prepared.source->hasFuncTarget(node)) {
+                        const graph_ptr_t targetGraph = prepared.source->funcTarget(node);
+                        if (const PreparedGraph *target = findPreparedGraph(targetGraph);
+                            target != nullptr) {
+                            bindTargets.insert(target->runtimeId);
+                        }
+                    }
+                    continue;
+                }
+                if (header->kind != GCNodeKind::Func || directCalleeKeys_ == nullptr ||
+                    freshIds_ != nullptr || !prepared.source->hasFuncTarget(node)) {
+                    continue;
+                }
+                const graph_ptr_t targetGraph   = prepared.source->funcTarget(node);
+                const PreparedGraph *targetPrep = findPreparedGraph(targetGraph);
+                if (targetPrep == nullptr) {
+                    continue;
+                }
+                const camel::runtime::GraphId target = targetPrep->runtimeId;
+                if (!camel::runtime::isValid(target) ||
+                    prepared.directNameByTarget.contains(target)) {
+                    continue;
+                }
+                const auto found = directCalleeKeys_->find(target);
+                if (found == directCalleeKeys_->end()) {
+                    continue;
+                }
+                const camel::core::SymId name = camel::core::internSymbol(found->second);
+                prepared.directNameByTarget.emplace(target, name);
+                namedRefs.push_back(
+                    camel::runtime::GCGraphRef{
+                        .id    = camel::runtime::kInvalidGraphId,
+                        .name  = name,
+                        .roles = camel::runtime::kGraphRefCallee});
+            }
+            std::vector<camel::runtime::GraphId> runtimeDeps;
+            runtimeDeps.reserve(depPtrs.size());
+            for (const camel::runtime::GraphId dep : depPtrs) {
+                // A direct call no longer needs its by-value callee entry; a target a BIND still
+                // holds by value keeps that entry in addition to the by-name one.
+                if (!prepared.directNameByTarget.contains(dep) || bindTargets.contains(dep)) {
+                    runtimeDeps.push_back(dep);
+                }
+            }
+            prepared.refs = camel::runtime::mergeGraphRefs(
+                runtimeDeps,
                 subPtrs,
                 staticGraphPtrs,
                 ruleGraphPtrs,
-                // A graph compiled from the IR is not lifted from another: the lift is a runtime
-                // operator's own build (draft.cpp passes the list), and the compile-time one lifts
-                // into a program of its own (the `jvp_instantiate.cpp` that was under
-                // `modules/transforms/`, since deleted), so nothing to reserve here.
                 {},
+                namedRefs,
+                nullptr);
+            prepared.bytes = GCGraphBuildAccess::requiredBytes(
+                prepared.refs,
                 prepared.payloadShape,
                 prepared.staticSlots,
                 prepared.source->view().frameSlotTypes());
@@ -699,18 +792,6 @@ class EncodeSession {
             createGraphDebugRecord(source->name(), source->name(), source->nameComesFromSource());
         recordDraftDebugData(debugRecord, source->view(), liveNodesOf(prepared));
 
-        const auto &deps = source->dependencyGraphs();
-        const auto &subs = source->subGraphs();
-        std::vector<camel::runtime::GraphId> depPtrs;
-        std::vector<camel::runtime::GraphId> subPtrs;
-        depPtrs.reserve(deps.size());
-        subPtrs.reserve(subs.size());
-        for (const auto &dep : deps) {
-            depPtrs.push_back(resolvePreparedGraph(dep)->runtimeId);
-        }
-        for (const auto &sub : subs) {
-            subPtrs.push_back(resolvePreparedGraph(sub)->runtimeId);
-        }
         std::vector<Type *> runtimeStaticTypes(
             source->view().staticSlotTypes().begin(),
             source->view().staticSlotTypes().end());
@@ -771,28 +852,6 @@ class EncodeSession {
             "GIREncode",
             "Static-slot canonicalization finished for graph '{}'.",
             source->name());
-        std::vector<graph_ptr_t> compileStaticRefs = staticGraphRefsOf(prepared.source);
-        std::vector<camel::runtime::GraphId> staticGraphRefs;
-        staticGraphRefs.reserve(compileStaticRefs.size());
-        CAMEL_LOG_INFO_S(
-            "GIREncode",
-            "Static graph-ref remap begins for graph '{}' count={}.",
-            source->name(),
-            compileStaticRefs.size());
-        for (const auto &graph : compileStaticRefs) {
-            staticGraphRefs.push_back(resolvePreparedGraph(graph)->runtimeId);
-        }
-        std::vector<graph_ptr_t> compileRuleRefs = prepared.source->ruleGraphs();
-        std::vector<camel::runtime::GraphId> ruleGraphs;
-        ruleGraphs.reserve(compileRuleRefs.size());
-        for (const auto &graph : compileRuleRefs) {
-            ruleGraphs.push_back(resolvePreparedGraph(graph)->runtimeId);
-        }
-        CAMEL_LOG_INFO_S(
-            "GIREncode",
-            "Static graph-ref remap finished for graph '{}'.",
-            source->name());
-
         TupleType *staticDataType = nullptr;
         if (!runtimeStaticTypes.empty()) {
             std::vector<Type *> types(runtimeStaticTypes.begin(), runtimeStaticTypes.end());
@@ -842,12 +901,7 @@ class EncodeSession {
             staticDataType,
             source->view().closureType(),
             runtimeOuterGraph,
-            depPtrs,
-            subPtrs,
-            staticGraphRefs,
-            ruleGraphs,
-            // No compile-time graph is lifted from another (see preallocateRuntimeGraphs).
-            {},
+            prepared.refs,
             prepared.payloadShape,
             [&](camel::runtime::GCGraphPayloadArena &arena) {
                 CAMEL_LOG_INFO_S(
@@ -858,6 +912,7 @@ class EncodeSession {
                     arena.nodeCount,
                     arena.payloadWordCount,
                     arena.edgeCount);
+                arena.refNameByTarget = &prepared.directNameByTarget;
                 emitDraftNativePayload(source->view(), arena, liveNodesOf(prepared));
                 CAMEL_LOG_INFO_S(
                     "GIREncode",
@@ -880,6 +935,7 @@ class EncodeSession {
     // was handed; its caller owns it for the encode.
     camel::runtime::Program &program_;
     camel::runtime::GraphIdAllocator *freshIds_;
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys_;
     std::vector<PreparedGraph> prepared_;
     std::unordered_map<DraftGraphBuilder *, PreparedGraph *> preparedBySource_;
     std::unordered_map<runtime::GraphId, PreparedGraph *> preparedById_;
@@ -889,8 +945,9 @@ class EncodeSession {
 
 void encodeToRuntimeProgram(
     const graph_ptr_t &rootGraph, camel::runtime::Program &program,
-    camel::runtime::GraphIdAllocator *freshIds) {
-    EncodeSession(rootGraph, program, freshIds).run();
+    camel::runtime::GraphIdAllocator *freshIds,
+    const std::unordered_map<camel::runtime::GraphId, std::string> *directCalleeKeys) {
+    EncodeSession(rootGraph, program, freshIds, directCalleeKeys).run();
     CAMEL_LOG_INFO_S(
         "GIREncode",
         "Encoded runtime root '{}' with {} runtime graphs.",

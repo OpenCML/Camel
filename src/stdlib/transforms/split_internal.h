@@ -656,7 +656,8 @@ struct Half {
         // A recursive helper is a call to keep: copying its body would only move the call inside.
         // A helper that reaches the function being copied, or itself, through any chain of calls is
         // one.
-        const GraphId calleeId = source->calleeIdOf(ref);
+        const GraphId calleeId =
+            calleeOf(ref) != nullptr ? calleeOf(ref)->id() : rt::kInvalidGraphId;
         {
             std::vector<const rt::GCGraph *> pending{callee};
             std::unordered_set<const rt::GCGraph *> reached;
@@ -677,16 +678,16 @@ struct Half {
                     if (face->kind != rt::GCNodeKind::Func) {
                         continue;
                     }
-                    const GraphId next = graph->calleeIdOf(node);
-                    if (!rt::isValid(next)) {
+                    const rt::GCGraph *nextGraph =
+                        program != nullptr ? program->calleeOf(*graph, node) : nullptr;
+                    if (nextGraph == nullptr) {
                         continue;
                     }
+                    const GraphId next = nextGraph->id();
                     if (next == calleeId || next == source->id()) {
                         return false;
                     }
-                    if (const rt::GCGraph *nextGraph = program->graph(next); nextGraph != nullptr) {
-                        pending.push_back(nextGraph);
-                    }
+                    pending.push_back(nextGraph);
                 }
             }
         }
@@ -966,7 +967,8 @@ struct Half {
         // kind is a case by its kind (`node_operator.h`).
         if (node->kind == rt::GCNodeKind::Bind) {
             // The copy binds the same graph over the copied captures.
-            const GraphId target = source->calleeIdOf(ref);
+            const GraphId target =
+                calleeOf(ref) != nullptr ? calleeOf(ref)->id() : rt::kInvalidGraphId;
             if (!rt::isValid(target)) {
                 return refuseAt(
                     refusal,
@@ -1261,7 +1263,8 @@ struct Half {
             // through a function value is a call the graph names. The callee is a graph of the
             // program and not a value on either side of the cut, so the copy names the same graph
             // and the call's inputs are placed on this half's side.
-            const GraphId callee = source->calleeIdOf(ref);
+            const GraphId callee =
+                calleeOf(ref) != nullptr ? calleeOf(ref)->id() : rt::kInvalidGraphId;
             if (!rt::isValid(callee)) {
                 return refuseAt(
                     refusal,

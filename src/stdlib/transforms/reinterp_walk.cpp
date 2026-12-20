@@ -612,7 +612,7 @@ bool ReinterpWalk::run() {
                             complete = false;
                             break;
                         }
-                        if (!liftFunctionValue(ref, named, function->calleeIdOf(ref), nullptr)) {
+                        if (!liftFunctionValue(ref, named, named->id(), nullptr)) {
                             complete = false;
                             break;
                         }
@@ -642,12 +642,8 @@ bool ReinterpWalk::run() {
                     }
                     FunctionType *liftedSignature = nullptr;
                     std::string calleeWhy;
-                    const std::optional<GraphId> lifted = liftedFunction(
-                        *callee,
-                        function->calleeIdOf(ref),
-                        nullptr,
-                        liftedSignature,
-                        calleeWhy);
+                    const std::optional<GraphId> lifted =
+                        liftedFunction(*callee, callee->id(), nullptr, liftedSignature, calleeWhy);
                     if (!lifted.has_value()) {
                         if (stop.origin == camel::source::kInvalidOriginId) {
                             stopAt(ref, "a call", callee->name(), calleeWhy);

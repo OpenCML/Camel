@@ -91,11 +91,7 @@ inline bool readsSequenceTerminally(
         if (program == nullptr) {
             return false;
         }
-        const GraphId callee = graph.calleeIdOf(ref);
-        if (callee == kInvalidGraphId) {
-            return false;
-        }
-        const GCGraph *calleeGraph = program->graph(callee);
+        const GCGraph *calleeGraph = program->calleeOf(graph, ref);
         return calleeGraph != nullptr && facts.of(*calleeGraph) != camel::core::SequenceUse::None;
     }
     return false;

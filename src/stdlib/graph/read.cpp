@@ -551,14 +551,18 @@ slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
             }
             GraphId callee = kInvalidGraphId;
             if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-                callee = at->calleeIdOf(ref);
+                if (const GCGraph *target = program->calleeOf(*at, ref)) {
+                    callee = target->id();
+                }
             } else if (node->kind == GCNodeKind::Call) {
                 const auto with = at->withInputsOf(ref);
                 if (!with.empty()) {
                     const GCNode *target = at->node(with[0]);
                     if (target != nullptr &&
                         (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                        callee = at->calleeIdOf(with[0]);
+                        if (const GCGraph *calleeGraph = program->calleeOf(*at, with[0])) {
+                            callee = calleeGraph->id();
+                        }
                     }
                 }
             }
@@ -577,14 +581,18 @@ slot_t recursiveGraphKernel(ArgsView &, ArgsView &norm, Context &) {
         }
         GraphId callee = kInvalidGraphId;
         if (node->kind == GCNodeKind::Func || node->kind == GCNodeKind::Bind) {
-            callee = graph.calleeIdOf(ref);
+            if (const GCGraph *target = program->calleeOf(graph, ref)) {
+                callee = target->id();
+            }
         } else if (node->kind == GCNodeKind::Call) {
             const auto with = graph.withInputsOf(ref);
             if (!with.empty()) {
                 const GCNode *target = graph.node(with[0]);
                 if (target != nullptr &&
                     (target->kind == GCNodeKind::Func || target->kind == GCNodeKind::Bind)) {
-                    callee = graph.calleeIdOf(with[0]);
+                    if (const GCGraph *calleeGraph = program->calleeOf(graph, with[0])) {
+                        callee = calleeGraph->id();
+                    }
                 }
             }
         }
@@ -914,7 +922,7 @@ slot_t typeNameKernel(ArgsView &, ArgsView &norm, Context &) {
 /// call whose function value is neither -- a parameter of function type, a closure being filled --
 /// names no graph here: which graph runs is decided when the call runs, and
 /// `staticFunctionGraphOf` refuses a half-built function for the same reason.
-GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
+GraphId calledGraphOf(const Program &program, const GCGraph &graph, gc_node_ref_t call) {
     const std::span<const gc_node_ref_t> with = graph.withInputsOf(call);
     if (with.empty()) {
         return kInvalidGraphId;
@@ -929,7 +937,10 @@ GraphId calledGraphOf(const GCGraph &graph, gc_node_ref_t call) {
     }
     switch (graph.view().kindOf(target)) {
     case camel::graph::NodeKind::Func:
-        return graph.calleeIdOf(target);
+        if (const GCGraph *callee = program.calleeOf(graph, target)) {
+            return callee->id();
+        }
+        return kInvalidGraphId;
     case camel::graph::NodeKind::Data:
         return graph.staticFunctionGraphOf(target).graph;
     case camel::graph::NodeKind::Port:
@@ -964,8 +975,17 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         // the call names. The program is the draft's, not the handle's: a handle that names a
         // transaction keeps no program of its own.
         const Program *program = node.draft().program();
-        const GraphId callee   = node.draft().calleeIdOf(handle->index());
-        if (program == nullptr || !isValid(callee) || program->graph(callee) == nullptr) {
+        if (program == nullptr) {
+            return NullSlot;
+        }
+        const auto &draft = node.draft();
+        const GraphId callee =
+            draft.calleeNameOf(handle->index()) != camel::core::kEmptySym
+                ? (program->calleeOfName(draft.calleeNameOf(handle->index())) != nullptr
+                       ? program->calleeOfName(draft.calleeNameOf(handle->index()))->id()
+                       : kInvalidGraphId)
+                : draft.calleeIdOf(handle->index());
+        if (!isValid(callee) || program->graph(callee) == nullptr) {
             return NullSlot;
         }
         return makeSomeAt(
@@ -978,14 +998,22 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (node.kind != GCNodeKind::Call && node.kind != GCNodeKind::Func) {
         return NullSlot;
     }
-    const GraphId callee = node.kind == GCNodeKind::Call ? calledGraphOf(graph, handle->index())
-                                                         : graph.calleeIdOf(handle->index());
-    if (!isValid(callee) || handle->program()->graph(callee) == nullptr) {
+    const Program *program = handle->program();
+    if (program == nullptr) {
+        return NullSlot;
+    }
+    GraphId callee = kInvalidGraphId;
+    if (node.kind == GCNodeKind::Call) {
+        callee = calledGraphOf(*program, graph, handle->index());
+    } else if (const GCGraph *target = program->calleeOf(graph, handle->index())) {
+        callee = target->id();
+    }
+    if (!isValid(callee) || program->graph(callee) == nullptr) {
         return NullSlot;
     }
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(graphHandle(handle->program(), callee)),
+        toSlot(graphHandle(program, callee)),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
 

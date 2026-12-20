@@ -55,6 +55,11 @@ bool MemberWalk::nodeCallFunc(
     // same way. The call's **operands** are not a place a callee arrives from: they are
     // what the call is applied to, and a call among them is that argument's business.
     GraphId calleeId  = function->calleeIdOf(ref);
+    if (!rt::isValid(calleeId) && !isCall) {
+        if (const rt::GCGraph *named =
+                state.program != nullptr ? state.program->calleeOf(*function, ref) : nullptr)
+            calleeId = named->id();
+    }
     size_t argumentAt = 0;
     // What the one entry that names a *value* answered, when it was asked. Empty means
     // `calleeIdOf` answered and no value had to be named.

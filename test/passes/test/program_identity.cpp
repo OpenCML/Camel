@@ -131,12 +131,23 @@ ProgramIdentityTestPass::apply(const camel::runtime::Program *program, std::ostr
             const GCGraph *answered  = program->calleeOf(value, ref);
             const auto viewCallee    = view.calleeOf(node);
             const bool programNamed  = answered != nullptr;
-            const bool viewNamed     = viewCallee.kind == camel::graph::CalleeRef::Kind::Value &&
-                                   viewCallee.graph != nullptr;
+            // The view answers a direct call as it is stored: by value with the graph its resolver
+            // named, or by name with the entry key. A name is resolved by the program, which owns
+            // the environment table -- the same table `Program::calleeOf` reads -- so the two
+            // routes are still compared, as the graph the value route names or the name resolves
+            // to.
+            const GCGraph *viewAnswered = nullptr;
+            if (viewCallee.kind == camel::graph::CalleeRef::Kind::Value) {
+                viewAnswered = static_cast<const GCGraph *>(viewCallee.graph);
+            } else if (viewCallee.kind == camel::graph::CalleeRef::Kind::Name) {
+                viewAnswered = program->calleeOfName(viewCallee.name);
+            }
+            const bool viewNamed = viewAnswered != nullptr;
             const bool sameValue =
                 programNamed == viewNamed &&
                 (!programNamed ||
-                 static_cast<const camel::graph::Graph *>(answered) == viewCallee.graph);
+                 static_cast<const camel::graph::Graph *>(answered) ==
+                     static_cast<const camel::graph::Graph *>(viewAnswered));
             if (sameValue && programNamed) {
                 ++calls;
                 ++routes;

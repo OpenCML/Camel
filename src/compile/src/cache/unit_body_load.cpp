@@ -97,6 +97,20 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         }
         for (std::size_t j = 0; j < graph.callees.size(); ++j) {
             const UnitBodyCallee &callee = graph.callees[j];
+            if (!callee.name.empty()) {
+                if (!resolvedCallees.empty()) {
+                    const UnitBodyCalleeTarget &target = resolvedCallees[i][j];
+                    if (!target.named || target.name != callee.name) {
+                        return refuse(
+                            std::format(
+                                "the body's graph {} names callee {} by name and the caller "
+                                "resolved it differently",
+                                i,
+                                j));
+                    }
+                }
+                continue;
+            }
             if (resolvedCallees.empty()) {
                 if (callee.external) {
                     return refuse(
@@ -154,13 +168,21 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     }
 
     std::vector<std::vector<GraphId>> refs(count);
+    std::vector<std::vector<camel::core::SymId>> refNames(count);
     for (std::size_t i = 0; i < count; ++i) {
         refs[i].reserve(body.graphs[i].callees.size());
+        refNames[i].reserve(body.graphs[i].callees.size());
         for (std::size_t j = 0; j < body.graphs[i].callees.size(); ++j) {
-            if (resolvedCallees.empty()) {
-                refs[i].push_back(static_cast<GraphId>(first + body.graphs[i].callees[j].localId));
+            const UnitBodyCallee &callee = body.graphs[i].callees[j];
+            if (!callee.name.empty()) {
+                refs[i].push_back(kInvalidGraphId);
+                refNames[i].push_back(camel::core::internSymbol(callee.name));
+            } else if (resolvedCallees.empty()) {
+                refs[i].push_back(static_cast<GraphId>(first + callee.localId));
+                refNames[i].push_back(camel::core::kEmptySym);
             } else {
                 refs[i].push_back(static_cast<GraphId>(resolvedCallees[i][j].programGraphNumber));
+                refNames[i].push_back(camel::core::kEmptySym);
             }
         }
     }
@@ -198,6 +220,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         context.program             = &program;
         context.id                  = static_cast<GraphId>(first + i);
         context.refs                = std::span<const GraphId>(refs[i].data(), refs[i].size());
+        context.refNames =
+            std::span<const camel::core::SymId>(refNames[i].data(), refNames[i].size());
         context.resolveLocal        = resolveLocal;
         context.unitRoot            = unitRoot;
         context.typeTable =

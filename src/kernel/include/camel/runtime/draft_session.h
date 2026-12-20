@@ -359,6 +359,11 @@ class RuntimeGraphDraftSession {
     /// hold that version too.
     void encodeChangedGraphs(
         Program *committed, const std::vector<GCGraph *> &closure, CommitEncoding &encoding);
+    /// Builds the new program's environment tables from the old program's, with every entry whose
+    /// graph this commit encoded naming the new version. The old program and its tables stay as
+    /// they were.
+    void rebindCommittedEnvTables(
+        Program *committed, const Program *base, const CommitEncoding &encoding);
     /// The revision a copy carries: the one of the graph it was encoded from, or a new one when the
     /// content changed.
     void inheritDeliveredRevisions(const CommitEncoding &encoding) const;

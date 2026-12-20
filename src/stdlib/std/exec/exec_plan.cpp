@@ -3987,15 +3987,17 @@ std::unique_ptr<ExecPlan> buildPlanInOrder(
         }
         const bool isFunc = kind == camel::graph::NodeKind::Func;
         if (isFunc) {
-            plan->directCallTargetIds[idx] = graph.calleeIdOf(ref);
-            ASSERT(
-                plan->directCallTargetIds[idx] != kInvalidGraphId,
-                "A direct FUNC target must be materialized into runtime metadata.");
             // What each argument lands on: the callee's parameter at that position. Whether the
             // parameter declares `T!` is the plan's answer to whether the callee sees the failure
             // the argument carries (camel/execute/fault_inputs.h, `inputPositionTakesFailure`);
-            // read off the callee once here, as its exit type is, rather than per call.
+            // read off the callee once here, as its exit type is, rather than per call. A direct
+            // call may name its callee through the program's environment tables.
             const GCGraph *callee = calleeOf ? calleeOf(graph, ref) : nullptr;
+            plan->directCallTargetIds[idx] =
+                callee != nullptr ? callee->id() : graph.calleeIdOf(ref);
+            ASSERT(
+                plan->directCallTargetIds[idx] != kInvalidGraphId,
+                "A direct FUNC target must be materialized into runtime metadata.");
             const std::span<const gc_node_ref_t> normArgs = graph.normInputsOf(ref);
             const std::span<const gc_node_ref_t> withArgs = graph.withInputsOf(ref);
             const std::span<const gc_node_ref_t> normPorts =

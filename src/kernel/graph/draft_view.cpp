@@ -552,6 +552,12 @@ CalleeRef DraftGraphAdapter::calleeOf(NodeRef ref) const {
     if (head == nullptr || head->kind != GCNodeKind::Func) {
         return callee;
     }
+    if (const camel::core::SymId name = draft.calleeNameOf(source);
+        name != camel::core::kEmptySym) {
+        callee.kind = CalleeRef::Kind::Name;
+        callee.name = name;
+        return callee;
+    }
     const camel::runtime::GraphId id = draft.calleeIdOf(source);
     if (id == camel::runtime::kInvalidGraphId) {
         return callee;

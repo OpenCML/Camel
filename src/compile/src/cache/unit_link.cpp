@@ -216,7 +216,9 @@ UnitLinkResult linkUnitBodyIntoProgram(
     }
     for (std::size_t i = 0; i < count; ++i) {
         for (const UnitBodyCalleeTarget &target : resolved[i]) {
-            if (target.moduleKey == body.unit) {
+            // A by-name callee names a table entry, not a graph number; its target is found
+            // through the tables when they are attached, not in this unit's numbering.
+            if (target.named || target.moduleKey == body.unit) {
                 continue;
             }
             const GraphId targetId = static_cast<GraphId>(target.programGraphNumber);

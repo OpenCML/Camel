@@ -48,7 +48,7 @@
  *   GCRegion::attrs                          RegionRecord::attrs, copied
  *   loopKindOf, loopIterableFormOf,
  *   loopCollectionCountOf, loopBodyOf        loopFormOf, as one record
- *   calleeIdOf / GCFuncRef                   calleeOf, as the graph that id names (by value)
+ *   calleeIdOf / calleeNameOf / GCFuncRef    calleeOf, by name or by value as stored
  *   GCOperBody.oper / GCOperBody.uri         operatorOf (the URI comes from the operator table)
  *   armCountOf / loopRegionOf                regionsOwnedBy (a count is that list's size)
  *   GCGraph::exitNodeRef                     exit

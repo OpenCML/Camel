@@ -117,10 +117,12 @@ struct GraphBlockEncoding {
 GraphBlockEncoding encodeGraphBlock(const GCGraph &graph, const GraphBlockEncodeContext &context);
 
 /// What loading one block needs. `refs` are the target program's graph ids for the block's
-/// reference table, in the same order and the same length. `resolveLocal` turns a unit-local graph
-/// id the block names (an owner, a specialization root or an inline source) into a target graph id,
-/// or `kInvalidGraphId` when the unit does not hold it. `unitRoot` is the target id of the unit
-/// root, or `kInvalidGraphId` when this load has no unit root yet.
+/// reference table, in the same order and the same length; `refNames` is aligned with it and
+/// carries the interned encoded key of each by-name entry, kEmptySym for a by-value entry. A
+/// by-name entry has no graph id. `resolveLocal` turns a unit-local graph id the block names (an
+/// owner, a specialization root or an inline source) into a target graph id, or `kInvalidGraphId`
+/// when the unit does not hold it. `unitRoot` is the target id of the unit root, or
+/// `kInvalidGraphId` when this load has no unit root yet.
 ///
 /// A caller that only wants to know whether a block can be rebuilt -- before it commits to a cache
 /// hit -- sets `preflightOnly`: the block is decoded and checked by the same reader as a load, and
@@ -129,6 +131,7 @@ struct GraphBlockLoadContext {
     Program *program = nullptr;
     GraphId id       = kInvalidGraphId;
     std::span<const GraphId> refs;
+    std::span<const camel::core::SymId> refNames;
     std::function<GraphId(std::uint32_t)> resolveLocal;
     GraphId unitRoot = kInvalidGraphId;
     /// The unit body's type table interned in this process: local index 1..n maps to the TypeId

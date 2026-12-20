@@ -346,7 +346,6 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
     // reading is 0 the line says what came back instead, which is what a loosened check prints.
     const auto frozenCase = [&](const GCGraphPayloadShape &shape,
                                 const std::function<void(GCGraphPayloadArena &)> &writeTable) {
-        std::vector<GraphId> noGraphs;
         return GCGraphBuildAccess::create(
             context_->graphIds().allocate(),
             GCGraphDerivation{},
@@ -356,11 +355,7 @@ RegionsTestPass::apply(const camel::runtime::Program *program, std::ostream &os)
             nullptr,
             nullptr,
             kInvalidGraphId,
-            noGraphs,
-            noGraphs,
-            noGraphs,
-            noGraphs,
-            noGraphs,
+            std::span<const GCGraphRef>{},
             shape,
             [&](GCGraphPayloadArena &arena) {
                 // Two Data nodes: the least a graph the validator reads can hold. Everything the

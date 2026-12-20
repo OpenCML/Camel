@@ -1333,6 +1333,13 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
                 refCount,
                 context.refs.size()));
     }
+    if (!context.refNames.empty() && context.refNames.size() != refCount) {
+        fail(
+            std::format(
+                "the block's reference table has {} entries and the load named {}",
+                refCount,
+                context.refNames.size()));
+    }
     decoded.refRoles.resize(refCount);
     for (std::uint32_t i = 0; i < refCount; ++i) {
         const std::uint32_t roles = refs.u32("a reference's roles");
@@ -1342,9 +1349,14 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         decoded.refRoles[i] = roles;
     }
     refs.expectEnd("the reference roles");
-    for (const auto ref : context.refs) {
-        if (!isValid(ref)) {
-            fail("the load supplied an invalid graph reference");
+    for (size_t i = 0; i < context.refs.size(); ++i) {
+        const bool named =
+            !context.refNames.empty() && context.refNames[i] != camel::core::kEmptySym;
+        if (!named && !isValid(context.refs[i])) {
+            fail("the load supplied an invalid graph reference without a name");
+        }
+        if (named && isValid(context.refs[i])) {
+            fail("the load supplied both a graph id and a name for one reference");
         }
     }
 
@@ -1554,51 +1566,23 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
     const GraphId typeSpecializationRoot =
         resolveNonOwner(decoded.typeSpecializationRoot, "the type-specialization root");
 
-    std::vector<GraphId> dependencies;
-    std::vector<GraphId> subGraphs;
-    std::vector<GraphId> staticGraphRefs;
-    std::vector<GraphId> ruleGraphs;
-    std::vector<GraphId> lineageRefs;
-    const std::array<std::uint32_t, 5> roleBits = {
-        kGraphRefCallee,
-        kGraphRefNested,
-        kGraphRefStatic,
-        kGraphRefRule,
-        kGraphRefLineage,
-    };
-    for (std::size_t role = 0; role < roleBits.size(); ++role) {
-        std::vector<GraphId> &list = role == 0   ? dependencies
-                                     : role == 1 ? subGraphs
-                                     : role == 2 ? staticGraphRefs
-                                     : role == 3 ? ruleGraphs
-                                                 : lineageRefs;
-        for (std::size_t i = 0; i < context.refs.size(); ++i) {
-            if ((decoded.refRoles[i] & roleBits[role]) != 0) {
-                list.push_back(context.refs[i]);
-            }
-        }
-    }
-
-    // The reference table `create` builds merges the five role lists in this order. A function
-    // reference in a payload indexes the unit body's reference table, so map that index to the
-    // merged table's index.
-    std::unordered_map<GraphId, std::uint32_t> mergedIndex;
-    std::uint32_t nextIndex = 0;
-    for (const auto *list :
-         {&dependencies, &subGraphs, &staticGraphRefs, &ruleGraphs, &lineageRefs}) {
-        for (const GraphId ref : *list) {
-            if (mergedIndex.emplace(ref, nextIndex).second) {
-                ++nextIndex;
-            }
-        }
-    }
-    std::vector<std::uint32_t> newRefIndex(context.refs.size(), kInvalidNodeRef);
+    // The unit body's reference table is already in its final order, and the block's role bytes
+    // belong to that order. Payload indices therefore stay as they are; a by-name entry has no
+    // graph id and keeps its name.
+    std::vector<GCGraphRef> runtimeRefs;
+    runtimeRefs.reserve(context.refs.size());
     for (std::size_t i = 0; i < context.refs.size(); ++i) {
-        const auto found = mergedIndex.find(context.refs[i]);
-        if (found == mergedIndex.end()) {
-            fail("a graph reference has no role and cannot be placed in the reference table");
-        }
-        newRefIndex[i] = found->second;
+        const bool named =
+            !context.refNames.empty() && context.refNames[i] != camel::core::kEmptySym;
+        runtimeRefs.push_back(
+            GCGraphRef{
+                .id    = named ? kInvalidGraphId : context.refs[i],
+                .name  = named ? context.refNames[i] : camel::core::kEmptySym,
+                .roles = static_cast<std::uint8_t>(decoded.refRoles[i])});
+    }
+    std::vector<std::uint32_t> newRefIndex(context.refs.size());
+    for (std::size_t i = 0; i < newRefIndex.size(); ++i) {
+        newRefIndex[i] = static_cast<std::uint32_t>(i);
     }
 
     // Build the node records and patch function-reference payloads to the merged table.
@@ -1820,11 +1804,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         const_cast<TupleType *>(decoded.staticType),
         const_cast<TupleType *>(closure),
         outerGraph,
-        dependencies,
-        subGraphs,
-        staticGraphRefs,
-        ruleGraphs,
-        lineageRefs,
+        runtimeRefs,
         shape,
         [&](GCGraphPayloadArena &arena) {
             std::memcpy(

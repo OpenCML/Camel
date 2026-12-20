@@ -63,25 +63,32 @@ inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 /// function type's stable description its type function application; version 5 carries graph
 /// blocks of version 3.0, whose node records no longer store a tangent-argument mask; version 6
 /// adds the source-origin table and the per-graph node, region and graph origin indices, so a
-/// cache hit binds the same source positions as a cold compile. No body carries a top-level
-/// segment yet.
-inline constexpr std::uint32_t kBodyVersion = 6;
+/// cache hit binds the same source positions as a cold compile; version 7 adds the encoded
+/// environment-table key of a by-name callee to each reference entry, with the entry's graph id
+/// and unit key absent, so a direct call names a table entry rather than a unit-local graph. No
+/// body carries a top-level segment yet.
+inline constexpr std::uint32_t kBodyVersion = 7;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
-/// A callee of this unit is written as the graph's id inside this unit, because both ids are this
-/// unit's own and the load only renumbers them. A callee of another unit is written as that unit's
-/// module key and the graph's id inside it: the key is the unit's stable identity, and the id is
-/// meaningful only once the key names the unit whose number table the id is read in.
+/// A by-name entry is written as its encoded environment-table key; it names no graph id and no
+/// unit, and the load resolves it through the target program's environment tables. A by-value
+/// callee of this unit is written as the graph's id inside this unit, because both ids are this
+/// unit's own and the load only renumbers them. A by-value callee of another unit is written as
+/// that unit's module key and the graph's id inside it: the key is the unit's stable identity, and
+/// the id is meaningful only once the key names the unit whose number table the id is read in.
 struct UnitBodyCallee {
-    /// Whether the callee is another unit's graph.
+    /// Whether the callee is another unit's graph (by value only).
     bool external = false;
     /// The graph's id inside this unit when `external` is false, and inside the unit `moduleKey`
-    /// names when it is true.
+    /// names when it is true. Zero for a by-name callee.
     std::uint32_t localId = 0;
     /// The unit the callee belongs to. Empty when `external` is false: a key here would be a
     /// second way to say "this unit", and the load would have to decide which one wins.
     std::string moduleKey;
+    /// The encoded environment-table key when the reference is by name; empty for a by-value
+    /// reference. A by-name entry names no graph id, unit key or external flag.
+    std::string name;
 };
 
 /// One source origin a graph's node, region or graph entity was made from.
@@ -179,11 +186,14 @@ struct UnitNumbering {
 };
 
 /// A callee as the program knows it: the unit whose graph it is, the id inside that unit, and the
-/// program number that pair resolves to.
+/// program number that pair resolves to; or a by-name callee, which resolves to no graph number
+/// until the program's environment tables are attached.
 struct UnitBodyCalleeTarget {
     std::string moduleKey;
     std::uint32_t localId            = 0;
     std::uint32_t programGraphNumber = 0;
+    bool named                       = false;
+    std::string name;
 };
 
 /// Resolves every graph's callee table against `units`, in the body's order.

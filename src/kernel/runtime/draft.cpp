@@ -950,10 +950,16 @@ std::unique_ptr<GraphDraft> GraphDraft::decode(const Program &program, const GCG
     } else {
         draft->staticSlotTypes_.clear();
     }
-    // Views of the reference table by role, built once each.
+    // Views of the reference table by role, built once each. A by-name entry has no graph id; its
+    // name is kept beside the invalid id and the value index does not take it.
     draft->payloadGraphs_.assign(graph->refs().begin(), graph->refs().end());
+    draft->payloadRefNames_.assign(graph->refNames().begin(), graph->refNames().end());
     for (uint32_t i = 0; i < draft->payloadGraphs_.size(); ++i) {
-        draft->payloadGraphIndex_.emplace(draft->payloadGraphs_[i], i);
+        if (draft->payloadRefNames_[i] != camel::core::kEmptySym) {
+            draft->payloadNameIndex_.emplace(draft->payloadRefNames_[i], i);
+        } else if (isValid(draft->payloadGraphs_[i])) {
+            draft->payloadGraphIndex_.emplace(draft->payloadGraphs_[i], i);
+        }
     }
     draft->dependencies_    = graph->dependencies();
     draft->subGraphs_       = graph->subGraphs();
@@ -3064,6 +3070,21 @@ uint32_t GraphDraft::payloadGraphIndexOf(GraphId graph) {
         payloadGraphIndex_.emplace(graph, static_cast<uint32_t>(payloadGraphs_.size()));
     if (added) {
         payloadGraphs_.push_back(graph);
+        payloadRefNames_.push_back(camel::core::kEmptySym);
+    }
+    return it->second;
+}
+
+uint32_t GraphDraft::payloadNameIndexOf(camel::core::SymId name) {
+    ++mutations_;
+    if (name == camel::core::kEmptySym) {
+        return kNoLoopGraph;
+    }
+    const auto [it, added] =
+        payloadNameIndex_.emplace(name, static_cast<uint32_t>(payloadGraphs_.size()));
+    if (added) {
+        payloadGraphs_.push_back(kInvalidGraphId);
+        payloadRefNames_.push_back(name);
     }
     return it->second;
 }
@@ -3096,6 +3117,23 @@ GraphId GraphDraft::calleeIdOf(gc_node_ref_t id) const {
     return payloadGraphAt(DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref);
 }
 
+camel::core::SymId GraphDraft::calleeNameOf(gc_node_ref_t id) const {
+    const DraftNode *draftNode = node(id);
+    GUARD(
+        draftNode != nullptr && (draftNode->header.kind == GCNodeKind::Func ||
+                                 draftNode->header.kind == GCNodeKind::Bind),
+        std::format(
+            "reading the callee name of node {}, whose kind is {}: a callee is a GCFuncRef "
+            "payload, which only a FUNC node (kind 10) or a BIND node (kind 9) carries",
+            id,
+            draftNode == nullptr ? -1 : static_cast<int>(draftNode->header.kind)));
+    const uint32_t index = DraftNodeView::payloadAs<GCFuncRef>(draftNode)->ref;
+    if (index == kNoLoopGraph || index >= payloadRefNames_.size()) {
+        return camel::core::kEmptySym;
+    }
+    return payloadRefNames_[index];
+}
+
 GraphId GraphDraft::namedGraphOf(gc_node_ref_t id) const {
     const DraftNode *draftNode = node(id);
     if (draftNode == nullptr || (draftNode->header.kind != GCNodeKind::Func &&
@@ -3106,6 +3144,9 @@ GraphId GraphDraft::namedGraphOf(gc_node_ref_t id) const {
 }
 
 GCGraph *GraphDraft::calleeGraphOf(gc_node_ref_t id) const {
+    if (const camel::core::SymId name = calleeNameOf(id); name != camel::core::kEmptySym) {
+        return program_ != nullptr ? program_->calleeOfName(name) : nullptr;
+    }
     const GraphId callee = calleeIdOf(id);
     return program_ != nullptr && isValid(callee) ? program_->graph(callee) : nullptr;
 }
@@ -3167,6 +3208,24 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
     const auto payloadShape = describeDraftNativePayload(*this);
 
     ASSERT(isValid(id_), "Encoding a graph draft requires its GraphId.");
+    std::vector<GCGraphRef> namedRefs;
+    for (size_t i = 0; i < payloadRefNames_.size(); ++i) {
+        if (payloadRefNames_[i] != camel::core::kEmptySym) {
+            namedRefs.push_back(
+                GCGraphRef{
+                    .id    = kInvalidGraphId,
+                    .name  = payloadRefNames_[i],
+                    .roles = kGraphRefCallee});
+        }
+    }
+    const std::vector<GCGraphRef> refs = mergeGraphRefs(
+        dependencies_,
+        subGraphs_,
+        staticGraphRefs_,
+        ruleGraphs_,
+        lineageRefs_,
+        namedRefs,
+        base_);
     return GCGraphBuildAccess::create(
         id_,
         GCGraphDerivation{typeSpecializationRoot_, flags_},
@@ -3176,11 +3235,7 @@ GCGraph *GraphDraft::encode(const std::string &mangledName, const std::string &n
         staticDataType,
         closureType_,
         outerGraphId_,
-        dependencies_,
-        subGraphs_,
-        staticGraphRefs_,
-        ruleGraphs_,
-        lineageRefs_,
+        refs,
         payloadShape,
         [&](GCGraphPayloadArena &payload) { emitDraftNativePayload(*this, payload); },
         staticSlots_);

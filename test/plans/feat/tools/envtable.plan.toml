@@ -56,3 +56,55 @@ expect_stdout_contains = ["envtable no-graph: ok tables=5 rows=13", "the program
 expect_output_not_contains = ["FAIL"]
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 120000
+
+[[tests]]
+name = "1b.callee_ref_name"
+desc = "A direct call of a top-level function is a reference by name in the graph's reference table: the graph carries the environment-table entry's encoded key, the FUNC node has no callee graph id and resolves through the program's table to that entry's graph, and the graph leaves no by-value callee entry for it. A lambda or function value is still held and called by value. A program compiled with fresh graph ids has no environment tables and keeps its direct calls by value, so a definition or transform program never writes a name it cannot resolve."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--callee-refs"]
+expect_exit = 0
+expect_stdout_contains = ["envtable callee-refs: ok", "the fixture has the hidden function and the entry function", "a direct call to an environment-table entry is written by name", "a by-name direct call carries no graph id", "the graph's reference table carries the direct call by name", "the named direct call leaves no by-value callee entry", "the program resolves the named call to the table entry's graph", "the program resolves the named call by name to the table entry's graph", "the entry function's direct calls are written by name", "a lambda or function value is still held by value"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1b.table_call_resolves"
+desc = "Every named direct call of the fixture's function graphs resolves through the program's environment tables to the graph its key names: the callee is the entry the key finds, the resolved graph belongs to the table its entry names, every calling graph belongs to a module table of its own, and the entry module's named call resolves to an imported module's entry."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--table-calls"]
+expect_exit = 0
+expect_stdout_contains = ["envtable table-calls: ok", "the entry module's main function has a table entry", "the fixture graphs hold named direct calls", "every named direct call resolves through the program's tables", "every named direct call resolves to the entry its key names", "every resolved callee belongs to the table its entry names", "every calling graph belongs to a module table", "the entry module's named call resolves to an imported module's entry"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1b.function_table_pointer"
+desc = "A function value names the graph of its module's environment-table entry and finds that module's table through the program when it was made without one; a function value made with its own table keeps that table; a boxed function value of the same entry finds the table through its program and names the same graph."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--function-tables"]
+expect_exit = 0
+expect_stdout_contains = ["envtable function-tables: ok", "the fixture has a function entry to make a value of", "a function value made for an entry names that entry's graph", "a function value made without a table finds its module's table through its program", "a function value's own table is the table it was made with", "a function value with its own table still names the entry's graph", "a boxed function value names the entry's graph", "a boxed function value finds its module's table through its program"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
+
+[[tests]]
+name = "1b.rebind_direct_call"
+desc = "Changing a table function's graph gives the new program version a new graph and a new table, while the caller graph that calls it by name is taken over unchanged: the new program resolves the unchanged caller's call to the new graph, the old program and the old graph's table still resolve it to the old graph, old function values keep the old graph and old table, and new function values of the same entry name the new graph and new table."
+kind = "behavior"
+tool = "camel-envtable"
+case = "../../../tools/envtable/main.cpp"
+args = ["--rebind"]
+expect_exit = 0
+expect_stdout_contains = ["envtable rebind: ok", "the fixture has a function entry to rebind", "another module function calls the entry by name", "before the change the caller's named call resolves to the old graph", "an old function value names the old graph and the old table", "an old boxed function value names the old graph and the old table", "the called function's constant is found in its static slots", "the commit produces a new program version", "the changed function is a new graph in the new program's table", "the caller graph is taken over unchanged, not re-encoded", "the new program resolves the unchanged caller's named call to the new graph", "the new program's named lookup answers the new graph", "the old program still resolves the caller's named call to the old graph", "the new program's table is a new table", "the old program keeps its table and the caller has a table in the new program", "a new function value names the new graph and the new table", "the old function value still names the old graph and the old table", "a new boxed function value names the new graph and the new table", "the old boxed function value still names the old graph and the old table"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 120000
