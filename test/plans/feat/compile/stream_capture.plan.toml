@@ -2,9 +2,9 @@ id = "compile.stream_capture"
 order = 1019
 tier = "fast"
 tags = ["feat", "compile", "stream", "capture"]
-desc = "A closure cannot capture a stream: the checker reports the capture at the value origin the old graph builder names. The six readings pin a reassigned local `var`, a loop's stream element, a `match` case binding, an unpacked component, a generic instance body's stream capture, and a generic instance body's closure writing a captured name; the first four pin the value origins, the last two the instance body's captures."
+desc = "A closure cannot capture a stream: the checker reports the capture at the value origin the old graph builder names. The seven readings pin a reassigned local `var`, a loop's stream element, a `match` case binding, an unpacked component, a generic instance body's stream capture, and two generic instance bodies with a stream parameter whose closures capture a stream or write a captured name; the first four pin the value origins, the last three the instance body's captures."
 
-# The old builder reports these origins; the four value-origin cases and the two instance-body
+# The old builder reports these origins; the four value-origin cases and the three instance-body
 # cases are the resident readings. The loop case is 1:1 because its element is a region port with
 # no source origin -- the old builder reads the same 1:1 and the case pins that measured value.
 
@@ -98,6 +98,22 @@ expect_exit = 1
 expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
 expect_diagnostic_code = "0x03000213"
 expect_diagnostic_line = 9
+expect_diagnostic_column = 9
+expect_output_contains = ["is assigned inside a closure"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000
+
+[[tests]]
+name = "stream_capture.instance_closure_stream_param"
+desc = "A closure in a generic instance body with a stream parameter writes a captured name of that body and is refused at the assignment (13:9)."
+kind = "negative"
+case = "../../../cases/compile/stream/capture_instance_closure_norm.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::ClosureAssignsCapturedName"
+expect_diagnostic_code = "0x03000213"
+expect_diagnostic_line = 13
 expect_diagnostic_column = 9
 expect_output_contains = ["is assigned inside a closure"]
 expect_output_not_contains = ["UnknownInternalError"]
