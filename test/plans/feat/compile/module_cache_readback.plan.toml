@@ -58,13 +58,13 @@ assert(
 
 [[tests]]
 name = "reader.container_readback"
-desc = "the container's read side, the write side and the builder's use of both: a function-only unit's container is written by a cold run, the next run hits it and skips its `gir` row, a top-level-value unit misses with its reason and leaves no container, the cold, warm and `--no-cache` runs print the same bytes, the five module-import snapshot cases keep one canonical graph over five separate processes each, a body of another version or with an unreadable type table entry is a miss that compiles from source without an internal error, a body whose internal callee is redirected passes the preflight and fails the second-layer link as SemanticDiag::CacheBodyLoadFailed rather than an internal error, a unit whose graph names a type with no stable description is not written and still runs, and a hand-written or key-mutated container is a miss that changes nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)."
+desc = "the container's read side, the write side and the builder's use of both: a function-only unit's container is written by a cold run, the next run hits it and skips its `gir` row, a top-level-value unit misses with its reason and leaves no container, the cold, warm and `--no-cache` runs print the same bytes, the five module-import snapshot cases keep one canonical graph over five separate processes each, a body of another version or with an unreadable type table entry is a miss that compiles from source without an internal error, a body whose internal callee is redirected is refused by the pre-hit trial load and the unit compiles from source, a refusal is visible only as a `cache.keymismatch` row under `--time-phases` and a `log WARN` under `-v`, the cold compile overwrites the entry and the next run hits the new body, the hit, invalidated and cold forms print the same bytes and reach the same canonical graph, the entry diagnostic produced while the imported unit falls back keeps the unified rich text and single JSON array shape (a refused cache entry produces no cache diagnostic; its trace is the row and the warning above), a unit whose graph names a type with no stable description is not written and still runs, and a hand-written or key-mutated container is a miss that changes nothing a run prints (the file writes each one by hand and reads the answer off `--time-phases`)."
 kind = "behavior"
 tool = "node"
 case = "../../../../test/tools/unit-cache-readback.test.mjs"
 args = ["${case}"]
 expect_exit = 0
-expect_stdout_contains = ["checks, 0 failed", "SemanticDiag::CacheBodyLoadFailed"]
+expect_stdout_contains = ["checks, 0 failed", "cache.keymismatch", "Module 'arity_lib' cache entry cannot be loaded", "error[SemanticDiag::UnresolvedReference]"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 120000
 
