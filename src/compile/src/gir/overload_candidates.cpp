@@ -11,6 +11,7 @@
 #include "camel/core/ref.h"
 #include "camel/utils/phase_timer.h"
 
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -236,6 +237,54 @@ void OverloadCandidates::appendEntity(
     }
 }
 
+bool OverloadCandidates::appendNativeDeclaration(
+    std::vector<Candidate> &out, const camel::core::module::Module *owner,
+    const gct::Node *declaration, camel::core::type::FunctionType *signature, int layer) const {
+    if (owner == nullptr || declaration == nullptr || signature == nullptr) {
+        return false;
+    }
+    for (const Candidate &seen : out) {
+        if (seen.node == declaration) {
+            return false;
+        }
+    }
+    Candidate candidate;
+    candidate.form          = Candidate::Form::NativeFunction;
+    candidate.node          = declaration;
+    candidate.signature     = signature;
+    candidate.module        = owner;
+    candidate.moduleName    = owner->name();
+    candidate.layer         = layer;
+    candidate.native        = true;
+    candidate.restParams    = signature->hasRest();
+    candidate.constasParams = signature->hasConstas();
+    candidate.withRest      = signature->hasWithRest();
+    out.push_back(std::move(candidate));
+    return true;
+}
+
+void OverloadCandidates::appendModuleNativeFunctions(
+    std::vector<Candidate> &out, const std::string &name, const camel::core::module::Module *owner,
+    int layer) const {
+    if (owner == nullptr || name.empty() || builder_.program_ == nullptr) {
+        return;
+    }
+    const auto unit = builder_.program_->units_.find(owner);
+    if (unit == builder_.program_->units_.end() || unit->second == nullptr) {
+        return;
+    }
+    const auto declaration = unit->second->nativeOperatorDeclarations.find(name);
+    if (declaration == unit->second->nativeOperatorDeclarations.end() ||
+        declaration->second == nullptr) {
+        return;
+    }
+    const auto signature = unit->second->nativeOperatorSignatures.find(name);
+    if (signature == unit->second->nativeOperatorSignatures.end() || signature->second == nullptr) {
+        return;
+    }
+    (void)appendNativeDeclaration(out, owner, declaration->second, signature->second, layer);
+}
+
 std::vector<Candidate> OverloadCandidates::nameCandidates(
     const camel::core::module::Module &user, const std::string &name, bool imported, bool builtin) {
     std::vector<Candidate> out;
@@ -243,17 +292,36 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
         return out;
     }
     const Reference reference(name);
+    // A name's ordinary resolution uses the function form of a body-less native declaration the
+    // way it uses a function with a body: its written signature is a candidate. The name of an
+    // operator-only declaration is not an exported value name, so no entity above carries it; the
+    // declaration and its signature are still the module's own, and this is where they are read.
+    const auto hasCallable = [&out]() {
+        return std::ranges::any_of(out, [](const Candidate &candidate) {
+            return candidate.form != Candidate::Form::OperatorRule &&
+                   candidate.form != Candidate::Form::OperatorGroup;
+        });
+    };
     if (!imported && !builtin) {
         // The current module's own native entity (a C++ module, or a body-less native function):
         // the name table's value row does not spell these as declarations.
         if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
             appendEntity(out, &*entity, 0);
         }
+        if (!hasCallable()) {
+            appendModuleNativeFunctions(out, name, &user, 0);
+        }
     }
     if (imported) {
         if (const auto entity = builder_.exports().importedEntity(user, reference);
             entity.has_value()) {
             appendEntity(out, &*entity, 2);
+        }
+        if (!hasCallable()) {
+            for (const auto &[source, sourceName] :
+                 user.importedSourcesOf(reference, camel::core::module::ImportLayer::All)) {
+                appendModuleNativeFunctions(out, sourceName.ident(), source.get(), 2);
+            }
         }
     }
     if (builtin) {
@@ -266,6 +334,14 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
                     entity.has_value()) {
                     appendEntity(out, &*entity, 3);
                 }
+            }
+        }
+        if (!hasCallable() && builder_.context_ != nullptr) {
+            if (const auto prelude = builder_.context_->preludeModule(); prelude != nullptr) {
+                appendModuleNativeFunctions(out, name, prelude.get(), 3);
+            }
+            if (const auto builtins = builder_.context_->importModule(""); builtins != nullptr) {
+                appendModuleNativeFunctions(out, name, builtins.get(), 3);
             }
         }
     }
