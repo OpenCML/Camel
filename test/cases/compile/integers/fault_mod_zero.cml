@@ -1,0 +1,9 @@
+// The remainder by zero is a fault for the added widths as it is for i32 and int; the divisor is
+// a value, so the fault is raised at `%` when the program reaches it.
+
+func main() sync {
+    let a: i16 = 7
+    let b: i16 = 0
+    println('before')
+    println(a % b)
+}

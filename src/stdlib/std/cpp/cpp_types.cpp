@@ -409,18 +409,30 @@ std::optional<std::string> ProgramValues::type(const Type *t) {
     }
     // A `Bytes` is a run of bytes and nothing else (camel/core/rtdata/bytes.h): a length and the
     // bytes. It is carried as the array of bytes, `rt::Array<uint8_t>` -- the source array's own
-    // representation, rank one, its extent the length -- and not as a class of its own: the
-    // language spells a byte sequence `Bytes` and never `u8[]`, so one C++ type is enough for
-    // both, and a value enters and leaves it without a copy. `rt`'s text of that array is the
-    // interpreter's text of the `Bytes` (`Bytes[00 01]`), which is why the two print alike.
+    // representation, rank one, its extent the length -- and not as a class of its own. `rt`'s
+    // text of that array is the interpreter's text of the `Bytes` (`Bytes[00 01]`), which is why
+    // the two print alike. A `u8[]` takes the same representation, so its text currently follows
+    // that of `Bytes`; keeping the two apart means giving `Bytes` a representation of its own.
     if (camel::core::type::isBytesType(t)) {
         return "rt::Array<uint8_t>";
     }
     switch (t->code()) {
+    case TypeCode::Int8:
+        return "int8_t";
+    case TypeCode::Int16:
+        return "int16_t";
     case TypeCode::Int32:
         return "int32_t";
     case TypeCode::Int64:
         return "int64_t";
+    case TypeCode::UInt8:
+        return "uint8_t";
+    case TypeCode::UInt16:
+        return "uint16_t";
+    case TypeCode::UInt32:
+        return "uint32_t";
+    case TypeCode::UInt64:
+        return "uint64_t";
     case TypeCode::Float32:
         return "float";
     case TypeCode::Float64:
@@ -1032,10 +1044,22 @@ std::optional<std::string> ProgramValues::constant(slot_t slot, const Type *t) {
     }
     using camel::core::rtdata::fromSlot;
     switch (t->code()) {
+    case TypeCode::Int8:
+        return std::format("int8_t{{{}}}", static_cast<int>(fromSlot<int8_t>(slot)));
+    case TypeCode::Int16:
+        return std::format("int16_t{{{}}}", static_cast<int>(fromSlot<int16_t>(slot)));
     case TypeCode::Int32:
         return cppIntLiteral(fromSlot<int32_t>(slot));
     case TypeCode::Int64:
         return cppIntLiteral(fromSlot<int64_t>(slot));
+    case TypeCode::UInt8:
+        return std::format("uint8_t{{{}}}", static_cast<unsigned>(fromSlot<uint8_t>(slot)));
+    case TypeCode::UInt16:
+        return std::format("uint16_t{{{}}}", static_cast<unsigned>(fromSlot<uint16_t>(slot)));
+    case TypeCode::UInt32:
+        return std::format("uint32_t{{{}}}", fromSlot<uint32_t>(slot));
+    case TypeCode::UInt64:
+        return std::format("uint64_t{{{}}}", fromSlot<uint64_t>(slot));
     case TypeCode::Float32:
         return cppFloatLiteral(fromSlot<float>(slot));
     case TypeCode::Float64:

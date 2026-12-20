@@ -31,6 +31,7 @@
 #include <concepts>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -49,7 +50,7 @@ namespace camel::rt {
 namespace detail {
 
 /// The integer quotient: a zero divisor is a fault, and the smallest value divided by -1 wraps.
-template <std::signed_integral T> T divide(T a, T b, const Site &site) {
+template <std::integral T> T divide(T a, T b, const Site &site) {
     if (b == T{0}) [[unlikely]] {
         fault(site);
     }
@@ -74,10 +75,16 @@ constexpr int64_t add(int64_t a, int64_t b) { return camel::utils::wrapAdd(a, b)
 constexpr int64_t sub(int64_t a, int64_t b) { return camel::utils::wrapSub(a, b); }
 constexpr int64_t mul(int64_t a, int64_t b) { return camel::utils::wrapMul(a, b); }
 constexpr int64_t neg(int64_t a) { return camel::utils::wrapNeg(a); }
-template <std::same_as<int32_t> T> constexpr T add(T a, T b) { return camel::utils::wrapAdd(a, b); }
-template <std::same_as<int32_t> T> constexpr T sub(T a, T b) { return camel::utils::wrapSub(a, b); }
-template <std::same_as<int32_t> T> constexpr T mul(T a, T b) { return camel::utils::wrapMul(a, b); }
-template <std::same_as<int32_t> T> constexpr T neg(T a) { return camel::utils::wrapNeg(a); }
+template <std::integral T> constexpr T add(T a, T b) { return camel::utils::wrapAdd(a, b); }
+template <std::integral T> constexpr T sub(T a, T b) { return camel::utils::wrapSub(a, b); }
+template <std::integral T> constexpr T mul(T a, T b) { return camel::utils::wrapMul(a, b); }
+template <std::integral T> constexpr T neg(T a) { return camel::utils::wrapNeg(a); }
+
+/// `~a` on an integer (:op/inv_*): the complement of the operand's width. C++
+/// promotes a narrower operand before complementing, so the result is converted back to its width;
+/// for `i8` and `i16` the promoted complement already has the value of the narrow one, and for the
+/// unsigned widths the conversion is what keeps `~u8(0)` at 255 rather than -1.
+template <std::integral T> constexpr T inv(T a) { return static_cast<T>(~a); }
 
 /// `math:abs` of an integer (modules/math/operators.cpp, `__math_abs__`): the positive
 /// counterpart, and the smallest integer has none -- the wrap of it is itself, which is the answer
@@ -85,16 +92,18 @@ template <std::same_as<int32_t> T> constexpr T neg(T a) { return camel::utils::w
 /// refuses the smallest integer that way). `std::abs` of the smallest value is undefined behaviour,
 /// so the wrap is the only writing of it.
 constexpr int64_t absOf(int64_t a) { return a < 0 ? camel::utils::wrapNeg(a) : a; }
-template <std::same_as<int32_t> T> constexpr T absOf(T a) {
-    return a < T{0} ? camel::utils::wrapNeg(a) : a;
+template <std::integral T> constexpr T absOf(T a) {
+    if constexpr (std::is_signed_v<T>) {
+        return a < T{0} ? camel::utils::wrapNeg(a) : a;
+    } else {
+        return a;
+    }
 }
 
 /// `a / b` on the integers (:op/div_i, :op/div_l): dividing by zero is DivisionByZero at `site`;
 /// the smallest integer divided by -1 wraps around.
 inline int64_t div(int64_t a, int64_t b, const Site &site) { return detail::divide(a, b, site); }
-template <std::same_as<int32_t> T> T div(T a, T b, const Site &site) {
-    return detail::divide(a, b, site);
-}
+template <std::integral T> T div(T a, T b, const Site &site) { return detail::divide(a, b, site); }
 /// `a / b` on f32 and f64 (:op/div_f, :op/div_d): the IEEE division, so dividing by zero is an
 /// infinity or a NaN and cannot fault; there is no site to report.
 inline double div(double a, double b) { return detail::divide(a, b); }
@@ -105,18 +114,53 @@ template <HalfValue Half> Half div(Half a, Half b) { return Half(a.toFloat() / b
 
 /// `a % b` (:op/mod_*): integers only; by zero is DivisionByZero at `site`; any % -1 is 0.
 inline int64_t mod(int64_t a, int64_t b, const Site &site) { return detail::remainder(a, b, site); }
-template <std::same_as<int32_t> T> T mod(T a, T b, const Site &site) {
+template <std::integral T> T mod(T a, T b, const Site &site) {
     return detail::remainder(a, b, site);
 }
 
-/// `a ^ b` (:op/pow_*): what the runtime computes, std::pow converted back to the type.
-inline int64_t pow(int64_t base, int64_t exponent) {
-    return static_cast<int64_t>(std::pow(base, exponent));
+/// `a floordiv b` (math:floor_div_* and math:floor_mod_*): the quotient rounded toward negative
+/// infinity and its remainder, which has the sign of the divisor. An unsigned width has no
+/// negative operand, so both are the plain division and remainder; a signed width moves a
+/// remainder whose sign differs from the divisor by one. Dividing by zero is DivisionByZero at
+/// `site`, and the smallest integer divided by -1 wraps as it does for `div`.
+template <std::integral T> T floorDiv(T a, T b, const Site &site) {
+    const T quotient = detail::divide(a, b, site);
+    if constexpr (std::is_signed_v<T>) {
+        const T remainder = detail::remainder(a, b, site);
+        if (remainder != T{0} && ((remainder < T{0}) != (b < T{0}))) {
+            return camel::utils::wrapSub(quotient, T{1});
+        }
+    }
+    return quotient;
+}
+template <std::integral T> T floorMod(T a, T b, const Site &site) {
+    const T remainder = detail::remainder(a, b, site);
+    if constexpr (std::is_signed_v<T>) {
+        if (remainder != T{0} && ((remainder < T{0}) != (b < T{0}))) {
+            return camel::utils::wrapAdd(remainder, b);
+        }
+    }
+    return remainder;
+}
+
+/// `a ^ b` (:op/pow_*): what the runtime computes. An integer power is repeated multiplication
+/// wrapping at the width, and `0 ^ -n` is DivisionByZero at `site` (operators/integers 2); the
+/// float forms are std::pow converted back to the type.
+inline int64_t pow(int64_t base, int64_t exponent, const Site &site) {
+    const std::optional<int64_t> result = camel::utils::intPow(base, exponent);
+    if (!result.has_value()) [[unlikely]] {
+        fault(site);
+    }
+    return *result;
+}
+template <std::integral T> T pow(T base, T exponent, const Site &site) {
+    const std::optional<T> result = camel::utils::intPow(base, exponent);
+    if (!result.has_value()) [[unlikely]] {
+        fault(site);
+    }
+    return *result;
 }
 inline double pow(double base, double exponent) { return std::pow(base, exponent); }
-template <std::same_as<int32_t> T> T pow(T base, T exponent) {
-    return static_cast<T>(std::pow(base, exponent));
-}
 template <std::same_as<float> T> T pow(T base, T exponent) {
     return static_cast<T>(std::pow(base, exponent));
 }
@@ -152,33 +196,33 @@ template <std::floating_point T> T ieeeMax(T a, T b) {
     return std::signbit(a) ? b : a;
 }
 
-/// `math::min` and `math::max` of two int32 or int64 values (math:min_i, math:min_l and their max
+/// `math::min` and `math::max` of two integer values (math:min_i, math:min_l and the other widths'
 /// forms): the smaller and the larger of the two. These are the plain comparison and not the IEEE
-/// one above, because neither type has a NaN to answer nor a signed zero to order -- the library
+/// one above, because no integer type has a NaN to answer nor a signed zero to order -- the library
 /// says the same thing of them (camel/core/math/minmax.h: the IEEE branch is for the floats, and
 /// the rest is `a < b ? b : a`).
-template <std::signed_integral T> T intMin(T a, T b) { return b < a ? b : a; }
+template <std::integral T> T intMin(T a, T b) { return b < a ? b : a; }
 
-template <std::signed_integral T> T intMax(T a, T b) { return a < b ? b : a; }
+template <std::integral T> T intMax(T a, T b) { return a < b ? b : a; }
 
-/// `math::abs` of an int32 or int64 value (math:abs_i, math:abs_l), the same function as the
-/// runtime's (camel/utils/int_div.h): the value with its sign cleared in two's complement, so the
-/// smallest integer comes back as itself -- which is what the interpreter answers, and what
-/// `stdlib/math.cml` reads to find that integer (`abs(a) < 0` in `gcd`).
+/// `math::abs` of an integer value (math:abs_i, math:abs_l and their other widths' forms), the
+/// same function as the runtime's (camel/utils/int_div.h): the value with its sign cleared in
+/// two's complement, so the smallest integer comes back as itself -- which is what the interpreter
+/// answers, and what `stdlib/math.cml` reads to find that integer (`abs(a) < 0` in `gcd`).
 using camel::utils::intAbs;
 
-/// `math::bit_and`, `math::bit_or` and `math::bit_xor` of two int32 or int64 values
-/// (math:bit_and_i, math:bit_or_l, ...): the two's complement of the same width, which is what the
-/// interpreter answers (modules/math/numeric.cpp, CAMEL_MATH_INTEGER). Written as the C++ operator
-/// on the two operands by the rule table, so no function is needed here.
+/// `math::bit_and`, `math::bit_or` and `math::bit_xor` of two integers (math:bit_and_i,
+/// math:bit_or_l, ...): the two's complement of the same width, which is what the interpreter
+/// answers (modules/math/numeric.cpp, CAMEL_MATH_INTEGER). Written as the C++ operator on the two
+/// operands by the rule table, so no function is needed here.
 
-/// `math::shl` and `math::shr` of an int32 or int64 value (math:shl_i, math:shr_l, ...): the count
-/// is the operator's one `with` argument, an integer, and a count outside 0..width-1 is a fault --
+/// `math::shl` and `math::shr` of an integer (math:shl_i, math:shr_l, ...): the count is the
+/// operator's one `with` argument, an integer, and a count outside 0..width-1 is a fault --
 /// the interpreter's refusal, `RuntimeDiag::InvalidArgument` naming the operator and the count
 /// (modules/math/numeric.cpp, shiftByWith). The shift itself is done on the unsigned value for the
 /// left one, so a bit shifted out is dropped rather than undefined behaviour, and on the signed
 /// value for the right one, which is the arithmetic shift the interpreter does.
-template <std::signed_integral T> T intShl(T x, int64_t count, const Site &site) {
+template <std::integral T> T intShl(T x, int64_t count, const Site &site) {
     constexpr int bits = static_cast<int>(sizeof(T) * 8);
     if (count < 0 || count >= bits) [[unlikely]] {
         fault(site, {std::to_string(count)});
@@ -187,12 +231,16 @@ template <std::signed_integral T> T intShl(T x, int64_t count, const Site &site)
     return static_cast<T>(static_cast<U>(x) << count);
 }
 
-template <std::signed_integral T> T intShr(T x, int64_t count, const Site &site) {
+template <std::integral T> T intShr(T x, int64_t count, const Site &site) {
     constexpr int bits = static_cast<int>(sizeof(T) * 8);
     if (count < 0 || count >= bits) [[unlikely]] {
         fault(site, {std::to_string(count)});
     }
-    return static_cast<T>(x >> count);
+    if constexpr (std::signed_integral<T>) {
+        return static_cast<T>(x >> count);
+    } else {
+        return static_cast<T>(static_cast<std::make_unsigned_t<T>>(x) >> count);
+    }
 }
 
 // ---- Number to number (std:op/ltoi, std:op/dtol, ...) ----

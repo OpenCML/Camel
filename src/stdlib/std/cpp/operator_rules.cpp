@@ -392,14 +392,17 @@ Rules buildRules() {
     Rules r;
 
     // ---- Arithmetic (ops.cpp: __builtin__add_ll__ ... __builtin__pow__) ----
-    for (const char *t : {"i", "l"}) {
+    // Every integer width has its own rule: `+`, `-`, `*`, unary `-` and bitwise `~` wrap or
+    // complement at that width, and the runtime helpers take both operands at that width (an infix
+    // expression would be promoted to `int` for the narrow widths).
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
         r[std::format("std:op/add_{}", t)] = runtimeFunction("add");
         r[std::format("std:op/sub_{}", t)] = runtimeFunction("sub");
         r[std::format("std:op/mul_{}", t)] = runtimeFunction("mul");
         r[std::format("std:op/neg_{}", t)] = runtimeFunction("neg");
         r[std::format("std:op/mod_{}", t)] =
             faultingFunction("mod", RuntimeDiag::DivisionByZero, 0);
-        r[std::format("std:op/inv_{}", t)] = prefix("~");
+        r[std::format("std:op/inv_{}", t)] = runtimeFunction("inv");
     }
     for (const char *t : {"f", "d"}) {
         r[std::format("std:op/add_{}", t)] = infix("+");
@@ -407,12 +410,15 @@ Rules buildRules() {
         r[std::format("std:op/mul_{}", t)] = infix("*");
         r[std::format("std:op/neg_{}", t)] = prefix("-");
     }
-    for (const char *t : {"i", "l"}) {
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
         // An integer division by zero is a fault; a float one is the IEEE division and cannot
-        // fault, so it takes no site (design principles 7.1).
+        // fault, so it takes no site (design principles 7.1). An integer power of a zero base
+        // with a negative exponent is the same division by zero (operators/integers section 2),
+        // so the integer power carries a site too.
         r[std::format("std:op/div_{}", t)] =
             faultingFunction("div", RuntimeDiag::DivisionByZero, 0);
-        r[std::format("std:op/pow_{}", t)] = runtimeFunction("pow");
+        r[std::format("std:op/pow_{}", t)] =
+            faultingFunction("pow", RuntimeDiag::DivisionByZero, 0);
     }
     for (const char *t : {"f", "d"}) {
         r[std::format("std:op/div_{}", t)] = runtimeFunction("div");
@@ -461,13 +467,13 @@ Rules buildRules() {
 
     // ---- Comparisons (ops.cpp: __builtin__eq__, __builtin__lt_s__, ...) ----
     // Floats compare as numbers (NaN equals nothing); strings by their bytes.
-    for (const char *t : {"i", "l", "f", "d", "s"}) {
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64", "f", "d", "s"}) {
         r[std::format("std:op/lt_{}", t)] = infix("<");
         r[std::format("std:op/le_{}", t)] = infix("<=");
         r[std::format("std:op/gt_{}", t)] = infix(">");
         r[std::format("std:op/ge_{}", t)] = infix(">=");
     }
-    for (const char *t : {"i", "l", "f", "d", "b", "s"}) {
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64", "f", "d", "b", "s"}) {
         r[std::format("std:op/eq_{}", t)] = infix("==");
     }
     r["std:op/eq"] = infix("==");
@@ -2038,7 +2044,7 @@ Rules buildRules() {
     // asking `abs(a) < 0` (stdlib/math.cml), so the answer is load-bearing. `std::abs` is
     // undefined there and the test that depends on it can be optimized away
     // (fault_gcd_overflow.cml: exit 0 where the interpreter refuses the value).
-    for (const char *t : {"i", "l"}) {
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
         r[std::format("math:abs_{}", t)] = runtimeFunction("intAbs");
     }
     for (const char *t : {"f", "d"}) {
@@ -2083,35 +2089,64 @@ Rules buildRules() {
     // The integers (math:min_i, math:min_l and their max forms): the library compares them the
     // plain way -- no NaN to answer, no signed zero to order (camel/core/math/minmax.h) -- and the
     // two values are the only answer either way, so this is not the IEEE pair above.
-    for (const char *t : {"i", "l"}) {
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
         r[std::format("math:min_{}", t)] = runtimeFunction("intMin");
         r[std::format("math:max_{}", t)] = runtimeFunction("intMax");
     }
     // The bit operations of the integers (math:bit_and_i, math:bit_or_l and the xor forms):
-    // two's complement of the operand's width, which the C++ infix operator of the same width
-    // answers on the same value (modules/math/numeric.cpp, CAMEL_MATH_INTEGER: `a & b` and its
-    // two neighbours on an Int32 or an Int64). Nothing is answered differently, so there is no
-    // fault and the expression is pure.
-    for (const char *t : {"i", "l"}) {
-        r[std::format("math:bit_and_{}", t)] = infix("&");
-        r[std::format("math:bit_or_{}", t)]  = infix("|");
-        r[std::format("math:bit_xor_{}", t)] = infix("^");
+    // two's complement of the operand's width, which the C++ operation on the same values answers
+    // once its result is converted back to that width (modules/math/numeric.cpp,
+    // CAMEL_MATH_INTEGER). The conversion matters for the unsigned widths: C++ promotes `u8(0) &
+    // x` to `int`, and the result is a value of the operand's type again. Nothing is answered
+    // differently, so there is no fault and the expression is pure.
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
+        for (const auto &[name, op] :
+             {std::pair{"bit_and", "&"}, std::pair{"bit_or", "|"}, std::pair{"bit_xor", "^"}}) {
+            r[std::format("math:{}_{}", name, t)] = {
+                [op = op](OperatorCall &c) -> std::optional<std::string> {
+                    return std::format(
+                        "static_cast<{}>({} {} {})",
+                        c.cppType(c.resultType()),
+                        c.norm(0).text,
+                        op,
+                        c.norm(1).text);
+                },
+                true};
+        }
+    }
+    // The quotient and remainder that round toward negative infinity (math:floor_div_i8,
+    // math:floor_mod_u64, ...): rt::floorDiv / rt::floorMod (camel/rt/num.h) compute them at the
+    // operand's width and raise the DivisionByZero report on a zero divisor, which is what the
+    // interpreter's __math_floor_div__ and __math_floor_mod__ answer.
+    for (const char *t : {"i", "l", "i8", "i16", "u8", "u16", "u32", "u64"}) {
+        r[std::format("math:floor_div_{}", t)] =
+            faultingFunction("floorDiv", RuntimeDiag::DivisionByZero, 0);
+        r[std::format("math:floor_mod_{}", t)] =
+            faultingFunction("floorMod", RuntimeDiag::DivisionByZero, 0);
     }
     // The shifts (math:shl_i, math:shr_l, ...): the count is the declaration's angle-bracket
     // argument, so it is the one `with` value, and a count outside 0..width-1 is a fault the
     // interpreter raises as InvalidArgument naming the operator and the count (modules/math/
     // numeric.cpp, shiftByWith). rt::intShl / rt::intShr (camel/rt/num.h) do the same shift --
-    // the left one through the unsigned value, the right one arithmetic -- and raise the same
-    // report, the count being the one value in it.
-    for (const char *t : {"i", "l"}) {
-        const bool wide = t[0] == 'l';
+    // the left one through the unsigned value, the right one arithmetic for a signed width and
+    // logical for an unsigned one -- and raise the same report, the count being the one value in
+    // it.
+    for (const auto &[t, width] :
+         {std::pair{"i", 32},
+          std::pair{"l", 64},
+          std::pair{"i8", 8},
+          std::pair{"i16", 16},
+          std::pair{"u8", 8},
+          std::pair{"u16", 16},
+          std::pair{"u32", 32},
+          std::pair{"u64", 64}}) {
         for (const bool left : {true, false}) {
             const char *name       = left ? "shl" : "shr";
             const std::string what = std::format(
                 "the shift count {} is not in 0..{} for a {}-bit integer",
                 SiteTable::valueMark(0),
-                wide ? 63 : 31,
-                wide ? 64 : 32);
+                width - 1,
+                width);
             r[std::format("math:{}_{}", name, t)] = {
                 [name, what](OperatorCall &c) -> std::optional<std::string> {
                     return std::format(

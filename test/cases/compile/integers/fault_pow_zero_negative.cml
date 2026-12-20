@@ -1,0 +1,10 @@
+// A zero base with a negative exponent is a division by zero: the exponent is a value, so the
+// fault is raised at the operator when the program reaches it.
+
+func main() sync {
+    let z: i8 = 0
+    let n: i8 = -1
+    println('before')
+    println(z ^ n)
+    println('after')
+}

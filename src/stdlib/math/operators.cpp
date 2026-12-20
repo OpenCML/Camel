@@ -94,10 +94,22 @@ slot_t __math_abs_f6__(ArgsView &, ArgsView &norm, Context &) { return halfAbs<F
 
 slot_t __math_abs__(ArgsView &with, ArgsView &norm, Context &ctx) {
     switch (norm.code(0)) {
+    case TypeCode::Int8:
+        return toSlot(intAbs(norm.get<Int8>(0)));
+    case TypeCode::Int16:
+        return toSlot(intAbs(norm.get<Int16>(0)));
     case TypeCode::Int32:
         return toSlot(intAbs(norm.get<Int32>(0)));
     case TypeCode::Int64:
         return toSlot(intAbs(norm.get<Int64>(0)));
+    case TypeCode::UInt8:
+        return toSlot(intAbs(norm.get<UInt8>(0)));
+    case TypeCode::UInt16:
+        return toSlot(intAbs(norm.get<UInt16>(0)));
+    case TypeCode::UInt32:
+        return toSlot(intAbs(norm.get<UInt32>(0)));
+    case TypeCode::UInt64:
+        return toSlot(intAbs(norm.get<UInt64>(0)));
     case TypeCode::Float32:
         return toSlot(std::fabs(norm.get<Float32>(0)));
     case TypeCode::Float64:
@@ -240,20 +252,42 @@ slot_t __math_sqrt__(ArgsView &with, ArgsView &norm, Context &ctx) {
 
 std::unordered_map<std::string, operator_t> getMathOpsMap() {
     std::unordered_map<std::string, operator_t> ops = getMathNumericOpsMap();
-    ops.merge(std::unordered_map<std::string, operator_t>{
-        {"abs_i", __math_abs__},     {"abs_l", __math_abs__},     {"abs_f", __math_abs__},
-        {"abs_d", __math_abs__},     {"abs_c", __math_abs__},     {"abs_z", __math_abs__},
-        // `abs` over the two reduced-precision floating types: the sign cleared
-        // on the value the operand widens to, stored back once (an exact operation; numeric.cpp).
-        {"abs_bf", __math_abs_bf__}, {"abs_f6", __math_abs_f6__},
-        {"exp_f", __math_exp__},     {"exp_d", __math_exp__},     {"exp_c", __math_exp__},
-        {"exp_z", __math_exp__},
-        {"round_f", __math_round__}, {"round_d", __math_round__}, {"ceil_f", __math_ceil__},
-        {"ceil_d", __math_ceil__},   {"floor_f", __math_floor__}, {"floor_d", __math_floor__},
-        {"sqrt", __math_sqrt__},
-        {"re_c", __math_re__},   {"re_z", __math_re__},
-        {"im_c", __math_im__},   {"im_z", __math_im__},
-        {"conj_c", __math_conj__}, {"conj_z", __math_conj__},
-    });
+    ops.merge(
+        std::unordered_map<std::string, operator_t>{
+            {"abs_i", __math_abs__},
+            {"abs_l", __math_abs__},
+            {"abs_i8", __math_abs__},
+            {"abs_i16", __math_abs__},
+            {"abs_u8", __math_abs__},
+            {"abs_u16", __math_abs__},
+            {"abs_u32", __math_abs__},
+            {"abs_u64", __math_abs__},
+            {"abs_f", __math_abs__},
+            {"abs_d", __math_abs__},
+            {"abs_c", __math_abs__},
+            {"abs_z", __math_abs__},
+            // `abs` over the two reduced-precision floating types: the sign cleared
+            // on the value the operand widens to, stored back once (an exact operation;
+            // numeric.cpp).
+            {"abs_bf", __math_abs_bf__},
+            {"abs_f6", __math_abs_f6__},
+            {"exp_f", __math_exp__},
+            {"exp_d", __math_exp__},
+            {"exp_c", __math_exp__},
+            {"exp_z", __math_exp__},
+            {"round_f", __math_round__},
+            {"round_d", __math_round__},
+            {"ceil_f", __math_ceil__},
+            {"ceil_d", __math_ceil__},
+            {"floor_f", __math_floor__},
+            {"floor_d", __math_floor__},
+            {"sqrt", __math_sqrt__},
+            {"re_c", __math_re__},
+            {"re_z", __math_re__},
+            {"im_c", __math_im__},
+            {"im_z", __math_im__},
+            {"conj_c", __math_conj__},
+            {"conj_z", __math_conj__},
+        });
     return ops;
 }

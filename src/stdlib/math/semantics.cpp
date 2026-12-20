@@ -68,6 +68,19 @@ struct FloatType {
 };
 constexpr FloatType kFloatTypes[] = {{"_f", TypeCode::Float32}, {"_d", TypeCode::Float64}};
 
+/// The eight integer widths (`operators/integers` section 1), under the on-disk names of their
+/// operators.
+constexpr FloatType kIntegerTypes[] = {
+    {"_i8", TypeCode::Int8},
+    {"_i16", TypeCode::Int16},
+    {"_i", TypeCode::Int32},
+    {"_l", TypeCode::Int64},
+    {"_u8", TypeCode::UInt8},
+    {"_u16", TypeCode::UInt16},
+    {"_u32", TypeCode::UInt32},
+    {"_u64", TypeCode::UInt64},
+};
+
 /// The two reduced-precision floating types, under the on-disk names of their operators (`_bf` is
 /// bf16 and `_f6` is f16: `b` is already bool). They are declared the same way as the float
 /// widths where the operation is theirs at all, which is `min`, `max` and `abs`.
@@ -144,11 +157,12 @@ template <class Make> void forFloatWidths(std::string_view name, Make make) {
     }
 }
 
-/// Declares `name` for the integer widths only.
+/// Declares `name` for the eight integer widths only.
 template <class Make>
 void forIntegerWidths(std::string_view name, Make make, RangeTransfer range = RangeTransfer::None) {
-    declare(std::string("math:") + std::string(name) + "_i", make(), range);
-    declare(std::string("math:") + std::string(name) + "_l", make(), range);
+    for (const FloatType &type : kIntegerTypes) {
+        declare(std::string("math:") + std::string(name) + type.suffix, make(), range);
+    }
 }
 
 // ---- The bounded functions ------------------------------------------------------------------
@@ -289,34 +303,22 @@ void declareElementaryFunctions() {
                 "x with its fractional part removed, as a float; NaN and +-inf are unchanged and "
                 "+-0 are preserved"));
     }
-    // abs, min, max and sign are overloaded over the four numeric types.
-    declare(
-        "math:abs_i",
-        exactInteger(
-            "|x|: the sign cleared; the smallest integer is its own absolute value, because the "
-            "negation wraps, as it does in `-x`"),
+    // abs, min, max and sign are overloaded over every integer width.
+    forIntegerWidths(
+        "abs",
+        [] {
+            return exactInteger(
+                "|x|: the sign cleared; the smallest integer is its own absolute value, because "
+                "the negation wraps, as it does in `-x`");
+        },
         RangeTransfer::Abs);
-    declare(
-        "math:abs_l",
-        exactInteger(
-            "|x|: the sign cleared; the smallest integer is its own absolute value, because the "
-            "negation wraps, as it does in `-x`"),
-        RangeTransfer::Abs);
-    declare(
-        "math:min_i",
-        exactInteger("the smaller of two integers (equal values are the same)"),
+    forIntegerWidths(
+        "min",
+        [] { return exactInteger("the smaller of two integers (equal values are the same)"); },
         RangeTransfer::Min);
-    declare(
-        "math:min_l",
-        exactInteger("the smaller of two integers (equal values are the same)"),
-        RangeTransfer::Min);
-    declare(
-        "math:max_i",
-        exactInteger("the larger of two integers (equal values are the same)"),
-        RangeTransfer::Max);
-    declare(
-        "math:max_l",
-        exactInteger("the larger of two integers (equal values are the same)"),
+    forIntegerWidths(
+        "max",
+        [] { return exactInteger("the larger of two integers (equal values are the same)"); },
         RangeTransfer::Max);
     // min and max also take the other ordered types: strings by their bytes and bools with false
     // below true. Comparing and returning an operand is not arithmetic.
@@ -328,8 +330,9 @@ void declareElementaryFunctions() {
         exactInteger("the larger of two strings by their bytes (a proper prefix comes first)"));
     declare("math:min_b", exactInteger("the smaller of two bools, false below true"));
     declare("math:max_b", exactInteger("the larger of two bools, false below true"));
-    declare("math:sign_i", exactInteger("-1, 0 or +1 by the sign of x; -0 does not exist here"));
-    declare("math:sign_l", exactInteger("-1, 0 or +1 by the sign of x; -0 does not exist here"));
+    forIntegerWidths("sign", [] {
+        return exactInteger("-1, 0 or +1 by the sign of x; -0 does not exist here");
+    });
 
     for (const FloatType &type : kFloatTypes) {
         // min and max are IEEE 754-2019 minimum and maximum (design principles 7.7).
@@ -501,7 +504,15 @@ void declareIntegerFunctions() {
         [] { return exactInteger("x ^ y, two's complement"); },
         RangeTransfer::BitXor);
     // The same two with the count in angle brackets, one operator per width.
-    for (const char *name : {"math:shl_i", "math:shl_l"}) {
+    for (const char *name :
+         {"math:shl_i",
+          "math:shl_l",
+          "math:shl_i8",
+          "math:shl_i16",
+          "math:shl_u8",
+          "math:shl_u16",
+          "math:shl_u32",
+          "math:shl_u64"}) {
         declare(
             name,
             exactInteger(
@@ -509,12 +520,20 @@ void declareIntegerFunctions() {
                 "count outside 0..width-1 is a fault"),
             RangeTransfer::Shl);
     }
-    for (const char *name : {"math:shr_i", "math:shr_l"}) {
+    for (const char *name :
+         {"math:shr_i",
+          "math:shr_l",
+          "math:shr_i8",
+          "math:shr_i16",
+          "math:shr_u8",
+          "math:shr_u16",
+          "math:shr_u32",
+          "math:shr_u64"}) {
         declare(
             name,
             exactInteger(
-                "x >> count, arithmetic (the sign bit is copied in); a count outside 0..width-1 is "
-                "a fault"),
+                "x >> count: arithmetic for a signed x (the sign bit is copied in), logical for an "
+                "unsigned x (zeros come in); a count outside 0..width-1 is a fault"),
             RangeTransfer::Shr);
     }
     // The floor pair (design principles 5.1): the quotient rounded towards negative infinity and

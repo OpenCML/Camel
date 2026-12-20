@@ -1,0 +1,55 @@
+// The arithmetic of the eight integer widths wraps at its width and truncates `/` and `%` toward
+// zero: a value one past the top comes back at the bottom, the smallest signed value negated,
+// multiplied by -1 or divided by -1 is itself, an unsigned negation wraps, and a compound
+// assignment has its operator's wrapping. The negative exponent of a power is the truncated
+// quotient of one by the positive power; `2 ^ -1` is the constant 0.
+
+func main() sync {
+    let top8: i8 = 127
+    let bottom8: i8 = -128
+    let top16: i16 = 32767
+    let bottom16: i16 = -32768
+    let top32: i32 = 2147483647
+    let bottom32: i32 = -2147483648
+    let top: int = 9223372036854775807
+    let bottom: int = -9223372036854775807 - 1
+    let max8: u8 = 255
+    let max16: u16 = 65535
+    let max32: u32 = 4294967295
+    let max64: u64 = 18446744073709551615
+
+    println(top8 + i8(1), bottom8 - i8(1), bottom8 * i8(-1), bottom8 / i8(-1), bottom8 % i8(-1), -bottom8)
+    println(top16 + i16(1), bottom16 - i16(1), bottom16 * i16(-1), bottom16 / i16(-1), bottom16 % i16(-1), -bottom16)
+    println(top32 + i32(1), bottom32 - i32(1), bottom32 * i32(-1), bottom32 / i32(-1), bottom32 % i32(-1), -bottom32)
+    println(top + 1, bottom - 1, bottom * -1, bottom / -1, bottom % -1, -bottom)
+    println(max8 + u8(1), u8(0) - u8(1), max8 * u8(2), u8(200) * u8(2), max8 / u8(2), max8 % u8(2), -u8(1))
+    println(max16 + u16(1), u16(0) - u16(1), max16 * u16(2), max16 / u16(2), max16 % u16(2), -u16(1))
+    println(max32 + u32(1), u32(0) - u32(1), max32 * u32(2), max32 / u32(2), max32 % u32(2), -u32(1))
+    println(max64 + u64(1), u64(0) - u64(1), max64 * u64(2), max64 / u64(2), max64 % u64(2), -u64(1))
+
+    println(i8(-7) / i8(2), i8(-7) % i8(2), i8(7) / i8(-2), i8(7) % i8(-2), i16(-7) / i16(2), i32(-7) % i32(2))
+    println(~i8(0), ~u8(0), ~i16(0), ~u16(0), ~u32(0), ~u64(0))
+    println(i8(-1) < i8(0), u8(255) > u8(0), max64 > u64(0), i16(-32768) == i16(-32768), u32(1) != u32(2))
+
+    let two8: i8 = 2
+    let seven8: i8 = 7
+    let one8: i8 = 1
+    let neg1: i8 = -1
+    let neg2: i8 = -2
+    println(two8 ^ seven8, u8(2) ^ u8(8), i8(-2) ^ i8(3), i16(2) ^ i16(15), u32(2) ^ u32(31), u64(2) ^ u64(63))
+    println(two8 ^ neg1, one8 ^ neg1, neg1 ^ neg1, neg1 ^ neg2, i8(3) ^ neg1, 2 ^ -1)
+
+    var x: i8 = 127
+    x += i8(1)
+    var y: i8 = -128
+    y /= i8(-1)
+    var z: u8 = 200
+    z *= u8(2)
+    var w: u8 = 2
+    w ^= u8(8)
+    var v: i8 = 7
+    v %= i8(-2)
+    var u: i8 = -128
+    u -= i8(1)
+    println(x, y, z, w, v, u)
+}

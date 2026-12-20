@@ -17,6 +17,12 @@ help: Check the number and types of arguments to ensure they match one of the av
           <std:op/add_bytes>: (Bytes, Bytes) => Bytes
           <std:op/add_c>: (c64, c64) => c64
           <std:op/add_z>: (c128, c128) => c128
+          <std:op/add_i8>: (i8, i8) => i8
+          <std:op/add_i16>: (i16, i16) => i16
+          <std:op/add_u8>: (u8, u8) => u8
+          <std:op/add_u16>: (u16, u16) => u16
+          <std:op/add_u32>: (u32, u32) => u32
+          <std:op/add_u64>: (u64, u64) => u64
           <std:op/add_bf>: (bf16, bf16) => bf16
           <std:op/add_f6>: (f16, f16) => f16
 
@@ -39,6 +45,12 @@ help: Check the number and types of arguments to ensure they match one of the av
           <std:op/add_bytes>: (Bytes, Bytes) => Bytes
           <std:op/add_c>: (c64, c64) => c64
           <std:op/add_z>: (c128, c128) => c128
+          <std:op/add_i8>: (i8, i8) => i8
+          <std:op/add_i16>: (i16, i16) => i16
+          <std:op/add_u8>: (u8, u8) => u8
+          <std:op/add_u16>: (u16, u16) => u16
+          <std:op/add_u32>: (u32, u32) => u32
+          <std:op/add_u64>: (u64, u64) => u64
           <std:op/add_bf>: (bf16, bf16) => bf16
           <std:op/add_f6>: (f16, f16) => f16
 

@@ -154,6 +154,34 @@ resolver_ptr_t withStaticResult(resolver_ptr_t resolver, ResolverWithStaticsFunc
             StaticFuncTypeResolver::create({}, {{Type::Float16(), false}}, Type::Float16())        \
     }
 
+/// The six added integer widths, each with the rule of the operator group (`operators/integers`
+/// section 2): one type list, so the groups below cannot give one width an arm another lacks.
+#define CAMEL_SMALL_INT_TYPES(X, STEM)                                                             \
+    X(STEM, "i8", Type::Int8()), X(STEM, "i16", Type::Int16()), X(STEM, "u8", Type::UInt8()),      \
+        X(STEM, "u16", Type::UInt16()), X(STEM, "u32", Type::UInt32()),                            \
+        X(STEM, "u64", Type::UInt64())
+
+/// A binary operator of a group: both operands are the type and so is the result.
+#define CAMEL_SMALL_INT_BINARY_ONE(STEM, TOKEN, TYPE)                                              \
+    {"std:op/" STEM "_" TOKEN,                                                                     \
+     StaticFuncTypeResolver::create({}, {{TYPE, false}, {TYPE, false}}, TYPE)}
+#define CAMEL_SMALL_INT_BINARY(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_BINARY_ONE, STEM)
+/// A comparing operator of a group: the operands are the type, the result is bool.
+#define CAMEL_SMALL_INT_COMPARE_ONE(STEM, TOKEN, TYPE)                                             \
+    {"std:op/" STEM "_" TOKEN,                                                                     \
+     StaticFuncTypeResolver::create({}, {{TYPE, false}, {TYPE, false}}, Type::Bool())}
+#define CAMEL_SMALL_INT_COMPARE(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_COMPARE_ONE, STEM)
+/// A compound assignment of a group: the target is the type and keeps it, the value is the type,
+/// and what the write gives is the version of the variable: the cell itself.
+#define CAMEL_SMALL_INT_ASSIGN_ONE(STEM, TOKEN, TYPE)                                              \
+    {"std:op/" STEM "_" TOKEN,                                                                     \
+     StaticFuncTypeResolver::create({}, {{TYPE, true}, {TYPE, false}}, TupleType::cell(TYPE))}
+#define CAMEL_SMALL_INT_ASSIGN(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_ASSIGN_ONE, STEM)
+/// A unary operator of a group (`-x`): the operand is the type and so is the result.
+#define CAMEL_SMALL_INT_UNARY_ONE(STEM, TOKEN, TYPE)                                               \
+    {"std:op/" STEM "_" TOKEN, StaticFuncTypeResolver::create({}, {{TYPE, false}}, TYPE)}
+#define CAMEL_SMALL_INT_UNARY(STEM) CAMEL_SMALL_INT_TYPES(CAMEL_SMALL_INT_UNARY_ONE, STEM)
+
 /**
  * The static checks of a subscript on an array (design principles 3.9 and 5.4; the "越界" rule of
  * docs/design-principles.cn.md: where the compiler can know the length — a fixed-length type is
@@ -948,6 +976,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         TupleType::cell(Type::Complex128())),
                 },
                 // bf16 and f16: `acc += x` on one of them (design principles 7.3).
+                CAMEL_SMALL_INT_ASSIGN("assn_add"),
                 CAMEL_HALF_ASSIGN("assn_add"),
             }),
         OperatorGroup::create(
@@ -995,6 +1024,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
+                CAMEL_SMALL_INT_ASSIGN("assn_sub"),
                 CAMEL_HALF_ASSIGN("assn_sub"),
             }),
         OperatorGroup::create(
@@ -1042,6 +1072,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
+                CAMEL_SMALL_INT_ASSIGN("assn_mul"),
                 CAMEL_HALF_ASSIGN("assn_mul"),
             }),
         OperatorGroup::create(
@@ -1089,6 +1120,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), true}, {Type::Complex128(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
+                CAMEL_SMALL_INT_ASSIGN("assn_div"),
                 CAMEL_HALF_ASSIGN("assn_div"),
             }),
         OperatorGroup::create(
@@ -1108,6 +1140,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Int64(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Int64())),
                 },
+                CAMEL_SMALL_INT_ASSIGN("assn_mod"),
             }),
         // No built-in type has `@`; a module that has it (tensor) provides `@=` or it is rejected.
         OperatorGroup::create("__assn_mat__", {}),
@@ -1184,6 +1217,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), true}, {Type::Int64(), false}},
                         TupleType::cell(Type::Complex128())),
                 },
+                CAMEL_SMALL_INT_ASSIGN("assn_pow"),
                 CAMEL_HALF_ASSIGN("assn_pow"),
             }),
         OperatorGroup::create(
@@ -1324,6 +1358,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                             return Type::Bool();
                         }),
                 },
+                CAMEL_SMALL_INT_COMPARE("eq"),
                 CAMEL_HALF_COMPARE("eq"),
             }),
         OperatorGroup::create(
@@ -1411,6 +1446,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::Bool()),
                 },
+                CAMEL_SMALL_INT_COMPARE("lt"),
                 CAMEL_HALF_COMPARE("lt"),
             }),
         OperatorGroup::create(
@@ -1451,6 +1487,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::Bool()),
                 },
+                CAMEL_SMALL_INT_COMPARE("le"),
                 CAMEL_HALF_COMPARE("le"),
             }),
         OperatorGroup::create(
@@ -1491,6 +1528,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::Bool()),
                 },
+                CAMEL_SMALL_INT_COMPARE("gt"),
                 CAMEL_HALF_COMPARE("gt"),
             }),
         OperatorGroup::create(
@@ -1531,6 +1569,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::String(), false}, {Type::String(), false}},
                         Type::Bool()),
                 },
+                CAMEL_SMALL_INT_COMPARE("ge"),
                 CAMEL_HALF_COMPARE("ge"),
             }),
         // ======= Arithmetic operators =======
@@ -1593,6 +1632,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_BINARY("add"),
                 CAMEL_HALF_BINARY("add"),
             }),
         OperatorGroup::create(
@@ -1640,6 +1680,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_BINARY("sub"),
                 CAMEL_HALF_BINARY("sub"),
             }),
         OperatorGroup::create(
@@ -1687,6 +1728,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_BINARY("mul"),
                 CAMEL_HALF_BINARY("mul"),
             }),
         OperatorGroup::create(
@@ -1734,6 +1776,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}, {Type::Complex128(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_BINARY("div"),
                 CAMEL_HALF_BINARY("div"),
             }),
         OperatorGroup::create(
@@ -1753,6 +1796,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Int64(), false}, {Type::Int64(), false}},
                         Type::Int64()),
                 },
+                CAMEL_SMALL_INT_BINARY("mod"),
             }),
         OperatorGroup::create(
             "__pow__",
@@ -1830,6 +1874,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}, {Type::Int64(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_BINARY("pow"),
                 CAMEL_HALF_BINARY("pow"),
             }),
         OperatorGroup::create("__mat__", {}),
@@ -1952,6 +1997,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                         {{Type::Complex128(), false}},
                         Type::Complex128()),
                 },
+                CAMEL_SMALL_INT_UNARY("neg"),
                 CAMEL_HALF_UNARY("neg"),
             }),
         OperatorGroup::create(
@@ -1965,6 +2011,7 @@ std::vector<oper_group_ptr_t> getGlobalOperatorGroups() {
                     "std:op/inv_l",
                     StaticFuncTypeResolver::create({}, {{Type::Int64(), false}}, Type::Int64()),
                 },
+                CAMEL_SMALL_INT_UNARY("inv"),
             }),
         // ======= IO (built-in input/print/println/eprintln) ======
         // The rules of `print` are the declarations of stdlib/prelude.cml.

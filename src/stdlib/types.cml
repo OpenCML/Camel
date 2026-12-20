@@ -325,12 +325,13 @@ export func is_same::<T, U>() => bool {
     }
 }
 
-/// True when `T` is an integer type (`int` is 64-bit, `i32` is 32-bit).
+/// True when `T` is an integer type: the signed and unsigned widths `i8`, `i16`, `i32`, `i64`
+/// (spelled `int`), `u8`, `u16`, `u32` and `u64`.
 /// @example is_integer::<int>()    // true
 /// @example is_integer::<float>()    // false
 export func is_integer::<T>() => bool {
     return match type T {
-        case int | i32 => true
+        case int | i32 | i8 | i16 | u8 | u16 | u32 | u64 => true
         case _ => false
     }
 }

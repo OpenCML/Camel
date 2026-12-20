@@ -1,0 +1,4 @@
+# The eight integer widths through std::cpp, built and run and compared with std::fvm (standard
+# output and exit code). Read by test/tools/cppexec/run.py --expect, which the integer-widths
+# entry of test/plans/feat/trans/cpp.plan.toml runs.
+test/cases/trans/cpp/integer_widths.cml

@@ -2,7 +2,7 @@ id = "compile.integer_widths"
 order = 1019
 tier = "feat"
 tags = ["feat", "compile", "integers"]
-desc = "The eight integer widths and the conversion table (design `operators/integers` 1, 4, 5, 7): literals take the expected type, conversion functions and `as` are one conversion and one range check, and a value that does not fit fails with the located fault its type pair declares."
+desc = "The eight integer widths (design `operators/integers` 1, 2, 4, 5, 7): literals take the expected type, conversion functions and `as` are one conversion and one range check, arithmetic wraps at its width and power takes a negative exponent, and the bit, shift, floor and absolute-value operations answer for every width."
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
@@ -132,3 +132,121 @@ expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
 expect_diagnostic_line = 4
 expect_diagnostic_column = 18
 expect_output_contains = ["'18446744073709551616'", "out of range (-9223372036854775808 to 9223372036854775807)"]
+
+# Arithmetic at every width (design `operators/integers` 2): wrapping, truncating division and
+# remainder, power with a negative exponent, integer bit operations, comparisons, and the compound
+# assignments. Every back end must agree.
+
+[[tests]]
+name = "integers.arithmetic_wrap"
+desc = "The eight widths wrap on `+`, `-`, `*`, unary `-` and `^`; `/` and `%` truncate toward zero, and the smallest signed value negated, multiplied by -1 or divided by -1 is itself; a negative exponent of a power is the truncated quotient, so `2 ^ -1` is the constant 0; `~` and comparisons keep the width; `+=`, `-=`, `*=`, `/=`, `%=` and `^=` have the same wrapping (design `operators/integers` 2)."
+kind = "behavior"
+case = "../../../cases/compile/integers/arithmetic_wrap.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["Error", "Warn"]
+expect_stdout_exact = "-128 127 -128 -128 0 -128\n-32768 32767 -32768 -32768 0 -32768\n-2147483648 2147483647 -2147483648 -2147483648 0 -2147483648\n-9223372036854775808 9223372036854775807 -9223372036854775808 -9223372036854775808 0 -9223372036854775808\n0 255 254 144 127 1 255\n0 65535 65534 32767 1 65535\n0 4294967295 4294967294 2147483647 1 4294967295\n0 18446744073709551615 18446744073709551614 9223372036854775807 1 18446744073709551615\n-3 -1 -3 1 -3 -1\n-1 255 -1 65535 4294967295 18446744073709551615\ntrue true true true true\n-128 0 -8 -32768 2147483648 9223372036854775808\n0 1 -1 1 0 0\n-128 -128 144 0 1 127\n"
+
+[[tests]]
+name = "integers.math_widths"
+desc = "The integer bit operations, shifts, `floor_div` and `floor_mod`, `abs`, `sign`, `min` and `max` answer for the six added widths: signed right shift fills with the sign, unsigned shifts fill with zero and use the width's count bound, the floor pair rounds toward negative infinity, an unsigned absolute value is itself and its sign is 0 or 1, and gcd works at the added widths (design `operators/integers` 2)."
+kind = "behavior"
+case = "../../../cases/compile/integers/math_widths.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["Error", "Warn"]
+expect_stdout_exact = "8 14 6\n127 -256 3\n-1 255 -1 65535 4294967295 18446744073709551615\n-128 -32768 2147483648 9223372036854775808\n-1 -1 1 1\n-4 1\n3 -1\n3 1 9223372036854775807\n-128 -32768 5 7 4294967295 9\n-1 0 0 1 1 0\n-5 65535 -3 5\n6 6 7\n"
+
+# A zero base with a negative exponent is a DivisionByZero at the operator (design
+# `operators/integers` 2); it is not folded.
+
+[[tests]]
+name = "integers.pow_zero_negative"
+desc = "`0 ^ -1` with both operands as values is a run-time DivisionByZero at `^`, after the output written before it (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_pow_zero_negative.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 15
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+expect_output_not_contains = ["after"]
+
+[[tests]]
+name = "integers.div_zero"
+desc = "`/` by zero on an added unsigned width is a run-time DivisionByZero at `/` (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_div_zero.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 15
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "integers.mod_zero"
+desc = "`%` by zero on an added signed width is a run-time DivisionByZero at `%` (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_mod_zero.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::DivisionByZero"
+expect_diagnostic_line = 8
+expect_diagnostic_column = 15
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Attempted division by zero"]
+
+[[tests]]
+name = "integers.shift_count"
+desc = "A shift count at the width of the shifted type is an InvalidArgument; the count bound is the width's own, so 16 is outside 0..15 for u16 (design `operators/integers` 2)."
+kind = "negative"
+case = "../../../cases/compile/integers/fault_shift_count.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidArgument"
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Invalid argument of 'math.shl': the shift count 16 is not in 0..15 for a 16-bit integer"]
+
+# A constant expression that can only fault is warned about and left to the run (design principles
+# 3.9); `0 ^ -1` is such an expression.
+
+[[tests]]
+name = "integers.constant_pow_zero_negative"
+desc = "`0 ^ -1` is left by `opt::fold` with a ConstantExpressionFaults warning at `^`, and the run faults with DivisionByZero at the same place (design principles 3.9, `operators/integers` 2)."
+kind = "behavior"
+case = "../../../cases/compile/integers/constant_pow_zero_negative.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "opt::fold", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+verify_script = """
+assert(input.exit_code === 1, 'the run faults: ' + input.exit_code)
+assert(input.normalized.stdout === '', 'nothing is printed: ' + JSON.stringify(input.normalized.stdout))
+assert(input.stderr.includes('RuntimeDiag::ConstantExpressionFaults'), 'the fold warns: ' + input.stderr)
+assert(input.stderr.includes('RuntimeDiag::DivisionByZero'), 'the run faults: ' + input.stderr)
+assert(input.stderr.includes('6:15'), 'both reports point at ^: ' + input.stderr)
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths", "normalize_origins"]

@@ -97,12 +97,36 @@ template <typename T> T signOf(T x) {
 #define CAMEL_MATH_NUMERIC(NAME, EXPR)                                                             \
     slot_t __math_##NAME##__(ArgsView &, ArgsView &norm, Context &) {                              \
         switch (norm.code(0)) {                                                                    \
+        case TypeCode::Int8: {                                                                     \
+            using T = Int8;                                                                        \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::Int16: {                                                                    \
+            using T = Int16;                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
         case TypeCode::Int32: {                                                                    \
             using T = Int32;                                                                       \
             return toSlot(static_cast<T>(EXPR));                                                   \
         }                                                                                          \
         case TypeCode::Int64: {                                                                    \
             using T = Int64;                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt8: {                                                                    \
+            using T = UInt8;                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt16: {                                                                   \
+            using T = UInt16;                                                                      \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt32: {                                                                   \
+            using T = UInt32;                                                                      \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt64: {                                                                   \
+            using T = UInt64;                                                                      \
             return toSlot(static_cast<T>(EXPR));                                                   \
         }                                                                                          \
         case TypeCode::Float32: {                                                                  \
@@ -130,6 +154,30 @@ slot_t minOrMax(ArgsView &norm, bool minimum) {
     }
     case TypeCode::Int64: {
         const Int64 a = norm.get<Int64>(0), b = norm.get<Int64>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::Int8: {
+        const Int8 a = norm.get<Int8>(0), b = norm.get<Int8>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::Int16: {
+        const Int16 a = norm.get<Int16>(0), b = norm.get<Int16>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::UInt8: {
+        const UInt8 a = norm.get<UInt8>(0), b = norm.get<UInt8>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::UInt16: {
+        const UInt16 a = norm.get<UInt16>(0), b = norm.get<UInt16>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::UInt32: {
+        const UInt32 a = norm.get<UInt32>(0), b = norm.get<UInt32>(1);
+        return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
+    }
+    case TypeCode::UInt64: {
+        const UInt64 a = norm.get<UInt64>(0), b = norm.get<UInt64>(1);
         return toSlot(minimum ? minOf(a, b) : maxOf(a, b));
     }
     case TypeCode::Float32: {
@@ -172,6 +220,14 @@ CAMEL_MATH_NUMERIC(sign, signOf<T>(norm.get<T>(0)))
 #define CAMEL_MATH_INTEGER(NAME, EXPR)                                                             \
     slot_t __math_##NAME##__(ArgsView &, ArgsView &norm, Context &) {                              \
         switch (norm.code(0)) {                                                                    \
+        case TypeCode::Int8: {                                                                     \
+            using T = Int8;                                                                        \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::Int16: {                                                                    \
+            using T = Int16;                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
         case TypeCode::Int32: {                                                                    \
             using T = Int32;                                                                       \
             using U = uint32_t;                                                                    \
@@ -182,6 +238,22 @@ CAMEL_MATH_NUMERIC(sign, signOf<T>(norm.get<T>(0)))
             using T = Int64;                                                                       \
             using U = uint64_t;                                                                    \
             (void)sizeof(U);                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt8: {                                                                    \
+            using T = UInt8;                                                                       \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt16: {                                                                   \
+            using T = UInt16;                                                                      \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt32: {                                                                   \
+            using T = UInt32;                                                                      \
+            return toSlot(static_cast<T>(EXPR));                                                   \
+        }                                                                                          \
+        case TypeCode::UInt64: {                                                                   \
+            using T = UInt64;                                                                      \
             return toSlot(static_cast<T>(EXPR));                                                   \
         }                                                                                          \
         default:                                                                                   \
@@ -226,6 +298,31 @@ slot_t __math_shr_l__(ArgsView &with, ArgsView &norm, Context &) {
     return shiftByWith<Int64>(false, "shr", with, norm);
 }
 
+// The six added widths share one dispatcher per direction: the count and the fault depend on the
+// width, which the type selects.
+#define CAMEL_MATH_SHIFT_ADDED(NAME, LEFT)                                                         \
+    slot_t __math_##NAME##_int__(ArgsView &with, ArgsView &norm, Context &) {                      \
+        switch (norm.code(0)) {                                                                    \
+        case TypeCode::Int8:                                                                       \
+            return shiftByWith<Int8>(LEFT, #NAME, with, norm);                                     \
+        case TypeCode::Int16:                                                                      \
+            return shiftByWith<Int16>(LEFT, #NAME, with, norm);                                    \
+        case TypeCode::UInt8:                                                                      \
+            return shiftByWith<UInt8>(LEFT, #NAME, with, norm);                                    \
+        case TypeCode::UInt16:                                                                     \
+            return shiftByWith<UInt16>(LEFT, #NAME, with, norm);                                   \
+        case TypeCode::UInt32:                                                                     \
+            return shiftByWith<UInt32>(LEFT, #NAME, with, norm);                                   \
+        case TypeCode::UInt64:                                                                     \
+            return shiftByWith<UInt64>(LEFT, #NAME, with, norm);                                   \
+        default:                                                                                   \
+            unsupported(#NAME, norm.code(0), "an integer");                                        \
+        }                                                                                          \
+    }
+CAMEL_MATH_SHIFT_ADDED(shl, true)
+CAMEL_MATH_SHIFT_ADDED(shr, false)
+#undef CAMEL_MATH_SHIFT_ADDED
+
 // `floor_div` and `floor_mod` (design principles 5.1): the quotient rounded towards negative
 // infinity and the remainder that goes with it, so a negative numerator floors instead of
 // truncating -- `floor_div(-7, 2)` is -4, `floor_mod(-7, 2)` is 1. The language's `/` and `%`
@@ -258,6 +355,31 @@ slot_t __math_floor_mod_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return floorPairBy<Int64>(false, with, norm, ctx);
 }
 
+// The six added widths, one dispatcher per function; `floorPairBy` already works in the width's
+// own type (the remainder and quotient of `utils/int_div`, `r < 0` never true for unsigned).
+#define CAMEL_MATH_FLOOR_ADDED(NAME, QUOTIENT)                                                     \
+    slot_t __math_##NAME##_int__(ArgsView &with, ArgsView &norm, Context &ctx) {                   \
+        switch (norm.code(0)) {                                                                    \
+        case TypeCode::Int8:                                                                       \
+            return floorPairBy<Int8>(QUOTIENT, with, norm, ctx);                                   \
+        case TypeCode::Int16:                                                                      \
+            return floorPairBy<Int16>(QUOTIENT, with, norm, ctx);                                  \
+        case TypeCode::UInt8:                                                                      \
+            return floorPairBy<UInt8>(QUOTIENT, with, norm, ctx);                                  \
+        case TypeCode::UInt16:                                                                     \
+            return floorPairBy<UInt16>(QUOTIENT, with, norm, ctx);                                 \
+        case TypeCode::UInt32:                                                                     \
+            return floorPairBy<UInt32>(QUOTIENT, with, norm, ctx);                                 \
+        case TypeCode::UInt64:                                                                     \
+            return floorPairBy<UInt64>(QUOTIENT, with, norm, ctx);                                 \
+        default:                                                                                   \
+            unsupported(#NAME, norm.code(0), "an integer");                                        \
+        }                                                                                          \
+    }
+CAMEL_MATH_FLOOR_ADDED(floor_div, true)
+CAMEL_MATH_FLOOR_ADDED(floor_mod, false)
+#undef CAMEL_MATH_FLOOR_ADDED
+
 // The square root in f64, the kernel every float type goes through: the operand widens to f64
 // exactly and the result is rounded once into the type asked for. sqrt(-0) is -0 and sqrt of a
 // negative number is NaN (the C library's, which is IEEE 754's).
@@ -274,8 +396,9 @@ std::unordered_map<std::string, operator_t> getMathNumericOpsMap() {
         ops[name + "_d"] = op;
     };
     const auto integers = [&](const std::string &name, operator_t op) {
-        ops[name + "_i"] = op;
-        ops[name + "_l"] = op;
+        for (const char *suffix : {"i8", "i16", "i", "l", "u8", "u16", "u32", "u64"}) {
+            ops[name + "_" + suffix] = op;
+        }
     };
     const auto numbers = [&](const std::string &name, operator_t op) {
         both(name, op);
@@ -321,12 +444,36 @@ std::unordered_map<std::string, operator_t> getMathNumericOpsMap() {
     integers("bit_xor", __math_bit_xor__);
     ops["shl_i"]   = __math_shl_i__;
     ops["shl_l"]   = __math_shl_l__;
+    ops["shl_i8"]        = __math_shl_int__;
+    ops["shl_i16"]       = __math_shl_int__;
+    ops["shl_u8"]        = __math_shl_int__;
+    ops["shl_u16"]       = __math_shl_int__;
+    ops["shl_u32"]       = __math_shl_int__;
+    ops["shl_u64"]       = __math_shl_int__;
     ops["shr_i"]   = __math_shr_i__;
     ops["shr_l"]   = __math_shr_l__;
+    ops["shr_i8"]        = __math_shr_int__;
+    ops["shr_i16"]       = __math_shr_int__;
+    ops["shr_u8"]        = __math_shr_int__;
+    ops["shr_u16"]       = __math_shr_int__;
+    ops["shr_u32"]       = __math_shr_int__;
+    ops["shr_u64"]       = __math_shr_int__;
     ops["floor_div_i"] = __math_floor_div_i__;
     ops["floor_div_l"] = __math_floor_div_l__;
+    ops["floor_div_i8"]  = __math_floor_div_int__;
+    ops["floor_div_i16"] = __math_floor_div_int__;
+    ops["floor_div_u8"]  = __math_floor_div_int__;
+    ops["floor_div_u16"] = __math_floor_div_int__;
+    ops["floor_div_u32"] = __math_floor_div_int__;
+    ops["floor_div_u64"] = __math_floor_div_int__;
     ops["floor_mod_i"] = __math_floor_mod_i__;
     ops["floor_mod_l"] = __math_floor_mod_l__;
+    ops["floor_mod_i8"]  = __math_floor_mod_int__;
+    ops["floor_mod_i16"] = __math_floor_mod_int__;
+    ops["floor_mod_u8"]  = __math_floor_mod_int__;
+    ops["floor_mod_u16"] = __math_floor_mod_int__;
+    ops["floor_mod_u32"] = __math_floor_mod_int__;
+    ops["floor_mod_u64"] = __math_floor_mod_int__;
     ops["sqrt_d"]  = __math_sqrt_d__;
     return ops;
 }
