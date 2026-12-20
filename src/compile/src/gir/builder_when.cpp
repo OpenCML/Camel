@@ -35,6 +35,7 @@
 #include "camel/core/data/composite/tuple.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
+#include "camel/core/error/runtime.h"
 #include "camel/core/operator.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/rtdata/conv.h"
@@ -1782,7 +1783,7 @@ data_ptr_t Builder::invokeOperatorKernel(
         throw EvalFailure{
             EvalProblem::Construct,
             {},
-            "the operator's runtime kernel faulted: " + std::string(fault.what())};
+            camel::core::error::runtimeDiagMessage(fault.diag(), fault.formatArgs())};
     } catch (const std::exception &failure) {
         throw EvalFailure{
             EvalProblem::Construct,
