@@ -518,7 +518,14 @@ class SourceModuleFrontEnd final : public SourceModuleLoader {
             // at the graph numbers its declarations already have, and the units built from source
             // are offered to the writer. A program of its own (fresh numbers) is neither.
             auto &builder = camel::compile::gir::Builder::of(module.context());
-            builder.loadCachedUnitBodies(program);
+            try {
+                builder.loadCachedUnitBodies(program);
+            } catch (const camel::compile::gir::CacheBodyLoadFailure &failure) {
+                // The body passed every check made before the program existed; binding it can
+                // still fail on what only the bound program knows. The unit's diagnostic names
+                // the link's reason, and the program is not handed to the run.
+                camel::compile::gir::reportCacheBodyLoadFailure(failure, *module.diagnostics());
+            }
             // The tables name the graphs the program holds, including the bodies just loaded from
             // the cache; build them after that load and before the writer offers the units.
             builder.buildEnvTables(program);

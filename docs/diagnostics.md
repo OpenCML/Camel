@@ -17,7 +17,7 @@ prints one entry.
   A code no test raises today has `*No example*` instead: a fallback the compiler no longer reaches,
   or a check no pass in the tree breaks, is not shown by a program that would not raise it.
 
-372 diagnostics: 347 errors, 25 warnings. 15 carry a machine-applicable edit, 357 say why they carry none.
+373 diagnostics: 348 errors, 25 warnings. 15 carry a machine-applicable edit, 358 say why they carry none.
 
 | Code | Name | Severity | Edit |
 |------|------|----------|------|
@@ -313,6 +313,7 @@ prints one entry.
 | `0x03000241` | [SemanticDiag::ArrayLiteralSpreadNotSequence](#arrayliteralspreadnotsequence) | Error | no |
 | `0x03000242` | [SemanticDiag::StreamInValuePosition](#streaminvalueposition) | Error | no |
 | `0x03000243` | [SemanticDiag::MetricRuleSetNotKnown](#metricrulesetnotknown) | Error | no |
+| `0x03000244` | [SemanticDiag::CacheBodyLoadFailed](#cachebodyloadfailed) | Error | no |
 | `0x03100090` | [SemanticDiag::ExitInUnusedBranch](#exitinunusedbranch) | Warn | no |
 | `0x031000C0` | [SemanticDiag::UnusedFallibleValue](#unusedfalliblevalue) | Warn | no |
 | `0x03100110` | [SemanticDiag::NullTestNeverNull](#nulltestnevernull) | Warn | no |
@@ -10252,6 +10253,28 @@ func main() sync {
     println(g(1))
 }
 ```
+
+### CacheBodyLoadFailed
+
+`0x03000244` · Error · `SemanticDiag::CacheBodyLoadFailed`
+
+**Fix**
+
+None: context: the cache entry and this program do not fit together, and compiling the unit from source writes one that does
+
+**Message**
+
+```text
+The cached body of unit '{0}' cannot be loaded: {1}
+```
+
+**Help**
+
+```text
+The entry passed the checks that need no program, but linking it into this program failed. Run with --no-cache, or remove the unit's cache entry, to compile the unit from source.
+```
+
+*No example: no test small enough to show raises it.*
 
 ### ExitInUnusedBranch
 

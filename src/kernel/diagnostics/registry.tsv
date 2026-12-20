@@ -41,7 +41,6 @@ syntax	OpenIntervalHasNoFinishedEnd	0x000017	error	This range leaves an end out,
 # Warnings (severity bits = Warn).
 syntax	ComparisonAcrossLines	0x100001	warn	This '>' is read as a comparison with the next line, which starts with {0}: two statements may have been joined into one.	A '>' after a space, at the end of a line, is the comparison operator, and the expression goes on with the next line. The '>' that closes '<...>' arguments touches the last argument; a chain of comparisons (a < b > c) is never what a program means.	none: choice: the text to write instead is the writer's	parse
 # Errors
-# 0x0001F8 vacant
 semantic	Redeclaration	0x000001	error	Redeclaration of reference: '{0}'.	Each identifier must be declared only once in its scope.	none: choice: the second declaration or the first has to be renamed or removed	gir
 semantic	ModuleNotFound	0x000002	error	Module '{0}' not found. {1}	Check if the module path is correct or add the directory to search paths.	none: choice: the module path and the search roots are the writer's	parse
 semantic	ReservedIdentifier	0x000003	error	Identifiers starting and ending with double underscores are reserved for internal use.	Avoid using names like '__example__'; choose different identifiers. To overload an operator, write 'func operator +(a: V, b: V) => V'.	none: choice: the reserved word cannot be used as a name, and the name to use instead is the writer's	gct
@@ -769,3 +768,6 @@ semantic	StreamWritesUnread	0x1001C7	warn	The stream written here is never read,
 #/ A metric whose Match record names a rule set held in a value the call does not write as a literal
 #/ set: the record cannot be built from a set that is not known at compile time.
 semantic	MetricRuleSetNotKnown	0x000243	error	The metric passed to '{0}' cannot be read: the rule set its parameter '{1}' names is not known at compile time.	A 'Match<rules>' record is built from the rule set the call writes as a literal rule name or an array of rule names. A rule set held in a variable or computed is not known while the program is compiled, so the metric type can only be null. Pass a literal rule set, leave the metric out, or write 'null'.	none: choice: whether the rule set is made literal or the metric left out is the writer's	gir
+#/ A cached unit body that passed every check made before the program existed could not be bound
+#/ into the program it was read for.
+semantic	CacheBodyLoadFailed	0x000244	error	The cached body of unit '{0}' cannot be loaded: {1}	The entry passed the checks that need no program, but linking it into this program failed. Run with --no-cache, or remove the unit's cache entry, to compile the unit from source.	none: context: the cache entry and this program do not fit together, and compiling the unit from source writes one that does	gir
