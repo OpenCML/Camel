@@ -280,10 +280,97 @@ const camel::runtime::Program *run(
     return next_program;
 }
 
+/// The action rule of `action_wait_subject`: the root carries a wait and answers a value that
+/// already waits for something else, so taking the root's place has to add the root's wait to it.
+/// The block's answer is an existing gate, not the root, and the gate already has a wait, so the
+/// engine's ordinary place-taking does not move the root's waits to it; the action path itself
+/// has to. The graph is only read after the rewrite; the draft is not committed.
+const camel::runtime::Program *runActionWait(
+    const camel::core::context::context_ptr_t &context_, const camel::runtime::Program *program,
+    std::ostream &os) {
+    std::vector<Rule> rules = compiledRules(context_, program, true, os);
+    Rule *rule              = nullptr;
+    for (Rule &candidate : rules) {
+        if (candidate.name == "wait_pair") {
+            rule = &candidate;
+        }
+    }
+    GCGraph *graph = nullptr;
+    for (auto *candidate : program->graphs()) {
+        if (candidate != nullptr && candidate->name() == "action_wait_subject") {
+            graph = candidate;
+        }
+    }
+    if (rule == nullptr || graph == nullptr) {
+        os << "ACTION wait missing " << (rule == nullptr ? "rule" : "graph") << "\n";
+        return program;
+    }
+    gc_node_ref_t root = kInvalidNodeRef;
+    for (gc_node_ref_t ref = 0; ref < graph->nodeCount(); ++ref) {
+        const GCNode *node = graph->node(ref);
+        if (node == nullptr || node->kind != GCNodeKind::Oper) {
+            continue;
+        }
+        if (graph->nodeBodyAs<GCOperBody>(ref)->uri().starts_with(
+                camel::core::kDivideFamilyStem)) {
+            root = ref;
+            break;
+        }
+    }
+    if (root == kInvalidNodeRef) {
+        os << "ACTION wait missing root\n";
+        return program;
+    }
+    RuntimeGraphDraftSession session(context_, program);
+    GraphDraft &draft = session.edit(graph).edit();
+    DraftWritings writings(draft);
+    const auto input = draft.normInputsOf(root);
+    if (input.empty()) {
+        os << "ACTION wait missing input\n";
+        return program;
+    }
+    const gc_node_ref_t inputNode      = input[0];
+    camel::core::type::Type *const type = draft.header(root)->dataType;
+    const auto addGate = [&]() {
+        const gc_node_ref_t gate    = draft.addGateNode(type, 0);
+        const gc_node_ref_t one[1]  = {inputNode};
+        draft.setNormInputs(gate, one);
+        return gate;
+    };
+    const gc_node_ref_t rootWait     = addGate();
+    const gc_node_ref_t gateWait     = addGate();
+    const gc_node_ref_t made         = addGate();
+    const gc_node_ref_t madeWait[1]  = {gateWait};
+    const gc_node_ref_t rootWaits[1] = {rootWait};
+    draft.setSyncInputs(made, madeWait);
+    draft.setSyncInputs(root, rootWaits);
+    const size_t rootWaitCount  = draft.waitInputsOf(root).size();
+    const size_t madeWaitBefore = draft.waitInputsOf(made).size();
+    rule->action                = [made](const Match &) {
+        RuleActionOutcome outcome;
+        outcome.ok    = true;
+        outcome.value = made;
+        return outcome;
+    };
+    const RewriteStats stats                   = writings.rewrite(rules);
+    const std::vector<gc_node_ref_t> madeWaits = draft.waitInputsOf(made);
+    const bool inherited =
+        std::find(madeWaits.begin(), madeWaits.end(), rootWait) != madeWaits.end();
+    os << "ACTION wait root=" << rootWaitCount << " made_before=" << madeWaitBefore
+       << " made_after=" << madeWaits.size() << " inherited=" << (inherited ? 1 : 0)
+       << " applied=" << stats.applied << "\n";
+    return program;
+}
+
 } // namespace
 
 const camel::runtime::Program *
 RulesTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    for (const auto *graph : program->graphs()) {
+        if (graph != nullptr && graph->name() == "action_wait_subject") {
+            return runActionWait(context_, program, os);
+        }
+    }
     return run(context_, program, os, false);
 }
 

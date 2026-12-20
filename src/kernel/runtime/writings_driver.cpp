@@ -110,6 +110,30 @@ void noteActionApplied(std::vector<ActionRuleReport> &reports, const std::string
     reports.push_back(std::move(entry));
 }
 
+/// Whether an action block's value has the same type as the matched value: the block is another
+/// writing of that value (graph-editing README 16.1), so a node of another type cannot stand for
+/// it. A missing type is only the same as another missing type; it is never another type.
+bool actionTypeMatches(
+    const camel::core::type::Type *matched, const camel::core::type::Type *made) {
+    if (matched == nullptr || made == nullptr) {
+        return matched == made;
+    }
+    return camel::core::type::sameCanonicalType(made, matched);
+}
+
+/// The drop reason for an action block that answered a value of the wrong type; both types are
+/// named as the program writes them.
+std::string actionTypeMismatchReason(
+    const camel::core::type::Type *matched, const camel::core::type::Type *made) {
+    const auto text = [](const camel::core::type::Type *type) {
+        return type != nullptr ? camel::core::type::typeToString(type) : std::string("unknown");
+    };
+    return std::format(
+        "its block answered a node of type {}, where the matched value has type {}",
+        text(made),
+        text(matched));
+}
+
 /// One application of an action rule was dropped: count it under the rule's name with the reason
 /// the block gave (or the operation or fault that voided it).
 void noteActionDrop(
@@ -1272,6 +1296,40 @@ RewriteStats DraftWritings::rewrite(
                         erasedHere.clear();
                         const ApplicationMark mark = markApplication();
                         RuleActionOutcome outcome;
+                        // What the block takes over: the root's place, its type and the waits it
+                        // had. The block may erase the root or any other node, so these are read
+                        // before it runs. The live nodes and their text are kept for the erasures
+                        // the block itself makes; the engine's own cleanup sees only its own.
+                        const gc_node_ref_t rootRegion = draft_.nodeRegion(node);
+                        const camel::core::type::Type *const rootType =
+                            draft_.header(node)->dataType;
+                        const std::vector<gc_node_ref_t> rootWaits = again->waits;
+                        const size_t nodesBefore                   = draft_.nodeSlotCount();
+                        const uint64_t mutationsBefore             = draft_.mutations();
+                        std::vector<std::pair<gc_node_ref_t, std::string>> blockNodes;
+                        blockNodes.reserve(draft_.nodeCount());
+                        for (gc_node_ref_t id = 0; id < draft_.nodeSlotCount(); ++id) {
+                            if (draft_.alive(id)) {
+                                blockNodes.emplace_back(
+                                    id,
+                                    log != nullptr ? nodeText(transaction(), id) : std::string{});
+                            }
+                        }
+                        std::vector<std::pair<gc_node_ref_t, std::string>> matchedBefore;
+                        if (log != nullptr) {
+                            matchedBefore.emplace_back(node, nodeText(transaction(), node));
+                            for (gc_node_ref_t bound : again->bind) {
+                                if (bound == kInvalidNodeRef || std::find_if(
+                                                                    matchedBefore.begin(),
+                                                                    matchedBefore.end(),
+                                                                    [&](const auto &entry) {
+                                                                        return entry.first == bound;
+                                                                    }) != matchedBefore.end()) {
+                                    continue;
+                                }
+                                matchedBefore.emplace_back(bound, nodeText(transaction(), bound));
+                            }
+                        }
                         draft_.beginAction(GraphDraft::ActionMode::Rewrite, node);
                         try {
                             outcome = rule.action(
@@ -1295,6 +1353,30 @@ RewriteStats DraftWritings::rewrite(
                                 "its block answered no node the draft has");
                             continue;
                         }
+                        // A block that answers the matched value itself and changes nothing has
+                        // made no new writing: it is not an application and must not spend a round.
+                        if (made == node && draft_.mutations() == mutationsBefore) {
+                            abandonApplication(mark);
+                            noteActionDrop(
+                                stats.actionRules,
+                                rule.name,
+                                "its block answered the matched value itself and changed nothing");
+                            continue;
+                        }
+                        if (!actionTypeMatches(rootType, draft_.header(made)->dataType)) {
+                            abandonApplication(mark);
+                            noteActionDrop(
+                                stats.actionRules,
+                                rule.name,
+                                actionTypeMismatchReason(rootType, draft_.header(made)->dataType));
+                            continue;
+                        }
+                        // A value the block made stands where the root stood, so it belongs to
+                        // the root's region (docs/technical/17_graph_rewrite_api_contracts.md
+                        // 4.1). A bound node the block returned keeps its own place.
+                        if (made != node && made >= nodesBefore) {
+                            draft_.setNodeRegion(made, rootRegion);
+                        }
                         // The block edits the draft through graph operations: a node it erased
                         // may still have a congruence row, which is forgotten before anything
                         // reads the index again.
@@ -1306,20 +1388,38 @@ RewriteStats DraftWritings::rewrite(
                             step->rule   = rule.name;
                             step->ruleId = rule.id;
                             step->round  = stats.rounds;
-                            step->matched.push_back(node);
-                            step->matchedText.push_back(nodeText(transaction(), node));
-                            for (gc_node_ref_t bound : again->bind) {
-                                if (bound == kInvalidNodeRef ||
-                                    std::find(step->matched.begin(), step->matched.end(), bound) !=
-                                        step->matched.end()) {
-                                    continue;
-                                }
-                                step->matched.push_back(bound);
-                                step->matchedText.push_back(nodeText(transaction(), bound));
+                            for (const auto &[matchedId, text] : matchedBefore) {
+                                step->matched.push_back(matchedId);
+                                step->matchedText.push_back(text);
                             }
                             step->produced     = made;
                             step->producedText = nodeText(transaction(), made);
                             recorded           = &*step;
+                        }
+                        // What the block erased is part of this rewrite. Record it before the
+                        // engine's own cleanup, which appends after it; the root goes first, as
+                        // the engine's own erasures do.
+                        const auto recordBlockErased = [&](gc_node_ref_t id,
+                                                           const std::string &text) {
+                            if (recorded != nullptr) {
+                                step->erased.push_back(id);
+                                step->erasedText.push_back(text);
+                            }
+                            ++stats.erased;
+                            erasedHere.push_back(id);
+                        };
+                        if (!draft_.alive(node)) {
+                            for (const auto &[id, text] : blockNodes) {
+                                if (id == node) {
+                                    recordBlockErased(id, text);
+                                    break;
+                                }
+                            }
+                        }
+                        for (const auto &[id, text] : blockNodes) {
+                            if (id != node && !draft_.alive(id)) {
+                                recordBlockErased(id, text);
+                            }
                         }
                         if (made != node && draft_.alive(node)) {
                             // The block's value stands where the matched root stood: its readers,
@@ -1349,8 +1449,17 @@ RewriteStats DraftWritings::rewrite(
                                     draft_.setRegionResult(r, made);
                                 }
                             }
-                            erasedHere.clear();
                             discardUnusedInputs(node, made, recorded);
+                        }
+                        // A value that takes the root's place waits for what the root waited for,
+                        // as one built by a plain rewrite does. The root may have been erased by
+                        // the block, so the waits were read before it ran.
+                        if (made != node) {
+                            for (gc_node_ref_t wait : rootWaits) {
+                                if (wait != made && draft_.alive(wait)) {
+                                    (void)draft_.appendWait(made, wait);
+                                }
+                            }
                         }
                         ++appliedInRound;
                         ++stats.applied;
@@ -2261,6 +2370,8 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                 // refuses fails the block on the spot, the application is taken back whole, and
                 // the drop is counted with its reason.
                 RuleActionOutcome outcome;
+                const camel::core::type::Type *const rootType = h->dataType;
+                const uint64_t mutationsBefore                = draft_.mutations();
                 draft_.beginAction(GraphDraft::ActionMode::Saturate, match.root);
                 try {
                     outcome = rule.action(Match{*this, match.root, match.vars, match.remainder});
@@ -2282,6 +2393,30 @@ SaturateStats DraftWritings::saturate(std::span<const Rule> rules, const Budget 
                         rule.name,
                         "its block answered no node the draft has");
                     continue;
+                }
+                // An application that answers the matched value itself and changes nothing adds
+                // no writing: it is dropped, not counted, and the saturation does not loop on it.
+                if (made == match.root && draft_.mutations() == mutationsBefore) {
+                    abandonApplication(mark);
+                    noteActionDrop(
+                        stats.actionRules,
+                        rule.name,
+                        "its block answered the matched value itself and changed nothing");
+                    continue;
+                }
+                if (!actionTypeMatches(rootType, draft_.header(made)->dataType)) {
+                    abandonApplication(mark);
+                    noteActionDrop(
+                        stats.actionRules,
+                        rule.name,
+                        actionTypeMismatchReason(rootType, draft_.header(made)->dataType));
+                    continue;
+                }
+                // A value the block made is the root's new writing and shares its control region;
+                // without this the region check below would refuse a fold inside an arm. A bound
+                // node the block returned keeps its own place and is checked as before.
+                if (made != match.root && made >= before) {
+                    draft_.setNodeRegion(made, base.region);
                 }
             } else {
                 try {

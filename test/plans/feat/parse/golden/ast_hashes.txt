@@ -4607,6 +4607,7 @@ e43dcadffb9cca05 ok test/cases/modules/rules/when_values.cml
 f52909a489f295b8 ok test/cases/modules/rules/with_generic_target.cml
 f8fb164b56029731 ok test/cases/modules/rules/with_rules.cml
 82339d17c0739cd6 ok test/cases/modules/rules/with_target.cml
+6d61bd320f7df550 ok test/cases/modules/rules/actions/action_residuals.cml
 2628a452ff8393b4 ok test/cases/modules/rules/actions/effect_denied.cml
 7f7431da56ee7393 ok test/cases/modules/rules/actions/fold_mul.cml
 cdc3b54cfcd58d1b ok test/cases/modules/rules/actions/saturate_add_void.cml

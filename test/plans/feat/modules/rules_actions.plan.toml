@@ -70,3 +70,46 @@ expect_diagnostic_code = "0x030001AE"
 expect_output_contains = ["The action rule 'both_ways' cannot be written both ways (`<=>`)."]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
+
+[[tests]]
+name = "rules.action_residuals"
+desc = "An action block's value stands where the matched root stood: a fold inside an arm makes a constant of that arm, in a rewrite and in a saturation, and the saturation does not refuse it for another control region. A block that answers the matched value itself and changes nothing is dropped with its reason instead of spending rounds; a block that answers a value of another type is dropped with both types named instead of reaching the equality check; and nodes the block erases are counted by the run and named by the explanation."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/action_residuals.cml"
+backends = ["nvm", "fvm", "jit", "prl"]
+args = ["${case}", "${backend}"]
+backends_agree = ["exit_code", "stdout_normalized", "stderr_normalized"]
+expect_exit = 0
+verify_script = """
+({ input, assert }) => {
+const out = input.stdout
+const err = input.stderr
+assert(/arm rewrite rewrites 1 regions [1-9]\d* value 12\n/.test(out), `the arm fold must keep the arm's control region: ${out}`)
+assert(out.includes('arm saturated\n'), `the arm saturation must finish: ${out}`)
+assert(/noop rewrite rewrites 0 value 3\n/.test(out), `a block answering the matched value itself is not an application: ${out}`)
+assert(out.includes('noop saturated\n'), `the no-op saturation must finish: ${out}`)
+assert(/type rewrite rewrites 0 value true\n/.test(out), `a block of another type is dropped and the equality still holds: ${out}`)
+assert(out.includes('type saturated\n'), `the wrong-type saturation must finish: ${out}`)
+assert(/erased rewrite rewrites 1 erased 2 value 14\n/.test(out), `the block's erasures are counted and its value is the result: ${out}`)
+assert(/^\s+erased .*add_l.*data 0 : int;/m.test(out), `the explanation names the added and the erased constant: ${out}`)
+assert(/Action rule 'noop' during rewrite: 0 applied, [1-9]\d* dropped \(its block answered the matched value itself and changed nothing\)/.test(err), `the no-op rewrite drop is reported with its reason: ${err}`)
+assert(/Action rule 'noop' during saturate: 0 applied, [1-9]\d* dropped \(its block answered the matched value itself and changed nothing\)/.test(err), `the no-op saturation drop is reported with its reason: ${err}`)
+assert(/Action rule 'wrong_type' during rewrite: 0 applied, [1-9]\d* dropped \(its block answered a node of type int, where the matched value has type bool\)/.test(err), `the wrong-type rewrite drop names both types: ${err}`)
+assert(/Action rule 'wrong_type' during saturate: 0 applied, [1-9]\d* dropped \(its block answered a node of type int, where the matched value has type bool\)/.test(err), `the wrong-type saturation drop names both types: ${err}`)
+assert(!err.includes("Action rule 'fold_mul'"), `a fold in an arm that succeeds is not reported: ${err}`)
+assert(!err.includes("Action rule 'replace_add_zero'"), `a block that erases as it replaces is not reported: ${err}`)
+}
+"""
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
+
+[[tests]]
+name = "rules.action_wait_inherited"
+desc = "The block answers a gate that already waits, so the engine's ordinary place-taking does not move the matched root's wait to it; the action path adds the root's wait to the new writing explicitly. The graph is read after the rewrite: the root waits once, the made gate waits once before and twice after, and one of the two is the root's wait."
+kind = "behavior"
+case = "../../../cases/modules/rules/actions/action_residuals.cml"
+args = ["${case}", "test::rules", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["RULES compiled=1", "ACTION wait root=1 made_before=1 made_after=2 inherited=1 applied=1"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 30000
