@@ -9,6 +9,7 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/core/module/module.h"
 #include "camel/core/ref.h"
+#include "camel/core/type/typevar.h"
 #include "camel/utils/phase_timer.h"
 
 #include <algorithm>
@@ -248,6 +249,13 @@ void OverloadCandidates::appendEntity(
             candidate.operGroup    = set.ops.get();
             candidate.signature =
                 rules[i].second != nullptr ? rules[i].second->fixedSignature() : nullptr;
+            // A native rule whose written signature is generic is a generic candidate like a
+            // program template: its type variables are bound from the call's arguments. A rule
+            // whose signature the layer computes has no type variables to bind here.
+            candidate.genericTemplate =
+                candidate.signature != nullptr &&
+                camel::core::type::containsTypeVar(
+                    const_cast<camel::core::type::FunctionType *>(candidate.signature));
             candidate.ruleIndex = i;
             candidate.ruleUri   = rules[i].first;
             candidate.nativeUri = rules[i].first;
@@ -264,20 +272,32 @@ bool OverloadCandidates::appendNativeDeclaration(
     if (owner == nullptr || declaration == nullptr || signature == nullptr) {
         return false;
     }
-    for (const Candidate &seen : out) {
+    // A declaration whose written signature names type parameters is a generic candidate on the
+    // same binding path as a program generic: its variables are bound from the call's arguments.
+    // The candidate form and the template flag say only what the declaration is; nothing here
+    // recognises a particular function.
+    const bool generic = camel::core::type::containsTypeVar(signature);
+    for (Candidate &seen : out) {
         if (seen.node == declaration) {
+            if (seen.nativeUri.empty()) {
+                seen.nativeUri = nativeUri;
+            }
+            if (generic && !seen.isGeneric()) {
+                seen.genericTemplate = true;
+            }
             return false;
         }
     }
     Candidate candidate;
-    candidate.form          = Candidate::Form::NativeFunction;
-    candidate.node          = declaration;
-    candidate.signature     = signature;
-    candidate.module        = owner;
-    candidate.moduleName    = owner->name();
-    candidate.nativeUri     = nativeUri;
-    candidate.layer         = layer;
-    candidate.native        = true;
+    candidate.form = generic ? Candidate::Form::NativeGeneric : Candidate::Form::NativeFunction;
+    candidate.genericTemplate = generic;
+    candidate.node            = declaration;
+    candidate.signature       = signature;
+    candidate.module          = owner;
+    candidate.moduleName      = owner->name();
+    candidate.nativeUri       = nativeUri;
+    candidate.layer           = layer;
+    candidate.native          = true;
     candidate.restParams    = signature->hasRest();
     candidate.constasParams = signature->hasConstas();
     candidate.withRest      = signature->hasWithRest();

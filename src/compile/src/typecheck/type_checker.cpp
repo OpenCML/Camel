@@ -3880,121 +3880,6 @@ struct TypeChecker::Impl {
             return false;
         };
         if (anyInferredEmpty()) {
-            const auto namedLoopState = [&](const gct::node_ptr_t &expression) {
-                if (expression == nullptr || expression->type() != gct::NodeKind::DREF) {
-                    return false;
-                }
-                const std::string name = moduleLevelName(expression->name());
-                for (size_t j = 0; j < stateCount; ++j) {
-                    if (name == node->loopStateName(j)) {
-                        return true;
-                    }
-                }
-                return false;
-            };
-            // The value an expression hands on when its operands are evaluated before it: an
-            // operand block (the computed elements of an array literal, an operand of a call)
-            // hands on its last child, and that child is where its type is recorded.
-            const auto valueUnderOperands = [](const gct::node_ptr_t &expression) {
-                gct::node_ptr_t value = expression;
-                while (value != nullptr && value->type() == gct::NodeKind::EXEC &&
-                       value->size() > 0) {
-                    value = value->back();
-                }
-                return value;
-            };
-            // The type an `append` round value hands on: the record names the native declaration
-            // the call selected, and the element the call takes gives the array's element type.
-            // This is what that declaration's result type is for a state that starts empty; the
-            // state type itself is still the union below.
-            const auto appendRoundType = [&](const gct::node_ptr_t &expression,
-                                             size_t state) -> Type * {
-                if (expression == nullptr || expression->type() != gct::NodeKind::LINK ||
-                    expression->size() < 2) {
-                    return nullptr;
-                }
-                const gct::TypedTree::TypedNode *callRecord = findRecord(expression);
-                if (callRecord == nullptr ||
-                    (callRecord->selected.nativeUri != camel::core::uri::StructAppendArr &&
-                     callRecord->selected.nativeUri != camel::core::uri::StructAppendArrOwned)) {
-                    return nullptr;
-                }
-                const gct::node_ptr_t &receiver = expression->at(1);
-                if (receiver == nullptr || receiver->type() != gct::NodeKind::DREF ||
-                    moduleLevelName(receiver->name()) != node->loopStateName(state)) {
-                    return nullptr;
-                }
-                // `acc->append<i>` is one written call: the receiver is the ordinary argument
-                // and the value keeps under the callee `append<i>`, a WITH. A call that gives
-                // the value as its last ordinary argument keeps it there.
-                const gct::node_ptr_t &callee = expression->at(0);
-                gct::node_ptr_t elementExpression;
-                if (callee != nullptr && callee->type() == gct::NodeKind::WITH &&
-                    callee->size() > 1) {
-                    elementExpression = callee->back();
-                } else if (expression->size() >= 3) {
-                    elementExpression = expression->back();
-                }
-                if (elementExpression == nullptr) {
-                    return nullptr;
-                }
-                Type *elementType = typeOfExpression(valueUnderOperands(elementExpression));
-                if (elementType == nullptr || elementType->code() == TypeCode::Void ||
-                    !isConcrete(elementType)) {
-                    return nullptr;
-                }
-                return loops::arrayOf(elementType);
-            };
-            // A generic call whose result is still the untyped array (`concat(acc, [i])` binds
-            // its type parameter from the empty state before the non-empty argument is read, and
-            // an operator rule or function of the program can answer the same way): the round
-            // value is the array of the element types its array arguments carry, taking the
-            // element from the arguments that are not the loop's states. This is what the call
-            // hands on, not a type the state is given: the union below still decides the state
-            // type.
-            const auto genericArrayRoundType = [&](const gct::node_ptr_t &expression,
-                                                   size_t state) -> Type * {
-                (void)state;
-                if (expression == nullptr || expression->type() != gct::NodeKind::LINK ||
-                    expression->size() < 2) {
-                    return nullptr;
-                }
-                const gct::TypedTree::TypedNode *callRecord = findRecord(expression);
-                if (callRecord == nullptr) {
-                    return nullptr;
-                }
-                Type *element = nullptr;
-                for (size_t i = 1; i < expression->size(); ++i) {
-                    const gct::node_ptr_t valueArgument = valueUnderOperands(expression->at(i));
-                    if (namedLoopState(valueArgument)) {
-                        continue;
-                    }
-                    Type *argumentType = typeOfExpression(valueArgument);
-                    if (argumentType != nullptr && argumentType->code() == TypeCode::Array &&
-                        camel::core::type::isUntypedArrayType(argumentType) &&
-                        valueArgument->type() == gct::NodeKind::DATA) {
-                        // The call's position may have pinned an empty-array argument to its
-                        // untyped form; the argument's own items are still what it carries.
-                        argumentType = computedCompositeType(valueArgument, nullptr);
-                    }
-                    if (argumentType == nullptr || argumentType->code() != TypeCode::Array) {
-                        continue;
-                    }
-                    Type *argumentElement =
-                        static_cast<const camel::core::type::ArrayType *>(argumentType)->elemType();
-                    if (argumentElement == nullptr || argumentElement->code() == TypeCode::Void ||
-                        !isConcrete(argumentElement)) {
-                        continue;
-                    }
-                    element = element == nullptr
-                                  ? argumentElement
-                                  : camel::core::type::joinTypes(element, argumentElement);
-                    if (element == nullptr) {
-                        return nullptr;
-                    }
-                }
-                return element == nullptr ? nullptr : loops::arrayOf(element);
-            };
             // The type a value hands on, read from the value itself: a block and a `return` hand
             // on their expression, an assignment its written value, a branch the join of its arms.
             std::function<Type *(const gct::node_ptr_t &, size_t)> plainValueType =
@@ -4030,12 +3915,6 @@ struct TypeChecker::Impl {
                                               camel::core::type::isUntypedArrayType(recorded));
                 if (informative) {
                     return recorded;
-                }
-                if (Type *appended = appendRoundType(expression, state)) {
-                    return appended;
-                }
-                if (Type *genericArray = genericArrayRoundType(expression, state)) {
-                    return genericArray;
                 }
                 if (expression->type() == gct::NodeKind::PICK && expression->size() > 1) {
                     Type *joined = nullptr;
