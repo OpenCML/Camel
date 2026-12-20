@@ -90,7 +90,7 @@ assert(!facts.some(f => f.kind === 'core.resources' && f.anchors[0].graph === 'l
 
 [[tests]]
 name = "rewrite_inline"
-desc = "Facts computed before std::cxx::inline, when no pass adds an operator declaration (the epoch is the same before and after): the graphs the rewrite did not change keep every fact, of every kind; on main, which gets the callees' bodies, every conservative kind is stale and every shape fact is stale too, because a shape joins across the call structure and the summaries the inlining moved. Everything stale is computed again, no readable fact is stale afterwards, and every stored fact equals a fresh computation."
+desc = "Facts computed before std::cxx::inline, which adds no operator declaration (the epoch is the same before and after): the graphs the inliner leaves -- countdown, layer, total and twice -- keep every seeded fact valid; it rewrites main (revision 8 -> 10), count (5 -> 9) and the root graph (a new object whose revision reads 1 as the seed's did) and drops prelude::last<int>. Of the seeded facts about the rewritten graphs, the few the inliner stored again on the new objects read valid (3 on count, 15 on main, 1 on the root: core.controlRegions and core.nodeEffects on count and main, core.controlRegions on the root), none reads stale (the store carried no seeded fact to the new objects with a moved stamp), and the rest are gone (42 on count, 84 on main, 11 on the root), as are the 26 facts of the dropped graph. The recompute computes every seeded fact the program can still answer: 230 valid, none readable stale, 88 gone -- 26 of the dropped graph, 19 whose anchor node the rewritten graphs do not have, and 43 whose anchor node is there but the kind holds no fact for it after the inlining (the FACTS after gone lines name them: core.shape on main, core.constant on the root, count and main, core.targets on the root, core.calls and core.sequenceUse on the root, count and main, and core.range on the root, count and main). Every fact that verifies equals a fresh computation."
 kind = "behavior"
 case = "../../../cases/tools/facts/tensors_and_loops.cml"
 args = ["${case}", "test::facts_seed", "std::cxx::inline", "test::facts_check"]
@@ -101,75 +101,127 @@ verify_script = """
 const out = input.normalized.stdout
 const line = (l) => assert(out.includes(l + '\n'), `missing: ${l}`)
 const num = (re, what) => { const m = out.match(re); assert(m, `missing ${what}`); return Number(m[1]) }
-// The case prints, and `println` gives back nothing (design principles 3.1): the seed reads one
-// shape fewer than it did when the write handed its value on, and the two shapes the inline touched
-// are asked again where the old program asked three.
-// The old counts were `core.shape 17` and `core.nodeEffects 18`. The build now makes two graphs the
-// reading did not have (the string-keyed and node-kind-keyed maps `graph.plan.toml`'s
-// regions_after_inlining also records; their stamps are whatever the counter had reached, so this
-// note names them by what they are), which is one more shape and six more OPER nodes: shape 18,
-// nodeEffects 24. The other five counts are unchanged.
-// The range facts of the same seed and check: the new kind is in the moved list, so the seed stores
-// 48 range facts and the check reads them all. They are asserted before the old-kind block because
-// that block still carries the old-kind counts (rewrite_inline is a known red on its old kind rows);
-// the aggregate lines below carry those old-kind counts plus the range facts.
+const revision = (prefix, graph) => num(new RegExp(`FACTS ${prefix} revision ${graph} (\\d+)`), `${prefix} revision of ${graph}`)
+// Kinds whose computation reads operator declarations: the read puts the declaration epoch into
+// the fact's stamp (facts.cpp#find), so a new declaration invalidates the fact.
+const readsDeclarations = new Set([
+  'core.instance', 'core.reorder', 'core.effects', 'core.nodeEffects', 'core.regionEffects',
+  'core.operatorEffects', 'core.resources', 'core.portNeedsWholeSequence'])
 for (const l of [
-  'FACTS seeded core.range 48',
-  'FACTS graph kind __root__ core.range valid=0 revalidated=0 stale=1',
-  'FACTS graph kind count core.range valid=0 revalidated=0 stale=8',
-  'FACTS graph kind countdown core.range valid=5 revalidated=0 stale=0',
-  'FACTS graph kind layer core.range valid=3 revalidated=0 stale=0',
-  'FACTS graph kind main core.range valid=0 revalidated=0 stale=15',
-  'FACTS graph kind total core.range valid=3 revalidated=0 stale=0',
-  'FACTS graph kind twice core.range valid=8 revalidated=0 stale=0',
+  // The seed leaves 318 facts on 8 graphs: the 11 kinds it names (facts.cpp#seededKinds) and the
+  // six kinds computing them keeps (core.arrangeable, core.calls, core.constant,
+  // core.controlRegions, core.sequenceUse, core.targets). `countdown` is recursive and prints, so
+  // inlining leaves it a graph of the program; the other callees are inlined into main and are no
+  // graphs of the program afterwards (count keeps a graph, rewritten).
+  'FACTS seeded core.range 49', 'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5',
+  'FACTS seeded core.reorder 2', 'FACTS seeded core.effects 8', 'FACTS seeded core.loopDomain 2',
+  'FACTS seeded core.resources 11', 'FACTS seeded core.nodeEffects 69',
+  'FACTS seeded graph __root__ 12', 'FACTS seeded graph count 45',
+  'FACTS seeded graph countdown 42', 'FACTS seeded graph layer 21',
+  'FACTS seeded graph main 99', 'FACTS seeded graph prelude::last<int> 26',
+  'FACTS seeded graph total 19', 'FACTS seeded graph twice 54',
+  // The graphs the inliner leaves -- countdown, layer, total and twice -- keep their revisions and
+  // every seeded fact, of every kind: valid, none stale, none gone.
+  'FACTS graph countdown valid=42 revalidated=0 stale=0 gone=0',
+  'FACTS graph layer valid=21 revalidated=0 stale=0 gone=0',
+  'FACTS graph total valid=19 revalidated=0 stale=0 gone=0',
+  'FACTS graph twice valid=54 revalidated=0 stale=0 gone=0',
+  // The inliner rewrites main (revision 8 -> 10), count (5 -> 9) and the root graph (a new object
+  // whose revision reads 1 again, as the seed's did), and drops prelude::last<int>. A rewritten
+  // graph is a new object: a seeded fact of its reads valid only where the inliner stored the same
+  // fact on the new object again (3 on count, 15 on main, 1 on the root: core.controlRegions and
+  // core.nodeEffects on count and main, core.controlRegions on the root), stale where the store
+  // carried it to the new object with a moved stamp (none), and gone where the store holds no fact
+  // for the anchor the program has.
+  'FACTS graph __root__ valid=1 revalidated=0 stale=0 gone=11',
+  'FACTS graph count valid=3 revalidated=0 stale=0 gone=42',
+  'FACTS graph main valid=15 revalidated=0 stale=0 gone=84',
+  // 163 gone: the 137 seeded facts of the three rewritten graphs (11 + 42 + 84) and the 26 facts of
+  // the dropped prelude::last<int>.
+  'FACTS gone 163', '60.0',
+  // The steady state after the recompute: every seeded fact the program can still answer is valid,
+  // no readable fact is stale, and 88 are gone -- 26 of the dropped graph, 19 whose anchor node the
+  // rewritten graphs do not have at its index, and 43 whose anchor node is there but the kind
+  // holds no fact for it after the inlining (the FACTS after gone lines name them).
+  'FACTS after recompute valid=230 stale=0 gone=88', 'FACTS verify equal=222 differ=0',
 ]) line(l)
-for (const l of [
-  'FACTS seeded core.shape 18', 'FACTS seeded core.instance 5', 'FACTS seeded core.reorder 2',
-  'FACTS seeded core.effects 7', 'FACTS seeded core.loopDomain 2', 'FACTS seeded core.resources 8',
-  // Each graph also holds one `core.nodeEffects` fact per OPER node: every pass's effect-boundary
-  // check reads them (pass.cpp, collectEffects), so seeding and inlining store them.
-  'FACTS seeded core.nodeEffects 24',
-  // The case keeps a live callee so the facts have a subject: `countdown` is recursive, so
-  // inlining leaves it a graph of the program, unchanged. The other callees are inlined into main
-  // and are no graphs of the program afterwards.
-  'FACTS graph countdown valid=12 revalidated=0 stale=0',
-  // `main` holds one node-effects fact per OPER node (the note above); the graph's old facts read
-  // 19 valid and 17 stale. Its eight shape facts are all stale: a shape
-  // reads the call structure and the function summaries the inlining moved, so none is revalidated.
-  // The range facts on main are all stale too (the 15 `core.range` rows above), so the totals
-  // here are 19 valid and 32 stale.
-  'FACTS graph main valid=19 revalidated=0 stale=32', 'FACTS graph __root__ valid=0 revalidated=0 stale=3',
-  // The kinds of main, fact by fact: the conservative rule reads declarations and the graph, so
-  // every such fact on main is stale. A shape reads the call structure and the summaries, so the
-  // nodes inlining left where they were are asked again too, as are the two it rewired.
-  'FACTS graph kind main core.effects valid=0 revalidated=0 stale=1',
-  'FACTS graph kind main core.instance valid=0 revalidated=0 stale=2',
-  'FACTS graph kind main core.resources valid=0 revalidated=0 stale=5',
-  'FACTS graph kind main core.shape valid=0 revalidated=0 stale=8',
-  // The old kinds count 7 gone; the range facts on the `prelude::last<int>` graph that the inline
-  // removes add 5, so the moved store counts 12 gone in all.
-  'FACTS gone 12',
-  '60.0',
-]) line(l)
-// Inlining adds no operator declaration: the epoch is the same seed and check, and on the graphs
-// the pass did not change no fact of any kind is stale.
-assert(num(/FACTS epoch seed=(\d+)/, 'seed epoch') === num(/FACTS epoch check=(\d+)/, 'check epoch'),
-  'std::cxx::inline declared an operator; this case asserts that it does not')
-for (const g of ['countdown']) {
-  assert(num(new RegExp(`FACTS seed revision ${g} (\\d+)`), `${g} seed revision`) ===
-    num(new RegExp(`FACTS check revision ${g} (\\d+)`), `${g} check revision`), `${g} changed under std::cxx::inline`)
+
+// Why: std::cxx::inline adds no operator declaration. The epoch is part of a fact's stamp
+// (docs/design/op-semantics 10.3), so the graphs the pass did not change can keep every fact.
+const seedEpoch = num(/FACTS epoch seed=(\d+)/, 'seed epoch')
+const checkEpoch = num(/FACTS epoch check=(\d+)/, 'check epoch')
+assert(seedEpoch === checkEpoch, `std::cxx::inline added a declaration (epoch ${seedEpoch} -> ${checkEpoch}); this case asserts that it does not`)
+
+// The seed's per-graph lines and the check's tallies name the same facts, graph by graph.
+const seededGraph = {}, tallyGraph = {}
+for (const l of out.split('\n')) {
+  let m = l.match(/^FACTS seeded graph (\S+) (\d+)$/)
+  if (m) seededGraph[m[1]] = Number(m[2])
+  m = l.match(/^FACTS graph (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+  if (m) tallyGraph[m[1]] = [Number(m[2]), Number(m[3]), Number(m[4]), Number(m[5])]
+}
+let seeded = 0, goneOnGraphs = 0
+for (const g of ['__root__', 'count', 'countdown', 'layer', 'main', 'total', 'twice']) {
+  assert(tallyGraph[g], `${g} has no per-graph tally`)
+  const [v, r, s, go] = tallyGraph[g]
+  assert(v + r + s + go === seededGraph[g], `${g}: the tally (valid=${v} revalidated=${r} stale=${s} gone=${go}) does not add up to the ${seededGraph[g]} seeded facts`)
+  seeded += seededGraph[g]
+  goneOnGraphs += go
+}
+assert(seeded + seededGraph['prelude::last<int>'] === 318, `the seed left ${seeded + seededGraph['prelude::last<int>']} facts, not 318`)
+assert(!tallyGraph['prelude::last<int>'], 'prelude::last<int> has a tally although std::cxx::inline dropped it')
+assert(goneOnGraphs + seededGraph['prelude::last<int>'] === 163, `the tally counts ${goneOnGraphs + seededGraph['prelude::last<int>']} gone, not 163`)
+
+// The graphs the pass did not change: every seeded fact is valid, none stale, none gone, and the
+// revision held.
+for (const g of ['countdown', 'layer', 'total', 'twice']) {
+  assert(revision('seed', g) === revision('check', g), `std::cxx::inline changed ${g}`)
   const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
   assert(kinds.length > 0, `${g} has no per-kind line`)
-  for (const k of kinds) assert(k.endsWith('stale=0'), `${g}: a fact is stale although the pass changed neither its graph nor a declaration: ${k}`)
+  for (const k of kinds) {
+    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+    assert(m, `unreadable per-kind line: ${k}`)
+    const kind = m[2], valid = Number(m[3]), stale = Number(m[5]), gone = Number(m[6])
+    assert(valid > 0 && stale === 0 && gone === 0, `${g} ${kind}: a fact of a graph the pass did not change is not valid (valid=${valid} stale=${stale} gone=${gone})`)
+  }
 }
+
+// The graphs the inliner rewrote: main and count moved their revisions; the root graph is a new
+// object whose revision reads the same 1 as the seed's, so the count of its gone facts, not the
+// revision, is what says it was replaced. Every seeded declaration-reading fact on a rewritten
+// graph reads stale or gone unless the inliner stored the same fact on the new object again, and
+// each graph's per-kind lines add up to its tally.
+for (const g of ['count', 'main']) {
+  assert(revision('seed', g) !== revision('check', g), `std::cxx::inline did not change ${g}`)
+}
+assert(revision('seed', '__root__') === revision('check', '__root__'), 'the root graph revision moved; the note on the root graph is stale')
+assert(tallyGraph['__root__'][3] > 0, 'no seeded fact of the root graph is gone although the inliner replaced it')
+for (const g of ['__root__', 'count', 'main']) {
+  const kinds = out.split('\n').filter(l => l.startsWith(`FACTS graph kind ${g} `))
+  assert(kinds.length > 0, `${g} has no per-kind line`)
+  let sum = [0, 0, 0, 0]
+  for (const k of kinds) {
+    const m = k.match(/^FACTS graph kind (\S+) (\S+) valid=(\d+) revalidated=(\d+) stale=(\d+) gone=(\d+)$/)
+    assert(m, `unreadable per-kind line: ${k}`)
+    const kind = m[2], v = Number(m[3]), r = Number(m[4]), s = Number(m[5]), go = Number(m[6])
+    sum = [sum[0] + v, sum[1] + r, sum[2] + s, sum[3] + go]
+    if (readsDeclarations.has(kind)) {
+      assert(v < v + r + s + go, `${g} ${kind}: every seeded fact that reads declarations read valid on a graph std::cxx::inline rewrote`)
+    }
+  }
+  assert(sum.join() === tallyGraph[g].join(), `${g}: the per-kind lines do not add up to the per-graph tally`)
+}
+
+// No silent staleness, and the program still answers what it answered: every seeded fact that is
+// still there is computed again, no fact a consumer can read is stale afterwards (the
+// after-recompute tally counts the seeded facts: valid, stale, and gone for those the program
+// cannot answer), and every fact that verifies equals a fresh computation.
+assert(/FACTS recomputed [1-9]\d*/.test(out), 'nothing was recomputed')
 const after = out.match(/^FACTS after recompute valid=(\d+) stale=(\d+) gone=(\d+)$/m)
-assert(after && after[2] === '0', 'a fact a consumer can read stayed stale after the recompute')
-// The steady state is the reachable face: the program scope installs the shape facts of the
-// graphs it reaches, and the check finds every stored fact of the old kinds and the moved kinds
-// about that face, so nothing is left gone.
-assert(after && after[1] === '73' && after[3] === '0',
-  `the steady state after the recompute moved: ${after ? `valid=${after[1]} gone=${after[3]}` : 'no line'}`)
-assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every stored fact equals a fresh computation')
+assert(after, 'missing the after-recompute line')
+assert(after[2] === '0', `${after[2]} readable facts stayed stale after the recompute`)
+assert(Number(after[1]) + Number(after[2]) + Number(after[3]) === 318, `the after-recompute tally counts ${Number(after[1]) + Number(after[2]) + Number(after[3])} facts, not the 318 the seed left`)
+assert(/FACTS verify equal=\d+ differ=0\n/.test(out), 'every fact that verifies equals a fresh computation')
 assert(!out.includes('shared id'), 'one graph per GraphId')
 }
 """
