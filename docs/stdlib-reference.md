@@ -208,11 +208,18 @@ is declared below, with the core's conversions: it needs no import. Converting a
 ```camel
 int: (x: i32) => int
 int: (x: int) => int
-int: (x: f32) => int
-int: (x: float) => int
-int: (x: string) => int
-int: (x: bf16) => int
-int: (x: f16) => int
+int: (x: f32) => int panic
+int: (x: float) => int panic
+int: (x: string) => int panic
+int: (x: bf16) => int panic
+int: (x: f16) => int panic
+int: (x: i8) => int
+int: (x: i16) => int
+int: (x: u8) => int panic
+int: (x: u16) => int panic
+int: (x: u32) => int panic
+int: (x: u64) => int panic
+int: (x: bool) => int
 ```
 
 x as a 64-bit integer.
@@ -225,11 +232,18 @@ x as a 64-bit integer.
 ```camel
 i64: (x: i32) => int
 i64: (x: int) => int
-i64: (x: f32) => int
-i64: (x: float) => int
-i64: (x: string) => int
-i64: (x: bf16) => int
-i64: (x: f16) => int
+i64: (x: f32) => int panic
+i64: (x: float) => int panic
+i64: (x: string) => int panic
+i64: (x: bf16) => int panic
+i64: (x: f16) => int panic
+i64: (x: i8) => int
+i64: (x: i16) => int
+i64: (x: u8) => int panic
+i64: (x: u16) => int panic
+i64: (x: u32) => int panic
+i64: (x: u64) => int panic
+i64: (x: bool) => int
 ```
 
 The same as int.
@@ -241,12 +255,19 @@ The same as int.
 
 ```camel
 i32: (x: i32) => i32
-i32: (x: int) => i32
-i32: (x: f32) => i32
-i32: (x: float) => i32
-i32: (x: string) => i32
-i32: (x: bf16) => i32
-i32: (x: f16) => i32
+i32: (x: int) => i32 panic
+i32: (x: f32) => i32 panic
+i32: (x: float) => i32 panic
+i32: (x: string) => i32 panic
+i32: (x: bf16) => i32 panic
+i32: (x: f16) => i32 panic
+i32: (x: i8) => i32
+i32: (x: i16) => i32
+i32: (x: u8) => i32 panic
+i32: (x: u16) => i32 panic
+i32: (x: u32) => i32 panic
+i32: (x: u64) => i32 panic
+i32: (x: bool) => i32
 ```
 
 x as a 32-bit integer.
@@ -261,9 +282,16 @@ float: (x: i32) => float
 float: (x: int) => float
 float: (x: f32) => float
 float: (x: float) => float
-float: (x: string) => float
+float: (x: string) => float panic
 float: (x: bf16) => float
 float: (x: f16) => float
+float: (x: i8) => float
+float: (x: i16) => float
+float: (x: u8) => float
+float: (x: u16) => float
+float: (x: u32) => float
+float: (x: u64) => float
+float: (x: bool) => float
 ```
 
 x as a 64-bit float.
@@ -278,9 +306,16 @@ f64: (x: i32) => float
 f64: (x: int) => float
 f64: (x: f32) => float
 f64: (x: float) => float
-f64: (x: string) => float
+f64: (x: string) => float panic
 f64: (x: bf16) => float
 f64: (x: f16) => float
+f64: (x: i8) => float
+f64: (x: i16) => float
+f64: (x: u8) => float
+f64: (x: u16) => float
+f64: (x: u32) => float
+f64: (x: u64) => float
+f64: (x: bool) => float
 ```
 
 The same as float.
@@ -295,9 +330,16 @@ f32: (x: i32) => f32
 f32: (x: int) => f32
 f32: (x: f32) => f32
 f32: (x: float) => f32
-f32: (x: string) => f32
+f32: (x: string) => f32 panic
 f32: (x: bf16) => f32
 f32: (x: f16) => f32
+f32: (x: i8) => f32
+f32: (x: i16) => f32
+f32: (x: u8) => f32
+f32: (x: u16) => f32
+f32: (x: u32) => f32
+f32: (x: u64) => f32
+f32: (x: bool) => f32
 ```
 
 x as a 32-bit float.
@@ -313,7 +355,15 @@ bf16: (x: int) => bf16
 bf16: (x: f32) => bf16
 bf16: (x: float) => bf16
 bf16: (x: bf16) => bf16
-bf16: (x: string) => bf16
+bf16: (x: string) => bf16 panic
+bf16: (x: i8) => bf16
+bf16: (x: i16) => bf16
+bf16: (x: u8) => bf16
+bf16: (x: u16) => bf16
+bf16: (x: u32) => bf16
+bf16: (x: u64) => bf16
+bf16: (x: bool) => bf16
+bf16: (x: f16) => bf16
 ```
 
 x as a bf16: the nearest bf16 of x, rounding to nearest with ties to even, once. A bf16 is a
@@ -331,7 +381,15 @@ f16: (x: int) => f16
 f16: (x: f32) => f16
 f16: (x: float) => f16
 f16: (x: f16) => f16
-f16: (x: string) => f16
+f16: (x: string) => f16 panic
+f16: (x: i8) => f16
+f16: (x: i16) => f16
+f16: (x: u8) => f16
+f16: (x: u16) => f16
+f16: (x: u32) => f16
+f16: (x: u64) => f16
+f16: (x: bool) => f16
+f16: (x: bf16) => f16
 ```
 
 x as an f16: the nearest f16 of x, rounding to nearest with ties to even, once. The same
@@ -339,6 +397,156 @@ conversion as bf16, at the other reduced precision (design principles 7.3).
 
 - Failure: fault `InvalidNumberText` when x is a string that is not a number; fault `ConversionOutOfRange` when x is a string that is a number beyond the range of f16 (overflow or underflow).
 - Example: `f16(0.5)` gives `0.5`
+
+#### `i8`
+
+```camel
+i8: (x: i8) => i8
+i8: (x: i16) => i8 panic
+i8: (x: i32) => i8 panic
+i8: (x: int) => i8 panic
+i8: (x: u8) => i8 panic
+i8: (x: u16) => i8 panic
+i8: (x: u32) => i8 panic
+i8: (x: u64) => i8 panic
+i8: (x: f32) => i8 panic
+i8: (x: float) => i8 panic
+i8: (x: bf16) => i8 panic
+i8: (x: f16) => i8 panic
+i8: (x: string) => i8 panic
+i8: (x: bool) => i8
+```
+
+x as an 8-bit signed integer (`-128` to `127`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `i8(1)` gives `1`
+
+#### `i16`
+
+```camel
+i16: (x: i8) => i16
+i16: (x: i16) => i16
+i16: (x: i32) => i16 panic
+i16: (x: int) => i16 panic
+i16: (x: u8) => i16 panic
+i16: (x: u16) => i16 panic
+i16: (x: u32) => i16 panic
+i16: (x: u64) => i16 panic
+i16: (x: f32) => i16 panic
+i16: (x: float) => i16 panic
+i16: (x: bf16) => i16 panic
+i16: (x: f16) => i16 panic
+i16: (x: string) => i16 panic
+i16: (x: bool) => i16
+```
+
+x as a 16-bit signed integer (`-32768` to `32767`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `i16(1)` gives `1`
+
+#### `u8`
+
+```camel
+u8: (x: i8) => u8 panic
+u8: (x: i16) => u8 panic
+u8: (x: i32) => u8 panic
+u8: (x: int) => u8 panic
+u8: (x: u8) => u8
+u8: (x: u16) => u8 panic
+u8: (x: u32) => u8 panic
+u8: (x: u64) => u8 panic
+u8: (x: f32) => u8 panic
+u8: (x: float) => u8 panic
+u8: (x: bf16) => u8 panic
+u8: (x: f16) => u8 panic
+u8: (x: string) => u8 panic
+u8: (x: bool) => u8
+```
+
+x as an 8-bit unsigned integer (`0` to `255`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `u8(1)` gives `1`
+
+#### `u16`
+
+```camel
+u16: (x: i8) => u16 panic
+u16: (x: i16) => u16 panic
+u16: (x: i32) => u16 panic
+u16: (x: int) => u16 panic
+u16: (x: u8) => u16
+u16: (x: u16) => u16
+u16: (x: u32) => u16 panic
+u16: (x: u64) => u16 panic
+u16: (x: f32) => u16 panic
+u16: (x: float) => u16 panic
+u16: (x: bf16) => u16 panic
+u16: (x: f16) => u16 panic
+u16: (x: string) => u16 panic
+u16: (x: bool) => u16
+```
+
+x as a 16-bit unsigned integer (`0` to `65535`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `u16(1)` gives `1`
+
+#### `u32`
+
+```camel
+u32: (x: i8) => u32 panic
+u32: (x: i16) => u32 panic
+u32: (x: i32) => u32 panic
+u32: (x: int) => u32 panic
+u32: (x: u8) => u32
+u32: (x: u16) => u32
+u32: (x: u32) => u32
+u32: (x: u64) => u32 panic
+u32: (x: f32) => u32 panic
+u32: (x: float) => u32 panic
+u32: (x: bf16) => u32 panic
+u32: (x: f16) => u32 panic
+u32: (x: string) => u32 panic
+u32: (x: bool) => u32
+```
+
+x as a 32-bit unsigned integer (`0` to `4294967295`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `u32(1)` gives `1`
+
+#### `u64`
+
+```camel
+u64: (x: i8) => u64 panic
+u64: (x: i16) => u64 panic
+u64: (x: i32) => u64 panic
+u64: (x: int) => u64 panic
+u64: (x: u8) => u64
+u64: (x: u16) => u64
+u64: (x: u32) => u64
+u64: (x: u64) => u64
+u64: (x: f32) => u64 panic
+u64: (x: float) => u64 panic
+u64: (x: bf16) => u64 panic
+u64: (x: f16) => u64 panic
+u64: (x: string) => u64 panic
+u64: (x: bool) => u64
+```
+
+x as a 64-bit unsigned integer (`0` to `18446744073709551615`): the value when it fits, `ConversionOutOfRange` otherwise; a
+float truncates toward zero, a text must be one integer, and a bool is 0 or 1.
+
+- Failure: fault `InvalidNumberText` when x is a string that is not, as a whole, one integer; fault `ConversionOutOfRange` when a value does not fit the type, or a float is NaN or infinite.
+- Example: `u64(1)` gives `1`
 
 #### `i32`
 
@@ -427,6 +635,72 @@ The conversion `f16` applied to every element of a numeric array: the result has
 
 - Pure.
 - Example: `f16([1.0, 2.0])`
+
+#### `i8`
+
+```camel
+i8: (x: A) => WithElement<A, i8> when is_compact_array::<A>()
+```
+
+The conversion `i8` applied to every element of a numeric array: the result has the input's extents and element type `i8`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `i8([1.0, 2.0])`
+
+#### `i16`
+
+```camel
+i16: (x: A) => WithElement<A, i16> when is_compact_array::<A>()
+```
+
+The conversion `i16` applied to every element of a numeric array: the result has the input's extents and element type `i16`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `i16([1.0, 2.0])`
+
+#### `u8`
+
+```camel
+u8: (x: A) => WithElement<A, u8> when is_compact_array::<A>()
+```
+
+The conversion `u8` applied to every element of a numeric array: the result has the input's extents and element type `u8`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `u8([1.0, 2.0])`
+
+#### `u16`
+
+```camel
+u16: (x: A) => WithElement<A, u16> when is_compact_array::<A>()
+```
+
+The conversion `u16` applied to every element of a numeric array: the result has the input's extents and element type `u16`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `u16([1.0, 2.0])`
+
+#### `u32`
+
+```camel
+u32: (x: A) => WithElement<A, u32> when is_compact_array::<A>()
+```
+
+The conversion `u32` applied to every element of a numeric array: the result has the input's extents and element type `u32`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `u32([1.0, 2.0])`
+
+#### `u64`
+
+```camel
+u64: (x: A) => WithElement<A, u64> when is_compact_array::<A>()
+```
+
+The conversion `u64` applied to every element of a numeric array: the result has the input's extents and element type `u64`. A scalar converts by the declaration above.
+
+- Pure.
+- Example: `u64([1.0, 2.0])`
 
 #### `c64`
 
