@@ -1518,6 +1518,13 @@ loop_start: {
         if (hasLoops && !currPlan->elidedAt.empty() && currPlan->elidedAt[i]) [[unlikely]] {
             continue;
         }
+        // A Port node is the slot its region reads its value from: the binding that owns the port
+        // writes that slot (a function's parameters at call setup, a region's by the loop events).
+        // It runs no instruction and produces no value of its own, so reading its slot here would
+        // read a port before its binding has run; FVM emits no instruction for it either.
+        if (n->kind == GCNodeKind::Port) {
+            continue;
+        }
 
         // A fusion group a module registered (camel/execute/fusion_group.h): the members
         // before the group's tail are computed by the tail, so they are skipped, and the
