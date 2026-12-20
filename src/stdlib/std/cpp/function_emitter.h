@@ -146,6 +146,9 @@ class FunctionEmitter {
         /// A closure node's graph and the value of each capture, kept so that a call can spell
         /// the function value the way the parameter's function type does.
         std::unordered_map<gc_node_ref_t, std::pair<GCGraph *, std::vector<std::string>>> closures;
+        /// A collection member read only by a length: the count of rounds its loop ran, keyed by
+        /// the member-read node, instead of an array that keeps every round.
+        std::unordered_map<gc_node_ref_t, std::string> collectionLengths;
         /// The results of the sequences being lowered: each is used once more, by the end of
         /// its sequence (a return, or the assignment of a branch's value).
         std::unordered_multiset<gc_node_ref_t> results;
