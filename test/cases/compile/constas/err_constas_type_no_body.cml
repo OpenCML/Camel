@@ -1,6 +1,6 @@
-/// A value parameter shapes the type the declaration computes, so the declaration needs a
-/// right-hand side that is a type expression; a type the C++ side provides has none, and a value
-/// parameter has nothing to shape (design principles 5.6).
+/// A value parameter shapes the type the declaration computes. A declaration without a
+/// right-hand side is a type function a module answers; its `constas` parameters are read
+/// where that module is loaded, and a use whose type no loaded module answers is refused there (design principles 5.6).
 type Provided<T, constas n: int>
 
 func main() sync {

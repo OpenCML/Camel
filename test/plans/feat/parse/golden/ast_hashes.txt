@@ -1000,7 +1000,7 @@ ba866b2e2dd16469 ok test/cases/compile/constas/err_constas_bool_not_constant.cml
 16a94935db004cea ok test/cases/compile/constas/err_constas_map_not_value.cml
 185f4ec169499a0e ok test/cases/compile/constas/err_constas_type_arg_not_const.cml
 c9d74d3430659ea8 ok test/cases/compile/constas/err_constas_type_default_after.cml
-ad606a0ca2d89e30 ok test/cases/compile/constas/err_constas_type_no_body.cml
+c83e7189a126b4cb ok test/cases/compile/constas/err_constas_type_no_body.cml
 f79eee316e8925a7 ok test/cases/compile/constas/err_constas_type_value_as_type.cml
 98a0031912b871f2 ok test/cases/compile/constas/err_constas_type_value_missing.cml
 7fca3da04414b177 ok test/cases/compile/constas/err_constas_type_value_not_constant.cml
