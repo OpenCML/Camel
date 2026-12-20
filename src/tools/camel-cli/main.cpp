@@ -1005,37 +1005,40 @@ int runCommand(int argc, char *argv[]) {
             memperf::start();
 
             try {
-                try {
-                    // All pass names, the fallback's included, are checked before the first
-                    // snapshot is written and before any pass runs: an unknown name anywhere
-                    // on the command line leaves no effect and no artefact.
-                    requireKnownPasses(Run::resolvedPassList, ctx);
-                    requireKnownPasses(Run::fallbackPasses, ctx);
-                    // `--devices` names devices the run must have. The check is made once,
-                    // here: the program's modules are loaded (a module registers its validator
-                    // when it loads) and nothing has run yet. A program that never reaches a
-                    // device operation reports a device that is not there all the same.
-                    if (auto failure = camel::execute::validateSelectedDevices()) {
-                        auto diagnostic = DiagnosticBuilder::of(RuntimeDiag::DeviceUnavailable)
-                                              .commit(failure->ordinal, failure->reason);
-                        // The run's configuration, not a line of the program: the runtime sink
-                        // is created without a module, so name the entry file here and leave the
-                        // position unknown (the short format writes `?`).
-                        diagnostic.moduleName = entryModuleName;
-                        diagnostic.modulePath = targetFile;
-                        try {
-                            ctx->runtimeDiagSink()->add(std::move(diagnostic));
-                        } catch (const DiagnosticsLimitExceededBaseException &) {
-                            // The sink stops at its first error; the diagnostic is stored and
-                            // dumped below.
-                        }
-                        ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
-                        return 1;
+                // All pass names, the fallback's included, are checked before the first
+                // snapshot is written and before any pass runs: an unknown name anywhere
+                // on the command line leaves no effect and no artefact.
+                requireKnownPasses(Run::resolvedPassList, ctx);
+                requireKnownPasses(Run::fallbackPasses, ctx);
+                // `--devices` names devices the run must have. The check is made once,
+                // here: the program's modules are loaded (a module registers its validator
+                // when it loads) and nothing has run yet. A program that never reaches a
+                // device operation reports a device that is not there all the same.
+                if (auto failure = camel::execute::validateSelectedDevices()) {
+                    auto diagnostic = DiagnosticBuilder::of(RuntimeDiag::DeviceUnavailable)
+                                          .commit(failure->ordinal, failure->reason);
+                    // The run's configuration, not a line of the program: the runtime sink
+                    // is created without a module, so name the entry file here and leave the
+                    // position unknown (the short format writes `?`).
+                    diagnostic.moduleName = entryModuleName;
+                    diagnostic.modulePath = targetFile;
+                    try {
+                        ctx->runtimeDiagSink()->add(std::move(diagnostic));
+                    } catch (const DiagnosticsLimitExceededBaseException &) {
+                        // The sink stops at its first error; the diagnostic is stored and
+                        // dumped below.
                     }
-                    const auto *program = ctx->entryProgram();
-                    // The loaded program is no root of the context: the driver holds it while it
-                    // sets the run up, and the passes hold what they are given.
-                    std::optional<camel::runtime::ProgramHold> programHold;
+                    ctx->runtimeDiagSink()->dump(diagOut, useJsonFormat);
+                    return 1;
+                }
+                // The entry program is compiled and encoded before the try that collects a pass's
+                // diagnostics: a diagnostic raised by compiling the program is the compile's to
+                // report, not a pass's to absorb.
+                const auto *program = ctx->entryProgram();
+                // The loaded program is no root of the context: the driver holds it while it
+                // sets the run up, and the passes hold what they are given.
+                std::optional<camel::runtime::ProgramHold> programHold;
+                try {
                     programHold.emplace(*ctx, program);
                     if (phase::counting()) {
                         // The size of the program as the passes receive it.
@@ -1252,8 +1255,11 @@ int runCommand(int argc, char *argv[]) {
         }
         RangeConverter conv(parser->tokenPositions());
         d.fetchRange(conv);
-        diagOut << "Uncaught diagnostic: " << (useJsonFormat ? d.toJson() : d.toText(diagOut))
-                << endl;
+        if (useJsonFormat) {
+            diagOut << "[\n" << d.toJson() << "\n]" << endl;
+        } else {
+            diagOut << "Uncaught diagnostic: " << d.toText(diagOut) << endl;
+        }
         return 1;
     } catch (const mm::MemoryExhausted &e) {
         if (!ctx) {
