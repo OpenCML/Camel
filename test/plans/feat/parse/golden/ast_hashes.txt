@@ -2180,7 +2180,11 @@ a0f60762483c81d3 ok test/cases/compile/static_expansion/typeof_same_number.cml
 c51c96594ef3125b ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 7ccbde5d6c5aec95 ok test/cases/compile/stream/arms_consume_once.cml
 333d98bc9d0336e8 ok test/cases/compile/stream/array_in_stream_positions.cml
+78e9534a38d7ca1d ok test/cases/compile/stream/capture_loop_origin.cml
+baf8f81a551fb369 ok test/cases/compile/stream/capture_match_origin.cml
 d8d36633890cc32c ok test/cases/compile/stream/capture_stream.cml
+52e5f4759879c6ca ok test/cases/compile/stream/capture_unpack_origin.cml
+1494fa30ef273065 ok test/cases/compile/stream/capture_var_origin.cml
 ac05a74d71c006bf ok test/cases/compile/stream/chunks_shapes.cml
 279a1b8a05ab266b ok test/cases/compile/stream/collect_a_stream.cml
 bd234ea03981ea46 ok test/cases/compile/stream/comp_chain.cml

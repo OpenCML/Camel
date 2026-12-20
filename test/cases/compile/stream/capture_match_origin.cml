@@ -1,0 +1,29 @@
+/**
+ * A closure made in a `match` arm that captures the stream a case binds is refused at the case's
+ * value: the binding stands for the payload the arm matched, not for the pattern's name.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+func maybe(n: int) => int..? {
+    return if n > 0 then count(n) else null
+}
+
+func main() sync {
+    let m = maybe(1)
+    let reader = match m {
+        case null => func () => int {
+            0
+        }
+        case s => func () => int {
+            sumOf(s)
+        }
+    }
+    println(reader())
+}

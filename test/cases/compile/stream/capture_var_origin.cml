@@ -1,0 +1,22 @@
+/**
+ * A closure that captures a local `var` holding a stream is refused at the value the name holds
+ * when the closure is made, not at the declaration's first value: the name was given another
+ * stream before the closure read it.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+func main() sync {
+    var source = count(3)
+    source = count(5)
+    let reader = func () => int {
+        sumOf(source)
+    }
+    println(reader())
+}

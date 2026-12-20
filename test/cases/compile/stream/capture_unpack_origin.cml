@@ -1,0 +1,24 @@
+/**
+ * The old builder refuses the captured stream at the unpacking declaration's start (the ACCS
+ * component read, 19:5); this pins that measured origin.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+func pair() => (int, int..) {
+    return (2, count(2))
+}
+
+func main() sync {
+    let (n, s) = pair()
+    let reader = func () => int {
+        sumOf(s)
+    }
+    println(n + reader())
+}

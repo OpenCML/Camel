@@ -38,6 +38,7 @@
 #include "camel/compile/typecheck/type_checker.h"
 
 #include "camel/compile/gct/literal_entering.h"
+#include "camel/compile/gct/stream_read.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
@@ -62,6 +63,8 @@
 #include "camel/utils/phase_timer.h"
 #include "camel/utils/type.h"
 #include "candidate_source.h"
+#include "capture_analysis.h"
+#include "capture_origin.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
 #include "generics.h"
@@ -70,6 +73,7 @@
 #include "name_layers.h"
 #include "name_table.h"
 #include "overload.h"
+#include "overload_binding.h"
 #include "overload_resolver.h"
 #include "type_oracle.h"
 
@@ -314,6 +318,10 @@ struct TypeChecker::Impl {
     /// their own in the tree, but the graph builder's take on the operator identity is the node's
     /// record; this is the one field those contexts write there.
     bool captureIdentitiesToTree_ = false;
+    /// Capture analysis of the function bodies the normal walk reaches. On-demand bodies and
+    /// instance copies leave it untouched: their capture diagnostics stay with the graph builder.
+    CaptureAnalysis capture_;
+    bool captureNormal_ = false;
 
     static const gct::TypedTree::ResolvedOperator *
     operatorIdentityOf(void *context, const gct::Node *node) {
@@ -392,10 +400,14 @@ struct TypeChecker::Impl {
         /// Names a null test narrowed in this scope, so a `match` on the name sees the reopened
         /// `T?` the builder rebuilds. This is the checker's own scope state, not a record.
         std::unordered_set<std::string> narrowed;
+        /// The null test that opened each narrowed view: the builder's narrowed copy stands at
+        /// that test's subject, and a capture of the view is reported there.
+        std::unordered_map<std::string, camel::source::origin_id_t> narrowOrigins;
     };
     std::vector<Scope> scopes_;
     /// Names narrowed at the module's top level, where there is no scope record.
     std::unordered_set<std::string> moduleNarrowed_;
+    std::unordered_map<std::string, camel::source::origin_id_t> moduleNarrowOrigins_;
     /// The names the module's top level has bound so far: a top-level value statement's bindings,
     /// which the builder inserts in the module's root node scope (and a nested let inside a
     /// top-level expression block, which has no scope of its own either). A `var` binding is
@@ -488,6 +500,24 @@ struct TypeChecker::Impl {
             self.diagnostics              = outerDiagnostics;
             self.captureIdentitiesToTree_ = outerCapture;
             self.overlayDepth_            = outerOverlay;
+        }
+    };
+
+    /// One function body of the walk. The owner stack always names the body being walked (so a
+    /// body checked on demand does not look like the module's top level), while capture
+    /// recording and the function count are on only for the normal walk. A body checked on demand
+    /// inside a normal function restores the outer normal state after it.
+    struct CaptureBodyGuard {
+        Impl &self;
+        bool outerNormal;
+        CaptureBodyGuard(Impl &impl, bool normal, const gct::Node *function)
+            : self(impl), outerNormal(impl.captureNormal_) {
+            self.captureNormal_ = normal;
+            self.capture_.pushFunction(function, normal);
+        }
+        ~CaptureBodyGuard() {
+            self.capture_.popFunction();
+            self.captureNormal_ = outerNormal;
         }
     };
 
@@ -1387,11 +1417,13 @@ struct TypeChecker::Impl {
     /// its block a function body). Shared by the normal walk and by a body checked on demand.
     void walkFunctionBody(
         const gct::Node *node, camel::core::type::FunctionType *funcType, Type *declaredExit,
-        bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr) {
+        bool dropsBodyValue, bool withDecorators, const gct::node_ptr_t &functionRecord = nullptr,
+        bool normal = false) {
         // The body is a scope of its own: its parameters and its lets are names of the body, not
         // of the place the function is written in. A headed block's head module answers for the
         // names its body reads (`Builder::buildFuncBody`).
         ScopeGuard scope(*this);
+        CaptureBodyGuard captureBody(*this, normal, node);
         bindParameters(funcType, node);
         bindTupleParameters(functionRecord, funcType);
         const std::shared_ptr<camel::core::module::Module> head = tree.blockHeadModuleOf(node);
@@ -1836,6 +1868,124 @@ struct TypeChecker::Impl {
         return nullptr;
     }
 
+    /// Whether this walk feeds the capture analysis. Function bodies only when walked normally;
+    /// the module's own top level records its values so a function body can find their owner.
+    bool recordsCapture() const {
+        return captureNormal_ || (capture_.currentFunction() == nullptr && overlayDepth_ == 0);
+    }
+
+    /// Whether a CAST stands for the value it converts: an annotation that asks for no conversion
+    /// (the same type, or a stream annotation that only omits the terminal), a function-type
+    /// cast, a `never` value, or a rank-zero array. The graph builder returns the operand node for
+    /// these and makes a node at the cast's origin otherwise; the capture origin follows that.
+    bool castIsIdentity(const gct::node_ptr_t &node) const {
+        if (node == nullptr || node->type() != gct::NodeKind::CAST || node->size() == 0) {
+            return false;
+        }
+        const gct::node_ptr_t &operand = node->at(0);
+        if (operand == nullptr) {
+            return false;
+        }
+        Type *target = recordedTypeOf(node);
+        if (target == nullptr) {
+            target = node->targetType();
+        }
+        Type *source = recordedTypeOf(operand);
+        if (target == nullptr || source == nullptr) {
+            return false;
+        }
+        if (source->code() == TypeCode::Never || target->code() == TypeCode::Function) {
+            return true;
+        }
+        if (target->code() == TypeCode::Array) {
+            const auto *array = tt::as_ptr<ArrayType>(target);
+            if (array != nullptr) {
+                Type *rankZero = array->rankZeroType();
+                if (rankZero != nullptr && rankZero->assignableFrom(source)) {
+                    return true;
+                }
+            }
+        }
+        if (node->annotation()) {
+            if (target->equals(source)) {
+                return true;
+            }
+            const auto *targetStream = camel::core::type::asStreamType(target);
+            const auto *sourceStream = camel::core::type::asStreamType(source);
+            if (targetStream != nullptr && sourceStream != nullptr &&
+                targetStream->terminalType() == nullptr) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The value origin of a written value: a `let`/`var` current value, a parameter port, a
+    /// match case's projection, an unpack member read, or the node itself. A name alias follows
+    /// the value the declaration currently stands for rather than the use's own origin.
+    camel::source::origin_id_t originOfValue(const gct::node_ptr_t &node) const {
+        if (node == nullptr) {
+            return camel::source::kInvalidOriginId;
+        }
+        gct::node_ptr_t current = node;
+        while (current != nullptr && current->type() == gct::NodeKind::CAST &&
+               castIsIdentity(current)) {
+            current = current->size() > 0 ? current->at(0) : nullptr;
+        }
+        if (current == nullptr) {
+            return camel::source::kInvalidOriginId;
+        }
+        if (current->type() == gct::NodeKind::LINK) {
+            // A call's GCT node is located at its argument list; the value the old builder makes
+            // for the call is located at the whole call expression.
+            return callExpressionOrigin(module, current);
+        }
+        if (current->type() == gct::NodeKind::DREF) {
+            const std::string name = moduleLevelName(current->name());
+            if (const Binding *binding = lookupValueBinding(name); binding != nullptr) {
+                if (const CaptureBindingInfo *info =
+                        capture_.find(binding->record.declaration, name);
+                    info != nullptr) {
+                    return info->origin;
+                }
+            }
+        }
+        return current->origin();
+    }
+
+    /// The type the written value node carries in the old graph builder's capture read: a name
+    /// alias follows the value its declaration currently stands for, as `originOfValue` does; a
+    /// call or any other value keeps its own recorded type. A narrowed use is not followed here:
+    /// the captured value keeps the type it was made with.
+    Type *captureValueType(const gct::node_ptr_t &node) {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        gct::node_ptr_t current = node;
+        while (current != nullptr && current->type() == gct::NodeKind::CAST &&
+               castIsIdentity(current)) {
+            current = current->size() > 0 ? current->at(0) : nullptr;
+        }
+        if (current == nullptr) {
+            return nullptr;
+        }
+        if (current->type() == gct::NodeKind::DREF) {
+            const std::string name = moduleLevelName(current->name());
+            if (const Binding *binding = lookupValueBinding(name); binding != nullptr) {
+                if (const CaptureBindingInfo *info =
+                        capture_.find(binding->record.declaration, name);
+                    info != nullptr && info->type != nullptr) {
+                    return info->type;
+                }
+                return binding->type;
+            }
+        }
+        if (Type *type = recordedTypeOf(current); type != nullptr) {
+            return type;
+        }
+        return tree.nativeValueTypeOf(current);
+    }
+
     /// A binding the walk reads (`Builder::insertNode` / `getSsaValue`): a name the builder
     /// declares in the scope it stands in. At the module's top level the name is the root node
     /// scope's; a null type keeps a shadow a lookup stops at.
@@ -1850,13 +2000,23 @@ struct TypeChecker::Impl {
         scopes_.back().values[name] = binding;
     }
 
-    /// A parameter of a function body: it resolves to the function that declares it.
-    void
-    bindParameter(std::string_view name, Type *type, bool isVar, const gct::Node *declaration) {
+    /// A parameter of a function body: it resolves to the function that declares it. Its value
+    /// origin is the body port the graph builder makes (`parameterPortOrigins`).
+    void bindParameter(
+        std::string_view name, Type *type, bool isVar, const gct::Node *declaration,
+        camel::source::origin_id_t origin) {
         Binding binding;
         binding.type   = isConcrete(type) ? type : nullptr;
         binding.record = bindingRecord(BindingRef::Kind::Parameter, declaration, isVar);
         bindValue(std::string(name), binding);
+        if (recordsCapture()) {
+            capture_.declare(
+                binding.record.declaration,
+                std::string(name),
+                binding.record.writable,
+                binding.type,
+                origin);
+        }
     }
 
     /// The names a tuple parameter destructures into: each is a parameter of the body and reads
@@ -1874,7 +2034,20 @@ struct TypeChecker::Impl {
         if (tuples == nullptr) {
             return;
         }
+        // The old GIR's component read is registered at the function's gct origin
+        // (`gir.tuple.param`), not at the parameter port or the component's own source: a
+        // capture of a tuple parameter name reports at the unpacking function node. The
+        // parameter origins still answer count mismatches, which stand at the parameter.
+        const std::vector<camel::source::origin_id_t> origins = parameterOrigins(module, func);
+        const camel::source::origin_id_t unpackOrigin =
+            func->origin() != camel::source::kInvalidOriginId ? func->origin()
+                                                              : camel::source::kInvalidOriginId;
         for (const gct::Tree::TupleParamBinding &tupleParam : *tuples) {
+            const camel::source::origin_id_t origin = tupleParam.index < origins.size()
+                                                          ? origins[tupleParam.index]
+                                                          : camel::source::kInvalidOriginId;
+            const camel::source::origin_id_t captureOrigin =
+                unpackOrigin != camel::source::kInvalidOriginId ? unpackOrigin : origin;
             const size_t withCount = funcType->withTypesCount();
             Type *paramType        = nullptr;
             if (tupleParam.index < withCount) {
@@ -1912,6 +2085,14 @@ struct TypeChecker::Impl {
                     Binding binding;
                     binding.record = bindingRecord(BindingRef::Kind::Parameter, func, false);
                     bindValue(name, binding);
+                    if (recordsCapture()) {
+                        capture_.declare(
+                            binding.record.declaration,
+                            name,
+                            binding.record.writable,
+                            binding.type,
+                            captureOrigin);
+                    }
                 }
                 continue;
             }
@@ -1937,6 +2118,14 @@ struct TypeChecker::Impl {
                                      : nullptr;
                 binding.record = bindingRecord(BindingRef::Kind::Parameter, func, false);
                 bindValue(name, binding);
+                if (recordsCapture()) {
+                    capture_.declare(
+                        binding.record.declaration,
+                        name,
+                        binding.record.writable,
+                        binding.type,
+                        captureOrigin);
+                }
             }
         }
     }
@@ -2927,16 +3116,60 @@ struct TypeChecker::Impl {
         return rootType != nullptr && isConcrete(rootType);
     }
 
+    struct WriteRoot {
+        const Binding *binding = nullptr;
+        std::string name;
+    };
+
+    /// The name a place expression starts at: the bare name or the root of a path of fields and
+    /// elements (`s.x`, `xs[i]`, `rs[i].f`). A fresh value (a call, a literal) roots at no name.
+    WriteRoot writeRootOf(const gct::node_ptr_t &expr) const {
+        gct::node_ptr_t root = expr;
+        while (root != nullptr && root->type() != gct::NodeKind::DREF) {
+            const bool element = isElementPlace(root);
+            if (root->type() != gct::NodeKind::ACCS && !element) {
+                return {};
+            }
+            root = element ? root->at(1) : root->at(0);
+        }
+        if (root == nullptr || root->type() != gct::NodeKind::DREF) {
+            return {};
+        }
+        const std::string name = moduleLevelName(root->name());
+        return WriteRoot{lookupValueBinding(name), name};
+    }
+
+    /// Report the closure-write rule for a root the walk has confirmed faces the old builder's
+    /// captured-writable-name check. The candidate counters count the entry; only the builder's
+    /// non-exempt cases become a diagnostic.
+    void noteCapturedWrite(
+        CaptureWriteForm form, const gct::node_ptr_t &expr, camel::source::origin_id_t at) {
+        if (!captureNormal_ || expr == nullptr) {
+            return;
+        }
+        const WriteRoot root = writeRootOf(expr);
+        if (root.binding == nullptr || !root.binding->record.writable) {
+            return;
+        }
+        Type *valueType = root.binding->type;
+        if (const CaptureBindingInfo *info =
+                capture_.find(root.binding->record.declaration, root.name);
+            info != nullptr && info->type != nullptr) {
+            valueType = info->type;
+        }
+        capture_.noteWrite(form, root.binding->record, root.name, at, valueType, *diagnostics);
+    }
+
     /// A compound write (`+=`) is the plain operator over the place's value when the builder
     /// rebuilds a variable (the target is a writable variable or path), and the compound
     /// operator group otherwise (the builder stores through the cell). The target read that
     /// feeds the operator is itself a use site when it is a subscript.
-    void walkCompoundWrite(
+    bool walkCompoundWrite(
         const gct::node_ptr_t &node, const gct::node_ptr_t &target, const gct::node_ptr_t &written,
         const Place &place) {
         const std::string &compound = node->assignmentOperator();
         if (compound.empty()) {
-            return;
+            return false;
         }
         Type *rootType     = nullptr;
         std::string group  = compound;
@@ -2968,6 +3201,8 @@ struct TypeChecker::Impl {
         if (rootType != nullptr) {
             recordType(node, rootType);
         }
+        return resolution.status == Resolution::Status::Selected &&
+               resolution.selectedCandidate() != nullptr;
     }
 
     /// place this coverage types is recorded here; a compound write (`+=`) and any other write
@@ -2982,8 +3217,20 @@ struct TypeChecker::Impl {
         if (node->assignmentForm() == gct::AssignmentForm::Compound && target != nullptr &&
             written != nullptr) {
             walkAssignOperands(target, written, place);
-            walkCompoundWrite(node, target, written, place);
+            const bool selected = walkCompoundWrite(node, target, written, place);
+            if (selected) {
+                // The old builder checks the writable root after the compound operation and its
+                // target have been resolved; a failed operator or path is left to its own report.
+                noteCapturedWrite(CaptureWriteForm::Compound, target, target->origin());
+            }
             return;
+        }
+        if (node->assignmentForm() == gct::AssignmentForm::Plain && target != nullptr &&
+            written != nullptr && target->type() == gct::NodeKind::DREF) {
+            // A direct write to a captured writable name: the old builder reports before building
+            // the value written, at the assignment node. The target use is recorded when the
+            // write is walked below.
+            noteCapturedWrite(CaptureWriteForm::Direct, target, node->origin());
         }
         bool recorded = false;
         if (node->assignmentForm() == gct::AssignmentForm::Plain && target != nullptr &&
@@ -2992,6 +3239,24 @@ struct TypeChecker::Impl {
         }
         if (!recorded) {
             walkAssignOperands(target, written, place);
+        } else {
+            if (target != nullptr && target->type() != gct::NodeKind::DREF) {
+                // A path write: the old builder reaches the writable-root rule after the path has
+                // been rebuilt; the target expression carries the report origin.
+                noteCapturedWrite(CaptureWriteForm::Path, target, target->origin());
+            } else if (
+                target != nullptr && target->type() == gct::NodeKind::DREF && captureNormal_) {
+                // A plain write of a `var`: the name now stands for the written value. A write
+                // made by a nested body is refused by the capture rule and does not move it.
+                const WriteRoot root = writeRootOf(target);
+                if (root.binding != nullptr && root.binding->record.writable) {
+                    capture_.updateValue(
+                        root.binding->record.declaration,
+                        root.name,
+                        captureValueType(written),
+                        originOfValue(written));
+                }
+            }
         }
     }
 
@@ -3052,6 +3317,31 @@ struct TypeChecker::Impl {
                 isVar);
             bindValue(declared, binding);
             recordBinding(node, binding.record);
+            if (recordsCapture()) {
+                camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+                gct::node_ptr_t valueNode         = nullptr;
+                for (size_t i = 0; i < node->size(); ++i) {
+                    const gct::node_ptr_t &child = node->at(i);
+                    if (child == nullptr || child->type() == gct::NodeKind::TYPE) {
+                        continue;
+                    }
+                    origin    = originOfValue(child);
+                    valueNode = child;
+                }
+                if (valueNode == nullptr && tree.nativeValueTypeOf(node) != nullptr) {
+                    origin = node->origin();
+                }
+                Type *captureType = captureValueType(valueNode);
+                if (captureType == nullptr) {
+                    captureType = binding.type;
+                }
+                capture_.declare(
+                    node,
+                    moduleLevelName(declared),
+                    binding.record.writable,
+                    captureType,
+                    origin);
+            }
             if (!declared.empty() &&
                 std::all_of(declared.begin(), declared.end(), [](unsigned char c) {
                     return c >= '0' && c <= '9';
@@ -3090,6 +3380,62 @@ struct TypeChecker::Impl {
     /// A call (`Builder::visitLinkNode`): the callee and arguments keep the walk they had; after
     /// them the use site is resolved and its selection recorded. A call written inside a `when`
     /// condition is a predicate use; an operator callee stays for the operator path.
+    /// An ordinary full call whose selected declaration has `var` parameters: each written argument
+    /// at a fixed `var` position is a writable root the builder asks the capture rule about. The
+    /// argument mapping is the completed binding, not the written positions: named, default and
+    /// rest arguments have already been placed by `completeForCandidate`.
+    void reportVarArgWrites(const UseSite &site, const Resolution &resolution) {
+        if (!captureNormal_ || resolution.status != Resolution::Status::Selected) {
+            return;
+        }
+        const Candidate *selected = resolution.selectedCandidate();
+        if (selected == nullptr || selected->signature == nullptr) {
+            return;
+        }
+        const camel::core::type::FunctionType *signature = selected->signature;
+        bool hasVarParameter                             = false;
+        for (size_t i = 0; i < signature->withTypesCount() && !hasVarParameter; ++i) {
+            hasVarParameter = signature->withIsVarAt(i);
+        }
+        for (size_t i = 0; i < signature->normTypesCount() && !hasVarParameter; ++i) {
+            hasVarParameter = signature->normIsVarAt(i);
+        }
+        if (!hasVarParameter) {
+            return;
+        }
+        const BindingPlan plan = planBinding(site, resolution.candidates);
+        BoundArguments bound;
+        if (!completeForCandidate(plan, site, *selected, bound)) {
+            return;
+        }
+        const auto check = [&](const std::vector<ArgView> &args, size_t fixedCount, bool with) {
+            const size_t count = std::min(fixedCount, args.size());
+            for (size_t position = 0; position < count; ++position) {
+                const bool isVar =
+                    with ? signature->withIsVarAt(position) : signature->normIsVarAt(position);
+                if (!isVar) {
+                    continue;
+                }
+                const ArgView &argument = args[position];
+                if (argument.node == nullptr || argument.missing || argument.fromDefault ||
+                    argument.left) {
+                    continue;
+                }
+                noteCapturedWrite(CaptureWriteForm::VarArg, argument.node, argument.node->origin());
+            }
+        };
+        const size_t fixedNorm =
+            signature->hasRest()
+                ? (signature->normTypesCount() > 0 ? signature->normTypesCount() - 1 : 0)
+                : signature->normTypesCount();
+        const size_t fixedWith =
+            signature->hasWithRest()
+                ? (signature->withTypesCount() > 0 ? signature->withTypesCount() - 1 : 0)
+                : signature->withTypesCount();
+        check(bound.withArgs, fixedWith, true);
+        check(bound.normArgs, fixedNorm, false);
+    }
+
     void walkLink(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -3178,6 +3524,9 @@ struct TypeChecker::Impl {
         }
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site.kind, resolution);
+        if (site.kind == UseSiteKind::Call) {
+            reportVarArgWrites(site, resolution);
+        }
     }
 
     /// A `with` expression (`f<w>`): its callee and written with arguments keep the walk they had.
@@ -3484,6 +3833,31 @@ struct TypeChecker::Impl {
         }
         if (const Binding *binding = lookupValueBinding(written); binding != nullptr) {
             recordBinding(node, binding->record);
+            if (captureNormal_) {
+                const std::string bindingName = moduleLevelName(written);
+                Type *useType                 = lookupValueType(written);
+                if (useType == nullptr) {
+                    useType = binding->type;
+                }
+                camel::core::type::Type *viewType     = nullptr;
+                camel::source::origin_id_t viewOrigin = camel::source::kInvalidOriginId;
+                if (isNarrowedValue(node)) {
+                    viewType   = useType;
+                    viewOrigin = narrowedOriginOf(written);
+                }
+                if (capture_.recordUse(
+                        binding->record,
+                        bindingName,
+                        useType,
+                        *diagnostics,
+                        viewType,
+                        viewOrigin)) {
+                    if (gct::TypedTree::TypedNode *record = writableRecord(node);
+                        record != nullptr) {
+                        record->binding.captured = true;
+                    }
+                }
+            }
         }
         if (conditionOwner_ == nullptr && place.expected != nullptr) {
             UseSite site;
@@ -3744,6 +4118,16 @@ struct TypeChecker::Impl {
                 binding.type   = stateTypes[j];
                 binding.record = bindingRecord(BindingRef::Kind::LoopState, node, false);
                 bindValue(node->loopStateName(j), binding);
+                if (recordsCapture()) {
+                    // The old graph builder's loop state is a region port with no source origin:
+                    // captureInto reports it at the invalid origin (displayed as the file start).
+                    capture_.declare(
+                        binding.record.declaration,
+                        node->loopStateName(j),
+                        binding.record.writable,
+                        binding.type,
+                        camel::source::kInvalidOriginId);
+                }
             }
             if (withElement && iterable) {
                 for (size_t i = 0; i < elementCount; ++i) {
@@ -3751,6 +4135,15 @@ struct TypeChecker::Impl {
                     binding.type   = elements[i];
                     binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                     bindValue(node->loopElementName(i), binding);
+                    if (recordsCapture()) {
+                        // The loop's element name is likewise a region port, with no source origin.
+                        capture_.declare(
+                            binding.record.declaration,
+                            node->loopElementName(i),
+                            binding.record.writable,
+                            binding.type,
+                            camel::source::kInvalidOriginId);
+                    }
                 }
             }
         };
@@ -4004,6 +4397,15 @@ struct TypeChecker::Impl {
                 binding.type   = elements[i];
                 binding.record = bindingRecord(BindingRef::Kind::LoopElement, node, false);
                 bindValue(node->eachElementName(i), binding);
+                if (recordsCapture()) {
+                    // A repetition's element is a region port of the round, with no source origin.
+                    capture_.declare(
+                        binding.record.declaration,
+                        node->eachElementName(i),
+                        binding.record.writable,
+                        binding.type,
+                        camel::source::kInvalidOriginId);
+                }
             }
         };
         // The body stands at the repetition's element position. A result position that is an array
@@ -4126,19 +4528,29 @@ struct TypeChecker::Impl {
         }
         const size_t withCount = funcType->withTypesCount();
         const size_t count     = funcType->argNamesCount();
+        const std::vector<camel::source::origin_id_t> origins =
+            parameterOrigins(module, declaration);
         for (size_t i = 0; i < count; ++i) {
             const std::string_view name = funcType->argNameAt(i);
             if (name.empty() || name == gct::kDiscardName) {
                 continue;
             }
+            const camel::source::origin_id_t origin =
+                i < origins.size() ? origins[i] : camel::source::kInvalidOriginId;
             if (i < withCount) {
-                bindParameter(name, funcType->withTypeAt(i), funcType->withIsVarAt(i), declaration);
+                bindParameter(
+                    name,
+                    funcType->withTypeAt(i),
+                    funcType->withIsVarAt(i),
+                    declaration,
+                    origin);
             } else {
                 bindParameter(
                     name,
                     funcType->normTypeAt(i - withCount),
                     funcType->normIsVarAt(i - withCount),
-                    declaration);
+                    declaration,
+                    origin);
             }
         }
     }
@@ -4160,6 +4572,15 @@ struct TypeChecker::Impl {
             bound.type   = payload;
             bound.record = record;
             bindValue(binding, bound);
+            if (recordsCapture()) {
+                // The old graph builder reads the case's projection at the case node's origin.
+                capture_.declare(
+                    record.declaration,
+                    binding,
+                    record.writable,
+                    bound.type,
+                    caseNode->origin());
+            }
             return;
         }
         if (kind == gct::CaseType::Enum) {
@@ -4195,6 +4616,14 @@ struct TypeChecker::Impl {
                 bound.type   = isConcrete(fieldType) ? fieldType : nullptr;
                 bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
                 bindValue(*enumCase.bindings[i], bound);
+                if (recordsCapture()) {
+                    capture_.declare(
+                        bound.record.declaration,
+                        *enumCase.bindings[i],
+                        bound.record.writable,
+                        bound.type,
+                        caseNode->origin());
+                }
             }
             return;
         }
@@ -4202,6 +4631,14 @@ struct TypeChecker::Impl {
             Binding bound;
             bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
             bindValue(caseNode->binding(), bound);
+            if (recordsCapture()) {
+                capture_.declare(
+                    bound.record.declaration,
+                    caseNode->binding(),
+                    bound.record.writable,
+                    bound.type,
+                    caseNode->origin());
+            }
             return;
         }
         // A value, `true` or `else` case binds no name: its `binding()` is not one to read.
@@ -4209,7 +4646,12 @@ struct TypeChecker::Impl {
 
     /// `expr` as the comparison of a name with `null`, in either order (`Builder::nullTestOf`):
     /// the name, and whether the name is not null where the comparison holds.
-    std::optional<std::pair<std::string, bool>> nullTestName(const gct::node_ptr_t &expr) const {
+    struct NullTestName {
+        std::string name;
+        bool inequality                   = false;
+        camel::source::origin_id_t origin = camel::source::kInvalidOriginId;
+    };
+    std::optional<NullTestName> nullTestName(const gct::node_ptr_t &expr) const {
         if (expr == nullptr || expr->type() != gct::NodeKind::LINK || expr->size() != 3 ||
             expr->at(0) == nullptr || expr->at(0)->type() != gct::NodeKind::DREF) {
             return std::nullopt;
@@ -4226,7 +4668,11 @@ struct TypeChecker::Impl {
             !isNullLiteral(comparedWith)) {
             return std::nullopt;
         }
-        return std::make_pair(subject->name(), inequality);
+        return NullTestName{
+            subject->name(),
+            inequality,
+            subject->origin() != camel::source::kInvalidOriginId ? subject->origin()
+                                                                 : expr->origin()};
     }
 
     /// The operands `&&` joins in `expr` (`Builder::conjunctsOf`): each holds where `expr` does.
@@ -4249,7 +4695,9 @@ struct TypeChecker::Impl {
     /// Nothing under `!` or `||` narrows.
     void collectNarrowing(
         const gct::node_ptr_t &cond, std::vector<std::string> &thenNarrowed,
-        std::vector<std::string> &elseNarrowed) const {
+        std::vector<std::string> &elseNarrowed,
+        std::vector<camel::source::origin_id_t> &thenOrigins,
+        std::vector<camel::source::origin_id_t> &elseOrigins) const {
         std::vector<gct::node_ptr_t> conjuncts;
         collectConjuncts(cond, conjuncts);
         for (const gct::node_ptr_t &conjunct : conjuncts) {
@@ -4257,17 +4705,19 @@ struct TypeChecker::Impl {
             if (!test.has_value()) {
                 continue;
             }
-            if (test->second) {
-                thenNarrowed.push_back(test->first);
+            if (test->inequality) {
+                thenNarrowed.push_back(test->name);
+                thenOrigins.push_back(test->origin);
             } else if (conjuncts.size() == 1) {
-                elseNarrowed.push_back(test->first);
+                elseNarrowed.push_back(test->name);
+                elseOrigins.push_back(test->origin);
             }
         }
     }
 
     /// A name a null test narrowed in an arm (`Builder::visitConditionPickNode`'s `Opened`): a
     /// nullable binding that is not a `var` stands for its payload there.
-    void narrowName(const std::string &name) {
+    void narrowName(const std::string &name, camel::source::origin_id_t origin) {
         const Binding *current = localValueBinding(name);
         if (current == nullptr) {
             if (auto it = moduleValues_.find(name); it != moduleValues_.end()) {
@@ -4287,9 +4737,29 @@ struct TypeChecker::Impl {
         bindValue(name, narrowed);
         if (scopes_.empty()) {
             moduleNarrowed_.insert(name);
+            moduleNarrowOrigins_[name] = origin;
         } else {
             scopes_.back().narrowed.insert(name);
+            scopes_.back().narrowOrigins[name] = origin;
         }
+    }
+
+    /// The null test that opened the narrowed view a name is read through, or the invalid
+    /// origin when the name is not narrowed here. A value binding nearer than the narrowing
+    /// shadows it, matching `isNarrowedValue`.
+    camel::source::origin_id_t narrowedOriginOf(const std::string &name) const {
+        for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+            if (const auto found = scope->narrowOrigins.find(name);
+                found != scope->narrowOrigins.end()) {
+                return found->second;
+            }
+            if (scope->values.find(name) != scope->values.end()) {
+                return camel::source::kInvalidOriginId;
+            }
+        }
+        const auto found = moduleNarrowOrigins_.find(name);
+        return found != moduleNarrowOrigins_.end() ? found->second
+                                                   : camel::source::kInvalidOriginId;
     }
 
     /// Whether the name as written here is the value a null test narrowed: the binding lookup
@@ -4345,14 +4815,16 @@ struct TypeChecker::Impl {
     /// An arm (`Builder::buildArm`): a scope of its own, in which the names a null test narrowed
     /// stand for their payload.
     void walkArm(
-        const gct::node_ptr_t &exec, Type *position,
-        const std::vector<std::string> &narrowed = {}) {
+        const gct::node_ptr_t &exec, Type *position, const std::vector<std::string> &narrowed = {},
+        const std::vector<camel::source::origin_id_t> &origins = {}) {
         if (exec == nullptr) {
             return;
         }
         ScopeGuard scope(*this);
-        for (const std::string &name : narrowed) {
-            narrowName(name);
+        for (size_t i = 0; i < narrowed.size(); ++i) {
+            narrowName(
+                narrowed[i],
+                i < origins.size() ? origins[i] : camel::source::kInvalidOriginId);
         }
         walkArmBody(exec, position);
     }
@@ -4445,7 +4917,7 @@ struct TypeChecker::Impl {
         // asks may resolve a call whose result type reaches this function, and that read has to
         // see the `Checking` fact to mark the recursion.
         walkConditionOf(node);
-        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node);
+        walkFunctionBody(node, funcType, declaredExit, dropsBodyValue, true, node, true);
         walkedBodies_.insert(node);
         Type *exitType    = nullptr;
         bool inconclusive = false;
@@ -4727,14 +5199,19 @@ struct TypeChecker::Impl {
             Type *const boolType = Type::Bool();
             std::vector<std::string> thenNarrowed;
             std::vector<std::string> elseNarrowed;
-            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed);
+            std::vector<camel::source::origin_id_t> thenOrigins;
+            std::vector<camel::source::origin_id_t> elseOrigins;
+            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed, thenOrigins, elseOrigins);
             walk(node->at(0), Place{boolType, place.atFunctionBody, place.declaredExit, false});
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &armCase = node->at(i);
                 if (armCase != nullptr && armCase->size() > 0) {
+                    const bool thenArm = armCase->caseType() == gct::CaseType::True;
                     const std::vector<std::string> &narrowed =
-                        armCase->caseType() == gct::CaseType::True ? thenNarrowed : elseNarrowed;
-                    walkArm(armCase->at(0), boolType, narrowed);
+                        thenArm ? thenNarrowed : elseNarrowed;
+                    const std::vector<camel::source::origin_id_t> &origins =
+                        thenArm ? thenOrigins : elseOrigins;
+                    walkArm(armCase->at(0), boolType, narrowed, origins);
                 }
             }
             gct::TypedTree::NarrowingFacts narrowing;
@@ -4766,13 +5243,18 @@ struct TypeChecker::Impl {
             }
             std::vector<std::string> thenNarrowed;
             std::vector<std::string> elseNarrowed;
-            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed);
+            std::vector<camel::source::origin_id_t> thenOrigins;
+            std::vector<camel::source::origin_id_t> elseOrigins;
+            collectNarrowing(node->at(0), thenNarrowed, elseNarrowed, thenOrigins, elseOrigins);
             for (size_t i = 1; i < node->size(); ++i) {
                 const gct::node_ptr_t &armCase = node->at(i);
                 if (armCase != nullptr && armCase->size() > 0) {
+                    const bool thenArm = armCase->caseType() == gct::CaseType::True;
                     const std::vector<std::string> &narrowed =
-                        armCase->caseType() == gct::CaseType::True ? thenNarrowed : elseNarrowed;
-                    walkArm(armCase->at(0), place.expected, narrowed);
+                        thenArm ? thenNarrowed : elseNarrowed;
+                    const std::vector<camel::source::origin_id_t> &origins =
+                        thenArm ? thenOrigins : elseOrigins;
+                    walkArm(armCase->at(0), place.expected, narrowed, origins);
                 }
             }
             gct::TypedTree::NarrowingFacts narrowing;
@@ -5225,6 +5707,26 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.function.inconclusive", inconclusive_);
         camel::utils::phase::count("typecheck.function.facts", factsCount_);
         camel::utils::phase::count("typecheck.function.inferred", inferredCount_);
+        camel::utils::phase::count("typecheck.capture.functions", capture_.functions());
+        camel::utils::phase::count("typecheck.capture.uses", capture_.uses());
+        camel::utils::phase::count("typecheck.capture.bindings", capture_.bindings());
+        camel::utils::phase::count(
+            "typecheck.capture.stream_candidates",
+            capture_.streamCandidates());
+        camel::utils::phase::count("typecheck.capture.stream_reports", capture_.streamReports());
+        camel::utils::phase::count(
+            "typecheck.capture.write_direct_candidates",
+            capture_.directCandidates());
+        camel::utils::phase::count(
+            "typecheck.capture.write_compound_candidates",
+            capture_.compoundCandidates());
+        camel::utils::phase::count(
+            "typecheck.capture.write_path_candidates",
+            capture_.pathCandidates());
+        camel::utils::phase::count(
+            "typecheck.capture.write_vararg_candidates",
+            capture_.varArgCandidates());
+        camel::utils::phase::count("typecheck.capture.write_reports", capture_.writeReports());
         camel::utils::phase::count("typecheck.typeof.resolved", typeofResolved_);
         camel::utils::phase::count("typecheck.typeof.unknown", typeofUnknown_);
         camel::utils::phase::count("typecheck.typeof.overlay_walks", typeofOverlayWalks_);
