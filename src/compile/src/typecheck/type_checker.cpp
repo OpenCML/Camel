@@ -41,11 +41,14 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
+#include "camel/core/data/ref.h"
 #include "camel/core/module/module.h"
 #include "camel/core/operator_names.h"
 #include "camel/core/ref.h"
+#include "camel/core/resource_semantics.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
+#include "camel/core/type/composite/composite.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
@@ -249,6 +252,9 @@ struct TypeChecker::Impl {
     size_t resolverSites_      = 0;
     size_t resolverCandidates_ = 0;
     size_t resolverSelected_   = 0;
+    size_t resolverStage1Selected_         = 0;
+    size_t resolverStage2Selected_         = 0;
+    size_t resolverInitialAdaptedSelected_ = 0;
     size_t resolverPending_    = 0;
     size_t resolverUndecided_  = 0;
     size_t resolverNoMatch_    = 0;
@@ -263,6 +269,10 @@ struct TypeChecker::Impl {
     size_t resolverModuleRow_  = 0;
     size_t resolverImportRow_  = 0;
     size_t resolverPreludeRow_ = 0;
+    // The value types of the graph builder's temporary element names (`0`, `1`, ...): a computed
+    // composite literal names its computed slots by those names, and its element types are read
+    // from here when the literal is typed.
+    std::unordered_map<std::string, Type *> temporaryRefTypes_;
     /// Where the resolver asks for the candidates a name's row does not spell as declarations.
     OverloadCandidateSource *candidates = nullptr;
     /// The operator identity each selected operator node recorded, for the condition oracle's
@@ -841,6 +851,14 @@ struct TypeChecker::Impl {
         switch (resolution.status) {
         case Resolution::Status::Selected:
             ++resolverSelected_;
+            if (resolution.stage == 1) {
+                ++resolverStage1Selected_;
+            } else if (resolution.stage == 2) {
+                ++resolverStage2Selected_;
+            }
+            if (resolution.initialAdapted) {
+                ++resolverInitialAdaptedSelected_;
+            }
             break;
         case Resolution::Status::Undecided:
             ++resolverUndecided_;
@@ -1785,6 +1803,374 @@ struct TypeChecker::Impl {
         return nullptr;
     }
 
+    /// The recorded type a computed element's name stands for: the graph builder's temporary
+    /// element name or the program's own value binding.
+    Type *referenceValueType(const std::string &name) {
+        if (const auto found = temporaryRefTypes_.find(name); found != temporaryRefTypes_.end()) {
+            return found->second;
+        }
+        if (const Binding *binding = lookupValueBinding(name); binding != nullptr) {
+            return binding->type;
+        }
+        return nullptr;
+    }
+
+    Type *nodeValueType(const gct::node_ptr_t &node) {
+        if (node == nullptr) {
+            return nullptr;
+        }
+        if (Type *type = recordedTypeOf(node); type != nullptr) {
+            return type;
+        }
+        walk(node, Place{});
+        return recordedTypeOf(node);
+    }
+
+    bool literalElementEnters(
+        const std::vector<gct::Tree::LiteralElement> *written, size_t item,
+        const gct::data_ptr_t &raw, Type *element) {
+        if (element == nullptr) {
+            return false;
+        }
+        if (written != nullptr && item < written->size() && (*written)[item].value.has_value() &&
+            camel::compile::literal::kindEnters(*(*written)[item].value, element)) {
+            return true;
+        }
+        if (raw != nullptr && raw->type() != nullptr) {
+            return element->assignableFrom(raw->type()) ||
+                   camel::core::type::entersImplicitly(element, raw->type());
+        }
+        return false;
+    }
+
+    /// The element type of a computed array literal whose elements were written out, when it can
+    /// be stated from the recorded element types. A spread's elements stand in the same array.
+    bool computedArrayEntersExpected(
+        const gct::node_ptr_t &node, const gct::data_ptr_t &data, Type *valueType, Type *expected) {
+        if (expected == nullptr || !isConcrete(expected) || expected->code() != TypeCode::Array ||
+            valueType == nullptr || valueType->code() != TypeCode::Array) {
+            return false;
+        }
+        const auto *expectedArray = static_cast<const camel::core::type::ArrayType *>(expected);
+        // A stated extent is a shape the value must have; the open one-dimension `T[]` states no
+        // length. A rank or a fixed extent is left to the stage that builds the value.
+        if (expectedArray->anyRank() || !expectedArray->extents().empty()) {
+            return false;
+        }
+        Type *element = expectedArray->elemType();
+        if (element == nullptr) {
+            return false;
+        }
+        const auto array    = std::dynamic_pointer_cast<camel::core::data::ArrayData>(data);
+        const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+        if (array == nullptr || composed == nullptr) {
+            return false;
+        }
+        const auto *written = gct::Tree::of(node)->literalElementsOf(data);
+        std::unordered_map<size_t, std::string> refAt;
+        for (size_t h = 0; h < composed->holes().size() && h < composed->refs().size(); ++h) {
+            refAt[composed->holes()[h]] = std::string(composed->refs()[h]);
+        }
+        for (size_t i = 0; i < array->raw().size(); ++i) {
+            if (const auto ref = refAt.find(i); ref != refAt.end()) {
+                Type *item = referenceValueType(ref->second);
+                if (item == nullptr || (!element->assignableFrom(item) &&
+                                        !camel::core::type::entersImplicitly(element, item))) {
+                    return false;
+                }
+                continue;
+            }
+            if (!literalElementEnters(written, i, array->raw()[i], element)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// Whether one written element of a computed composite stands in the type a position gives
+    /// it. A nested resolved literal is checked by the shared composite rule; a scalar or a
+    /// computed name is checked as the element it is.
+    bool valueEntersCompositeSlot(
+        const gct::node_ptr_t &origin, const gct::data_ptr_t &value,
+        const std::vector<gct::Tree::LiteralElement> *written, size_t slot, Type *expected) {
+        if (value == nullptr || value->type() == nullptr || expected == nullptr) {
+            return false;
+        }
+        if (camel::core::type::isComposite(value->type()->code())) {
+            if (gct::compositeEntersIn(value, expected, origin)) {
+                return true;
+            }
+        }
+        return literalElementEnters(written, slot, value, expected);
+    }
+
+    /// Whether a composite literal with computed elements can take the position's type: the
+    /// array, tuple or struct has the position's shape, each computed element is of the type the
+    /// position gives its slot, and each written element enters. This is the type side of
+    /// `Builder::compositeWithHolesInType`; the value conversion and the diagnostics stay there.
+    bool computedCompositeEntersExpected(
+        const gct::node_ptr_t &node, const gct::data_ptr_t &data, Type *expected) {
+        if (expected == nullptr || !isConcrete(expected) || data == nullptr ||
+            data->type() == nullptr || expected->code() != data->type()->code()) {
+            return false;
+        }
+        const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+        if (composed == nullptr) {
+            return false;
+        }
+        const auto *written = gct::Tree::of(node)->literalElementsOf(data);
+        std::vector<Type *> refTypes;
+        refTypes.reserve(composed->refs().size());
+        for (const std::string &ref : composed->refs()) {
+            refTypes.push_back(referenceValueType(ref));
+        }
+        if (expected->code() == TypeCode::Array) {
+            auto *arrayType   = static_cast<camel::core::type::ArrayType *>(expected);
+            const auto array  = std::dynamic_pointer_cast<camel::core::data::ArrayData>(data);
+            Type *elementType = arrayType->elemType();
+            if (array == nullptr || elementType == nullptr || arrayType->anyRank() ||
+                arrayType->extents().size() > 1) {
+                return false;
+            }
+            if (arrayType->extents().size() == 1) {
+                auto *shape = camel::core::type::ArrayType::create(
+                    elementType,
+                    std::vector<int64_t>{static_cast<int64_t>(array->raw().size())});
+                if (!arrayType->assignableFrom(shape)) {
+                    return false;
+                }
+            }
+            std::unordered_map<size_t, Type *> holeTypeAt;
+            const auto holes = composed->holes();
+            for (size_t i = 0; i < holes.size() && i < refTypes.size(); ++i) {
+                holeTypeAt[holes[i]] = refTypes[i];
+            }
+            for (size_t i = 0; i < array->raw().size(); ++i) {
+                if (const auto hole = holeTypeAt.find(i); hole != holeTypeAt.end()) {
+                    if (hole->second == nullptr || !elementType->assignableFrom(hole->second)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (!valueEntersCompositeSlot(node, array->raw()[i], written, i, elementType)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expected->code() == TypeCode::Tuple) {
+            const auto *tupleType = static_cast<const camel::core::type::TupleType *>(expected);
+            const auto tuple      = std::dynamic_pointer_cast<camel::core::data::TupleData>(data);
+            if (tuple == nullptr || tuple->raw().size() != tupleType->size()) {
+                return false;
+            }
+            std::unordered_map<size_t, Type *> holeTypeAt;
+            const auto holes = composed->holes();
+            for (size_t i = 0; i < holes.size() && i < refTypes.size(); ++i) {
+                holeTypeAt[holes[i]] = refTypes[i];
+            }
+            for (size_t i = 0; i < tuple->raw().size(); ++i) {
+                Type *elementType = tupleType->typeAt(i);
+                if (const auto hole = holeTypeAt.find(i); hole != holeTypeAt.end()) {
+                    if (elementType == nullptr || hole->second == nullptr ||
+                        !elementType->assignableFrom(hole->second)) {
+                        return false;
+                    }
+                    continue;
+                }
+                if (!valueEntersCompositeSlot(node, tuple->raw()[i], written, i, elementType)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (expected->code() == TypeCode::Struct) {
+            const auto *structType = static_cast<const camel::core::type::StructType *>(expected);
+            const auto object      = std::dynamic_pointer_cast<camel::core::data::StructData>(data);
+            if (object == nullptr || object->raw().size() != structType->size()) {
+                return false;
+            }
+            std::unordered_map<std::string, Type *> refTypeByName;
+            for (size_t i = 0; i < composed->refs().size() && i < refTypes.size(); ++i) {
+                refTypeByName[std::string(composed->refs()[i])] = refTypes[i];
+            }
+            size_t index = 0;
+            for (const auto &[name, value] : object->raw()) {
+                const std::optional<size_t> fieldIndex = structType->findField(name);
+                if (!fieldIndex.has_value()) {
+                    return false;
+                }
+                Type *fieldType = structType->typeAt(*fieldIndex);
+                if (value != nullptr && value->type() != nullptr &&
+                    value->type()->code() == TypeCode::Ref) {
+                    const auto ref  = std::dynamic_pointer_cast<camel::core::data::RefData>(value);
+                    const auto hole = ref != nullptr ? refTypeByName.find(std::string(ref->ref()))
+                                                     : refTypeByName.end();
+                    if (hole == refTypeByName.end()) {
+                        return false;
+                    }
+                    if (fieldType == nullptr || hole->second == nullptr ||
+                        !fieldType->assignableFrom(hole->second)) {
+                        return false;
+                    }
+                    ++index;
+                    continue;
+                }
+                if (!valueEntersCompositeSlot(node, value, written, index, fieldType)) {
+                    return false;
+                }
+                ++index;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /// The value type of a composite literal S1 left unrecorded: computed elements, a spread, or
+    /// an array whose elements are not all written. It is a type question only -- no folding, no
+    /// value, no diagnostic; a part that cannot be stated leaves the literal without a type.
+    Type *computedCompositeType(const gct::node_ptr_t &node, Type *expected) {
+        const gct::data_ptr_t &data = node->data();
+        const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
+        if (data == nullptr || data->type() == nullptr || composed == nullptr) {
+            return nullptr;
+        }
+        const gct::Tree *tree = gct::Tree::of(node);
+        const auto *spreads   = tree->spreadItemsOf(data);
+        const bool hasSpreads = spreads != nullptr && !spreads->empty();
+        if (!hasSpreads && composed->resolved()) {
+            return nullptr;
+        }
+        Type *valueType = nullptr;
+        if (hasSpreads) {
+            const auto array = std::dynamic_pointer_cast<camel::core::data::ArrayData>(data);
+            if (array == nullptr) {
+                return nullptr;
+            }
+            std::unordered_map<size_t, size_t> spreadAt;
+            for (size_t i = 0; i < spreads->size(); ++i) {
+                spreadAt[(*spreads)[i].index] = i;
+            }
+            std::unordered_map<size_t, gct::node_ptr_t> deferredAt;
+            if (const auto *deferred = tree->deferredItemsOf(data); deferred != nullptr) {
+                for (const auto &item : *deferred) {
+                    deferredAt[item.index] = item.expr;
+                }
+            }
+            std::unordered_map<size_t, std::string> refOfSlot;
+            for (size_t h = 0; h < composed->holes().size() && h < composed->refs().size(); ++h) {
+                refOfSlot[composed->holes()[h]] = std::string(composed->refs()[h]);
+            }
+            Type *elementType = nullptr;
+            const bool elementFromExpected =
+                expected != nullptr && isConcrete(expected) &&
+                (expected->code() == TypeCode::Array || expected->code() == TypeCode::Stream);
+            if (elementFromExpected) {
+                elementType =
+                    expected->code() == TypeCode::Array
+                        ? static_cast<const camel::core::type::ArrayType *>(expected)->elemType()
+                        : static_cast<const camel::core::type::StreamType *>(expected)->elemType();
+            }
+            bool streamSpread = false;
+            for (size_t i = 0; i < array->raw().size(); ++i) {
+                if (const auto spread = spreadAt.find(i); spread != spreadAt.end()) {
+                    Type *operand = nodeValueType((*spreads)[spread->second].operand);
+                    if (operand == nullptr) {
+                        return nullptr;
+                    }
+                    if (operand->code() == TypeCode::Array) {
+                        Type *element =
+                            static_cast<const camel::core::type::ArrayType *>(operand)->elemType();
+                        if (elementType == nullptr) {
+                            elementType = element;
+                        } else if (!elementFromExpected && element != nullptr) {
+                            elementType = camel::core::type::joinTypes(elementType, element);
+                        }
+                    } else if (operand->code() == TypeCode::Stream) {
+                        streamSpread = true;
+                        Type *element =
+                            static_cast<const camel::core::type::StreamType *>(operand)->elemType();
+                        if (elementType == nullptr) {
+                            elementType = element;
+                        } else if (!elementFromExpected && element != nullptr) {
+                            elementType = camel::core::type::joinTypes(elementType, element);
+                        }
+                    } else {
+                        return nullptr;
+                    }
+                    continue;
+                }
+                Type *item = nullptr;
+                if (const auto deferred = deferredAt.find(i); deferred != deferredAt.end()) {
+                    item = nodeValueType(deferred->second);
+                } else if (const auto ref = refOfSlot.find(i); ref != refOfSlot.end()) {
+                    item = referenceValueType(ref->second);
+                } else if (i < array->raw().size() && array->raw()[i] != nullptr) {
+                    item = array->raw()[i]->type();
+                }
+                if (item == nullptr) {
+                    return nullptr;
+                }
+                elementType =
+                    elementType == nullptr
+                        ? item
+                        : (elementFromExpected ? elementType
+                                               : camel::core::type::joinTypes(elementType, item));
+            }
+            if (elementType == nullptr || !isConcrete(elementType)) {
+                return nullptr;
+            }
+            valueType =
+                streamSpread
+                    ? static_cast<Type *>(camel::core::type::StreamType::create(
+                          elementType,
+                          camel::core::sem::ResourceSignature{},
+                          camel::core::type::TupleType::create()))
+                    : static_cast<Type *>(camel::core::type::ArrayType::create(elementType));
+        } else {
+            camel::core::type::type_vec_t refTypes;
+            refTypes.reserve(composed->refs().size());
+            for (const std::string &ref : composed->refs()) {
+                Type *type = referenceValueType(ref);
+                if (type == nullptr) {
+                    return nullptr;
+                }
+                // An element with no type of its own yet (the literal `null` before its
+                // position gives it one) leaves the composite without a type: the builder
+                // joins it with the other elements, and a type stated here must not claim
+                // one the graph builder would not choose.
+                if (type->code() == TypeCode::Void) {
+                    return nullptr;
+                }
+                refTypes.push_back(type);
+            }
+            auto *own = dynamic_cast<camel::core::type::CompositeType *>(data->type());
+            if (own != nullptr && own->resolved()) {
+                // The builder keeps a literal whose own type is already resolved (`{ count: x }`
+                // has a `{ count: int? }` type although `x` is not a constant): only a type with
+                // variables to bind is resolved by filling its holes.
+                valueType = data->type();
+            } else {
+                Type *cloned    = data->type()->clone();
+                auto *composite = dynamic_cast<camel::core::type::CompositeType *>(cloned);
+                if (composite == nullptr) {
+                    return nullptr;
+                }
+                valueType = composite->resolve(refTypes);
+            }
+        }
+        if (valueType == nullptr || !isConcrete(valueType)) {
+            return nullptr;
+        }
+        if (expected != nullptr && isConcrete(expected) &&
+            (expected->assignableFrom(valueType) ||
+             computedCompositeEntersExpected(node, data, expected) ||
+             computedArrayEntersExpected(node, data, valueType, expected))) {
+            return expected;
+        }
+        return valueType;
+    }
+
     /// A literal's own type: the type its data was made with. One whose data still names the
     /// expressions its elements compute has no type of its own yet.
     void walkData(const gct::node_ptr_t &node, Type *expected) {
@@ -1797,13 +2183,14 @@ struct TypeChecker::Impl {
         }
         if (camel::core::type::isComposite(data->type()->code())) {
             const auto composed = std::dynamic_pointer_cast<camel::core::data::CompositeData>(data);
-            if (composed != nullptr && !composed->resolved()) {
+            const auto *spreads = gct::Tree::of(node)->spreadItemsOf(data);
+            if ((composed != nullptr && !composed->resolved()) ||
+                (spreads != nullptr && !spreads->empty())) {
+                if (Type *type = computedCompositeType(node, expected); type != nullptr) {
+                    recordType(node, type);
+                }
                 return;
             }
-        }
-        if (const auto *spreads = gct::Tree::of(node)->spreadItemsOf(data);
-            spreads != nullptr && !spreads->empty()) {
-            return;
         }
         // A literal in a position takes the position's type where the builder would convert it
         // into that type (gct/literal_entering.h, Builder::literalDataInType); elsewhere its own
@@ -2160,6 +2547,15 @@ struct TypeChecker::Impl {
                 isVar);
             bindValue(declared, binding);
             recordBinding(node, binding.record);
+            if (!declared.empty() &&
+                std::all_of(declared.begin(), declared.end(), [](unsigned char c) {
+                    return c >= '0' && c <= '9';
+                })) {
+                Type *refType = valueType != nullptr ? valueType : boundType;
+                if (refType != nullptr) {
+                    temporaryRefTypes_[declared] = refType;
+                }
+            }
         }
     }
 
@@ -3406,6 +3802,11 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.overload.sites", resolverSites_);
         camel::utils::phase::count("typecheck.overload.candidates", resolverCandidates_);
         camel::utils::phase::count("typecheck.overload.selected", resolverSelected_);
+        camel::utils::phase::count("typecheck.overload.stage1_selected", resolverStage1Selected_);
+        camel::utils::phase::count("typecheck.overload.stage2_selected", resolverStage2Selected_);
+        camel::utils::phase::count(
+            "typecheck.overload.initial_adapted_selected",
+            resolverInitialAdaptedSelected_);
         camel::utils::phase::count("typecheck.overload.pending", resolverPending_);
         camel::utils::phase::count("typecheck.overload.undecided", resolverUndecided_);
         camel::utils::phase::count("typecheck.overload.no_match", resolverNoMatch_);

@@ -33,6 +33,7 @@
 
 #include "const_eval.h"
 
+#include "camel/compile/gct/argument_entering.h"
 #include "camel/utils/log.h"
 
 #define DEBUG_LEVEL -1
@@ -176,61 +177,30 @@ void Builder::adaptLiteralOperands(
     // The value of the other operand decides the literal's type ("二元运算中另一个操作数的
     // 类型"). Two literals were folded before this, so every literal here has at least one
     // non-literal sibling; a literal with two numeric siblings of different types is left to
-    // the operator, which has no overload for it either way.
+    // the operator, which has no overload for it either way. The type rule is shared with the
+    // checking stage; applying the result to the arguments and reporting a refusal stay here.
+    std::vector<GCT::LiteralOperand> operands;
+    operands.reserve(inputs.size());
     for (size_t i = 0; i < inputs.size(); ++i) {
-        const std::optional<literal::Value> value = literalValueOfExpr(inputs[i].expr);
-        if (!value.has_value() || i >= types.size() || types[i] == nullptr) {
-            continue;
+        GCT::LiteralOperand operand;
+        if (i < types.size()) {
+            operand.type = types[i];
         }
-        Type *other        = nullptr;
-        Type *otherOperand = nullptr;
-        for (size_t j = 0; j < types.size() && other == nullptr; ++j) {
-            if (j == i || types[j] == nullptr) {
-                continue;
-            }
-            Type *candidate = valueTypeOf(types[j]);
-            // The type of the other operand decides, and the operand's type says what it gives a
-            // literal (design principles 5.1): a numeric scalar gives itself, a numeric array its
-            // element type (a tensor's element type included — leaving element types out left
-            // `bf16_v + 0.0` with no overload at all, while `f32_v + 0.0` is an f32 sum). One
-            // answer for both, so the rule is stated once.
-            if (candidate != nullptr) {
-                other        = candidate->literalOperandType();
-                otherOperand = candidate;
-            }
+        operand.value = literalValueOfExpr(inputs[i].expr);
+        operands.push_back(std::move(operand));
+    }
+    const GCT::LiteralOperandAdaptation adapted =
+        GCT::adaptLiteralOperandTypes(operands, anyOperatorCall);
+    for (size_t i = 0; i < inputs.size() && i < adapted.types.size(); ++i) {
+        if (adapted.rejected.has_value() && *adapted.rejected == i) {
+            rejectLiteralValue(*operands[i].value, adapted.rejectedType, inputs[i].expr);
         }
-        if (other == nullptr || other->equals(types[i])) {
-            continue;
-        }
-        // The two differ exactly when an operand gave its *element* type rather than its own: a
-        // numeric scalar gives itself, an array or a tensor gives the type its elements have. The
-        // distinction is what the refusal below turns on.
-        const bool elementType = otherOperand != nullptr && !other->equals(otherOperand);
-        if (!literal::kindEnters(*value, other)) {
-            // A value of a kind the other operand's type has no form of.
-            //
-            // Beside a numeric scalar the literal keeps its own type and the operator is the
-            // report: `n + 1.0` with `n: int` has no `(int, float)` overload, and that is the
-            // answer the program gets. Beside an array or a tensor, the operand gave its element
-            // type, and the operator computes in it throughout, so a value of another kind would
-            // be narrowed into every element without a word: `t * 0.5` with a `int64[..]`
-            // computes the f32 product the declaration's return type then contradicts. Design
-            // principles 5.1 and 5.5: the element type is the one the declaration writes or the
-            // one the instantiation fixes, and a literal it cannot hold is refused at the
-            // expression - but only where the operator relates its operands elementwise, which is
-            // the program's own arithmetic operator call (`anyOperatorCall` is false, and the
-            // guard above admits no other group there). A named operator call is adapted in a
-            // retry after a first resolution failed, and a retry that fails leaves the original
-            // report standing: `rand:sample(xs, 2.0)` with an `int[]` is the count's type, not an
-            // element of the array.
-            if (elementType && !anyOperatorCall) {
-                rejectLiteralValue(*value, other, inputs[i].expr);
-            }
+        if (i >= types.size() || types[i] == adapted.types[i]) {
             continue;
         }
         // A value that does not fit the other operand's type is a compile-time error.
-        inputs[i].node = literalInType(*value, other, inputs[i].expr, true);
-        types[i]       = other;
+        inputs[i].node = literalInType(*operands[i].value, adapted.types[i], inputs[i].expr, true);
+        types[i]       = adapted.types[i];
     }
 }
 
