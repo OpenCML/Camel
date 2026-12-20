@@ -340,6 +340,7 @@ struct TypeChecker::Impl {
         bool atFunctionBody = false;   // a `return` here gives the function's exit (currentBlock_)
         Type *declaredExit  = nullptr; // the function's declared exit type, when concrete
         bool dropped        = false;   // nothing takes the value (unusedStatement_ == the node)
+        bool withCallee     = false;   // a WITH child of a LINK: the call's binding, not a value
     };
 
     /// A binding a local scope holds: its type and what declaration bound it.
@@ -2743,7 +2744,8 @@ struct TypeChecker::Impl {
         for (size_t i = 0; i < node->size(); ++i) {
             const bool childBody =
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
-            walk(node->at(i), Place{nullptr, childBody, place.declaredExit, false});
+            const bool calleeWith = i == 0 && node->at(i)->type() == gct::NodeKind::WITH;
+            walk(node->at(i), Place{nullptr, childBody, place.declaredExit, false, calleeWith});
         }
         if (node->size() == 0) {
             return;
@@ -2814,6 +2816,65 @@ struct TypeChecker::Impl {
         }
         const Resolution resolution = resolveSite(site);
         recordResolution(node, site.kind, resolution);
+    }
+
+    /// A `with` expression (`f<w>`): its callee and written with arguments keep the walk they had.
+    /// As a value in a position that expects a function, `f<w>` is a partial application: the
+    /// binding is recorded on the WITH node. A WITH that is a call's callee is that call's binding
+    /// and must not be recorded a second time as a value (`Place::withCallee`).
+    void walkWith(const gct::node_ptr_t &node, const Place &place) {
+        if (place.expected != nullptr) {
+            recordExpected(node, place.expected);
+        }
+        for (size_t i = 0; i < node->size(); ++i) {
+            const gct::node_ptr_t &child = node->at(i);
+            const bool childBody = child->type() != gct::NodeKind::EXEC && place.atFunctionBody;
+            walk(child, Place{nullptr, childBody, place.declaredExit, false});
+        }
+        if (place.withCallee) {
+            return;
+        }
+        gct::node_ptr_t target = node->size() > 0 ? node->at(0) : nullptr;
+        if (target == nullptr || target->type() == gct::NodeKind::WITH) {
+            return;
+        }
+        const gct::node_ptr_t *tapp = nullptr;
+        if (target->type() == gct::NodeKind::TAPP) {
+            tapp = &target;
+        }
+        const gct::node_ptr_t named = tapp != nullptr ? (*tapp)->at(0) : target;
+        if (named == nullptr || named->type() != gct::NodeKind::DREF) {
+            return;
+        }
+        const std::string &name = named->name();
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
+            tree.typeArgsOf(named) != nullptr) {
+            return;
+        }
+        UseSite site;
+        site.kind         = UseSiteKind::Value;
+        site.node         = node;
+        site.callee       = target;
+        site.name         = name;
+        site.tree         = &tree;
+        site.row          = rowForName(name, site.localCandidates);
+        site.expected     = place.expected;
+        site.expectedAt   = node;
+        site.whenOwner    = conditionOwner_;
+        site.operatorSite = isOperatorUse(named);
+        if (tapp != nullptr) {
+            fillExplicitTypes(*tapp, site.explicitTypes);
+        }
+        const std::vector<std::optional<std::string>> *withNames = tree.argumentNamesOf(node);
+        for (size_t i = 1; i < node->size(); ++i) {
+            std::optional<std::string> written;
+            if (withNames != nullptr && i - 1 < withNames->size()) {
+                written = (*withNames)[i - 1];
+            }
+            site.withArgs.push_back(argumentView(node->at(i), written));
+        }
+        const Resolution resolution = resolveSite(site);
+        recordResolution(node, UseSiteKind::Value, resolution);
     }
 
     /// An explicit type application (`Builder::visitTypeApplication`): its callee and type
@@ -4012,6 +4073,9 @@ struct TypeChecker::Impl {
             return;
         case gct::NodeKind::LINK:
             walkLink(node, place);
+            return;
+        case gct::NodeKind::WITH:
+            walkWith(node, place);
             return;
         case gct::NodeKind::TAPP:
             walkTApp(node, place);
