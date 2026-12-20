@@ -117,6 +117,9 @@ Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int la
     const gct::Tree *tree = gct::Tree::of(node);
     const bool generic    = genericNode(node, tree, signature);
     candidate.form       = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    if (generic) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);
+    }
     candidate.node       = node;
     candidate.module     = env.user;
     candidate.moduleName = env.user != nullptr ? env.user->name() : std::string();
@@ -125,6 +128,12 @@ Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int la
     candidate.genericTemplate = generic;
     candidate.native          = node->nativeDeclaration();
     candidate.decorated       = node->size() > 2;
+    if (env.templateOf != nullptr && node->type() == gct::NodeKind::FUNC) {
+        candidate.templateDecl = env.templateOf(env.templateContext, node);
+    }
+    if (generic && candidate.templateDecl == nullptr) {
+        camel::utils::phase::count("typecheck.candidates.generic.template_missing", 1);
+    }
     if (tree != nullptr) {
         if (const auto *head = tree->headTypeParamsOf(node); head != nullptr) {
             candidate.headParams = *head;
@@ -166,6 +175,9 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
     const bool generic    = declaration.kind == camel::compile::NameKind::Generic ||
                             genericNode(declaration.node, tree, signature);
     candidate.form = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    if (generic) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);
+    }
     candidate.declaration = &declaration;
     candidate.node        = declaration.node;
     candidate.module      = declaration.module;
@@ -175,6 +187,7 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
     candidate.layer           = layer;
     candidate.genericTemplate = generic;
     candidate.native   = declaration.node != nullptr && declaration.node->nativeDeclaration();
+    candidate.templateDecl    = declaration.templateDecl;
     candidate.when     = declaration.when;
     candidate.defaults = declaration.defaults;
     if (candidate.when == nullptr && tree != nullptr) {

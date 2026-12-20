@@ -18,6 +18,7 @@
 #include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/execute/executor.h"
+#include "camel/utils/phase_timer.h"
 
 #include <algorithm>
 #include <functional>
@@ -559,6 +560,103 @@ std::unique_ptr<camel::compile::name::ModuleNames> Builder::buildModuleNames(
                 names->declarations.push_back(std::move(declaration));
                 if (!names->values.contains(valueName)) {
                     names->values[valueName].push_back(record);
+                }
+            }
+        }
+    }
+    // The declaration templates: one for every generic function of the module's top level. The
+    // generic FUNC node and the generic DECL record are paired by name, declared signature and
+    // ordinal; the template is the declaration side's own fact, and the graph builder's template
+    // is paired with it by the FUNC node when the module is declared. A generic written inside a
+    // body is made by the graph builder where it is declared, not here.
+    {
+        std::vector<std::pair<std::string, std::string>> seen; // name, declared signature
+        for (size_t i = 0; i < root->size(); ++i) {
+            const gct::node_ptr_t &child = root->at(i);
+            if (child == nullptr || child->type() != gct::NodeKind::FUNC ||
+                child->nativeDeclaration() || child->name().empty()) {
+                continue;
+            }
+            Type *type = child->at(0) != nullptr ? child->at(0)->dataType() : nullptr;
+            if (type == nullptr || !isGenericHere(type, child)) {
+                continue;
+            }
+            FunctionType *funcType = asFunctionType(type);
+            if (funcType == nullptr) {
+                continue;
+            }
+            const std::string &written  = child->name();
+            const bool isOperator       = camel::core::isOverloadableOperatorGroup(written);
+            const std::string signature = funcType->toString();
+            size_t ordinal              = 0;
+            for (const auto &[seenName, seenSignature] : seen) {
+                if (seenName == written && seenSignature == signature) {
+                    ++ordinal;
+                }
+            }
+            seen.emplace_back(written, signature);
+            auto tmpl      = std::make_shared<Template>();
+            tmpl->module   = &module;
+            tmpl->name     = isOperator ? camel::core::displayNameOf(written) : written;
+            tmpl->overload = std::to_string(ordinal);
+            tmpl->func     = child;
+            tmpl->funcType = funcType;
+            tmpl->when     = tree.whenOf(child);
+            tmpl->defaults = tree.parameterDefaultsOf(child);
+            if (const auto *head = tree.headTypeParamsOf(child); head != nullptr) {
+                tmpl->headParams = *head;
+            }
+            {
+                // The namespace path a top-level template is in: the written name's own path
+                // (a function of a namespace is written at the top level of the module).
+                const Reference reference(written);
+                const std::vector<std::string> path =
+                    reference.plain() ? std::vector<std::string>{} : reference.paths();
+                std::string qualified;
+                for (const std::string &part : path) {
+                    qualified += part + "::";
+                }
+                tmpl->qualifiedName = qualified + reference.ident();
+            }
+            bool paired      = false;
+            const auto found = names->generics.find(written);
+            if (found != names->generics.end()) {
+                size_t sameSignature = 0;
+                for (const Declaration *declaration : found->second) {
+                    if (declaration == nullptr) {
+                        continue;
+                    }
+                    const FunctionType *declaredSignature = declaration->signature;
+                    if (declaredSignature == nullptr && declaration->node != nullptr &&
+                        declaration->node->size() > 0 && declaration->node->at(0) != nullptr) {
+                        declaredSignature = asFunctionType(declaration->node->at(0)->dataType());
+                    }
+                    if (declaredSignature == nullptr ||
+                        declaredSignature->toString() != signature) {
+                        continue;
+                    }
+                    if (sameSignature == ordinal) {
+                        const_cast<Declaration *>(declaration)->templateDecl = tmpl.get();
+                        paired                                               = true;
+                        camel::utils::phase::count("typecheck.templates.decl_paired", 1);
+                        break;
+                    }
+                    ++sameSignature;
+                }
+            }
+            if (!paired) {
+                camel::utils::phase::count("typecheck.templates.decl_unpaired", 1);
+            }
+            camel::utils::phase::count("typecheck.templates.created", 1);
+            program_->templateStore_.add(tmpl);
+            names->templates.push_back(tmpl);
+        }
+        // The other side of the pairing: a generic declaration record left without a template.
+        for (const auto &[name, declarations] : names->generics) {
+            (void)name;
+            for (const Declaration *declaration : declarations) {
+                if (declaration != nullptr && declaration->templateDecl == nullptr) {
+                    camel::utils::phase::count("typecheck.templates.decl_records_unpaired", 1);
                 }
             }
         }

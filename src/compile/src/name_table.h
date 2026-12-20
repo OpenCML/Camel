@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "camel/compile/gct/tree.h"
+#include "camel/compile/template.h"
 #include "camel/core/source/ids.h"
 #include "name_resolver.h"
 
@@ -99,6 +100,9 @@ struct Declaration {
     bool pass = false;
     /// A body-less declaration that makes the module's operator group of its name.
     bool operatorGroup = false;
+    /// The declaration template of a generic function: the declaration side's own fact, made by
+    /// the name phase and paired with the declaration by name, signature and ordinal.
+    const camel::compile::Template *templateDecl = nullptr;
 };
 
 /// One name of the module's export list, as the name phase decided it.
@@ -134,6 +138,9 @@ class ModuleNames {
     std::unordered_map<std::string, std::vector<const Declaration *>> operators;
     std::unordered_map<std::string, std::vector<const Declaration *>> passes;
     std::unordered_map<std::string, std::vector<const Declaration *>> types;
+    /// The module's declaration templates, in declaration order (the program's template store
+    /// keeps them alive; the declarations name them through `templateDecl`).
+    std::vector<camel::compile::TemplatePtr> templates;
     /// The names of the module's functions that carry decorators.
     std::unordered_set<std::string> decoratedNames;
 

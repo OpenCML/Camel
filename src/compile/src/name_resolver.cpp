@@ -459,7 +459,7 @@ void appendEntityBindings(
                 NameBinding{NameKind::Decorated, asCompileGraph(set->decorated).get(), layer});
         }
         if (set->tmpls) {
-            for (const auto &tmpl : genericTemplatesOfEntity(e)) {
+            for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(e)) {
                 bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
             }
         }
@@ -482,7 +482,7 @@ void appendEntityBindings(
         appendGraphBindings(asCompileGraphSet(EntityAccess::graphSet(e)), layer, bindings);
     }
     if (EntityAccess::isGenericTemplate(e)) {
-        for (const auto &tmpl : genericTemplatesOfEntity(e)) {
+        for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(e)) {
             bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
         }
     }
@@ -528,19 +528,13 @@ void Builder::annotateBinding(NameBinding &binding) const {
         return;
     }
     if (binding.kind == NameKind::Generic) {
-        const auto *tmpl = static_cast<const GenericTemplate *>(binding.declaration);
+        const auto *tmpl = static_cast<const camel::compile::Template *>(binding.declaration);
         if (tmpl == nullptr) {
             return;
         }
         binding.signature = tmpl->funcType;
-        if (tmpl->module != nullptr && tmpl->func != nullptr) {
-            auto unit = program_->units_.find(tmpl->module.get());
-            if (unit != program_->units_.end() && unit->second != nullptr &&
-                unit->second->tree != nullptr) {
-                binding.defaults = unit->second->tree->parameterDefaultsOf(tmpl->func);
-                binding.when     = unit->second->tree->whenOf(tmpl->func);
-            }
-        }
+        binding.defaults  = tmpl->defaults;
+        binding.when      = tmpl->when;
         return;
     }
     if (binding.kind == NameKind::Operator) {
@@ -582,7 +576,7 @@ void Builder::recordOperatorResolution(
         bindings.push_back(NameBinding{NameKind::Function, graph.get(), layerOf(graph.get())});
     }
     for (const auto &tmpl : set.templates) {
-        bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layerOf(tmpl.get())});
+        bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layerOf(tmpl.get())});
     }
     // The rules of the operator group. A group the program's own `#op` declarations made is the
     // own layer's; one an import brings (or the merged group of both) is the every-import layer.
@@ -630,7 +624,7 @@ void Builder::recordOverloadSet(
         bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
     }
     for (const auto &tmpl : set.templates) {
-        bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
+        bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
     }
     if (set.ops) {
         appendOperatorRules(set.ops.get(), layer, bindings);
@@ -730,7 +724,7 @@ Builder::ValueLookup Builder::resolveValueName(
                 bindings.push_back(NameBinding{NameKind::Function, graph.get(), layer});
             }
             for (const auto &tmpl : set.templates) {
-                bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
+                bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
             }
         };
 
@@ -740,7 +734,7 @@ Builder::ValueLookup Builder::resolveValueName(
                 return;
             }
             for (const auto &tmpl : *generic.group()) {
-                bindings.push_back(NameBinding{NameKind::Generic, tmpl.get(), layer});
+                bindings.push_back(NameBinding{NameKind::Generic, tmpl->decl.get(), layer});
             }
         };
 

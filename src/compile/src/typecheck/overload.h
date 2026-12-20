@@ -43,6 +43,10 @@ namespace camel::compile::name {
 struct Declaration;
 }
 
+namespace camel::compile {
+struct Template;
+}
+
 namespace camel::compile::typecheck {
 
 /// What a use site is.
@@ -156,6 +160,9 @@ struct Candidate {
     /// The source declaration: the identity S4 consumes. For a top-level or imported function it
     /// is its name-table declaration; for a local function it is null and `node` is the FUNC.
     const name::Declaration *declaration = nullptr;
+    /// The declaration template of a generic function, when the candidate came from (or was
+    /// paired with) one; null for an ordinary function or a native entity.
+    const camel::compile::Template *templateDecl = nullptr;
     const gct::Node *node                = nullptr;
     /// The written signature (template head parameters, parameter types, exit type).
     const camel::core::type::FunctionType *signature = nullptr;

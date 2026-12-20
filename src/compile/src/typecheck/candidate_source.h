@@ -16,11 +16,31 @@
 
 #include "overload.h"
 
+#include <functional>
+
+namespace camel::core::module {
+class Entity;
+}
+
 namespace camel::compile::typecheck {
 
 class OverloadCandidateSource {
   public:
     virtual ~OverloadCandidateSource() = default;
+
+    /// A source that gathers a generic entity's templates from the graph builder can take them
+    /// from a declaration-side provider instead: the provider is called in the entity's candidate
+    /// position, so the candidate order (and what counts as a callable of the name) does not
+    /// change. It receives the entity, its layer, and the candidates gathered so far.
+    using TemplateCandidateProvider = std::function<void(
+        const camel::core::module::Entity &entity, int layer, std::vector<Candidate> &out)>;
+
+    /// Installs the template provider (a source that does not read generic entities ignores it).
+    virtual void setTemplateProvider(TemplateCandidateProvider provider) { (void)provider; }
+
+    /// Whether generic entities are read through the provider (the declaration side) rather than
+    /// through the graph builder's templates.
+    virtual void setTemplatesFromDeclarations(bool fromDeclarations) { (void)fromDeclarations; }
 
     /// The candidates an ordinary name has beyond what the name table's row spells:
     ///  - `imported`: the entity the module's imports bring under `name`;

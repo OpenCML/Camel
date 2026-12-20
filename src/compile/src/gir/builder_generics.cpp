@@ -30,6 +30,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/typecall.h"
+#include "camel/utils/phase_timer.h"
 #include "gct/const_value.h"
 
 #include <algorithm>
@@ -401,6 +402,69 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
             tmpl->overload = std::to_string(ordinal);
         }
         declared.push_back(tmpl);
+        // The declaration template of this function: the name phase made it for a module's top
+        // level; a template written inside a body is made here. The builder template keeps its
+        // graph-side fields and names the declaration template; every later read of a generic
+        // entity goes through the bridge this registers.
+        TemplatePtr templatePtr = program_->templateStore_.findShared(child);
+        if (templatePtr != nullptr) {
+            camel::utils::phase::count("typecheck.templates.gir_checked", 1);
+            const auto mismatch = [&](const char *field, bool differs) {
+                if (differs) {
+                    camel::utils::phase::count("typecheck.templates.gir_mismatch", 1);
+                    camel::utils::phase::count(
+                        std::string("typecheck.templates.gir_mismatch.") + field,
+                        1);
+                }
+            };
+            mismatch("name", templatePtr->name != tmpl->name);
+            mismatch("module", templatePtr->module != tmpl->module.get());
+            mismatch("func", templatePtr->func != tmpl->func);
+            mismatch(
+                "qualified_name",
+                templatePtr->qualifiedName != templateQualifiedNameOf(*tmpl));
+            mismatch(
+                "signature",
+                templatePtr->funcType == nullptr || tmpl->funcType == nullptr
+                    ? templatePtr->funcType != tmpl->funcType
+                    : templatePtr->funcType->toString() != tmpl->funcType->toString());
+            mismatch("overload", templatePtr->overload != tmpl->overload);
+            mismatch("head_params", templatePtr->headParams != tmpl->headParams);
+            mismatch("when", templatePtr->when != GCT::Tree::of(child)->whenOf(child));
+            mismatch(
+                "defaults",
+                templatePtr->defaults != GCT::Tree::of(child)->parameterDefaultsOf(child));
+            bool sameOuter = templatePtr->outerBindings.size() == tmpl->outerBindings.size();
+            if (sameOuter) {
+                for (size_t i = 0; i < tmpl->outerBindings.size(); ++i) {
+                    const auto &[declaredName, declaredType] = templatePtr->outerBindings[i];
+                    const auto &[builtName, builtType]       = tmpl->outerBindings[i];
+                    if (declaredName != builtName || declaredType == nullptr ||
+                        builtType == nullptr || declaredType->toString() != builtType->toString()) {
+                        sameOuter = false;
+                        break;
+                    }
+                }
+            }
+            mismatch("outer_bindings", !sameOuter);
+        } else {
+            camel::utils::phase::count("typecheck.templates.nested", 1);
+            auto fresh           = std::make_shared<Template>();
+            fresh->module        = tmpl->module.get();
+            fresh->name          = tmpl->name;
+            fresh->qualifiedName = templateQualifiedNameOf(*tmpl);
+            fresh->overload      = tmpl->overload;
+            fresh->func          = tmpl->func;
+            fresh->funcType      = tmpl->funcType;
+            fresh->headParams    = tmpl->headParams;
+            fresh->when          = GCT::Tree::of(child)->whenOf(child);
+            fresh->defaults      = GCT::Tree::of(child)->parameterDefaultsOf(child);
+            fresh->outerBindings = tmpl->outerBindings;
+            templatePtr          = fresh;
+            program_->templateStore_.add(templatePtr);
+        }
+        tmpl->decl = templatePtr;
+        program_->girTemplates_.emplace(templatePtr.get(), tmpl);
     }
     // Every declaration of this block is known now, so the names that do not depend on a type
     // parameter are resolved here, on the declaration's line, rather than waiting for an
@@ -3145,21 +3209,88 @@ std::map<std::string, camel::core::type::TypeValue> Builder::constasValueBinding
     return bound;
 }
 
-std::string Builder::typedInstanceKey(
-    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
-    const ConstasValues *constas) const {
-    std::string key = std::format("{}", static_cast<const void *>(tmpl->func));
-    for (const std::string &name : typeParameterNames(tmpl)) {
-        Type *bound = findTypeBinding(bindings, name);
-        key += "|" + name + "=" + (bound != nullptr ? bound->toString() : std::string("?"));
+camel::compile::typecheck::GenericsState *Builder::generics() {
+    if (program_ == nullptr) {
+        return nullptr;
     }
-    if (constas != nullptr) {
-        for (const auto &[name, value] : *constas) {
-            key += "|c:" + name + "=" +
-                   (value.data != nullptr ? value.data->toString() : std::string("?"));
+    if (!program_->generics_) {
+        program_->generics_ = std::make_unique<camel::compile::typecheck::GenericsState>();
+        program_->generics_->templates = &program_->templateStore_;
+    }
+    return program_->generics_.get();
+}
+
+Builder::InstanceReadScope::InstanceReadScope(Builder &builder, const std::string &key) {
+    // The entry point's instance: the table's record for the key the copy was made under. A key
+    // with no record (a body that needed no copy, or a checker without the program's state) reads
+    // the declaration tree as it did; the entry is still one, so nested entries restore it.
+    if (!key.empty()) {
+        if (camel::compile::typecheck::GenericsState *state = builder.generics();
+            state != nullptr) {
+            scope.enter(&state->table, state->table.find(key));
+            return;
         }
     }
-    return key;
+    scope.enter(nullptr, nullptr);
+}
+
+Builder::InstanceArguments Builder::instanceArgumentsOf(
+    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
+    const ConstasValues *constas) const {
+    // The program manifest's argument texts: the instance's own bindings in their binding order
+    // (the outer bindings of an enclosing instance are not its arguments, and a dependent value
+    // binding is not a type argument), and its `constas` values in the order the declaration
+    // writes them. The instance key and the manifest row both read this list, so they agree.
+    InstanceArguments arguments;
+    if (tmpl == nullptr) {
+        return arguments;
+    }
+    for (const auto &[name, bound] : bindings) {
+        if (findTypeBinding(tmpl->outerBindings, name) != nullptr) {
+            continue;
+        }
+        if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
+            continue;
+        }
+        arguments.typeArgs.push_back(bound->toString());
+    }
+    if (constas == nullptr || tmpl->funcType == nullptr) {
+        return arguments;
+    }
+    const size_t withParams = tmpl->funcType->withTypesCount();
+    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
+        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
+                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
+            continue;
+        }
+        const std::string name(tmpl->funcType->argNameAt(i));
+        const auto found = constas->find(name);
+        if (found != constas->end()) {
+            arguments.constArgs.push_back(constasTextOf(found->second.data));
+        }
+    }
+    return arguments;
+}
+
+std::string Builder::instanceKeyOf(
+    const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
+    const ConstasValues *constas) const {
+    if (tmpl == nullptr || tmpl->funcType == nullptr) {
+        return {};
+    }
+    const InstanceArguments arguments            = instanceArgumentsOf(tmpl, bindings, constas);
+    const camel::core::module::Module *declaring = tmpl->module.get();
+    const std::string moduleIdentity =
+        context_ != nullptr && declaring != nullptr
+            ? context_->moduleIdentity(*declaring)
+            : (declaring != nullptr ? declaring->name() : std::string());
+    return camel::compile::typecheck::encodeInstanceKey(
+        moduleIdentity,
+        templateQualifiedNameOf(*tmpl),
+        tmpl->funcType->toString(),
+        tmpl->overload,
+        arguments.typeArgs,
+        arguments.constArgs);
 }
 
 GCT::node_ptr_t Builder::typedInstanceFunction(
@@ -3338,22 +3469,13 @@ compile_graph_ptr_t Builder::instantiateGeneric(
                                                                   : typeText + ", " + constasValues;
     const std::string instanceName      = std::format("{}<{}>", tmpl->name, instanceTypes);
     std::vector<std::string> instanceTypeArgs;
-    for (const auto &[name, bound] : bindings) {
-        if (!isDependentValueBinding(name)) {
-            instanceTypeArgs.push_back(bound->toString());
-        }
-    }
     std::vector<std::string> instanceConstArgs;
-    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
-        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
-                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
-            continue;
-        }
-        const std::string name(tmpl->funcType->argNameAt(i));
-        const auto found = constas.find(name);
-        if (found != constas.end()) {
-            instanceConstArgs.push_back(constasTextOf(found->second.data));
-        }
+    {
+        // The same argument texts the instance key is made of: the manifest row's type and
+        // `constas` arguments are this list, so the row's key and the table's key cannot differ.
+        const InstanceArguments arguments = instanceArgumentsOf(tmpl, bindings, &constas);
+        instanceTypeArgs                  = arguments.typeArgs;
+        instanceConstArgs                 = arguments.constArgs;
     }
     // A type argument built out of the one an instance on the call cycle already holds asks for
     // an instance at every level (`T`, then `T[]`, then `T[][]`), so the family of instances has
@@ -3659,9 +3781,12 @@ compile_graph_ptr_t Builder::instantiateGeneric(
             }
         }
         GuardValueScope bodyGuardScope(*this, std::move(bodyGuardValues));
-        const std::string bodyKey = typedInstanceKey(tmpl, bindings, &constas);
+        const std::string bodyKey = instanceKeyOf(tmpl, bindings, &constas);
         const GCT::node_ptr_t bodyFunction =
             typedInstanceFunction(tmpl, funcType, typeBindings_, bodyKey);
+        // The instance whose checked body this build consumes: the body's node reads go through
+        // the instance table's record for it.
+        InstanceReadScope instanceRead(*this, bodyKey);
         buildFuncBody(bodyFunction, graph, funcType, instanceName, tags);
         // The instance carries the generic declaration's facts on its exit node, the way a named
         // function's graph does: `#macro` is one of them (design principles 8), read back by
@@ -4019,12 +4144,38 @@ namespace camel::compile::gir {
 
 std::vector<std::string> genericSignaturesOf(const camel::core::module::Entity &entity) {
     std::vector<std::string> signatures;
-    for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(entity)) {
+    for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(entity)) {
         if (tmpl != nullptr && tmpl->funcType != nullptr) {
             signatures.push_back(tmpl->funcType->toString());
         }
     }
     return signatures;
+}
+
+generic_template_ptr_t Builder::girTemplateOf(const camel::compile::Template &tmpl) const {
+    if (program_ != nullptr) {
+        const auto found = program_->girTemplates_.find(&tmpl);
+        if (found != program_->girTemplates_.end()) {
+            camel::utils::phase::count("gir.templates.bridged_reads", 1);
+            return found->second;
+        }
+    }
+    camel::utils::phase::count("gir.templates.unbridged", 1);
+    return nullptr;
+}
+
+std::vector<generic_template_ptr_t>
+Builder::girTemplatesOfEntity(const camel::core::module::Entity &entity) const {
+    std::vector<generic_template_ptr_t> templates;
+    for (const camel::compile::TemplatePtr &decl : camel::compile::templatesOfEntity(entity)) {
+        if (decl == nullptr) {
+            continue;
+        }
+        if (generic_template_ptr_t tmpl = girTemplateOf(*decl); tmpl != nullptr) {
+            templates.push_back(std::move(tmpl));
+        }
+    }
+    return templates;
 }
 
 } // namespace camel::compile::gir

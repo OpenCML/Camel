@@ -13,6 +13,8 @@
 #include "name_resolver.h"
 #include "name_table.h"
 
+#include "src/compile/src/typecheck/generics.h"
+
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_link.h"
 #include "camel/compile/expression_depth.h"
@@ -102,6 +104,10 @@ class Builder {
     /// program's table, not this one (task).
     camel::core::module::ProgramExports &exports() { return *program_->exports_; }
     const camel::core::module::ProgramExports &exports() const { return *program_->exports_; }
+
+    /// The program's declaration-side generic instance state (the instance table the type
+    /// checker fills and the graph builder reads), made on first use.
+    camel::compile::typecheck::GenericsState *generics();
 
     // Loading is three steps (the graph model, 3.9.4): declare every module, build, link.
 
@@ -2438,9 +2444,18 @@ class Builder {
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const camel::core::type::ExtentValues &extents, const ConstasValues &constas,
         const GCT::node_ptr_t &call);
-    /// The key one instance's body is checked and kept under: the template, its own type
-    /// parameters' bindings, and its `constas` values (the same parts the instance key has).
-    std::string typedInstanceKey(
+    /// The type and `constas` argument texts of one instance, in the program manifest's order.
+    /// The instance key and the manifest row's argument lists are built from this one helper.
+    struct InstanceArguments {
+        std::vector<std::string> typeArgs;
+        std::vector<std::string> constArgs;
+    };
+    InstanceArguments instanceArgumentsOf(
+        const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
+        const ConstasValues *constas) const;
+    /// The canonical key one instance's body is checked and kept under: the same text the
+    /// program's instance manifest row carries for it.
+    std::string instanceKeyOf(
         const generic_template_ptr_t &tmpl, const camel::core::type::type_bindings_t &bindings,
         const ConstasValues *constas) const;
     /// The checked copy of a generic function's body for one instance, when the declaring tree's
@@ -2448,6 +2463,21 @@ class Builder {
     GCT::node_ptr_t typedInstanceFunction(
         const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) const;
+    /// While the graph builder consumes an instance's checked body (builds it as a graph, runs it
+    /// as a predicate or folds it), the reads of the body copy go through the instance table's
+    /// record for `key`: the entry sets the record it holds. One scope per instance entry point.
+    struct InstanceReadScope {
+        camel::compile::typecheck::InstanceScope scope;
+        InstanceReadScope(Builder &builder, const std::string &key);
+    };
+    /// The bridge from a declaration template to the graph builder's template registered for its
+    /// function node: the one transition until the builder side reads the declaration template
+    /// itself. Every read is counted; a template with no builder template counts `unbridged` and
+    /// answers null.
+    generic_template_ptr_t girTemplateOf(const camel::compile::Template &tmpl) const;
+    /// The graph builder's templates of a module entity's generic payload, in the payload order.
+    std::vector<generic_template_ptr_t>
+    girTemplatesOfEntity(const camel::core::module::Entity &entity) const;
     // Enters the scope of `graph`, an existing graph, as enterScope does for one it finds.
     void enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name);
     // Builds the body of the function `gct` into `graph`, whose scope has been entered.
@@ -4430,7 +4460,8 @@ class Builder {
     /// `#op` declaration, the functions of the name with a body, the generic ones. Unlike
     /// `overloadsOfLayer` it asks for no completeness: a caller joining two halves of one layer
     /// needs each half as it is, and one half alone is what an entity of one form holds.
-    void gatherOverloads(const camel::core::module::entity &e, OperatorOverloads &out);
+    void gatherOverloads(
+        const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates = true);
     /// The built-in layer's name, assembled from the two places its halves live: the rules of the
     /// built-in module's group of `name` and the functions the prelude declares under it. The
     /// prelude IS the built-in layer (design principles 10.2), and a `#op` declaration of the
@@ -5360,6 +5391,16 @@ class Builder {
         // its top level and the one reading of its export set. The declaration and the build
         // read these tables for a name's form and where it comes from; the scopes hold handles.
         camel::compile::name::NameTable nameTable_;
+        // The declaration templates of the program's modules, by function node: the name tables
+        // name them and the graph builder pairs its own templates with them.
+        camel::compile::TemplateStore templateStore_;
+        // The program's generic instances (the checked copies of generic bodies, one record per
+        // canonical key). Made on first use; the table names declaration templates and outlives
+        // nothing the program outlives, so it moves with the declaration-side program table.
+        std::unique_ptr<camel::compile::typecheck::GenericsState> generics_;
+        // The bridge from each declaration template to the graph builder's template registered
+        // for its function node (the one transition until the builder reads the declaration side).
+        std::unordered_map<const camel::compile::Template *, generic_template_ptr_t> girTemplates_;
         std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
         // One build state per unit, made on first use and alive as long as the program: every
         // builder of the program reaches the same unit state.

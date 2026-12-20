@@ -31,13 +31,14 @@ class NameTable;
 namespace camel::compile::typecheck {
 
 class OverloadCandidateSource;
+struct GenericsState;
 
 class TypeChecker : public gct::TypedBodySource {
   public:
     TypeChecker(
         gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
         const camel::core::module::Module &module, const camel::compile::name::NameTable &names,
-        OverloadCandidateSource *candidates = nullptr);
+        OverloadCandidateSource *candidates = nullptr, GenericsState *generics = nullptr);
     ~TypeChecker();
 
     TypeChecker(const TypeChecker &)            = delete;
@@ -47,7 +48,8 @@ class TypeChecker : public gct::TypedBodySource {
     void check();
 
     /// The checked copy of one generic function body in an instance context (see
-    /// gct::TypedBodySource). The copy is made once per `key` and kept with this checker.
+    /// gct::TypedBodySource). The copy is made once per canonical `key` and kept in the program's
+    /// instance table.
     gct::node_ptr_t instanceFunction(
         const gct::Node *function, camel::core::type::Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) override;

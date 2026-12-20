@@ -159,7 +159,8 @@ Builder::CalleeValue Builder::calleeValueOf(const GCT::Node *callee) {
             }
         }
         if (camel::core::module::detail::EntityAccess::isGenericTemplate(entity)) {
-            for (const auto &tmpl : genericTemplatesOfEntity(entity)) {
+            for (const camel::compile::TemplatePtr &tmpl :
+                 camel::compile::templatesOfEntity(entity)) {
                 if (tmpl == nullptr) {
                     continue;
                 }

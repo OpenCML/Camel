@@ -279,7 +279,7 @@ Builder::overloadsOfLayer(const camel::core::module::entity &e) {
             }
         }
     }
-    for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(e)) {
+    for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(e)) {
         if (std::ranges::find(out.templates, tmpl) == out.templates.end()) {
             out.templates.push_back(tmpl);
         }
@@ -287,7 +287,8 @@ Builder::overloadsOfLayer(const camel::core::module::entity &e) {
     return out;
 }
 
-void Builder::gatherOverloads(const camel::core::module::entity &e, OperatorOverloads &out) {
+void Builder::gatherOverloads(
+    const camel::core::module::entity &e, OperatorOverloads &out, bool includeTemplates) {
     // What one entity carries of a name, into a set being assembled: the rules of a body-less
     // `#op` declaration of it (`ops`), the functions of it with a body (`graphs`), the generic
     // ones (`templates`). No completeness check -- a caller that joins two halves of one layer
@@ -314,8 +315,8 @@ void Builder::gatherOverloads(const camel::core::module::entity &e, OperatorOver
             }
         }
     }
-    if (EntityAccess::isGenericTemplate(e)) {
-        for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(e)) {
+    if (includeTemplates && EntityAccess::isGenericTemplate(e)) {
+        for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(e)) {
             if (std::ranges::find(out.templates, tmpl) == out.templates.end()) {
                 out.templates.push_back(tmpl);
             }
@@ -403,7 +404,7 @@ const Builder::OperatorOverloads &Builder::importedOperatorOverloadsOf(const std
             }
         }
         if (camel::core::module::detail::EntityAccess::isGenericTemplate(ent)) {
-            for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(ent)) {
+            for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(ent)) {
                 if (std::ranges::find(set.templates, tmpl) == set.templates.end()) {
                     set.templates.push_back(tmpl);
                 }
@@ -453,7 +454,7 @@ Builder::preludeOperatorOverloadsOf(const std::string &group, bool fromInsidePre
                 }
             }
             if (camel::core::module::detail::EntityAccess::isGenericTemplate(ent)) {
-                for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(ent)) {
+                for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(ent)) {
                     if (std::ranges::find(set.templates, tmpl) == set.templates.end()) {
                         set.templates.push_back(tmpl);
                     }
@@ -618,7 +619,7 @@ bool Builder::addDeclaringModuleOverloads(
                     }
                 }
             } else if (camel::core::module::detail::EntityAccess::isGenericTemplate(exported)) {
-                for (const generic_template_ptr_t &generic : genericTemplatesOfEntity(exported)) {
+                for (const generic_template_ptr_t &generic : girTemplatesOfEntity(exported)) {
                     if (std::ranges::find(set.templates, generic) == set.templates.end()) {
                         set.templates.push_back(generic);
                         set.moduleOf[generic.get()] = module->name();
@@ -1041,11 +1042,16 @@ void Builder::exportOperatorOverloads(const std::string &group, camel::source::o
                 continue; // declared inside a function: not the module's
             }
             const Reference ref(std::format("{}#{}", group, index++));
+            const std::vector<camel::compile::TemplatePtr> exportedTemplates{tmpl->decl};
+            const std::vector<std::shared_ptr<void>> payload =
+                camel::compile::makeTemplatePayload(exportedTemplates);
+            if (payload.empty()) {
+                continue;
+            }
             program_->exports_->exportEntity(
                 *module_,
                 ref,
-                camel::core::module::detail::EntityAccess::makeGenericTemplate(
-                    std::static_pointer_cast<void>(tmpl)));
+                camel::core::module::detail::EntityAccess::makeGenericTemplate(payload.front()));
             exported = true;
         }
     }

@@ -169,11 +169,16 @@ bool Builder::whenPredicateAmbiguous(const std::string &written, WhenResult &pro
         return false;
     }
     using camel::core::module::detail::EntityAccess;
-    const auto templateOf = [](const camel::core::module::entity &ent) -> generic_template_ptr_t {
+    const auto templateOf =
+        [this](const camel::core::module::entity &ent) -> generic_template_ptr_t {
         if (!EntityAccess::isGenericTemplate(ent)) {
             return nullptr;
         }
-        return std::static_pointer_cast<GenericTemplate>(EntityAccess::genericTemplate(ent));
+        const std::vector<camel::compile::TemplatePtr> templates =
+            camel::compile::templatesOfEntity(ent);
+        return templates.empty() || templates.front() == nullptr
+                   ? nullptr
+                   : girTemplateOf(*templates.front());
     };
     for (const auto &[ref, imports] : module_->namesImportedMoreThanOnce()) {
         if (ref.toString() != written) {
@@ -218,18 +223,23 @@ auto Builder::whenPredicateNamed(
     const std::string &written, const GCT::node_ptr_t &at, WhenResult &problem, bool allTemplates,
     bool *held) -> std::optional<generic_ref_t> {
     using camel::core::module::detail::EntityAccess;
-    const auto templateOf = [](const camel::core::module::entity &ent) -> generic_template_ptr_t {
+    const auto templateOf =
+        [this](const camel::core::module::entity &ent) -> generic_template_ptr_t {
         if (!EntityAccess::isGenericTemplate(ent)) {
             return nullptr;
         }
-        return std::static_pointer_cast<GenericTemplate>(EntityAccess::genericTemplate(ent));
+        const std::vector<camel::compile::TemplatePtr> templates =
+            camel::compile::templatesOfEntity(ent);
+        return templates.empty() || templates.front() == nullptr
+                   ? nullptr
+                   : girTemplateOf(*templates.front());
     };
     // A condition's predicate is one generic function of a name; a call folded into a value
     // chooses among every generic function the name carries (`map` has three). The walk below
     // is the one name order in both cases; only what a row hands back differs.
     const auto genericRefOf =
-        [&templateOf,
-         allTemplates](const camel::core::module::entity &ent) -> std::optional<generic_ref_t> {
+        [this, &templateOf, allTemplates](
+            const camel::core::module::entity &ent) -> std::optional<generic_ref_t> {
         if (!EntityAccess::isGenericTemplate(ent)) {
             return std::nullopt;
         }
@@ -239,7 +249,7 @@ auto Builder::whenPredicateNamed(
                                    : std::nullopt;
         }
         auto group = std::make_shared<GenericGroup>();
-        for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(ent)) {
+        for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(ent)) {
             if (tmpl != nullptr) {
                 group->push_back(tmpl);
             }
@@ -938,10 +948,13 @@ WhenResult Builder::whenOfPredicateInstance(
     // is declared in `types` and asks `is_integer`, which `types` also declares, while the
     // consumer that selected it need not have imported `is_integer` at all. `ConditionContext` is
     // the scope switch that makes the callee's names the ones that are looked up.
-    const std::string bodyKey   = typedInstanceKey(tmpl, callBindings, nullptr);
+    const std::string bodyKey   = instanceKeyOf(tmpl, callBindings, nullptr);
     FunctionType *predicateType = instantiateFunctionType(tmpl->funcType, callBindings);
     const GCT::node_ptr_t predicateBody =
         typedInstanceFunction(tmpl, predicateType, callBindings, bodyKey);
+    // The predicate's checked body is consumed here: its node reads go through the instance
+    // table's record for it.
+    InstanceReadScope instanceRead(*this, bodyKey);
     try {
         ConditionContext body(*this, tmpl, nullptr);
         const data_ptr_t folded = ConstantEvaluator::runFunction(
@@ -1205,13 +1218,14 @@ Builder::FoldedCall Builder::foldConstantCall(
             bool found = named.has_value() && static_cast<bool>(named.value());
             if (!found) {
                 if (const auto prelude = preludeEntity(name);
-                    prelude.has_value() && !genericTemplatesOfEntity(*prelude).empty()) {
+                    prelude.has_value() && !camel::compile::templatesOfEntity(*prelude).empty()) {
                     found = true;
                 }
                 if (!found && context_ != nullptr) {
                     if (const auto builtins = context_->importModule("")) {
                         if (const auto native = builtins->getNativeEntity(Reference(name));
-                            native.has_value() && !genericTemplatesOfEntity(*native).empty()) {
+                            native.has_value() &&
+                            !camel::compile::templatesOfEntity(*native).empty()) {
                             found = true;
                         }
                     }
@@ -1556,8 +1570,8 @@ Builder::FoldedCall Builder::evaluateCallAtBuildTime(
             // No layer above the prelude holds the name: its exports and the built-in module's
             // native generics are the last ones to try, all of their templates together.
             std::vector<generic_template_ptr_t> templates;
-            const auto gather = [&templates](const camel::core::module::entity &entity) {
-                for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(entity)) {
+            const auto gather = [this, &templates](const camel::core::module::entity &entity) {
+                for (const generic_template_ptr_t &tmpl : girTemplatesOfEntity(entity)) {
                     if (tmpl != nullptr && std::ranges::find(templates, tmpl) == templates.end()) {
                         templates.push_back(tmpl);
                     }
@@ -1912,7 +1926,7 @@ std::optional<Builder::FoldTarget> Builder::bindFoldTemplate(
         why = "the call does not give its parameters";
         return std::nullopt;
     }
-    const std::string bodyKey = typedInstanceKey(tmpl, target.bindings, nullptr);
+    const std::string bodyKey = instanceKeyOf(tmpl, target.bindings, nullptr);
     if (const GCT::node_ptr_t checked =
             typedInstanceFunction(tmpl, target.signature, target.bindings, bodyKey);
         checked != nullptr) {
@@ -2595,6 +2609,12 @@ data_ptr_t Builder::evaluateMapClosure(const FoldTarget &target, const FoldReque
 
 void Builder::foldRunBody(
     const FoldTarget &target, const FoldRequest &request, FoldedCall &result) {
+    // A generic fold target's checked body is consumed here: its node reads go through the
+    // instance table's record for the instance's key.
+    const std::string bodyKey = target.declaring != nullptr
+                                    ? instanceKeyOf(target.declaring, target.bindings, nullptr)
+                                    : std::string();
+    InstanceReadScope instanceRead(*this, bodyKey);
     // A name the body reads is resolved only where the fold was given a resolver for it: it
     // would otherwise be looked up where the call is written, not where the body is (a local
     // of the caller can shadow a top-level value the callee uses), so the value read could be

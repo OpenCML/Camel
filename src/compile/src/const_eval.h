@@ -27,7 +27,10 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
+#include "camel/utils/phase_timer.h"
 #include "gct/const_value.h"
+#include "typecheck/generics.h"
+#include "typecheck/instance_probe.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/composite.h"
@@ -1320,7 +1323,35 @@ class ConstantEvaluator {
         if (const GCT::Tree *tree = GCT::Tree::of(node); tree != nullptr) {
             const GCT::Tree::NodeId id = tree->idOf(node);
             if (id != GCT::Tree::kInvalidNodeId) {
-                written = tree->typed().typeOf(id);
+                // A node of an instance's checked copy: its record is read through the instance
+                // table's accessor (the current instance entry names the copy); a read outside
+                // every instance entry keeps reading the declaration tree.
+                if (const auto *instance =
+                        camel::compile::typecheck::currentInstanceRecordOf(tree, id);
+                    instance != nullptr) {
+                    const auto *record =
+                        camel::compile::typecheck::instanceTyped(*instance, tree, id, "repetition");
+                    written = record != nullptr ? record->type : nullptr;
+                    camel::utils::phase::count(
+                        written != nullptr
+                            ? "typecheck.instance.read.repetition"
+                            : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                                   ? "typecheck.instance.read.repetition_missing_overlay"
+                                   : "typecheck.instance.read.repetition_missing"),
+                        1);
+                } else {
+                    written = tree->typed().typeOf(id);
+                    // Step-0 probe: how many repetition type reads stand inside an instance copy.
+                    if (camel::compile::typecheck::insideInstanceCopy(tree, id)) {
+                        camel::utils::phase::count(
+                            written != nullptr
+                                ? "typecheck.instance.read.repetition"
+                                : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                                       ? "typecheck.instance.read.repetition_missing_overlay"
+                                       : "typecheck.instance.read.repetition_missing"),
+                            1);
+                    }
+                }
             }
         }
         if (written != nullptr) {

@@ -40,9 +40,18 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     std::vector<camel::compile::typecheck::Candidate>
     operatorCandidates(const camel::core::module::Module &user, const std::string &group) override;
 
+    /// The declaration side's template candidates: when installed and enabled, an entity's generic
+    /// templates are gathered by the provider in the entity's candidate position instead of from
+    /// the graph builder's templates. The operator path keeps reading the builder's templates.
+    void setTemplateProvider(TemplateCandidateProvider provider) override;
+    void setTemplatesFromDeclarations(bool fromDeclarations) override;
+
   private:
     Builder &builder_;
     const camel::core::module::Module &user_;
+
+    TemplateCandidateProvider templateProvider_;
+    bool templatesFromDeclarations_ = false;
 
     /// The operator candidates of one group: the declaration/entity layer does not change while
     /// the checker runs, so the same group is gathered once.
@@ -62,7 +71,7 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
 
     bool appendTemplate(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *templateHandle,
-        int layer) const;
+        int layer, bool operatorPath = false) const;
 
     /// A declaration of the current module's operator group and the FUNC node its body built, if
     /// the name table can pair them. The node is the declaration's function, not a graph.
