@@ -13,8 +13,9 @@
  *
  * The normal walk feeds it, and so does a generic instance body the checker walks at its own
  * request (the checker's walk of the instance clone is the form's normal walk). Bodies the graph
- * builder still builds without a checker walk (the lazy fallback) do not call it: their capture
- * diagnostics stay with the graph builder until the ticket that removes that fallback.
+ * builder still builds without a checker walk -- function norm parameters, rest, `constas`,
+ * `with-rest`, head and open-rank bodies -- do not call it: their capture diagnostics stay with
+ * the graph builder, and removing that fallback removes those reports with it.
  */
 
 #pragma once
