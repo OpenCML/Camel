@@ -6795,16 +6795,19 @@ The body of a folded call is read from the same constructs a 'when' condition re
 **Example** (`test/cases/compile/fold_calls/not_evaluable.cml`, run as `camel test/cases/compile/fold_calls/not_evaluable.cml`)
 
 ```camel
-func first_of_list() => int {
-    let step = func (n: int) => int {
-        n + 1
-    }
+func first_of_list(step: (x: int) => int) => int {
     return step(1)
 }
 
-func main() {
+func pick(g: int) => int {
     let t = (10, 20, 30)
-    t.[first_of_list()]
+    return t.[first_of_list(func (n: int) => int {
+        return n + g
+    })]
+}
+
+func main() {
+    pick(2)
 }
 ```
 
