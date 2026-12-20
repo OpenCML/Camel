@@ -1,0 +1,8 @@
+/**
+ * An integer power with a negative exponent (design `operators/integers` 2): `b ^ -n` is the
+ * truncated quotient of `1 / (b ^ n)`, so `2 ^ -1` is 0 -- not a fault, and not a rounded double
+ * answer.
+ */
+func main() sync {
+    println(2 ^ -1)
+}

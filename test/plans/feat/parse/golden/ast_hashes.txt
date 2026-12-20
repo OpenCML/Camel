@@ -1804,7 +1804,7 @@ f9e7aa533a43d394 ok test/cases/compile/operators/float_of_array.cml
 1d6bd720ee5d15b7 ok test/cases/compile/operators/float_of_struct.cml
 efeff3ea2c259c92 ok test/cases/compile/operators/int_and_assign.cml
 e391a7b3db616604 ok test/cases/compile/operators/int_mat_assign.cml
-c1b1c9d8fb46d0ff ok test/cases/compile/operators/int_of_bool.cml
+b5c505f22f11bcdd ok test/cases/compile/operators/int_of_bool.cml
 4d9701bab2ab3734 ok test/cases/compile/operators/inv_float.cml
 31247dc2234d13d9 ok test/cases/compile/operators/neg_string.cml
 95ccbeb8f83747fa ok test/cases/compile/operators/string_pow_assign.cml
@@ -4132,13 +4132,13 @@ f61e3c2ed4818fc5 ok test/cases/modules/io/eprintln.cml
 4ae27e4c225b3eb3 ok test/cases/modules/load/import_math.cml
 e52c0d7a34b142af ok test/cases/modules/load/import_nn.cml
 efcf1c7e6b533b8c ok test/cases/modules/math_calls/erf_values.cml
-8fd4372826271079 ok test/cases/modules/math_calls/err_pow_negative.cml
 0744d2f21590feae ok test/cases/modules/math_calls/err_shl_i32.cml
 240e5d1d07798d15 ok test/cases/modules/math_calls/err_shl_int.cml
 bf7d2009d4f9a1e1 ok test/cases/modules/math_calls/err_shr_negative.cml
 9945115837b2b267 ok test/cases/modules/math_calls/floor_pair.cml
 338fba47cd57b68c ok test/cases/modules/math_calls/kernel_calls.cml
 c564cca35fe2c428 ok test/cases/modules/math_calls/kernel_values.cml
+a82489dd4904e5ba ok test/cases/modules/math_calls/pow_negative_exponent.cml
 8091bfbdb96672e6 ok test/cases/modules/math_kernels/err_value_missing/math.cml
 4c02223fe5168129 ok test/cases/modules/math_kernels/err_value_type/math.cml
 93f08fa3b4fc097c ok test/cases/modules/module_cache/gen.cml

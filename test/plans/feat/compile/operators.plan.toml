@@ -126,13 +126,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "int_of_bool"
-desc = "int of a bool is rejected when compiled"
-kind = "negative"
+desc = "`int(true)` is the explicit bool-to-number conversion (design `operators/integers` 4): `true` is 1, and the rest of the program runs."
+kind = "behavior"
 case = "../../../cases/compile/operators/int_of_bool.cml"
 args = ["${case}"]
-expect_exit = 1
-expect_output_contains = ["SemanticDiag::WhenConditionUnmet", "int_of_bool.cml:7:16:", "(bool)"]
-expect_output_not_contains = ["never printed", "UnknownInternalError"]
+expect_exit = 0
+expect_stdout_exact = "1\nnever printed\n"
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 8000
 
