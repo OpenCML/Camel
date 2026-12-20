@@ -167,9 +167,13 @@ namespace {
 /// keeps. A reader that counts the elements (`OperShape::LengthOnly`) is not one of these: its
 /// answer is the number of rounds the array holds, and one cell would answer 1 (design/release
 /// reference `repetition/values` 2.1).
+///
+/// `lengthOnly`: every reader of the slot asks only its length. The number of rounds answers it,
+/// so a lowering need not keep any round; a slot whose round hands out a run is not marked.
 struct CollectionReaders {
-    uint64_t unread   = 0;
-    uint64_t lastOnly = 0;
+    uint64_t unread     = 0;
+    uint64_t lastOnly   = 0;
+    uint64_t lengthOnly = 0;
 };
 
 CollectionReaders collectionReaders(
@@ -195,34 +199,54 @@ CollectionReaders collectionReaders(
         return camel::core::rtdata::fromSlot<std::int64_t>(*key);
     };
     // What a reader of the slot's array asks of it: nothing (`Nothing`); one cell, because the
-    // answer is only where the sequence ends -- its last element or its emptiness (`EndOnly`); or
-    // the value itself (`Whole`). The masks below are what the answer turns into: a slot read only
-    // by `EndOnly` readers keeps one cell, and one read by `Whole` readers keeps every round.
+    // answer is only where the sequence ends -- its last element or its emptiness (`EndOnly`);
+    // the number of rounds (`CountOnly`); or the value itself (`Whole`). The masks below are what
+    // the answer turns into: a slot read only by `EndOnly` readers keeps one cell, one read only
+    // by `CountOnly` readers keeps a count, and one read by `Whole` readers keeps every round.
+    // Readers of different kinds make it `Whole`.
     //
     // This is not the set of readers that read no element -- a read of the length reads none and
-    // answers a whole value -- so it is stated apart from
+    // answers a number rather than a value -- so it is stated apart from
     // `camel/runtime/core_facts.h#readsOnlyTheEndOf`, which asks whether a reader needs an element
     // of the value. Two questions, two lists: a shape added to one is judged for the other by hand.
-    enum Reading : uint8_t { Nothing = 0, EndOnly = 1, Whole = 2 };
+    enum Reading : uint8_t { Nothing = 0, EndOnly = 1, CountOnly = 2, Whole = 3 };
     std::vector<uint8_t> reading(collectionCount, Nothing);
     const auto readingOf = [&](camel::graph::NodeRef slotValue) -> uint8_t {
         bool read       = false;
-        bool readsValue = false;
+        bool endOnly    = false;
+        bool countOnly  = false;
+        bool whole      = false;
         for (const auto group :
              {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
             for (const camel::graph::NodeRef inner : view.users(slotValue, group)) {
                 read                              = true;
                 const camel::ops::OperShape shape = view.shapeOf(inner);
-                if (shape != camel::ops::OperShape::LastElement &&
-                    shape != camel::ops::OperShape::Emptiness) {
-                    readsValue = true;
+                if (shape == camel::ops::OperShape::LastElement ||
+                    shape == camel::ops::OperShape::Emptiness) {
+                    endOnly = true;
+                } else if (shape == camel::ops::OperShape::LengthOnly) {
+                    countOnly = true;
+                } else {
+                    whole = true;
                 }
             }
         }
         if (!read) {
             return Nothing;
         }
-        return readsValue ? Whole : EndOnly;
+        if (whole || (endOnly && countOnly)) {
+            return Whole;
+        }
+        return countOnly ? CountOnly : EndOnly;
+    };
+    const auto mergeReading = [](uint8_t was, uint8_t now) -> uint8_t {
+        if (was == now || now == Nothing) {
+            return was;
+        }
+        if (was == Nothing) {
+            return now;
+        }
+        return Whole;
     };
     for (const auto group : {camel::graph::PortGroup::Normal, camel::graph::PortGroup::Context}) {
         for (const camel::graph::NodeRef user : view.users(ref, group)) {
@@ -238,10 +262,7 @@ CollectionReaders collectionReaders(
                 return marks; // a member this layout does not name: keep everything rather than
                               // guess
             }
-            const uint8_t here = readingOf(user);
-            if (here > reading[slot]) {
-                reading[slot] = here;
-            }
+            reading[slot] = mergeReading(reading[slot], readingOf(user));
         }
     }
     const camel::runtime::gc_node_ref_t exit = graph.exitNodeRef();
@@ -284,6 +305,8 @@ CollectionReaders collectionReaders(
             marks.unread |= (uint64_t{1} << c);
         } else if (reading[c] == EndOnly) {
             marks.lastOnly |= (uint64_t{1} << c);
+        } else if (reading[c] == CountOnly) {
+            marks.lengthOnly |= (uint64_t{1} << c);
         }
     }
     return marks;
@@ -763,9 +786,10 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
         if (!each && loop.collectionCount != 0 && !loop.terminalRecord) {
             // How the collection slots are read is a question about storage, asked of the frozen
             // graph, where every reader is in it: the rounds of a slot with no reader are not
-            // stored, and a slot whose readers ask only the emptiness or the last element keeps one
-            // cell (`LoopLayout::unreadCollections` and `LoopLayout::lastOnlyCollections`, read by
-            // the driver's `takeLoopRound`).
+            // stored, a slot whose readers ask only the emptiness or the last element keeps one
+            // cell, and a slot whose readers ask only its length keeps a count
+            // (`LoopLayout::unreadCollections`, `lastOnlyCollections` and
+            // `lengthOnlyCollections`; the driver's `takeLoopRound` reads the first two).
             const CollectionReaders readers = collectionReaders(
                 view,
                 graph,
@@ -774,9 +798,12 @@ void buildLoopTables(const GCGraph &graph, ExecPlan &plan) {
                 loop.layout.collectionCount);
             loop.layout.unreadCollections = readers.unread;
             // A round that hands out a run puts a whole array in the slot's place, so the cell a
-            // slot read only at its end would keep is the run and not its last element: such a
-            // slot keeps every element the rounds handed out (`LoopLayout::lastOnlyCollections`).
-            loop.layout.lastOnlyCollections = loop.handsOutARun ? 0 : readers.lastOnly;
+            // slot read only at its end would keep is the run and not its last element, and its
+            // length is the run's length rather than the number of rounds: such a slot keeps every
+            // element the rounds handed out (`LoopLayout::lastOnlyCollections` and
+            // `LoopLayout::lengthOnlyCollections`).
+            loop.layout.lastOnlyCollections   = loop.handsOutARun ? 0 : readers.lastOnly;
+            loop.layout.lengthOnlyCollections = loop.handsOutARun ? 0 : readers.lengthOnly;
         }
         // The node's runtime slot is the plan's own subject (section 13), read as every other slot
         // in this file is; the type it writes is the face's answer.

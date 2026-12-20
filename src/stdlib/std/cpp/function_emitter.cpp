@@ -18,6 +18,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/block_programs.h"
+#include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/storage_reuse.h"
 
@@ -791,6 +792,16 @@ bool FunctionEmitter::lowerNode(
     const auto shape = g->view().kindOf(ref) == camel::graph::NodeKind::Oper
                            ? camel::runtime::shapeOfOperator(operatorId(g, ref))
                            : camel::execute::OperShape::None;
+    if (shape == camel::execute::OperShape::LengthOnly) {
+        const auto inputs = g->view().inputs(ref, PortGroup::Normal);
+        if (inputs.size() == 1) {
+            if (const auto at = frame.collectionLengths.find(inputs.front());
+                at != frame.collectionLengths.end()) {
+                bind(frame, ref, at->second, true, out, "length");
+                return false;
+            }
+        }
+    }
     switch (shape) {
     case camel::execute::OperShape::Conversion:
     case camel::execute::OperShape::Entering:
@@ -1662,8 +1673,8 @@ void FunctionEmitter::lowerEach(
 void FunctionEmitter::lowerLoop(
     Frame &frame, gc_node_ref_t loop, const std::vector<gc_node_ref_t> &order, Block &out) {
     auto *g = frame.graph;
-    if (g->view().loopFormOf(loop).collectionCount != 0) {
-        refuse(g, loop, std::format("{} has a loop that collects values", describeFunction(g)));
+    if (g->node(loop)->isTerminalRecord()) {
+        refuse(g, loop, std::format("{} has a loop with a terminal record", describeFunction(g)));
     }
     if (g->loopRegionOf(loop, camel::runtime::GCRegionKind::LoopFilter) != 0) {
         refuse(g, loop, std::format("{} has a loop with an if filter", describeFunction(g)));
@@ -1671,12 +1682,14 @@ void FunctionEmitter::lowerLoop(
     const bool iterates = camel::core::loopHasIterable(g->view().loopFormOf(loop).kind);
     const auto norm     = g->view().inputs(loop, PortGroup::Normal);
     const size_t k      = norm.size() - (iterates ? 1 : 0);
+    const size_t s      = g->view().loopFormOf(loop).collectionCount;
     const camel::runtime::ControlRegions regions(*g);
     const auto parts               = regions.loopPartsOf(loop);
     const auto results             = g->view().inputs(loop, PortGroup::Context);
     const bool hasCond             = parts[0] != 0;
     const gc_node_ref_t bodyResult = results[0];
     const gc_node_ref_t condResult = hasCond ? results[1] : kInvalidNodeRef;
+    const bool handsOutARun = g->view().region(parts[1]).exit == camel::graph::RegionExit::Spread;
 
     // The state is k variables the rounds assign; the ports of both regions are those variables.
     std::vector<std::string> state;
@@ -1694,6 +1707,83 @@ void FunctionEmitter::lowerLoop(
         frame.values[port] = CppValue{name, false};
         if (hasCond) {
             frame.values[g->view().regionParameters(parts[0])[j]] = CppValue{name, false};
+        }
+    }
+    // What each collection slot has to keep, as the plan states it: a slot nobody reads keeps no
+    // round; one whose readers only ask its end keeps one cell; one whose readers only ask its
+    // length keeps a count. The plan reads the frozen graph, so a loop whose value is read as a
+    // whole, or whose round hands out a run, is not marked. A slot the plan marks only for its
+    // length still has a member read for each of its readers; those reads become the count.
+    std::vector<bool> unreadSlot(s, false);
+    std::vector<bool> lastOnlySlot(s, false);
+    std::vector<bool> lengthSlot(s, false);
+    std::vector<std::string> lengthCount(s);
+    if (s != 0) {
+        if (const auto plan = g->execPlan(); plan != nullptr) {
+            const uint32_t topo = loop < plan->topoIndexByRef.size()
+                                      ? plan->topoIndexByRef[loop]
+                                      : camel::runtime::ExecPlan::kNotInPlan;
+            if (topo != camel::runtime::ExecPlan::kNotInPlan) {
+                for (const auto &candidate : plan->loops) {
+                    if (candidate.position != topo) {
+                        continue;
+                    }
+                    if (candidate.layout.stateCount != k || candidate.layout.collectionCount != s) {
+                        break;
+                    }
+                    for (size_t c = 0; c < s && c < 64; ++c) {
+                        unreadSlot[c]   = ((candidate.layout.unreadCollections >> c) & 1u) != 0;
+                        lastOnlySlot[c] = ((candidate.layout.lastOnlyCollections >> c) & 1u) != 0;
+                        lengthSlot[c]   = ((candidate.layout.lengthOnlyCollections >> c) & 1u) != 0;
+                    }
+                    break;
+                }
+            }
+        }
+        const auto &view = g->view();
+        for (size_t c = 0; c < s; ++c) {
+            if (!lengthSlot[c]) {
+                continue;
+            }
+            const std::string count = locals_.unique(std::format("v{}_count", nextValue_++));
+            lengthCount[c]          = count;
+            out.push_back(Stmt::line(std::format("int64_t {} = 0;", count)));
+            for (const PortGroup group : {PortGroup::Normal, PortGroup::Context}) {
+                for (const gc_node_ref_t user : view.users(loop, group)) {
+                    if (view.shapeOf(user) != camel::execute::OperShape::Access) {
+                        continue;
+                    }
+                    const auto keys = view.inputs(user, PortGroup::Context);
+                    if (keys.empty()) {
+                        continue;
+                    }
+                    const auto key = view.constantOf(keys.front());
+                    if (!key.has_value()) {
+                        continue;
+                    }
+                    const int64_t member = camel::core::rtdata::fromSlot<int64_t>(*key);
+                    if (member == static_cast<int64_t>(k + c)) {
+                        frame.collectionLengths.emplace(user, count);
+                    }
+                }
+            }
+        }
+    }
+    // A loop whose body collects keeps one array per collection slot, in the order the body's
+    // result names them. The arrays are part of the loop's value after the states, as the graph's
+    // loop value is the tuple (state..., array...), and a loop with no rounds hands out empty ones.
+    std::vector<std::string> collected;
+    if (s != 0) {
+        const auto *value =
+            dynamic_cast<const camel::core::type::TupleType *>(g->node(loop)->dataType());
+        if (value == nullptr || value->size() != k + s) {
+            refuse(g, loop, std::format("{} has a malformed collecting loop", describeFunction(g)));
+        }
+        for (size_t c = 0; c < s; ++c) {
+            const Type *arrayType  = value->typeAt(k + c);
+            const std::string name = locals_.unique(std::format("v{}_collected", nextValue_++));
+            out.push_back(Stmt::line(std::format("{} {};", cppType(g, loop, arrayType), name)));
+            collected.push_back(name);
         }
     }
     std::string array, index;
@@ -1759,7 +1849,7 @@ void FunctionEmitter::lowerLoop(
     }
     // The next state. The components are all computed before any variable is assigned.
     const std::string next = valueOf(frame, bodyResult).text;
-    if (k == 1) {
+    if (k == 1 && s == 0) {
         round.push_back(Stmt::line(std::format("{} = {};", state[0], withoutParentheses(next))));
     } else {
         const Type *type = g->node(bodyResult)->dataType();
@@ -1776,17 +1866,62 @@ void FunctionEmitter::lowerLoop(
                         tuple,
                         program_.values.fieldName(type, j))));
         }
+        for (size_t c = 0; c < s; ++c) {
+            const std::string value =
+                std::format("{}.{}", tuple, program_.values.fieldName(type, k + c));
+            if (unreadSlot[c]) {
+                continue;
+            }
+            if (lengthSlot[c]) {
+                round.push_back(Stmt::line(std::format("{} += 1;", lengthCount[c])));
+                continue;
+            }
+            if (lastOnlySlot[c]) {
+                round.push_back(
+                    Stmt::line(
+                        std::format(
+                            "if ({}.size() == 0) {{ {}.push({}); }} else {{ {}.set(0, {}); }}",
+                            collected[c],
+                            collected[c],
+                            value,
+                            collected[c],
+                            value)));
+                continue;
+            }
+            if (handsOutARun) {
+                const std::string run = locals_.unique(std::format("v{}_run", nextValue_++));
+                const std::string at  = locals_.unique(std::format("v{}_at", nextValue_++));
+                round.push_back(Stmt::line(std::format("const auto &{} = {};", run, value)));
+                round.push_back(
+                    Stmt::line(
+                        std::format(
+                            "for (std::size_t {} = 0; {} < {}.size(); ++{}) {{ "
+                            "{}.push({}[{}]); }}",
+                            at,
+                            at,
+                            run,
+                            at,
+                            collected[c],
+                            run,
+                            at)));
+            } else {
+                round.push_back(Stmt::line(std::format("{}.push({});", collected[c], value)));
+            }
+        }
     }
     out.push_back(Stmt::loop(std::move(round)));
 
-    // The value of the loop is its state.
-    if (k == 1) {
+    // The value of the loop is its state, followed by what its collection slots collected.
+    if (k == 1 && s == 0) {
         frame.values[loop] = CppValue{state[0], false};
     } else {
         const Type *type = g->node(loop)->dataType();
         std::string list;
         for (size_t j = 0; j < k; ++j) {
             list += (j ? ", " : "") + state[j];
+        }
+        for (size_t c = 0; c < s; ++c) {
+            list += (list.empty() ? "" : ", ") + collected[c];
         }
         const std::string name = locals_.unique(std::format("v{}_loop", nextValue_++));
         out.push_back(
