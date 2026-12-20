@@ -33,6 +33,7 @@
 #include "camel/core/math/mean.h"
 #include "camel/core/math/minmax.h"
 #include "camel/core/operator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/axis.h"
 #include "camel/core/rtdata/bytes.h"
 #include "camel/core/rtdata/half.h"
@@ -44,6 +45,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <source_location>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -92,7 +94,12 @@ std::vector<int64_t> reducedShape(const Array *array, size_t axis, bool keepdims
 }
 
 Array *newArray(TypeCode code, const std::vector<int64_t> &shape) {
-    return Array::create(mm::autoSpace(), ArrayType::create(Type::create(code)), shape, false);
+    return Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        ArrayType::create(Type::create(code)),
+        shape,
+        false);
 }
 
 /// The element as a double, exactly (a bf16 or an f16 widens to f32 first, which is exact).
@@ -281,7 +288,11 @@ slot_t __array_shape__(ArgsView &, ArgsView &norm, Context &) {
     const Array *input = norm.arrayValue(0);
     const size_t rank  = input->rank();
     std::vector<Int64> extents(input->shape(), input->shape() + rank);
-    Array *out = Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), rank);
+    Array *out = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        ArrayType::create(Type::Int64()),
+        rank);
     for (size_t i = 0; i < rank; ++i) {
         out->set<Int64>(i, extents[i]);
     }
@@ -314,7 +325,11 @@ slot_t __array_to_bytes__(ArgsView &, ArgsView &norm, Context &) {
     const std::string_view bytes(
         reinterpret_cast<const char *>(input->rawData()),
         input->byteSize());
-    return toSlot(BytesObject::from(bytes, mm::autoSpace()));
+    return toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            bytes,
+            camel::rt::detail::valueAllocator()));
 }
 
 // ---- reductions along an axis ----
