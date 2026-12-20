@@ -18,7 +18,7 @@ desc = "The nine handle types are one pointer, empty handles are null and copy s
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_handles.cpp"
-args = ["--gtest_color=no"]
+args = ["--gtest_color=no", "--gtest_filter=Handles.*"]
 expect_exit = 0
 expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 6 tests."]
 expect_output_not_contains = ["[  FAILED  ]"]
@@ -31,7 +31,7 @@ desc = "A region hands out aligned inline and overflow-block storage, marks ever
 kind = "behavior"
 tool = "camel-value-handles-test"
 case = "../../../tools/value-handles/test_region.cpp"
-args = ["--gtest_color=no", "--gtest_filter=-Region.CountedContainerRefusesARegionObject"]
+args = ["--gtest_color=no", "--gtest_filter=Region.*-Region.CountedContainerRefusesARegionObject"]
 expect_exit = 0
 expect_stdout_contains = ["VALUE_HANDLES_OK", "[  PASSED  ] 4 tests."]
 expect_output_not_contains = ["[  FAILED  ]"]
