@@ -4775,15 +4775,27 @@ struct TypeChecker::Impl {
                 operandType = typeOfExpression(operand);
                 publishType(operand, operandType);
             }
+            // `a..b` is an interval expression, not a call of a named function: the parser writes
+            // it as the composition call whose two operands are the interval's ends, and the
+            // graph builder's interval path reads those ends as integers. Its node is not an
+            // expression this walk has a type for, so the interval syntax itself says the rounds
+            // are integers; a named call still has its rounds decided by the type it returns.
+            const bool interval = operand != nullptr && operand->size() == 3 &&
+                                  operand->at(0) != nullptr &&
+                                  operand->at(0)->type() == gct::NodeKind::DREF &&
+                                  operand->at(0)->name() == camel::core::kCompositionCall;
             if (byIndices) {
                 roundTypes.push_back(Type::Int64());
+            } else if (interval) {
+                roundTypes.push_back(Type::Int64());
+                rangeRounds = true;
             } else {
-                // The round type is read from the operand's type alone. `Range` is not
+                // A named call's round type is read from the type it returns. `Range` is not
                 // a TypeCode; its shape (start/stop nullable ints and an int step -- the kernel's
                 // `isRangeValueType`) says the rounds are its integer positions. An array gives
                 // its element type, a tuple one round per component, and anything the stage cannot
-                // type leaves the rounds undecided -- the operand's spelling, `a..b` or a function
-                // called `range` or anything else, does not decide it.
+                // type leaves the rounds undecided -- the operand's spelling, a function called
+                // `range` or anything else, does not decide it.
                 if (operandType != nullptr && loops::isRangeType(operandType)) {
                     roundTypes.push_back(Type::Int64());
                     rangeRounds = true;
