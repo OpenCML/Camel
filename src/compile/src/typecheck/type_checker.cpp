@@ -1766,6 +1766,29 @@ struct TypeChecker::Impl {
             const bool isTuple     = paramType->code() == TypeCode::Tuple;
             const size_t tupleSize = isTuple ? tt::as_ptr<TupleType>(paramType)->size() : 0;
             const bool mismatch    = !isTuple || tupleSize != tupleParam.names.size();
+            // A lambda's function type is written by its parameter names until its position
+            // completes it: `func ((a, b))` starts with two ordinary parameters. The tuple
+            // parameter one value is then the completed type's first parameter; a mismatch is
+            // reported there. Reading the uncompleted type as two separate parameters would
+            // report every correct lambda as a mismatch, and the old GIR reports a real mismatch
+            // once the position has completed it. The names are still recorded, with no target
+            // type guessed for them.
+            const bool deferredLambda = func->name().empty() && !isTuple &&
+                                        funcType->normTypesCount() == tupleParam.names.size();
+            if (deferredLambda) {
+                gct::TypedTree::UnpackFacts unpack;
+                unpack.count = tupleParam.names.size();
+                recordUnpackFacts(func, std::move(unpack), false);
+                for (const std::string &name : tupleParam.names) {
+                    if (name.empty() || name == gct::kDiscardName) {
+                        continue;
+                    }
+                    Binding binding;
+                    binding.record = bindingRecord(BindingRef::Kind::Parameter, func, false);
+                    bindValue(name, binding);
+                }
+                continue;
+            }
             gct::TypedTree::UnpackFacts unpack;
             unpack.count      = tupleParam.names.size();
             unpack.targetType = paramType;
