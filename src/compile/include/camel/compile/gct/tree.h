@@ -100,6 +100,7 @@ struct AtomicLock {
 };
 
 class TypedTree;
+class TypedBodySource;
 
 class Tree {
   public:
@@ -496,6 +497,11 @@ class Tree {
     TypedTree &typed();
     const TypedTree &typed() const;
 
+    /// The type-checking side's supply of checked copies for contexts the builder makes of its
+    /// own (one generic instance). Set for the lifetime of the stage's checker; null otherwise.
+    void setTypedBodySource(TypedBodySource *source) { typedBodySource_ = source; }
+    TypedBodySource *typedBodySource() const { return typedBodySource_; }
+
     /// The tree that made `node`.
     static Tree *of(const Node *node);
 
@@ -540,6 +546,8 @@ class Tree {
     std::unordered_map<const Node *, NodeId> nodeIds_;
     // The type-checking records, made with the tree so a reader never has to create it.
     std::unique_ptr<TypedTree> typed_;
+    // The checker that can make a checked copy for this tree; it outlives its pointer's use.
+    TypedBodySource *typedBodySource_ = nullptr;
     // Arrays too long for a chunk. One that was outgrown is kept until the tree goes.
     std::vector<std::unique_ptr<uint64_t[]>> largeBlocks_;
     // Node-based, so a name keeps its address while others are added.

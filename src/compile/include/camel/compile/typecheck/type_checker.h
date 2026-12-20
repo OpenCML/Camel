@@ -17,6 +17,7 @@
 #include <memory>
 
 #include "camel/compile/gct/tree.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/core/error/diagnostics.h"
 
 namespace camel::core::module {
@@ -31,7 +32,7 @@ namespace camel::compile::typecheck {
 
 class OverloadCandidateSource;
 
-class TypeChecker {
+class TypeChecker : public gct::TypedBodySource {
   public:
     TypeChecker(
         gct::Tree &tree, camel::core::error::diagnostics_ptr_t diagnostics,
@@ -44,6 +45,12 @@ class TypeChecker {
 
     /// Types the expressions of the tree into `tree.typed()`.
     void check();
+
+    /// The checked copy of one generic function body in an instance context (see
+    /// gct::TypedBodySource). The copy is made once per `key` and kept with this checker.
+    gct::node_ptr_t instanceFunction(
+        const gct::Node *function, camel::core::type::Type *instanceType,
+        const camel::core::type::type_bindings_t &bindings, const std::string &key) override;
 
   private:
     struct Impl;

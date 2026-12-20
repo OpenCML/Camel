@@ -928,6 +928,46 @@ node_ptr_t Tree::clone(const Node *node) {
     if (const auto *path = Tree::of(node)->namespaceOf(node)) {
         namespaces_[copy] = *path;
     }
+    // A call's written argument names and an explicit type application's arguments are part of
+    // what the node means: a copy that drops them turns named and defaulted arguments into
+    // positional ones, and `f::<T>` into a call with no type arguments.
+    if (const auto *names = Tree::of(node)->argumentNamesOf(node)) {
+        argumentNames_[copy] = *names;
+    }
+    if (const auto *types = Tree::of(node)->typeArgsOf(node)) {
+        drefTypeArgs_[copy] = *types;
+    }
+    // The marks a node carries beside its children are part of what the node means to the type
+    // checker and the graph builder: a copied edit block keeps its commit call, a copied pipeline
+    // keeps what the pipe unwraps, a copied `static` call keeps its expansion, and a copied
+    // case keeps its guard.
+    if (Tree::of(node)->isBlockCommit(node)) {
+        blockCommits_.insert(copy);
+    }
+    if (Tree::of(node)->isBlockValue(node)) {
+        blockValues_.insert(copy);
+    }
+    if (Tree::of(node)->isTryBlock(node)) {
+        tryBlocks_.insert(copy);
+    }
+    if (Tree::of(node)->isPipe(node)) {
+        pipeCalls_.insert(copy);
+    }
+    if (Tree::of(node)->isStaticCall(node)) {
+        staticCalls_.insert(copy);
+    }
+    if (const auto *fieldTags = Tree::of(node)->fieldTagUsesOf(node)) {
+        fieldTagUses_[copy] = *fieldTags;
+    }
+    if (const auto *guard = Tree::of(node)->caseGuardOf(node)) {
+        caseGuards_[copy] = clone(guard);
+    }
+    if (Type *native = Tree::of(node)->nativeValueTypeOf(node)) {
+        nativeValues_[copy] = native;
+    }
+    if (const size_t unpack = Tree::of(node)->unpackCount(node); unpack != 0) {
+        unpackCounts_[copy] = unpack;
+    }
     for (const Node *child : *node) {
         append(*copy, clone(child));
     }
