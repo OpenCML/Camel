@@ -6539,14 +6539,16 @@ if [ '$NoBuild' = 'True' ]; then
         exit 4
     fi
     # A build leaves products in its build tree that entries read beside the install (the compile
-    # database, the test-only modules, the static-link map). The install found for this tree may carry
+    # database, the test-only modules, the static-link map and module-link list). The install found for this tree may carry
     # the ones its build kept (`<install>.buildtree`, written where the install was retained): each one
     # this tree's build/ lacks is put back, so a -NoBuild reading reads the same build's products. One
     # the tree already has is left; one the build did not keep stays missing, and its entry fails.
     if [ -d "`$install_found.buildtree" ]; then
         mkdir -p build
-        for kept in compile_commands.json test-modules camel-staticcheck.map; do
-            if [ -e "`$install_found.buildtree/`$kept" ] && [ ! -e "build/`$kept" ]; then
+        for kept_path in "`$install_found.buildtree"/*; do
+            [ -e "`$kept_path" ] || continue
+            kept=`$(basename -- "`$kept_path")
+            if [ ! -e "build/`$kept" ]; then
                 cp -a -- "`$install_found.buildtree/`$kept" "build/`$kept" &&
                     echo "[camel-remote] restored build/`$kept from the build that made this install"
             fi
@@ -7182,8 +7184,10 @@ build_started_s=`$(date +%s)
     kept_install=`$(bash "`$install_lock_tool" retained-path "`$retain_key" "$verifyTag" 2>/dev/null)
     if [ -n "`$kept_install" ] && [ -d "`$kept_install" ]; then
         rm -rf "`$kept_install.buildtree.new" && mkdir -p "`$kept_install.buildtree.new"
-        for kept in compile_commands.json test-modules camel-staticcheck.map; do
-            [ -e "`$R/build/`$kept" ] && cp -a -- "`$R/build/`$kept" "`$kept_install.buildtree.new/`$kept"
+        # The one list of them: what an entry reads out of build/ beside the install. The restore
+        # above puts back whatever was kept here, so a product added to this list needs nothing more.
+        for kept_path in "`$R/build/compile_commands.json" "`$R/build/test-modules" "`$R/build/camel-staticcheck.map" "`$R/build"/camel-module-links-*.txt; do
+            [ -e "`$kept_path" ] && cp -a -- "`$kept_path" "`$kept_install.buildtree.new/"
         done
         rm -rf "`$kept_install.buildtree" && mv -- "`$kept_install.buildtree.new" "`$kept_install.buildtree" ||
             echo "[camel-remote] WARNING: this build's build-tree products could not be kept beside its install; a later -NoBuild run reads the entries that need them as missing"
