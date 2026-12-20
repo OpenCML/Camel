@@ -1,7 +1,7 @@
 /**
  * A lambda's tuple parameter takes its type from the position the instance gives it. In a
  * generic body that position still writes `T`; once the instance resolves it, the tuple's first
- * component is a stream, and the closure reading that component is refused.
+ * component is a stream, and the closure reading that component is refused at the lambda.
  */
 
 func count(n: int) => int.. {
@@ -12,9 +12,7 @@ func sumOf(s: int..) => int {
     return (loop acc = 0 for x in s do acc + x)->last_or<0>
 }
 
-let source: int.. = count(3)
-
-func take_pair::<T>(s: T.., pair: (T, T)) => int {
+func take_pair::<T>(pair: (T, T)) => int {
     let f: (x: (T.., T)) => int = func ((a, b)) {
         let read = func () {
             sumOf(a)
@@ -25,5 +23,5 @@ func take_pair::<T>(s: T.., pair: (T, T)) => int {
 }
 
 func main() sync {
-    println(take_pair::<int>(source, (1, 2)))
+    println(take_pair::<int>((1, 2)))
 }
