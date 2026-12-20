@@ -1877,12 +1877,18 @@ async function runWorker(flags) {
         // its new name: known, not new. Without this a rename turns an owned red into a new one, and the
         // card that owns it has to be written again under the new name to let the promotion through.
         const knownNames = new Set(previous.names)
+        // The previous table's reds under the names this tree gives them: a renamed red is looked for
+        // under its new name, so a rename that is read green is gone and one that is not read is the
+        // only kind left unread -- the old name is never read again, and kept as it was it would be
+        // carried as unread for good.
+        const baselineNames = new Set()
         {
             const renameRunner = await import('../test/tools/run-tests.mjs')
             const movedAll = movedEntries(tree)
             for (const key of previous.names) {
                 const to = movedTarget(movedAll, key.replace('\t', '/'), renameRunner.isBackEndName)
                 if (to) knownNames.add(to.replace('/', '\t'))
+                baselineNames.add(to ? to.replace('/', '\t') : key)
             }
         }
         const judged = judgeReading(rows, {
@@ -2119,7 +2125,7 @@ async function runWorker(flags) {
         // end it was not asked for) is unread, listed by name and left out of the comparison; and a copy
         // it read as not comparable is unjudgeable -- neither gone nor unread, because a third state is
         // not a case that got fixed.
-        const { vanished, unread: unreadReds, unjudgeable } = splitBaselineReds(previous.names, judged.red, rows)
+        const { vanished, unread: unreadReds, unjudgeable } = splitBaselineReds(baselineNames, judged.red, rows)
         const unreadSentence =
             unreadReds.length === 0
                 ? null
