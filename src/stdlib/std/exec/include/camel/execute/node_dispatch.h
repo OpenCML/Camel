@@ -29,11 +29,12 @@
 
 namespace camel::execute {
 
-/// The action a plan position asks of the back end. `Data`, `Port` and `Gate` are nodes that only
-/// carry a value through; `Join` is explicit because it runs no node instruction (a client that
-/// delivers its recipe does so outside the node dispatch) and the policy keeps its refusal for one
-/// that reaches here; `Unsupported` is a node the plan put at a position its back end cannot run,
-/// which the policy reports with its own message.
+/// The action a plan position asks of the back end. `Value` is a DATA or PORT node, and both ask
+/// the same of a policy; `Gate` is separate because a policy may do more for it than carry the
+/// value through; `Join` is explicit because it runs no node instruction (a client that delivers
+/// its recipe does so outside the node dispatch) and the policy keeps its refusal for one that
+/// reaches here; `Unsupported` is a node the plan put at a position its back end cannot run, which
+/// the policy reports with its own message.
 enum class NodeAction : uint8_t {
     Bind,
     Shaped,
@@ -44,8 +45,7 @@ enum class NodeAction : uint8_t {
     Oper,
     Loop,
     Each,
-    Data,
-    Port,
+    Value,
     Gate,
     Join,
     Unsupported,
@@ -86,9 +86,8 @@ CAMEL_ALWAYS_INLINE NodeAction nodeActionOf(
     case camel::graph::NodeKind::Each:
         return NodeAction::Each;
     case camel::graph::NodeKind::Data:
-        return NodeAction::Data;
     case camel::graph::NodeKind::Port:
-        return NodeAction::Port;
+        return NodeAction::Value;
     case camel::graph::NodeKind::Gate:
         return NodeAction::Gate;
     case camel::graph::NodeKind::Join:
@@ -100,8 +99,8 @@ CAMEL_ALWAYS_INLINE NodeAction nodeActionOf(
     return NodeAction::Unsupported;
 }
 
-/// Runs `policy`'s arm for `action`. The switch is over the action, not over the node kind: both
-/// clients call this one and keep no kind switch of their own. A DATA, PORT or GATE value returns
+/// Runs `policy`'s arm for `action`. The switch is over the action, not over the node kind: the
+/// clients call this one and keep no kind switch of their own. A VALUE or GATE position returns
 /// `Continue` through its policy method; a JOIN reaches the policy's own guard.
 /// The dispatch is inline with the classification so the walk keeps its per-node shape.
 template <typename Policy>
@@ -125,10 +124,8 @@ CAMEL_ALWAYS_INLINE NodeOutcome dispatchNode(NodeAction action, Policy &policy) 
         return policy.onLoop();
     case NodeAction::Each:
         return policy.onEach();
-    case NodeAction::Data:
-        return policy.onData();
-    case NodeAction::Port:
-        return policy.onPort();
+    case NodeAction::Value:
+        return policy.onValue();
     case NodeAction::Gate:
         return policy.onGate();
     case NodeAction::Join:

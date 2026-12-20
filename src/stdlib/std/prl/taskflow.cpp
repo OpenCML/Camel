@@ -2635,8 +2635,7 @@ struct TaskflowExecSchedPass::LinearWalkPolicy {
     }
     NodeOutcome onLoop() { return NodeOutcome::Continue; }
     NodeOutcome onEach() { return NodeOutcome::Continue; }
-    NodeOutcome onData() { return NodeOutcome::Continue; }
-    NodeOutcome onPort() { return NodeOutcome::Continue; }
+    NodeOutcome onValue() { return NodeOutcome::Continue; }
     NodeOutcome onGate() { return onBind(); }
     NodeOutcome onJoin() { return NodeOutcome::Continue; }
     NodeOutcome onUnsupported() {
@@ -2749,8 +2748,7 @@ struct TaskflowExecSchedPass::LinearRangePolicy {
     }
     NodeOutcome onLoop() { return NodeOutcome::Continue; }
     NodeOutcome onEach() { return NodeOutcome::Continue; }
-    NodeOutcome onData() { return NodeOutcome::Continue; }
-    NodeOutcome onPort() { return NodeOutcome::Continue; }
+    NodeOutcome onValue() { return NodeOutcome::Continue; }
     NodeOutcome onGate() { return onBind(); }
     NodeOutcome onJoin() { return NodeOutcome::Continue; }
     NodeOutcome onUnsupported() { return onBind(); }
@@ -2826,11 +2824,10 @@ struct TaskflowExecSchedPass::LinearNodeBodyPolicy {
     }
     NodeOutcome onLoop() { return NodeOutcome::Continue; }
     NodeOutcome onEach() { return NodeOutcome::Continue; }
-    NodeOutcome onData() {
+    NodeOutcome onValue() {
         result = nodeData();
         return NodeOutcome::Continue;
     }
-    NodeOutcome onPort() { return onData(); }
     NodeOutcome onGate() {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
         if (requireNode(graph, nodeRef)->dataIndex != 0) {
@@ -2966,11 +2963,10 @@ struct TaskflowExecSchedPass::PreparedPolicy {
         result = NullSlot;
         return NodeOutcome::Continue;
     }
-    NodeOutcome onData() {
+    NodeOutcome onValue() {
         result = node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
         return NodeOutcome::Continue;
     }
-    NodeOutcome onPort() { return onData(); }
     NodeOutcome onGate() {
         const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
         if (node->dataIndex != 0) {
@@ -5148,13 +5144,13 @@ template <typename FlowT> struct TaskflowExecSchedPass::TaskBuildPolicy {
         hasTask = true;
         return NodeOutcome::Continue;
     }
-    NodeOutcome onData() {
-        task    = pass.buildDataTask(flowLike, graph, nodeRef, frame);
-        hasTask = true;
-        return NodeOutcome::Continue;
-    }
-    NodeOutcome onPort() {
-        task    = pass.buildPortTask(flowLike, graph, nodeRef, frame);
+    NodeOutcome onValue() {
+        task = pass.buildValueTask(
+            flowLike,
+            graph,
+            nodeRef,
+            frame,
+            camel::runtime::kindFactsOf(requireNode(graph, nodeRef)->kind).displayName);
         hasTask = true;
         return NodeOutcome::Continue;
     }
@@ -5279,21 +5275,12 @@ void TaskflowExecSchedPass::connectRuntimeDependencies(
 }
 
 template <typename FlowT>
-tf::Task TaskflowExecSchedPass::buildDataTask(
-    FlowT &flowLike, GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame) {
+tf::Task TaskflowExecSchedPass::buildValueTask(
+    FlowT &flowLike, GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame, const char *label) {
     (void)graph;
     (void)nodeRef;
     (void)frame;
-    return flowLike.emplace([]() {}).name("DATA");
-}
-
-template <typename FlowT>
-tf::Task TaskflowExecSchedPass::buildPortTask(
-    FlowT &flowLike, GCGraph *graph, gc_node_ref_t nodeRef, Frame *frame) {
-    (void)graph;
-    (void)nodeRef;
-    (void)frame;
-    return flowLike.emplace([]() {}).name("PORT");
+    return flowLike.emplace([]() {}).name(label);
 }
 
 template <typename FlowT>
