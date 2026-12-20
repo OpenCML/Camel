@@ -64,7 +64,7 @@ LOAD_BASELINE = os.path.join(ROOT, "test", "selection", "load-baseline.json")
 EMPTY_PROGRAM = "test/cases/runtime/load/empty.cml"
 RUNTIME_PROGRAMS = [
     ("recursion", "test/cases/linear/load/fib.cml"),
-    ("loop", "test/cases/linear/loops/shapes.cml"),
+    ("loop", "test/cases/consistency/new_values/peek_loop.cml"),
     ("format", "test/cases/trans/cpp/format_array.cml"),
 ]
 TIMING_WARMUPS = 3
@@ -912,16 +912,19 @@ def main():
         key=lambda item: (-(item["size"] or 0), item["member"]),
     )[:20]
 
-    compile_values = [rec["compile_seconds"] for rec in records if rec.get("compile_seconds") is not None]
+    compile_attempts = [rec["compile_seconds"] for rec in records if rec.get("compile_seconds") is not None]
     built_records = [rec for rec in records if rec["outcome"] == "built" and rec.get("map")]
+    compile_values = [rec["compile_seconds"] for rec in built_records if rec.get("compile_seconds") is not None]
     binary_values = [rec["binary_bytes"] for rec in built_records]
     compile_reading = {
         "programs_with_compile": len(compile_values),
+        "compile_attempts": len(compile_attempts),
         "total_compile_seconds": round(sum(compile_values), 3) if compile_values else 0,
         "median_seconds": round(median(compile_values), 3) if compile_values else None,
         "min_seconds": round(min(compile_values), 3) if compile_values else None,
         "max_seconds": round(max(compile_values), 3) if compile_values else None,
-        "flags": "-std=c++20 -O2 -ffp-contract=off -w, exactly cppexec.build_command, one entry per compile",
+        "flags": "-std=c++20 -O2 -ffp-contract=off -w, cppexec.build_command plus -Wl,-Map for the reading; "
+                 "statistics are over the programs that built",
         "note": "wall time per compile at --jobs %d; the build host is shared, so this is a proxy, "
                 "not the design's before/after reading" % args.jobs,
     }
@@ -1034,9 +1037,15 @@ def main():
             "is the cppexec plan's and is not re-taken here.",
             "The build host is not the quiet measurement machine of design section 6.2; every timing "
             "here is a proxy and no before/after claim is made.",
+            "test/cases/linear/loops/shapes.cml is refused by std::cpp (it holds a stream type); the "
+            "loop reading uses test/cases/consistency/new_values/peek_loop.cml (20,000 rounds), which "
+            "is in expect and builds.",
             "The module report is reconstructed from each generated source's bridged-operator URIs, "
             "the installed module link table and the link map. std::cpp does not yet print the "
             "per-module report itself, and the node's origin is represented by its operator URI.",
+            "No compile_commands.json was found beside the retained install, so source directories "
+            "come from the tree's .cpp basenames; a shared basename (`array.cpp.o`) keeps every "
+            "directory that compiles it, as the S4 reading does when compile_commands maps it.",
         ],
     }
     write_json(out_path, readings)
