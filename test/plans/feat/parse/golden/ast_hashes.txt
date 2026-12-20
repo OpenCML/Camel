@@ -1316,6 +1316,7 @@ f12c65dd28d23100 ok test/cases/compile/lambda_inference/range_map.cml
 a3925f0edd3eb2ae ok test/cases/compile/lambda_inference/range_typed.cml
 8231269c8e54478c ok test/cases/compile/lambda_inference/rest_parameter_beyond_the_position.cml
 af02c6c986fed1c5 ok test/cases/compile/lambda_inference/tuple_param_stream_capture.cml
+969a42eb634121f7 ok test/cases/compile/lambda_inference/tuple_param_stream_capture_norm.cml
 f67801c888a2131f ok test/cases/compile/lambda_inference/with_arguments.cml
 886b74dd531cf72d ok test/cases/compile/lambda_inference/with_list_from_a_pack_and_a_parameter_it_lacks.cml
 81322a1f691117f3 ok test/cases/compile/lambda_inference/with_list_from_a_pack_in_the_position.cml
@@ -2199,6 +2200,7 @@ c51c96594ef3125b ok test/cases/compile/stream/arm_error_keeps_its_diagnosis.cml
 7ccbde5d6c5aec95 ok test/cases/compile/stream/arms_consume_once.cml
 333d98bc9d0336e8 ok test/cases/compile/stream/array_in_stream_positions.cml
 ebdae9eddd478687 ok test/cases/compile/stream/capture_instance_closure.cml
+1200e169f2af1dd6 ok test/cases/compile/stream/capture_instance_closure_norm.cml
 55eb23e21a60628f ok test/cases/compile/stream/capture_instance_stream.cml
 78e9534a38d7ca1d ok test/cases/compile/stream/capture_loop_origin.cml
 baf8f81a551fb369 ok test/cases/compile/stream/capture_match_origin.cml
