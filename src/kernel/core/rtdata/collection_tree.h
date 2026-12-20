@@ -17,6 +17,7 @@
 #pragma once
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/collection.h"
 
 #include <string>
@@ -50,7 +51,7 @@ constexpr size_t kMaxHeight = 40;
 // both, in O(n + m).
 constexpr size_t kPointwiseRatio = 32;
 
-inline mm::IAllocator &heap() { return mm::autoSpace(); }
+inline mm::IAllocator &heap() { return camel::rt::detail::valueAllocator(); }
 
 // ---- One table ----
 

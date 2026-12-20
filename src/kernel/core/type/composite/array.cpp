@@ -5,6 +5,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/intern.h"
@@ -570,7 +571,8 @@ CastSafety ArrayType::castSafetyFrom(Type *sourceType) const {
 // conversion is where a shape is checked). So the question here is not "would the builder have
 // admitted these two types?" -- it answers that for the types the program wrote, and refuses them
 // there -- but "what does the value hold?", which every answer but Safe asks below.
-slot_t ArrayType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t
+ArrayType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &site) const {
     GUARD(sourceType != nullptr, "castSlotFrom source type is null");
     const CastSafety safety = castSafetyFrom(sourceType);
     if (safety == CastSafety::Safe) {
@@ -582,8 +584,8 @@ slot_t ArrayType::castSlotFrom(slot_t value, Type *sourceType) const {
             // rank needs. The compiler inserts this conversion where a value's type goes from `T`
             // to `T[..]` (Builder::coerceTo); it is never the `as` of a program, which the builder
             // answers by keeping the value as it is (Builder::visitCastNode).
-            auto *zero = Array::createRankZero(
-                camel::core::mm::autoSpace(), this, value);
+            auto *zero =
+                Array::createRankZeroAt(site, camel::rt::detail::valueAllocator(), this, value);
             return camel::core::rtdata::toSlot(zero);
         }
         return value;

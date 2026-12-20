@@ -75,7 +75,7 @@ Type *DeviceType::widened() const { return get(hostType()->widened()); }
 CastSafety DeviceType::castSafetyFrom(Type *other) const {
     return assignableFrom(other) ? CastSafety::Safe : CastSafety::Forbidden;
 }
-slot_t DeviceType::castSlotFrom(slot_t value, Type *other) const {
+slot_t DeviceType::castSlotFrom(slot_t value, Type *other, const std::source_location &) const {
     if (!assignableFrom(other))
         throw std::runtime_error("unsupported device type conversion");
     return value;

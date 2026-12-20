@@ -325,15 +325,27 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &) {
             {"tree", root.spec}};
         files.emplace_back("manifest.json", manifest.dump(2) + "\n");
         publishCheckpoint(directoryPath, files);
-        return makeOk(NullSlot, fallibleVoid());
+        return makeOkAt(std::source_location::current(), NullSlot, fallibleVoid());
     } catch (const core::error::RuntimeFault &) {
         throw;
     } catch (const std::filesystem::filesystem_error &error) {
-        return makeError(kindOf(error.code()), directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            kindOf(error.code()),
+            directory + ": " + error.what(),
+            location);
     } catch (const std::system_error &error) {
-        return makeError(kindOf(error.code()), directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            kindOf(error.code()),
+            directory + ": " + error.what(),
+            location);
     } catch (const std::exception &error) {
-        return makeError("IOError", directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            "IOError",
+            directory + ": " + error.what(),
+            location);
     }
 }
 slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
@@ -354,7 +366,8 @@ slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
         const auto readDirectory = checkpointReadDirectory(directoryPath, recovered);
         std::error_code probe;
         if (!std::filesystem::exists(readDirectory, probe))
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "NotFound",
                 directory + ": there is no checkpoint at this path",
                 "<ckpt::load_tree>");
@@ -374,9 +387,16 @@ slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
             std::cerr
                 << "warning: ckpt.load_tree: dataset manifest SHA-256 differs from checkpoint\n";
         mm::NoCollectionScope guard;
-        return makeOk(rebuild(output->payloadType(), restored), output);
+        return makeOkAt(
+            std::source_location::current(),
+            rebuild(output->payloadType(), restored),
+            output);
     } catch (const std::exception &error) {
-        return makeError("CheckpointError", directory + ": " + error.what(), "<ckpt::load_tree>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "CheckpointError",
+            directory + ": " + error.what(),
+            "<ckpt::load_tree>");
     }
 }
 } // namespace

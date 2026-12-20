@@ -151,7 +151,9 @@ class TupleType : public CompositeType {
     /// Puts a value into a tagged form (`T -> T?`, `T -> T!`, `Error -> T!`, `U! -> T!` for a
     /// failed value): the CAST node of `v as T?`, of `return v` under a declared `T!`, and of a
     /// `return` whose value is an error.
-    virtual slot_t castSlotFrom(slot_t value, Type *sourceType) const override;
+    virtual slot_t castSlotFrom(
+        slot_t value, Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const override;
     /// Entering, which for the tagged forms is `Safe` **and** the one step that is Unsafe and
     /// still cannot fail: a failed value retyped as another `T!` is the same object
     /// (`castSlotFrom` hands it on untouched), so the compiler may insert it and a program can

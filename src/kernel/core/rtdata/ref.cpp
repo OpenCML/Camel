@@ -92,7 +92,10 @@ bool RefBox::setIfNull(slot_t value) {
     GUARD(
         contentType_->code() == type::TypeCode::Tuple,
         "set_if_null reached a box whose content is not a nullable type");
-    slot_t wrapped = makeSome(value, static_cast<const type::TupleType *>(contentType_));
+    slot_t wrapped = makeSomeAt(
+        std::source_location::current(),
+        value,
+        static_cast<const type::TupleType *>(contentType_));
     adoptLocked(wrapped);
     return true;
 }

@@ -115,7 +115,11 @@ std::string errorKind(const std::error_code &error) {
 slot_t removeFailure(
     const std::string &location, const std::string &path, const std::string &kind,
     const std::string &reason) {
-    return makeError(kind, "'" + path + "': " + reason, location);
+    return makeErrorAt(
+        std::source_location::current(),
+        kind,
+        "'" + path + "': " + reason,
+        location);
 }
 
 slot_t fsRemoveImpl(ArgsView &, ArgsView &norm, bool directory) {
@@ -158,7 +162,7 @@ slot_t fsRemoveImpl(ArgsView &, ArgsView &norm, bool directory) {
     const auto *result = camel::core::type::asFallible(norm.resultType());
     if (!result)
         result = camel::core::type::TupleType::fallible(camel::core::type::Type::Void());
-    return makeOk(NullSlot, result);
+    return makeOkAt(std::source_location::current(), NullSlot, result);
 }
 
 } // namespace
@@ -188,7 +192,11 @@ std::string kindOfErrno(int code) {
 
 // An error value for a file that could not be opened, in the words of `openFailureReason`.
 slot_t openFailure(const std::string &location, const std::string &path, int code) {
-    return makeError(kindOfErrno(code), "'" + path + "': " + openFailureReason(code), location);
+    return makeErrorAt(
+        std::source_location::current(),
+        kindOfErrno(code),
+        "'" + path + "': " + openFailureReason(code),
+        location);
 }
 
 // An error value for a failed std::filesystem call. `default_error_condition` is the portable
@@ -196,7 +204,11 @@ slot_t openFailure(const std::string &location, const std::string &path, int cod
 slot_t filesystemFailure(
     const std::string &location, const std::string &path, const std::error_code &error) {
     const int code = error.default_error_condition().value();
-    return makeError(kindOfErrno(code), "'" + path + "': " + openFailureReason(code), location);
+    return makeErrorAt(
+        std::source_location::current(),
+        kindOfErrno(code),
+        "'" + path + "': " + openFailureReason(code),
+        location);
 }
 
 const camel::core::type::TupleType *voidResult() {
@@ -205,7 +217,7 @@ const camel::core::type::TupleType *voidResult() {
     return type;
 }
 
-slot_t okVoid() { return makeOk(NullSlot, voidResult()); }
+slot_t okVoid() { return makeOkAt(std::source_location::current(), NullSlot, voidResult()); }
 
 // The parent directories of a file are created when they are not there.
 bool makeParents(const fs_impl::path &target, std::error_code &error) {
@@ -252,12 +264,17 @@ slot_t writeImpl(ArgsView &with, ArgsView &norm, bool append) {
         try {
             fsAtomicReplace(target, bytes);
         } catch (const std::system_error &failure) {
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 errorKind(failure.code()),
                 "'" + name + "': " + failure.what(),
                 location);
         } catch (const std::exception &failure) {
-            return makeError("IOError", "'" + name + "': " + failure.what(), location);
+            return makeErrorAt(
+                std::source_location::current(),
+                "IOError",
+                "'" + name + "': " + failure.what(),
+                location);
         }
         return okVoid();
     }
@@ -271,7 +288,11 @@ slot_t writeImpl(ArgsView &with, ArgsView &norm, bool append) {
     file.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     file.close();
     if (!file)
-        return makeError("IOError", "'" + name + "': cannot write the complete file", location);
+        return makeErrorAt(
+            std::source_location::current(),
+            "IOError",
+            "'" + name + "': cannot write the complete file",
+            location);
     return okVoid();
 }
 
@@ -285,7 +306,11 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
     const fs_impl::path target = pathOf(path);
     std::error_code error;
     if (fs_impl::is_directory(target, error))
-        return makeError("IOError", "'" + name + "': " + openFailureReason(EISDIR), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            "IOError",
+            "'" + name + "': " + openFailureReason(EISDIR),
+            location);
     errno = 0;
     std::ifstream file(target, std::ios::binary);
     if (!file.is_open())
@@ -293,12 +318,16 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
     file.seekg(0, std::ios::end);
     const std::streamoff fileSize = file.tellg();
     if (fileSize < 0)
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "IOError",
             "'" + name + "': the size of the file cannot be determined",
             location);
     if (offset >= fileSize || size == 0)
-        return makeOk(toSlot(BytesObject::from("", mm::autoSpace())), resultType);
+        return makeOkAt(
+            std::source_location::current(),
+            toSlot(BytesObject::from("", mm::autoSpace())),
+            resultType);
     const int64_t remaining = fileSize - offset;
     const size_t length     = static_cast<size_t>(size < 0 ? remaining : std::min(size, remaining));
     file.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
@@ -307,11 +336,15 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
         file.read(buffer.data(), static_cast<std::streamsize>(length));
         buffer.resize(static_cast<size_t>(file.gcount()));
         if (file.bad())
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "IOError",
                 "'" + name + "': cannot read the complete file",
                 location);
-        return makeOk(toSlot(BytesObject::from(buffer, mm::autoSpace())), resultType);
+        return makeOkAt(
+            std::source_location::current(),
+            toSlot(BytesObject::from(buffer, mm::autoSpace())),
+            resultType);
     }
     // Past the inline threshold the bytes are read into the block the Bytes value adopts: the
     // block does not move.
@@ -320,10 +353,17 @@ slot_t readImpl(const std::string &location, String *path, int64_t offset, int64
     const size_t read = static_cast<size_t>(file.gcount());
     if (file.bad()) {
         block->release();
-        return makeError("IOError", "'" + name + "': cannot read the complete file", location);
+        return makeErrorAt(
+            std::source_location::current(),
+            "IOError",
+            "'" + name + "': cannot read the complete file",
+            location);
     }
     block->setBytes(read);
-    return makeOk(toSlot(BytesObject::adopt(block, read, mm::autoSpace())), resultType);
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(BytesObject::adopt(block, read, mm::autoSpace())),
+        resultType);
 }
 
 } // namespace
@@ -382,7 +422,10 @@ slot_t __fs_file_size__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto size = fs_impl::file_size(pathOf(p), ec);
     if (ec)
         return filesystemFailure("<fs::file_size>", std::string(p->view()), ec);
-    return makeOk(toSlot(static_cast<int64_t>(size)), resultType);
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(static_cast<int64_t>(size)),
+        resultType);
 }
 
 // The names in the byte order of the names, so the order is the same on every platform.
@@ -399,9 +442,16 @@ slot_t __fs_list_dir__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (!fs_impl::is_directory(target, ec)) {
         if (ec)
             return filesystemFailure(location, name, ec);
-        return fs_impl::exists(target, ec)
-                   ? makeError("IOError", "'" + name + "': " + openFailureReason(ENOTDIR), location)
-                   : makeError("NotFound", "'" + name + "': no such file or directory", location);
+        return fs_impl::exists(target, ec) ? makeErrorAt(
+                                                 std::source_location::current(),
+                                                 "IOError",
+                                                 "'" + name + "': " + openFailureReason(ENOTDIR),
+                                                 location)
+                                           : makeErrorAt(
+                                                 std::source_location::current(),
+                                                 "NotFound",
+                                                 "'" + name + "': no such file or directory",
+                                                 location);
     }
     std::vector<std::string> names;
     fs_impl::directory_iterator iterator(target, ec);
@@ -424,7 +474,7 @@ slot_t __fs_list_dir__(ArgsView &with, ArgsView &norm, Context &ctx) {
             i,
             toSlot(checkedString(names[i], mm::autoSpace(), "fs.list_dir")),
             listType);
-    return makeOk(toSlot(list), resultType);
+    return makeOkAt(std::source_location::current(), toSlot(list), resultType);
 }
 
 slot_t __fs_mkdir__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -435,7 +485,11 @@ slot_t __fs_mkdir__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (ec)
         return filesystemFailure("<fs::mkdir>", name, ec);
     if (!created)
-        return makeError("AlreadyExists", "'" + name + "': " + openFailureReason(EEXIST), "<fs::mkdir>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "AlreadyExists",
+            "'" + name + "': " + openFailureReason(EEXIST),
+            "<fs::mkdir>");
     return okVoid();
 }
 
@@ -451,7 +505,11 @@ slot_t __fs_mkdirs__(ArgsView &with, ArgsView &norm, Context &ctx) {
     if (ec)
         return filesystemFailure("<fs::mkdirs>", name, ec);
     if (!fs_impl::is_directory(target, ec))
-        return makeError("AlreadyExists", "'" + name + "': " + openFailureReason(EEXIST), "<fs::mkdirs>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "AlreadyExists",
+            "'" + name + "': " + openFailureReason(EEXIST),
+            "<fs::mkdirs>");
     return okVoid();
 }
 

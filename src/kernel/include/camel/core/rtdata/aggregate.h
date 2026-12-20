@@ -85,7 +85,7 @@ inline slot_t materializeCallResult(slot_t value, const type::Type *exitType) {
     } else {
         return value;
     }
-    return materializeIfView(value, exitType);
+    return materializeIfViewAt(std::source_location::current(), value, exitType);
 }
 
 } // namespace camel::core::rtdata

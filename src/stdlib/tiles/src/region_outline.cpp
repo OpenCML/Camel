@@ -1000,7 +1000,8 @@ static const runtime::Program *outlineRegionsAttempt(
             add(scope.noProgram, true, "");
         }
         if (!refusalsText.empty() && error != nullptr) {
-            *error = core::rtdata::makeError(
+            *error = core::rtdata::makeErrorAt(
+                std::source_location::current(),
                 "GpuScopeUnsupported",
                 refusalsText,
                 sourceLocationOf(context, refusalsOrigin));
@@ -1152,7 +1153,8 @@ static const runtime::Program *outlineRegionsAttempt(
                     // whichever layer refused, so the reader could not tell a fixed layer from an
                     // unfixed one.
                     if (error != nullptr) {
-                        *error = core::rtdata::makeError(
+                        *error = core::rtdata::makeErrorAt(
+                            std::source_location::current(),
                             "GpuScopeUnsupported",
                             std::format(
                                 "`#on(tiles::gpu(0))` scope '{}': operator '{}' has no device "

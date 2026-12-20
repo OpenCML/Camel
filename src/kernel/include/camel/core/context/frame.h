@@ -281,7 +281,10 @@ class Frame : public rtdata::Object {
             const type::TypeCode code = dynamicAreaType_->codes()[idx];
             if ((code == type::TypeCode::Struct || code == type::TypeCode::Tuple) &&
                 rtdata::isViewValue(slot, code)) {
-                slot = rtdata::materializeIfView(slot, dynamicAreaType_->typeAt(idx));
+                slot = rtdata::materializeIfViewAt(
+                    std::source_location::current(),
+                    slot,
+                    dynamicAreaType_->typeAt(idx));
             }
             dynamicArea_[idx] = slot;
         } else {

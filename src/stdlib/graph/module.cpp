@@ -108,12 +108,14 @@ slot_t checkPassBoundaryKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             "graph::check_pass_boundary (selected)",
             *before,
             *after)) {
-        return rtdata::makeError(
+        return rtdata::makeErrorAt(
+            std::source_location::current(),
             "PassBoundary",
             "selected pass boundary check failed",
             "<graph::check_pass_boundary>");
     }
-    return rtdata::makeOk(
+    return rtdata::makeOkAt(
+        std::source_location::current(),
         rtdata::toSlot(norm.get<::Function *>(1)),
         TupleType::fallible(norm.type(1)));
 }

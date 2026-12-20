@@ -11,6 +11,7 @@
 #include "rewrite.h"
 
 #include <atomic>
+#include <source_location>
 
 #include "../inline/engine.h"
 
@@ -1479,7 +1480,12 @@ bool foldStaticFill(
                        ->clone(camel::core::mm::autoSpace(), result, false);
     // Keep the object alive until commit moves it into the graph's static area.
     roots.emplace_back(camel::core::mm::autoSpace(), object, result, "std::cxx::fold");
-    camel::core::rtdata::writeRuntimeFillSlots(object, result, made->slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(
+        object,
+        result,
+        made->slots,
+        values,
+        std::source_location::current());
     replaceFoldResult(
         transaction,
         id,

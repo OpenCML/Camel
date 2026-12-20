@@ -754,7 +754,11 @@ slot_t Array::getSlotSlow(uint64_t flatIndex) const {
             static_cast<rtdata::Object *>(rtdata::materializeAggregate(copy.data(), elemType_, *allocator_)));
     }
     if (type::isComplex(elemTypeCode_)) {
-        return rtdata::readPureComplex(at, elemTypeCode_);
+        return rtdata::readPureComplexAt(
+            std::source_location::current(),
+            at,
+            elemTypeCode_,
+            *allocator_);
     }
     if (elementSize_ == sizeof(slot_t)) {
         return reinterpret_cast<const slot_t *>(dataAt())[flatIndex];

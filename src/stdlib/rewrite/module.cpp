@@ -2618,7 +2618,7 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         const std::vector<camel::runtime::Rule> &compiled = engineRules(ctx, with, 0, base);
         const auto picks = atPicksOf(with, 10, base, subjectOf(norm)->graphId(), compiled);
         if (picks.has_value() && picks->empty()) {
-            return makeOk(toSlot(subjectOf(norm)), resultType);
+            return makeOkAt(std::source_location::current(), toSlot(subjectOf(norm)), resultType);
         }
         camel::runtime::RewriteSelection selection = makeRewriteSelection(ctx, with, base, 5, 9);
         if (picks.has_value()) {
@@ -2646,14 +2646,24 @@ slot_t rewriteKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             {with.get<Bool>(2), with.get<Bool>(3)},
             with.get<Bool>(4),
             std::move(selection));
-        return makeOk(
-            toSlot(application.captured ? functionOverBound(norm, 0, application.program)
-                                        : functionOver(norm, 0, application.program)),
+        return makeOkAt(
+            std::source_location::current(),
+            toSlot(
+                application.captured ? functionOverBound(norm, 0, application.program)
+                                     : functionOver(norm, 0, application.program)),
             resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
-        return makeError("RuleInvalid", e.what(), "<rewrite::rewrite>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleInvalid",
+            e.what(),
+            "<rewrite::rewrite>");
     } catch (const std::invalid_argument &e) {
-        return makeError("RuleTwoWay", e.what(), "<rewrite::rewrite>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleTwoWay",
+            e.what(),
+            "<rewrite::rewrite>");
     } catch (const mm::MemoryExhausted &) {
         throw;
     }
@@ -2733,13 +2743,21 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             // already in its first slot, so both survive while the proof is made.
             ProofObject *proof = ProofObject::create(record, application.stats, mm::autoSpace());
             mm::RootHandle proofRoot(mm::autoSpace(), proof, ProofType::get(), "rewrite.proof");
-            run->set(7, makeSome(toSlot(proof), proofType));
+            run->set(7, makeSomeAt(std::source_location::current(), toSlot(proof), proofType));
         }
-        return makeOk(toSlot(root.getAs<Struct>()), resultType);
+        return makeOkAt(std::source_location::current(), toSlot(root.getAs<Struct>()), resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
-        return makeError("RuleInvalid", e.what(), "<rewrite::run>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleInvalid",
+            e.what(),
+            "<rewrite::run>");
     } catch (const std::invalid_argument &e) {
-        return makeError("RuleTwoWay", e.what(), "<rewrite::run>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleTwoWay",
+            e.what(),
+            "<rewrite::run>");
     } catch (const mm::MemoryExhausted &) {
         throw;
     }
@@ -2924,7 +2942,8 @@ slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
     // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
     const auto *runType = static_cast<const StructType *>(norm.type(0));
     if (isAbsent(runType->typeAt(7), field)) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
             "<rewrite::explain_all>");
@@ -2933,7 +2952,7 @@ slot_t explainAllKernel(ArgsView &, ArgsView &norm, Context &) {
     auto *full                  = fromSlot<ProofObject *>(nullablePayload(field));
     ProofObject *copy = ProofObject::create(full->record(), full->stats(), mm::autoSpace());
     mm::RootHandle root(mm::autoSpace(), copy, ProofType::get(), "rewrite.proof");
-    return makeOk(toSlot(copy), resultType);
+    return makeOkAt(std::source_location::current(), toSlot(copy), resultType);
 }
 
 /// `explain(r, a, b)`: the shortest chain of rewrites of the run `r` that connects the values `a`
@@ -2946,7 +2965,8 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
     const auto *runType = static_cast<const StructType *>(norm.type(0));
     if (isAbsent(runType->typeAt(7), field)) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
             "<rewrite::explain>");
@@ -2955,7 +2975,8 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     const auto *b = with.get<const camel::graphmod::Handle *>(1);
     if (a == nullptr || b == nullptr || a->kind() != camel::graphmod::HandleKind::Node ||
         b->kind() != camel::graphmod::HandleKind::Node) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "InvalidArgument",
             "explain reads two nodes of the function the run produced",
             "<rewrite::explain>");
@@ -2967,7 +2988,8 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
         return h->program() == program || (input != nullptr && h->program() == input);
     };
     if (!known(a) || !known(b)) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "InvalidArgument",
             "a names a node of a program the run neither started from nor produced: there is no "
             "record of it",
@@ -2975,12 +2997,19 @@ slot_t explainKernel(ArgsView &with, ArgsView &norm, Context &) {
     }
     ProofObject::Chain chain = findChain(full->record(), input, program, a, b);
     if (!chain.none.empty()) {
-        return makeError("NoChain", chain.none, "<rewrite::explain>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "NoChain",
+            chain.none,
+            "<rewrite::explain>");
     }
     ProofObject *proof =
         ProofObject::createChain(full->record(), full->stats(), std::move(chain), mm::autoSpace());
     mm::RootHandle root(mm::autoSpace(), proof, ProofType::get(), "rewrite.proof");
-    return makeOk(toSlot(proof), TupleType::fallible(ProofType::get()));
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(proof),
+        TupleType::fallible(ProofType::get()));
 }
 
 /// `why_not(r, rule, v)`: why `rule` did not fire at the value `v` of the run `r` (rewrite design
@@ -2995,7 +3024,8 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     // run recorded an attribution; the word alone would answer for a `Proof` holding the zero slot.
     const auto *runType = static_cast<const StructType *>(norm.type(0));
     if (isAbsent(runType->typeAt(7), field)) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "NoAttribution",
             "the run was made without attribution: call run(..., explain: true) to record it",
             "<rewrite::why_not>");
@@ -3003,13 +3033,15 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto *rule  = with.get<RuleObject *>(0);
     const auto *value = with.get<const camel::graphmod::Handle *>(1);
     if (value == nullptr || value->kind() != camel::graphmod::HandleKind::Node) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "InvalidArgument",
             "why_not reads a node of the function the run produced",
             "<rewrite::why_not>");
     }
     if (value->program() != fromSlot<::Function *>(run->slotAt(0))->program()) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "InvalidArgument",
             "why_not reads a node of the program the run produced; a value the run started from is "
             "followed with explain, which names the value it became",
@@ -3047,7 +3079,7 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto answer                     = [&](std::string text) -> slot_t {
         String *out = String::from(std::move(text), mm::autoSpace());
         mm::RootHandle root(mm::autoSpace(), out, Type::String(), "rewrite.why_not");
-        return makeOk(toSlot(out), resultType);
+        return makeOkAt(std::source_location::current(), toSlot(out), resultType);
     };
     if (!draftNode) {
         return answer(
@@ -3262,7 +3294,11 @@ slot_t whyNotKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 writings.textOf(*draftNode),
                 miss.detail));
     } catch (const camel::runtime::RuleCompileError &e) {
-        return makeError("RuleInvalid", e.what(), "<rewrite::why_not>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleInvalid",
+            e.what(),
+            "<rewrite::why_not>");
     } catch (const mm::MemoryExhausted &) {
         throw;
     }
@@ -3313,7 +3349,8 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
             // the arithmetic is the pass's, so the reading of it is too).
             const camel::runtime::SaturateStats stats = writings.saturate(compiled, budget);
             if (stats.stoppedMidRound) {
-                return makeError(
+                return makeErrorAt(
+                    std::source_location::current(),
                     "SaturateBudget",
                     std::format(
                         "saturation stopped inside round {} after applying {} writing(s): the "
@@ -3332,9 +3369,16 @@ slot_t saturateKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         // As `rewrite`: the commit returns the program the result is made over; the context's entry
         // is left alone.
         const camel::runtime::Program *committed = session.commit();
-        return makeOk(toSlot(functionOver(norm, 0, committed)), resultType);
+        return makeOkAt(
+            std::source_location::current(),
+            toSlot(functionOver(norm, 0, committed)),
+            resultType);
     } catch (const camel::runtime::RuleCompileError &e) {
-        return makeError("RuleInvalid", e.what(), "<rewrite::saturate>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuleInvalid",
+            e.what(),
+            "<rewrite::saturate>");
     } catch (const mm::MemoryExhausted &) {
         throw;
     }
@@ -3444,7 +3488,10 @@ slot_t extractKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         base,
         model,
         subjectOf(norm)->graph());
-    return makeOk(toSlot(functionOver(norm, 0, extracted)), resultType);
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(functionOver(norm, 0, extracted)),
+        resultType);
 }
 
 /// `rewrite::extract cost=<module>::<function>`: the same choice as a **pass** of the pipeline, the

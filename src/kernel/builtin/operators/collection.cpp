@@ -50,7 +50,10 @@ slot_t lookup(const Table *table, slot_t key, const MapType *type) {
     if (!type->lookupBoxes()) {
         return value;
     }
-    return makeSome(value, static_cast<const TupleType *>(type->lookupType()));
+    return makeSomeAt(
+        std::source_location::current(),
+        value,
+        static_cast<const TupleType *>(type->lookupType()));
 }
 
 /// Argument `index` of those that configure an operation (the key, the value). A program

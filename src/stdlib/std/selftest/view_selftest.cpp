@@ -37,7 +37,7 @@ std::string debugRunViewSelfTest() {
 
     // The normal path: a store path materialises the view first, and what is stored is a real
     // Struct.
-    const slot_t value     = materializeIfView(view, structType);
+    const slot_t value     = materializeIfViewAt(std::source_location::current(), view, structType);
     const bool normalClean = !isViewSlot(value, structType);
 
     // The escape the debug guard catches: an unmaterialised view still reads as one.

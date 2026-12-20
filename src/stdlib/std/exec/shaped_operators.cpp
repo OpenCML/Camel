@@ -29,6 +29,7 @@
 
 #include <array>
 #include <numeric>
+#include <source_location>
 #include <span>
 
 namespace camel::execute {
@@ -136,7 +137,12 @@ slot_t runConstruction(
         }
         slots = placed;
     }
-    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(
+        made,
+        type,
+        slots,
+        values,
+        std::source_location::current());
     frame.set(node.node->dataIndex, made);
     return camel::core::rtdata::toSlot(made);
 }

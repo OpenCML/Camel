@@ -106,7 +106,10 @@ slot_t __str_find__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // A valid needle in a valid text starts on a character boundary; the result counts
     // characters.
     const size_t index = camel::utf8::indexOf(s, at);
-    return makeSome(toSlot(static_cast<Int64>(index)), resultType);
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(static_cast<Int64>(index)),
+        resultType);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -131,7 +134,8 @@ slot_t __str_from_codepoints__(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < arr->size(); ++i) {
         const Int64 cp = arr->get<Int64>(i);
         if (!camel::utf8::isScalarValue(cp)) {
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "EncodingError",
                 std::format("element {} is {}, not a Unicode code point", i, cp),
                 "<str::from_codepoints>");
@@ -144,7 +148,7 @@ slot_t __str_from_codepoints__(ArgsView &with, ArgsView &norm, Context &ctx) {
             "str.from_codepoints",
             "the result is longer than a string can be");
     }
-    return makeOk(makeString(out), resultType);
+    return makeOkAt(std::source_location::current(), makeString(out), resultType);
 }
 
 // The kernel of `repeat` (stdlib/str.cml): the same string as the Camel body, built at once. A
