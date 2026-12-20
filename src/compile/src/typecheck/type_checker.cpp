@@ -42,6 +42,7 @@
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/data/composite/composite.h"
+#include "camel/core/data/primary.h"
 #include "camel/core/data/ref.h"
 #include "camel/core/error/diagnostics/messages/semantic.h"
 #include "camel/core/module/module.h"
@@ -57,6 +58,7 @@
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
 #include "camel/core/type/enum.h"
+#include "camel/core/type/extent.h"
 #include "camel/core/type/tree.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
@@ -70,6 +72,7 @@
 #include "const_oracle.h"
 #include "generics.h"
 #include "instance_probe.h"
+#include "instantiation.h"
 #include "loop_types.h"
 #include "name_layers.h"
 #include "name_table.h"
@@ -79,7 +82,10 @@
 #include "type_oracle.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -1223,6 +1229,167 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The checker's side of an instance: for a selected, fully bound generic function call,
+    /// compute the same key the builder will use and check the instance body here. Anything
+    /// outside the narrow coverage -- `with` or rest parameters, function or stream parameters, a
+    /// non-literal `constas`, a `when` guard, a template declared inside another instance, a
+    /// nested or repeated instance walk -- is left for the builder, and the skip counts why.
+    void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
+        if (site.kind != UseSiteKind::Call) {
+            return;
+        }
+        const auto skip = [&](const char *reason) {
+            camel::utils::phase::count(std::string("typecheck.instance.skip.") + reason, 1);
+        };
+        const Candidate *candidate = resolution.selectedCandidate();
+        if (candidate == nullptr || candidate->templateDecl == nullptr) {
+            return;
+        }
+        if (resolution.pending) {
+            skip("pending");
+            return;
+        }
+        if (resolution.status != Resolution::Status::Selected) {
+            return;
+        }
+        if (!resolution.instanceGeneric) {
+            skip("shape");
+            return;
+        }
+        if (site.node == nullptr || tree.isPipe(site.node) || site.whenOwner != nullptr) {
+            skip("callform");
+            return;
+        }
+        if (resolution.stage != 0 || resolution.initialAdapted) {
+            skip("stage");
+            return;
+        }
+        if ((candidate->form != Candidate::Form::CamelGeneric &&
+             candidate->form != Candidate::Form::CamelFunction) ||
+            candidate->native || candidate->decorated || candidate->restParams ||
+            candidate->withRest || candidate->when != nullptr) {
+            skip("shape");
+            return;
+        }
+        const camel::compile::Template *tmpl = candidate->templateDecl;
+        if (!tmpl->outerBindings.empty()) {
+            skip("nested");
+            return;
+        }
+        if (tmpl->func == nullptr || tmpl->funcType == nullptr || tmpl->module == nullptr ||
+            tmpl->when != nullptr || candidate->signature == nullptr) {
+            skip("signature");
+            return;
+        }
+        const camel::core::type::FunctionType *signature    = tmpl->funcType;
+        const camel::core::type::FunctionType *fitSignature = candidate->signature;
+        if (signature->withTypesCount() != 0 || signature->hasWithRest() || signature->hasRest() ||
+            fitSignature->withTypesCount() != 0 || fitSignature->hasWithRest() ||
+            fitSignature->hasRest()) {
+            skip("signature");
+            return;
+        }
+        for (const auto &[name, bound] : resolution.instanceBindings) {
+            (void)bound;
+            if (name.starts_with("$resources:")) {
+                skip("resource");
+                return;
+            }
+        }
+        std::map<std::string, camel::core::data::data_ptr_t> constas;
+        camel::core::type::ExtentValues extents;
+        for (const uint16_t index : signature->constasIndices()) {
+            const std::string name(signature->argNameAt(index));
+            const auto found = resolution.instanceConstas.find(name);
+            if (name.empty() || found == resolution.instanceConstas.end() || !found->second.known ||
+                found->second.data == nullptr ||
+                found->second.data->type() != gct::NodeKind::DATA ||
+                found->second.data->data() == nullptr) {
+                skip("constas");
+                return;
+            }
+            camel::core::data::data_ptr_t data = found->second.data->data();
+            if (auto integer =
+                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int64_t>>(data)) {
+                extents[name] = integer->data();
+            } else if (
+                auto integer =
+                    std::dynamic_pointer_cast<camel::core::data::PrimaryData<int32_t>>(data)) {
+                extents[name] = static_cast<int64_t>(integer->data());
+            }
+            constas.emplace(name, std::move(data));
+        }
+        const camel::core::type::type_bindings_t fullBindings = resolution.instanceBindings;
+        auto *instanceType =
+            camel::core::type::instantiateFunctionType(tmpl->funcType, fullBindings, &extents);
+        if (instanceType == nullptr || !isConcrete(instanceType)) {
+            skip("type");
+            return;
+        }
+        for (size_t i = 0; i < instanceType->normTypesCount(); ++i) {
+            const Type *param = instanceType->normTypeAt(i);
+            if (param != nullptr &&
+                (param->code() == TypeCode::Function || param->code() == TypeCode::Stream)) {
+                skip("callback");
+                return;
+            }
+        }
+        if (generics == nullptr) {
+            skip("table");
+            return;
+        }
+        const camel::core::module::Module *declaring = tmpl->module;
+        const std::string moduleIdentity = declaring->context() != nullptr
+                                               ? declaring->context()->moduleIdentity(*declaring)
+                                               : declaring->name();
+        const InstanceKey key            = instanceKeyOf(
+            moduleIdentity,
+            tmpl->qualifiedName,
+            tmpl->funcType,
+            tmpl->overload,
+            tmpl->outerBindings,
+            fullBindings,
+            &constas);
+        if (key.text.empty()) {
+            skip("key");
+            return;
+        }
+        gct::Tree *owner             = gct::Tree::of(tmpl->func);
+        gct::TypedBodySource *source = owner != nullptr ? owner->typedBodySource() : nullptr;
+        if (source == nullptr) {
+            skip("source");
+            return;
+        }
+        if (!canWalkInstance(key.text, tmpl)) {
+            camel::utils::phase::count("typecheck.instance.guard.deferred", 1);
+            return;
+        }
+        InstanceTable &table           = generics->table;
+        const InstanceRecord &existing = table.request(key, tmpl);
+        if (existing.key.text != key.text || existing.key.typeArgs != key.typeArgs ||
+            existing.key.constArgs != key.constArgs) {
+            skip("gir_first");
+            return;
+        }
+        if (existing.state == InstanceRecord::State::Failed ||
+            existing.state == InstanceRecord::State::Checking ||
+            (existing.state == InstanceRecord::State::Checked && existing.body == nullptr)) {
+            skip("retry");
+            return;
+        }
+        try {
+            InstanceRequestScope requestScope(InstanceRequestOrigin::Checker);
+            InstanceWalkScope walkScope(key.text, tmpl);
+            const gct::node_ptr_t checked =
+                source->instanceFunction(tmpl->func, instanceType, fullBindings, key.text);
+            if (checked == nullptr) {
+                camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
+            }
+        } catch (...) {
+            camel::utils::phase::count("typecheck.instance.trigger.failed", 1);
+        }
+    }
+
     // ---- The exit type of a function whose body is not built yet ----------------------------
 
     /// The FUNC node of a top-level declaration's body. The name table keeps the declaration (the
@@ -1526,6 +1693,8 @@ struct TypeChecker::Impl {
             gct::Tree::of(func) != &tree) {
             return nullptr;
         }
+        const InstanceRequestOrigin origin = currentInstanceRequestOrigin();
+        const char *const side = origin == InstanceRequestOrigin::Checker ? "checker" : "gir";
         const camel::compile::Template *tmpl = templateOfFunction(func);
         if (tmpl == nullptr) {
             camel::utils::phase::count("typecheck.instance.untemplated", 1);
@@ -1537,6 +1706,7 @@ struct TypeChecker::Impl {
             record = &table->request(InstanceKey{key, {}, {}}, tmpl);
             if (record->state == InstanceRecord::State::Checked && record->body != nullptr) {
                 table->noteCacheHit();
+                camel::utils::phase::count(std::string("typecheck.instance.cache_hit.") + side, 1);
                 return record->body;
             }
         } else {
@@ -1567,6 +1737,7 @@ struct TypeChecker::Impl {
         record->instanceType = funcType;
         record->state        = InstanceRecord::State::Checking;
         record->failure.clear();
+        camel::utils::phase::count(std::string("typecheck.instance.started.") + side, 1);
         const auto recordCounts = [&]() {
             const auto found = overlay_.find(&tree);
             return std::pair<size_t, size_t>{
@@ -3604,6 +3775,7 @@ struct TypeChecker::Impl {
         recordResolution(node, site.kind, resolution);
         if (site.kind == UseSiteKind::Call) {
             reportVarArgWrites(site, resolution);
+            requestInstanceAtUse(site, resolution);
         }
     }
 

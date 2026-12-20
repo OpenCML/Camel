@@ -2,22 +2,23 @@
 # Copyright (c) the OpenCML Organization
 # SPDX-License-Identifier: MIT
 
-"""Drop build-machine paths from the RUNPATH of the binaries that go into a wheel.
+"""Drop build-machine paths from the RUNPATH of the binaries copied into an install or wheel.
 
 Every target that links libcamel carries an absolute entry CMake added for the build tree --
 `build/Release` under wherever the build ran, e.g. `$ORIGIN:$ORIGIN/libs:$ORIGIN/../libs:
-/src/build/Release`. That entry is a property of the machine that built the wheel, it is dead on
-every other machine, and it is what `auditwheel repair` followed to find libcamel.so: the repaired
-wheel ended up with a second, renamed copy of the library under `camel_lang.libs/`, and every
-program that imported a module then ran with two libcamel images in one process and died in
-teardown (`double free or corruption (!prev)`, exit 134).
+/src/build/Release`. That entry is a property of the machine that built the copy, it is dead on
+every other machine, and on a build host it points back into the build slot: a copied install can
+load another build's libcamel or module, and a wheel's `auditwheel repair` followed it to find
+libcamel.so: the repaired wheel ended up with a second, renamed copy of the library under
+`camel_lang.libs/`, and every program that imported a module then ran with two libcamel images in
+one process and died in teardown (`double free or corruption (!prev)`, exit 134).
 
 What the installed layout needs is already there: the tools live in `<install>/bin/` next to
 `<install>/libs/`, so `$ORIGIN` and `$ORIGIN/../libs` are the whole story. Everything absolute is
 therefore dropped, in place: the entry is truncated inside `.dynstr`, which keeps every other
 string's offset valid, and only ever gets shorter. The file on disk is what the loader reads, so
 no rebuild and no `patchelf` is needed -- and the build tree itself is not touched, only the copy
-the wheel is packed from.
+the install or wheel is packed from.
 
 Usage:
     strip_build_rpath.py <directory>          # rewrite, print what was dropped

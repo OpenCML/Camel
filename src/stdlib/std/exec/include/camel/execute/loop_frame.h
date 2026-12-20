@@ -993,6 +993,15 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
             "An EACH whose value is `void` starts with the null slot and nothing writes it.");
         return;
     }
+    if (loop.delivers) {
+        // A construct that delivers its sequence as a stream keeps no value of its own: the node's
+        // slot holds one round's element at a time (joinEachRound), and a consumer reads the
+        // elements as the rounds make them, so there is no array to start and no count to give it.
+        // This comes before `handsOutARun`: a delivering EACH whose round hands out a run still
+        // holds the stream's element type in `stateSlot`, not an array, and `joinEachRound`
+        // already handles the delivering run (it appends the delivered elements).
+        return;
+    }
     if (loop.handsOutARun) {
         // A round hands out a run instead of one element, so the value is built by appending the
         // runs' elements as the rounds end (`joinEachRound`): it has no count to preallocate, as a
@@ -1003,12 +1012,6 @@ startEachValue(camel::core::context::Frame &frame, const camel::runtime::ExecLoo
                 camel::core::mm::autoSpace(),
                 frame.typeAt<camel::core::type::ArrayType>(loop.stateSlot),
                 0));
-        return;
-    }
-    if (loop.delivers) {
-        // A construct that delivers its sequence as a stream keeps no value of its own: the node's
-        // slot holds one round's element at a time (joinEachRound), and a consumer reads the
-        // elements as the rounds make them, so there is no array to start and no count to give it.
         return;
     }
     // The joins whose value is one round's result have no array to start: their value is a `T?`,
@@ -1200,10 +1203,13 @@ inline void loopBegin(camel::core::context::Frame &frame, const camel::runtime::
             array->requireHostElements("each");
         }
         detail::startEachValue(frame, loop);
-        // The condition's ports name the first round: the round's element and its number, which the
-        // condition is about. A round after the first resumes at the condition without running this
-        // again, so `loopEnd` binds them there (bindEachRound).
-        detail::bindEachRound(frame, loop, 0, 0, loop.condPortCount);
+        // A counted space binds the condition's ports here: the round's element and its number are
+        // available before the first test. A space that is a stream has no element yet -- the
+        // guard's test pulls it and binds the condition's ports after the pull (`loopTest`), so
+        // binding here would read the body's element port before anything wrote it.
+        if (loop.cursorSlot == UINT32_MAX) {
+            detail::bindEachRound(frame, loop, 0, 0, loop.condPortCount);
+        }
         return;
     }
     detail::LoopFrameHost host{frame, loop};

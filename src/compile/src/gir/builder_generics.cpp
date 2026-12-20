@@ -11,6 +11,8 @@
 #include "builder_helpers.h"
 #include "builder_support.h"
 
+#include "src/compile/src/typecheck/instantiation.h"
+
 #include "camel/compile/gir/static_function.h"
 #include "camel/core/data/primary.h"
 #include "camel/core/numeric_convert.h"
@@ -103,19 +105,7 @@ std::string templateQualifiedNameOf(const GenericTemplate &tmpl) {
 
 /// The value as an instance name shows it: strings quoted, so that `f("w")` is `f<"w">`.
 std::string constasTextOf(const data_ptr_t &data) {
-    if (std::dynamic_pointer_cast<StringData>(data)) {
-        return data->toString();
-    }
-    if (auto flag = std::dynamic_pointer_cast<PrimaryData<bool>>(data)) {
-        return flag->data() ? "true" : "false";
-    }
-    if (auto integer = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)) {
-        return std::to_string(integer->data());
-    }
-    if (auto integer = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)) {
-        return std::to_string(integer->data());
-    }
-    return data != nullptr ? data->toString() : std::string("?");
+    return camel::compile::typecheck::constasTextOf(data);
 }
 
 namespace {
@@ -3257,41 +3247,40 @@ Builder::InstanceReadScope::InstanceReadScope(Builder &builder, const std::strin
     scope.enter(nullptr, nullptr);
 }
 
+namespace {
+
+std::map<std::string, camel::core::data::data_ptr_t> constasDataOf(const ConstasValues *constas) {
+    std::map<std::string, camel::core::data::data_ptr_t> values;
+    if (constas != nullptr) {
+        for (const auto &[name, value] : *constas) {
+            values.emplace(name, value.data);
+        }
+    }
+    return values;
+}
+
+} // namespace
+
 Builder::InstanceArguments Builder::instanceArgumentsOf(
     const generic_template_ptr_t &tmpl, const type_bindings_t &bindings,
     const ConstasValues *constas) const {
     // The program manifest's argument texts: the instance's own bindings in their binding order
     // (the outer bindings of an enclosing instance are not its arguments, and a dependent value
     // binding is not a type argument), and its `constas` values in the order the declaration
-    // writes them. The instance key and the manifest row both read this list, so they agree.
-    InstanceArguments arguments;
+    // writes them. The shared helper builds the list; the instance key and the manifest row both
+    // read it, so they agree.
+    Builder::InstanceArguments arguments;
     if (tmpl == nullptr) {
         return arguments;
     }
-    for (const auto &[name, bound] : bindings) {
-        if (findTypeBinding(tmpl->outerBindings, name) != nullptr) {
-            continue;
-        }
-        if (name.rfind(kValueBindingPrefix, 0) == 0 || name.rfind(kValueKeyBindingPrefix, 0) == 0) {
-            continue;
-        }
-        arguments.typeArgs.push_back(bound->toString());
-    }
-    if (constas == nullptr || tmpl->funcType == nullptr) {
-        return arguments;
-    }
-    const size_t withParams = tmpl->funcType->withTypesCount();
-    for (size_t i = 0; i < withParams + tmpl->funcType->normTypesCount(); ++i) {
-        if (i < withParams ? !tmpl->funcType->withIsConstasAt(i)
-                           : !tmpl->funcType->normIsConstasAt(i - withParams)) {
-            continue;
-        }
-        const std::string name(tmpl->funcType->argNameAt(i));
-        const auto found = constas->find(name);
-        if (found != constas->end()) {
-            arguments.constArgs.push_back(constasTextOf(found->second.data));
-        }
-    }
+    const auto values = constasDataOf(constas);
+    camel::compile::typecheck::instanceArgumentsOf(
+        tmpl->funcType,
+        tmpl->outerBindings,
+        bindings,
+        constas != nullptr ? &values : nullptr,
+        arguments.typeArgs,
+        arguments.constArgs);
     return arguments;
 }
 
@@ -3301,19 +3290,23 @@ std::string Builder::instanceKeyOf(
     if (tmpl == nullptr || tmpl->funcType == nullptr) {
         return {};
     }
-    const InstanceArguments arguments            = instanceArgumentsOf(tmpl, bindings, constas);
+    const auto values                            = constasDataOf(constas);
     const camel::core::module::Module *declaring = tmpl->module.get();
     const std::string moduleIdentity =
         context_ != nullptr && declaring != nullptr
             ? context_->moduleIdentity(*declaring)
             : (declaring != nullptr ? declaring->name() : std::string());
-    return camel::compile::typecheck::encodeInstanceKey(
-        moduleIdentity,
-        templateQualifiedNameOf(*tmpl),
-        tmpl->funcType->toString(),
-        tmpl->overload,
-        arguments.typeArgs,
-        arguments.constArgs);
+    const std::string qualifiedName =
+        tmpl->decl != nullptr ? tmpl->decl->qualifiedName : templateQualifiedNameOf(*tmpl);
+    return camel::compile::typecheck::instanceKeyOf(
+               moduleIdentity,
+               qualifiedName,
+               tmpl->funcType,
+               tmpl->overload,
+               tmpl->outerBindings,
+               bindings,
+               constas != nullptr ? &values : nullptr)
+        .text;
 }
 
 GCT::node_ptr_t Builder::typedInstanceFunction(

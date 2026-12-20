@@ -11,9 +11,11 @@
  *     same-named routine, or reports a null factory, fails here.
  *
  * The second run needs a loadable library whose entry is missing, so it copies one of the
- * installation's own `.cmo` files under the name of a module that does not exist. Nothing is
- * committed as a fixture: the copy lives in a temporary directory and the program is written beside
- * it, so the lookup resolves the module to that copy.
+ * installation's own `.cmo` files under the name of a module that does not exist. It must be a
+ * module that links no other module: the copy lives in a temporary directory, so a module that
+ * needs a sibling `.cmo` beside it would fail to load there before its entry was ever looked up.
+ * `math` links no other module. Nothing is committed as a fixture: the copy lives in a temporary
+ * directory and the program is written beside it, so the lookup resolves the module to that copy.
  *
  * Usage: node named_entry_is_required.mjs (`--camel`, which the plan passes).
  */
@@ -59,29 +61,11 @@ if (loaded.status !== 0 || loaded.stdout.trim() !== '3') {
 }
 console.log(`PASS a module of the installation loads through its own entry and prints ${loaded.stdout.trim()}`)
 
-// The .cmo to copy: any module file of the installation, found under CAMEL_HOME.
-const findCmo = (dir, depth) => {
-    if (depth > 3) return null
-    let entries
-    try {
-        entries = fs.readdirSync(dir, { withFileTypes: true })
-    } catch {
-        return null
-    }
-    for (const entry of entries) {
-        const full = path.join(dir, entry.name)
-        if (entry.isFile() && entry.name.endsWith('.cmo')) return full
-    }
-    for (const entry of entries) {
-        if (!entry.isDirectory()) continue
-        const found = findCmo(path.join(dir, entry.name), depth + 1)
-        if (found) return found
-    }
-    return null
-}
-const source = findCmo(home, 0)
-if (!source) {
-    console.log(`FAIL no .cmo file under the installation ${home}`)
+// The .cmo to copy: a leaf module of the installation, so it loads in a directory that holds
+// only the copy.
+const source = path.join(home, 'stdlib', 'math.cmo')
+if (!fs.existsSync(source)) {
+    console.log(`FAIL no stdlib/math.cmo under the installation ${home}`)
     process.exit(1)
 }
 
