@@ -617,12 +617,12 @@ timeout_ms = 8000
 
 [[tests]]
 name = "tuple_heap_boxes"
-desc = "A program whose functions return a pure tuple gets heap box/unbox specializations for the generated tuple type, alongside the typed forms it already uses; the same program is built and run by test/tools/cppexec/expect.txt, so the generated file compiles with the specializations in it."
+desc = "A program whose functions pass a pure `(int, int)` tuple and a pure Point gets heap box/unbox specializations for the generated tuple and struct types, alongside the typed forms it already uses; the same program is built and run by test/tools/cppexec/expect.txt, so the generated file compiles with the specializations in it."
 kind = "behavior"
-case = "../../../cases/trans/cpp/loop_state_in_place_multi.cml"
+case = "../../../cases/consistency/values/structs_tuples.cml"
 args = ["${case}", "std::cpp", "std::nop"]
 expect_exit = 0
-expect_stdout_contains = ["box<program::Tuple", "unbox<program::Tuple", "camel_box_type_"]
+expect_stdout_contains = ["box<program::Tuple", "unbox<program::Tuple", "box<program::Point>", "camel_box_type_"]
 expect_output_not_contains = ["TranslationRefused", "camel/core/", "libcamel"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
 timeout_ms = 10000
