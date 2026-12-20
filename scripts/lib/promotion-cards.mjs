@@ -41,9 +41,18 @@ import { caseOf } from './case-name-parts.mjs'
 export function redClass(row) {
     if (row && typeof row.red_reason === 'string' && row.red_reason !== '') {
         const sentence = typeof row.first_failure === 'string' && row.first_failure !== '' ? row.first_failure : null
-        return { cls: row.red_reason, evidence: sentence === null ? `status=${row.status}` : sentence }
+        return { cls: oneCell(row.red_reason), evidence: sentence === null ? `status=${row.status}` : oneCell(sentence) }
     }
     return { cls: 'not-recorded', evidence: 'the record predates the reason column' }
+}
+
+/**
+ * A text as one cell of a tab-separated line: a backslash, a tab and a line break are written as
+ * `\\`, `\t` and `\n`, so the run's sentence is kept whole and reversibly, and a failure line that
+ * quotes output across lines cannot split the row it is the evidence of.
+ */
+export function oneCell(text) {
+    return String(text).replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\r?\n/g, '\\n')
 }
 
 /** The name of the table that maps a case to the card that owns it. */

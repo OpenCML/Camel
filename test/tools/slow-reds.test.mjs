@@ -189,5 +189,17 @@ fs.copyFileSync(narrowed.table, path.join(tree, 'internal', 'reports', '2026-12-
 check('a record that is not comparable is not taken as the baseline by known-reds',
     slowRedTable(tree).name === path.basename(firstOut.table), slowRedTable(tree).name)
 
+{
+    // A failure line that quotes output across lines, or holds a tab, stays one cell of its row:
+    // written with its breaks spelled out, so the red table keeps one line per red.
+    const said = redClass({ status: 'fail', red_reason: 'assertion', first_failure: "no 'a\n'\tb\\c" })
+    check(
+        'a failure line that spans lines or holds a tab stays one cell',
+        !/[\t\r\n]/.test(said.evidence) && said.evidence === String.raw`no 'a\n'\tb\\c`,
+        said.evidence,
+    )
+}
+
 fs.rmSync(scratch, { recursive: true, force: true })
 finish()
+
