@@ -1,0 +1,21 @@
+# The card that owns a red
+#
+# Three columns, tab separated: plan, entry, item. `item` is the work item that owns the fix (a
+# `C-...` card), never a decision number. The promotion and the review plugin read the newest table
+# of this name from the tip they measure, and nothing else.
+#
+# `entry` is the case name the red table's `test` column spells for that plan: a `tools.*` plan's
+# test name can carry the plan prefix (plan `tools.unitcache`, entry
+# `tools.unitcache.body_bytes_survive_a_write_and_a_read`), so copy that column verbatim instead of
+# shortening it.
+#
+# Promotion 307 (2026-12-20 17:23-17:37, tip 55b9d13ce4, 9176 cases, 177 reds + 2 carried unread):
+# one new red, compile.static_expansion/static_accumulate -- the build-time evaluation of `squares`
+# fails with FoldCallNotEvaluable ("it calls '__mul__', which this build-time evaluation cannot
+# read"), which 306 had passing. C-1216-277 owns the fix.
+#
+# Carried unread from earlier readings: tools.facts/facts.inspect_both_libraries -- the case was
+# renamed and the new name reads green; the old name stays carried until a reading maps it through
+# moved-entries (the promotion fix in the next merge batch does that). C-1216-229 still owns it.
+compile.static_expansion	static_accumulate	C-1216-277
+tools.facts	facts.inspect_both_libraries	C-1216-229

@@ -1,4 +1,4 @@
-# 183 failed in this layer; 5 taken in as known; 179 left in this table, 1 not read here and carried from the baseline
+# 182 failed in this layer; 5 taken in as known; 179 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -6,6 +6,7 @@ compile.literal_context	context.loop_state.jit	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.nvm	exit	expected exit 0, got exit 1
 compile.literal_context	context.loop_state.prl	exit	expected exit 0, got exit 1
 compile.static_expansion	comprehension_graph	assertion	verification exited 1
+compile.static_expansion	static_accumulate	exit	expected exit 0, got exit 1
 compile.static_expansion	static_tuple_function_materializes	assertion	verification exited 1
 compile.stream	stream.loop_state_consumes	exit	expected exit 0, got exit 1
 compile.stream	stream.map_three_owners	exit	expected exit 0, got exit 1
@@ -20,32 +21,31 @@ consistency.entry	entry.error_json.fvm	assertion	verification exited 1
 consistency.entry	entry.error_json.jit	assertion	verification exited 1
 consistency.entry	entry.error_json.nvm	assertion	verification exited 1
 consistency.entry	entry.error_json.prl	assertion	verification exited 1
-consistency.function_value_sites	function_value_sites.callees_at_one_site.fvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
-consistency.function_value_sites	function_value_sites.callees_at_one_site.jit	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
-consistency.function_value_sites	function_value_sites.callees_at_one_site.nvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
-consistency.function_value_sites	function_value_sites.callees_at_one_site.prl	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\n8147564\n", got "..., 7, 15, 106, 13, 3, 116, 11]\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
-consistency.function_value_sites	function_value_sites.callees_built_at_run_time.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
-consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
-consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
-consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.fvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\\n8147564\\n", got "..., 7, 15, 106, 13, 3, 116, 11]\\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.jit	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\\n8147564\\n", got "..., 7, 15, 106, 13, 3, 116, 11]\\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.nvm	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\\n8147564\\n", got "..., 7, 15, 106, 13, 3, 116, 11]\\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_at_one_site.prl	assertion	expect_stdout_exact differs: first difference at offset 164 (expected 172 chars, got 34244 chars): expected "..., 7, 15, 106, 13, 3, 116, 11]\\n8147564\\n", got "..., 7, 15, 106, 13, 3, 116, 11]\\n[2, 14, 112, 119, 134, 240, 253, 256, 372, 383, 404, 526, 515, 551, 66..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.fvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.jit	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.nvm	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
+consistency.function_value_sites	function_value_sites.callees_built_at_run_time.prl	assertion	expect_stdout_exact differs: first difference at offset 0 (expected 7 chars, got 2076 chars): expected "179550\\n", got "[0, 5, 11, 26, 38, 63, 81, 116, 140, 185, 215, 270, 306, 371, 413, 488..."
 feat.modules.onnx_cc_backward	cc_backward_export.ort	exit	expected exit 0, got exit 1
 feat.modules.onnx_cc_backward	cc_backward_residuals.nvm	exit	expected exit 0, got exit 1
 feat.tools.cpu_report_termination	runner.timeout_records_the_cpu_of_a_busy_case	exit	expected exit 0, got exit 1
 feat.tools.selftest	selftest.hook_checker_contract	exit	expected exit 0, got exit 1
 floatgate	floatgate.f32_loop_state_cotangent_port.nvm	exit	expected exit 0, got exit 1
-gpu.block_residency	adam_three_rounds_cuda	assertion	verification exited 1
+gpu.block_residency	adam_three_rounds_cuda	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
 gpu.tiles	resident_loop_declares_its_blocks	exit	expected exit 0, got exit 1
-linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds
-'
+linear.jit_framed	framed.loops.regions.compiled.inline	assertion	output does not contain 'OnDemand: compiled & cached graph 'main' as framed code; loop rounds: helper: the round takes the next element of a sequence (8 loops), helper: the round collects the values it produces (3 loops), native rounds\n'
 linear.loop_collect	loops.collect.shapes.fvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.jit	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.nvm	exit	expected exit 0, got exit 1
 linear.loop_collect	loops.collect.shapes.prl	exit	expected exit 0, got exit 1
 linear.loops	loops.discrete_loop_state	exit	expected exit 0, got exit 1
 linear.loops	loops.grad_loop_collect	exit	expected exit 0, got exit 1
-linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
-linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
-linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\n100000000 0 0\n", got "10000 1 5000 1\n100000000 1 0\n"
+linear.loops	loops.hof_compact_element_view.fvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
+linear.loops	loops.hof_compact_element_view.jit	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
+linear.loops	loops.hof_compact_element_view.nvm	assertion	expect_stdout_exact differs: first difference at offset 25 (expected 29 chars, got 29 chars): expected "10000 1 5000 1\\n100000000 0 0\\n", got "10000 1 5000 1\\n100000000 1 0\\n"
 linear.loops_in_arms	loops_in_arms.regions	assertion	stdout does not contain 'breaks the branch-arm invariant'
 linear.order_edges_regions	order_edges_regions.interp	assertion	verification exited 1
 linear.order_edges_regions	order_edges_regions.nvm	assertion	verification exited 1
@@ -102,7 +102,6 @@ modules.autodiff_library_reverse	autodiff.struct_loop_state.fvm	exit	expected ex
 modules.autodiff_library_reverse	autodiff.struct_loop_state.nvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.fvm	exit	expected exit 0, got exit 1
 modules.autodiff_library_reverse	autodiff.two_loops.nvm	exit	expected exit 0, got exit 1
-modules.graph_facts	rewrite_inline	assertion	verification exited 1
 modules.index_semantics	declaration_evaluator	assertion	verification exited 1
 modules.onnx	export_array_fold	exit	expected exit 0, got exit 1
 modules.onnx	export_collect_reverse_refused_by_name	assertion	output does not contain ''std:tangent/last_arr': the cotangent of an appended array is one-dimensional, this one has rank 2'
