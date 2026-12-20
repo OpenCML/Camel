@@ -50,6 +50,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/composite/tuple.h"
+#include "camel/core/type/enum.h"
 #include "camel/core/type/typecall.h"
 #include "camel/core/type/typevar.h"
 #include "camel/execute/fault_isolation.h"
@@ -77,8 +78,14 @@ namespace camel::compile::typecheck {
 
 namespace {
 
+using camel::core::type::EnumDecl;
+using camel::core::type::EnumType;
+using camel::core::type::EnumVariant;
+using camel::core::type::StructType;
 using camel::core::type::Type;
 using camel::core::type::TypeCode;
+using camel::core::type::TypeFunctionType;
+using camel::core::type::VariantShape;
 
 /// A type the stage can read as it is written: no type variable (which an instance binds), no
 /// unresolved `typeof`, and no type function left to apply. Everything else is checked by the
@@ -251,12 +258,26 @@ struct TypeChecker::Impl {
     size_t resolverValues_     = 0;
     size_t resolverPredicates_ = 0;
     size_t resolverTapps_      = 0;
+    size_t resolverOperators_  = 0;
     size_t resolverLocalRow_   = 0;
     size_t resolverModuleRow_  = 0;
     size_t resolverImportRow_  = 0;
     size_t resolverPreludeRow_ = 0;
     /// Where the resolver asks for the candidates a name's row does not spell as declarations.
     OverloadCandidateSource *candidates = nullptr;
+    /// The operator identity each selected operator node recorded, for the condition oracle's
+    /// identity reading. A node with no selection has no entry.
+    std::unordered_map<const gct::Node *, gct::TypedTree::ResolvedOperator> operatorIdentities_;
+
+    static const gct::TypedTree::ResolvedOperator *
+    operatorIdentityOf(void *context, const gct::Node *node) {
+        auto *self = static_cast<Impl *>(context);
+        if (self == nullptr || node == nullptr) {
+            return nullptr;
+        }
+        const auto found = self->operatorIdentities_.find(node);
+        return found == self->operatorIdentities_.end() ? nullptr : &found->second;
+    }
 
     /// The types the checker supplies for a function whose body the graph builder would
     /// otherwise build to learn its exit type. A function's fact is keyed by its FUNC node; a body
@@ -533,16 +554,7 @@ struct TypeChecker::Impl {
             return row;
         }
         for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-            if (it->templates.contains(written)) {
-                row.held = true;
-                if (const auto found = it->overloads.find(written); found != it->overloads.end()) {
-                    local = found->second;
-                }
-                return row;
-            }
-        }
-        for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
-            if (it->functions.contains(written)) {
+            if (it->templates.contains(written) || it->functions.contains(written)) {
                 row.held = true;
                 if (const auto found = it->overloads.find(written); found != it->overloads.end()) {
                     local = found->second;
@@ -555,6 +567,7 @@ struct TypeChecker::Impl {
         row.own                       = true;
         if (moduleValues_.contains(preludeName)) {
             row.held = true;
+            row.own  = false;
             return row;
         }
         if (const auto shadows = moduleShadowOverloads_.find(preludeName);
@@ -574,6 +587,7 @@ struct TypeChecker::Impl {
             if (table->values.contains(preludeName) || table->operators.contains(preludeName) ||
                 table->passes.contains(preludeName)) {
                 row.held = true;
+                row.own  = false;
                 return row;
             }
             const auto add = [&](const auto &found) {
@@ -597,6 +611,7 @@ struct TypeChecker::Impl {
             }
             if (table->decoratedNames.contains(preludeName)) {
                 row.held = true;
+                row.own  = false;
                 return row;
             }
         }
@@ -776,7 +791,7 @@ struct TypeChecker::Impl {
 
     Resolution resolveSite(const UseSite &site) {
         TypeOracleAdapter typeOracle(*this);
-        LiteralConditionOracle conditionOracle;
+        LiteralConditionOracle conditionOracle(&Impl::operatorIdentityOf, this);
         LiteralConstOracle constOracle;
         ResolveEnv env;
         env.user       = &module;
@@ -820,6 +835,7 @@ struct TypeChecker::Impl {
             ++resolverTapps_;
             break;
         case UseSiteKind::Operator:
+            ++resolverOperators_;
             break;
         }
         switch (resolution.status) {
@@ -888,6 +904,9 @@ struct TypeChecker::Impl {
         // call records its selection only, in the private overlay.
         if (kind != UseSiteKind::Predicate && resolution.resultType != nullptr) {
             recordType(node, resolution.resultType);
+        }
+        if (kind == UseSiteKind::Operator && resolution.selectedCandidate() != nullptr) {
+            operatorIdentities_[node] = resolution.resolvedOperator;
         }
     }
 
@@ -1297,15 +1316,39 @@ struct TypeChecker::Impl {
             return type;
         }
         if (gct::hasTypeOfPlaceholder(type)) {
+            // A placeholder anywhere in the type (a type function's argument, a match subject,
+            // an array/tuple/function member) resolves from its operand's type: the operand is
+            // typed on demand when it is in this tree and not yet walked. A placeholder whose
+            // operand has no concrete type leaves the whole type undecided.
             const gct::Tree *owner = writtenAt != nullptr ? gct::Tree::of(writtenAt) : &tree;
             if (owner == nullptr) {
                 owner = &tree;
             }
-            const auto *var = tt::as_ptr<camel::core::type::TypeVarType>(type);
-            if (var == nullptr) {
+            std::vector<std::string> names;
+            camel::core::type::collectTypeVars(type, names);
+            camel::core::type::type_bindings_t bindings;
+            for (const std::string &name : names) {
+                if (!name.starts_with(gct::kTypeOfPlaceholderPrefix)) {
+                    continue;
+                }
+                const gct::node_ptr_t operand = owner->typeOfOperandOf(name);
+                if (operand == nullptr) {
+                    return nullptr;
+                }
+                Type *resolved = typeOfExpression(operand);
+                if (!isConcrete(resolved)) {
+                    return nullptr;
+                }
+                bindings.emplace_back(name, resolved);
+            }
+            if (bindings.empty()) {
                 return nullptr;
             }
-            return typeOfExpression(owner->typeOfOperandOf(var->name()));
+            Type *substituted = camel::core::type::substituteTypeVars(type, bindings);
+            if (substituted == nullptr || gct::hasTypeOfPlaceholder(substituted)) {
+                return nullptr;
+            }
+            return evaluateTypeLayer(substituted);
         }
         return evaluateTypeLayer(type);
     }
@@ -1948,6 +1991,93 @@ struct TypeChecker::Impl {
     }
 
     /// A write (`x = e`, `x.f = e`, `x[i] = e`; `Builder::visitAssignNode`): a plain write of a
+    /// Whether `named` names an operator group this stage resolves by identity. The compiler's
+    /// own internal names (built-in prefixes and the operators no program overloads) are not
+    /// operator use sites here.
+    bool isOperatorUse(const gct::Node *named) const {
+        if (named == nullptr) {
+            return false;
+        }
+        const std::string &name = named->name();
+        return !name.empty() &&
+               (camel::core::isOverloadableOperatorGroup(name) ||
+                camel::core::isInequalityOperatorGroup(name) || tree.operRefOf(named).has_value());
+    }
+
+    /// The variable a write target is rooted at, when the builder would rebuild that variable as
+    /// a whole value (`Builder::pathAssignmentOf` / `ssaAssignmentOf`): a writable `var`, through
+    /// a path of fields and elements. `rootType` is the variable's whole type.
+    bool writableTargetRoot(const gct::node_ptr_t &target, Type *&rootType) const {
+        rootType = nullptr;
+        if (target == nullptr) {
+            return false;
+        }
+        gct::node_ptr_t root = target;
+        bool path            = false;
+        while (root != nullptr && root->type() != gct::NodeKind::DREF) {
+            const bool element = isElementPlace(root);
+            if (root->type() != gct::NodeKind::ACCS && !element) {
+                return false;
+            }
+            path = true;
+            root = element ? root->at(1) : root->at(0);
+        }
+        (void)path;
+        if (root == nullptr || root->type() != gct::NodeKind::DREF) {
+            return false;
+        }
+        const std::string &name = moduleLevelName(root->name());
+        const Binding *binding  = lookupValueBinding(name);
+        if (binding == nullptr || !binding->record.writable) {
+            return false;
+        }
+        rootType = binding->type;
+        return rootType != nullptr && isConcrete(rootType);
+    }
+
+    /// A compound write (`+=`) is the plain operator over the place's value when the builder
+    /// rebuilds a variable (the target is a writable variable or path), and the compound
+    /// operator group otherwise (the builder stores through the cell). The target read that
+    /// feeds the operator is itself a use site when it is a subscript.
+    void walkCompoundWrite(
+        const gct::node_ptr_t &node, const gct::node_ptr_t &target, const gct::node_ptr_t &written,
+        const Place &place) {
+        const std::string &compound = node->assignmentOperator();
+        if (compound.empty()) {
+            return;
+        }
+        Type *rootType     = nullptr;
+        std::string group  = compound;
+        const bool rebuild = writableTargetRoot(target, rootType);
+        if (rebuild) {
+            if (const auto plain = camel::core::plainGroupOfCompoundAssignment(compound);
+                plain.has_value()) {
+                group = std::string(*plain);
+            }
+        }
+        UseSite site;
+        site.kind          = UseSiteKind::Operator;
+        site.node          = node;
+        site.callee        = target;
+        site.name          = group;
+        site.tree          = &tree;
+        site.row           = rowForName(group, site.localCandidates);
+        site.expected      = place.expected;
+        site.expectedAt    = node;
+        site.operatorSite  = true;
+        site.compoundWrite = true;
+        site.assignTarget  = target;
+        site.subscriptRead = false;
+        site.whenOwner     = conditionOwner_;
+        site.normArgs.push_back(argumentView(target, std::nullopt));
+        site.normArgs.push_back(argumentView(written, std::nullopt));
+        const Resolution resolution = resolveSite(site);
+        recordResolution(node, UseSiteKind::Operator, resolution);
+        if (rootType != nullptr) {
+            recordType(node, rootType);
+        }
+    }
+
     /// place this coverage types is recorded here; a compound write (`+=`) and any other write
     /// are the operator call the builder makes of the store, so their operands stand in no
     /// position this coverage states.
@@ -1957,7 +2087,13 @@ struct TypeChecker::Impl {
         }
         const gct::node_ptr_t &target  = node->assignmentTarget();
         const gct::node_ptr_t &written = node->assignmentValue();
-        bool recorded                  = false;
+        if (node->assignmentForm() == gct::AssignmentForm::Compound && target != nullptr &&
+            written != nullptr) {
+            walkAssignOperands(target, written, place);
+            walkCompoundWrite(node, target, written, place);
+            return;
+        }
+        bool recorded = false;
         if (node->assignmentForm() == gct::AssignmentForm::Plain && target != nullptr &&
             written != nullptr) {
             recorded = recordPlainWrite(node, target, written, place);
@@ -2057,6 +2193,15 @@ struct TypeChecker::Impl {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
         }
+        if (node->size() > 1 && node->at(0) != nullptr &&
+            node->at(0)->type() == gct::NodeKind::DREF) {
+            if (const auto variant = enumVariantOfName(node->at(0)->name()); variant.has_value()) {
+                if (variant->variant->shape != VariantShape::Unit) {
+                    walkEnumConstruction(node, place, *variant);
+                }
+                return;
+            }
+        }
         for (size_t i = 0; i < node->size(); ++i) {
             const bool childBody =
                 node->at(i)->type() != gct::NodeKind::EXEC && place.atFunctionBody;
@@ -2081,19 +2226,20 @@ struct TypeChecker::Impl {
             return;
         }
         const std::string &name = named->name();
-        if (name.empty() || tree.operRefOf(named).has_value() ||
-            name.starts_with(camel::core::kBuiltinPrefix) ||
-            camel::core::isOverloadableOperatorGroup(name) || isOperatorName(name) ||
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
             tree.typeArgsOf(named) != nullptr) {
             return;
         }
-        const bool predicate = conditionOwner_ != nullptr;
-        if (predicate && tapp == nullptr) {
-            // A `when` condition's operator call is the operator path's.
+        const bool operatorCallee = isOperatorUse(named);
+        const bool predicate      = conditionOwner_ != nullptr;
+        if (predicate && !operatorCallee && tapp == nullptr) {
+            // A `when` condition's operator call is the operator path's; an ordinary call there
+            // is a predicate use.
             return;
         }
         UseSite site;
-        site.kind       = predicate ? UseSiteKind::Predicate : UseSiteKind::Call;
+        site.kind       = operatorCallee ? UseSiteKind::Operator
+                                         : (predicate ? UseSiteKind::Predicate : UseSiteKind::Call);
         site.node       = node;
         site.callee     = target;
         site.name       = name;
@@ -2102,6 +2248,10 @@ struct TypeChecker::Impl {
         site.expected   = place.expected;
         site.expectedAt = node;
         site.whenOwner  = conditionOwner_;
+        if (operatorCallee) {
+            site.operatorSite  = true;
+            site.subscriptRead = camel::core::isSubscriptOperatorGroup(name);
+        }
         if (tapp != nullptr) {
             fillExplicitTypes(*tapp, site.explicitTypes);
         }
@@ -2150,10 +2300,26 @@ struct TypeChecker::Impl {
             return;
         }
         const std::string &name = named->name();
-        if (name.empty() || tree.operRefOf(named).has_value() ||
-            name.starts_with(camel::core::kBuiltinPrefix) ||
-            camel::core::isOverloadableOperatorGroup(name) || isOperatorName(name) ||
+        if (name.empty() || name.starts_with(camel::core::kBuiltinPrefix) ||
             tree.typeArgsOf(named) != nullptr) {
+            return;
+        }
+        if (isOperatorUse(named)) {
+            UseSite site;
+            site.kind          = UseSiteKind::Operator;
+            site.node          = node;
+            site.callee        = node->at(0);
+            site.name          = name;
+            site.tree          = &tree;
+            site.row           = rowForName(name, site.localCandidates);
+            site.expected      = place.expected;
+            site.expectedAt    = node;
+            site.whenOwner     = conditionOwner_;
+            site.operatorSite  = true;
+            site.subscriptRead = camel::core::isSubscriptOperatorGroup(name);
+            fillExplicitTypes(node, site.explicitTypes);
+            const Resolution resolution = resolveSite(site);
+            recordResolution(node, site.kind, resolution);
             return;
         }
         UseSite site;
@@ -2171,6 +2337,153 @@ struct TypeChecker::Impl {
         recordResolution(node, site.kind, resolution);
     }
 
+    struct EnumVariantInfo {
+        EnumType *type             = nullptr;
+        size_t tag                 = 0;
+        const EnumVariant *variant = nullptr;
+    };
+
+    /// `Shape::Circle` as the variant of a type this module declares or imports. A qualified name
+    /// whose prefix is not a type, or whose short name is not a variant, is not construction.
+    std::optional<EnumVariantInfo> enumVariantOfName(const std::string &written) const {
+        const size_t last = written.rfind("::");
+        if (last == std::string::npos || last == 0 || last + 2 >= written.size()) {
+            return std::nullopt;
+        }
+        const std::string prefix    = written.substr(0, last);
+        const std::string shortName = written.substr(last + 2);
+        Type *resolved              = nullptr;
+        if (const name::ModuleNames *table = names.find(&module); table != nullptr) {
+            if (const auto found = table->types.find(prefix); found != table->types.end()) {
+                for (const name::Declaration *declaration : found->second) {
+                    if (declaration == nullptr || declaration->node == nullptr ||
+                        declaration->node->size() == 0 || declaration->node->at(0) == nullptr) {
+                        continue;
+                    }
+                    resolved = declaration->node->at(0)->dataType();
+                    if (resolved != nullptr) {
+                        break;
+                    }
+                }
+            }
+        }
+        if (resolved == nullptr) {
+            if (const auto imported = module.getImportedType(Reference(prefix));
+                imported.has_value()) {
+                resolved = *imported;
+            }
+        }
+        if (resolved == nullptr) {
+            return std::nullopt;
+        }
+        EnumType *type = camel::core::type::asEnumType(resolved);
+        if (type == nullptr && resolved->code() == TypeCode::TypeFunc) {
+            type = camel::core::type::asEnumType(static_cast<TypeFunctionType *>(resolved)->body());
+        }
+        if (type == nullptr || type->decl() == nullptr || !type->decl()->defined()) {
+            return std::nullopt;
+        }
+        const auto variant = type->decl()->findVariant(shortName);
+        if (!variant.has_value()) {
+            return std::nullopt;
+        }
+        EnumVariantInfo info;
+        info.type    = type;
+        info.tag     = *variant;
+        info.variant = &type->decl()->variants()[*variant];
+        return info;
+    }
+
+    /// The field types a construction's arguments stand in: the instance's when it is known,
+    /// the declaration's written field types otherwise.
+    const std::vector<Type *> &
+    enumFieldTypes(const EnumVariantInfo &info, const EnumType *expected) const {
+        if (expected != nullptr && expected->decl() == info.type->decl() && expected->complete() &&
+            !expected->pending()) {
+            return expected->variant(info.tag).fieldTypes;
+        }
+        if (!info.type->decl()->generic() && info.type->complete() && !info.type->pending()) {
+            return info.type->variant(info.tag).fieldTypes;
+        }
+        return info.variant->fieldTypes;
+    }
+
+    /// `Shape::Circle(x)` / `Shape::Rect{...}`: walk each field in the field's type, infer a
+    /// generic instance from the fields and the position, and record the construction's type.
+    /// No selected declaration is written: construction is not an overload choice.
+    void walkEnumConstruction(
+        const gct::node_ptr_t &node, const Place &place, const EnumVariantInfo &info) {
+        const EnumDecl *decl       = info.type->decl();
+        const EnumVariant &variant = *info.variant;
+        EnumType *expected         = camel::core::type::asEnumType(place.expected);
+        if (expected != nullptr &&
+            (expected->decl() != decl || !expected->complete() || expected->pending())) {
+            expected = nullptr;
+        }
+        const std::vector<Type *> &writtenFields = enumFieldTypes(info, expected);
+        std::vector<Type *> actualFields;
+        if (variant.shape == VariantShape::Struct) {
+            if (node->size() > 1) {
+                const gct::node_ptr_t &literal = node->at(1);
+                walk(literal, Place{nullptr, place.atFunctionBody, place.declaredExit, false});
+                Type *literalType = recordedTypeOf(literal);
+                if (literalType != nullptr && literalType->code() == TypeCode::Struct) {
+                    const auto *record = tt::as_ptr<StructType>(literalType);
+                    for (const std::string &fieldName : variant.fieldNames) {
+                        const auto position = record->findField(fieldName);
+                        actualFields.push_back(
+                            position.has_value() ? record->typeAt(*position) : nullptr);
+                    }
+                }
+            }
+        } else {
+            for (size_t i = 1; i < node->size(); ++i) {
+                Type *wanted = i - 1 < writtenFields.size() && isConcrete(writtenFields[i - 1])
+                                   ? writtenFields[i - 1]
+                                   : nullptr;
+                const gct::node_ptr_t &argument = node->at(i);
+                walk(argument, Place{wanted, place.atFunctionBody, place.declaredExit, false});
+                actualFields.push_back(recordedTypeOf(argument));
+            }
+        }
+        EnumType *instance = nullptr;
+        if (!decl->generic()) {
+            instance = info.type;
+        } else {
+            camel::core::type::type_bindings_t bindings;
+            for (size_t i = 0; i < variant.fieldTypes.size() && i < actualFields.size(); ++i) {
+                if (variant.fieldTypes[i] != nullptr && actualFields[i] != nullptr) {
+                    camel::core::type::unifyTypeVars(
+                        variant.fieldTypes[i],
+                        actualFields[i],
+                        bindings);
+                }
+            }
+            std::vector<Type *> arguments;
+            bool complete = true;
+            for (const std::string &parameter : decl->params()) {
+                Type *bound = camel::core::type::findTypeBinding(bindings, parameter);
+                if (bound == nullptr && expected != nullptr) {
+                    const size_t index = static_cast<size_t>(&parameter - decl->params().data());
+                    bound              = expected->params()[index];
+                }
+                if (!isConcrete(bound)) {
+                    complete = false;
+                    break;
+                }
+                arguments.push_back(bound);
+            }
+            if (complete) {
+                instance = EnumType::get(const_cast<EnumDecl *>(decl), arguments);
+            }
+        }
+        if (instance != nullptr && isConcrete(instance)) {
+            recordType(node, instance);
+        } else if (decl->generic()) {
+            recordPending(node, true);
+        }
+    }
+
     void walkDRef(const gct::node_ptr_t &node, const Place &place) {
         if (place.expected != nullptr) {
             recordExpected(node, place.expected);
@@ -2179,6 +2492,26 @@ struct TypeChecker::Impl {
             walkDefaultChild(node->at(i), place);
         }
         const std::string &written = node->name();
+        if (const auto variant = enumVariantOfName(written); variant.has_value()) {
+            if (variant->variant->shape == VariantShape::Unit) {
+                const EnumDecl *decl = variant->type->decl();
+                EnumType *instance   = nullptr;
+                if (!decl->generic()) {
+                    instance = variant->type;
+                } else if (
+                    EnumType *expected = camel::core::type::asEnumType(place.expected);
+                    expected != nullptr && expected->decl() == decl && expected->complete() &&
+                    !expected->pending()) {
+                    instance = expected;
+                }
+                if (instance != nullptr && isConcrete(instance)) {
+                    recordType(node, instance);
+                } else if (decl->generic()) {
+                    recordPending(node, true);
+                }
+            }
+            return;
+        }
         if (written.empty() || tree.operRefOf(node).has_value() ||
             written.starts_with(camel::core::kBuiltinPrefix) ||
             camel::core::isOverloadableOperatorGroup(written) || isOperatorName(written) ||
@@ -2369,8 +2702,35 @@ struct TypeChecker::Impl {
         }
         if (kind == gct::CaseType::Enum) {
             const auto &enumCase = caseNode->enumCase();
+            const EnumType *enumType = camel::core::type::asEnumType(subjectType);
+            const EnumDecl *decl     = enumType != nullptr ? enumType->decl() : nullptr;
+            const bool typed =
+                decl != nullptr && decl->defined() && enumType->complete() && !enumType->pending();
+            std::optional<size_t> tag;
+            if (typed && enumCase.label != nullptr) {
+                const std::string &label = *enumCase.label;
+                const size_t last        = label.rfind("::");
+                const std::string shortName =
+                    last == std::string::npos ? label : label.substr(last + 2);
+                tag = decl->findVariant(shortName);
+            }
             for (size_t i = 0; i < enumCase.count; ++i) {
+                Type *fieldType = nullptr;
+                if (typed && tag.has_value()) {
+                    const EnumVariant &variant = decl->variants()[*tag];
+                    if (caseNode->enumStructPattern()) {
+                        if (enumCase.fields != nullptr && enumCase.fields[i] != nullptr) {
+                            const auto field = variant.findField(*enumCase.fields[i]);
+                            if (field.has_value()) {
+                                fieldType = enumType->fieldType(*tag, *field);
+                            }
+                        }
+                    } else if (i < variant.fieldCount()) {
+                        fieldType = enumType->fieldType(*tag, i);
+                    }
+                }
                 Binding bound;
+                bound.type   = isConcrete(fieldType) ? fieldType : nullptr;
                 bound.record = bindingRecord(BindingRef::Kind::MatchBinding, caseNode, false);
                 bindValue(*enumCase.bindings[i], bound);
             }
@@ -3055,6 +3415,7 @@ struct TypeChecker::Impl {
         camel::utils::phase::count("typecheck.overload.value", resolverValues_);
         camel::utils::phase::count("typecheck.overload.predicate", resolverPredicates_);
         camel::utils::phase::count("typecheck.overload.type_application", resolverTapps_);
+        camel::utils::phase::count("typecheck.overload.operator", resolverOperators_);
         camel::utils::phase::count("typecheck.overload.local_row", resolverLocalRow_);
         camel::utils::phase::count("typecheck.overload.module_row", resolverModuleRow_);
         camel::utils::phase::count("typecheck.overload.import_row", resolverImportRow_);

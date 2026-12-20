@@ -271,16 +271,149 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
     return out;
 }
 
+const gct::Node *OverloadCandidates::functionNodeOf(const Declaration &declaration) const {
+    if (declaration.node == nullptr || declaration.module == nullptr) {
+        return nullptr;
+    }
+    if (declaration.node->nativeDeclaration() || declaration.operatorGroup) {
+        return nullptr;
+    }
+    if (declaration.kind != camel::compile::NameKind::Function &&
+        declaration.kind != camel::compile::NameKind::Generic) {
+        return nullptr;
+    }
+    const ModuleNames *names = builder_.nameTables().find(declaration.module);
+    if (names == nullptr || names->tree == nullptr || names->tree->root() == nullptr) {
+        return nullptr;
+    }
+    const bool generic = declaration.kind == camel::compile::NameKind::Generic;
+    const auto &list   = generic ? names->generics : names->functions;
+    const auto found   = list.find(declaration.name);
+    if (found == list.end()) {
+        return nullptr;
+    }
+    size_t ordinal = found->second.size();
+    for (size_t i = 0; i < found->second.size(); ++i) {
+        if (found->second[i] == &declaration) {
+            ordinal = i;
+            break;
+        }
+    }
+    if (ordinal >= found->second.size()) {
+        return nullptr;
+    }
+    size_t seen                 = 0;
+    const gct::node_ptr_t &root = names->tree->root();
+    for (size_t i = 0; i < root->size(); ++i) {
+        const gct::Node *child = root->at(i);
+        if (child == nullptr || child->type() != gct::NodeKind::FUNC || child->name().empty() ||
+            child->name() != declaration.name || child->nativeDeclaration() ||
+            child->ruleBinding()) {
+            continue;
+        }
+        if (genericFunctionNode(child, names->tree) != generic) {
+            continue;
+        }
+        if (seen == ordinal) {
+            return child;
+        }
+        ++seen;
+    }
+    return nullptr;
+}
+
+bool OverloadCandidates::appendDeclaration(
+    std::vector<Candidate> &out, const Declaration &declaration, int layer) const {
+    const gct::Node *node = functionNodeOf(declaration);
+    if (node == nullptr) {
+        camel::utils::phase::count("typecheck.candidates.unmapped", 1);
+        return false;
+    }
+    const gct::Tree *tree = gct::Tree::of(node);
+    FunctionType *signature =
+        declaration.signature != nullptr
+            ? const_cast<FunctionType *>(declaration.signature)
+            : (node->size() > 0 && node->at(0) != nullptr
+                   ? camel::core::type::asFunctionType(node->at(0)->dataType())
+                   : nullptr);
+    const bool generic =
+        declaration.kind == camel::compile::NameKind::Generic || genericFunctionNode(node, tree);
+    Candidate candidate;
+    candidate.form = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    candidate.declaration = &declaration;
+    candidate.node        = node;
+    candidate.module      = declaration.module;
+    candidate.moduleName =
+        declaration.module != nullptr ? declaration.module->name() : std::string();
+    candidate.signature       = signature;
+    candidate.when            = whenOfNode(node, &declaration);
+    candidate.defaults        = defaultsOfNode(node, &declaration);
+    candidate.layer           = layer;
+    candidate.genericTemplate = generic;
+    if (generic && tree != nullptr) {
+        if (const auto *head = tree->headTypeParamsOf(node); head != nullptr) {
+            candidate.headParams = *head;
+        }
+    }
+    if (signature != nullptr) {
+        candidate.restParams    = signature->hasRest();
+        candidate.constasParams = signature->hasConstas();
+        candidate.withRest      = signature->hasWithRest();
+    }
+    out.push_back(std::move(candidate));
+    return true;
+}
+
 std::vector<Candidate> OverloadCandidates::operatorCandidates(
     const camel::core::module::Module &user, const std::string &group) {
-    // The checker runs before the graph builder declares this module's unit, scopes and operator
-    // templates, so the builder's operator tables are not a source the checker may read here.
-    // Declaration/entity-level operator candidates are not wired in this slice: report the layer
-    // as unwired instead of returning a partial set.
-    (void)user;
-    (void)group;
-    camel::utils::phase::count("typecheck.candidates.operator_unwired", 1);
-    return {};
+    std::vector<Candidate> out;
+    if (user.name().empty() || group.empty()) {
+        return out;
+    }
+    if (const auto cached = operatorCache_.find(group); cached != operatorCache_.end()) {
+        return cached->second;
+    }
+    const Reference reference(group);
+    // This module's own operator declarations (functions and generic templates). Local operator
+    // declarations come to the checker as local candidates and are added by the resolver.
+    if (const ModuleNames *names = builder_.nameTables().find(&user); names != nullptr) {
+        if (const auto found = names->functions.find(group); found != names->functions.end()) {
+            for (const Declaration *declaration : found->second) {
+                if (declaration != nullptr) {
+                    appendDeclaration(out, *declaration, 0);
+                }
+            }
+        }
+        if (const auto found = names->generics.find(group); found != names->generics.end()) {
+            for (const Declaration *declaration : found->second) {
+                if (declaration != nullptr) {
+                    appendDeclaration(out, *declaration, 0);
+                }
+            }
+        }
+    }
+    // This module's own native rules (a C++ module's operator group, or a body-less declaration
+    // the module itself carries).
+    if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
+        appendEntity(out, &*entity, 0);
+    }
+    // Operator overloads every import brings, the built-in module's group among them.
+    for (const auto &overload : builder_.exports().importedOperatorOverloads(user, group)) {
+        const int layer = overload.mod != nullptr ? layerOf(overload.mod.get()) : 2;
+        appendEntity(out, &overload.overloads, layer);
+    }
+    // The prelude's own operator functions, which no import names.
+    if (builder_.context_ != nullptr) {
+        if (const auto prelude = builder_.context_->preludeModule();
+            prelude != nullptr && prelude.get() != &user) {
+            for (const auto &overload :
+                 builder_.exports().exportedOperatorOverloads(*prelude, group)) {
+                appendEntity(out, &overload.overloads, 3);
+            }
+        }
+    }
+    operatorCache_.emplace(group, out);
+    return out;
 }
 
 } // namespace camel::compile::gir

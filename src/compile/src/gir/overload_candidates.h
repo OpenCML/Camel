@@ -7,15 +7,16 @@
  * checker declaration-level candidates.
  *
  * It reads graphs only to name the declaration a graph was made from. No graph is handed back, no
- * graph is built, and nothing the graph builder later reads is changed. The operator layer is not
- * wired here: the checker runs before the builder declares this module's operator tables, so the
- * operator entry reports `typecheck.candidates.operator_unwired` and returns no candidates.
+ * graph is built, and nothing the graph builder later reads is changed. The operator entry reads
+ * the current module's operator declarations from the name table, the imported operator overload
+ * entities from the program exports, and the prelude's operator overloads from the same tables.
  */
 
 #pragma once
 
 #include "src/compile/src/typecheck/candidate_source.h"
 
+#include <unordered_map>
 #include <vector>
 
 namespace camel::core::module {
@@ -41,6 +42,11 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     Builder &builder_;
     const camel::core::module::Module &user_;
 
+    /// The operator candidates of one group: the declaration/entity layer does not change while
+    /// the checker runs, so the same group is gathered once.
+    mutable std::unordered_map<std::string, std::vector<camel::compile::typecheck::Candidate>>
+        operatorCache_;
+
     const camel::compile::name::Declaration *
     declarationOf(const camel::core::module::Module *owner, const gct::Node *node) const;
 
@@ -50,6 +56,14 @@ class OverloadCandidates final : public camel::compile::typecheck::OverloadCandi
     bool appendTemplate(
         std::vector<camel::compile::typecheck::Candidate> &out, const void *templateHandle,
         int layer) const;
+
+    /// A declaration of the current module's operator group and the FUNC node its body built, if
+    /// the name table can pair them. The node is the declaration's function, not a graph.
+    const gct::Node *functionNodeOf(const camel::compile::name::Declaration &declaration) const;
+
+    bool appendDeclaration(
+        std::vector<camel::compile::typecheck::Candidate> &out,
+        const camel::compile::name::Declaration &declaration, int layer) const;
 
     int layerOf(const camel::core::module::Module *owner) const;
 

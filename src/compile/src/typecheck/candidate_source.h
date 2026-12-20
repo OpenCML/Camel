@@ -32,9 +32,10 @@ class OverloadCandidateSource {
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) = 0;
 
-    /// Operator candidates are not gathered yet: this returns no candidate and the operator path
-    /// stays unwired until its own change wires it. The ordinary call, value and predicate paths
-    /// above do not use it.
+    /// The candidates of one operator group: the current module's own declarations and native
+    /// rules, the imported operator overloads, and the built-in / prelude layer, in that layer
+    /// order. The source returns declarations, entities and rules only; the ordinary call, value
+    /// and predicate paths do not ask it.
     virtual std::vector<Candidate>
     operatorCandidates(const camel::core::module::Module &user, const std::string &group) = 0;
 };
