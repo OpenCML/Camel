@@ -209,8 +209,8 @@ expect_exit = 1
 verify_script = """
 assert(input.normalized.stdout === 'before\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 const err = input.normalized.stderr
-assert(err.includes('error[RuntimeDiag::ConversionOutOfRange]: Cannot convert 300 to u8'), err)
-assert(err.includes('fold_constant_conversion.cml:9:17'), err)
+assert(err.includes('fold_constant_conversion.cml:9:17: [Error]: Cannot convert 300 to u8'), err)
+assert(err.includes('(name=RuntimeDiag::ConversionOutOfRange, code=0x04000050)'), err)
 assert(!err.includes('ConstantExpressionFaults'), 'no warning without passes: ' + err)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
@@ -227,9 +227,10 @@ expect_exit = 1
 verify_script = """
 assert(input.normalized.stdout === 'before\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
 const err = input.normalized.stderr
-assert(err.includes('warning[RuntimeDiag::ConstantExpressionFaults]: This constant expression faults whenever it is evaluated (ConversionOutOfRange); it is not folded.'), err)
-assert(err.includes('fold_constant_conversion.cml:9:17'), err)
-assert(err.includes('error[RuntimeDiag::ConversionOutOfRange]: Cannot convert 300 to u8'), err)
+assert(err.includes('fold_constant_conversion.cml:9:17: [Warn]: This constant expression faults whenever it is evaluated (ConversionOutOfRange); it is not folded.'), err)
+assert(err.includes('(name=RuntimeDiag::ConstantExpressionFaults, code=0x04100015)'), err)
+assert(err.includes('fold_constant_conversion.cml:9:17: [Error]: Cannot convert 300 to u8'), err)
+assert(err.includes('(name=RuntimeDiag::ConversionOutOfRange, code=0x04000050)'), err)
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
