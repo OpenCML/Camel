@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "cache_options.h"
+
 /**
  * @file state.h
  * @brief 调试器全局状态与任务表：单例状态（文件、verbose、日志路径）、任务注册与 target 解析。
@@ -45,6 +47,9 @@ struct StartupOptions {
     bool run     = false;
     bool verbose = false;
     std::string logFile;
+    /// The module cache switches this process was started with; a worker this process spawns gets
+    /// the same ones.
+    camel_cli::CacheOptions cache;
 };
 
 /// 当前加载的脚本与编译/解析上下文，供 compile、run

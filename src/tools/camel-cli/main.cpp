@@ -3,7 +3,7 @@
 
 #include <sstream>
 
-#include "camel/compile/cache/unit_cache.h"
+#include "cache_options.h"
 #include "camel/compile/module_source.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
@@ -1335,42 +1335,32 @@ int main(int argc, char *argv[]) {
     // consuming the non-option arguments that follow it, so `camel -I root prog.cml` handed
     // `prog.cml` to `-I` as a second root and left the run without an input file. One root per
     // occurrence, in command-line order, is the promised form (docs/cli.md).
+    // `--no-cache` and `--cache-dir` are taken out before the argument parser runs, for the same
+    // reason as the words above: they have to hold before the first module is loaded. The reading
+    // is the one the debugger shares (`cache_options.h`).
+    camel_cli::CacheOptions cacheOptions;
+    std::string cacheError;
+    std::vector<std::string> remaining =
+        camel_cli::takeCacheOptions(arguments, cacheOptions, cacheError);
+    if (!cacheError.empty()) {
+        std::cerr << cacheError << std::endl;
+        return 1;
+    }
+    Run::noCache  = cacheOptions.noCache;
+    Run::cacheDir = cacheOptions.cacheDir;
     std::vector<char *> args;
-    for (size_t i = 0; i < arguments.size(); ++i) {
-        std::string &arg = arguments[i];
+    for (size_t i = 0; i < remaining.size(); ++i) {
+        std::string &arg = remaining[i];
         if (i > 0 && arg == "--time-phases") {
             phase::enable("-");
         } else if (i > 0 && arg.starts_with("--time-phases=")) {
             phase::enable(std::string(arg.substr(std::string_view("--time-phases=").size())));
-        } else if (i > 0 && arg == "--no-cache") {
-            // The module cache's one switch, taken out here beside `--time-phases` for the same
-            // reason: it has to be off before the first module is loaded. One flag covers both
-            // sides -- a run that may not read what was written may not write what it will not
-            // read (camel/compile/cache/unit_cache.h). The cache is on unless a run asks not to
-            // use it: it is an optimization no run should have to know about.
-            camel::compile::cache::setEnabled(false);
-        } else if (i > 0 && arg == "--cache-dir") {
-            // Where the cache writes, taken out here for the same reason: it has to hold before
-            // the first unit is asked about. The directory is made and probed after the loop, so
-            // a run that also says `--no-cache` touches no cache at all.
-            if (i + 1 >= arguments.size()) {
-                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
-                return 1;
-            }
-            Run::cacheDir = arguments[++i];
-        } else if (i > 0 && arg.starts_with("--cache-dir=")) {
-            std::string dir = arg.substr(std::string_view("--cache-dir=").size());
-            if (dir.empty()) {
-                std::cerr << "Error: --cache-dir requires a directory." << std::endl;
-                return 1;
-            }
-            Run::cacheDir = std::move(dir);
         } else if (i > 0 && (arg == "-I" || arg == "--include")) {
-            if (i + 1 >= arguments.size()) {
+            if (i + 1 >= remaining.size()) {
                 std::cerr << "Error: " << arg << " requires a directory." << std::endl;
                 return 1;
             }
-            Run::includeDirs.push_back(arguments[++i]);
+            Run::includeDirs.push_back(remaining[++i]);
         } else if (i > 0 && arg.starts_with("--include=")) {
             std::string dir = arg.substr(std::string_view("--include=").size());
             if (dir.empty()) {
@@ -1385,15 +1375,11 @@ int main(int argc, char *argv[]) {
             args.push_back(arg.data());
         }
     }
-    // `--cache-dir`: the directory is made and proved writable before the first unit is looked at.
-    // A run that also said `--no-cache` touches no cache at all, so that path is not made then.
-    if (!Run::cacheDir.empty() && camel::compile::cache::enabled()) {
-        std::string detail;
-        if (!camel::compile::cache::prepareCacheDirectory(Run::cacheDir, detail)) {
-            std::cerr << "Error: --cache-dir '" << Run::cacheDir << "': " << detail << std::endl;
-            return 1;
-        }
-        camel::compile::cache::setCacheDirectory(Run::cacheDir);
+    // The directory is made and proved writable before the first unit is looked at. A run that
+    // also said `--no-cache` touches no cache at all, so that path is not made then.
+    if (!camel_cli::applyCacheOptions(cacheOptions, cacheError)) {
+        std::cerr << cacheError << std::endl;
+        return 1;
     }
     args.push_back(nullptr);
     const int code = runCommand(static_cast<int>(args.size()) - 1, args.data());

@@ -186,7 +186,7 @@ export class Gateway {
         const gw = new Gateway()
         gw.port = await freePortPair()
         gw.output = ''
-        gw.proc = spawn(debuggerPath(), ['--serve', String(gw.port)], {
+        gw.proc = spawn(debuggerPath(), ['--serve', String(gw.port), ...(options.args || [])], {
             stdio: ['ignore', 'pipe', 'pipe'],
             env: { ...process.env, ...(options.env || {}) },
         })
@@ -243,7 +243,7 @@ export class DapClient {
     static async start(options = {}) {
         const dap = new DapClient()
         dap.output = '' // what the adapter wrote to its standard error (it should write nothing)
-        dap.proc = spawn(debuggerPath(), ['--dap'], {
+        dap.proc = spawn(debuggerPath(), ['--dap', ...(options.args || [])], {
             stdio: ['pipe', 'pipe', 'pipe'],
             env: { ...process.env, ...(options.env || {}) },
             cwd: options.cwd,
