@@ -1692,6 +1692,54 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         fail("the node input runs do not hold the graph's input table");
     }
 
+    // The unit body's origin indices become this process's origin ids here. A block itself carries
+    // no node origins, and the region origin bytes it was written with are handles of the process
+    // that wrote it; a body load replaces both. The arrays must match the block's shape, so a body
+    // whose origin maps and graph disagree is refused before anything is bound.
+    std::vector<std::uint32_t> nodeOriginValues;
+    std::vector<std::uint32_t> regionOriginValues;
+    if (context.originsFromBody) {
+        if (context.nodeOrigins.size() != nodeCount) {
+            fail(
+                "the unit body has " + std::to_string(context.nodeOrigins.size()) +
+                " node origin(s) and the block has " + std::to_string(nodeCount) + " node(s)");
+        }
+        if (context.regionOrigins.size() != regionCount) {
+            fail(
+                "the unit body has " + std::to_string(context.regionOrigins.size()) +
+                " region origin(s) and the block has " + std::to_string(regionCount) +
+                " region(s)");
+        }
+        nodeOriginValues.resize(nodeCount);
+        for (std::uint32_t i = 0; i < nodeCount; ++i) {
+            const std::uint32_t local = context.nodeOrigins[i];
+            if (local == 0) {
+                nodeOriginValues[i] = 0;
+                continue;
+            }
+            if (local >= context.originIds.size() || context.originIds[local] == 0) {
+                fail(
+                    "node " + std::to_string(i) + " names unit-body origin " +
+                    std::to_string(local) + ", which has no id in this process");
+            }
+            nodeOriginValues[i] = context.originIds[local];
+        }
+        regionOriginValues.resize(regionCount);
+        for (std::uint32_t i = 0; i < regionCount; ++i) {
+            const std::uint32_t local = context.regionOrigins[i];
+            if (local == 0) {
+                regionOriginValues[i] = 0;
+                continue;
+            }
+            if (local >= context.originIds.size() || context.originIds[local] == 0) {
+                fail(
+                    "region " + std::to_string(i) + " names unit-body origin " +
+                    std::to_string(local) + ", which has no id in this process");
+            }
+            regionOriginValues[i] = context.originIds[local];
+        }
+    }
+
     // Build the region records now that owner/local references resolve.
     std::vector<GCRegion> regionTable(regionCount);
     for (std::uint32_t i = 0; i < regionCount; ++i) {
@@ -1706,7 +1754,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
         region.result          = wire.result;
         region.portBegin       = wire.portBegin;
         region.portCount       = wire.portCount;
-        region.origin          = wire.origin;
+        region.origin          = context.originsFromBody ? regionOriginValues[i] : wire.origin;
         region.attrs           = wire.attrs;
         region.inlineOf        = resolveNonOwner(wire.inlineOf, "an inline region's source");
         region.callSite        = wire.callSite;
@@ -1784,7 +1832,7 @@ GraphBlockLoad loadGraphBlockImpl(std::string_view bytes, const GraphBlockLoadCo
                 nodes.data(),
                 (static_cast<std::size_t>(nodeCount) + 1) * sizeof(GCNode));
             for (std::uint32_t i = 0; i < nodeCount; ++i) {
-                arena.origins[i] = 0;
+                arena.origins[i] = context.originsFromBody ? nodeOriginValues[i] : 0;
             }
             if (shape.permissions) {
                 for (std::uint32_t i = 0; i < nodeCount; ++i) {

@@ -28,10 +28,20 @@
  * first met it; a reader builds its own index-to-`TypeId` map from the entries and hands it to each
  * block load.
  *
- * The format is canonical: every integer is four bytes little-endian, every string is a count and
- * then its bytes, and the graphs are written in ascending id order. Nothing is derived from
- * another field and nothing is padded, so encoding a body that was decoded from these bytes
- * produces the same bytes -- which is what a container's payload is checked against.
+ * The format is canonical: every integer is little-endian (a count, id, index or flag is four
+ * bytes; a source offset is eight), every string is a count and then its bytes, and the graphs are
+ * written in ascending id order. Nothing is derived from another field and nothing is padded, so
+ * encoding a body that was decoded from these bytes produces the same bytes -- which is what a
+ * container's payload is checked against.
+ *
+ * A graph block is source-origin-free on purpose: origins are process-local handles, not graph
+ * content. The body therefore carries the source origins its graphs' nodes, regions and graph
+ * entities were made from, in a table of records that hold the R1 module identity of the file
+ * instead of a host path. A reader registers those records again in its own source context, gets
+ * new origin ids, and binds them to the freshly loaded graph; a cache hit therefore has the same
+ * source positions as a cold compile. The table holds the transitive closure of the parent and
+ * input origins, so every record a node names is present. The ids in the table are the body's own
+ * indices and say nothing about the ids the reader will give the records.
  */
 #pragma once
 
@@ -46,14 +56,16 @@ namespace camel::compile::cache {
 /// The magic a unit body starts with, eight bytes of ASCII, then the format's version.
 inline constexpr std::string_view kBodyMagic = "CAMELCMB";
 
-/// The body format's version. Raised when a field changes meaning, never when one is added; a body
-/// of another version is one this build does not read, which a reader answers as a miss. Version 2
-/// added the unit's interface bytes, one `unit_interface.h` interface; version 3 adds the unit's
-/// type table and names types in graph blocks by its indices; version 4 gives a function type's
-/// stable description its type function application; version 5 carries graph blocks of version
-/// 3.0, whose node records no longer store a tangent-argument mask. No body carries a top-level
+/// The body format's version. Raised when a field changes meaning or the byte layout changes; a
+/// body of another version is one this build does not read, which a reader answers as a miss.
+/// Version 2 added the unit's interface bytes, one `unit_interface.h` interface; version 3 adds
+/// the unit's type table and names types in graph blocks by its indices; version 4 gives a
+/// function type's stable description its type function application; version 5 carries graph
+/// blocks of version 3.0, whose node records no longer store a tangent-argument mask; version 6
+/// adds the source-origin table and the per-graph node, region and graph origin indices, so a
+/// cache hit binds the same source positions as a cold compile. No body carries a top-level
 /// segment yet.
-inline constexpr std::uint32_t kBodyVersion = 5;
+inline constexpr std::uint32_t kBodyVersion = 6;
 
 /// One graph a graph of this unit calls, as the reference table stores it.
 ///
@@ -72,6 +84,32 @@ struct UnitBodyCallee {
     std::string moduleKey;
 };
 
+/// One source origin a graph's node, region or graph entity was made from.
+///
+/// A record is stored in the body's own origin table, in dependency order: `parent` and `inputs`
+/// are indices earlier than this record's index (1 is the first record; 0 means none). `source`
+/// is the R1 root-relative module identity of the file the primary span lies in -- never a host
+/// path -- and is empty when the origin has no primary span. `stage` and `kind` are the numeric
+/// values of `camel::source::OriginStage` and `OriginKind`.
+struct UnitBodyOrigin {
+    /// R1 module identity of the file of `primarySpan`; empty when no primary span.
+    std::string source;
+    /// Byte offsets of the origin's primary span in the source file, half-open.
+    std::uint64_t startOffset = 0;
+    std::uint64_t endOffset   = 0;
+    /// Body-local index of the origin's main derivation source; 0 when none.
+    std::uint32_t parent = 0;
+    /// Numeric `camel::source::OriginStage` and `OriginKind`.
+    std::uint32_t stage = 0;
+    std::uint32_t kind  = 0;
+    /// True when the origin is not directly present in source code.
+    bool synthetic = false;
+    /// Debug-friendly stage label.
+    std::string label;
+    /// Body-local indices of the extra source inputs, each earlier than this record.
+    std::vector<std::uint32_t> inputs;
+};
+
 /// One graph of the unit's body.
 struct UnitBodyGraph {
     /// The graph's id inside this unit. The body's graphs are numbered from 0 without gaps, which
@@ -83,6 +121,12 @@ struct UnitBodyGraph {
     std::string block;
     /// The graphs this one calls, in the order its reference table holds them.
     std::vector<UnitBodyCallee> callees;
+    /// One origin-table index per node of the block, in the block's node order; 0 means none.
+    std::vector<std::uint32_t> nodeOrigins;
+    /// One origin-table index per region of the block, in the block's region order; 0 means none.
+    std::vector<std::uint32_t> regionOrigins;
+    /// Origin-table index of the graph entity's own source origin; 0 means none.
+    std::uint32_t graphOrigin = 0;
 };
 
 /// The body of one compiled unit.
@@ -97,6 +141,10 @@ struct UnitBody {
     /// The unit's type table: index 0 is no type (not stored); entry `i` is the stable description
     /// of local type `i + 1`. Each block the body holds names its types by these indices.
     std::vector<std::string> typeTable;
+    /// The source origins the graphs' nodes, regions and graph entities use, in dependency order:
+    /// index 0 is no origin (not stored); entry `i` is body-local origin `i`. Every origin the
+    /// graph maps below name, and their transitive parent/input closure, is in this table.
+    std::vector<UnitBodyOrigin> origins;
     /// The body's graphs, in ascending `localId` order.
     std::vector<UnitBodyGraph> graphs;
 };

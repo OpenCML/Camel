@@ -25,12 +25,13 @@
  * the parse -- and the record itself, parsed by `parseUnitRecord` on its own, without asking the
  * keys.
  *
- * `--body` is the unit's own bytes (`unit_body.h`), version 5, with its type table and interface
- * (`unit_interface.h`): one body encoded, decoded and encoded again; its type table read back
- * unchanged; its interface with two overloads of one qualified name decoded and encoded again; a
- * body of version 1 and a body whose interface names another module, a graph outside its own graphs
- * or one signature twice refused; a body whose type table is missing or whose entry is not a stable
- * description refused by a load, naming the table or the entry; its
+ * `--body` is the unit's own bytes (`unit_body.h`), version 6, with its type table and interface
+ * (`unit_interface.h`) and its source-origin table (`unit_origins.h`): one body encoded, decoded
+ * and encoded again; its type table read back unchanged; its interface with two overloads of one
+ * qualified name decoded and encoded again; a body of version 1 and a body whose interface names
+ * another module, a graph outside its own graphs or one signature twice refused; a body whose type
+ * table is missing or whose entry is not a stable description refused by a load, naming the table
+ * or the entry; its
  * callee table resolved under two numberings of the same program, where the units are named in
  * another order and so get other program numbers; and a container written with the body and read
  * back, which answers `Hit` while a container carrying a version 1 body answers `Unreadable`.
@@ -51,10 +52,12 @@
 #include "camel/compile/cache/unit_cache.h"
 #include "camel/compile/cache/unit_interface.h"
 #include "camel/compile/cache/unit_link.h"
+#include "camel/compile/cache/unit_origins.h"
 #include "camel/core/context/context.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/module/module.h"
 #include "camel/core/module/userdef.h"
+#include "camel/core/source/manager.h"
 #include "camel/core/type/stable.h"
 #include "camel/graph/graph_view.h"
 #include "camel/init.h"
@@ -82,6 +85,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -352,6 +356,90 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         return;
     }
 
+    // The source origins of the same two graphs travel in the body, outside the graph blocks.
+    // The writer names every source file by its R1 module identity; the reader resolves those
+    // identities to its own source files, materializes the origin records and binds each node to
+    // the id its body origin took.
+    camel::compile::cache::UnitBody originBody = body;
+    camel::compile::cache::UnitBody originRead;
+    {
+        std::string originWhy;
+        const auto identityForPath = [&](std::string_view path, std::string &identity,
+                                         std::string &detail) -> bool {
+            for (const auto &module : context->allUserModules()) {
+                if (module != nullptr && module->path() == path) {
+                    identity = context->moduleIdentity(*module);
+                    return true;
+                }
+            }
+            detail = "the test context has no module for '" + std::string(path) + "'";
+            return false;
+        };
+        const bool attached = camel::compile::cache::attachUnitBodyOrigins(
+            originBody, selectedConst, *context->sourceContext(), identityForPath, originWhy);
+        check(attached, "the two graphs' source origins attach to the body");
+        if (!attached) {
+            std::cout << "     attach said: " << originWhy << '\n';
+            return;
+        }
+        bool r1Identities = !originBody.origins.empty();
+        bool namesTheUnit   = false;
+        for (const camel::compile::cache::UnitBodyOrigin &origin : originBody.origins) {
+            if (origin.source.empty()) {
+                continue;
+            }
+            const bool absolute = origin.source.size() > 1 &&
+                                  (origin.source[1] == ':' || origin.source[1] == '/' ||
+                                   origin.source[1] == '\\');
+            r1Identities = r1Identities && origin.source.front() == '@' && !absolute;
+            namesTheUnit = namesTheUnit || origin.source == context->moduleIdentity(*libModule);
+        }
+        check(r1Identities, "every recorded source file is named by its R1 module identity");
+        check(namesTheUnit, "the unit's own file is recorded under its R1 identity");
+
+        bool mapsMatchShape = originBody.graphs.size() == selected.size();
+        bool nodesCarry     = false;
+        for (std::size_t i = 0; mapsMatchShape && i < selected.size(); ++i) {
+            const auto &map = originBody.graphs[i].nodeOrigins;
+            mapsMatchShape  = map.size() == selected[i]->nodeCount() &&
+                              originBody.graphs[i].regionOrigins.size() ==
+                                  selected[i]->regionCount();
+            for (const std::uint32_t local : map) {
+                nodesCarry = nodesCarry || local != 0;
+            }
+        }
+        check(mapsMatchShape, "the body's origin maps have one index per node and per region");
+        check(nodesCarry, "the nodes' origin indices name records of the body's origin table");
+
+        const camel::compile::cache::UnitBodyEncoding originEncoded =
+            camel::compile::cache::encodeUnitBody(originBody);
+        std::string originReadWhy;
+        const bool originDecoded =
+            originEncoded.encoded &&
+            camel::compile::cache::decodeUnitBody(originEncoded.bytes, originRead, originReadWhy);
+        if (!originDecoded) {
+            std::cout << "     origin body said: "
+                      << (originEncoded.encoded ? originReadWhy : originEncoded.detail) << '\n';
+        }
+        check(originDecoded, "the body's source-origin table is written and decoded");
+        if (!originDecoded) {
+            return;
+        }
+        const camel::compile::cache::UnitBodyEncoding originAgain =
+            camel::compile::cache::encodeUnitBody(originRead);
+        check(
+            originAgain.encoded && originAgain.bytes == originEncoded.bytes,
+            "the decoded source-origin table encodes to the same bytes");
+        bool mapsReadBack = originRead.graphs.size() == originBody.graphs.size();
+        for (std::size_t i = 0; mapsReadBack && i < originBody.graphs.size(); ++i) {
+            mapsReadBack = originRead.graphs[i].nodeOrigins == originBody.graphs[i].nodeOrigins &&
+                           originRead.graphs[i].regionOrigins ==
+                               originBody.graphs[i].regionOrigins &&
+                           originRead.graphs[i].graphOrigin == originBody.graphs[i].graphOrigin;
+        }
+        check(mapsReadBack, "the nodes, regions and graph read their origin indices back unchanged");
+    }
+
     const char *names[] = {"u_twice", "u_quad"};
 
     // A body whose table does not describe its graphs is refused by the loading half, with the
@@ -450,6 +538,151 @@ void checkLoadedGraphs(const std::filesystem::path &root) {
         }
         return first;
     };
+
+    // The reader resolves the body's R1 identities to its own modules' files, materializes the
+    // origin records and binds each node to the id its body origin took.
+    {
+        std::unordered_map<std::string, std::string> targetPaths;
+        for (const auto &module : targetContext->allUserModules()) {
+            if (module != nullptr) {
+                targetPaths.emplace(targetContext->moduleIdentity(*module), module->path());
+            }
+        }
+        std::string restoreWhy;
+        const camel::compile::cache::UnitBodyOriginLookup lookup =
+            [&](std::string_view identity, std::string &path, std::string &content,
+                std::string &detail) -> bool {
+            const auto found = targetPaths.find(std::string(identity));
+            if (found == targetPaths.end()) {
+                detail = "the target context has no module named '" + std::string(identity) + "'";
+                return false;
+            }
+            std::ifstream file(camel::utils::pathFromUtf8(found->second), std::ios::binary);
+            if (!file) {
+                detail = "cannot read '" + found->second + "'";
+                return false;
+            }
+            content.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+            path = found->second;
+            return true;
+        };
+        std::vector<camel::compile::cache::UnitBodyOriginSource> sources;
+        const bool resolved = camel::compile::cache::resolveUnitBodyOriginSources(
+            originRead, lookup, sources, restoreWhy);
+        if (!resolved) {
+            std::cout << "     resolving the body's source files said: " << restoreWhy << '\n';
+        }
+        check(
+            resolved,
+            "every R1 identity in the body resolves to the target context's source file");
+        if (!resolved) {
+            return;
+        }
+        check(
+            camel::compile::cache::preflightUnitBodyOrigins(originRead, sources, restoreWhy),
+            "the body's recorded spans lie inside the target context's source files");
+        std::vector<camel::source::origin_id_t> originIds64;
+        if (!camel::compile::cache::materializeUnitBodyOrigins(
+                originRead, sources, *targetContext->sourceContext(), originIds64, restoreWhy)) {
+            std::cout << "     materializing the body's origins said: " << restoreWhy << '\n';
+        }
+        check(
+            !originIds64.empty() && originIds64.size() == originRead.origins.size() + 1,
+            "the body's origins materialize into the target context, with index 0 unused");
+        std::vector<std::uint32_t> originIds(originIds64.size(), 0);
+        for (std::size_t i = 0; i < originIds64.size(); ++i) {
+            originIds[i] = static_cast<std::uint32_t>(originIds64[i]);
+        }
+
+        camel::runtime::Program &refuseTarget = *targetContext->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult withoutIds =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                originRead, camel::runtime::GraphId{1}, refuseTarget);
+        check(
+            !withoutIds.loaded &&
+                withoutIds.detail.find("which has no id in this process") != std::string::npos,
+            "a body with origins refuses to load without the materialized ids");
+
+        camel::runtime::Program &originTarget = *targetContext->reserveProgram();
+        const camel::compile::cache::UnitBodyLoadResult restored =
+            camel::compile::cache::loadUnitBodyIntoProgram(
+                originRead,
+                camel::runtime::GraphId{1},
+                originTarget,
+                camel::runtime::kInvalidGraphId,
+                {},
+                nullptr,
+                originIds);
+        if (!restored.loaded) {
+            std::cout << "     loading the body's origins said: " << restored.detail << '\n';
+        }
+        check(
+            restored.loaded && restored.graphs.size() == selected.size(),
+            "the body loads with the materialized origin ids");
+
+        bool sameOrigins   = restored.loaded && restored.graphs.size() == selected.size();
+        bool samePositions = sameOrigins;
+        bool hasSource     = false;
+        const camel::source::SourceContext &fromSource = *context->sourceContext();
+        const camel::source::SourceContext &toSource   = *targetContext->sourceContext();
+        for (std::size_t i = 0; sameOrigins && i < selected.size(); ++i) {
+            const camel::runtime::GCGraph &fromGraph = *selected[i];
+            const camel::runtime::GCGraph &toGraph   = *restored.graphs[i];
+            sameOrigins = sameOrigins && fromGraph.nodeCount() == toGraph.nodeCount();
+            for (std::size_t ref = 0;
+                 sameOrigins && ref < static_cast<std::size_t>(fromGraph.nodeCount());
+                 ++ref) {
+                const auto node     = static_cast<camel::runtime::gc_node_ref_t>(ref);
+                const auto body     = static_cast<std::size_t>(ref);
+                const auto local    = originRead.graphs[i].nodeOrigins.at(body);
+                const auto expected = local == 0 ? std::uint64_t{0}
+                                                 : static_cast<std::uint64_t>(originIds[local]);
+                const auto actual   = toGraph.nodeOrigin(node);
+                sameOrigins = sameOrigins && actual == expected;
+                const auto fromOriginId =
+                    static_cast<camel::source::origin_id_t>(fromGraph.nodeOrigin(node));
+                if (fromOriginId == camel::source::kInvalidOriginId) {
+                    continue;
+                }
+                hasSource = true;
+                sameOrigins = sameOrigins && local != 0 && actual != 0;
+                const camel::source::OriginRecord *fromOrigin = fromSource.origin(fromOriginId);
+                const camel::source::OriginRecord *toOrigin =
+                    toSource.origin(static_cast<camel::source::origin_id_t>(actual));
+                const camel::source::SourceSpan *fromSpan =
+                    fromOrigin == nullptr ? nullptr : fromSource.span(fromOrigin->primarySpan);
+                const camel::source::SourceSpan *toSpan =
+                    toOrigin == nullptr ? nullptr : toSource.span(toOrigin->primarySpan);
+                if (fromOrigin == nullptr || toOrigin == nullptr) {
+                    samePositions = false;
+                    continue;
+                }
+                const bool fromHasSpan =
+                    fromOrigin->primarySpan != camel::source::kInvalidSpanId;
+                const bool toHasSpan = toOrigin->primarySpan != camel::source::kInvalidSpanId;
+                if (!fromHasSpan || !toHasSpan) {
+                    samePositions = samePositions && !fromHasSpan && !toHasSpan;
+                    continue;
+                }
+                const camel::source::SourceFile *fromFile =
+                    fromSpan == nullptr ? nullptr : fromSource.sourceFile(fromSpan->fileId);
+                const camel::source::SourceFile *toFile =
+                    toSpan == nullptr ? nullptr : toSource.sourceFile(toSpan->fileId);
+                samePositions = samePositions && fromSpan != nullptr && toSpan != nullptr &&
+                                fromFile != nullptr && toFile != nullptr &&
+                                fromSpan->startOffset == toSpan->startOffset &&
+                                fromSpan->endOffset == toSpan->endOffset &&
+                                fromFile->path == toFile->path;
+            }
+        }
+        check(hasSource, "the unit's graphs have nodes with source origins");
+        check(
+            sameOrigins,
+            "every restored node origin is the id materialized for its body origin");
+        check(
+            samePositions,
+            "every restored node origin keeps its source file, start and end");
+    }
 
     camel::compile::cache::LoadedUnits loadedUnits;
     const camel::runtime::GraphId rootId = targetProgram.root()->id();

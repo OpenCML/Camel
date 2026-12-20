@@ -80,10 +80,18 @@ struct UnitBodyLoadResult {
 /// table describes. A named type with no resolver, or one the resolver cannot find, refuses the
 /// load: the blocks cannot be rebuilt from a type the reader does not hold, and guessing one would
 /// make a cached graph mean something else.
+///
+/// `originIds` is the body's source-origin table materialized in this process: index 0 is no
+/// origin and `originIds[i]` is the origin id of the body's origin `i`, as
+/// `materializeUnitBodyOrigins` returns it. A graph block carries no node origins, so a load with
+/// `originIds` binds each node's and region's body-origin index to the id here; a load of a body
+/// with an origin table and no ids refuses a graph whose origins name a record. A body with no
+/// origins can be loaded with no ids as before.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
-    const camel::core::type::StableTypeContext *typeContext            = nullptr);
+    const camel::core::type::StableTypeContext *typeContext            = nullptr,
+    std::span<const std::uint32_t> originIds                           = {});
 
 } // namespace camel::compile::cache

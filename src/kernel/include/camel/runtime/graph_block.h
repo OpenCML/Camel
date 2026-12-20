@@ -138,6 +138,16 @@ struct GraphBlockLoadContext {
     /// for the id-collision check; the load's `id`, `refs`, `resolveLocal` and `unitRoot` must
     /// still be shaped like the real load's.
     bool preflightOnly = false;
+    /// True when this load carries the unit body's source origins (version 6). The block itself
+    /// is origin-free; `nodeOrigins` has one body-origin index per node and `regionOrigins` one
+    /// per region, in the block's order. An index is 0 for no origin or 1..n naming `originIds`,
+    /// which maps a body-origin index to the origin id this process gave that record. When this
+    /// is true the two arrays must have exactly the block's node and region counts; when it is
+    /// false the block loads as before (no node origins, region origins as the block wrote them).
+    bool originsFromBody = false;
+    std::span<const std::uint32_t> originIds;
+    std::span<const std::uint32_t> nodeOrigins;
+    std::span<const std::uint32_t> regionOrigins;
 };
 
 /// A graph bound into the target program, or the reason none was bound.

@@ -5567,6 +5567,9 @@ f87e6a03a8933a4d ok test/cases/runtime/timed/measured_call.cml
 5274076502ce49e5 ok test/cases/tools/arrangeable_fill_access.cml
 145f4411a9523543 ok test/cases/tools/debugger/fixtures/branch.cml
 93a3ea39f7724dcf ok test/cases/tools/debugger/fixtures/broken.cml
+f237d03f2d624723 ok test/cases/tools/debugger/fixtures/cache_origins.cml
+702370f13dd01870 ok test/cases/tools/debugger/fixtures/cache_origins_fault.cml
+cf94722575bf0639 ok test/cases/tools/debugger/fixtures/cache_origins_lib.cml
 19ce201960d77a26 ok test/cases/tools/debugger/fixtures/calls.cml
 7b8e2f9a75c959f7 ok test/cases/tools/debugger/fixtures/closures.cml
 605c622f1da543cf ok test/cases/tools/debugger/fixtures/exit_code.cml

@@ -37,7 +37,8 @@ UnitBodyLoadResult refuse(std::string detail) {
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, Program &program, GraphId unitRoot,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees,
-    const camel::core::type::StableTypeContext *typeContext) {
+    const camel::core::type::StableTypeContext *typeContext,
+    std::span<const std::uint32_t> originIds) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -200,6 +201,13 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
         context.unitRoot            = unitRoot;
         context.typeTable =
             std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
+        // A body with an origin table carries origin maps for its graphs; a body written before
+        // the table existed has none and keeps the graph format's origin-free load. A caller that
+        // passes ids for a body with no origins still binds the empty maps.
+        context.originsFromBody     = !body.origins.empty() || !originIds.empty();
+        context.originIds           = originIds;
+        context.nodeOrigins         = body.graphs[i].nodeOrigins;
+        context.regionOrigins       = body.graphs[i].regionOrigins;
         const GraphBlockLoad loaded = camel::runtime::loadGraphBlock(body.graphs[i].block, context);
         if (!loaded.loaded) {
             return refuse(std::format("the body's graph {}: {}", i, loaded.detail));

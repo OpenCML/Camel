@@ -1,0 +1,9 @@
+export func twice(x: int) => int {
+    let doubled = x + x // mark:twice
+    let share = 100 / x // mark:div
+    return doubled + share
+}
+
+export func addone(x: int) => int {
+    return x + 1 // mark:addone
+}

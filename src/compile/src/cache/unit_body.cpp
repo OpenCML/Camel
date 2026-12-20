@@ -14,6 +14,7 @@
 #include "camel/compile/cache/unit_body.h"
 
 #include "camel/compile/cache/unit_interface.h"
+#include "camel/core/source/manager.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -25,6 +26,12 @@ namespace {
 
 void putU32(std::string &bytes, std::uint32_t value) {
     for (int shift = 0; shift < 32; shift += 8) {
+        bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
+    }
+}
+
+void putU64(std::string &bytes, std::uint64_t value) {
+    for (int shift = 0; shift < 64; shift += 8) {
         bytes.push_back(static_cast<char>((value >> shift) & 0xFFu));
     }
 }
@@ -48,6 +55,17 @@ class Cursor {
         value = 0;
         for (int shift = 0; shift < 32; shift += 8) {
             value |= static_cast<std::uint32_t>(static_cast<unsigned char>(bytes_[at_++])) << shift;
+        }
+        return true;
+    }
+
+    bool u64(std::uint64_t &value) {
+        if (bytes_.size() - at_ < 8) {
+            return false;
+        }
+        value = 0;
+        for (int shift = 0; shift < 64; shift += 8) {
+            value |= static_cast<std::uint64_t>(static_cast<unsigned char>(bytes_[at_++])) << shift;
         }
         return true;
     }
@@ -94,6 +112,53 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
         if (body.typeTable[index].empty()) {
             detail = "type table entry " + std::to_string(index + 1) + " is empty";
             return false;
+        }
+    }
+    if (body.origins.size() > kCountCeiling) {
+        detail = "the body holds more source origins than this format counts";
+        return false;
+    }
+    for (std::size_t index = 0; index < body.origins.size(); ++index) {
+        const UnitBodyOrigin &origin = body.origins[index];
+        const std::string where      = "source origin " + std::to_string(index + 1);
+        if (origin.source.empty()) {
+            if (origin.startOffset != 0 || origin.endOffset != 0) {
+                detail = where + " has no source identity and a non-empty span";
+                return false;
+            }
+        } else {
+            if (origin.source.front() != '@') {
+                detail = where + " names its file '" + origin.source +
+                         "', which is not an R1 root-relative identity";
+                return false;
+            }
+            if (origin.startOffset > origin.endOffset) {
+                detail = where + " has a span that ends before it starts";
+                return false;
+            }
+        }
+        if (origin.stage > static_cast<std::uint32_t>(camel::source::OriginStage::Synthetic) ||
+            origin.kind > static_cast<std::uint32_t>(camel::source::OriginKind::Synthetic)) {
+            detail = where + " names a stage or kind this format does not know";
+            return false;
+        }
+        if (origin.parent > index) {
+            detail = where + " names its parent as origin " + std::to_string(origin.parent) +
+                     ", and origins are stored in dependency order (its own index is " +
+                     std::to_string(index + 1) + ")";
+            return false;
+        }
+        if (origin.inputs.size() > kCountCeiling) {
+            detail = where + " has more inputs than this format counts";
+            return false;
+        }
+        for (const std::uint32_t input : origin.inputs) {
+            if (input == 0 || input > index) {
+                detail = where + " names input origin " + std::to_string(input) +
+                         ", and origins are stored in dependency order (its own index is " +
+                         std::to_string(index + 1) + ")";
+                return false;
+            }
         }
     }
     if (!body.graphs.empty() && body.segmentCount == 0) {
@@ -158,6 +223,34 @@ bool checkUnit(const UnitBody &body, std::string &detail) {
                 }
             }
         }
+        if (graph.nodeOrigins.size() > kCountCeiling ||
+            graph.regionOrigins.size() > kCountCeiling) {
+            detail = "graph " + std::to_string(graph.localId) +
+                     " has more origin entries than this format counts";
+            return false;
+        }
+        const auto checkOriginIndex = [&](std::uint32_t origin, const char *what) -> bool {
+            if (origin > body.origins.size()) {
+                detail = "graph " + std::to_string(graph.localId) + "'s " + what +
+                         " names origin " + std::to_string(origin) + ", and the body holds " +
+                         std::to_string(body.origins.size());
+                return false;
+            }
+            return true;
+        };
+        for (const std::uint32_t origin : graph.nodeOrigins) {
+            if (!checkOriginIndex(origin, "node")) {
+                return false;
+            }
+        }
+        for (const std::uint32_t origin : graph.regionOrigins) {
+            if (!checkOriginIndex(origin, "region")) {
+                return false;
+            }
+        }
+        if (!checkOriginIndex(graph.graphOrigin, "graph")) {
+            return false;
+        }
     }
     return true;
 }
@@ -181,6 +274,21 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
     for (const std::string &entry : body.typeTable) {
         putString(bytes, entry);
     }
+    putU32(bytes, static_cast<std::uint32_t>(body.origins.size()));
+    for (const UnitBodyOrigin &origin : body.origins) {
+        putString(bytes, origin.source);
+        putU64(bytes, origin.startOffset);
+        putU64(bytes, origin.endOffset);
+        putU32(bytes, origin.parent);
+        putU32(bytes, origin.stage);
+        putU32(bytes, origin.kind);
+        putU32(bytes, origin.synthetic ? 1u : 0u);
+        putString(bytes, origin.label);
+        putU32(bytes, static_cast<std::uint32_t>(origin.inputs.size()));
+        for (const std::uint32_t input : origin.inputs) {
+            putU32(bytes, input);
+        }
+    }
     for (const UnitBodyGraph &graph : body.graphs) {
         putU32(bytes, graph.localId);
         putU32(bytes, graph.segment);
@@ -191,6 +299,15 @@ UnitBodyEncoding encodeUnitBody(const UnitBody &body) {
             putU32(bytes, callee.localId);
             putString(bytes, callee.moduleKey);
         }
+        putU32(bytes, static_cast<std::uint32_t>(graph.nodeOrigins.size()));
+        for (const std::uint32_t origin : graph.nodeOrigins) {
+            putU32(bytes, origin);
+        }
+        putU32(bytes, static_cast<std::uint32_t>(graph.regionOrigins.size()));
+        for (const std::uint32_t origin : graph.regionOrigins) {
+            putU32(bytes, origin);
+        }
+        putU32(bytes, graph.graphOrigin);
     }
     answer.encoded = true;
     return answer;
@@ -247,6 +364,55 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
             return false;
         }
     }
+    std::uint32_t originCount = 0;
+    if (!cursor.u32(originCount)) {
+        detail = "the body ends before its source origin count";
+        return false;
+    }
+    if (originCount > kCountCeiling) {
+        detail = "the body counts " + std::to_string(originCount) + " source origins";
+        return false;
+    }
+    body.origins.resize(originCount);
+    for (std::uint32_t index = 0; index < originCount; ++index) {
+        UnitBodyOrigin &origin = body.origins[index];
+        if (!cursor.text(origin.source) || !cursor.u64(origin.startOffset) ||
+            !cursor.u64(origin.endOffset)) {
+            detail = "the body ends inside source origin " + std::to_string(index + 1);
+            return false;
+        }
+        std::uint32_t synthetic = 0;
+        if (!cursor.u32(origin.parent) || !cursor.u32(origin.stage) || !cursor.u32(origin.kind) ||
+            !cursor.u32(synthetic) || !cursor.text(origin.label)) {
+            detail = "the body ends inside source origin " + std::to_string(index + 1);
+            return false;
+        }
+        if (synthetic > 1) {
+            detail = "source origin " + std::to_string(index + 1) + " says " +
+                     std::to_string(synthetic) + ", and an origin is synthetic or it is not";
+            return false;
+        }
+        origin.synthetic         = synthetic == 1;
+        std::uint32_t inputCount = 0;
+        if (!cursor.u32(inputCount)) {
+            detail =
+                "the body ends before source origin " + std::to_string(index + 1) + "'s inputs";
+            return false;
+        }
+        if (inputCount > kCountCeiling) {
+            detail = "source origin " + std::to_string(index + 1) + " counts " +
+                     std::to_string(inputCount) + " inputs";
+            return false;
+        }
+        origin.inputs.resize(inputCount);
+        for (std::uint32_t &input : origin.inputs) {
+            if (!cursor.u32(input)) {
+                detail =
+                    "the body ends inside source origin " + std::to_string(index + 1) + "'s inputs";
+                return false;
+            }
+        }
+    }
     body.graphs.resize(graphCount);
     for (std::uint32_t index = 0; index < graphCount; ++index) {
         UnitBodyGraph &graph = body.graphs[index];
@@ -282,6 +448,45 @@ bool decodeUnitBody(std::string_view bytes, UnitBody &body, std::string &detail)
                 return false;
             }
             callee.external = external == 1;
+        }
+        std::uint32_t nodeOriginCount = 0;
+        if (!cursor.u32(nodeOriginCount)) {
+            detail = "the body ends before graph " + std::to_string(index) + "'s node origins";
+            return false;
+        }
+        if (nodeOriginCount > kCountCeiling) {
+            detail = "graph " + std::to_string(index) + " counts " +
+                     std::to_string(nodeOriginCount) + " node origins";
+            return false;
+        }
+        graph.nodeOrigins.resize(nodeOriginCount);
+        for (std::uint32_t &origin : graph.nodeOrigins) {
+            if (!cursor.u32(origin)) {
+                detail = "the body ends inside graph " + std::to_string(index) + "'s node origins";
+                return false;
+            }
+        }
+        std::uint32_t regionOriginCount = 0;
+        if (!cursor.u32(regionOriginCount)) {
+            detail = "the body ends before graph " + std::to_string(index) + "'s region origins";
+            return false;
+        }
+        if (regionOriginCount > kCountCeiling) {
+            detail = "graph " + std::to_string(index) + " counts " +
+                     std::to_string(regionOriginCount) + " region origins";
+            return false;
+        }
+        graph.regionOrigins.resize(regionOriginCount);
+        for (std::uint32_t &origin : graph.regionOrigins) {
+            if (!cursor.u32(origin)) {
+                detail =
+                    "the body ends inside graph " + std::to_string(index) + "'s region origins";
+                return false;
+            }
+        }
+        if (!cursor.u32(graph.graphOrigin)) {
+            detail = "the body ends before graph " + std::to_string(index) + "'s graph origin";
+            return false;
         }
     }
     if (!cursor.atEnd()) {

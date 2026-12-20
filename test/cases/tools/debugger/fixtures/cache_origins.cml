@@ -1,0 +1,7 @@
+import cache_origins_lib
+
+func main() sync {
+    let a = cache_origins_lib::twice(21) // mark:call
+    let b = cache_origins_lib::addone(41) // mark:add
+    println(a + b) // mark:print
+}
