@@ -10,129 +10,17 @@
 # shortening it. The promotion groups a row as `<plan>/<entry>` (`caseOf`); a shortened entry
 # answers for no case -- promotion 297's unitcache row was refused as unowned for exactly that.
 #
-# Measured tip 31794d669b (reading 2026-12-19-promotion-292): 19 new reds, 0 new crashes.
-# 17 of the 19 are one defect introduced when the two fact stores got one shared kind directory
-# (dc7759cdce, 04e386044d in the 292 lane kernel-slim): the directory record was given a moved key,
-# so every FACT line prints an empty `kind`, and `--fact <framework kind>` is routed to the older
-# store by its findKind and prints nothing. Owned by C-1216-229; the fix is a Release lane from the
-# next landing. The other 2 are C-1216-225 (compiled region reread after kernel-slim's tiles move);
-# its fix (X2) is in the next batch.
-modules.graph_facts	inspect_facts	C-1216-229
+# Promotion 300 (2026-12-20 08:29, tip e946f2f610, reading 2026-12-20-promotion-300): 177 reds and
+# 2 carried unread in the table, 5 known taken in, 0 new reds, 0 new crashes. Every row this table
+# carried through the 292-299 readings is green in 300 except the one case below: the 17 facts reds
+# of C-1216-229 (16 of them green by 298), C-1216-225's 2 tiles reds, C-1216-240's 3, C-1216-244's
+# 2, C-1216-245's 1, C-1216-246's 1, C-1216-248's 1, C-1216-252's 1, C-1216-255's 1 and
+# C-1216-256's 1 turned green in batches 20-26. Their rows were removed here so a later reading does
+# not carry a red on the strength of a card whose case is green; each reading, its card and its
+# ruling are in the 10:00 coordinator report (internal/reports/2026-12-20-coordinator.cn.md) and in
+# the git history of this file.
+#
+# Carried unread from the 292 baseline through 299 and 300 (the reading did not read this case;
+# its row is carried from the baseline): still owned by C-1216-229. Remove this row once a reading
+# reads the case and it is green.
 tools.facts	facts.inspect_both_libraries	C-1216-229
-tools.facts	facts.inspect_kind_by_name	C-1216-229
-tools.facts	facts.the_kind_list_is_one_set_in_one_order	C-1216-229
-tools.program_facts	program_facts.constant_value	C-1216-229
-tools.program_facts	program_facts.escaping_value	C-1216-229
-tools.program_facts	program_facts.kind_by_name_calls	C-1216-229
-tools.program_facts	program_facts.kind_by_name_moved	C-1216-229
-tools.program_facts	program_facts.kind_by_name_targets	C-1216-229
-tools.program_facts	program_facts.known_targets	C-1216-229
-tools.program_facts	program_facts.range_integer_ops	C-1216-229
-tools.program_facts	program_facts.range_kind_by_name	C-1216-229
-tools.program_facts	program_facts.range_narrowing	C-1216-229
-tools.program_facts	program_facts.range_value	C-1216-229
-tools.program_facts	program_facts.range_value_elements	C-1216-229
-tools.program_facts	program_facts.range_widen	C-1216-229
-tools.program_facts	program_facts.shape_value	C-1216-229
-modules.tiles	compiled_region_i64_leaf_reads_back	C-1216-225
-modules.tiles	compiled_region_invalidation_and_ownership	C-1216-225
-# Measured tip df596dd04aaf (reading 2026-12-19-promotion-293): 4 new reds, 0 new crashes.
-# 3 are the tiles census, lowered matmul gradient and native host addition entries:
-# `TILES_OPERATOR_DECLARATION std:op/cast undeclared major=-1`, the expected lowered result line,
-# and the native call / store counts. Triage: a regression, not a changed expectation -- C-1216-221's
-# one fact store (4dba64c6d1, merged at d92dc5a130) matches facts by graph object, and tiles wrote
-# these three facts before `commit`, so reads after it see none. Owned by C-1216-240; the fix is
-# code in tiles plus the commit handing back the graphs it rewrote, not an expectation update.
-# The 4th, `tools.facts/facts.inspect_one_library`, is the renamed C-1216-229 red
-# (`facts.inspect_both_libraries`, renamed by 221; a moved entry). The red comparison is by name,
-# so the old name stays an unread red and the new name needs its own row for the same card.
-modules.tiles	argmax_axis_scope_reasons	C-1216-240
-modules.tiles	matmul_relu_gradient_lowering	C-1216-240
-modules.tiles	native_host_addition	C-1216-240
-tools.facts	facts.inspect_one_library	C-1216-229
-# Measured tip cf0d2869f956 (reading 2026-12-20-promotion-294): 8 new reds, 0 new crashes.
-# All 8 are two entries of modules.json_value across four backends: the tests expect the
-# ConstantExpressionFaults warning a static operator fold used to emit when its kernel faults,
-# and the roll-back of a failed application (1c1907ea33) stops emitting it on that path by
-# ruling. Owned by C-1216-244; the fix restores the warning on that fault path (tests unchanged), by D-1220-9.
-modules.json_value	json.decode_as.no_document	C-1216-244
-modules.json_value	json.kind.no_document	C-1216-244
-# Measured tip b8c5d3710dda (reading 2026-12-20-promotion-295): 1 new red, 0 new crashes.
-# `opt.pass_params/declaration.guard_script` runs `test/tools/check-pass-declarations.mjs` and
-# fails on `test/passes/test/tiles_region_test_pass.cpp: 3 pass parameter entries, the guard
-# knows 2; a module pass's parameters must not grow in C++`. The third entry is `content_guard`,
-# added for `modules.tiles_content_guard/content_change_drops_region_facts` by C-1216-240
-# (merged at 1b864621d0, batch 12), which grew the test-only pass's C++ parameter list; the
-# guard's pinned gap (CPP_PARAMETERS, 2) was not raised with it. Owned by C-1216-245: either
-# raise the pinned gap to 3 on purpose or move the knob out of the C++ parameter list; the 295
-# publish goes with this card, and the red was already on the tip before it.
-opt.pass_params	declaration.guard_script	C-1216-245
-# Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297): 1 new red, 0 new crashes.
-# `tools.unitcache/tools.unitcache.body_bytes_survive_a_write_and_a_read` (the entry carries the plan
-# prefix here) writes a unit body with one version byte
-# (`kBodyVersion` 3 -> 4, from the tangent-tuple type identity change 552911d93f, the A slice of
-# 222 B, merged at e0f00ef7b5, batch 16) and compares the bytes with an expected hash that is still
-# the version-3 one (a525fa4c...; version 4 hashes to 50bf9ecb...). The C3 reading before A was
-# version 3, and A's three named reading sets did not include tools.unitcache, so neither named set
-# saw it. Owned by C-1216-246: update the plan's expected hash and description to version 4 and run
-# tools.unitcache; test-only, the version is the compiled-in one A brought.
-tools.unitcache	tools.unitcache.body_bytes_survive_a_write_and_a_read	C-1216-246
-# Measured tip 0552cbe88aa7 (reading 2026-12-20-promotion-297), the other new red: 0 new crashes.
-# `compile.tags/place.values` runs `place_value.cml` (imports tiles; prints host.kind and host.index,
-# tiles::gpu(2).kind and tiles::gpu(2).index; expects `std.host|0|tiles.gpu|2`) and fails at run time
-# with RuntimeDiag::PassInternalError: `ACCS reads member 0 of the struct in slot 1, and the slot
-# holds no value: the frame this run was given has nothing written there ... in FastVM`; exit 1,
-# stdout empty, 55.9 ms. Green at 9f0408a122 (296). `host` is prelude's top-level `let host: Place`
-# and batch 16 is the only change since 296 that touches top-level value graphs: C3 10d4fc62f4
-# (merged d2defc7fe5) rewrote buildTopLevelValue / topLevelValues_ / isTopLevelGraph and the
-# top-level remapping and added the value-library cases (module_cache_unit_root/use_two_value_libs);
-# A 552911d93f does not touch top-level value graphs (function-type identity, jvp/lift_shape, unit
-# body version). Owned by C-1216-248: make a read of a module top-level value (prelude `host`,
-# tiles value library) carry its value into the run frame; compile.tags/place.values green and the
-# module_cache top-level value cases green, 0 new red, 0 crash. The 297 publish goes with this card.
-compile.tags	place.values	C-1216-248
-# Measured tip db4d4d25d6 (reading 2026-12-20-promotion-298, batch 21 C3): 1 new red, 0 new crashes.
-# `mm.writings/rules.from_functions` asserts the root graph encoder reserve it prints (`RULES budget
-# publishes=544 declares=688`) and read `publishes=552 declares=696` (+8/+8, difference still 144).
-# The only src change since 297 is batch 21 (C3 4 files): program.cpp builds the prelude's top values
-# before root assembly, so the prelude top value `host` (src/stdlib/prelude.cml:48) joins the
-# root's static tuple (one 8-byte tuple header) and the reserve the test reads grows by 8; the
-# same test moved 536/680 -> 544/688 once before (C-1216-67, value
-# representation V2) after its +8 was verified and the expectation updated (not weakened). Owned by
-# C-1216-252: verify the +8 comes from that assembly and update the expectation, or fix the reserve.
-# Two 297 new reds vanished (compile.tags/place.values, tools.unitcache body bytes); unread 2 carried.
-# The 298 publish goes with this card.
-mm.writings	rules.from_functions	C-1216-252
-# Measured tip ffc673bea5 (reading 2026-12-20-promotion-299, batches 22-24: 239, 252, S1-3): 1 new red, 0 new crashes.
-# `compile.fold_calls/fold_calls.not_evaluable` asserts the build-time diagnostic names `first_of_list`
-# with "does not read"; after 239's evaluator (builder_when.cpp, closure/function-value support) enters
-# the body, it stops at the local function value call `step(1)` and prints "The call of 'step' cannot
-# be evaluated at build time: it calls 'step', which this build-time evaluation cannot read: no
-# function of that name is declared here" (SemanticDiag::FoldCallNotEvaluable, line 17, exit 1). The
-# callee is a local function value, not an undeclared name; the expected message is gone. The plan
-# desc still says `first_of_list` holds an array (the case holds a function literal). Owned by
-# C-1216-255: report a local function value callee as such (or the body-level refusal) and update the
-# plan's expectation and desc without weakening the assertion. The 299 publish goes with this card.
-# Decision D-1220-48 (07:5x): the fix is not a message change. Per principle 6.5 a call to a known
-# function value is a pure computation with known inputs, so the evaluator folds it through the
-# closure value (first_of_list() -> 2, t.[2] = 30). The old case becomes a positive (compiles,
-# result 30); a new negative case (callee from a runtime argument or a read resource) keeps
-# FoldCallNotEvaluable and names the call and the construct it stopped at.
-compile.fold_calls	fold_calls.not_evaluable	C-1216-255
-# R1's fourth reading (2026-12-20 07:44, tip 1718b31d65, base ffc673bea5) has 180 reds: the 179 of the
-# 299 table plus `runtime.range_function_value/range_function_value.element`; `modules.module_manifest/
-# cache.rows` is green after the expectation fix (sixth commit), `tools.facts` is the one carried
-# unread, no vanished, no crash. The range case fails on prl on any build: reproducing it directly
-# on the 299 install gives 6/6 failures, and the non-inlined GIR is byte-identical between the 299 and
-# R1 installs, so R1 changed nothing here.
-# Root cause (D-1220-51, which retracts D-1220-49 for this case): `prelude.cml` map/filter are `each`
-# (commit 5b158c89e2, 12-09), and principle 3.6 line 219 says a program that writes `each` accepts its
-# nondeterminism; EACH rounds have no dependence edge, so the print order inside the element function
-# is not specified. prl interleaving them is language-allowed; making prl run effectful EACH in index
-# order would add an order the program gave up. The fix is the test, owned by C-1216-256: ordered
-# prints use `foreach` (LOOP) or move outside the map and read results; if the case is about the
-# effect in a map body, compare one print per round (sorted or counted), with the same handling for
-# all three backends before the compare; `same True` stays as specified.
-# `docs/design-principles.cn.md:217` ("map/filter require pure") conflicts with 5b158c89e2; that is
-# a separate card, C-1216-257, owned by the project owner.
-runtime.range_function_value	range_function_value.element	C-1216-256
