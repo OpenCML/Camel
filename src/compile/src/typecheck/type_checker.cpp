@@ -4639,7 +4639,18 @@ struct TypeChecker::Impl {
             walk(node->at(0), Place{});
             Type *subjectType      = recordedTypeOf(node->at(0));
             Type *matchSubjectType = subjectType;
-            if (subjectType != nullptr && isConcrete(subjectType) &&
+            // The builder reopens a narrowed name's match only when the match writes a `case
+            // null`: a match without one is the ordinary match on the `T`.
+            bool nullCase = false;
+            for (size_t i = 1; i < node->size(); ++i) {
+                const gct::node_ptr_t &caseNode = node->at(i);
+                if (caseNode != nullptr && caseNode->caseType() == gct::CaseType::Value &&
+                    caseNode->size() > 0 && isNullLiteral(caseNode->at(0))) {
+                    nullCase = true;
+                    break;
+                }
+            }
+            if (nullCase && subjectType != nullptr && isConcrete(subjectType) &&
                 subjectType->code() != TypeCode::Void &&
                 camel::core::type::asTagged(subjectType) == nullptr &&
                 isNarrowedValue(node->at(0))) {
