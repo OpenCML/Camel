@@ -31,6 +31,18 @@ import { CUDA_DEVICE_ORDER, PCI_BUS_ID, chooseFreeDevice } from './free-device.m
 import { RUN_DIRS_KEPT, SCRATCH_DIR, caseTextFiles, formatRetention, pruneRunnerOutput, runnerOutputPath } from './runner-output.mjs'
 import { judgeTree, markChildrenNested, readTreeState, readTreeStateAsync, startTreeWatch, treeGuardRole } from './tree-guard.mjs'
 import { argProblems } from './cli-arg-domains.mjs'
+import {
+    GC_MODES,
+    GC_REASONS,
+    INFORMATION_SUBCOMMANDS,
+    classifyGcTest,
+    formatGcAttribution,
+    gcModeBuildRefusal,
+    gcModeRefusal,
+    gcModeSummaryLine,
+    parseGcCountsReports,
+    rewriteGcArgs,
+} from './gc-mode.mjs'
 import { tierAccountingLine, tierAccountingProblems } from './tier-accounting.mjs'
 import { buildReadRecord, measuredAtOf, writeReadRecord } from '../../scripts/lib/read-record.mjs'
 import { defaultBackend } from '../../scripts/lib/plan-scope.mjs'
@@ -1828,6 +1840,7 @@ const KNOWN_ARGV = [
     '--update-golden  (rewrites the snapshot of every entry the run starts: with no --entry that is every entry of the named plans)',
     '--entry <name or plan/name, * wildcard>  (repeatable; only these entries run, so only their goldens are written; a pattern that names no entry refuses the run with the entries nearest to it, and one that names an entry of another layer refuses with the layer and the --tier that reads it)',
     '--compile-only',
+    '--gc-mode counts|count  (whole-layer GC setting: `counts` adds --gc-check counts and needs the Debug build; `count` sets the collector to Count; there is no combined mode)',
     '--list-known',
     '--list-cases',
     '--print-time-sensitive',
@@ -1866,6 +1879,10 @@ function parseArgs(argv) {
         // decides (`out/<build>`); with one, it is this binary, its root is every child's
         // `CAMEL_HOME`, and `--build` only still selects the layer the run addresses.
         camel: null,
+        // `--gc-mode counts|count`: one whole-layer GC setting for every ordinary case the selection
+        // can rewrite. There is no combined mode: the collector's Count mode returns before the
+        // mismatch report, so a run asking for both would print no report and read as clean.
+        gcMode: null,
         // `--jobs` defaults to the processor count: one test per core, no more. `--jobs 1` gives
         // exactly the historical serial execution, which is how the runner's own self-test
         // compares parallel output with serial output.
@@ -1923,7 +1940,13 @@ function parseArgs(argv) {
     }
     for (let i = 0; i < argv.length; i++) {
         const arg = argv[i]
-        if (arg === '--relevance-order') {
+        if (arg === '--gc-mode' || arg.startsWith('--gc-mode=')) {
+            const raw = arg === '--gc-mode' ? argv[++i] : arg.slice('--gc-mode='.length)
+            if (!GC_MODES.includes(raw)) {
+                throw argvRefusal(`--gc-mode must be counts or count, got '${raw ?? ''}' (there is no both: Count mode returns before the counts report)`)
+            }
+            options.gcMode = raw
+        } else if (arg === '--relevance-order') {
             options.relevanceOrder = true
         } else if (arg === '--approved-by' || arg.startsWith('--approved-by=')) {
             const raw = arg === '--approved-by' ? argv[++i] : arg.slice('--approved-by='.length)
@@ -3553,6 +3576,82 @@ function entryCasePath(test) {
     return test.__planPath
 }
 
+// The static expansion the GC selection reads. It uses the same `expandArgs` and the same words
+// `runOneTest` puts in the scope; the scratch path is a placeholder because no case has run yet and
+// the GC setting lives before the case, not inside a scratch URL.
+function gcSelectionScope(test, sharedVars, casePath) {
+    const scope = {
+        ...sharedVars,
+        case: casePath,
+        test_tmp: 'tmp/test/run-gc-mode',
+        cores: String(test.cores ?? 1),
+    }
+    if (test.__backend) {
+        const passes = sharedVars[`run_${test.__backend}`]
+        if (passes !== undefined) scope.backend = passes
+    }
+    return scope
+}
+
+// Marks every selected entry the GC switch may rewrite and reports why the rest were left out. Build
+// skips keep their own count even when another reason also names the entry: the reading's coverage
+// needs to say how many selected build=[...] entries this build never started.
+function prepareGcMode(plans, options, sharedVars) {
+    const stats = {
+        selected: 0,
+        injected: 0,
+        excluded: 0,
+        buildSkipped: 0,
+        byReason: Object.fromEntries(GC_REASONS.map((reason) => [reason, 0])),
+    }
+    for (const plan of plans) {
+        for (const test of plan.tests) {
+            stats.selected += 1
+            const casePath = entryCasePath(test)
+            let reason = null
+            let expanded
+            let buildSkipped = false
+            try {
+                expanded = expandArgs(test.args || [], gcSelectionScope(test, sharedVars, casePath))
+            } catch {
+                reason = 'unparsed'
+            }
+            try {
+                buildSkipped = buildAnswer(test, options) !== null
+            } catch {
+                // The build answer is the run's own later question; a failure to ask it here leaves
+                // the entry to the build-skip path rather than turning the header into a crash.
+                buildSkipped = false
+            }
+            if (buildSkipped) stats.buildSkipped += 1
+            if (reason === null) {
+                const problems = argProblems(test.args || [])
+                const gcRefusal = problems.some((problem) => problem.option === '--gc' || problem.option === '--gc-check')
+                reason = classifyGcTest({
+                    mode: options.gcMode,
+                    tool: test.tool,
+                    kind: test.kind,
+                    knownFail: Boolean(test.__knownFail),
+                    sweep: test.sweep,
+                    buildSkipped,
+                    gcRefusal,
+                    args: expanded,
+                    casePath,
+                })
+            }
+            const apply = reason === null
+            test.__gcModeApply = apply
+            if (apply) {
+                stats.injected += 1
+            } else {
+                stats.excluded += 1
+                stats.byReason[reason] += 1
+            }
+        }
+    }
+    return stats
+}
+
 function missingArtifactResult(casePath, missing) {
     return runnerErrorResult(
         casePath,
@@ -4431,7 +4530,17 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
         }
         scope.backend = passes
     }
-    const args = expandArgs(test.args || [], scope)
+    let args = expandArgs(test.args || [], scope)
+    // The whole-layer GC switch is written into the expanded line where the case is, not into the
+    // plan: this is the same command line the entry would have run, with its GC words merged and
+    // the mode word last. A case left out by the selection is never marked for this.
+    if (test.__gcModeApply) {
+        const rewritten = rewriteGcArgs(args, casePath, logContext.options.gcMode)
+        if (!rewritten) {
+            throw new Error(`--gc-mode could not place its setting for ${test.name}: the GC words were not before the case`)
+        }
+        args = rewritten
+    }
     // The build's own notice about `std::jit` (see buildHasNoCodeGenerator) is silenced here unless
     // the entry names it in `silenced_warnings`: an entry that compares back ends or asserts that a
     // run says nothing is asking about the program, and the entry that tests the notice itself is
@@ -4513,7 +4622,6 @@ async function runOneTest(test, sharedVars, logContext, scratch, scratchRelative
     // budget: `camel check --diag-format short -t 4 <file>` answers `Error: unknown option '-t'.`
     // and `camel -t 4 check <file>` answers `Error: the subcommand 'check' is written first`, and
     // what such a command answers -- a diagnosis, a token stream -- has no pool in it.
-    const INFORMATION_SUBCOMMANDS = new Set(['docs', 'about', 'zen', 'explain', 'check', 'inspect'])
     const namesThreads = test.threads === 'machine'
         || args.some((word) => word === '-t' || word === '--threads' || /^(?:-t|--threads)=?\d+$/.test(String(word)))
     const runsAProgram = args.length > 0 && !INFORMATION_SUBCOMMANDS.has(String(args[0]))
@@ -7034,6 +7142,16 @@ async function executePlans(plans, options, sharedVars, logDir) {
     // Results by test name, as a serial run had them: a differential test and a back end after
     // the first read the result of the test they compare against.
     const completed = new Map()
+    // The collector's count reports, read from the raw stderr of each injected case after it ends.
+    // A case that ran twice (the timeout retry) contributes both reports; a case that never printed
+    // one is absent here and stays in the injected total, not in a zero.
+    const gcReports = []
+    const recordGcReports = (entry, result) => {
+        if (options.gcMode !== 'counts' || !entry.test.__gcModeApply || !result) return
+        const reports = parseGcCountsReports(result.stderr)
+        if (reports.length === 0) return
+        gcReports.push({ test: `${entry.plan.id}/${entry.test.name}`, reports })
+    }
     const startedAt = performance.now()
     // The test-time cap (`TEST_CAP_MINUTES`): the clock is the first slot taken, so that the build, the
     // queue and the wait for tokens are not test time. `active` is the cases holding a slot now.
@@ -7413,6 +7531,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
                     result = runnerErrorResult(casePath, error && error.message ? error.message : String(error))
                 }
                 clock.validatedAt = performance.now()
+                recordGcReports(entry, result)
                 if (entry.capCut) {
                     // The cap ended this case, so its result is the kill's, not the case's.
                     entry.outcome = cappedOutcome()
@@ -7610,6 +7729,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         } finally {
             leaveInFlight(flight)
         }
+        recordGcReports(entry, result)
         // Both attempts on the case's record: the first attempt's bound and duration, the load the
         // second was taken under. `first_pass` is named as an attempt, so nothing here reads as a
         // field of the case that has two meanings.
@@ -7746,7 +7866,7 @@ async function executePlans(plans, options, sharedVars, logDir) {
         entry.timing.log_write_ms = roundMs(entry.logWriteMs || 0)
         timings.push(entry.timing)
     }
-    return { summary, wallMs: performance.now() - startedAt, timings, stalls, logWindows, startedAt, transcript }
+    return { summary, wallMs: performance.now() - startedAt, timings, stalls, logWindows, startedAt, transcript, gcReports }
 }
 
 async function main() {
@@ -7764,6 +7884,26 @@ async function main() {
         const when = gitOutput(['log', '-1', '--format=%cI']) || 'unknown'
         console.error(`[ARGV] this tree is ${sha} (committed ${when}); a word this list lacks is newer than it`)
         process.exit(1)
+    }
+    if (options.gcMode) {
+        // A GC reading runs the selected cases and reads their output. A question that answers
+        // without running them, or a mode that writes the tree instead of running it, has nothing
+        // for this setting to change; it is refused rather than accepted and ignored.
+        const refusal = gcModeRefusal({
+            compileOnly: options.compileOnly,
+            updateGolden: options.updateGolden,
+            listKnown: options.listKnown,
+            listCases: options.listCases,
+            printTimeSensitive: options.printTimeSensitive,
+            selectionCases: options.selectionCases !== null,
+            selectionEmpty: options.selectionEmpty,
+            changedNarrowing: Boolean(process.env.CAMEL_READING_BASE),
+        })
+        if (refusal) {
+            console.error(`${COLORS.red}[拒绝]${COLORS.reset} ${refusal}`)
+            process.exitCode = 2
+            return 2
+        }
     }
     // No `--backends` means the default back end -- `default_backend` of test/vars.toml, the one `std::run`
       // takes when no pass is written -- and not a word written here: the reading says which back ends it
@@ -7802,6 +7942,18 @@ async function main() {
         return 2
     }
     if (!options.selectionEmpty) preflightBuild(options)
+    if (options.gcMode === 'counts' && !options.selectionEmpty) {
+        // Allocation sites are recorded only in the Debug build. The answer is the binary's own,
+        // not the `--build` label: a Release install named through --camel is refused here before
+        // any case starts, because a counts reading without sites would look clean while covering
+        // nothing.
+        const refusal = gcModeBuildRefusal(options.gcMode, buildWordOf(options))
+        if (refusal) {
+            console.error(`${COLORS.red}[拒绝]${COLORS.reset} ${refusal}`)
+            process.exitCode = 2
+            return 2
+        }
+    }
     // Writing golden files from several tests at once would make the content depend on which
     // test finished last; update-golden is a deliberate, serial maintenance run.
     if (options.updateGolden && options.jobs !== 1) {
@@ -8024,6 +8176,20 @@ async function main() {
     }
     writeRunManifest(logDir, options, plans)
     const testCount = plans.reduce((count, plan) => count + plan.tests.length, 0)
+    let gcRun = null
+    if (options.gcMode) {
+        gcRun = prepareGcMode(plans, options, sharedVars)
+        console.log(
+            gcModeSummaryLine({
+                mode: options.gcMode,
+                selected: gcRun.selected,
+                injected: gcRun.injected,
+                excluded: gcRun.excluded,
+                byReason: gcRun.byReason,
+                buildWord: options.selectionEmpty ? null : buildWordOf(options),
+            })
+        )
+    }
 
     console.log(`${COLORS.cyan}[INFO]${COLORS.reset} camel executable (${options.build}): ${camelBinary(options)}`)
     console.log(`${COLORS.cyan}[INFO]${COLORS.reset} discovered plans: ${plans.length}`)
@@ -8336,6 +8502,20 @@ async function main() {
     console.log(`backends: ${backendsHeaderLine(options)}`)
     printProvenance(options)
     printRunSummary(outcome.summary, outcome.transcript, mergeReadingKnownCounts(options, outcome))
+    if (options.gcMode === 'counts' && gcRun) {
+        // The attribution block goes beside the reading's numbers: a counts run whose reports were
+        // never printed is a reading with no attribution, and the block says so rather than printing
+        // zero directories. Count mode has no counts report and therefore no attribution block.
+        for (const line of formatGcAttribution({
+            mode: options.gcMode,
+            selected: gcRun.selected,
+            injected: gcRun.injected,
+            buildSkipped: gcRun.buildSkipped,
+            records: outcome.gcReports || [],
+        })) {
+            console.log(line)
+        }
+    }
     // The third form of the same header, printable only now: a plan that declares its own back ends
     // runs them as declared, whatever the default is, and those copies are in `backendsRead` while the
     // line above names only what the run was told. Printed only when the run was not told (an asked-for

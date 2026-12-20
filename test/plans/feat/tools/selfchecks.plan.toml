@@ -2131,3 +2131,16 @@ expect_exit = 0
 expect_stdout_contains = [" fail 0"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 180000
+
+[[tests]]
+name = "selfchecks.gc_mode"
+tier = "fast"
+desc = "`test/tools/gc-mode.test.mjs`: the whole-layer GC switch selects only ordinary camel cases, merges duplicate GC words with the mode word last, leaves the case and its pass words and other options alone, is idempotent, refuses the query and writing forms, and reads the collector's count report without turning an absent report into zero or summing a re-run."
+kind = "behavior"
+tool = "node"
+case = "../../../../test/tools/gc-mode.test.mjs"
+args = ["${case}"]
+expect_exit = 0
+expect_stdout_contains = [" fail 0"]
+normalizers = ["normalize_newlines"]
+timeout_ms = 120000
