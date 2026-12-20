@@ -442,15 +442,15 @@ class EdgeChecker {
         return type->code() == TypeCode::Ref || type->code() == TypeCode::TypeVar;
     }
 
-    bool canStartSyncEdge(const GCGraph &graph, gc_node_ref_t ref) const {
-        // A direct call is a statement by what it runs (`program_`, the program its ids resolve
-        // in): a call of a freely arrangeable callee is not one, and the "chain head" arm below is
-        // all it has -- a node with no sync predecessor starts an edge, which is the same answer a
-        // node that is not a statement gets.
-        if (graph::is_chain_statement(graph, ref, &program_)) {
+    static bool canStartSyncEdge(const GCGraph &graph, gc_node_ref_t ref) {
+        if (graph::is_chain_statement(graph, ref)) {
             return true;
         }
         const GCNode *node = graph.node(ref);
+        if (node != nullptr && node->kind == GCNodeKind::Func) {
+            return !graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
+                   graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
+        }
         return node != nullptr &&
                graph.view().predecessors(ref, camel::graph::EdgeKind::Sync).empty();
     }
@@ -519,19 +519,21 @@ class EdgeChecker {
             return !graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
                    reachesOwnBlockValue(ref);
         }
-        if (graph::is_chain_statement(graph, ref, &program_)) {
+        if (node->kind == GCNodeKind::Func) {
+            return true;
+        }
+        if (graph::is_chain_statement(graph, ref)) {
             return true;
         }
         return graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() &&
                ownBlockValueRegion(ref).has_value();
     }
 
-    bool continuesSyncChain(const GCGraph &graph, gc_node_ref_t ref) const {
+    static bool continuesSyncChain(const GCGraph &graph, gc_node_ref_t ref) {
         const GCNode *node = graph.node(ref);
         return node != nullptr &&
                (!graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
-                (node->kind != GCNodeKind::Gate &&
-                 graph::is_chain_statement(graph, ref, &program_)));
+                (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));
     }
 
     void checkSyncEdges() {

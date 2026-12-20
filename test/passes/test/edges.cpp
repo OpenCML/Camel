@@ -1278,6 +1278,30 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
         const GCNode *exit   = graph != nullptr ? graph->exitNode() : nullptr;
         return exit != nullptr ? exit->dataType() : camel::core::type::Type::Int32();
     };
+    // The type a direct call's argument has: the first parameter the callee's entry reads, which is
+    // the type the call's argument port is judged against.
+    const auto argumentTypeOf = [](const Program *in, GraphId callee) -> camel::core::type::Type * {
+        const GCGraph *graph = in->graph(callee);
+        if (graph == nullptr || graph->normPorts().empty()) {
+            return nullptr;
+        }
+        const GCNode *port = graph->node(graph->normPorts().front());
+        return port != nullptr ? port->dataType() : nullptr;
+    };
+    // A call node the commit accepts passes one argument for each parameter the callee declares.
+    const auto linkArgument = [](GraphDraft &draft, camel::core::type::Type *argumentType,
+                                 gc_node_ref_t call) {
+        if (argumentType == nullptr) {
+            return;
+        }
+        const gc_node_ref_t argument = draft.materializeStaticValue(
+            camel::core::rtdata::toSlot<int64_t>(7),
+            argumentType);
+        const auto inputs = draft.normInputsOf(call);
+        std::vector<gc_node_ref_t> arguments(inputs.begin(), inputs.end());
+        arguments.push_back(argument);
+        draft.setNormInputs(call, arguments);
+    };
     constexpr std::string_view kLabels[] = {"free", "may_fail", "recursive"};
     // The three calls, added once and committed: what a reader that follows the callee answers
     // for a direct call, read on the frozen graph with the program its ids resolve in, on the same
@@ -1290,9 +1314,13 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
         std::vector<gc_node_ref_t> added;
         for (const std::string_view label : kLabels) {
             const GraphId callee = calleeOf(program, label);
-            added.push_back(callee == kInvalidGraphId
-                                ? kInvalidNodeRef
-                                : draft.addFuncNode(callee, answerTypeOf(program, callee)));
+            if (callee == kInvalidGraphId) {
+                added.push_back(kInvalidNodeRef);
+                continue;
+            }
+            const gc_node_ref_t call = draft.addFuncNode(callee, answerTypeOf(program, callee));
+            linkArgument(draft, argumentTypeOf(program, callee), call);
+            added.push_back(call);
         }
         try {
             const Program *next                  = session.commit();
@@ -1338,6 +1366,7 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
             auto &draft       = transaction.edit();
             const gc_node_ref_t call =
                 draft.addFuncNode(callee, answerTypeOf(committed, callee));
+            linkArgument(draft, argumentTypeOf(committed, callee), call);
             const gc_node_ref_t anchor = anchorNode(transaction);
             const bool wrote = callWaits ? draft.setSyncPredecessor(call, anchor)
                                          : draft.setSyncPredecessor(anchor, call);
