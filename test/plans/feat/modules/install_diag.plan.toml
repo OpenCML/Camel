@@ -216,13 +216,13 @@ timeout_ms = 30000
 
 [[tests]]
 name = "install_diag.the_kernel_entries_alone_make_a_context"
-desc = "A host calls `camel_install_kernel()` and `camel_install_builtin()`, then builds a context: every step succeeds and the process exits 0. No standard library entry ran, so the kernel and its built-in modules are enough for the smallest use of the runtime a closed program's host makes, and the built-in operators' two protocols, `\"\"` and `array`, answer without a module being imported."
+desc = "A host calls `camel_install_kernel()` and `camel_install_builtin()`, then builds a context: every step succeeds and the process exits 0. No standard library or analysis entry ran, so the kernel and its built-in modules are enough for the smallest use of the runtime a closed program's host makes, the pass-kernel lookup is still absent, and the built-in operators' two protocols, `\"\"` and `array`, answer without a module being imported."
 kind = "behavior"
 tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--kernel-only"]
 expect_exit = 0
-expect_stdout_contains = ["kernel: installed", "builtin: installed", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
+expect_stdout_contains = ["kernel: installed", "builtin: installed", "pass-kernels: absent", "context: created", "protocol \"\": found", "protocol array: found", "protocol std: missing"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 20000
 
@@ -268,10 +268,11 @@ timeout_ms = 30000
 
 # The consumer's three paths, each printed as the list it installs. The start-up steps are the
 # entries in the order the design gives -- the kernel's three, then the standard library's -- and the
-# number each table carries is the table's own constant, so an entry that stops installing or a
-# table that stops carrying something changes a line here. The module step loads one `.cmo` and
-# prints the context's module count before and after; the compiler step asks twice and prints how
-# many times the provider ran, which is one when the install is done once.
+# kernel's own effect is read from the store (`pass-kernel-lookup`, `std:run`, a fact kind's name)
+# rather than from a table constant, so an entry that stops installing changes a line here. The
+# module step loads one `.cmo` and prints the context's module count before and after; the compiler
+# step asks twice and prints how many times the provider ran, which is one when the install is done
+# once.
 
 [[tests]]
 name = "install_diag.the_three_paths_install_what_they_print"
@@ -281,7 +282,7 @@ tool = "camel-installcheck"
 case = "../../../../test/tools/installcheck/main.cpp"
 args = ["--manifest"]
 expect_exit = 0
-expect_stdout_contains = ["path: host startup", "step 1: camel_install_kernel pass-kernels=", "step 2: camel_install_builtin builtin-modules=", "step 3: camel_install_kernel_analysis fact-kinds=", "step 4: camel_install_std pass-kernels=", "step 5: provider handed over", "path: module import", "step 2: context created, modules=0", "step 3: import math -> created, modules 0->1", "path: first compile use", "step 1: provider calls=1 first=installed second=installed"]
+expect_stdout_contains = ["path: host startup", "step 1: camel_install_kernel pass-kernels=0 pass-kernel-lookup=absent", "step 2: camel_install_builtin builtin-modules=", "step 3: camel_install_kernel_analysis fact-kinds=", "core.effects=registered", "pass-kernels=1", "step 4: camel_install_std pass-kernels=", "step 5: provider handed over", "path: module import", "step 2: context created, modules=0", "step 3: import math -> created, modules 0->1", "path: first compile use", "step 1: provider calls=1 first=installed second=installed"]
 expect_output_not_contains = ["terminate", "Assertion", "Segmentation", "SIGSEGV"]
 normalizers = ["normalize_newlines"]
 timeout_ms = 30000

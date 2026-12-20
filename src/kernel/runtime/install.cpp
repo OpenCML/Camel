@@ -15,41 +15,42 @@
 namespace camel::runtime::detail {
 
 namespace {
-std::once_flag kernelOnce;
 std::once_flag kernelAnalysisOnce;
 std::atomic<bool> kernelInstalledFlag{false};
 } // namespace
 
-void installKernelTable() {
-    // One registration per process. A second call -- a host that installs at startup and a tool
-    // whose ScopedRuntime installs again -- registers nothing and does not fail: `call_once` runs
-    // the steps the first time and returns the result of the flag it shares afterwards.
-    std::call_once(kernelOnce, [] {
-        // The store first: the kernel's table below writes into it, and a pass that arrived before
-        // the store was handed over would wait in the kernel's pending list instead.
-        installExecutorLayer();
-        const std::size_t kernels = ::camel::pass_kernels::kernel::installAll();
-        // The table's size at `-vv` and above: this entry is what turns the macros into registered
-        // kernels, so a run that shows 0 here is a run whose library contributed nothing. Nothing
-        // is printed at the default threshold, which is why this is a log line and not a write to
-        // stderr: a check compares what a case writes, and a registry reporting on every invocation
-        // would change that.
-        CAMEL_LOG_INFO_S("install", "runtime table: {} kernel(s)", kernels);
-        // Set last, after the registrations above: a reader that sees `true` sees a filled table.
-        kernelInstalledFlag.store(true, std::memory_order_release);
-    });
+void installKernel() {
+    // The deployment runtime -- memory, the basic types, the fault exits and the entry arguments --
+    // is the kernel's static code (`camel/rt`), so a program that only runs its generated C++ needs
+    // no registration at all. This marks it installed for the context's `kernelInstalled()` check.
+    // The pass-kernel store and the pass kernels are analysis and compiler needs and are installed
+    // by `installKernelAnalysis()`.
+    kernelInstalledFlag.store(true, std::memory_order_release);
 }
 
 bool isKernelInstalled() { return kernelInstalledFlag.load(std::memory_order_acquire); }
 
 void installKernelAnalysis() {
     std::call_once(kernelAnalysisOnce, [] {
+        // The pass-kernel store first: the kernel's table below writes into it, and a pass that
+        // arrived before the store was handed over would wait in the kernel's pending list instead.
+        installExecutorLayer();
+        const std::size_t kernels = ::camel::pass_kernels::kernel::installAll();
         // The kinds the facts block defines, in the order the macros are written. The table is what
         // says which kinds this block carries: nothing here registers while the library loads, and
         // a kind that is not in the table is a check failure rather than a kind `registeredKinds`
         // silently cannot name.
         const std::size_t kinds = ::camel::registrations::kernel::installFactKinds();
-        CAMEL_LOG_INFO_S("install", "runtime analysis table: {} kind(s)", kinds);
+        // The table's size at `-vv` and above: this entry is what turns the macros into registered
+        // kernels and kinds, so a run that shows 0 here is a run whose library contributed nothing.
+        // Nothing is printed at the default threshold, which is why this is a log line and not a
+        // write to stderr: a check compares what a case writes, and a registry reporting on every
+        // invocation would change that.
+        CAMEL_LOG_INFO_S(
+            "install",
+            "runtime analysis: {} kernel(s), {} fact kind(s)",
+            kernels,
+            kinds);
     });
 }
 
@@ -61,21 +62,21 @@ bool kernelInstalled() { return ::camel::runtime::detail::isKernelInstalled(); }
 
 } // namespace camel::core::module
 
-extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernelTable(); }
+extern "C" void camel_install_kernel() { ::camel::runtime::detail::installKernel(); }
 
 // The kernel's other two entries (design 3.6).
 //
 //   camel_install_builtin         defined in `src/kernel/builtin/install.cpp`: the builtin block
 //                                 owns the registrations it installs, the way `camel_install_std`
 //                                 is defined by the block that carries `std`'s.
-//   camel_install_kernel_analysis the kinds of fact this block defines (`core.shape`,
-//                                 `core.permissions`, `core.instance`, `core.reorder`,
-//                                 `core.arrangeable` and the control-region kind). They were
-//                                 function-local registrations made on the first reader's call, two
-//                                 of them forced to exist at library load by a file-scope object;
-//                                 the table is walked here instead, so `registeredKinds` names
-//                                 every kind this block carries as soon as the analysis entry is
-//                                 installed.
+//   camel_install_kernel_analysis the executor layer, the pass kernels the kernel's sources
+//                                 declare (`std:run` today), and the kinds of fact this block
+//                                 defines (`core.shape`, `core.permissions`, `core.instance`,
+//                                 `core.reorder`, `core.arrangeable` and the control-region kind).
+//                                 They were function-local registrations made on the first reader's
+//                                 call, two of them forced to exist at library load by a file-scope
+//                                 object; the tables are walked here instead, so the analysis
+//                                 installation names every kernel and kind as soon as it is called.
 extern "C" void camel_install_kernel_analysis() {
     ::camel::runtime::detail::installKernelAnalysis();
 }

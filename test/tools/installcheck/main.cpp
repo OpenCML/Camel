@@ -12,9 +12,10 @@
  *   camel-installcheck --install   the entry is called first, and the same steps pass: the
  *                                  context is made and its builtin module is there
  *   camel-installcheck --kernel-only
- *                                  the kernel's entries and nothing else: a context is made, and
- *                                  the two protocols the built-in entry registers answer without a
- *                                  module being imported
+ *                                  the kernel's entries and nothing else: a context is made, the
+ *                                  pass-kernel lookup is still absent (the analysis entry was not
+ *                                  called), and the two protocols the built-in entry registers
+ *                                  answer without a module being imported
  *   camel-installcheck --load-module <path>
  *                                  the loader is asked about one `.cmo`: the report says which
  *                                  entry that file provides
@@ -47,12 +48,11 @@
  *   camel-installcheck --manifest
  *                                  the three paths a consumer takes, each printed as the list it
  *                                  installs: the host's start-up (the kernel's three entries, then
- *                                  the standard library's, with the number of registrations each
- *                                  part of its table carries), one module imported from the install
- *                                  root a case runs with, and the compiler installed once when it is
- *                                  first wanted. The counts are the tables' own constants, so a
- *                                  table that carries another number changes this line rather than
- *                                  staying as it was.
+ *                                  the standard library's, with the number each table carries and,
+ *                                  for the kernel, the pass-kernel store and a fact kind read back
+ *                                  after the entry), one module imported from the install root a
+ *                                  case runs with, and the compiler installed once when it is first
+ *                                  wanted.
  *
  * Both halves run the same steps (`useRuntime`); only the call at the start differs, which is what
  * makes the pair a reading of the entry rather than of two programs.
@@ -71,9 +71,11 @@
 #include "camel/core/module/source_loader.h"
 #include "camel/core/module/userdef.h"
 #include "camel/core/module/compiler_service.h"
+#include "camel/core/operator_table.h"
 #include "camel/execute/entry_args.h"
 #include "camel/execute/executor.h"
 #include "camel/execute/pass/base.h"
+#include "camel/execute/pass/params.h"
 #include "camel/execute/pass_kernels.kernel.generated.h"
 #include "camel/init.h"
 #include "camel/registrations.kernel.analysis.generated.h"
@@ -326,12 +328,25 @@ int loadModuleEntry(const std::string &path) {
     }
 }
 
+/// Whether the kernel's own pass kernel (`std:run`) is actually filed. The table's `kernelCount()`
+/// is a constant and would print the same number whether or not the entry walked it; this asks the
+/// store and the operator table for the entry's effect instead. Before the analysis entry has run
+/// the lookup is not installed, so the answer is false and the question is not asked of a missing
+/// store.
+bool kernelPassKernelInstalled() {
+    if (!::passKernelLookupInstalled()) {
+        return false;
+    }
+    return ::passKernelOf(camel::core::OperatorTable::instance().intern("std:run")) != nullptr;
+}
+
 /// The three paths a consumer takes, each printed as the list it installs.
 ///
 /// The start-up steps are the entries themselves, called in the order the design gives: the kernel's
-/// three, then the standard library's. What each part carries is the table's own `*Count()`: a table
-/// that carries another number changes this line, and the printed count is not a number copied into
-/// the tool. The module step imports a module the install ships (found by name under the install
+/// three, then the standard library's. The table constants name what each table carries; the
+/// kernel's own effect is read from the store (`kernelPassKernelInstalled()`, a fact kind's name
+/// from `findKind`), because a constant would print the same thing before and after an entry did
+/// nothing. The module step imports a module the install ships (found by name under the install
 /// root, so no fixture is written for it) and prints how many modules the context holds before and
 /// after, which is the import's answer and not a count of files. The compiler step asks for the
 /// service twice through the kernel and prints how many times the provider ran: one is the path's
@@ -340,13 +355,19 @@ int printManifest() {
     std::cout << "path: host startup\n";
     camel_install_kernel();
     std::cout << "step 1: camel_install_kernel pass-kernels="
-              << ::camel::pass_kernels::kernel::kernelCount() << "\n";
+              << (kernelPassKernelInstalled() ? 1 : 0)
+              << " pass-kernel-lookup=" << (::passKernelLookupInstalled() ? "present" : "absent")
+              << "\n";
     camel_install_builtin();
     std::cout << "step 2: camel_install_builtin builtin-modules="
               << ::camel::registrations::kernel::builtinModuleFactoryCount() << "\n";
     camel_install_kernel_analysis();
     std::cout << "step 3: camel_install_kernel_analysis fact-kinds="
-              << ::camel::registrations::kernel::factKindCount() << "\n";
+              << ::camel::registrations::kernel::factKindCount()
+              << " core.effects="
+              << (camel::facts::findKind("core.effects") != camel::facts::kNoKind ? "registered"
+                                                                                    : "absent")
+              << " pass-kernels=" << (kernelPassKernelInstalled() ? 1 : 0) << "\n";
     camel_install_std();
     std::cout << "step 4: camel_install_std pass-kernels="
               << ::camel::pass_kernels::std_module::kernelCount()
@@ -549,11 +570,15 @@ int askFactKind(bool withAnalysis) {
 /// The two protocols the built-in entry registers are then asked of the context without importing
 /// anything: `findWithoutImport` reads the registration table and never imports the module a
 /// protocol names, so a line that says `found` is the registry's answer and not a module's load.
+/// The analysis entry is not called, so the pass-kernel lookup must still be absent: building a
+/// deployment context is not installing the analysis half.
 int useKernelOnly() {
     camel_install_kernel();
     std::cout << "kernel: installed\n";
     camel_install_builtin();
     std::cout << "builtin: installed\n";
+    std::cout << "pass-kernels: " << (::passKernelLookupInstalled() ? "installed" : "absent")
+              << "\n";
     try {
         auto context = camel::core::context::Context::create(
             camel::core::context::EntryConfig{}, camel::core::error::DiagsConfig{});
