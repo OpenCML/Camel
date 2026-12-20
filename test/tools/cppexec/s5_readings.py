@@ -67,6 +67,12 @@ RUNTIME_PROGRAMS = [
     ("loop", "test/cases/consistency/new_values/peek_loop.cml"),
     ("format", "test/cases/trans/cpp/format_array.cml"),
 ]
+GAUGE_PROGRAMS = [
+    ("empty", EMPTY_PROGRAM),
+    ("import_math", "test/cases/modules/load/import_math.cml"),
+    ("import_nn", "test/cases/modules/load/import_nn.cml"),
+    ("fib", "test/cases/linear/load/fib.cml"),
+]
 TIMING_WARMUPS = 3
 TIMING_SAMPLES = 21
 OPEN_RE = re.compile(
@@ -634,26 +640,23 @@ def full_host_sizes(install_root, camel):
 
 
 def gauge_probe(camel, compiler, msvc, env, workdir, install_root):
-    """The load gauge's form-a build line on empty.cml, unchanged, as a probe.
+    """The load gauge's form-a build line on its four programs, unchanged, as a probe.
 
     `scripts/load-readings.mjs` decides "bridged" by a source string and builds a
-    non-bridged program with no Camel archive on the link line. This reproduces
-    that form-a compile line; it does not invoke the gauge.
+    non-bridged program with no Camel archive on the link line; a bridged source
+    gets the install's shared `-lcamel`. This reproduces that form-a compile line
+    for the gauge's own programs; it does not invoke the gauge.
     """
-    program = os.path.join(ROOT, *EMPTY_PROGRAM.split("/"))
     result = {
         "gauge": os.path.relpath(LOAD_GAUGE, ROOT).replace("\\", "/"),
-        "program": EMPTY_PROGRAM,
         "gauge_form_a_build": "camel <program> std::cpp std::nop, then CXX -std=c++20 -O2 "
                               "-ffp-contract=off -I<install>/include <source> -o <exe>; for a "
                               "bridged source only, a shared -lcamel is added (gauge lines 455-470)",
         "note": "the gauge is the meta-layer's and is not changed or replaced here",
+        "programs": {},
     }
     if not os.path.exists(LOAD_GAUGE):
         result["error"] = "scripts/load-readings.mjs is missing"
-        return result
-    if not os.path.exists(program):
-        result["error"] = "the gauge's empty program is missing"
         return result
     if not os.path.exists(LOAD_BASELINE):
         result["baseline_error"] = "no load-baseline.json"
@@ -667,32 +670,48 @@ def gauge_probe(camel, compiler, msvc, env, workdir, install_root):
             "createdAt": baseline.get("startedAt"),
             "note": "S9 baseline on its own workstation and revision, not a measurement of this tree",
         }
-    rel = EMPTY_PROGRAM
-    code, out, err, _ = cppexec.run([camel, rel, "std::cpp", "std::nop"], 180, env)
-    if code != 0 or "#include" not in out:
-        result["translation"] = {"exit": code, "detail": (out + err)[-400:]}
-        return result
-    stem = cppexec.artifact_stem("gauge-empty")
-    source = os.path.join(workdir, stem + ".cpp")
-    target = os.path.join(workdir, stem + cppexec.EXE)
-    with open(source, "w", encoding="utf-8", newline="\n") as f:
-        f.write(out)
-    result["manifest"] = cppexec.link_manifest(out)
     include_root = os.path.join(install_root, "include")
-    command = [
-        compiler, "-std=c++20", "-O2", "-ffp-contract=off",
-        "-I" + include_root, source, "-o", target,
-    ]
-    if "camel/standalone/bridge.h" in out:
-        command += ["-L" + os.path.join(install_root, "libs"), "-lcamel",
-                    "-Wl,-rpath," + os.path.join(install_root, "libs")]
-    result["compile_command"] = command
-    bcode, bout, berr, _ = cppexec.run(command, 300, env, cwd=workdir)
-    result["compile_exit"] = bcode
-    text = (bout + "\n" + berr).strip()
-    errors = [line for line in text.splitlines() if "undefined reference" in line or "error" in line]
-    result["link_error_excerpt"] = errors[:3] or text.splitlines()[:3]
-    result["can_build_form_a_unchanged"] = bcode == 0
+    for name, rel in GAUGE_PROGRAMS:
+        rec = {"program": rel}
+        result["programs"][name] = rec
+        program = os.path.join(ROOT, *rel.split("/"))
+        if not os.path.exists(program):
+            rec["error"] = "the gauge's program is missing"
+            continue
+        code, out, err, _ = cppexec.run([camel, rel, "std::cpp", "std::nop"], 180, env)
+        if code != 0 or "#include" not in out:
+            rec["translation"] = {"exit": code, "detail": (out + err)[-400:]}
+            continue
+        stem = cppexec.artifact_stem("gauge-" + name)
+        source = os.path.join(workdir, stem + ".cpp")
+        target = os.path.join(workdir, stem + cppexec.EXE)
+        with open(source, "w", encoding="utf-8", newline="\n") as f:
+            f.write(out)
+        rec["manifest"] = cppexec.link_manifest(out)
+        rec["bridged"] = "camel/standalone/bridge.h" in out
+        command = [
+            compiler, "-std=c++20", "-O2", "-ffp-contract=off",
+            "-I" + include_root, source, "-o", target,
+        ]
+        if rec["bridged"]:
+            command += ["-L" + os.path.join(install_root, "libs"), "-lcamel",
+                        "-Wl,-rpath," + os.path.join(install_root, "libs")]
+        rec["compile_command"] = command
+        bcode, bout, berr, _ = cppexec.run(command, 300, env, cwd=workdir)
+        rec["compile_exit"] = bcode
+        rec["can_build_form_a_unchanged"] = bcode == 0
+        text = (bout + "\n" + berr).strip()
+        errors = [line for line in text.splitlines() if "undefined reference" in line or "error" in line]
+        rec["link_error_excerpt"] = errors[:3] or text.splitlines()[:3]
+    empty = result["programs"].get("empty") or {}
+    result["program"] = EMPTY_PROGRAM
+    for key in ("manifest", "compile_command", "compile_exit", "can_build_form_a_unchanged",
+                "link_error_excerpt"):
+        if key in empty:
+            result[key] = empty[key]
+    result["all_build_form_a_unchanged"] = all(
+        rec.get("can_build_form_a_unchanged") for rec in result["programs"].values()
+    ) and bool(result["programs"])
     return result
 
 
