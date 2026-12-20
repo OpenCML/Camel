@@ -108,6 +108,25 @@ branch 2 10
 """
 
 [[tests]]
+name = "branch.nested_arm"
+tier = "fast"
+desc = "A branch inside another branch's arm: the outer arm's value is the inner branch's merged value. Each arm prints, so a wrong outer or inner choice shows in the lines, and the value printed after the branch shows that both merges delivered it."
+case = "../../../cases/para/exec_pred/branch_nested_arm.cml"
+args = ["${case}", "${backend}"]
+backends = ["nvm", "prl", "prl_fanout_all", "prl_no_bytecode"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_stdout_exact = """outer low 0
+choose 0 -1
+answer 0 -1
+inner low 1
+choose 1 2
+answer 1 2
+inner high 2
+choose 2 20
+answer 2 20
+"""
+
+[[tests]]
 name = "loop"
 desc = "A loop: the rounds run in order and each round prints once, and the loop's value is the sequence of its states (so each loop prints its whole sequence, not a last state). The scheduler evaluates a graph with a loop node by node, so this case is the path where the shared function cuts no task graph and the lines must still be the reference's."
 case = "../../../cases/para/exec_pred/loop.cml"

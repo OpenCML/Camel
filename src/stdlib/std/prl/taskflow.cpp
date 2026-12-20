@@ -5090,6 +5090,101 @@ void TaskflowExecSchedPass::instantiate_graph_instance_generic(
     connectRuntimeDependencies(flowLike, runtimeGraph, frame, buildInfo, taskMap, taskBuilt);
 }
 
+template <typename FlowT> struct TaskflowExecSchedPass::TaskBuildPolicy {
+    TaskflowExecSchedPass &pass;
+    FlowT &flowLike;
+    GCGraph *graph;
+    Frame *frame;
+    const std::shared_ptr<const RuntimeBuildInfo> &buildInfo;
+    gc_node_ref_t nodeRef;
+    uint32_t position;
+    camel::execute::OperShape shape = camel::execute::OperShape::None;
+    tf::Task task;
+    bool hasTask = false;
+
+    TaskBuildPolicy(
+        TaskflowExecSchedPass &p, FlowT &flow, GCGraph *g, Frame *f,
+        const std::shared_ptr<const RuntimeBuildInfo> &info, gc_node_ref_t ref, uint32_t pos,
+        camel::execute::OperShape s)
+        : pass(p), flowLike(flow), graph(g), frame(f), buildInfo(info), nodeRef(ref), position(pos),
+          shape(s) {}
+
+    NodeOutcome onBind() {
+        task = pass.buildShapedTask(
+            flowLike,
+            graph,
+            nodeRef,
+            position,
+            frame,
+            "BIND",
+            buildInfo->execPlan);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onShaped() {
+        task = pass.buildShapedTask(
+            flowLike,
+            graph,
+            nodeRef,
+            position,
+            frame,
+            camel::execute::shapeName(shape),
+            buildInfo->execPlan);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onCall() {
+        task = pass.buildCallTask(flowLike, graph, nodeRef, position, frame, buildInfo->execPlan);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onFunc() {
+        task = pass.buildFuncTask(flowLike, graph, nodeRef, position, frame, buildInfo->execPlan);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onOper() {
+        task = pass.buildOperTask(flowLike, graph, nodeRef, position, frame, buildInfo->execPlan);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onData() {
+        task    = pass.buildDataTask(flowLike, graph, nodeRef, frame);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onPort() {
+        task    = pass.buildPortTask(flowLike, graph, nodeRef, frame);
+        hasTask = true;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onGate() {
+        GCGraph *gateGraph          = graph;
+        const gc_node_ref_t gateRef = nodeRef;
+        Frame *gateFrame            = frame;
+        task                        = flowLike
+                                          .emplace([gateGraph, gateRef, gateFrame]() {
+                       const auto *node = requireNode(gateGraph, gateRef);
+                       const slot_t value =
+                           readForwardedRuntimeValue(gateGraph, gateRef, gateFrame);
+                       if (node->dataIndex != 0) {
+                           gateFrame->set(node->dataIndex, value);
+                       }
+                                          })
+                                          .name("GATE");
+        hasTask                     = true;
+        return NodeOutcome::Continue;
+    }
+    // Branch positions belong to the PICK region, repetitions and joins to their plan events, and
+    // an unsupported action to no task at all; none of them is a task of this flow.
+    NodeOutcome onBranchHead() { return NodeOutcome::Continue; }
+    NodeOutcome onBranchMerge() { return NodeOutcome::Continue; }
+    NodeOutcome onLoop() { return NodeOutcome::Continue; }
+    NodeOutcome onEach() { return NodeOutcome::Continue; }
+    NodeOutcome onJoin() { return NodeOutcome::Continue; }
+    NodeOutcome onUnsupported() { return NodeOutcome::Continue; }
+};
+
 template <typename FlowT>
 void TaskflowExecSchedPass::buildRuntimeNodeTasks(
     FlowT &flowLike, GCGraph *graph, Frame *frame,
@@ -5100,6 +5195,9 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
         const gc_node_ref_t nodeRef = topo[position];
         const uint32_t nodePosition = static_cast<uint32_t>(position);
         const auto *node = requireNode(graph, nodeRef);
+        // A PICK is a task-graph region, not a task of its own: the region builder makes its
+        // selector PICK and JOIN joiner and the arms' sub-graph. The node actions below therefore
+        // see no branch head or merge.
         if (node->kind == GCNodeKind::Pick) {
             buildRuntimeBranchJoinRegion(
                 flowLike,
@@ -5111,100 +5209,31 @@ void TaskflowExecSchedPass::buildRuntimeNodeTasks(
                 nodeRef);
             continue;
         }
+        // An arm body is built by its region; it is not a task of this flow.
         if (nodeRef < buildInfo->skipNodes.size() && buildInfo->skipNodes[nodeRef] != 0) {
             continue;
         }
 
-        tf::Task task;
-        // The shaped operators are one task each, named by the operator they run; this
-        // builder reads no node kind for them. A bind is one task as well.
-        if (node->kind == GCNodeKind::Bind) {
-            task = buildShapedTask(
-                flowLike,
-                graph,
-                nodeRef,
-                nodePosition,
-                frame,
-                "BIND",
-                buildInfo->execPlan);
-        } else if (
-            const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
-            shape != camel::execute::OperShape::None) {
-            task = buildShapedTask(
-                flowLike,
-                graph,
-                nodeRef,
-                nodePosition,
-                frame,
-                camel::execute::shapeName(shape),
-                buildInfo->execPlan);
-        } else if (camel::execute::runtimeBranchOf(*buildInfo->execPlan, nodeRef) != nullptr) {
-            task = flowLike.emplace([]() {}).name("JOIN");
-        } else
-            switch (node->kind) {
-            case GCNodeKind::Bind:
-                // Built as its own task above, before the node kinds are read.
-                continue;
-            case GCNodeKind::Data:
-                task = buildDataTask(flowLike, graph, nodeRef, frame);
-                break;
-            case GCNodeKind::Port:
-                task = buildPortTask(flowLike, graph, nodeRef, frame);
-                break;
-            case GCNodeKind::Func:
-                task = buildFuncTask(
-                    flowLike,
-                    graph,
-                    nodeRef,
-                    nodePosition,
-                    frame,
-                    buildInfo->execPlan);
-                break;
-            case GCNodeKind::Call:
-                task = buildCallTask(
-                    flowLike,
-                    graph,
-                    nodeRef,
-                    nodePosition,
-                    frame,
-                    buildInfo->execPlan);
-                break;
-            case GCNodeKind::Oper:
-                task = buildOperTask(
-                    flowLike,
-                    graph,
-                    nodeRef,
-                    nodePosition,
-                    frame,
-                    buildInfo->execPlan);
-                break;
-            case GCNodeKind::Gate:
-                task = flowLike
-                           .emplace([graph, nodeRef, frame]() {
-                               const auto *node = requireNode(graph, nodeRef);
-                               const slot_t value =
-                                   readForwardedRuntimeValue(graph, nodeRef, frame);
-                               if (node->dataIndex != 0) {
-                                   frame->set(node->dataIndex, value);
-                               }
-                           })
-                           .name("GATE");
-                break;
-            case GCNodeKind::Pick:
-                // The join of a pick that has no branch record: the task above already answers it
-                // when the graph names a branch, and one that does not is no task.
-                continue;
-            case GCNodeKind::Loop:
-            case GCNodeKind::Each:
-            case GCNodeKind::Join:
-                // The rounds are the instructions of the plan's events, not tasks of this flow; a
-                // join's segments are run when its consumption pulls.
-                continue;
-            case GCNodeKind::Dead:
-                // A node a rewrite removed is not in the flow.
-                continue;
-            }
-        taskMap[nodeRef]   = task;
+        camel::runtime::ExecNode fallbackNode;
+        fallbackNode.ref   = nodeRef;
+        fallbackNode.node  = node;
+        fallbackNode.shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
+        const NodeAction action =
+            nodeActionOf(*graph, fallbackNode, buildInfo->execPlan->step[nodePosition]);
+        TaskBuildPolicy<FlowT> policy(
+            *this,
+            flowLike,
+            graph,
+            frame,
+            buildInfo,
+            nodeRef,
+            nodePosition,
+            fallbackNode.shape);
+        (void)dispatchNode(action, policy);
+        if (!policy.hasTask) {
+            continue;
+        }
+        taskMap[nodeRef]   = policy.task;
         taskBuilt[nodeRef] = 1;
     }
 }

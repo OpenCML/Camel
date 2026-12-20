@@ -37,10 +37,6 @@
       "reason": "a fragment of `graph.cpp` (the `splits` row above says its edge bookkeeping and control decisions were split out of the class that declares the payload), so `checkNode` reads the state the class it belongs to declares.",
       "migration": "none: the fragment states the class's own storage, so the row ends with the split and not with a reader change"
     },
-    "src/stdlib/std/prl/taskflow.cpp": {
-      "reason": "the parallel executor runs a node by its kind in its linear, prepared and task-building paths: the dispatch is execution policy, while the kind's structural facts come from the kind table; it is not a second statement of the kinds",
-      "migration": "none: the row ends when the three execution paths fold into one kind-step dispatch"
-    },
     "src/stdlib/tiles/src/compiler.cpp": {
       "reason": "the tiles backend evaluates and specializes a node by its kind: this is the backend's evaluation policy, while the kind's structural facts come from the kind table; it is not a second statement of the kinds",
       "migration": "none: the row ends when the per-kind evaluation becomes a kind-step table"

@@ -1,0 +1,27 @@
+/**
+ * A branch inside a branch's arm: the outer arm's value is the inner branch's merged value. Each
+ * arm prints, so choosing the wrong outer or inner arm shows in the lines; the value printed after
+ * the branch shows that both merges delivered it.
+ */
+func choose(n: int) => int sync {
+    let v = if n > 0 then sync {
+        if n > 1 then sync {
+            println('inner high', n)
+            n * 10
+        } else sync {
+            println('inner low', n)
+            n + 1
+        }
+    } else sync {
+        println('outer low', n)
+        n - 1
+    }
+    println('choose', n, v)
+    return v
+}
+
+func main() sync {
+    println('answer 0', choose(0))
+    println('answer 1', choose(1))
+    println('answer 2', choose(2))
+}
