@@ -42,6 +42,9 @@ namespace ctx = camel::core::context;
 namespace camel::core::exec {
 class StreamActivity;
 }
+namespace camel::runtime {
+struct FastVmCodeEntry;
+}
 class Stream;
 
 /**
@@ -366,6 +369,9 @@ class FastVMSchedPass : public RuntimeGraphSchedulePass {
     // Which ranges of the pass's own bytecodes are free (a host's image is never written).
     std::shared_ptr<CodeSpace> codeSpace_ = std::make_shared<CodeSpace>();
     void leaseCode(camel::runtime::GCGraph *graph, size_t start, size_t length);
+    /// Drops the JIT entry and flags of one code entry before its bytecode is replaced by a newer
+    /// generation's. Other entries of the same graph version keep their code and JIT entries.
+    void dropJitEntry(camel::runtime::FastVmCodeEntry &entry);
     std::unordered_map<camel::runtime::GCGraph *, size_t> offsetMap_;
     // Where each graph's loops sit in this image, by the loop's position in its plan. Brought in
     // from the link and read by the scheduler that drives the rounds of an EACH itself; nothing

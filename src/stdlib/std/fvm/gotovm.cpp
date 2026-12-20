@@ -293,12 +293,13 @@ bool faultSkipAtPc(size_t &pc, Frame *frame) {
         return false;
     }
     const auto &state = camel::runtime::fastVmStateOf(*graph);
-    if (pc < state.countedEntryPc) {
+    const auto *entry = state.entryAtPc(pc);
+    if (entry == nullptr || pc < entry->countedEntryPc) {
         return false;
     }
-    const size_t local = pc - state.countedEntryPc;
-    const auto row     = state.faultNodeAtPc.find(local);
-    if (row == state.faultNodeAtPc.end()) {
+    const size_t local = pc - entry->countedEntryPc;
+    const auto row     = entry->faultNodeAtPc.find(local);
+    if (row == entry->faultNodeAtPc.end()) {
         return false;
     }
     const camel::runtime::gc_node_ref_t node = row->second;
@@ -314,13 +315,13 @@ bool faultSkipAtPc(size_t &pc, Frame *frame) {
     }
     size_t end = local + 1;
     for (;;) {
-        const auto next = state.faultNodeAtPc.find(end);
-        if (next == state.faultNodeAtPc.end() || next->second != node) {
+        const auto next = entry->faultNodeAtPc.find(end);
+        if (next == entry->faultNodeAtPc.end() || next->second != node) {
             break;
         }
         ++end;
     }
-    pc = state.countedEntryPc + end;
+    pc = entry->countedEntryPc + end;
     return true;
 }
 
@@ -336,12 +337,13 @@ camel::runtime::gc_node_ref_t faultNodeAtPc(Frame *frame, size_t pc, size_t &end
         return camel::runtime::kInvalidNodeRef;
     }
     const auto &state = camel::runtime::fastVmStateOf(*graph);
-    if (pc < state.countedEntryPc) {
+    const auto *entry = state.entryAtPc(pc);
+    if (entry == nullptr || pc < entry->countedEntryPc) {
         return camel::runtime::kInvalidNodeRef;
     }
-    const size_t local = pc - state.countedEntryPc;
-    const auto row     = state.faultNodeAtPc.find(local);
-    if (row == state.faultNodeAtPc.end()) {
+    const size_t local = pc - entry->countedEntryPc;
+    const auto row     = entry->faultNodeAtPc.find(local);
+    if (row == entry->faultNodeAtPc.end()) {
         return camel::runtime::kInvalidNodeRef;
     }
     const camel::runtime::gc_node_ref_t node = row->second;
@@ -350,13 +352,13 @@ camel::runtime::gc_node_ref_t faultNodeAtPc(Frame *frame, size_t pc, size_t &end
     }
     size_t stop = local + 1;
     for (;;) {
-        const auto next = state.faultNodeAtPc.find(stop);
-        if (next == state.faultNodeAtPc.end() || next->second != node) {
+        const auto next = entry->faultNodeAtPc.find(stop);
+        if (next == entry->faultNodeAtPc.end() || next->second != node) {
             break;
         }
         ++stop;
     }
-    end = state.countedEntryPc + stop;
+    end = entry->countedEntryPc + stop;
     return node;
 }
 

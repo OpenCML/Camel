@@ -58,12 +58,18 @@ class FastVMHostImage {
     const std::unordered_map<camel::runtime::GCGraph *, size_t> &entries() const {
         return entries_;
     }
-    /// The entry pc of `graph`, or nullopt when it is not in the image. Reads the current table
-    /// under the image's shared lock.
+    /// The entry pc of `graph` in the image built for the program the image names, or nullopt when
+    /// it is not in the image. Reads the current table under the image's shared lock.
     std::optional<size_t> entryOf(const camel::runtime::GCGraph *graph) const;
-    /// Compiles `graph` and every graph reachable from it that is not in the image yet, appends
-    /// their bytecode (which never moves existing codes), publishes their entries and loop places,
-    /// and answers the entry of `graph`. Only valid after build(..., allowRuntimeGraphs=true).
+    /// The entry pc of `graph` for a particular program: a graph version held by more than one
+    /// program has one entry per program, because a by-name callee in it is read in the table of
+    /// the program that is running. nullopt when this program has no entry for the graph yet.
+    std::optional<size_t>
+    entryOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
+    /// Compiles `graph` and every graph reachable from it that this program has no entry for yet,
+    /// appends their bytecode (which never moves existing codes), publishes their entries and loop
+    /// places, and answers the entry of `graph`. Only valid after build(...,
+    /// allowRuntimeGraphs=true). An entry made for another program does not answer for this one.
     /// Compile and capacity failures propagate.
     size_t appendGraph(
         const ctx::context_ptr_t &context, const camel::runtime::Program &program,
@@ -76,8 +82,11 @@ class FastVMHostImage {
     bytecode_vec_t &codes() { return codes_; }
     /// The image as a reading sees it: where each graph's bytecode sits in `codes()`.
     std::span<const BytecodeIndex> graphs() const { return graphs_; }
-    /// The loop places of `graph` in this image, or nullptr.
+    /// The loop places of `graph` in the image built for the program the image names, or nullptr.
     const std::vector<LoopPc> *loopPcsOf(const camel::runtime::GCGraph *graph) const;
+    /// The loop places of `graph`'s entry for `program`, or nullptr.
+    const std::vector<LoopPc> *
+    loopPcsOf(const camel::runtime::GCGraph *graph, const camel::runtime::Program *program) const;
     /// Graphs appended after build(), as a reading counts them.
     size_t appendedGraphs() const { return appendedGraphs_.load(std::memory_order_relaxed); }
 
@@ -89,8 +98,19 @@ class FastVMHostImage {
     bool emitWaits_ = false;
     bytecode_vec_t codes_;
     std::vector<BytecodeIndex> graphs_;
+    // The entries of the program build() was given; `entries()` reads these.
     std::unordered_map<camel::runtime::GCGraph *, size_t> entries_;
     std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>> loopPcs_;
+    // Every program's entries, including the ones appended for a function value's program. A graph
+    // version can be held by several programs and each has its own bytecode, keyed by the program
+    // whose table its by-name callees are read in.
+    std::unordered_map<
+        const camel::runtime::Program *, std::unordered_map<camel::runtime::GCGraph *, size_t>>
+        programEntries_;
+    std::unordered_map<
+        const camel::runtime::Program *,
+        std::unordered_map<camel::runtime::GCGraph *, std::vector<LoopPc>>>
+        programLoopPcs_;
     mutable std::shared_mutex tableMutex_;
     std::mutex appendMutex_;
     std::atomic<size_t> appendedGraphs_{0};

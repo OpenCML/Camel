@@ -189,6 +189,11 @@ class TaskflowGcGate {
         // so they are measured by their own size (the floor) rather than by the presence of a call
         // the way a scope of the caller's own walk is.
         bool inRound = false;
+        // The program whose environment table this activation reads: a call through a function
+        // value enters the program the value names, and every by-name callee inside that
+        // activation is read in the same table. Inherited by tasks and handed-out calls, like
+        // the depth above. nullptr: the run's main program, or the program that holds the graph.
+        const camel::runtime::Program *program = nullptr;
         // Bounds of this thread's native stack (0: unknown).
         uintptr_t stackLow  = 0;
         uintptr_t stackHigh = 0;
@@ -532,6 +537,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         // Whether the scope is the work of a repetition's round: its tasks continue that answer
         // with it, like the depth and the domain above.
         bool parentInRound = false;
+        // The program whose table this activation reads: its tasks continue that answer too.
+        const camel::runtime::Program *parentProgram = nullptr;
     };
     struct PlanScope {
         std::vector<PlanItem> items; // linear order
@@ -694,6 +701,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// The programs whose graphs the run executes: the one it started from, and those of the
     /// function values it meets.
     camel::execute::RunPrograms programs_;
+
+    /// The program an activation runs in: the one its function value named, when that program
+    /// holds the graph, else the run's answer for a graph no value names. Every by-name callee in
+    /// the activation is read in this table.
+    const camel::runtime::Program &activeProgram(
+        const TaskflowGcGate::ThreadState &thread, const camel::runtime::GCGraph *graph) const;
     // The fault domain of everything outside a fault-isolation boundary. A failure in it ends
     // the run.
     TaskflowFaultDomain rootDomain_;
@@ -884,7 +897,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     template <typename Fill>
     slot_t callGraph(
         camel::runtime::GCGraph *target, GraphPlan *plan, TaskflowGcRegion &region, Fill &&fill,
-        bool callerWaitsOnCall = false, bool allowWait = false);
+        bool callerWaitsOnCall = false, bool allowWait = false,
+        const camel::runtime::Program *calleeProgram = nullptr);
 
     GraphPlan *planFor(camel::runtime::GCGraph *graph);
     std::unique_ptr<GraphPlan> buildGraphPlan(camel::runtime::GCGraph *graph);
@@ -1012,7 +1026,9 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     slot_t executeCallNodeWithRows(
         camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t nodeRef, uint32_t position,
         ctx::Frame *frame, TaskflowGcRegion &region, bool callerWaitsOnCall = false);
-    slot_t runPreparedSubgraph(tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame);
+    slot_t runPreparedSubgraph(
+        tf::Subflow &sf, camel::runtime::GCGraph *graph, ctx::Frame *frame,
+        const camel::runtime::Program *program = nullptr);
     // `plan`: the plan of `graph` when the caller has it (operators are then resolved once).
     // The answer is the node's value for a caller that runs the node on its own thread: a copy of
     // what the node left in its own slot. A node whose body waits for a flow it put on the executor
