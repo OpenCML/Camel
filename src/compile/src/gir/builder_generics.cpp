@@ -30,6 +30,7 @@
 #include "camel/core/type/composite/stream.h"
 #include "camel/core/type/other.h"
 #include "camel/core/type/typecall.h"
+#include "camel/utils/phase_timer.h"
 #include "gct/const_value.h"
 
 #include <algorithm>
@@ -401,6 +402,69 @@ void Builder::registerGenericTemplates(const GCT::node_ptr_t &exec) {
             tmpl->overload = std::to_string(ordinal);
         }
         declared.push_back(tmpl);
+        // The declaration template of this function: the name phase made it for a module's top
+        // level; a template written inside a body is made here. The builder template keeps its
+        // graph-side fields and names the declaration template; every later read of a generic
+        // entity goes through the bridge this registers.
+        TemplatePtr templatePtr = program_->templateStore_.findShared(child);
+        if (templatePtr != nullptr) {
+            camel::utils::phase::count("typecheck.templates.gir_checked", 1);
+            const auto mismatch = [&](const char *field, bool differs) {
+                if (differs) {
+                    camel::utils::phase::count("typecheck.templates.gir_mismatch", 1);
+                    camel::utils::phase::count(
+                        std::string("typecheck.templates.gir_mismatch.") + field,
+                        1);
+                }
+            };
+            mismatch("name", templatePtr->name != tmpl->name);
+            mismatch("module", templatePtr->module != tmpl->module.get());
+            mismatch("func", templatePtr->func != tmpl->func);
+            mismatch(
+                "qualified_name",
+                templatePtr->qualifiedName != templateQualifiedNameOf(*tmpl));
+            mismatch(
+                "signature",
+                templatePtr->funcType == nullptr || tmpl->funcType == nullptr
+                    ? templatePtr->funcType != tmpl->funcType
+                    : templatePtr->funcType->toString() != tmpl->funcType->toString());
+            mismatch("overload", templatePtr->overload != tmpl->overload);
+            mismatch("head_params", templatePtr->headParams != tmpl->headParams);
+            mismatch("when", templatePtr->when != GCT::Tree::of(child)->whenOf(child));
+            mismatch(
+                "defaults",
+                templatePtr->defaults != GCT::Tree::of(child)->parameterDefaultsOf(child));
+            bool sameOuter = templatePtr->outerBindings.size() == tmpl->outerBindings.size();
+            if (sameOuter) {
+                for (size_t i = 0; i < tmpl->outerBindings.size(); ++i) {
+                    const auto &[declaredName, declaredType] = templatePtr->outerBindings[i];
+                    const auto &[builtName, builtType]       = tmpl->outerBindings[i];
+                    if (declaredName != builtName || declaredType == nullptr ||
+                        builtType == nullptr || declaredType->toString() != builtType->toString()) {
+                        sameOuter = false;
+                        break;
+                    }
+                }
+            }
+            mismatch("outer_bindings", !sameOuter);
+        } else {
+            camel::utils::phase::count("typecheck.templates.nested", 1);
+            auto fresh           = std::make_shared<Template>();
+            fresh->module        = tmpl->module.get();
+            fresh->name          = tmpl->name;
+            fresh->qualifiedName = templateQualifiedNameOf(*tmpl);
+            fresh->overload      = tmpl->overload;
+            fresh->func          = tmpl->func;
+            fresh->funcType      = tmpl->funcType;
+            fresh->headParams    = tmpl->headParams;
+            fresh->when          = GCT::Tree::of(child)->whenOf(child);
+            fresh->defaults      = GCT::Tree::of(child)->parameterDefaultsOf(child);
+            fresh->outerBindings = tmpl->outerBindings;
+            templatePtr          = fresh;
+            program_->templateStore_.add(templatePtr);
+        }
+        tmpl->decl = templatePtr;
+        program_->girTemplates_.emplace(templatePtr.get(), tmpl);
     }
     // Every declaration of this block is known now, so the names that do not depend on a type
     // parameter are resolved here, on the declaration's line, rather than waiting for an
@@ -4019,12 +4083,38 @@ namespace camel::compile::gir {
 
 std::vector<std::string> genericSignaturesOf(const camel::core::module::Entity &entity) {
     std::vector<std::string> signatures;
-    for (const generic_template_ptr_t &tmpl : genericTemplatesOfEntity(entity)) {
+    for (const camel::compile::TemplatePtr &tmpl : camel::compile::templatesOfEntity(entity)) {
         if (tmpl != nullptr && tmpl->funcType != nullptr) {
             signatures.push_back(tmpl->funcType->toString());
         }
     }
     return signatures;
+}
+
+generic_template_ptr_t Builder::girTemplateOf(const camel::compile::Template &tmpl) const {
+    if (program_ != nullptr) {
+        const auto found = program_->girTemplates_.find(&tmpl);
+        if (found != program_->girTemplates_.end()) {
+            camel::utils::phase::count("gir.templates.bridged_reads", 1);
+            return found->second;
+        }
+    }
+    camel::utils::phase::count("gir.templates.unbridged", 1);
+    return nullptr;
+}
+
+std::vector<generic_template_ptr_t>
+Builder::girTemplatesOfEntity(const camel::core::module::Entity &entity) const {
+    std::vector<generic_template_ptr_t> templates;
+    for (const camel::compile::TemplatePtr &decl : camel::compile::templatesOfEntity(entity)) {
+        if (decl == nullptr) {
+            continue;
+        }
+        if (generic_template_ptr_t tmpl = girTemplateOf(*decl); tmpl != nullptr) {
+            templates.push_back(std::move(tmpl));
+        }
+    }
+    return templates;
 }
 
 } // namespace camel::compile::gir

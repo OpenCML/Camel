@@ -2425,6 +2425,14 @@ class Builder {
     GCT::node_ptr_t typedInstanceFunction(
         const generic_template_ptr_t &tmpl, camel::core::type::FunctionType *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) const;
+    /// The bridge from a declaration template to the graph builder's template registered for its
+    /// function node: the one transition until the builder side reads the declaration template
+    /// itself. Every read is counted; a template with no builder template counts `unbridged` and
+    /// answers null.
+    generic_template_ptr_t girTemplateOf(const camel::compile::Template &tmpl) const;
+    /// The graph builder's templates of a module entity's generic payload, in the payload order.
+    std::vector<generic_template_ptr_t>
+    girTemplatesOfEntity(const camel::core::module::Entity &entity) const;
     // Enters the scope of `graph`, an existing graph, as enterScope does for one it finds.
     void enterGraphScope(const compile_graph_ptr_t &graph, const std::string &name);
     // Builds the body of the function `gct` into `graph`, whose scope has been entered.
@@ -5337,6 +5345,12 @@ class Builder {
         // its top level and the one reading of its export set. The declaration and the build
         // read these tables for a name's form and where it comes from; the scopes hold handles.
         camel::compile::name::NameTable nameTable_;
+        // The declaration templates of the program's modules, by function node: the name tables
+        // name them and the graph builder pairs its own templates with them.
+        camel::compile::TemplateStore templateStore_;
+        // The bridge from each declaration template to the graph builder's template registered
+        // for its function node (the one transition until the builder reads the declaration side).
+        std::unordered_map<const camel::compile::Template *, generic_template_ptr_t> girTemplates_;
         std::unordered_map<const camel::core::module::Module *, std::unique_ptr<ModuleUnit>> units_;
         // One build state per unit, made on first use and alive as long as the program: every
         // builder of the program reaches the same unit state.

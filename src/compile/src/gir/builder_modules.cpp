@@ -1689,11 +1689,20 @@ void Builder::exportDeclarations(bool decorated) {
             // is one instance per set of types in the program (instantiateGeneric). A name
             // whose generic functions are several exports them all, so a call in the importing
             // module takes the overload its arguments fit (design principles 4.4, 5.5).
+            std::vector<camel::compile::TemplatePtr> templates;
+            if (GenericGroup *group = genericGroupOf(optTemplate.value()); group != nullptr) {
+                templates.reserve(group->size());
+                for (const generic_template_ptr_t &tmpl : *group) {
+                    if (tmpl != nullptr && tmpl->decl != nullptr) {
+                        templates.push_back(tmpl->decl);
+                    }
+                }
+            }
             program_->exports_->exportEntity(
                 *module_,
                 ref,
                 camel::core::module::detail::EntityAccess::makeGenericTemplates(
-                    genericTemplatePayloadOf(optTemplate.value())));
+                    camel::compile::makeTemplatePayload(templates)));
             continue;
         }
         // Nothing of the module answers under the name: the declaration that should have is in

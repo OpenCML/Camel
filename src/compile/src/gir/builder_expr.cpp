@@ -1107,7 +1107,7 @@ std::any Builder::resolveDRefNode(const GCT::node_ptr_t &gct) {
                 std::variant<graph_vec_ptr_t, oper_group_ptr_t, graph_ptr_t>{
                     std::make_shared<graph_set_t>()});
             genericDrefs_[drefNode] =
-                generic_ref_t(std::make_shared<GenericGroup>(genericTemplatesOfEntity(e)));
+                generic_ref_t(std::make_shared<GenericGroup>(girTemplatesOfEntity(e)));
             registerNodeOrigin(context_, drefNode, gct, "gir.dref.generic");
             LEAVE("DREF");
             return drefNode;

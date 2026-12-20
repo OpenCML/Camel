@@ -25,8 +25,9 @@
 #include "camel/core/error/abort.h"
 #include "camel/core/module/module.h"
 #include "camel/core/ref.h"
-// The payload of a module entity: a generic function of another module arrives as it was
-// exported (genericTemplatesOfEntity).
+// The payload of a module entity: a generic function of another module arrives as the declaration
+// templates it was exported with (camel/compile/template.h, `templatesOfEntity`); the graph
+// builder's own template is paired with the declaration template by the function node.
 #include "core/module/entity_internal.h"
 
 #include "camel/compile/gct.h"
@@ -34,6 +35,7 @@
 #include "camel/compile/gir/rule_templates.h"
 #include "camel/compile/gir/value_entity.h"
 #include "camel/compile/semantic_recorder.h"
+#include "camel/compile/template.h"
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/root_handle.h"
@@ -124,6 +126,9 @@ using template_scope_ptr_t = std::shared_ptr<template_scope_t>;
 /// instance of it needs. The instance key is the bindings with the `constas` values, and the
 /// instance is built in the module that declared the function, not at the call.
 struct GenericTemplate {
+    /// The declaration template this builder template stands for (the bridge between the
+    /// declaration side and the builder side; the builder keeps the graph-side fields).
+    camel::compile::TemplatePtr decl;
     std::string name;
     GCT::node_ptr_t func = nullptr;
     // The declared type with the variables of enclosing instances replaced; the function's
@@ -171,35 +176,10 @@ inline generic_ref_t::generic_ref_t(generic_template_ptr_t one)
 inline GenericGroup *genericGroupOf(const generic_ref_t &ref) { return ref.group().get(); }
 
 /// The generic functions an imported name brings: the payload of the module entity is the list of
-/// the templates of that name, one of them for a name declared once and all of them when the name
-/// is declared as several generic overloads (`makeGenericTemplates`). A call of the name picks
-/// among them exactly as it does for a name of this module (design principles 4.4, 5.5).
-inline std::vector<generic_template_ptr_t>
-genericTemplatesOfEntity(const camel::core::module::Entity &entity) {
-    if (!camel::core::module::detail::EntityAccess::isGenericTemplate(entity)) {
-        return {};
-    }
-    const auto &tmpls = camel::core::module::detail::EntityAccess::genericTemplates(entity);
-    std::vector<generic_template_ptr_t> templates;
-    templates.reserve(tmpls.size());
-    for (const std::shared_ptr<void> &one : tmpls) {
-        templates.push_back(std::static_pointer_cast<GenericTemplate>(one));
-    }
-    return templates;
-}
-
-/// The payload a module exports for a name with generic functions: every template of the group,
-/// so that an importer selects the overload a call takes.
-inline std::vector<std::shared_ptr<void>> genericTemplatePayloadOf(const generic_ref_t &ref) {
-    std::vector<std::shared_ptr<void>> payload;
-    if (GenericGroup *group = genericGroupOf(ref); group != nullptr) {
-        payload.reserve(group->size());
-        for (const generic_template_ptr_t &tmpl : *group) {
-            payload.push_back(std::static_pointer_cast<void>(tmpl));
-        }
-    }
-    return payload;
-}
+/// the declaration templates of that name, one of them for a name declared once and all of them
+/// when the name is declared as several generic overloads. A reader that needs the graph builder's
+/// template asks `Builder::girTemplateOf`/`girTemplatesOfEntity`, which pairs each declaration
+/// template with the builder template registered for its function node.
 
 /// What a declaration's `when` condition says at one instantiation (design principles 4.4).
 /// The condition is a compile-time predicate over the declaration's type parameters and `with`
