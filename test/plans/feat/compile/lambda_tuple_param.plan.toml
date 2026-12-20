@@ -47,3 +47,19 @@ args = ["${case}"]
 expect_exit = 0
 expect_stdout_exact = "x=1 w=4 p=5 q=6\n"
 timeout_ms = 10000
+
+[[tests]]
+name = "tuple_param_capture"
+desc = "A tuple parameter's names take their types from the completed lambda signature: in a generic instance the annotation still writes `T`, and once the instance resolves it the first component is a stream a nested closure cannot capture. Refused at the lambda's function origin (18:35)."
+kind = "negative"
+case = "../../../cases/compile/lambda_inference/tuple_param_stream_capture.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StreamCaptured"
+expect_diagnostic_code = "0x030001FA"
+expect_diagnostic_line = 18
+expect_diagnostic_column = 35
+expect_output_contains = ["cannot be captured", "a stream is a region's input"]
+expect_output_not_contains = ["UnknownInternalError"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 10000

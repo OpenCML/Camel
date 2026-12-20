@@ -3108,7 +3108,14 @@ struct TypeChecker::Impl {
         }
         const gct::node_ptr_t &operand = node->size() > 0 ? node->at(0) : nullptr;
         Type *target                   = node->targetType();
-        if (target != nullptr && !typeBindings_.empty() && !isConcrete(target)) {
+        // A lambda whose parameter types are unwritten takes the function type at its position.
+        // In an instance body that position may still write a type variable; resolve it only for
+        // such a lambda, so every other cast keeps the records the normal walk gives it.
+        const auto *unwritten      = operand != nullptr ? tree.unwrittenParamsOf(operand) : nullptr;
+        const bool unwrittenLambda = operand != nullptr && operand->type() == gct::NodeKind::FUNC &&
+                                     operand->name().empty() && unwritten != nullptr &&
+                                     !unwritten->empty();
+        if (target != nullptr && !typeBindings_.empty() && !isConcrete(target) && unwrittenLambda) {
             if (Type *resolved = resolveTypeOf(target, node); resolved != nullptr) {
                 target = resolved;
             }
