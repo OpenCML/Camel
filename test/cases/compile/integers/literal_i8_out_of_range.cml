@@ -1,0 +1,6 @@
+// A literal takes the declared type, and a value the type cannot hold is a compile error
+// `LiteralNotRepresentable` quoting the spelling and the range (design `operators/integers` 3).
+func main() sync {
+    let x: i8 = 128
+    println(x)
+}

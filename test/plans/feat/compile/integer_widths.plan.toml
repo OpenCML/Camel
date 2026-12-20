@@ -1,0 +1,134 @@
+id = "compile.integer_widths"
+order = 1019
+tier = "feat"
+tags = ["feat", "compile", "integers"]
+desc = "The eight integer widths and the conversion table (design `operators/integers` 1, 4, 5, 7): literals take the expected type, conversion functions and `as` are one conversion and one range check, and a value that does not fit fails with the located fault its type pair declares."
+
+[defaults]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 8000
+
+[[tests]]
+name = "integers.widths"
+desc = "Every width holds its bounds as a literal in a declared position, converts by the one table with `T(x)` and `x as T`, reads a bool and a text as its number, narrows through a wider type, converts an array element by element, and prints through `float`, `f32`, `bf16` and `f16` (design `operators/integers` 1, 3, 4, 7)."
+kind = "behavior"
+case = "../../../cases/compile/integers/widths.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 0
+expect_output_not_contains = ["Error", "Warn"]
+expect_stdout_exact = "-128 127 -32768 32767 255 65535 4294967295 18446744073709551615\n-128 32767 255 65535 4294967295 18446744073709551615\n127 32767 255 65535 4294967295 18446744073709551615\n-128 -32768\n-128 255 65535 65535\n255 32767 255 -128\n127 255 255\n3 -3 2 42\n1 0 1 1 1 0\n127 65535 4294967295 18446744073709551615 -32768\n5.0 7.0 255.0 -3.0 1.0 0.0\n1.0 0.0 2.0 -1.0\n[1, 255, 3] [-32768, 32767, 0] [18446744073709551615, 1, 2]\n[1, 255, 3] [-128, 127, 0] [65535, 1] [1, 2, 3]\n[1, 2] [255, 0]\n42 42 42 42.0 42\n300\n"
+
+# A conversion call with a constant argument is not folded when it necessarily faults: the
+# warning at the written place of `operators/integers` 6 leaves it to run time, where the
+# fault is located at the call. Each runs on every back end and must agree on the fault.
+
+[[tests]]
+name = "integers.conversion_u8_out_of_range"
+desc = "`u8(300)`: an integer beyond u8 is a `ConversionOutOfRange` fault at run time, after the output written before it (design `operators/integers` 4, 5, 6)."
+kind = "negative"
+case = "../../../cases/compile/integers/conversion_u8_out_of_range.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Cannot convert 300 to u8", "outside the range of u8 (0 to 255)"]
+
+[[tests]]
+name = "integers.as_i8_out_of_range"
+desc = "`128 as i8`: `as` is the same conversion and the same range check as `i8(128)`; it does not wrap (design `operators/integers` 4, 5, 7)."
+kind = "negative"
+case = "../../../cases/compile/integers/as_i8_out_of_range.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Cannot convert 128 to i8", "outside the range of i8 (-128 to 127)"]
+
+[[tests]]
+name = "integers.as_u8_negative"
+desc = "`-1 as u8`: a negative value does not become an unsigned integer; it is a `ConversionOutOfRange` fault (design `operators/integers` 4, 5)."
+kind = "negative"
+case = "../../../cases/compile/integers/as_u8_negative.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Cannot convert -1 to u8", "outside the range of u8 (0 to 255)"]
+
+[[tests]]
+name = "integers.as_float_to_u8_out_of_range"
+desc = "`256.0 as u8`: a float that is a whole number beyond the target's range is a `ConversionOutOfRange` fault; it is not wrapped (design `operators/integers` 4, 5)."
+kind = "negative"
+case = "../../../cases/compile/integers/as_float_to_u8_out_of_range.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::ConversionOutOfRange"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Cannot convert 256.0 to u8", "outside the range of u8 (0 to 255)"]
+
+[[tests]]
+name = "integers.invalid_text_i8"
+desc = "`'12abc' as i8`: text that is not a whole number is `InvalidNumberText`, not `ConversionOutOfRange` (design `operators/integers` 4, 5)."
+kind = "negative"
+case = "../../../cases/compile/integers/invalid_text_i8.cml"
+skip_unless = ["node", "test/tools/have-native-jit.mjs"]
+args = ["--diag-format", "short", "${case}", "${backend}"]
+backends = ["nvm", "fvm", "jit", "prl"]
+backends_agree = ["exit_code", "stdout_normalized", "diagnostics"]
+expect_exit = 1
+expect_diagnostic_name = "RuntimeDiag::InvalidNumberText"
+expect_diagnostic_line = 5
+expect_diagnostic_column = 13
+expect_stdout_starts_with = "before\n"
+expect_output_contains = ["Cannot convert the string '12abc' to i8", "whole string"]
+
+# A literal written in an integer position that cannot hold it is a compile error at the literal
+# (design `operators/integers` 3); it is not folded, warned about and left to run time, which is
+# the rule for a written conversion call.
+
+[[tests]]
+name = "integers.literal_i8_out_of_range"
+desc = "`let x: i8 = 128`: a literal in a declared position that the type cannot hold is `LiteralNotRepresentable`, quoting the spelling and the range (design `operators/integers` 3)."
+kind = "negative"
+case = "../../../cases/compile/integers/literal_i8_out_of_range.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 5
+expect_output_contains = ["'128'", "type 'i8'", "out of range (-128 to 127)"]
+
+[[tests]]
+name = "integers.literal_u64_out_of_range"
+desc = "`let x: u64 = 18446744073709551616`: a literal beyond the widest unsigned integer fits no integer type, so its own type is the default `int` and the declaration reports it there (design `operators/integers` 3)."
+kind = "negative"
+case = "../../../cases/compile/integers/literal_u64_out_of_range.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LiteralNotRepresentable"
+expect_diagnostic_line = 4
+expect_diagnostic_column = 18
+expect_output_contains = ["'18446744073709551616'", "out of range (-9223372036854775808 to 9223372036854775807)"]

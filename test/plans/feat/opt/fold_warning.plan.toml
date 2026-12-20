@@ -197,3 +197,39 @@ assert(!input.normalized.stderr.includes('ConstantExpressionFaults'), 'no warnin
 """
 normalizers = ["strip_ansi", "normalize_newlines"]
 timeout_ms = 8000
+
+[[tests]]
+name = "conversion_fault_reached.default"
+build = ["release"]
+desc = "A conversion call with a constant argument that necessarily faults (`u8(300)`) is not folded (design `operators/integers` 6): without passes it prints 'before' and faults at the call with ConversionOutOfRange at line 9, column 17."
+kind = "behavior"
+case = "../../../cases/opt/generic/fold_constant_conversion.cml"
+args = ["${case}"]
+expect_exit = 1
+verify_script = """
+assert(input.normalized.stdout === 'before\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
+const err = input.normalized.stderr
+assert(err.includes('error[RuntimeDiag::ConversionOutOfRange]: Cannot convert 300 to u8'), err)
+assert(err.includes('fold_constant_conversion.cml:9:17'), err)
+assert(!err.includes('ConstantExpressionFaults'), 'no warning without passes: ' + err)
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000
+
+[[tests]]
+name = "conversion_fault_reached.fold"
+build = ["release"]
+desc = "std::cxx::fold warns at the written conversion call (`ConstantExpressionFaults`, ConversionOutOfRange, line 9, column 17) and leaves it to run time, where the same fault is reported at the same place after 'before'."
+kind = "behavior"
+case = "../../../cases/opt/generic/fold_constant_conversion.cml"
+args = ["${case}", "std::cxx::fold"]
+expect_exit = 1
+verify_script = """
+assert(input.normalized.stdout === 'before\n', 'stdout: ' + JSON.stringify(input.normalized.stdout))
+const err = input.normalized.stderr
+assert(err.includes('warning[RuntimeDiag::ConstantExpressionFaults]: This constant expression faults whenever it is evaluated (ConversionOutOfRange); it is not folded.'), err)
+assert(err.includes('fold_constant_conversion.cml:9:17'), err)
+assert(err.includes('error[RuntimeDiag::ConversionOutOfRange]: Cannot convert 300 to u8'), err)
+"""
+normalizers = ["strip_ansi", "normalize_newlines"]
+timeout_ms = 8000

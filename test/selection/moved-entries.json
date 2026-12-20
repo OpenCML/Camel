@@ -4072,6 +4072,13 @@
           "old": "compile.static_expansion/static_call_unknown_value",
           "removed": true,
           "why": "旧条目是单条 negative：`static` 调用必须在建图时全部求值，`scaled` 的体读到程序启动时才算的顶层值 `computed`，于是调用处报 `FoldCallArgumentNotConstant`（`The call of 'scaled' cannot be evaluated at build time`）；旧的无后端单键已不在。`static` 调用现在在调用处展开、已知部分就地算，构建不认识的值保留为运行时计算它的代码；同名计划条目仍在，以 nvm、fvm、jit、prl 四个后端副本运行并全部通过（退出 0、打印 `13` 与 `11`），故旧键按 removed 声明。"
+        },
+        {
+          "old": "modules.stdlib_reduced/reduced_narrowing_as_refused",
+          "new": "modules.stdlib_reduced/reduced_narrowing_as_converts",
+          "plan": "test/plans/feat/modules/stdlib_reduced.plan.toml",
+          "split": false,
+          "derived": true
         }
       ]
 }

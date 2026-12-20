@@ -1,0 +1,6 @@
+// A conversion into a new width checks its value: `u8(300)` faults `ConversionOutOfRange` when
+// the program runs rather than wrapping (design `operators/integers` 4, 5).
+func main() sync {
+    println('before')
+    println(u8(300))
+}

@@ -1,0 +1,6 @@
+// A negative value has no place in an unsigned width: `-1 as u8` is a checked conversion and
+// faults `ConversionOutOfRange` (design `operators/integers` 4).
+func main() sync {
+    println('before')
+    println(-1 as u8)
+}

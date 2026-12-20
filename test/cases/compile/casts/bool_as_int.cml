@@ -1,5 +1,5 @@
-// A bool is not a number by `as`, and a number is not a bool: `if` takes a bool, a comparison
-// makes one.
+// A bool becomes a number by the conversion table (design `operators/integers` 4): `true` is 1,
+// `false` is 0, by `as` as by `int(true)`. A number still does not become a bool.
 func main() sync {
     let b = true
     let i = b as int

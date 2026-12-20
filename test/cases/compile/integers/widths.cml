@@ -1,0 +1,35 @@
+// The eight integer widths take a value of their type and convert by one table (design
+// `operators/integers` 1, 4): a literal takes the declared or expected type, the conversion
+// functions and `as` are the same conversion, and an array converts element by element.
+func main() sync {
+    let a: i8 = -128
+    let b: i8 = 127
+    let c: i16 = -32768
+    let d: i16 = 32767
+    let e: u8 = 255
+    let f: u16 = 65535
+    let g: u32 = 4294967295
+    let h: u64 = 18446744073709551615
+    println(a, b, c, d, e, f, g, h)
+    println(i8(-128), i16(32767), u8(255), u16(65535), u32(4294967295), u64(h))
+    println(127 as i8, 32767 as i16, 255 as u8, 65535 as u16, 4294967295 as u32, 18446744073709551615 as u64)
+    println(-128 as i8, -32768 as i16)
+    println(i16(-128), i32(255), i64(65535), u64('65535'))
+    println(i32(u8(255)), i16(u16(32767)), u16(u8(255)), i16(i8(-128)))
+    println(i8(127 as i16), u8(255 as i16), i16(255 as u8))
+    println(u64(3.9), i8(-3.9), i16(2.9), u32(42.5))
+    println(i8(true), u16(false), u32(true), u64(true), i16(true), i8(false))
+    println('127' as i8, '65535' as u16, '4294967295' as u32, '18446744073709551615' as u64, '-32768' as i16)
+    println(i8(5) as float, u32(7) as f32, u8(255) as f64, i64(-3) as f32, true as bf16, false as f16)
+    println(bf16(true), f16(false), bf16(2 as f32), f16(-1 as f32))
+    let xs: u8[3] = [1, 255, 3]
+    let ys: i16[] = [-32768, 32767, 0]
+    let zs: u64[3] = [18446744073709551615, 1, 2]
+    println(xs, ys, zs)
+    println(u8([1, 255, 3]), i8([-128, 127, 0]), u16([65535, 1]), u64([1, 2, 3]))
+    println([1, 2] as u8[], [255, 0] as u8[])
+    let n: int = 42
+    println(n as u8, n as i8, n as u64, n as f32, n as string)
+    let s: string = '300'
+    println(s as u16)
+}

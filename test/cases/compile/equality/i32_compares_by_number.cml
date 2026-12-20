@@ -6,7 +6,8 @@
 //
 // The other types that are narrower than a slot are here beside it: `f32`, `bf16`/`f16` compare
 // the number their bits name, and `bool` is one byte, written one way; `i64` fills the slot, so
-// its word is its value. `i8`/`i16` do not exist in the language.
+// its word is its value. The other five integer widths (`i8`, `i16`, `u8`, `u16`, `u32`, `u64`)
+// compare the number they carry as `i32` does.
 
 func main() sync {
     let m: i32 = -3

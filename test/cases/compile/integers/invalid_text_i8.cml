@@ -1,0 +1,6 @@
+// A text that is not one whole number converted to a new width is `InvalidNumberText`, naming
+// the target (design `operators/integers` 4).
+func main() sync {
+    println('before')
+    println('12abc' as i8)
+}

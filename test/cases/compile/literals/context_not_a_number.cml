@@ -1,5 +1,5 @@
 /**
- * a text literal converted to a number says the text is not a number.
+ * a text that is not one whole number is a run-time fault `InvalidNumberText` (design `operators/integers` 4).
  */
 
 func main() sync {

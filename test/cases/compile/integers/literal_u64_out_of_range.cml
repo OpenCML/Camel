@@ -1,0 +1,6 @@
+// A literal above the largest uint64 does not fit the declared `u64` and is a compile error at the
+// declaration (design `operators/integers` 3).
+func main() sync {
+    let x: u64 = 18446744073709551616
+    println(x)
+}
