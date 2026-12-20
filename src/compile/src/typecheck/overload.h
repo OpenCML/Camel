@@ -18,6 +18,7 @@
 #pragma once
 
 #include "camel/compile/gct/tree.h"
+#include "camel/compile/gct/typed_tree.h"
 #include "camel/core/type/typevar.h"
 
 #include <cstddef>
@@ -53,6 +54,13 @@ enum class UseSiteKind : std::uint8_t {
     Predicate,               // a predicate call inside a `when` condition or a `match type` guard
 };
 
+/// A constant the stage knows: in S2 only a DATA literal node. Later stages extend this with
+/// folded values; the shape stays a node so no value is copied into the checker.
+struct ConstValue {
+    bool known            = false;
+    const gct::Node *data = nullptr;
+};
+
 /// One argument as written at the use site. S2 reads only its type and whether the argument is a
 /// literal constant; names and left-hand partial-application holes are carried for the later
 /// stages, which are the ones that bind them.
@@ -62,19 +70,13 @@ struct ArgView {
     std::optional<std::string> name;         // a named argument (`with x = ...`), later stages
     bool left        = false;                // a partial-application hole, later stages
     bool literalData = false;                // the argument is a DATA literal
-    bool missing     = false; // omitted (a default or a `with` argument), later stages
-};
-
-/// A constant the stage knows: in S2 only a DATA literal node. Later stages extend this with
-/// folded values; the shape stays a node so no value is copied into the checker.
-struct ConstValue {
-    bool known            = false;
-    const gct::Node *data = nullptr;
+    ConstValue value;                        // the literal constant, when `literalData`
+    bool missing = false; // omitted (a default or a `with` argument), later stages
 };
 
 /// The values an oracle may assume known for one candidate: a `constas` parameter's literal or a
-/// generic candidate's known type arguments. Empty in S2's literal-only reading; the shape is here
-/// so the oracle interfaces do not change when the binding stages fill it.
+/// generic candidate's known type arguments. Filled when the call has fixed them; empty when none
+/// are known, so an oracle answers Unknown rather than guessing.
 struct ConstantBindings {
     std::vector<std::pair<std::string, ConstValue>> values;
     camel::core::type::type_bindings_t types;
@@ -93,9 +95,11 @@ struct TypeArgView {
 /// site's candidates start from this row; imported entities and the built-in layer the row does
 /// not spell as declarations are asked of the candidate source.
 struct RowView {
-    bool held    = false;
-    bool builtin = false;
-    bool opened  = false;
+    bool held     = false;
+    bool builtin  = false;
+    bool imported = false;
+    bool own      = false;
+    bool opened   = false;
     std::string openedName;
     std::vector<const name::Declaration *> declarations;
 };
@@ -108,6 +112,9 @@ struct UseSite {
     std::string name;                  // the written name, operator group name, or predicate name
     const gct::Tree *tree = nullptr;   // the tree the site belongs to
     RowView row; // ordinary name: the first row holding it; unset for operators
+    /// FUNC nodes of local declarations or a top-level expression block that the name table does
+    /// not hold. When non-empty they are the row's candidates.
+    std::vector<const gct::Node *> localCandidates;
     TypeArgView explicitTypes;
     std::vector<ArgView> withArgs; // `with` arguments first
     std::vector<ArgView> normArgs; // ordinary arguments after them
@@ -126,9 +133,9 @@ struct UseSite {
     const gct::Node *whenOwner = nullptr;
 };
 
-/// One candidate of a use site. `layer` orders candidates the way the name lookup does; the
-/// resolver's own applicable set decides, and a candidate from a later layer only answers when no
-/// earlier layer's candidate can.
+/// One candidate of a use site. `layer` records where the candidate was gathered from; the
+/// resolver considers every gathered candidate in collection order and lets the applicable set
+/// decide, so a later layer's candidate is not hidden by an earlier one that does not apply.
 struct Candidate {
     enum class Form : std::uint8_t {
         CamelFunction,  // an ordinary function with a body
@@ -192,7 +199,12 @@ struct Resolution {
     std::vector<std::size_t> undecided;       // candidate indices waiting on a later stage
     int selected = -1;                        // index into candidates; -1 when nothing is selected
     std::vector<camel::core::type::Type *> typeBindings;
+    /// The result type of the selected declaration this stage can state (a written exit type, or
+    /// one inferred from its body), null when it cannot. Never a placeholder.
+    camel::core::type::Type *resultType = nullptr;
     bool pending = false;
+    /// The selected operator rule's identity and resolved signature (empty for non-operators).
+    gct::TypedTree::ResolvedOperator resolvedOperator{};
 
     const Candidate *selectedCandidate() const {
         return selected >= 0 && static_cast<std::size_t>(selected) < candidates.size()

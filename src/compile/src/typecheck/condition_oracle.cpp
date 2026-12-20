@@ -8,6 +8,8 @@
 #include "camel/core/data/primary.h"
 #include "camel/core/operator_names.h"
 
+#include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -17,6 +19,7 @@ namespace {
 
 using camel::core::data::data_ptr_t;
 using camel::core::data::PrimaryData;
+using camel::core::data::StringData;
 
 /// The operator's plain name (`$builtin::not` and `not` are the same built-in operator).
 std::string plainName(const std::string &written) {
@@ -35,65 +38,160 @@ const gct::Node *soleValue(const gct::Node *node) {
     return node;
 }
 
-bool boolOf(const gct::Node *node, bool &value) {
+/// A compile-time value this reading understands. Only scalar literals and the values a call
+/// fixed through `constas` are here; a folded or `static` value is never evaluated.
+struct Literal {
+    enum class Kind : std::uint8_t { None, Bool, Int, String };
+    Kind kind            = Kind::None;
+    bool boolean         = false;
+    std::int64_t integer = 0;
+    std::string text;
+};
+
+std::optional<Literal> literalOfData(const gct::Node *node) {
     if (node == nullptr || node->data() == nullptr) {
-        return false;
+        return std::nullopt;
     }
-    const auto primary = std::dynamic_pointer_cast<PrimaryData<bool>>(node->data());
-    if (primary == nullptr) {
-        return false;
+    const data_ptr_t &data = node->data();
+    if (const auto boolean = std::dynamic_pointer_cast<PrimaryData<bool>>(data);
+        boolean != nullptr) {
+        Literal value;
+        value.kind    = Literal::Kind::Bool;
+        value.boolean = boolean->data();
+        return value;
     }
-    value = primary->data();
-    return true;
+    if (const auto integer = std::dynamic_pointer_cast<PrimaryData<int32_t>>(data);
+        integer != nullptr) {
+        Literal value;
+        value.kind    = Literal::Kind::Int;
+        value.integer = integer->data();
+        return value;
+    }
+    if (const auto integer = std::dynamic_pointer_cast<PrimaryData<int64_t>>(data);
+        integer != nullptr) {
+        Literal value;
+        value.kind    = Literal::Kind::Int;
+        value.integer = integer->data();
+        return value;
+    }
+    if (const auto string = std::dynamic_pointer_cast<StringData>(data); string != nullptr) {
+        Literal value;
+        value.kind = Literal::Kind::String;
+        value.text = string->data();
+        return value;
+    }
+    return std::nullopt;
+}
+
+const ConstValue *knownValue(const ConstantBindings &known, const std::string &written) {
+    const std::string plain = plainName(written);
+    for (const auto &entry : known.values) {
+        if (entry.first == written || entry.first == plain) {
+            return &entry.second;
+        }
+    }
+    return nullptr;
+}
+
+/// A literal, a name a call fixed through `constas`, or a wrapper around one of those. A `NREF`
+/// or `DREF` that is no known value falls through to nothing; no name is looked up otherwise.
+std::optional<Literal> literalValue(const gct::Node *node, const ConstantBindings *known) {
+    if (node == nullptr) {
+        return std::nullopt;
+    }
+    switch (node->type()) {
+    case gct::NodeKind::DATA:
+        return literalOfData(node);
+    case gct::NodeKind::EXEC:
+        return node->size() == 1 ? literalValue(node->at(0), known) : std::nullopt;
+    case gct::NodeKind::CAST:
+        return node->size() == 1 ? literalValue(node->at(0), known) : std::nullopt;
+    case gct::NodeKind::NREF:
+    case gct::NodeKind::DREF: {
+        if (known != nullptr && !node->name().empty()) {
+            if (const ConstValue *value = knownValue(*known, node->name());
+                value != nullptr && value->known) {
+                return literalValue(value->data, nullptr);
+            }
+        }
+        if (node->type() == gct::NodeKind::NREF && node->size() == 1) {
+            return literalValue(node->at(0), known);
+        }
+        return std::nullopt;
+    }
+    default:
+        return std::nullopt;
+    }
 }
 
 OracleAnswer answerOf(bool holds) { return holds ? OracleAnswer::Holds : OracleAnswer::Fails; }
 
-/// The literal reading of a condition: a bool data node, the logical connectives over literal
-/// conditions, and a literal branch whose taken arm is one. Nothing else is decided here.
-OracleAnswer literalAnswer(const gct::Node *node) {
+OracleAnswer boolAnswer(const gct::Node *node, const ConstantBindings *known);
+
+/// The logical connectives: a left side already deciding the branch wins even when the right side
+/// is Unknown (`false && x` is false, `true || x` is true); otherwise both sides must be known.
+OracleAnswer branchAnswer(const gct::Node *node, const ConstantBindings *known, bool conjunction) {
+    const gct::Node *test   = node->size() > 0 ? node->at(0) : nullptr;
+    const OracleAnswer left = boolAnswer(test, known);
+    if (left == OracleAnswer::Unknown) {
+        return OracleAnswer::Unknown;
+    }
+    if (conjunction ? left == OracleAnswer::Fails : left == OracleAnswer::Holds) {
+        return left;
+    }
+    const gct::CaseType wanted = conjunction ? gct::CaseType::True : gct::CaseType::Else;
+    for (size_t i = 1; i < node->size(); ++i) {
+        const gct::node_ptr_t &arm = node->at(i);
+        if (arm != nullptr && arm->type() == gct::NodeKind::CASE && arm->size() == 1 &&
+            arm->caseType() == wanted) {
+            return boolAnswer(soleValue(arm->at(0)), known);
+        }
+    }
+    return OracleAnswer::Unknown;
+}
+
+/// The literal reading of a condition: scalar literals, `constas` values already fixed, and the
+/// logical connectives and branches the literal reading already recognized. A predicate call, a
+/// type assertion, a comparison, a folded call or a `static` value is Unknown.
+OracleAnswer boolAnswer(const gct::Node *node, const ConstantBindings *known) {
     if (node == nullptr) {
         return OracleAnswer::Unknown;
     }
     switch (node->type()) {
     case gct::NodeKind::DATA: {
-        bool value = false;
-        return boolOf(node, value) ? answerOf(value) : OracleAnswer::Unknown;
+        const std::optional<Literal> value = literalValue(node, known);
+        if (value.has_value() && value->kind == Literal::Kind::Bool) {
+            return answerOf(value->boolean);
+        }
+        return OracleAnswer::Unknown;
     }
     case gct::NodeKind::EXEC:
-        return node->size() == 1 ? literalAnswer(node->at(0)) : OracleAnswer::Unknown;
+        return node->size() == 1 ? boolAnswer(node->at(0), known) : OracleAnswer::Unknown;
     case gct::NodeKind::NREF:
-        // A name wrapping the one expression it stands for (`when x` with `x` a literal binding is
-        // a folded value, not a literal condition; only the wrapper of one expression is read).
-        return node->size() == 1 ? literalAnswer(node->at(0)) : OracleAnswer::Unknown;
+        // A name wrapping the one expression it stands for, or a `constas` value the condition
+        // already fixed.
+        if (const std::optional<Literal> value = literalValue(node, known);
+            value.has_value() && value->kind == Literal::Kind::Bool) {
+            return answerOf(value->boolean);
+        }
+        return node->size() == 1 ? boolAnswer(node->at(0), known) : OracleAnswer::Unknown;
+    case gct::NodeKind::DREF: {
+        const std::optional<Literal> value = literalValue(node, known);
+        if (value.has_value() && value->kind == Literal::Kind::Bool) {
+            return answerOf(value->boolean);
+        }
+        return OracleAnswer::Unknown;
+    }
     case gct::NodeKind::CAST:
-        return node->size() == 1 ? literalAnswer(node->at(0)) : OracleAnswer::Unknown;
+        return node->size() == 1 ? boolAnswer(node->at(0), known) : OracleAnswer::Unknown;
     case gct::NodeKind::PICK: {
         const gct::BranchKind kind = node->branchKind();
-        const gct::Node *test      = node->size() > 0 ? node->at(0) : nullptr;
         if (kind == gct::BranchKind::LogicalAnd || kind == gct::BranchKind::LogicalOr) {
-            const OracleAnswer left = literalAnswer(test);
-            if (left == OracleAnswer::Unknown) {
-                return OracleAnswer::Unknown;
-            }
-            const bool decides = kind == gct::BranchKind::LogicalOr ? left == OracleAnswer::Holds
-                                                                    : left == OracleAnswer::Fails;
-            if (decides) {
-                return left;
-            }
-            const gct::CaseType wanted =
-                kind == gct::BranchKind::LogicalAnd ? gct::CaseType::True : gct::CaseType::Else;
-            for (size_t i = 1; i < node->size(); ++i) {
-                const gct::node_ptr_t &arm = node->at(i);
-                if (arm != nullptr && arm->type() == gct::NodeKind::CASE && arm->size() == 1 &&
-                    arm->caseType() == wanted) {
-                    return literalAnswer(soleValue(arm->at(0)));
-                }
-            }
-            return OracleAnswer::Unknown;
+            return branchAnswer(node, known, kind == gct::BranchKind::LogicalAnd);
         }
         if (kind == gct::BranchKind::Cond) {
-            const OracleAnswer verdict = literalAnswer(test);
+            const OracleAnswer verdict =
+                node->size() > 0 ? boolAnswer(node->at(0), known) : OracleAnswer::Unknown;
             if (verdict == OracleAnswer::Unknown) {
                 return OracleAnswer::Unknown;
             }
@@ -103,7 +201,7 @@ OracleAnswer literalAnswer(const gct::Node *node) {
                 const gct::node_ptr_t &arm = node->at(i);
                 if (arm != nullptr && arm->type() == gct::NodeKind::CASE && arm->size() == 1 &&
                     arm->caseType() == wanted) {
-                    return literalAnswer(soleValue(arm->at(0)));
+                    return boolAnswer(soleValue(arm->at(0)), known);
                 }
             }
             return OracleAnswer::Unknown;
@@ -115,17 +213,20 @@ OracleAnswer literalAnswer(const gct::Node *node) {
         if (callee == nullptr || callee->type() != gct::NodeKind::DREF) {
             return OracleAnswer::Unknown;
         }
+        // Operator conditions are still matched by the names the earlier literal reading used.
+        // Deciding an operator by its resolved identity belongs with operator resolution and is
+        // not added here; any other operator condition stays Unknown.
         const std::string op = plainName(callee->name());
         if (op == "__not__" && node->size() == 2) {
-            const OracleAnswer inner = literalAnswer(soleValue(node->at(1)));
+            const OracleAnswer inner = boolAnswer(soleValue(node->at(1)), known);
             if (inner == OracleAnswer::Unknown) {
                 return OracleAnswer::Unknown;
             }
             return inner == OracleAnswer::Holds ? OracleAnswer::Fails : OracleAnswer::Holds;
         }
         if ((op == "__and__" || op == "__or__") && node->size() == 3) {
-            const OracleAnswer left  = literalAnswer(soleValue(node->at(1)));
-            const OracleAnswer right = literalAnswer(soleValue(node->at(2)));
+            const OracleAnswer left  = boolAnswer(soleValue(node->at(1)), known);
+            const OracleAnswer right = boolAnswer(soleValue(node->at(2)), known);
             if (left == OracleAnswer::Unknown || right == OracleAnswer::Unknown) {
                 return OracleAnswer::Unknown;
             }
@@ -146,8 +247,7 @@ OracleAnswer literalAnswer(const gct::Node *node) {
 OracleAnswer literalCondition(
     const gct::Node *condition, const Candidate *candidate, const ConstantBindings *known) {
     (void)candidate;
-    (void)known;
-    return literalAnswer(condition);
+    return boolAnswer(condition, known);
 }
 
 bool literalConstant(const gct::Node *node, ConstValue &value) {
