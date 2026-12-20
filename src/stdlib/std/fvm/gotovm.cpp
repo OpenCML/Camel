@@ -2051,6 +2051,7 @@ FastVMSchedPass::CallResult FastVMSchedPass::callBorrowed(
         if (faultNode == camel::runtime::kInvalidNodeRef || currFrame == nullptr) {
             throw;
         }
+        OBSERVE_RUNTIME_FAULT(fault);
         auto site = camel::execute::makeNodeFaultSite(
             context_.get(),
             currFrame->runtimeGraph(),

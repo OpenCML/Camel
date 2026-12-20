@@ -1637,6 +1637,9 @@ loop_start: {
                 if (!camel::core::error::isIsolatableFault(fault.diag())) {
                     throw;
                 }
+                if (auto *observer = camel::execute::executionObserver()) [[unlikely]] {
+                    observer->faultRaised(fault, faultIsCaughtByBoundary(fault));
+                }
                 auto site = camel::execute::makeNodeFaultSite(
                     context_.get(),
                     currRuntimeGraph,
