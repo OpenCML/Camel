@@ -2,7 +2,7 @@ id = "compile.expected_type_loop"
 order = 941
 tier = "fast"
 tags = ["feat", "compile", "loop", "expected-type"]
-desc = "The type a loop's state has: the type the head states for it (`loop acc: int[] = []`), otherwise the type of its first value, which the position around the loop types, or, for an empty array with neither a stated type nor a position element type, the union of the values its rounds hand on. The type a position expects reaches a loop through its value only: not through the sequence after `for`, the condition after `while`, or the condition and scrutinee of an `if` or `match`"
+desc = "The type a loop's state has: the type the head states for it (`loop acc: int[] = []`), otherwise the type of its first value, which the position around the loop types. An empty array `[]` or `null` whose state has neither a written type nor a position that types it is refused: such a first value has no type of its own. The type a position expects reaches a loop through its value only: not through the sequence after `for`, the condition after `while`, or the condition and scrutinee of an `if` or `match`"
 
 [defaults]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
@@ -51,8 +51,18 @@ expect_diagnostic_name = "SemanticDiag::LoopStateTypesPartial"
 expect_diagnostic_line = 7
 
 [[tests]]
+name = "expected_type_loop.err_untyped_empty_state"
+desc = "A loop state that starts as the empty array with neither a written type nor a position that types it is refused: `loop acc = []`."
+kind = "negative"
+case = "../../../cases/compile/expected_type_loop/err_untyped_empty_state.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::LoopStateWithoutType"
+expect_diagnostic_line = 2
+
+[[tests]]
 name = "expected_type_loop.state_from_a_return"
-desc = "The state of a loop whose first value is the empty array takes its type from the values its rounds hand on, and a body that hands the round's value back with `return` gives it the same way the expression does: the round gives the state its next value either way, so the loop runs and hands out `[0, 1, 2]` on each back end."
+desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type; a body that hands the round's value back with `return` gives it the same way the expression does: the round gives the state its next value either way, so the loop runs and hands out `[0, 1, 2]` on each back end."
 kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/loop_state_from_a_return.cml"
 args = ["${case}", "${backend}"]
@@ -62,7 +72,7 @@ expect_stdout_exact = "[0, 1, 2]\n"
 
 [[tests]]
 name = "expected_type_loop.growing_rounds"
-desc = "A loop whose state starts as the empty array takes the union of the values its rounds hand on, not one growing form: a spread literal, a call returning a new array, `concat`, `append`, `a + [e]` through a program-defined concatenating operator, a branch that keeps the state on one arm, and a tuple of states all give the state the same array type."
+desc = "A loop whose state is written as `int[]` and starts as the empty array keeps that type, whatever grows it: a spread literal, a call returning a new array, `concat`, `append`, `a + [e]` through a program-defined concatenating operator, a branch that keeps the state on one arm, and a tuple of states all give the state the same array type."
 kind = "behavior"
 case = "../../../cases/compile/expected_type_loop/growing_rounds.cml"
 args = ["${case}", "${backend}"]

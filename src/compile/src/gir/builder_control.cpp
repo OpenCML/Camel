@@ -3830,8 +3830,8 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     // composite has a shape of its own, and the loop's state keeps it: the position then converts
     // the loop's value (`loop s = {}` under `Nothing` keeps the state `{}` and a CAST names it;
     // cases/linear/loops/zero_leaf_state.cml). The empty array literal has no element type at all:
-    // it takes the position's element type, or, where the position is open, the union of the
-    // values the rounds hand on (the type-checking stage records that state type).
+    // it takes the position's element type; a state whose first value is left without a type is
+    // reported as untyped.
     const auto literalEnters = [&](const GCT::node_ptr_t &expr, Type *type) -> bool {
         if (expr == nullptr || type == nullptr || asTagged(type) != nullptr) {
             return false;
@@ -3901,12 +3901,6 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
     std::vector<node_handle_t> initial;
     std::vector<Type *> stateTypes;
     std::vector<bool> emptyInitial(k, false);
-    // The type-checking stage derives the state types the first value does not give: a state
-    // that starts empty takes the union of the values its rounds hand on. The loop reads that
-    // type before its ports and body are built, so every use of the state carries it.
-    const GCT::TypedTree::TypedNode *loopRecord = typedRecordOf(gct);
-    const std::vector<GCT::TypedTree::LoopStateFact> *stateFacts =
-        loopRecord != nullptr && loopRecord->loop.has_value() ? &loopRecord->loop->states : nullptr;
     for (size_t j = 0; j < k; ++j) {
         const auto &expr   = gct->loopInitial(j);
         Type *loopExpected = statedTypes[j] != nullptr ? statedTypes[j] : stateExpected[j];
@@ -3931,29 +3925,10 @@ node_handle_t Builder::visitLoopNode(const GCT::node_ptr_t &gct) {
             }
         }
         Type *type = valueTypeOf(nodeTypeOf(node));
-        bool untyped =
+        const bool untyped =
             type == nullptr || type->code() == TypeCode::Void || isUntypedArrayType(type);
-        Type *inferred = nullptr;
-        if (untyped && isEmptyArrayLiteral(node) && stateFacts != nullptr &&
-            j < stateFacts->size()) {
-            Type *factType = stateFacts->at(j).type;
-            if (factType != nullptr && !camel::core::type::containsTypeVar(factType) &&
-                !camel::core::type::containsTypeCall(factType) &&
-                !GCT::hasTypeOfPlaceholder(factType) &&
-                !(factType->code() == TypeCode::Array &&
-                  camel::core::type::isUntypedArrayType(factType))) {
-                inferred = factType;
-            }
-        }
-        if (inferred != nullptr) {
-            // The empty literal was built before the loop's body; the state type the body's
-            // rounds give it is known now, so move the literal to a slot of that type.
-            retypeValueNode(currGraph_.get(), node, inferred);
-            type    = inferred;
-            untyped = false;
-        }
         if (untyped) {
-            // The first value gives no type the state can have, and the rounds gave none either.
+            // The first value gives no type the state can have.
             if (statedTypes[j] != nullptr) {
                 // The head stated the type, and the first value gives none that it holds.
                 diags_->of(SemanticDiag::LoopStateTypeMismatch)

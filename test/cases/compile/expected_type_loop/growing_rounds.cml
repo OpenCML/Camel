@@ -1,5 +1,5 @@
-// A loop whose state starts as the empty array takes the union of the values its rounds hand on,
-// not one growing form: `append`, `a + [e]` through a program-defined concatenating operator, a
+// A loop whose state is written as `int[]` and starts as the empty array keeps that type,
+// whatever grows it: `append`, `a + [e]` through a program-defined concatenating operator, a
 // spread literal, a call returning a new array, `concat`, a branch that keeps the state on one
 // arm, and a tuple of states all give the state the same array type.
 //
@@ -16,37 +16,37 @@ func grow(xs: int[], x: int) => int[] {
 }
 
 func spread_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do [...acc, i * i]
+    let seq = loop acc: int[] = [] for i in items do [...acc, i * i]
     return seq->last
 }
 
 func call_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do grow(acc, i * 2)
+    let seq = loop acc: int[] = [] for i in items do grow(acc, i * 2)
     return seq->last
 }
 
 func concat_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do concat(acc, [i])
+    let seq = loop acc: int[] = [] for i in items do concat(acc, [i])
     return seq->last
 }
 
 func conditional_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do if i % 2 == 0 then [...acc, i] else acc
+    let seq = loop acc: int[] = [] for i in items do if i % 2 == 0 then [...acc, i] else acc
     return seq->last
 }
 
 func append_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do acc->append<i>
+    let seq = loop acc: int[] = [] for i in items do acc->append<i>
     return seq->last
 }
 
 func plus_rounds(items: int[]) => int[] sync {
-    let seq = loop acc = [] for i in items do acc + [i]
+    let seq = loop acc: int[] = [] for i in items do acc + [i]
     return seq->last
 }
 
 func pair_rounds(items: int[]) => (int[], int) sync {
-    let rows = loop acc = [], sum = 0 for i in items do ([...acc, i], sum + i)
+    let rows = loop acc: int[] = [], sum = 0 for i in items do ([...acc, i], sum + i)
     let last = rows->last
     return (last.0, last.1)
 }

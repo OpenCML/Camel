@@ -72,7 +72,7 @@ func main() sync {
     println(first.0)
     println(first.1)
     // The rewards of the episode, as `finish_episode` reads them.
-    let rounds = loop acc = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
+    let rounds = loop acc: int[] = [] for i in 0 .. first.2 do acc->append<i * 3 - 7>
     let rewards: int[] = rounds->last_or<([] as int[])>
     println(finishEpisode(rewards, first.2))
 }
