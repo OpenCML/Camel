@@ -1372,8 +1372,8 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
     // bound are values the build knows inside that body. Its pure computations over them are
     // known there too and are computed while the graph is built: the known part of the expansion
     // is what the one evaluator the build has computes (design principles 6.5).
-    if (staticExpansionCall_ == nullptr || call == nullptr || call->type() != GCT::NodeKind::LINK ||
-        call->size() == 0) {
+    if (staticExpansionCall() == nullptr || call == nullptr ||
+        call->type() != GCT::NodeKind::LINK || call->size() == 0) {
         return nullptr;
     }
     // Only a call of a declaration or of a built-in operator is a computation this evaluation
@@ -1475,7 +1475,8 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
         // build cannot tell is taken stays the run-time step it was written as.
         if (armStack_.empty()) {
             FoldedCall reported      = folded;
-            const std::string marked = writtenCallName(staticExpansionCall_);
+            const GCT::node_ptr_t expansion = staticExpansionCall();
+            const std::string marked        = writtenCallName(expansion);
             if (!marked.empty()) {
                 reported.call = marked;
             }
@@ -1485,7 +1486,7 @@ node_handle_t Builder::foldKnownCallInStaticExpansion(const GCT::node_ptr_t &cal
                     "the build computes '" + step +
                     "' from the values the call binds, and the computation fails: " + folded.reason;
             }
-            reportFoldRefusal(reported, staticExpansionCall_);
+            reportFoldRefusal(reported, expansion);
         }
         return nullptr;
     }
