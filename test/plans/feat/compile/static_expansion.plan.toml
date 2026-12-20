@@ -622,6 +622,32 @@ normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "norma
 timeout_ms = 8000
 
 [[tests]]
+name = "static_loop_sequence_custom_range"
+desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings and the loop joins them; the builder already unrolls the call by its value, and the checker must type each round as a string rather than as an integer because the callee is called `range`."
+kind = "behavior"
+case = "../../../cases/compile/static_expansion/static_loop_sequence_custom_range.cml"
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+assert(input.normalized.stdout.trim() === "ab", `static loop over the program's own range changed: ${input.normalized.stdout}`)
+}
+"""
+timeout_ms = 8000
+
+[[tests]]
+name = "static_loop_sequence_renamed_range"
+desc = "`range` imported under another name is still the prelude's `range`, so a `static loop` over it gives integer rounds. The builder still names the spelling `range` when it reads the sequence and refuses this program with `StaticLoopSequenceNotKnown`; this entry pins that baseline limitation, and the checker-side integer round is read through the loop counters."
+kind = "negative"
+case = "../../../cases/compile/static_expansion/static_loop_sequence_renamed_range.cml"
+args = ["${case}"]
+expect_exit = 1
+expect_diagnostic_name = "SemanticDiag::StaticLoopSequenceNotKnown"
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+timeout_ms = 8000
+
+[[tests]]
 name = "static_loop_sequence_range_step_zero"
 desc = "A `range` step of 0 names no sequence at all, and a constant step is known where it is written: the `static loop` head refuses it there, pointing at the step."
 kind = "negative"

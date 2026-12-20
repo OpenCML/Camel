@@ -1714,7 +1714,8 @@ struct TypeChecker::Impl {
 
     /// The names a tuple parameter destructures into: each is a parameter of the body and reads
     /// its component of the parameter's tuple. The old GIR reports a count mismatch at the
-    /// function (builder.cpp:2054); this is that report point moved to the checker's walk. A
+    /// function (builder.cpp#Builder::buildFuncBody); this is that report point moved to the
+    /// checker's walk. A
     /// parameter type that is not a tuple or not the count the names need leaves the names with
     /// no type, not with a guess; no report is made from a private overlay walk.
     void

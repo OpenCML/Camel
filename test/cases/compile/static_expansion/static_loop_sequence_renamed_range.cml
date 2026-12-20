@@ -1,0 +1,17 @@
+/**
+ * `range` imported under another name is still the prelude's `range`: a `static loop` over it
+ * gives integer rounds, as `a..b` does. The graph builder still names the spelling `range` where
+ * it reads the sequence, so this baseline program is refused there with
+ * `StaticLoopSequenceNotKnown`; the check is recorded type-side and the refusal is pinned here
+ * while the builder reads the operand's type.
+ */
+
+import { range as ints } from prelude
+
+func total() => int {
+    return static loop acc = 0 for i in ints(0, 3, 1) do acc + i
+}
+
+func main() sync {
+    println(total())
+}

@@ -1,0 +1,17 @@
+/**
+ * A function the program calls `range` is not the prelude's `range`: the round type of a
+ * `static loop` comes from the operand's type, not from the name of the function called. This
+ * two-argument `range` returns strings, so each round is a string and the loop joins the rounds.
+ */
+
+func range(a: int, b: int) => string[] {
+    return ['a', 'b']
+}
+
+func join() => string {
+    return static loop acc = "" for s in range(0, 2) do acc + s
+}
+
+func main() sync {
+    println(join())
+}
