@@ -982,13 +982,14 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
     void runNodesInRange(
         GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
-    /// The three policies `dispatchNode` hands the shared classifier's action to, defined in
-    /// taskflow.cpp: the whole linear walk, a range an `each` runs, and the body of one node run
-    /// on its own or as a task. They keep the walks' region and plan state here so the walks
-    /// themselves keep no node-kind switch.
+    /// The four policies `dispatchNode` hands the shared classifier's action to, defined in
+    /// taskflow.cpp: the whole linear walk, a range an `each` runs, the body of one node run on
+    /// its own or as a task, and the body of one node run by the prepared path. They keep the
+    /// walks' region and plan state here so the walks themselves keep no node-kind switch.
     struct LinearWalkPolicy;
     struct LinearRangePolicy;
     struct LinearNodeBodyPolicy;
+    struct PreparedPolicy;
     /// The whole work of an operator node that is neither marked nor calls graphs: the function
     /// the plan resolved it to, called with the argument spans the plan prepared, its rows
     /// applied, and its value published in the slot the step names. Falls back to
