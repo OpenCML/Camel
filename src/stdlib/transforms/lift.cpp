@@ -4,11 +4,13 @@
 /*
  * The parameter-list half of `Lift` (`lift.h` states the law; this is its definition).
  *
- * The law writes a parameter list as `F`'s parameters followed by each one's tangent, and the
- * tangent of a parameter with no tangent space is the empty slot `()` -- the slot keeps the two
- * halves lined up position for position, so a reader that walks them together never has to know
- * which values were left out. `liftedParametersOf` reads that back: which places are values, which
- * are the places a cotangent is answered for, and which are the empty slot.
+ * The law writes a parameter list as `F`'s parameters followed by each one's **user** tangent slot
+ * (`liftTangentOf`), and the tangent of a parameter with no user gradient is the empty slot `()`
+ * -- the slot keeps the two halves lined up position for position, so a reader that walks them
+ * together never has to know which values were left out. A discrete value is such a user tangent:
+ * `int` stands in the second half as `int` (its gradient is the zero of its own type), while only a
+ * string or a function leaves `()`. `liftedParametersOf` reads that back: which places are values,
+ * which are the places a cotangent is answered for, and which are the empty slot.
  *
  * It lives in its own translation unit because it is one answer several readers ask (the cut asks
  * the same question of the same shape, `split.cpp#valuePortsOf`, and `transpose` asks it for its
@@ -55,8 +57,11 @@ LiftedParameters liftedParametersOf(
     // **Is this list a lift?** Two facts together, and neither is enough alone. The caller's
     // `asLift` is the graph fact -- a forward transform wrote this signature (`lineage`), so its
     // parameter list is `Lift<G>`'s -- and the law's own test is the shape fact: the second half is
-    // the first half's tangents, position for position, with `()` where a parameter has no tangent
-    // space. The shape test alone is not a reading: a cut's backward half for a two-parameter
+    // the first half's tangent **slots**, position for position, as `liftTangentOf` answers them --
+    // the same one answer `liftSignature` writes. It is not recomputed here: `tangentSpaceOf` is
+    // the machinery's different question and answers a discrete value "none" even though its user
+    // tangent is its own type (`int`), which is the drift this asks the lift law about instead.
+    // The shape test alone is not a reading: a cut's backward half for a two-parameter
     // function is `(f32, f32) => f32`, whose second half *is* the first half's tangent, and reading
     // that as a lift would answer one cotangent where the caller hands in one per parameter. So the
     // test confirms the law's shape for a signature the graph already says is lifted, and a caller
@@ -70,14 +75,10 @@ LiftedParameters liftedParametersOf(
             isLift = false;
             break;
         }
-        const camel::core::TangentSpaceAnswer space = camel::core::tangentSpaceOf(value);
-        if (space.hasSpace()) {
-            isLift = tangent == space.space;
-            continue;
-        }
-        // A parameter with no tangent space left the empty slot: the halves stay the same length,
-        // and the slot is the answer this function gives, never an argument a caller fills.
-        isLift = isEmptyTuple(tangent);
+        // One answer for the value's tangent slot: `int` for `int`, `()` where the user has no
+        // gradient (a string or a function). The slot is the answer this function gives, never a
+        // port a caller fills when it is `()`.
+        isLift = tangent == liftTangentOf(const_cast<type::Type *>(value));
     }
     read.isLift = isLift;
     if (isLift) {

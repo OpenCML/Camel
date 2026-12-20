@@ -70,6 +70,15 @@ LiftedShape liftedShapeOf(camel::core::type::Type *type);
 camel::core::type::FunctionType *
 liftSignature(camel::core::type::FunctionType *function, uint32_t movingWith = 0);
 
+/// The tangent slot `Lift` writes for a **value**: the value's **user** tangent
+/// (`gradientTypeOf`) when it has one -- a number, a boolean and a discrete array or aggregate
+/// included, each being its own type at zero -- and the empty tuple where the user has no gradient
+/// (a string or a function). This is the one definition of a value's tangent slot: `liftSignature`
+/// writes it into the tangent half, and `liftedParametersOf` and the cut's `valuePortsOf` read the
+/// shape back through it, so a writer and a reader cannot ask two different questions. A null value
+/// (which no well-formed signature has) takes the empty slot.
+camel::core::type::Type *liftTangentOf(camel::core::type::Type *value);
+
 /// Whether a callee's type is an application of `Jvp` or `JvpTangent`. The application is the
 /// fact a call reader starts from: the type names the value function `F` and, for the helper
 /// variant, the tangent tuple `T`; the call's ordinary argument list is then read as `F`'s value
@@ -149,8 +158,10 @@ LiftedMember liftedMemberOf(camel::core::type::Type *member);
 camel::core::type::FunctionType *liftedOperatorType(camel::core::type::FunctionType *function);
 
 /// What one place of a parameter list is, when the list is read as `Lift`'s: the lift writes a
-/// parameter that has a tangent space as **two** places -- the value and its tangent -- and a
-/// parameter that has none as its value and the empty slot `()`.
+/// parameter that has a **user** tangent (`gradientTypeOf`) as **two** places -- the value and its
+/// tangent -- and a parameter with no user gradient as its value and the empty slot `()`. A
+/// discrete parameter is the first case: its tangent is its own type (`int`), while only a string
+/// or a function leaves the empty slot.
 enum class LiftedPlace {
     /// A place the caller **fills with a value**: the value half of a lift, and (in a signature
     /// that is not a lift) a parameter whose type holds no cotangent, such as an `int`.
@@ -158,7 +169,7 @@ enum class LiftedPlace {
     /// A place **a cotangent is answered for**: the tangent half of a lift, and (in a signature
     /// that is not a lift) every parameter whose type has a tangent space.
     Tangent,
-    /// `()`: the empty slot a parameter with no tangent space leaves in the tangent half. It is an
+    /// `()`: the empty slot a parameter with no user gradient leaves in the tangent half. It is an
     /// answer with nothing in it, never a port -- nobody can pass a value where there is none.
     Unit,
 };
@@ -169,14 +180,14 @@ enum class LiftedPlace {
 /// are all this answer, so the ports a member takes and the places it answers a cotangent for
 /// cannot be decided by two different tests.
 ///
-///     Lift<G>'s places = (each parameter's value) then (each one's Tangent, `()` where none)
+///     Lift<G>'s places = (each parameter's value) then (each one's user Tangent, `()` where none)
 ///
 /// so a parameter list **is** a lift exactly when its second half is the first half's tangents
 /// position for position -- the test the cut reads as well (`valuePortsOf`), so a type a transform
 /// writes and a reading of that type cannot drift apart. Which of the two readings applies is not
 /// decided here: the law's shape is one thing, and a graph's own record of having been lifted is
-/// another (`asLift` below), because the same shape is also what a plain two-parameter cut's backward
-/// half has.
+/// another (`asLift` below), because the same shape is also what a plain two-parameter cut's
+/// backward half has.
 ///
 /// A list that is not a lift is read the ordinary way, and that case is not a second law: a
 /// parameter whose type holds no cotangent is a value the caller passes and no answer is given for

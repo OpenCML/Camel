@@ -260,13 +260,15 @@ callValueSignatureOf(const camel::graph::GraphView &view, gc_node_ref_t ref) {
 }
 
 /// The **value** ports of a lifted signature, read from the type by the law the lift is written
-/// with (`jvp.cpp#liftSignature`): `Lift<F>` is `F`'s parameters followed by each one's tangent, in
-/// the same order, and a parameter with no tangent space (`n: int`) stands in the tangent half as
-/// `()`. So a parameter list is a lift exactly when every port is followed, `half` places on, by
-/// **its own tangent space** -- and that is what this asks of each pair of ports, using the type
-/// system's one answer for what a tangent is (`tangentSpaceOf`). Nothing here decides by a count
-/// alone: a signature whose second half is not the first half's tangents is not a lift, answers no
-/// value ports, and then no reader splits its argument list (`Half::halfInputsOf`).
+/// with (`jvp.cpp#liftSignature`): `Lift<F>` is `F`'s parameters followed by each one's **user**
+/// tangent, in the same order, and a parameter with no user gradient (`string`, a function) stands
+/// in the tangent half as `()`. A discrete parameter (`n: int`) is not such a case: `Tangent<int>`
+/// is `int`, so its slot holds `int`. So a parameter list is a lift exactly when every port is
+/// followed, `half` places on, by **its own tangent slot** from the one definition the lift writes
+/// (`lift.h#liftTangentOf`) -- and that is what this asks of each pair of ports. Nothing here
+/// decides by a count alone: a signature whose second half is not the first half's tangent slots is
+/// not a lift, answers no value ports, and then no reader splits its argument list
+/// (`Half::halfInputsOf`).
 std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedType) {
     std::vector<size_t> values;
     if (liftedType == nullptr) {
@@ -298,33 +300,10 @@ std::vector<size_t> valuePortsOf(const camel::core::type::FunctionType *liftedTy
         if (value == nullptr || tangent == nullptr) {
             return {};
         }
-        // The second half is the value's **user** tangent (`gradientTypeOf`, principle 9.9): a
-        // discrete parameter's slot holds that parameter's own type, not the empty slot the
-        // machinery's space would give it, because `Lift<T>` is `(T, Tangent<T>)`.
-        Type *const chosen = camel::core::gradientTypeOf(const_cast<Type *>(value));
-        if (chosen != nullptr) {
-            // The question is whether the tangent is the `()` slot, and only a tuple can be one:
-            // a number's tangent is that number itself (design principles 9.9), so the cast is
-            // asked of a tuple and every other type answers "not the empty tuple" -- the branch
-            // below, not an abort.
-            const auto *chosenTuple =
-                chosen->code() == TypeCode::Tuple ? tt::as_ptr<TupleType>(chosen) : nullptr;
-            if (!(chosenTuple != nullptr && chosenTuple->size() == 0)) {
-                if (tangent != chosen) {
-                    return {};
-                }
-                values.push_back(i);
-                continue;
-            }
-        }
-        // A parameter with no tangent space takes the `()` slot: the tangent half keeps its place
-        // so that the halves line up position by position. The `nullptr` branch below is the
-        // "not the empty tuple" one, so the slot is asked of a tuple first (`as_ptr` only answers
-        // a pointer, never `nullptr`, for a type that is not one).
-        const auto *slot = tangent->code() == TypeCode::Tuple
-                               ? tt::as_ptr<TupleType>(const_cast<Type *>(tangent))
-                               : nullptr;
-        if (slot == nullptr || slot->size() != 0) {
+        // The second half is the value's tangent slot from the one definition (`liftTangentOf`,
+        // principle 9.9): `int` for a discrete parameter, `()` where the user has no gradient. The
+        // lift law writes it and this asks that one answer, not the machinery's different space.
+        if (tangent != liftTangentOf(const_cast<Type *>(value))) {
             return {};
         }
         values.push_back(i);
@@ -498,17 +477,18 @@ bool answersAPairAt(const rt::GCGraph &graph, const rt::Program *program, gc_nod
 /// halves (`dataInputsOf` hands back the ordinary ones first), so the list to halve is the ordinary
 /// one, not the whole data list.
 ///
-/// One place of that second half is not a tangent anybody takes. A parameter with no tangent space
-/// takes a `()` slot in the lifted signature (`Tangent<int> = ()`), the slot holds the empty tuple,
-/// and the half that *reads* tangents declares **no port** for it: `buildSplitGraph` gives the
-/// backward half one port per tangent that has a space and skips the rest. So the slot's argument
-/// is dropped here, by the callee's own signature -- the same list, read from the same place
-/// (`parameterOfPort`), so a call site and the graph it calls number their ports alike.
+/// One place of that second half is not a tangent anybody takes. A parameter with no **user
+/// gradient** takes a `()` slot in the lifted signature (`Tangent<string> = ()`), the slot holds
+/// the empty tuple, and the half that *reads* tangents declares **no port** for it:
+/// `buildSplitGraph` gives the backward half one port per parameter that is not `()` and skips the
+/// rest. A discrete value (`n: int`) is different: `Tangent<int>` is `int`, a typed slot and a real
+/// port, so it is handed on like any other argument. So the empty slot's argument is dropped here,
+/// by the callee's own signature -- the same list, read from the same place (`parameterOfPort`), so
+/// a call site and the graph it calls number their ports alike.
 ///
-/// Handing it on was one argument too many, and the run time says so by name:
-/// `Runtime indirect call norm-arity mismatch: caller graph 'split_of_jvp_of_g_backward' node 6 has
-/// 2 args, target graph 'split_of_jvp_of_widen_backward' has 1 norm ports`, on a callee
-/// `widen(n: int, x: float)` whose lifted list is `(int, float, (), float)`.
+/// Handing a `()` slot on was one argument too many, and the run time says so by name:
+/// `Runtime indirect call norm-arity mismatch: caller graph '..._backward' node 6 has 2 args,
+/// target graph '..._backward' has 1 norm ports`.
 std::vector<gc_node_ref_t>
 tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node_ref_t ref) {
     const std::vector<gc_node_ref_t> all = dataInputsOf(graph.view(), ref);
@@ -530,22 +510,22 @@ tangentArgumentsOf(const rt::GCGraph &graph, const rt::Program *program, gc_node
     for (size_t i = half; i < ordinary; ++i) {
         if (calleeType != nullptr && i < calleeType->normTypesCount()) {
             const Type *tangentType = calleeType->normTypeAt(i);
-            // Whether the slot is handed on is the **user's** question (`gradientTypeOf`,
-            // principle 9.9), the one the callee's own list answered: `Tangent<int>` is `int`, so
-            // the zero a discrete value's slot carries is an argument like any other, while a
-            // `string` or a function answers `()` and is not an argument anyone takes. Asking the
-            // machinery here dropped the discrete slot and left the callee a port short.
-            Type *const userTangent = camel::core::gradientTypeOf(const_cast<Type *>(tangentType));
-            // Only a tuple can be the `()` slot; a number's tangent is the number, and that is a
-            // typed slot (the branch below), not an empty one.
-            const auto *const userTuple =
-                userTangent != nullptr && userTangent->code() == TypeCode::Tuple
-                    ? tt::as_ptr<TupleType>(userTangent)
+            // Whether the slot is handed on is the one `liftTangentOf` answer the callee's
+            // own list was written from (principle 9.9): `Tangent<int>` is `int`, so the zero a
+            // discrete value's slot carries is an argument like any other, while a `string` or a
+            // function answers `()` and is not an argument anyone takes. Asking the machinery here
+            // dropped the discrete slot and left the callee a port short.
+            const Type *const slot = tangentType;
+            Type *const slotTangent =
+                slot != nullptr ? liftTangentOf(const_cast<Type *>(slot)) : nullptr;
+            const auto *const slotTuple =
+                slotTangent != nullptr && slotTangent->code() == TypeCode::Tuple
+                    ? tt::as_ptr<TupleType>(slotTangent)
                     : nullptr;
-            const bool typedSlot = tangentType != nullptr && userTangent != nullptr &&
-                                   !(userTuple != nullptr && userTuple->size() == 0);
+            const bool typedSlot =
+                slotTangent != nullptr && !(slotTuple != nullptr && slotTuple->size() == 0);
             if (!typedSlot) {
-                continue; // the `()` slot of a type with no tangent space
+                continue; // the `()` slot of a parameter with no user gradient
             }
         }
         tangents.push_back(all[i]);
@@ -2024,32 +2004,29 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
     // The two halves are the two halves of the list: the values are ports `0 .. n`, the tangents
     // are `n .. 2n` (`jvpSignature`). The forward half takes the values in the
     // parameters' order and the backward half the tangent that stands in the same place -- which is
-    // what makes a `()` slot for a parameter with no tangent space mean something rather than
+    // what makes a `()` slot for a parameter with no user gradient mean something rather than
     // swallow its neighbour's tangent.
     const size_t half = count / 2;
     for (size_t i = 0; i < half; ++i) {
         forwardParams.emplace_back(function->normTypeAt(i), false);
-        // A parameter with no tangent space stands in the lifted list as `()`, and `()` is an
+        // A parameter with no user gradient stands in the lifted list as `()`, and `()` is an
         // **answer** the backward half gives, not a parameter it takes: `Vjp<F>` is
         // `(values...) => (result, (ct) => (tangents...))`, so only a tangent that is something can
         // be passed in, while the answer has one slot per parameter. Getting this wrong one way
         // makes the half take an argument nobody passes; the other way makes it answer fewer than
         // it declares.
         Type *tangentOfParameter = function->normTypeAt(i + half);
-        // The slot is the **user's** tangent of the parameter (`gradientTypeOf`, principle 9.9),
-        // not the machinery's space of the lifted slot: `Tangent<int>` is `int`, so a discrete
-        // parameter's place in the tangent half is that parameter's own type, and the half declares
-        // what the declaration declares. A space that exists is not the same statement as a space
-        // with a place to accumulate in; asking the second here wrote `()` in an `int`'s place.
-        Type *const userTangent =
-            camel::core::gradientTypeOf(const_cast<Type *>(function->normTypeAt(i)));
+        // The slot is the one `liftTangentOf` answer the lift writes (principle 9.9), not the
+        // machinery's space of the lifted slot: `Tangent<int>` is `int`, so a discrete parameter's
+        // place in the tangent half is that parameter's own type, and the half declares what the
+        // declaration declares. A space that exists is not the same statement as a space with a
+        // place to accumulate in; asking the second here wrote `()` in an `int`'s place.
+        Type *const userTangent = liftTangentOf(const_cast<Type *>(function->normTypeAt(i)));
         // Only a tuple can be the `()` slot; a number's tangent is the number, which is a typed
         // slot (the `typedSlot` branch), not an empty one.
-        const auto *userTuple = userTangent != nullptr && userTangent->code() == TypeCode::Tuple
-                                    ? tt::as_ptr<TupleType>(userTangent)
-                                    : nullptr;
-        const bool typedSlot =
-            userTangent != nullptr && !(userTuple != nullptr && userTuple->size() == 0);
+        const auto *userTuple =
+            userTangent->code() == TypeCode::Tuple ? tt::as_ptr<TupleType>(userTangent) : nullptr;
+        const bool typedSlot = !(userTuple != nullptr && userTuple->size() == 0);
         if (tangentOfParameter != nullptr &&
             camel::core::tangentSpaceOf(tangentOfParameter).hasSpace()) {
             tangentParams.emplace_back(tangentOfParameter, false);
@@ -2057,13 +2034,14 @@ SplitHalves splitHalvesWith(FunctionType *function, Type *residuals) {
             tangentParams.emplace_back(userTangent, false);
         } else {
             // The parameter's tangent is `()`: an **answer** the half gives, not an argument it
-            // takes. It keeps its place in the half's type so that the transposed half answers one
-            // slot per parameter -- `Vjp<F>`'s pullback is `(ct) => (..Tangent<ParamsOf<F>>)`, and
-            // `Tangent<int>` is `()` -- while the half's *graph* declares no port for it, because
-            // nobody can pass a value where there is nothing to pass (the port loop below skips it
-            // by the same predicate). Losing the place here makes the pullback answer one member
-            // fewer than it declares: `grad_array_with_int.fvm` read `(float[],)` where the
-            // declaration said `(float[], ())`.
+            // takes (a string or a function has no user gradient; a discrete value is the
+            // `typedSlot` branch above, its tangent being its own type). It keeps its place in the
+            // half's type so that the transposed half answers one slot per parameter -- `Vjp<F>`'s
+            // pullback is `(ct) => (..Tangent<ParamsOf<F>>)` -- while the half's *graph* declares
+            // no port for it, because nobody can pass a value where there is nothing to pass (the
+            // port loop below skips it by the same predicate). Losing the place here makes the
+            // pullback answer one member fewer than it declares: `grad_array_with_int.fvm` read
+            // `(float[],)` where the declaration said `(float[], ())`.
             tangentParams.emplace_back(TupleType::create(std::vector<Type *>{}), false);
         }
     }

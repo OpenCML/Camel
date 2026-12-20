@@ -34,7 +34,23 @@ using camel::core::type::TypeValue;
 
 namespace {
 camel::core::type::Type *emptyTupleType() { return camel::core::type::TupleType::create(); }
+
+bool isEmptyTuple(const camel::core::type::Type *place) {
+    if (place == nullptr || place->code() != TypeCode::Tuple) {
+        return false;
+    }
+    const auto *tuple = tt::as_ptr<TupleType>(const_cast<camel::core::type::Type *>(place));
+    return tuple != nullptr && tuple->size() == 0;
+}
 } // namespace
+
+camel::core::type::Type *liftTangentOf(camel::core::type::Type *value) {
+    if (value == nullptr) {
+        return emptyTupleType();
+    }
+    camel::core::type::Type *const tangent = camel::core::gradientTypeOf(value);
+    return tangent != nullptr ? tangent : emptyTupleType();
+}
 
 /// The lifted signature of `function`: the ordinary parameters and their tangents, and `F`'s own
 /// `with` list.
@@ -69,12 +85,13 @@ camel::core::type::Type *emptyTupleType() { return camel::core::type::TupleType:
 /// its signature is the one above; a call site whose `with` argument moves lifts the callee for
 /// that set, once per set.
 ///
-/// A value with no tangent space -- the `n` of `xs[n]` -- keeps a *slot* in the tangent half as
-/// `()`, for the reason a parameter does: the halves line up position by position, so a reader that
-/// walks them together never has to know which values were left out. The empty slot is a place a
-/// cotangent could be written with nothing to write in it. Giving such a parameter no slot at all
-/// is the alternative, and it is refused: that makes the halves two lists of different lengths and
-/// leaves the pairing to arithmetic. The slot is the rule.
+/// A value with no **user** gradient -- a string or a function -- keeps a *slot* in the tangent
+/// half as `()`, for the reason a parameter does: the halves line up position by position, so a
+/// reader that walks them together never has to know which values were left out. A discrete value
+/// -- the `n` of `xs[n]` -- is not such a value: its tangent is its own type (`Tangent<int>` is
+/// `int`), so its slot holds `int`, where a zero has a place to be written. Giving a value with no
+/// gradient no slot at all is the alternative, and it is refused: that makes the halves two lists
+/// of different lengths and leaves the pairing to arithmetic. The slot is the rule.
 FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
     if (function == nullptr) {
         return nullptr;
@@ -117,10 +134,9 @@ FunctionType *liftSignature(FunctionType *function, uint32_t movingWith) {
         // machinery's space: a number and a boolean keep their own type at zero, because a space
         // that exists is not the same statement as a space with a place to accumulate in, and
         // `Lift<T>` is `(T, Tangent<T>)`. The slot is given even when no rule writes in it -- the
-        // halves must stay two lists of one length -- and what it is typed is the law's answer.
-        camel::core::type::Type *const tangent =
-            camel::core::gradientTypeOf(const_cast<camel::core::type::Type *>(type));
-        params.emplace_back(tangent != nullptr ? tangent : emptyTupleType(), false);
+        // halves must stay two lists of one length -- and its type is `liftTangentOf`'s one answer,
+        // the same answer `liftedParametersOf` and `valuePortsOf` read the shape back with.
+        params.emplace_back(liftTangentOf(type), false);
     }
     if (params.empty()) {
         return nullptr;
@@ -182,7 +198,7 @@ FunctionType *jvpSignature(FunctionType *function) { return liftSignature(functi
 /// arguments whose types are the members of `tangentArgs`, and the helper's result out. `function`
 /// is the call's value-only projection, so its ordinary parameters are the values the helper reads.
 /// The `with` list keeps the projection's own captures. `tangentArgs` is a tuple type: each member
-/// is the type of one tangent argument; a tangent argument with no tangent space keeps an empty
+/// is the type of one tangent argument; a tangent argument with no user gradient keeps an empty
 /// tuple member, so `T`'s size is the number of tangent places even when one is empty. The type is
 /// an application of `JvpTangent` to both arguments and, when `movingCount` is nonzero, to that
 /// count of moving captures: the value segment is then `liftSignature(F, movingCount)`'s.
@@ -410,11 +426,13 @@ LiftedShape liftedShapeOf(Type *type) {
         return shape;
     }
     // The tangent a caller receives is the user's answer (design principles 9.9): a number
-    // or a boolean is its own tangent, with the value zero. The machinery's narrower answer
-    // is what the graph walk below uses, not what the lifted signature promises.
-    camel::core::type::Type *space = camel::core::gradientTypeOf(type);
-    if (space != nullptr) {
-        shape.type = TupleType::create(std::vector<Type *>{type, space});
+    // or a boolean is its own tangent, with the value zero. The slot type comes from
+    // `liftTangentOf`, the same one answer `liftSignature` writes; an empty slot means the user has
+    // no gradient for this value, so `Lift` is not a pair. The machinery's narrower answer is what
+    // the graph walk below uses, not what the lifted signature promises.
+    camel::core::type::Type *const tangent = liftTangentOf(type);
+    if (!isEmptyTuple(tangent)) {
+        shape.type = TupleType::create(std::vector<Type *>{type, tangent});
         shape.pair = true;
         return shape;
     }
@@ -475,12 +493,13 @@ LiftedMember liftedMemberOf(Type *member) {
     // A value component is `(ti, Tangent<ti>)` **exactly**: the second half is the first half's
     // gradient type and nothing else. A member whose second half is not that gradient is not a form
     // `Lift` writes, so the law does not answer for it -- which is the refusal, not a guess. The
-    // gradient is the type law's answer about the value (`gradientTypeOf`, design principles 9.9: a
-    // tangent has the shape of the value it differentiates), so a value that is its own tangent
-    // space and a value whose gradient keeps every member in its own place are both read here.
-    camel::core::type::Type *const gradient =
-        camel::core::gradientTypeOf(const_cast<camel::core::type::Type *>(value));
-    if (gradient == nullptr || !gradient->equals(const_cast<camel::core::type::Type *>(tangent))) {
+    // gradient is the one `liftTangentOf` answer (design principles 9.9: a tangent has the shape of
+    // the value it differentiates), so a value that is its own tangent space and a value whose
+    // gradient keeps every member in its own place are both read here; an empty slot is "no
+    // gradient", and no pair is a `Lift` member for it.
+    camel::core::type::Type *const gradient = liftTangentOf(value);
+    if (isEmptyTuple(gradient) ||
+        !gradient->equals(const_cast<camel::core::type::Type *>(tangent))) {
         return read;
     }
     read.forward = value;
