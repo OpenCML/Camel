@@ -1,0 +1,201 @@
+/**
+ * What an action rule's application keeps from the matched value, and what it refuses to count.
+ * A block's value stands where the matched root stood: it is in the root's control region and waits
+ * for what the root waited for, and a block that only answers the matched root again is dropped
+ * instead of spending rounds. A value of another type is dropped with both types named. What the
+ * block erases is part of the rewrite: the run counts it and the explanation names it.
+ */
+import { Node, constant, control_regions, erase, is_constant, nodes, replace } from graph
+import { run, saturate } from rewrite
+
+// ⑥ The product is in the else arm of the condition, so a new writing of its value must be a
+// constant of that arm. In a saturation the same writing takes the arm's region rather than being
+// refused as a node from another control region.
+rule fold_mul(x: int, y: int) when is_constant(x) && is_constant(y) {
+    { let m = x * y; m } => edit { eval(m) }
+}
+
+func arm_product(a: int) => int {
+    return if a > 0 then {
+        let x = 3
+        let y = 4
+        x * y
+    } else {
+        0
+    }
+}
+
+// ⑦ The block answers the matched value itself and changes nothing: no writing was made.
+rule noop(x: int) {
+    { let m = x + 1; m } => edit { m }
+}
+
+func noop_target(a: int) => int {
+    return a + 1
+}
+
+// ⑧ The block answers an int where the matched equality has a bool value.
+rule wrong_type(x: int, y: int) {
+    x == y => edit { x }
+}
+
+func wrong_target(a: int, b: int) => bool {
+    return a == b
+}
+
+// ⑨ The block takes the matched sum out of the graph, removes the addend, and answers the other
+// addend. Both erased nodes are part of the application.
+rule replace_add_zero(x: int, y: int) {
+    { let m = x + y; m } => edit {
+        replace(m, x)
+        erase(y)
+        x
+    }
+}
+
+func erased_target(a: int) => int {
+    let z = 0
+    let m = a + z
+    return m * 2
+}
+
+/// The number of control regions a constant with the wanted integer value belongs to, or -1 when
+/// the function has no such constant.
+func regionCount::<F>(p: F, wanted: int) => int {
+    return view d = p {
+        let found = nodes(d)->filter<func (n: Node) => bool {
+            match constant::<int>(n) {
+                case null => false
+                case v => v == wanted
+            }
+        }>
+        if len(found) == 0 then -1 else len(control_regions(found[0]))
+    }
+}
+
+func armRewrite() sync {
+    let p = arm_product
+    match p->run<[fold_mul]> {
+        case error e => sync {
+            println(`arm rewrite error ${e.kind}`)
+            1
+        }
+        case r => sync {
+            println(`arm rewrite rewrites ${r.rewrites} regions ${regionCount(r.result, 12)} value ${r.result(1)}`)
+            0
+        }
+    }
+}
+
+func armSaturate() sync {
+    let p = arm_product
+    match p->saturate<[fold_mul], rounds: 2> {
+        case error e => sync {
+            println(`arm saturate error ${e.kind}`)
+            1
+        }
+        case s => sync {
+            println('arm saturated')
+            0
+        }
+    }
+}
+
+func noopRewrite() sync {
+    let p = noop_target
+    match p->run<[noop], rounds: 4> {
+        case error e => sync {
+            println(`noop rewrite error ${e.kind}`)
+            1
+        }
+        case r => sync {
+            println(`noop rewrite rewrites ${r.rewrites} value ${r.result(2)}`)
+            0
+        }
+    }
+}
+
+func noopSaturate() sync {
+    let p = noop_target
+    match p->saturate<[noop], rounds: 2> {
+        case error e => sync {
+            println(`noop saturate error ${e.kind}`)
+            1
+        }
+        case s => sync {
+            println('noop saturated')
+            0
+        }
+    }
+}
+
+func wrongRewrite() sync {
+    let p = wrong_target
+    match p->run<[wrong_type]> {
+        case error e => sync {
+            println(`type rewrite error ${e.kind}`)
+            1
+        }
+        case r => sync {
+            println(`type rewrite rewrites ${r.rewrites} value ${r.result(1, 1)}`)
+            0
+        }
+    }
+}
+
+func wrongSaturate() sync {
+    let p = wrong_target
+    match p->saturate<[wrong_type], rounds: 2> {
+        case error e => sync {
+            println(`type saturate error ${e.kind}`)
+            1
+        }
+        case s => sync {
+            println('type saturated')
+            0
+        }
+    }
+}
+
+func erasedRewrite() sync {
+    let p = erased_target
+    match p->run<[replace_add_zero], explain: true> {
+        case error e => sync {
+            println(`erased rewrite error ${e.kind}`)
+            1
+        }
+        case r => sync {
+            println(`erased rewrite rewrites ${r.rewrites} erased ${r.erased} value ${r.result(7)}`)
+            match r.proof {
+                case null => println('erased proof none')
+                case proof => println(proof)
+            }
+            0
+        }
+    }
+}
+
+func main() sync {
+    let a = armRewrite()
+    let b = armSaturate()
+    let c = noopRewrite()
+    let d = noopSaturate()
+    let e = wrongRewrite()
+    let f = wrongSaturate()
+    let g = erasedRewrite()
+    return a + b + c + d + e + f + g
+}
+
+// The native wait test reads this pair and this graph: the root division waits, and the block
+// answers a gate that already waits, so the root's wait has to be added to it explicitly.
+func wait_pair__lhs(x: int) => int {
+    return x / 1
+}
+
+func wait_pair__rhs(x: int) => int {
+    return x
+}
+
+func action_wait_subject(a: int) => int {
+    return a / 1
+}
