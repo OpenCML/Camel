@@ -395,6 +395,7 @@ class Object {                 // 虚表指针 8 字节
 - **V6b** `rewrite`、`transforms`、`autodiff`（区⑦⑥）：`RuleObject`、`ProofObject` 的图持有。
 - **V6c** `tiles`、`tensor`、`nn`、`onnx`（区⑤）：显存数据块的计数；`OptimizerStateObject`、`ModelValue`；`:tiles/exec` 入口不再固定或拷出输入（`docs/design/tiles-route/README.cn.md:103` 那条纪律随之删去）。
 - **V6d** `graph`、`json`、`python`、`fs`、`bytes`、`str`、`re`、`time`、`random`、`env`、`math`、`ckpt`、`process`、`io`、`state`，以及 `compile/src` 里编译期的常量（区①③④⑩）：`graph` 的 `Handle` 的图持有；Python 释放的队列。
+- **V6e** 内核自己的值：（`tagged`、`view`、`fill`、`type composite`、`tuple` 等）与 `src/kernel/core` 里的值分配改走 `rt::make`，判据与上面四张卡相同（核对模式下分配点在 `directory=src/kernel/core` 的报告为 0）；不是分配的那些访问、释放、统计、比较随 V7 删追踪时一并处理。与 V1/V2 同在区①，排在内核整理之后。
 
 **依赖**：V3（帧不持有计数时，泄漏报告全是帧的噪声）。
 
