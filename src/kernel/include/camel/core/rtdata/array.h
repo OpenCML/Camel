@@ -90,8 +90,8 @@ class FixedArray : public rtdata::Object {
             site,
             allocSize(size),
             alignof(FixedArray),
-            [&](void *memory) -> FixedArray * {
-                FixedArray *array = new (memory) FixedArray(size);
+            [&](void *memory, camel::core::rtdata::MemorySource source) -> FixedArray * {
+                FixedArray *array = new (memory) FixedArray(size, source);
                 std::fill(array->data_, array->data_ + size, NullSlot);
                 return array;
             },
@@ -279,9 +279,12 @@ class FixedArray : public rtdata::Object {
     }
 
   private:
-    explicit FixedArray(size_t size)
+    explicit FixedArray(
+        size_t size,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
         : Object(
-              camel::core::rtdata::ValueKind::SlotStore, static_cast<uint32_t>(sizeof(FixedArray))),
+              camel::core::rtdata::ValueKind::SlotStore, static_cast<uint32_t>(sizeof(FixedArray)),
+              source),
           size_(size) {}
 
     size_t size_;
@@ -914,9 +917,11 @@ class Array : public rtdata::Object {
   private:
     static constexpr size_t kInlineSlots = 10;
 
-    Array()
-        : Object(camel::core::rtdata::ValueKind::ArraySlots, static_cast<uint32_t>(sizeof(Array))) {
-    }
+    explicit Array(
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::ArraySlots, static_cast<uint32_t>(sizeof(Array)),
+              source) {}
 
     /// Builds a rank-1 slot array of `initSize` null slots.
     static Array *createSlots(

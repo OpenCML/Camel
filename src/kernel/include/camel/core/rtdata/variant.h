@@ -55,8 +55,8 @@ class Variant : public Object {
             site,
             allocSize(fieldCount),
             alignof(Variant),
-            [&](void *memory) -> Variant * {
-                Variant *variant = new (memory) Variant(tag, fieldCount);
+            [&](void *memory, camel::core::rtdata::MemorySource source) -> Variant * {
+                Variant *variant = new (memory) Variant(tag, fieldCount, source);
                 initializeSlots(variant->data_, fieldCount);
                 return variant;
             },
@@ -94,8 +94,11 @@ class Variant : public Object {
     void releaseReferences(ReleaseQueue *queue) noexcept override;
 
   private:
-    Variant(uint32_t tag, size_t fieldCount)
-        : Object(camel::core::rtdata::ValueKind::Enum, static_cast<uint32_t>(sizeof(Variant))),
+    Variant(
+        uint32_t tag, size_t fieldCount,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Enum, static_cast<uint32_t>(sizeof(Variant)), source),
           tag_(tag), fieldCount_(static_cast<uint32_t>(fieldCount)) {}
 
     uint32_t tag_;

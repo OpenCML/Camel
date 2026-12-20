@@ -18,8 +18,8 @@ Stream *Stream::createSequenceAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem) -> Stream * {
-            Stream *stream        = new (mem) Stream(Form::Sequence);
+        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Sequence, source);
             stream->sequence_     = source;
             stream->sequenceType_ = sourceType;
             stream->elemType_     = elemType;
@@ -43,8 +43,8 @@ Stream *Stream::createRegionAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem) -> Stream * {
-            Stream *stream       = new (mem) Stream(Form::Region);
+        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Region, source);
             stream->program_     = program;
             stream->graphId_     = graph;
             stream->construct_   = construct;
@@ -76,8 +76,8 @@ Stream *Stream::createJoinAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem) -> Stream * {
-            Stream *stream       = new (mem) Stream(Form::Join);
+        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
+            Stream *stream       = new (mem) Stream(Form::Join, source);
             stream->program_     = program;
             stream->graphId_     = graph;
             stream->construct_   = construct;
@@ -111,8 +111,8 @@ Stream *Stream::createTryAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem) -> Stream * {
-            Stream *stream        = new (mem) Stream(Form::Try);
+        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
+            Stream *stream        = new (mem) Stream(Form::Try, source);
             stream->child_        = child;
             stream->elemType_     = elemType;
             stream->boxesNormals_ = boxesNormals;
@@ -134,8 +134,8 @@ Stream *Stream::createFailedAt(
         site,
         sizeof(Stream),
         alignof(Stream),
-        [&](void *mem) -> Stream * {
-            Stream *stream    = new (mem) Stream(Form::Failed);
+        [&](void *mem, camel::core::rtdata::MemorySource source) -> Stream * {
+            Stream *stream    = new (mem) Stream(Form::Failed, source);
             stream->error_    = errorElement;
             stream->elemType_ = elemType;
             return stream;
@@ -199,7 +199,10 @@ Stream::clone(camel::core::mm::IAllocator &allocator, const type::Type *type, bo
     if (!mem) {
         throw std::bad_alloc();
     }
-    Stream *copy        = new (mem) Stream(form_);
+    const camel::core::rtdata::MemorySource source =
+        allocator.isRegionAllocator() ? camel::core::rtdata::MemorySource::Region
+                                      : camel::core::rtdata::MemorySource::Counted;
+    Stream *copy        = new (mem) Stream(form_, source);
     copy->sequenceType_ = sequenceType_;
     copy->elemType_     = elemType_;
     copy->count_        = count_;

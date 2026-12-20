@@ -102,8 +102,11 @@ class Function : public rtdata::Object {
   private:
     Function(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
-        const type::TupleType *tupleType, const camel::runtime::EnvTable *envTable = nullptr)
-        : Object(camel::core::rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function))),
+        const type::TupleType *tupleType, const camel::runtime::EnvTable *envTable = nullptr,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Function, static_cast<uint32_t>(sizeof(Function)),
+              source),
           program_(program), graphId_(graph), closure_(nullptr), tupleType_(tupleType),
           envTable_(envTable) {}
 

@@ -54,8 +54,8 @@ class Struct : public rtdata::Object {
             site,
             allocSize(fieldCount),
             alignof(Struct),
-            [&](void *memory) -> Struct * {
-                Struct *s = new (memory) Struct(fieldCount);
+            [&](void *memory, camel::core::rtdata::MemorySource source) -> Struct * {
+                Struct *s = new (memory) Struct(fieldCount, 0, source);
 
                 // Standard slot container: initialize everything to NullSlot (references are null;
                 // value types are overwritten by set).
@@ -445,8 +445,12 @@ class Struct : public rtdata::Object {
     }
 
     /// Only the view ring (rtdata/view.cpp) passes flags; ordinary code uses create().
-    explicit Struct(size_t fieldCount, uint32_t flags = 0)
-        : Object(camel::core::rtdata::ValueKind::Struct, static_cast<uint32_t>(sizeof(Struct))),
+    explicit Struct(
+        size_t fieldCount, uint32_t flags = 0,
+        camel::core::rtdata::MemorySource source = camel::core::rtdata::MemorySource::Counted)
+        : Object(
+              camel::core::rtdata::ValueKind::Struct, static_cast<uint32_t>(sizeof(Struct)),
+              source),
           size_(static_cast<uint32_t>(fieldCount) | flags) {}
 
   private:

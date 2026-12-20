@@ -54,7 +54,8 @@ class BytesObject final : public Object {
     mm::Block *heldBlock() const noexcept override;
 
   private:
-    explicit BytesObject(size_t length, mm::Block *block);
+    explicit BytesObject(
+        size_t length, mm::Block *block, MemorySource source = MemorySource::Counted);
     size_t length_;
     /// Null when the bytes are inline (`data_`); otherwise the data block. The pointer answers
     /// which of the two the value was born from for as long as the value exists: the finalizer
