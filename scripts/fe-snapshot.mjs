@@ -151,6 +151,21 @@ function parseIntOption(value, option, { minimum = 1 } = {}) {
     return parsed
 }
 
+/**
+ * Which build an install is: the revision and source fingerprint its build stamped
+ * (`out/<tag>/build-info.json`, written by `scripts/common.js: writeBuildInfo`). A snapshot records
+ * it so the reading can be traced to its install and taken again from the same one; null fields
+ * when the install carries no stamp.
+ */
+function installIdentity(install) {
+    try {
+        const info = JSON.parse(fs.readFileSync(path.join(install, 'build-info.json'), 'utf8'))
+        return { revision: info.revision ?? null, dirty: info.dirty ?? null, fingerprint: info.fingerprint ?? null }
+    } catch {
+        return { revision: null, dirty: null, fingerprint: null }
+    }
+}
+
 function oneRun(camel, install, caseFile, timeoutMs) {
     return new Promise((resolve) => {
         const child = spawn(
@@ -357,6 +372,7 @@ async function take(args) {
 
     const manifest = {
         format: SNAPSHOT_FORMAT,
+        install: installIdentity(install),
         cases: cases.map((key) => entries.get(key)),
     }
     fs.writeFileSync(path.join(options.out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
@@ -428,6 +444,17 @@ function compare(args) {
 
     const before = readSnapshot(beforeDir)
     const after = readSnapshot(afterDir)
+    // The two installs, by what their builds stamped. One install on both sides compares a reading
+    // with itself, and no difference then says nothing about a change.
+    const named = (identity) =>
+        identity && (identity.revision || identity.fingerprint)
+            ? `${identity.revision ?? 'no revision'}${identity.dirty ? ' (dirty)' : ''}, fingerprint ${identity.fingerprint ?? 'none'}`
+            : 'not recorded'
+    console.log(`fe-snapshot: before install ${named(before.install)}`)
+    console.log(`fe-snapshot: after install ${named(after.install)}`)
+    if (before.install?.fingerprint && before.install.fingerprint === after.install?.fingerprint) {
+        console.log('fe-snapshot: WARNING: both snapshots were taken from builds of the same sources; no difference here says nothing about a change')
+    }
     const beforeByCase = new Map(before.cases.map((entry) => [entry.case, entry]))
     const afterByCase = new Map(after.cases.map((entry) => [entry.case, entry]))
     const cases = [...new Set([...beforeByCase.keys(), ...afterByCase.keys()])].sort()
