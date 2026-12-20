@@ -26,10 +26,12 @@
 #include "camel/runtime/control.h"
 #include "camel/runtime/graph.h"
 #include "camel/utils/log.h"
+#include "camel/utils/phase_timer.h"
 #include "camel/utils/scope.h"
 #include "camel/utils/str.h"
 #include "camel/utils/type.h"
 #include "core/module/entity_internal.h"
+#include "typecheck/instance_probe.h"
 
 #include "camel/core/operator_traits.h"
 #include "camel/core/type/collection.h"
@@ -647,7 +649,20 @@ const GCT::TypedTree::TypedNode *Builder::typedRecordOf(const GCT::node_ptr_t &g
         return nullptr;
     }
     const GCT::Tree::NodeId id = tree->idOf(gct);
-    return id == GCT::Tree::kInvalidNodeId ? nullptr : tree->typed().find(id);
+    if (id == GCT::Tree::kInvalidNodeId) {
+        return nullptr;
+    }
+    const GCT::TypedTree::TypedNode *record = tree->typed().find(id);
+    // Step-0 probe: how many records read here stand inside a generic instance copy.
+    if (camel::compile::typecheck::insideInstanceCopy(tree, id)) {
+        camel::utils::phase::count(
+            record == nullptr ? (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                                     ? "typecheck.instance.read.type_missing_overlay"
+                                     : "typecheck.instance.read.type_missing")
+                              : "typecheck.instance.read.type",
+            1);
+    }
+    return record;
 }
 
 Type *Builder::typedTypeOf(const GCT::node_ptr_t &gct) const {

@@ -185,6 +185,7 @@ bool OverloadCandidates::appendTemplate(
     Candidate candidate;
     candidate.form            = Candidate::Form::CamelGeneric;
     candidate.genericTemplate = true;
+    camel::utils::phase::count("typecheck.candidates.generic.from_gir", 1);
     candidate.node            = node;
     candidate.module          = owner;
     candidate.moduleName      = owner->name();
@@ -417,6 +418,9 @@ bool OverloadCandidates::appendDeclaration(
         declaration.kind == camel::compile::NameKind::Generic || genericFunctionNode(node, tree);
     Candidate candidate;
     candidate.form = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    if (generic) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);
+    }
     candidate.declaration = &declaration;
     candidate.node        = node;
     candidate.module      = declaration.module;

@@ -27,7 +27,9 @@
 #include "camel/compile/gct.h"
 #include "camel/compile/gct/typed_tree.h"
 #include "camel/compile/literal.h"
+#include "camel/utils/phase_timer.h"
 #include "gct/const_value.h"
+#include "typecheck/instance_probe.h"
 
 #include "camel/core/data/composite/array.h"
 #include "camel/core/data/composite/composite.h"
@@ -1321,6 +1323,16 @@ class ConstantEvaluator {
             const GCT::Tree::NodeId id = tree->idOf(node);
             if (id != GCT::Tree::kInvalidNodeId) {
                 written = tree->typed().typeOf(id);
+                // Step-0 probe: how many repetition type reads stand inside an instance copy.
+                if (camel::compile::typecheck::insideInstanceCopy(tree, id)) {
+                    camel::utils::phase::count(
+                        written != nullptr
+                            ? "typecheck.instance.read.repetition"
+                            : (camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                                   ? "typecheck.instance.read.repetition_missing_overlay"
+                                   : "typecheck.instance.read.repetition_missing"),
+                        1);
+                }
             }
         }
         if (written != nullptr) {

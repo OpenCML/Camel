@@ -10,6 +10,8 @@
 #include "const_eval.h"
 
 #include "camel/core/operator_names.h"
+#include "camel/utils/phase_timer.h"
+#include "typecheck/instance_probe.h"
 
 #include <unordered_set>
 
@@ -43,8 +45,19 @@ const GCT::TypedTree::ResolvedOperator *operatorRecordOf(const GCT::node_ptr_t &
         return nullptr;
     }
     const GCT::TypedTree::TypedNode *record = tree->typed().find(id);
+    const bool inInstanceCopy = camel::compile::typecheck::insideInstanceCopy(tree, id);
     if (record == nullptr) {
+        if (inInstanceCopy) {
+            camel::utils::phase::count(
+                camel::compile::typecheck::instanceRecordInOverlay(tree, id)
+                    ? "typecheck.instance.read.operator_missing_overlay"
+                    : "typecheck.instance.read.operator_missing",
+                1);
+        }
         return nullptr;
+    }
+    if (inInstanceCopy) {
+        camel::utils::phase::count("typecheck.instance.read.operator", 1);
     }
     const GCT::TypedTree::ResolvedOperator &identity = record->selected.resolvedOperator;
     return identity.group != nullptr || !identity.uri.empty() ? &identity : nullptr;

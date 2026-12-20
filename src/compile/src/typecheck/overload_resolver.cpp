@@ -117,6 +117,9 @@ Candidate candidateFromNode(const gct::Node *node, const ResolveEnv &env, int la
     const gct::Tree *tree = gct::Tree::of(node);
     const bool generic    = genericNode(node, tree, signature);
     candidate.form       = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    if (generic) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);
+    }
     candidate.node       = node;
     candidate.module     = env.user;
     candidate.moduleName = env.user != nullptr ? env.user->name() : std::string();
@@ -166,6 +169,9 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
     const bool generic    = declaration.kind == camel::compile::NameKind::Generic ||
                             genericNode(declaration.node, tree, signature);
     candidate.form = generic ? Candidate::Form::CamelGeneric : Candidate::Form::CamelFunction;
+    if (generic) {
+        camel::utils::phase::count("typecheck.candidates.generic.from_declaration", 1);
+    }
     candidate.declaration = &declaration;
     candidate.node        = declaration.node;
     candidate.module      = declaration.module;

@@ -64,6 +64,7 @@
 #include "candidate_source.h"
 #include "condition_oracle.h"
 #include "const_oracle.h"
+#include "instance_probe.h"
 #include "loop_types.h"
 #include "name_layers.h"
 #include "name_table.h"
@@ -1428,8 +1429,8 @@ struct TypeChecker::Impl {
 
     /// The checked copy of a generic function body in one instance's context. The copy is made
     /// in the same tree and checked with that instance's concrete function type and type bindings;
-    /// its types stay in the private overlay, its operator identities are put on the copy's
-    /// records, and the copy is kept once per key.
+    /// the records the normal pass writes are written for the copy's own node ids, and the copy is
+    /// kept once per key.
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
@@ -1437,7 +1438,9 @@ struct TypeChecker::Impl {
             gct::Tree::of(func) != &tree) {
             return nullptr;
         }
+        camel::utils::phase::count("typecheck.instance.request", 1);
         if (const auto found = instanceFunctions_.find(key); found != instanceFunctions_.end()) {
+            camel::utils::phase::count("typecheck.instance.cache_hit", 1);
             return found->second;
         }
         auto *funcType = camel::core::type::asFunctionType(instanceType);
@@ -1448,6 +1451,19 @@ struct TypeChecker::Impl {
         if (copy == nullptr) {
             return nullptr;
         }
+        camel::utils::phase::count("typecheck.instance.clone", 1);
+        // The copy is made from its root down, so its nodes take the node ids the tree had free
+        // when the clone started, in one range.
+        const gct::Tree::NodeId copyBegin = tree.idOf(copy);
+        const gct::Tree::NodeId copyEnd   = static_cast<gct::Tree::NodeId>(tree.nodeCount());
+        noteInstanceCopyRange(&tree, copyBegin, copyEnd);
+        const auto recordCounts = [&]() {
+            const auto found = overlay_.find(&tree);
+            return std::pair<size_t, size_t>{
+                typed->size(),
+                found == overlay_.end() ? size_t{0} : found->second.size()};
+        };
+        const auto [typedBefore, overlayBefore] = recordCounts();
         PrivateInstanceGuard guard(*this);
         const auto outerBindings = typeBindings_;
         try {
@@ -1458,9 +1474,37 @@ struct TypeChecker::Impl {
             walkFunctionBody(copy, funcType, declaredExit, false, false, copy);
         } catch (...) {
             typeBindings_ = outerBindings;
+            camel::utils::phase::count("typecheck.instance.failed", 1);
             throw;
         }
         typeBindings_ = outerBindings;
+        const auto [typedAfter, overlayAfter] = recordCounts();
+        camel::utils::phase::count("typecheck.instance.checked", 1);
+        camel::utils::phase::count("typecheck.instance.records.tree", typedAfter - typedBefore);
+        camel::utils::phase::count(
+            "typecheck.instance.records.overlay",
+            overlayAfter - overlayBefore);
+        // Step-0 probe: where the copy's records landed, the tree or the private overlay. The
+        // clone's nodes take one contiguous id range, so every id of the copy is looked at.
+        static const std::unordered_map<gct::Tree::NodeId, gct::TypedTree::TypedNode> emptyRecords;
+        const auto overlayFound = overlay_.find(&tree);
+        const auto &overlayRecords =
+            overlayFound == overlay_.end() ? emptyRecords : overlayFound->second;
+        size_t copyInTree    = 0;
+        size_t copyInOverlay = 0;
+        size_t copyWithout   = 0;
+        for (gct::Tree::NodeId id = copyBegin; id < copyEnd; ++id) {
+            const bool inTree    = typed->find(id) != nullptr;
+            const bool inOverlay = overlayRecords.contains(id);
+            copyInTree += inTree ? 1 : 0;
+            copyInOverlay += inOverlay ? 1 : 0;
+            copyWithout += (!inTree && !inOverlay) ? 1 : 0;
+            noteInstanceRecordPlace(&tree, id, inTree, inOverlay);
+        }
+        camel::utils::phase::count("typecheck.instance.copy_nodes", copyEnd - copyBegin);
+        camel::utils::phase::count("typecheck.instance.copy_records.tree", copyInTree);
+        camel::utils::phase::count("typecheck.instance.copy_records.overlay", copyInOverlay);
+        camel::utils::phase::count("typecheck.instance.copy_records.none", copyWithout);
         instanceFunctions_.emplace(key, copy);
         return copy;
     }
