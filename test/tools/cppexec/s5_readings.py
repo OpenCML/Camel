@@ -6,7 +6,7 @@
 
 This is a reading tool, not a gate: it does not run std::fvm beside the generated
 program, it does not change a source file, and it is not named by a plan in this
-tree. It answers the four readings card C-1216-195 asks S5 for, from one Release
+tree. It answers the four S5 acceptance readings, from one Release
 install:
 
   a. link maps for every program of `test/tools/cppexec/expect.txt`: the
