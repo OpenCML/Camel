@@ -1,0 +1,17 @@
+/**
+ * A closure inside a generic instance body cannot write a captured name of that instance body.
+ * The write is reported at the assignment where it is made.
+ */
+
+func write_through::<T>(x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    println(write_through(1))
+}

@@ -99,6 +99,18 @@ class IAllocator {
         throw std::runtime_error("iterateObjects() not implemented for this allocator");
     };
 
+    // Whether this allocator is a value region: it owns the values it hands out and frees them
+    // together, so a value factory records the object in it instead of counting it.
+    virtual bool isRegionAllocator() const noexcept { return false; }
+
+    // Tells a region about an object it holds, after the object is constructed. A region keeps the
+    // list so that a reset or a destruction can release the children and external resources of
+    // its objects before it frees their memory. Other allocators ignore it.
+    virtual void noteRegionObject(camel::core::rtdata::Object *object, size_t bytes) {
+        (void)object;
+        (void)bytes;
+    }
+
     // Tells the allocator that the object at `payload`, which it has just handed out, has a
     // finalizer (rtdata::Object::finalize) that must run when the object dies or when the process
     // ends while it is still live. A collector that keeps such a list needs to know; the others do

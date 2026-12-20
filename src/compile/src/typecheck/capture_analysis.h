@@ -11,8 +11,10 @@
  * function body owns a declaration, the value origin the name currently stands for, and the
  * (declaration, capturing function) pairs already reported.
  *
- * Only the normal walk feeds it. Bodies checked on demand and generic instance copies do not
- * call it: their capture diagnostics stay with the graph builder.
+ * The normal walk feeds it, and so does a generic instance body the checker walks at its own
+ * request (the checker's walk of the instance clone is the form's normal walk). Bodies the graph
+ * builder still builds without a checker walk (the lazy fallback) do not call it: their capture
+ * diagnostics stay with the graph builder until the ticket that removes that fallback.
  */
 
 #pragma once
@@ -52,6 +54,23 @@ class CaptureAnalysis {
     void pushFunction(const gct::Node *function, bool normal);
     void popFunction();
     const gct::Node *currentFunction() const;
+
+    /// Holds the owner stack empty for a body that is its own lexical root: a generic instance
+    /// body is declared where its template is, not inside the caller that asked for the
+    /// instantiation, so the caller must not stand below it as an enclosing function. The saved
+    /// stack is restored when the guard ends; an instance's own nested closures still report the
+    /// instance and the closures as their layers.
+    class Isolation {
+      public:
+        explicit Isolation(CaptureAnalysis &analysis);
+        ~Isolation();
+        Isolation(const Isolation &)            = delete;
+        Isolation &operator=(const Isolation &) = delete;
+
+      private:
+        CaptureAnalysis &analysis_;
+        std::vector<const gct::Node *> owners_;
+    };
 
     /// A declaration made by the normal walk (a binding, a parameter, a loop name, a case name).
     void declare(

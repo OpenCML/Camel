@@ -1,0 +1,26 @@
+/**
+ * A generic instance body is checked where its template is declared: a closure in it cannot
+ * capture a stream, exactly as a closure in a plain body cannot. The stream's value is a
+ * top-level name, so the report stands at the value's origin.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func sumOf(s: int..) => int {
+    return (loop acc = 0 for x in s do acc + x)->last_or<0>
+}
+
+let source: int.. = count(3)
+
+func read::<T>(x: T) => () => int {
+    return func () {
+        sumOf(source)
+    }
+}
+
+func main() sync {
+    let take = read::<int>(1)
+    println(take())
+}

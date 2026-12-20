@@ -9,6 +9,7 @@
 
 #include "camel/core/rtdata/collection.h"
 
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/string.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/rtdata/variant.h"
@@ -31,6 +32,16 @@ const CollectionType *collectionTypeOf(const Type *type) {
     return result;
 }
 
+void finishTableAllocation(Table *table, size_t bytes, mm::IAllocator &allocator, bool region) {
+    if (region) {
+        table->markRegionObject();
+        allocator.noteRegionObject(table, bytes);
+    } else if (!table->countIsZero()) {
+        table->markCountedAllocation();
+        camel::rt::detail::noteCountedValueAllocation(bytes);
+    }
+}
+
 } // namespace
 
 // ---- Table ----
@@ -39,13 +50,20 @@ Table *Table::create(
     size_t size, size_t slotCount, mm::IAllocator &allocator,
     const type::CollectionType *collectionType) {
     GUARD(slotCount >= size, "A leaf has one or two slots per entry, and this leaf declares fewer slots than entries: two entries would share a slot and the second write would be read back as the first");
-    void *memory = allocator.alloc(Table::allocSize(slotCount), alignof(Table));
+    const bool region  = allocator.isRegionAllocator();
+    const size_t bytes = Table::allocSize(slotCount);
+    void *memory       = allocator.alloc(bytes, alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = new (memory) Table(size, slotCount, 0, 0);
+    Table *t = nullptr;
+    {
+        camel::core::rtdata::detail::RegionConstructionScope scope(region);
+        t = new (memory) Table(size, slotCount, 0, 0);
+    }
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
+    finishTableAllocation(t, bytes, allocator, region);
     return t;
 }
 
@@ -54,13 +72,20 @@ Table *Table::createBranch(
     const type::CollectionType *collectionType) {
     GUARD(height > 0 && count > 0 && count <= width, "Not the shape of a branch: a branch needs a positive height, at least one entry, and no more entries than its width, because the walk uses the count as the number of live arms");
     const size_t slotCount = 2 * width;
-    void *memory           = allocator.alloc(Table::allocSize(slotCount), alignof(Table));
+    const bool region      = allocator.isRegionAllocator();
+    const size_t bytes     = Table::allocSize(slotCount);
+    void *memory           = allocator.alloc(bytes, alignof(Table));
     if (!memory) {
         throw std::bad_alloc();
     }
-    Table *t = new (memory) Table(size, slotCount, height, count);
+    Table *t = nullptr;
+    {
+        camel::core::rtdata::detail::RegionConstructionScope scope(region);
+        t = new (memory) Table(size, slotCount, height, count);
+    }
     t->type_ = collectionType;
     std::fill(t->data_, t->data_ + slotCount, NullSlot);
+    finishTableAllocation(t, bytes, allocator, region);
     return t;
 }
 

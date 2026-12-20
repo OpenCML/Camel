@@ -134,9 +134,9 @@ Grown insertIntoLeaf(
         std::memcpy(result->values() + at + 1, t->values() + from, tail * sizeof(slot_t));
     }
     for (size_t i = 0; i < result->size(); ++i) {
-        retainSlot(result->keys()[i], keyType);
+        retainSlot(result->keys()[i], keyType, result);
         if (map) {
-            retainSlot(result->values()[i], type->valueType());
+            retainSlot(result->values()[i], type->valueType(), result);
         }
     }
 
@@ -226,9 +226,9 @@ Table *removeFromLeaf(Table *t, slot_t key, const CollectionType *type, bool inT
         std::memcpy(result->values() + at, t->values() + at + 1, tail * sizeof(slot_t));
     }
     for (size_t i = 0; i < result->size(); ++i) {
-        retainSlot(result->keys()[i], type->keyType());
+        retainSlot(result->keys()[i], type->keyType(), result);
         if (type->isMap()) {
-            retainSlot(result->values()[i], type->valueType());
+            retainSlot(result->values()[i], type->valueType(), result);
         }
     }
 
@@ -330,7 +330,7 @@ Table *removeKey(const Table *t, slot_t key, const CollectionType *type) {
     // by the branch that is about to go, so it takes its own count first.
     while (result != t && !result->isLeaf() && result->count() == 1) {
         Table *child = result->children()[0];
-        child->retainCount();
+        result->retainChild(child);
         result->releaseCount();
         result = child;
     }
@@ -357,10 +357,10 @@ namespace {
 inline void copyEntry(
     Table *dst, size_t to, const Table *src, size_t from, bool map, const CollectionType *type) {
     dst->keys()[to] = src->keys()[from];
-    retainSlot(dst->keys()[to], type->keyType());
+    retainSlot(dst->keys()[to], type->keyType(), dst);
     if (map) {
         dst->values()[to] = src->values()[from];
-        retainSlot(dst->values()[to], type->valueType());
+        retainSlot(dst->values()[to], type->valueType(), dst);
     }
 }
 
@@ -375,12 +375,12 @@ Table *finished(Table *scratch, size_t count, const CollectionType *type) {
     Table *result = newLeaf(count, type);
     std::memcpy(result->keys(), scratch->keys(), count * sizeof(slot_t));
     for (size_t i = 0; i < count; ++i) {
-        retainSlot(result->keys()[i], type->keyType());
+        retainSlot(result->keys()[i], type->keyType(), result);
     }
     if (type->isMap()) {
         std::memcpy(result->values(), scratch->values(), count * sizeof(slot_t));
         for (size_t i = 0; i < count; ++i) {
-            retainSlot(result->values()[i], type->valueType());
+            retainSlot(result->values()[i], type->valueType(), result);
         }
     }
     // The scratch leaf was made for the larger intermediate and is not returned: its own counts
@@ -426,7 +426,7 @@ Table *intersectLeaves(const Table *a, const Table *b, const CollectionType *typ
             ++j;
         } else {
             scratch->keys()[count] = a->keys()[i++];
-            retainSlot(scratch->keys()[count], type->keyType());
+            retainSlot(scratch->keys()[count], type->keyType(), scratch);
             ++count;
             ++j;
         }
@@ -443,7 +443,7 @@ Table *differenceLeaves(const Table *a, const Table *b, const CollectionType *ty
             j < b->size() ? compareKeys(a->keys()[i], b->keys()[j], keyType) : -1;
         if (order < 0) {
             scratch->keys()[count] = a->keys()[i++];
-            retainSlot(scratch->keys()[count], type->keyType());
+            retainSlot(scratch->keys()[count], type->keyType(), scratch);
             ++count;
         } else if (order > 0) {
             ++j;

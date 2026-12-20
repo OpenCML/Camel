@@ -113,6 +113,79 @@ void recordAllocation(
 
 namespace detail {
 
+namespace {
+
+struct AllocationReadingState {
+    std::atomic<uint64_t> countedAllocations{0};
+    std::atomic<uint64_t> countedBytes{0};
+    std::atomic<uint64_t> countedLive{0};
+    std::atomic<uint64_t> regionObjects{0};
+    std::atomic<uint64_t> regionObjectBytes{0};
+    std::atomic<uint64_t> regionBlocks{0};
+    std::atomic<uint64_t> regionBlockBytes{0};
+    std::atomic<uint64_t> regionLiveObjects{0};
+    std::atomic<uint64_t> regionLiveBytes{0};
+};
+
+AllocationReadingState &allocationReadingsState() {
+    static auto *state = new AllocationReadingState();
+    return *state;
+}
+
+} // namespace
+
+void noteCountedValueAllocation(size_t bytes) noexcept {
+    AllocationReadingState &state = allocationReadingsState();
+    state.countedAllocations.fetch_add(1, std::memory_order_relaxed);
+    state.countedBytes.fetch_add(bytes, std::memory_order_relaxed);
+    state.countedLive.fetch_add(1, std::memory_order_relaxed);
+}
+
+void noteCountedValueRelease() noexcept {
+    allocationReadingsState().countedLive.fetch_sub(1, std::memory_order_relaxed);
+}
+
+void noteRegionBlockAllocation(size_t bytes) noexcept {
+    AllocationReadingState &state = allocationReadingsState();
+    state.regionBlocks.fetch_add(1, std::memory_order_relaxed);
+    state.regionBlockBytes.fetch_add(bytes, std::memory_order_relaxed);
+}
+
+void noteRegionObjectAllocation(size_t bytes) noexcept {
+    AllocationReadingState &state = allocationReadingsState();
+    state.regionObjects.fetch_add(1, std::memory_order_relaxed);
+    state.regionObjectBytes.fetch_add(bytes, std::memory_order_relaxed);
+    state.regionLiveObjects.fetch_add(1, std::memory_order_relaxed);
+    state.regionLiveBytes.fetch_add(bytes, std::memory_order_relaxed);
+}
+
+void noteRegionObjectsReleased(size_t objects, size_t bytes) noexcept {
+    AllocationReadingState &state = allocationReadingsState();
+    state.regionLiveObjects.fetch_sub(objects, std::memory_order_relaxed);
+    state.regionLiveBytes.fetch_sub(bytes, std::memory_order_relaxed);
+}
+
+void printAllocationReadings(std::FILE *out) noexcept {
+    if (out == nullptr) {
+        return;
+    }
+    AllocationReadingState &state = allocationReadingsState();
+    std::fprintf(
+        out,
+        "camel-alloc: counted_allocs=%llu counted_bytes=%llu live=%llu "
+        "region_objects=%llu region_object_bytes=%llu region_blocks=%llu "
+        "region_block_bytes=%llu region_live=%llu\n",
+        static_cast<unsigned long long>(state.countedAllocations.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.countedBytes.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.countedLive.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.regionObjects.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.regionObjectBytes.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.regionBlocks.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.regionBlockBytes.load(std::memory_order_relaxed)),
+        static_cast<unsigned long long>(state.regionLiveObjects.load(std::memory_order_relaxed)));
+    std::fflush(out);
+}
+
 camel::core::mm::IAllocator &valueAllocator() { return camel::core::mm::autoSpace(); }
 
 } // namespace detail
