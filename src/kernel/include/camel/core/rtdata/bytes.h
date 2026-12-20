@@ -14,6 +14,7 @@
 #include "camel/core/mm/block.h"
 #include "camel/core/rtdata/base.h"
 #include <optional>
+#include <source_location>
 #include <string_view>
 class String;
 namespace camel::core::rtdata {
@@ -28,10 +29,18 @@ class BytesObject final : public Object {
     }
 
     static BytesObject *from(std::string_view bytes, mm::IAllocator &allocator);
+    /// The size-aware factory with the caller's site. Inline bytes stay inline; a long value
+    /// becomes a block as before, and the block is released if construction fails.
+    static BytesObject *
+    fromAt(const std::source_location &site, std::string_view bytes, mm::IAllocator &allocator);
     /// A Bytes value over `block`'s bytes. Ownership of the caller's reference transfers to
     /// the value; the block is released from the GC finalizer. `length` may be shorter than
     /// the block (a prefix read).
     static BytesObject *adopt(mm::Block *block, size_t length, mm::IAllocator &allocator);
+    /// The adopting factory with the caller's site; ownership rules are unchanged.
+    static BytesObject *adoptAt(
+        const std::source_location &site, mm::Block *block, size_t length,
+        mm::IAllocator &allocator);
     std::string_view view() const;
     size_t size() const;
     bool equals(const Object *other, const type::Type *type, bool deep = false) const override;

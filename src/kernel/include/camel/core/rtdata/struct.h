@@ -5,6 +5,7 @@
 
 #include "base.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/view.h"
 #include "camel/core/type/composite/struct.h"
 #include "camel/core/type/pure.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <new>
+#include <source_location>
 
 namespace rtdata = camel::core::rtdata;
 namespace type   = camel::core::type;
@@ -41,21 +43,28 @@ class Struct : public rtdata::Object {
     size_t allocatedSize() const noexcept { return allocSize(size()); }
 
     static Struct *create(size_t fieldCount, camel::core::mm::IAllocator &allocator) {
-        size_t totalSize = allocSize(fieldCount);
-
-        void *memory = allocator.alloc(totalSize, alignof(Struct));
-        if (!memory)
-            throw std::bad_alloc();
-
-        Struct *s = new (memory) Struct(fieldCount);
-
-        // Standard slot container: initialize everything to NullSlot (references are null;
-        // value types are overwritten by set).
-        std::fill(s->data_, s->data_ + fieldCount, NullSlot);
-
-        return s;
+        return createAt(std::source_location{}, fieldCount, allocator);
     }
 
+    /// The sized factory with the caller's site; the slot area and its null fill stay here.
+    static Struct *createAt(
+        const std::source_location &site, size_t fieldCount,
+        camel::core::mm::IAllocator &allocator) {
+        return camel::rt::makeSizedAt<Struct>(
+            site,
+            allocSize(fieldCount),
+            alignof(Struct),
+            [&](void *memory) -> Struct * {
+                Struct *s = new (memory) Struct(fieldCount);
+
+                // Standard slot container: initialize everything to NullSlot (references are null;
+                // value types are overwritten by set).
+                std::fill(s->data_, s->data_ + fieldCount, NullSlot);
+
+                return s;
+            },
+            allocator);
+    }
 
     bool isView() const { return (size_ & kViewFlag) != 0; }
     const ViewData *viewData() const {

@@ -7,6 +7,7 @@
 #include "tuple.h"
 
 #include <new>
+#include <source_location>
 
 #include "camel/core/graph_id.h"
 
@@ -28,6 +29,12 @@ class Function : public rtdata::Object {
     static Function *create(
         const camel::runtime::Program *program, camel::runtime::GraphId graph,
         const type::Type *tupleType, camel::core::mm::IAllocator &allocator);
+
+    /// The function factory with the caller's site for the function and its inline closure.
+    static Function *createAt(
+        const std::source_location &site, const camel::runtime::Program *program,
+        camel::runtime::GraphId graph, const type::Type *tupleType,
+        camel::core::mm::IAllocator &allocator);
 
     /// The graph the function value is of: the version `program()` holds of the graph
     /// `graphId()`. Two function values are of the same graph when their ids are equal.

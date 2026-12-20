@@ -111,6 +111,10 @@ slot_t pureViewOf(
 
 
 slot_t materializeIfView(slot_t value, const type::Type *type) {
+    return materializeIfViewAt(std::source_location{}, value, type);
+}
+
+slot_t materializeIfViewAt(const std::source_location &site, slot_t value, const type::Type *type) {
     if (value == NullSlot || type == nullptr) {
         return value;
     }
@@ -119,14 +123,16 @@ slot_t materializeIfView(slot_t value, const type::Type *type) {
         if (object == nullptr || !object->isView()) {
             return value;
         }
-        return toSlot(materializeAggregate(object->viewData()->bytes, type, mm::autoSpace()));
+        return toSlot(
+            materializeAggregateAt(site, object->viewData()->bytes, type, mm::autoSpace()));
     }
     if (type->code() == type::TypeCode::Tuple) {
         Tuple *object = fromSlot<Tuple *>(value);
         if (object == nullptr || !object->isView()) {
             return value;
         }
-        return toSlot(materializeAggregate(object->viewData()->bytes, type, mm::autoSpace()));
+        return toSlot(
+            materializeAggregateAt(site, object->viewData()->bytes, type, mm::autoSpace()));
     }
     return value;
 }
