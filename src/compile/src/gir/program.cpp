@@ -909,6 +909,10 @@ void Builder::reportValueCycle(const TopLevelDeclaration &declaration) {
 }
 
 void Builder::buildTopLevelValue(TopLevelDeclaration &declaration) {
+    // Top-level values are not part of any `static` expansion, even when one asks for a value
+    // whose build reaches here: entering an explicit empty scope says so instead of relying on
+    // a member default. `buildTopLevelValueNamed` reaches this entry through delegation.
+    StaticExpansionScope emptyScope(*this, nullptr);
     switch (declaration.state) {
     case BuildState::Built:
         return;

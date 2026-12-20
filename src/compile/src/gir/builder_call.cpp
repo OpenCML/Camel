@@ -830,7 +830,7 @@ Builder::visitLinkNode(const GCT::node_ptr_t &gct, std::optional<GCT::Assignment
     // The body of a `static` call is built where the marked call stands (design principles 6.5):
     // a computation in it whose inputs the build knows is computed there too, and the rest stays
     // the code it was written as. Outside such a body the ordinary build is unchanged.
-    if (staticExpansionCall_ != nullptr && !GCT::Tree::of(gct)->isStaticCall(gct)) {
+    if (staticExpansionCall() != nullptr && !GCT::Tree::of(gct)->isStaticCall(gct)) {
         if (node_handle_t folded = foldKnownCallInStaticExpansion(gct, expectedResult)) {
             LEAVE("LINK");
             return folded;

@@ -2388,7 +2388,30 @@ class Builder {
     /// computed where the graph is built: these are the known parts of the expanded body
     /// (design principles 6.5). A body of its own built on the way (an instance the expansion
     /// asks for, a lambda written in it) is not part of the expansion and clears it.
-    GCT::node_ptr_t staticExpansionCall_ = nullptr;
+    ///
+    /// Only `StaticExpansionScope` writes this state: it sets the call it is entered with and
+    /// restores the enclosing one on every exit. Every path that starts a build context enters
+    /// a scope explicitly (an expansion with its call, a function body and the top-level value
+    /// with no call), so a read never depends on a member default.
+    std::optional<GCT::node_ptr_t> staticExpansionCall_;
+    /// The active `static` expansion for the build context a scope encloses. Reads of the
+    /// current expansion go through `staticExpansionCall()`.
+    class StaticExpansionScope {
+      public:
+        StaticExpansionScope(Builder &builder, GCT::node_ptr_t call)
+            : builder_(builder), outer_(std::move(builder.staticExpansionCall_)) {
+            builder.staticExpansionCall_ = std::move(call);
+        }
+        ~StaticExpansionScope() { builder_.staticExpansionCall_ = std::move(outer_); }
+        StaticExpansionScope(const StaticExpansionScope &)            = delete;
+        StaticExpansionScope &operator=(const StaticExpansionScope &) = delete;
+
+      private:
+        Builder &builder_;
+        std::optional<GCT::node_ptr_t> outer_;
+    };
+    /// The call being expanded in the enclosing scope, or null outside an expansion.
+    GCT::node_ptr_t staticExpansionCall() const { return staticExpansionCall_.value_or(nullptr); }
     /// Whether `name` is the name of a rule's right side (`name__rhs`, an instance `name__rhs<T>`).
     static bool isRuleRightSideName(const std::string &name);
     /// Remembers the body being built and the place it is built in, for a later `static` call of
