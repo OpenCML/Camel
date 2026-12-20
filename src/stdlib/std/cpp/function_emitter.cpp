@@ -679,7 +679,7 @@ Block FunctionEmitter::lowerSequenceBody(
         }
         const bool isTailResult = ref == result && tail.kind != Tail::Kind::Discard &&
                                   nothingAfter(frame, order, i) && !isEntryGraph(frame.graph) &&
-                                  graphPlan->isTailCallAt(ref);
+                                  graphPlan->isTailCall(ref);
         done = lowerNode(frame, ref, out, isTailResult, tail);
     }
     if (done) {

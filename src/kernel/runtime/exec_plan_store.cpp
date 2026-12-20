@@ -302,4 +302,22 @@ void Frame::releaseHeldCounts(bool normalEnd) noexcept {
     }
 }
 
+/// A loop the frame has not entered has no `loopBegin` to write its round slot and no `loopEnd` to
+/// write -1 when it stops: the slot would hold whatever the frame memory held before. The open-loop
+/// cleanup reads every loop's round slot when an activation leaves, so an unentered loop must read
+/// as stopped from the start. The plan is already built for every frame that can run; a frame with
+/// no plan yet has no loop for this step to know about. Defined here rather than in frame.cpp
+/// because the plan's types live in the runtime layer.
+void Frame::initializeLoopRounds() noexcept {
+    if (layout_ == nullptr || layout_->execPlan.load(std::memory_order_acquire) == nullptr) {
+        return;
+    }
+    const camel::runtime::ExecPlan &plan = camel::runtime::execPlanAtVersion(*layout_);
+    for (const camel::runtime::ExecLoop &loop : plan.loops) {
+        if (loop.roundSlot != 0) {
+            set(loop.roundSlot, camel::core::rtdata::toSlot(int64_t{-1}));
+        }
+    }
+}
+
 } // namespace camel::core::context

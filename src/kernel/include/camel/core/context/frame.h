@@ -80,13 +80,22 @@ class Frame : public rtdata::Object {
     /// Gives back the references this frame still holds in the slots the plan names: a value whose
     /// last-use row has not run (a fault, an abandoned activation). A slot the plan already
     /// released is empty and is skipped; a slot that was never the frame's (an argument, a closure)
-    /// is not named by the plan and is not touched. Defined in frame.cpp because only that unit
-    /// reads the frame's execution plan.
+    /// is not named by the plan and is not touched. Defined in kernel/runtime/exec_plan_store.cpp,
+    /// which can name the plan's types without putting them in the core layer.
     ///
     /// `normalEnd` is the activation's own ending, including a graph result and a join handover:
     /// a slot the plan keeps for the program transferred its reference to the caller and is not
     /// given back. A fault or an abandoned activation passes false and gives every held slot back.
     void releaseHeldCounts(bool normalEnd = false) noexcept;
+
+    /// Sets every loop's round slot to -1 when a frame is acquired for its graph. A loop the frame
+    /// never enters has no `loopBegin` to write 0 and no `loopEnd` to write -1, so without this the
+    /// frame's old memory would be read as a round count by `applyRefEntriesOfOpenLoops` (the loop
+    /// exit rows must only run for loops the frame is inside). Started loops still write 0 at
+    /// `loopBegin`; stopped loops still write -1. Defined beside `releaseHeldCounts` in
+    /// kernel/runtime/exec_plan_store.cpp for the same layer reason; every frame acquisition path
+    /// calls it (`FramePool`, `ActiveFrameStore`, `TaskflowFramePool`).
+    void initializeLoopRounds() noexcept;
 
     // These two stay inline: `codeAt`, `typeAt`, `get` and `set` reach them, and the interpreter
     // runs those for every node it executes -- a static-area operand or a typed read costs one
@@ -173,9 +182,8 @@ class Frame : public rtdata::Object {
                         idx,
                         dynamicAreaType_->size()));
                 // A slot never written holds DeadSlot (the fill of a fresh Debug bump
-                // allocation) or kDebugUninitializedSlot (the fill the Debug taskflow frame
-                // pool gives a frame before use). NullSlot is a legitimate empty element and
-                // stays readable.
+                // allocation) or kDebugUninitializedSlot (the fill a Debug frame store gives a
+                // frame before use). NullSlot is a legitimate empty element and stays readable.
                 GUARD(
                     dynamicArea_[idx] != mm::kDebugUninitializedSlot &&
                         dynamicArea_[idx] != DeadSlot,
@@ -331,6 +339,18 @@ class Frame : public rtdata::Object {
     void copyFaultStateFrom(const Frame &source);
     slot_t *slotBase() { return dynamicArea_; }
     const slot_t *slotBase() const { return dynamicArea_; }
+
+#ifndef NDEBUG
+    /// Fills every dynamic slot with the uninitialized sentinel. The frame stores call this
+    /// before clearing the GC slots, so a Debug read of a slot no store wrote is refused at the
+    /// access instead of reading whatever the memory held before.
+    void fillUninitializedSlotsForDebug() noexcept {
+        if (dynamicAreaType_ == nullptr) {
+            return;
+        }
+        std::fill_n(dynamicArea_, dynamicAreaType_->size(), mm::kDebugUninitializedSlot);
+    }
+#endif
 
     /// The references the plan prefetched for uses whose give-back row has not run, one count per
     /// dynamic slot, in a tail after the slots. The slot's own reference is not in the table: a
@@ -607,6 +627,9 @@ class FramePool {
         if (LIKELY(
                 lastFrame->layout_ == layout &&
                 (!MatchStaticArea || lastFrame->staticArea_ == staticArea))) {
+#ifndef NDEBUG
+            lastFrame->fillUninitializedSlotsForDebug();
+#endif
             if (UNLIKELY(hasGcSlots(lastFrame))) {
                 clearGcSlots(lastFrame);
             }
@@ -641,6 +664,9 @@ class FramePool {
             layout,
             MatchStaticArea ? staticArea : layout->staticArea,
             layout->runtimeDataType);
+#ifndef NDEBUG
+        frame->fillUninitializedSlotsForDebug();
+#endif
         if (UNLIKELY(layout->runtimeDataType->refCount() != 0)) {
             clearGcSlots(frame);
         }
@@ -668,12 +694,14 @@ class FramePool {
 
     inline Frame *acquire(const camel::runtime::FrameLayout *layout) {
         Frame *frame = _acquire(layout);
+        frame->initializeLoopRounds();
         _resetTop();
         return frame;
     }
 
     inline Frame *acquire(const camel::runtime::FrameLayout *layout, ::Tuple *staticArea) {
         Frame *frame = _acquire(layout, staticArea);
+        frame->initializeLoopRounds();
         _resetTop();
         return frame;
     }
@@ -955,6 +983,9 @@ class ActiveFrameStore {
             throw std::bad_alloc();
         }
         Frame *frame = new (storage) Frame(layout, layout->staticArea, layout->runtimeDataType);
+#ifndef NDEBUG
+        frame->fillUninitializedSlotsForDebug();
+#endif
         if (UNLIKELY(FramePool::hasGcSlots(frame))) {
             FramePool::clearGcSlots(frame);
         }
@@ -962,6 +993,7 @@ class ActiveFrameStore {
             frame->markHoldsCounts();
             frame->clearUnreturnedCopies();
         }
+        frame->initializeLoopRounds();
         frames_.push_back(frame);
         return frame;
     }

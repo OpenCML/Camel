@@ -566,6 +566,7 @@ assert(Number(m[5]) === 0, `a graph the run never calls was appended: ${stderr}`
 name = "frame.bytes"
 desc = "`test::frame_bytes` walks every graph of the program and compares the three readings a frame's byte size has: `GCGraph::frameSize()` (kernel/runtime/graph.cpp#GCGraph::frameSize, over the graph's own runtime data tuple), `ActiveFrameStore::frameBytesOf(layout)` (core/context/frame.h#ActiveFrameStore::frameBytesOf, over the layout's tuple, the table the frame pool hands frames out by), and the size the layout cached when it was finalized (kernel/runtime/graph.cpp#GCGraph). The program is `shapes.cml` -- serial graphs, map and filter element functions, a tail call, a driver around a parallel inner function -- and `std::nop` follows the pass, so nothing runs and the reading is the comparison itself. It is here rather than in a behaviour entry because a frame's byte size is what no behaviour test reads: this plan stayed green with the formula returning one byte too many, so the number is pinned by reading it instead of by a program that would be wrong more slowly, or not at all. The formula is written once (`ActiveFrameStore::frameBytesOf`), so the three readings agree by construction and a wrong constant moves all of them together: what the pass's comparisons still catch is a graph and a layout disagreeing about the slot count and a cached size that is not the one the layout makes, and what catches the constant is the absolute reading here -- the header is 48 bytes, a storage slot is 8, each storage slot has a four-byte unreturned-copy count after the slots, and one fault-state pointer word follows the counts, so the whole is rounded to 8 bytes: with `storage = max(1, slots)` (a runtime data tuple that names slots already reserves slot 0 as the no-runtime-storage sentinel and the compiled back end's activation pointer; a graph with no runtime data tuple names none and still gets that word for the same pointer), the size is `48 + 8 * storage + 4 * storage + 8`, rounded to 8, i.e. `56 + 12 * storage` for an even `storage` and one more four-byte pad (`60 + 12 * storage`) for an odd one. For two slots this reads 80, not the 88 of the earlier formula that reserved two pointer words and no sentinel. Changing the frame's header, the sentinel, or the fault tail means changing that line deliberately; that is the point of writing it down."
 kind = "behavior"
+build = ["release", "profile"]
 case = "../../../cases/para/handoff/shapes.cml"
 args = ["${case}", "test::frame_bytes", "std::nop"]
 expect_exit = 0
@@ -591,6 +592,41 @@ for (const line of readings) {
     const storage = Math.max(1, count)
     const expected = 56 + 12 * storage + (storage % 2 === 1 ? 4 : 0)
     assert(Number(size[1]) === expected, `the frame is a 48-byte header, 8 bytes a storage slot, 4 bytes a count and an 8-byte fault word, rounded to 8: ${line}`)
+    assert(Number(size[1]) > 0, `a frame has bytes: ${line}`)
+}
+const summary = lines[lines.length - 1]
+assert(summary === `FRAME_BYTES checked=${readings.length} agree=yes`, `the summary counts the graphs it compared: ${summary}`)
+}
+"""
+
+[[tests]]
+name = "frame.bytes.debug"
+desc = "The Debug reading of `frame.bytes`: the same three frame-size readings on a Debug binary. `sizeof(Frame)` is 56 there rather than 48 because `rtdata::Object` carries the Debug-only `debugSite_` and `debugThread_` fields, so a frame has a 56-byte header and the formula is `64 + 12 * storage` (plus the same four-byte pad for an odd `storage`) instead of the Release/Profile `56 + 12 * storage`. The program, the three-reading comparison and the absolute check are the Release entry's; only the header constant is the Debug build's own."
+kind = "behavior"
+build = ["debug"]
+case = "../../../cases/para/handoff/shapes.cml"
+args = ["${case}", "test::frame_bytes", "std::nop"]
+expect_exit = 0
+expect_stdout_contains = ["FRAME_BYTES checked=", "agree=yes"]
+verify_script = """
+({ input, assert }) => {
+const lines = input.normalized.stdout.split('\n').map(l => l.trim()).filter(Boolean)
+const readings = lines.filter(l => l.startsWith('FRAME_BYTES graph='))
+assert(readings.length >= 1, `one line per graph with a finalized frame layout: ${lines.join(' | ')}`)
+for (const line of readings) {
+    const slots = / slots=(\d+)/.exec(line)
+    const size = / size=(\d+)/.exec(line)
+    const ofLayout = / frame_bytes_of_layout=(\d+)/.exec(line)
+    const cached = / cached=(\d+)/.exec(line)
+    assert(slots && size && ofLayout && cached, `a reading names the slot count and all three numbers: ${line}`)
+    assert(size[1] === ofLayout[1] && size[1] === cached[1], `the three readings are one number: ${line}`)
+    // The Debug frame's header is 56 bytes (`rtdata::Object`'s `debugSite_`/`debugThread_`), so the
+    // absolute formula is 8 bytes more than Release/Profile's: 64 + 12 * storage, plus the
+    // four-byte pad for an odd storage count.
+    const count = Number(slots[1])
+    const storage = Math.max(1, count)
+    const expected = 64 + 12 * storage + (storage % 2 === 1 ? 4 : 0)
+    assert(Number(size[1]) === expected, `the Debug frame is a 56-byte header, 8 bytes a storage slot, 4 bytes a count and an 8-byte fault word, rounded to 8: ${line}`)
     assert(Number(size[1]) > 0, `a frame has bytes: ${line}`)
 }
 const summary = lines[lines.length - 1]
