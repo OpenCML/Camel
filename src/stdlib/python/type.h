@@ -22,7 +22,9 @@ class PyObjectType : public type_ns::OtherType {
     type_ns::Type *clone(bool deep = false) const override;
     bool equals(type_ns::Type *type) const override;
     type_ns::CastSafety castSafetyFrom(type_ns::Type *sourceType) const override;
-    slot_t castSlotFrom(slot_t value, type_ns::Type *sourceType) const override;
+    slot_t castSlotFrom(
+        slot_t value, type_ns::Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const override;
     bool assignableFrom(type_ns::Type *sourceType) const override;
     type_ns::OtherType *cloneWithParams(std::span<type_ns::Type *const> params) const override;
 };

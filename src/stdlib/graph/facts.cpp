@@ -121,7 +121,8 @@ slot_t shapeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (!shape || !shape->dtype) {
         return NullSlot;
     }
-    return makeSome(
+    return makeSomeAt(
+        std::source_location::current(),
         toSlot(::String::from(fact::toString(*shape), mm::autoSpace())),
         TupleType::nullable(Type::String()));
 }
@@ -150,11 +151,17 @@ slot_t shapeDimsKernel(ArgsView &, ArgsView &norm, Context &) {
     Array *array           = Array::create(mm::autoSpace(), arrayType, shape->dims->size());
     for (size_t i = 0; i < shape->dims->size(); ++i) {
         const std::optional<int64_t> extent = (*shape->dims)[i];
-        const slot_t element =
-            extent ? makeSome(toSlot<Int64>(static_cast<Int64>(*extent)), nullableInt) : NullSlot;
+        const slot_t element                = extent ? makeSomeAt(
+                                                           std::source_location::current(),
+                                                           toSlot<Int64>(static_cast<Int64>(*extent)),
+                                                           nullableInt)
+                                                     : NullSlot;
         array->set<slot_t>(i, element, arrayType);
     }
-    return makeSome(toSlot(array), TupleType::nullable(arrayType));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(array),
+        TupleType::nullable(arrayType));
 }
 
 /// The numeric permissions the program granted the node, as a bit set.

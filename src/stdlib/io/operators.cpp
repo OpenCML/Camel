@@ -203,13 +203,14 @@ slot_t __io_set_terminal_raw_mode__(ArgsView &with, ArgsView &norm, Context &ctx
     Bool enable = norm.get<Bool>(0);
     if (!Terminal::setRawMode(enable)) {
         // Only turning raw mode on can fail: off is always a success.
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             Terminal::isTerminal() ? "IOError" : "NotATerminal",
             Terminal::isTerminal() ? "the terminal refused raw mode"
                                    : "standard input is not a terminal",
             "<io::set_terminal_raw_mode>");
     }
-    return makeOk(NullSlot, resultType);
+    return makeOkAt(std::source_location::current(), NullSlot, resultType);
 }
 
 // Writes the prompt, flushes standard output, then reads one line of standard input, without its
@@ -220,7 +221,8 @@ slot_t __io_input__(ArgsView &with, ArgsView &norm, Context &) {
     camel::utils::writeStdout(norm.get<String *>(0)->view(), true);
     std::string line;
     std::getline(std::cin, line);
-    return toSlot(camel::core::rtdata::checkedString(line, mm::autoSpace(), "input"));
+    return toSlot(
+        camel::core::rtdata::checkedString(line, camel::rt::detail::valueAllocator(), "input"));
 }
 
 slot_t __io_has_input__(ArgsView &with, ArgsView &norm, Context &) {
@@ -238,7 +240,7 @@ slot_t __io_get_chars__(ArgsView &with, ArgsView &norm, Context &) {
     }
     return toSlot(checkedString(
         Terminal::readInput(static_cast<int>(maxChars)),
-        mm::autoSpace(),
+        camel::rt::detail::valueAllocator(),
         "io.get_chars"));
 }
 

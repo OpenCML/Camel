@@ -33,10 +33,16 @@ namespace {
 // A String holds its length in 32 bits.
 constexpr size_t kMaxStringBytes = std::numeric_limits<uint32_t>::max();
 
-slot_t makeString(const std::string &text) { return toSlot(String::from(text, mm::autoSpace())); }
+slot_t makeString(const std::string &text) {
+    return toSlot(
+        String::fromAt(std::source_location::current(), text, camel::rt::detail::valueAllocator()));
+}
 
 slot_t makeIntArray(const std::vector<Int64> &values) {
-    Array *res = Array::create(mm::autoSpace(), values.size());
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        values.size());
     for (size_t i = 0; i < values.size(); ++i)
         res->set<Int64>(i, values[i]);
     return toSlot(res);
@@ -67,7 +73,10 @@ slot_t __str_split__(ArgsView &with, ArgsView &norm, Context &ctx) {
             parts.push_back(s.substr(at, len));
             at += len;
         }
-        Array *res = Array::create(mm::autoSpace(), parts.size());
+        Array *res = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            parts.size());
         for (size_t i = 0; i < parts.size(); ++i)
             res->set<slot_t>(i, makeString(parts[i]), resultType);
         return toSlot(res);
@@ -82,7 +91,10 @@ slot_t __str_split__(ArgsView &with, ArgsView &norm, Context &ctx) {
         parts.push_back(s.substr(from, at - from));
         from = at + sep.size();
     }
-    Array *res = Array::create(mm::autoSpace(), parts.size());
+    Array *res = Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        parts.size());
     for (size_t i = 0; i < parts.size(); ++i)
         res->set<slot_t>(i, makeString(parts[i]), resultType);
     return toSlot(res);
@@ -106,7 +118,10 @@ slot_t __str_find__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // A valid needle in a valid text starts on a character boundary; the result counts
     // characters.
     const size_t index = camel::utf8::indexOf(s, at);
-    return makeSome(toSlot(static_cast<Int64>(index)), resultType);
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(static_cast<Int64>(index)),
+        resultType);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -131,7 +146,8 @@ slot_t __str_from_codepoints__(ArgsView &with, ArgsView &norm, Context &ctx) {
     for (size_t i = 0; i < arr->size(); ++i) {
         const Int64 cp = arr->get<Int64>(i);
         if (!camel::utf8::isScalarValue(cp)) {
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "EncodingError",
                 std::format("element {} is {}, not a Unicode code point", i, cp),
                 "<str::from_codepoints>");
@@ -144,7 +160,7 @@ slot_t __str_from_codepoints__(ArgsView &with, ArgsView &norm, Context &ctx) {
             "str.from_codepoints",
             "the result is longer than a string can be");
     }
-    return makeOk(makeString(out), resultType);
+    return makeOkAt(std::source_location::current(), makeString(out), resultType);
 }
 
 // The kernel of `repeat` (stdlib/str.cml): the same string as the Camel body, built at once. A

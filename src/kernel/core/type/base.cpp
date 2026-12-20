@@ -420,7 +420,7 @@ bool Type::castEntersFrom(Type *sourceType) const {
     return false;
 }
 
-slot_t Type::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t Type::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &) const {
     GUARD(sourceType != nullptr, "castSlotFrom source type is null");
     if (sourceType->code() == TypeCode::Array) {
         // A value of `T[..]` read as `T` is the element it holds, because a rank-zero array *is*

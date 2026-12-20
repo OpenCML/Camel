@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <string>
 #include <string_view>
@@ -347,7 +348,9 @@ class Type {
      * is a check (`:op/refine_extent`) and may fail, so it is not an entering either.
      */
     virtual bool castEntersFrom(Type *sourceType) const;
-    virtual slot_t castSlotFrom(slot_t value, Type *sourceType) const;
+    virtual slot_t castSlotFrom(
+        slot_t value, Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const;
     bool assignableFrom(Type *sourceType) const;
     /**
      * Whether an argument of this type gives a type parameter of a generic function the type it

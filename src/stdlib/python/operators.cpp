@@ -209,13 +209,17 @@ std::string pythonErrorMessage(const py::error_already_set &e) {
 // A Python exception is the failure of an external system: the call's result is an error value of
 // kind `PythonError` (stdlib conventions 5.1), and the program decides what to do with it.
 slot_t pythonFailure(std::string_view who, const py::error_already_set &e) {
-    return makeError("PythonError", pythonErrorMessage(e), "<python::" + std::string(who) + ">");
+    return makeErrorAt(
+        std::source_location::current(),
+        "PythonError",
+        pythonErrorMessage(e),
+        "<python::" + std::string(who) + ">");
 }
 
 // A successful result of an operator whose result type is `PyObject!`.
 slot_t pythonOk(ArgsView &norm, py::object value) {
     const auto *resultType = static_cast<const TupleType *>(norm.resultType());
-    return makeOk(wrapPyObject(std::move(value)), resultType);
+    return makeOkAt(std::source_location::current(), wrapPyObject(std::move(value)), resultType);
 }
 
 } // namespace
@@ -250,7 +254,11 @@ slot_t __python_call__(ArgsView &with, ArgsView &norm, camel::core::context::Con
     try {
         py::object callable = pythonObjectOf(with.slot(0), ctx);
         if (callable.is_none()) {
-            return makeError("PythonError", "the callable is None", "<python::call>");
+            return makeErrorAt(
+                std::source_location::current(),
+                "PythonError",
+                "the callable is None",
+                "<python::call>");
         }
         Array *arr = norm.get<Array *>(0);
         py::tuple args(arr ? arr->size() : 0);
@@ -311,7 +319,10 @@ slot_t __python_exec__(ArgsView &with, ArgsView &norm, camel::core::context::Con
     const std::string code = textArgument(norm, "exec", "code string");
     try {
         py::exec(code);
-        return makeOk(NullSlot, static_cast<const TupleType *>(norm.resultType()));
+        return makeOkAt(
+            std::source_location::current(),
+            NullSlot,
+            static_cast<const TupleType *>(norm.resultType()));
     } catch (const py::error_already_set &e) {
         return pythonFailure("exec", e);
     }
@@ -342,7 +353,10 @@ slot_t __python_run_file__(ArgsView &with, ArgsView &norm, camel::core::context:
     try {
         py::object scope = py::module_::import("__main__").attr("__dict__");
         py::eval_file(path, scope);
-        return makeOk(NullSlot, static_cast<const TupleType *>(norm.resultType()));
+        return makeOkAt(
+            std::source_location::current(),
+            NullSlot,
+            static_cast<const TupleType *>(norm.resultType()));
     } catch (const py::error_already_set &e) {
         return pythonFailure("run_file", e);
     }
@@ -400,7 +414,8 @@ slot_t __python_to_string__(ArgsView &with, ArgsView &norm, camel::core::context
     PythonObjectHolder *h = unwrapPyObject(norm.slot(0), ctx);
     try {
         const std::string text = py::str(h->obj).cast<std::string>();
-        return makeOk(
+        return makeOkAt(
+            std::source_location::current(),
             toSlot(String::from(text, mm::autoSpace())),
             static_cast<const TupleType *>(norm.resultType()));
     } catch (const py::error_already_set &e) {
@@ -624,7 +639,11 @@ slot_t __python_from_py__(ArgsView &with, ArgsView &norm, camel::core::context::
     slot_t converted       = NullSlot;
     std::string problem;
     if (!pyToCamel(h->obj, targetType, ctx, "value", converted, problem)) {
-        return makeError("PythonTypeError", problem, "<python::from_py>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "PythonTypeError",
+            problem,
+            "<python::from_py>");
     }
-    return makeOk(converted, resultType);
+    return makeOkAt(std::source_location::current(), converted, resultType);
 }

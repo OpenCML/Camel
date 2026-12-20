@@ -142,13 +142,23 @@ slot_t __math_exp__(ArgsView &with, ArgsView &norm, Context &ctx) {
         const Complex *z = norm.get<Complex *>(0);
         const auto r     = std::exp(std::complex<float>{z->realF(), z->imaginaryF()});
         return toSlot(
-            Complex::create(r.real(), r.imag(), TypeCode::Complex64, mm::autoSpace()));
+            Complex::createAt(
+                std::source_location::current(),
+                r.real(),
+                r.imag(),
+                TypeCode::Complex64,
+                camel::rt::detail::valueAllocator()));
     }
     case TypeCode::Complex128: {
         const Complex *z = norm.get<Complex *>(0);
         const auto r     = std::exp(std::complex<double>{z->real(), z->imaginary()});
         return toSlot(
-            Complex::create(r.real(), r.imag(), TypeCode::Complex128, mm::autoSpace()));
+            Complex::createAt(
+                std::source_location::current(),
+                r.real(),
+                r.imag(),
+                TypeCode::Complex128,
+                camel::rt::detail::valueAllocator()));
     }
     default:
         throwRuntimeFault(
@@ -179,11 +189,21 @@ slot_t __math_conj__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const Complex *z    = norm.get<Complex *>(0);
     const TypeCode code = norm.code(0);
     if (code == TypeCode::Complex64) {
-        return toSlot(Complex::create(
-            z->realF(), -z->imaginaryF(), TypeCode::Complex64, mm::autoSpace()));
+        return toSlot(
+            Complex::createAt(
+                std::source_location::current(),
+                z->realF(),
+                -z->imaginaryF(),
+                TypeCode::Complex64,
+                camel::rt::detail::valueAllocator()));
     }
     return toSlot(
-        Complex::create(z->real(), -z->imaginary(), TypeCode::Complex128, mm::autoSpace()));
+        Complex::createAt(
+            std::source_location::current(),
+            z->real(),
+            -z->imaginary(),
+            TypeCode::Complex128,
+            camel::rt::detail::valueAllocator()));
 }
 
 slot_t __math_round__(ArgsView &with, ArgsView &norm, Context &ctx) {

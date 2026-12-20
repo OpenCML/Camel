@@ -277,7 +277,7 @@ CastSafety EnumType::castSafetyFrom(Type *sourceType) const {
     return CastSafety::Forbidden;
 }
 
-slot_t EnumType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t EnumType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &) const {
     GUARD(sourceType != nullptr, "castSlotFrom source type is null");
     GUARD(
         castSafetyFrom(sourceType) == CastSafety::Safe,

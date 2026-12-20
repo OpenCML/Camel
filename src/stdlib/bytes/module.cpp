@@ -32,7 +32,11 @@ slot_t encodeKernel(ArgsView &, ArgsView &norm, Context &) {
     auto *text                      = norm.get<::String *>(0);
     const std::string_view textView = text->view();
     if (textView.size() < mm::kInlineBlockBytes) {
-        return toSlot(BytesObject::from(textView, mm::autoSpace()));
+        return toSlot(
+            BytesObject::fromAt(
+                std::source_location::current(),
+                textView,
+                camel::rt::detail::valueAllocator()));
     }
     // Large text: copy it once, straight from the language string into a data block. The
     // string may move when the block allocation collects, so root it and re-read after.
@@ -41,22 +45,34 @@ slot_t encodeKernel(ArgsView &, ArgsView &norm, Context &) {
     const std::string_view current = root.getAs<::String>()->view();
     std::memcpy(block->data(), current.data(), current.size());
     block->setBytes(current.size());
-    return toSlot(BytesObject::adopt(block, current.size(), mm::autoSpace()));
+    return toSlot(
+        BytesObject::adoptAt(
+            std::source_location::current(),
+            block,
+            current.size(),
+            camel::rt::detail::valueAllocator()));
 }
 slot_t decodeKernel(ArgsView &, ArgsView &norm, Context &) {
     const std::string bytes(norm.get<BytesObject *>(0)->view());
     if (const auto bad = invalidUtf8Offset(bytes))
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "EncodingError",
             "invalid UTF-8 at byte " + std::to_string(*bad),
             "<bytes::decode>");
     if (bytes.size() > std::numeric_limits<uint32_t>::max())
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "EncodingError",
             "decoded text exceeds the string size limit",
             "<bytes::decode>");
-    return makeOk(
-        toSlot(::String::from(bytes, mm::autoSpace())),
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(
+            ::String::fromAt(
+                std::source_location::current(),
+                bytes,
+                camel::rt::detail::valueAllocator())),
         TupleType::fallible(Type::String()));
 }
 slot_t fromArrayKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -71,11 +87,19 @@ slot_t fromArrayKernel(ArgsView &, ArgsView &norm, Context &) {
                 "element " + std::to_string(i) + " is outside 0..255");
         bytes[i] = static_cast<char>(value);
     }
-    return toSlot(BytesObject::from(bytes, mm::autoSpace()));
+    return toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            bytes,
+            camel::rt::detail::valueAllocator()));
 }
 slot_t toArrayKernel(ArgsView &, ArgsView &norm, Context &) {
     const std::string bytes(norm.get<BytesObject *>(0)->view());
-    auto *out = ::Array::create(mm::autoSpace(), ArrayType::create(Type::Int64()), bytes.size());
+    auto *out = ::Array::createAt(
+        std::source_location::current(),
+        camel::rt::detail::valueAllocator(),
+        ArrayType::create(Type::Int64()),
+        bytes.size());
     for (size_t i = 0; i < bytes.size(); ++i)
         out->set<int64_t>(i, static_cast<unsigned char>(bytes[i]));
     return toSlot(out);

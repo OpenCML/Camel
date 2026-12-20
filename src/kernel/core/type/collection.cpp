@@ -241,7 +241,8 @@ CastSafety CollectionType::castSafetyFrom(Type *sourceType) const {
     return CastSafety::Forbidden;
 }
 
-slot_t CollectionType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t
+CollectionType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &) const {
     if (sourceType == nullptr || sourceType->code() != TypeCode::Array) {
         return value;
     }

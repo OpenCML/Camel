@@ -24,6 +24,7 @@
 #include <format>
 #include <numeric>
 #include <optional>
+#include <source_location>
 #include <vector>
 
 namespace mm = camel::core::mm;
@@ -343,7 +344,8 @@ slot_t makeRangeValue(ArgsView &norm, std::string_view spelled) {
     const auto *startType = tt::as_ptr<TupleType>(structType->typeAt(0));
     const auto *stopType  = tt::as_ptr<TupleType>(structType->typeAt(1));
     const auto endField   = [](std::optional<int64_t> end, const TupleType *type) -> slot_t {
-        return end ? makeSome(rtdata::toSlot(*end), type) : NullSlot;
+        return end ? makeSomeAt(std::source_location::current(), rtdata::toSlot(*end), type)
+                   : NullSlot;
     };
     Struct *result = Struct::create(3, mm::autoSpace());
     result->set<slot_t>(0, endField(start, startType), structType);
@@ -1663,7 +1665,12 @@ slot_t __fill_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     Object *made = templateValue->clone(mm::autoSpace(), type, false);
     GUARD(made != nullptr, "a construction's target value is null.");
-    camel::core::rtdata::writeRuntimeFillSlots(made, type, slots, values);
+    camel::core::rtdata::writeRuntimeFillSlots(
+        made,
+        type,
+        slots,
+        values,
+        std::source_location::current());
     return rtdata::toSlot(made);
 }
 

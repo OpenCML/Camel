@@ -241,7 +241,7 @@ class Tuple : public rtdata::Object {
         slot_t slot                 = rtdata::toSlot(value);
         if (fieldType->code() == type::TypeCode::Struct ||
             fieldType->code() == type::TypeCode::Tuple) {
-            slot = rtdata::materializeIfView(slot, fieldType);
+            slot = rtdata::materializeIfViewAt(std::source_location::current(), slot, fieldType);
         }
         // Debug builds: after materialisation, a view reaching the slot is an escape.
         CAMEL_ASSERT_NOT_VIEW(slot, fieldType, "tuple field");

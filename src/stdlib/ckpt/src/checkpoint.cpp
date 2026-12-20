@@ -247,8 +247,16 @@ slot_t rebuild(Type *type, const NativeNode &node) {
         if (!count)
             mismatch("", "a checkpoint rebuild needs a struct or a tuple, got " + type->toString());
         const auto object = type->code() == TypeCode::Struct
-                                ? toSlot(::Struct::create(*count, mm::autoSpace()))
-                                : toSlot(::Tuple::create(*count, mm::autoSpace()));
+                                ? toSlot(
+                                      ::Struct::createAt(
+                                          std::source_location::current(),
+                                          *count,
+                                          camel::rt::detail::valueAllocator()))
+                                : toSlot(
+                                      ::Tuple::createAt(
+                                          std::source_location::current(),
+                                          *count,
+                                          camel::rt::detail::valueAllocator()));
         for (size_t i = 0; i < *count; ++i) {
             const auto child = rebuild(childType(type, i), node.children[i]);
             if (type->code() == TypeCode::Struct)
@@ -263,7 +271,7 @@ slot_t rebuild(Type *type, const NativeNode &node) {
     }
     const auto path = node.spec.at("path").get<std::string>();
     if (tag == "tensor") {
-        auto decoded = tensor::decodeNpyExact(node.payload, mm::autoSpace());
+        auto decoded = tensor::decodeNpyExact(node.payload, camel::rt::detail::valueAllocator());
         if (node.spec.at("dtype") != std::string(tensor::dtypeName(decoded->dtype())) ||
             node.spec.at("shape") != decoded->shapeVector())
             mismatch(path, "NPY dtype or shape differs from manifest");
@@ -280,8 +288,16 @@ slot_t rebuild(Type *type, const NativeNode &node) {
     if (tag == "bool")
         return toSlot(node.payload == "true");
     if (tag == "string")
-        return toSlot(::String::from(node.payload, mm::autoSpace()));
-    return toSlot(BytesObject::from(node.payload, mm::autoSpace()));
+        return toSlot(
+            ::String::fromAt(
+                std::source_location::current(),
+                node.payload,
+                camel::rt::detail::valueAllocator()));
+    return toSlot(
+        BytesObject::fromAt(
+            std::source_location::current(),
+            node.payload,
+            camel::rt::detail::valueAllocator()));
 }
 
 // The kind of a failed file operation, the same three as `fs` (design principles 3.9): the path is
@@ -325,15 +341,27 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &) {
             {"tree", root.spec}};
         files.emplace_back("manifest.json", manifest.dump(2) + "\n");
         publishCheckpoint(directoryPath, files);
-        return makeOk(NullSlot, fallibleVoid());
+        return makeOkAt(std::source_location::current(), NullSlot, fallibleVoid());
     } catch (const core::error::RuntimeFault &) {
         throw;
     } catch (const std::filesystem::filesystem_error &error) {
-        return makeError(kindOf(error.code()), directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            kindOf(error.code()),
+            directory + ": " + error.what(),
+            location);
     } catch (const std::system_error &error) {
-        return makeError(kindOf(error.code()), directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            kindOf(error.code()),
+            directory + ": " + error.what(),
+            location);
     } catch (const std::exception &error) {
-        return makeError("IOError", directory + ": " + error.what(), location);
+        return makeErrorAt(
+            std::source_location::current(),
+            "IOError",
+            directory + ": " + error.what(),
+            location);
     }
 }
 slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
@@ -354,7 +382,8 @@ slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
         const auto readDirectory = checkpointReadDirectory(directoryPath, recovered);
         std::error_code probe;
         if (!std::filesystem::exists(readDirectory, probe))
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "NotFound",
                 directory + ": there is no checkpoint at this path",
                 "<ckpt::load_tree>");
@@ -374,9 +403,16 @@ slot_t loadKernel(ArgsView &with, ArgsView &norm, Context &) {
             std::cerr
                 << "warning: ckpt.load_tree: dataset manifest SHA-256 differs from checkpoint\n";
         mm::NoCollectionScope guard;
-        return makeOk(rebuild(output->payloadType(), restored), output);
+        return makeOkAt(
+            std::source_location::current(),
+            rebuild(output->payloadType(), restored),
+            output);
     } catch (const std::exception &error) {
-        return makeError("CheckpointError", directory + ": " + error.what(), "<ckpt::load_tree>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "CheckpointError",
+            directory + ": " + error.what(),
+            "<ckpt::load_tree>");
     }
 }
 } // namespace

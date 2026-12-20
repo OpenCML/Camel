@@ -122,7 +122,10 @@ slot_t wrapExitResult(slot_t value, const Type *valueType) {
     if (isFallibleResult(valueType)) {
         return value;
     }
-    return core::rtdata::makeOk(value, TupleType::fallible(const_cast<Type *>(valueType)));
+    return core::rtdata::makeOkAt(
+        std::source_location::current(),
+        value,
+        TupleType::fallible(const_cast<Type *>(valueType)));
 }
 
 slot_t faultToExitError(const core::error::Diagnostic &fault) {
@@ -140,7 +143,11 @@ slot_t faultToExitError(const core::error::Diagnostic &fault) {
         }
         location = std::format("{}:{}:{}", path, range->start.line + 1, range->start.character + 1);
     }
-    return core::rtdata::makeError(kind, fault.message, location);
+    return core::rtdata::makeErrorAt(
+        std::source_location::current(),
+        kind,
+        fault.message,
+        location);
 }
 
 slot_t faultToExitResult(const core::error::Diagnostic &fault, const Type *valueType) {

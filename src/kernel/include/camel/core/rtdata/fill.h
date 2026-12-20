@@ -14,6 +14,7 @@
 #include "camel/core/type/base.h"
 
 #include <cstdint>
+#include <source_location>
 #include <span>
 
 namespace camel::core::rtdata {
@@ -30,6 +31,6 @@ namespace camel::core::rtdata {
  */
 void writeRuntimeFillSlots(
     Object *target, type::Type *targetType, std::span<const int32_t> slots,
-    std::span<const slot_t> values);
+    std::span<const slot_t> values, const std::source_location &site);
 
 } // namespace camel::core::rtdata

@@ -17,6 +17,7 @@
 
 #include "base.h"
 #include "camel/core/mm/alloc/allocator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/slot.h"
 #include "camel/core/type/base.h"
 
@@ -51,7 +52,9 @@ slot_t pureViewOf(
 
 /// One pure-data leaf, read from the compact bytes. Inline: field access in a compact-element
 /// view is the hot path of map/filter/fold over struct and tuple arrays.
-inline slot_t readPureScalar(const std::byte *bytes, camel::core::type::TypeCode code) {
+inline slot_t readPureScalar(
+    const std::byte *bytes, camel::core::type::TypeCode code,
+    const std::source_location &site = std::source_location::current()) {
     switch (code) {
     case camel::core::type::TypeCode::Int32: {
         int32_t value = 0;
@@ -79,7 +82,7 @@ inline slot_t readPureScalar(const std::byte *bytes, camel::core::type::TypeCode
     }
     case camel::core::type::TypeCode::Complex64:
     case camel::core::type::TypeCode::Complex128:
-        return readPureComplex(bytes, code);
+        return readPureComplexAt(site, bytes, code, camel::rt::detail::valueAllocator());
     default:
         return NullSlot;
     }

@@ -73,7 +73,9 @@ slot_t __error_info__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return fallibleError(norm.slot(0));
 }
 
-slot_t __throw__(ArgsView &with, ArgsView &norm, Context &ctx) { return makeFailed(norm.slot(0)); }
+slot_t __throw__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    return makeFailedAt(std::source_location::current(), norm.slot(0));
+}
 
 slot_t __error_new__(ArgsView &with, ArgsView &norm, Context &ctx) {
     const auto text = [&](size_t index) {
@@ -83,9 +85,9 @@ slot_t __error_new__(ArgsView &with, ArgsView &norm, Context &ctx) {
     // `error('Kind')`: the message was left out, so the second string is the position of the call,
     // which the compiler appends after the arguments the program wrote.
     if (norm.size() == 2) {
-        return makeErrorInfo(text(0), std::string(), text(1));
+        return makeErrorInfoAt(std::source_location::current(), text(0), std::string(), text(1));
     }
-    return makeErrorInfo(text(0), text(1), text(2));
+    return makeErrorInfoAt(std::source_location::current(), text(0), text(1), text(2));
 }
 
 slot_t __fail__(ArgsView &with, ArgsView &norm, Context &ctx) {
@@ -140,11 +142,19 @@ slot_t parseNumber(ArgsView &norm, const TupleType *resultType, const char *what
     }
     switch (status) {
     case camel::utils::NumberTextStatus::Ok:
-        return makeOk(toSlot<T>(value), resultType);
+        return makeOkAt(std::source_location::current(), toSlot<T>(value), resultType);
     case camel::utils::NumberTextStatus::OutOfRange:
-        return makeError("ParseError", "'" + raw + "' is out of the range of " + what, op);
+        return makeErrorAt(
+            std::source_location::current(),
+            "ParseError",
+            "'" + raw + "' is out of the range of " + what,
+            op);
     default:
-        return makeError("ParseError", "'" + raw + "' is not " + what, op);
+        return makeErrorAt(
+            std::source_location::current(),
+            "ParseError",
+            "'" + raw + "' is not " + what,
+            op);
     }
 }
 

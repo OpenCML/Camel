@@ -79,7 +79,9 @@ class DeviceType final : public core::type::OtherType {
     core::type::Type *unify(core::type::Type *other) const override;
     core::type::Type *widened() const override;
     core::type::CastSafety castSafetyFrom(core::type::Type *other) const override;
-    slot_t castSlotFrom(slot_t value, core::type::Type *other) const override;
+    slot_t castSlotFrom(
+        slot_t value, core::type::Type *other,
+        const std::source_location &site = std::source_location::current()) const override;
     bool typeArguments() const override;
     core::type::Type *cloneWithParams(std::span<core::type::Type *const> params) const override;
     core::type::Type *cloneWithArguments(

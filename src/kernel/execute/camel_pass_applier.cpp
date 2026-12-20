@@ -73,7 +73,8 @@ class CamelPassApplier final : public GraphIRPass {
         const camel::execute::detail::GraphCaller caller = camel::execute::detail::graphCaller();
         if (caller == nullptr) {
             failWithErrorValue(
-                camel::core::rtdata::makeError(
+                camel::core::rtdata::makeErrorAt(
+                    std::source_location::current(),
                     "NoReferenceExecutor",
                     "this process has no reference executor installed: a pass written in Camel "
                     "runs "
@@ -132,7 +133,8 @@ class CamelPassApplier final : public GraphIRPass {
             // travels beside the error value so `reportUnhandledError` can attach it as the cause
             // of the outer report instead of flattening its name and place into this sentence.
             failWithErrorValue(
-                camel::core::rtdata::makeError(
+                camel::core::rtdata::makeErrorAt(
+                    std::source_location::current(),
                     "PassNotApplicable",
                     reason,
                     "<" + module_ + "::" + function_ + ">"),
@@ -272,7 +274,8 @@ class CamelPassApplier final : public GraphIRPass {
         producedHold_.emplace(*context_, produced);
         if (produced->root() == nullptr || produced->root()->id() != function->graphId()) {
             failWithErrorValue(
-                camel::core::rtdata::makeError(
+                camel::core::rtdata::makeErrorAt(
+                    std::source_location::current(),
                     "GraphInvalid",
                     "the function a pass returns must be the root function it was given, "
                     "transformed",

@@ -313,7 +313,19 @@ TEST(ValueAllocationModules, OldEntriesKeepEmptySite) {
 
     json::JsonValue *parsed = json::JsonValue::fromJson(nlohmann::json(7));
     ASSERT_NE(parsed, nullptr);
+#ifndef NDEBUG
+    // fromJson is a site-aware producer: an Int document is made at the Kind::Int
+    // createAt call inside src/stdlib/json/value.cpp, not by an old empty-site entry.
+    const uint32_t jsonSite = parsed->allocationSite();
+    EXPECT_NE(jsonSite, 0u);
+    EXPECT_EQ(camel::rt::allocationSiteFile(jsonSite),
+              std::string_view("../src/stdlib/json/value.cpp"));
+    EXPECT_EQ(camel::rt::allocationSiteLine(jsonSite), 124u);
+    std::cout << "SITE json fromJson: file=" << camel::rt::allocationSiteFile(jsonSite)
+              << " line=" << camel::rt::allocationSiteLine(jsonSite) << " id=" << jsonSite << "\n";
+#else
     expectNoSite("json fromJson", parsed);
+#endif
     EXPECT_EQ(parsed->kind(), json::JsonValue::Kind::Int);
     releaseValue(parsed);
     expectBlocksBackTo(blocks);

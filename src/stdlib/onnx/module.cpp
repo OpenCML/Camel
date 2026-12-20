@@ -51,8 +51,8 @@
 using namespace camel::core::context;
 using namespace camel::core::module;
 using namespace camel::core::type;
-using camel::core::rtdata::makeError;
-using camel::core::rtdata::makeOk;
+using camel::core::rtdata::makeErrorAt;
+using camel::core::rtdata::makeOkAt;
 
 namespace {
 
@@ -124,9 +124,13 @@ slot_t modelKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
         auto *value                        = camel::onnx::ModelValue::create(
             std::span<const std::byte>(bytes.data(), bytes.size()),
             camel::core::mm::autoSpace());
-        return makeOk(camel::core::rtdata::toSlot(value), resultType);
+        return makeOkAt(
+            std::source_location::current(),
+            camel::core::rtdata::toSlot(value),
+            resultType);
     } catch (const camel::onnx::ExportError &e) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "ExportUnsupported",
             e.what(),
             e.location().empty() ? kModelOperator : e.location());
@@ -163,11 +167,15 @@ slot_t saveKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
                 "onnx: failed to write '" + camel::utils::pathToUtf8(path) + "'");
         }
     } catch (const camel::onnx::FileWriteError &e) {
-        return makeError("IOError", e.what(), kSaveOperator);
+        return makeErrorAt(std::source_location::current(), "IOError", e.what(), kSaveOperator);
     } catch (const std::runtime_error &e) {
-        return makeError("ExportUnsupported", e.what(), kSaveOperator);
+        return makeErrorAt(
+            std::source_location::current(),
+            "ExportUnsupported",
+            e.what(),
+            kSaveOperator);
     }
-    return makeOk(NullSlot, fallibleVoid());
+    return makeOkAt(std::source_location::current(), NullSlot, fallibleVoid());
 }
 
 // run<model: Model<F>>(args) => ResultOf<F>!
@@ -295,13 +303,21 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     (void)ctx;
     auto *model = with.get<camel::onnx::ModelValue *>(0);
     if (model == nullptr) {
-        return makeError("RuntimeUnavailable", "onnx: no model was given to `run`", kRunOperator);
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuntimeUnavailable",
+            "onnx: no model was given to `run`",
+            kRunOperator);
     }
     const std::span<const std::byte> bytes = model->bytes();
 
     camel::onnx::ort::Library runtime;
     if (!runtime.open()) {
-        return makeError("RuntimeUnavailable", runtime.message(), kRunOperator);
+        return makeErrorAt(
+            std::source_location::current(),
+            "RuntimeUnavailable",
+            runtime.message(),
+            kRunOperator);
     }
     // The runtime is loaded and speaks the API version this build drives. What follows builds the
     // session from `model->bytes()` -- those bytes are the whole content of a model -- and reads
@@ -371,7 +387,7 @@ slot_t runKernel(ArgsView &with, ArgsView &norm, Context &ctx) {
     };
     const auto fail = [&](const char *kind, const std::string &text) -> slot_t {
         releaseAll();
-        return makeError(kind, text, kRunOperator);
+        return makeErrorAt(std::source_location::current(), kind, text, kRunOperator);
     };
 
     ApiView::Status *status = api.createEnv(2 /* ORT_LOGGING_LEVEL_WARNING */, "camel-onnx", &env);

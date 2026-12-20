@@ -46,18 +46,27 @@ slot_t __process_user_name__(ArgsView &with, ArgsView &norm, Context &ctx) {
     char buffer[UNLEN + 1];
     DWORD len = UNLEN + 1;
     if (!GetUserNameA(buffer, &len)) {
-        return makeError("NotFound", "the system has no name for the user", "<process::user_name>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "NotFound",
+            "the system has no name for the user",
+            "<process::user_name>");
     }
     username = buffer;
 #else
     struct passwd *pw = getpwuid(getuid());
     if (!pw) {
-        return makeError("NotFound", "the system has no name for the user", "<process::user_name>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "NotFound",
+            "the system has no name for the user",
+            "<process::user_name>");
     }
     username = pw->pw_name;
 #endif
-    return makeOk(
-        toSlot(checkedString(username, mm::autoSpace(), "process.user_name")),
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(checkedString(username, camel::rt::detail::valueAllocator(), "process.user_name")),
         resultType);
 }
 
