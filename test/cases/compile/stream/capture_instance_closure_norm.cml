@@ -1,0 +1,22 @@
+/**
+ * A closure inside a generic instance body with a stream parameter cannot write a captured
+ * name of that instance body. The write is reported at the assignment where it is made.
+ */
+
+func count(n: int) => int.. {
+    return loop i = 0 while i < n do i + 1
+}
+
+func write_through::<T>(s: T.., x: T) => T {
+    var total: T = x
+    let bump = func () {
+        total = total + x
+    }
+    bump()
+    return total
+}
+
+func main() sync {
+    let source: int.. = count(3)
+    println(write_through::<int>(source, 1))
+}

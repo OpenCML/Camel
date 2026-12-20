@@ -328,9 +328,11 @@ struct TypeChecker::Impl {
     /// record; this is the one field those contexts write there.
     bool captureIdentitiesToTree_ = false;
     /// Capture analysis of the function bodies the normal walk reaches, including a generic
-    /// instance body the checker walks at its own request. The builder's lazy instance walk and
-    /// the on-demand bodies leave it untouched: their capture diagnostics stay with the graph
-    /// builder while those paths remain.
+    /// instance body the checker walks at its own request. The builder's lazy instance walk for
+    /// the forms the checker does not reach (function norm parameters, rest, `constas`,
+    /// `with-rest`, head and open-rank bodies) and the on-demand bodies still leave it untouched:
+    /// their capture diagnostics stay with the graph builder. Removing those builder paths
+    /// removes their capture reports with them.
     CaptureAnalysis capture_;
     bool captureNormal_ = false;
     /// Where capture diagnostics are reported when the body being walked checks into a private
@@ -506,7 +508,8 @@ struct TypeChecker::Impl {
     /// and reports capture diagnostics to the declaring module's checker sink. The body's other
     /// diagnostics stay private for the builder's answer, as in the lazy fallback; only the
     /// capture rules are in the checker sink while the remaining checks are still the builder's.
-    /// The builder's lazy fallback checks a copy privately and discards what it says.
+    /// The builder's lazy fallback, for the forms the checker does not reach, checks a copy
+    /// privately and discards what it says.
     struct InstanceGuard {
         Impl &self;
         camel::core::error::diagnostics_ptr_t outerDiagnostics;
@@ -1259,9 +1262,11 @@ struct TypeChecker::Impl {
 
     /// The checker's side of an instance: for a selected, fully bound generic function call,
     /// compute the same key the builder will use and check the instance body here. Anything
-    /// outside the narrow coverage -- `with` or rest parameters, function or stream parameters, a
+    /// outside the narrow coverage -- `with` or rest parameters, function parameters, a
     /// non-literal `constas`, a `when` guard, a template declared inside another instance, a
     /// nested or repeated instance walk -- is left for the builder, and the skip counts why.
+    /// A stream parameter is covered: the instance's concrete argument type states it, and the
+    /// capture rule reads that stream type like any other.
     void requestInstanceAtUse(const UseSite &site, const Resolution &resolution) {
         if (site.kind != UseSiteKind::Call) {
             return;
@@ -1356,8 +1361,7 @@ struct TypeChecker::Impl {
         }
         for (size_t i = 0; i < instanceType->normTypesCount(); ++i) {
             const Type *param = instanceType->normTypeAt(i);
-            if (param != nullptr &&
-                (param->code() == TypeCode::Function || param->code() == TypeCode::Stream)) {
+            if (param != nullptr && param->code() == TypeCode::Function) {
                 skip("callback");
                 return;
             }
@@ -1718,8 +1722,8 @@ struct TypeChecker::Impl {
     /// The checker's request runs the capture analysis with the instance body as the lexical root
     /// and sends its capture diagnostics to the declaring module's checker sink; the body's other
     /// diagnostics stay private for the builder's answer. The builder's lazy request keeps the
-    /// previous private, capture-free walk while it is still the fallback for the forms the
-    /// checker does not reach.
+    /// previous private, capture-free walk for the forms the checker does not reach: function
+    /// norm parameters, rest, `constas`, `with-rest`, head and open-rank bodies.
     gct::node_ptr_t instanceFunction(
         const gct::Node *func, Type *instanceType,
         const camel::core::type::type_bindings_t &bindings, const std::string &key) {
