@@ -102,8 +102,8 @@ inline bool isChainStatement(
 /// body's live nodes, `kindOf(body, node)` the node's kind and `operatorIsChain(body, node)` the
 /// record's own answer for an operator; `freelyArrangedOf`, `setFreelyArranged`, `enterActive` and
 /// `leaveActive` are the memo and the recursion set -- the compiler keeps them beside its effect
-/// analysis (`Builder::EffectAnalysis::ChainReader`), a reader of frozen graphs keeps them for the
-/// length of one walk (`graph.cpp`).
+/// analysis (`CompilerChainReader`, `effect_analysis.cpp`), a reader of frozen graphs keeps them
+/// for the length of one walk (`FrozenChainReader`, `graph.cpp`).
 ///
 /// What is the same in both readers is the node rule, read from the table's two columns and from no
 /// switch of kinds: a direct call is asked the question again; a call through a value and a loop

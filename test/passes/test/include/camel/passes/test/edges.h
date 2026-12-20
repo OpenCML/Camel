@@ -201,7 +201,7 @@ class EdgesDeliveryCheckTestPass : public RuntimeGraphRewritePass {
 // `CarriesOrder::Callee`): a callee that declares no effect and holds no chain statement in its
 // body is a value a pass may arrange freely, and a call of it carries no order, while a callee
 // that may fail or calls itself reads like a statement. The pass adds three direct calls to the
-// root graph -- of a free function, of one that may fail (a conversion) and of one that calls
+// root graph -- of a free function, of one that may fault (a division) and of one that calls
 // itself -- and reads each on the frozen graph with the program its ids resolve in, on the same
 // graph's kind alone, and on the draft it decodes. It then gives each call a sync edge on either
 // side in its own session and prints whether the commit takes it: a free call may start a chain

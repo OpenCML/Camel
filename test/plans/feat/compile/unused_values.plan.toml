@@ -275,6 +275,22 @@ assert(!input.normalized.stderr.includes('is never executed'), input.normalized.
 tier = "slow"
 
 [[tests]]
+name = "unused_values.fallible_repetition"
+desc = "A fallible call written as a statement inside a loop or an each is reported like one outside: UnusedFallibleValue at the call's line and column, while the loop, the each and the join that hold it are not reported at all -- a loop's last state (or tuple of states), an each's array of results and a join's stream are not one evaluation result a statement could drop (`producesOneEvaluationResult`, node_kind.h). Three diagnostics: the control call, the call in the loop's round and the call in the each's body."
+kind = "negative"
+case = "../../../cases/compile/unused_values/fallible_repetition.cml"
+args = ["--diag-format", "short", "${case}"]
+expect_exit = 0
+expect_stdout_starts_with = "done\n"
+verify_script = """
+assert(input.diagnostics.length === 3, JSON.stringify(input.diagnostics))
+for (const d of input.diagnostics) assert(d.name === 'SemanticDiag::UnusedFallibleValue', d.name)
+assert(input.diagnostics[0].line === 17 && input.diagnostics[0].column === 5, JSON.stringify(input.diagnostics[0]))
+assert(input.diagnostics[1].line === 20 && input.diagnostics[1].column === 33, JSON.stringify(input.diagnostics[1]))
+assert(input.diagnostics[2].line === 23 && input.diagnostics[2].column === 31, JSON.stringify(input.diagnostics[2]))
+"""
+
+[[tests]]
 name = "unused_values.tail_let_initializer_has_its_own_position"
 desc = "A `let` written last in the body of a function that declares `=> void` binds a name: its initializer is in the position of that name, and the position the body hands on (one that takes no value) does not reach inside it. The element function of the reduction is the reduction's function, so `acc + x` is the result it gives and not a dropped value -- the program compiled only when the initializer was built in the body's position, where the element function was refused (UnusedPureResult at `acc + x`). The element function prints one line per element, so the output is the proof that the body ran."
 kind = "behavior"

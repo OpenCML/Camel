@@ -1271,6 +1271,13 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
         }
         return kInvalidGraphId;
     };
+    // The type a direct call answers: what its callee's exit gives, which is the type the commit
+    // checks the call's value against.
+    const auto answerTypeOf = [](const Program *in, GraphId callee) -> camel::core::type::Type * {
+        const GCGraph *graph = in->graph(callee);
+        const GCNode *exit   = graph != nullptr ? graph->exitNode() : nullptr;
+        return exit != nullptr ? exit->dataType() : camel::core::type::Type::Int32();
+    };
     constexpr std::string_view kLabels[] = {"free", "may_fail", "recursive"};
     // The three calls, added once and committed: what a reader that follows the callee answers
     // for a direct call, read on the frozen graph with the program its ids resolve in, on the same
@@ -1285,7 +1292,7 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
             const GraphId callee = calleeOf(program, label);
             added.push_back(callee == kInvalidGraphId
                                 ? kInvalidNodeRef
-                                : draft.addFuncNode(callee, camel::core::type::Type::Int32()));
+                                : draft.addFuncNode(callee, answerTypeOf(program, callee)));
         }
         try {
             const Program *next                  = session.commit();
@@ -1330,7 +1337,7 @@ EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostr
             auto &transaction = session.edit(committed->root());
             auto &draft       = transaction.edit();
             const gc_node_ref_t call =
-                draft.addFuncNode(callee, camel::core::type::Type::Int32());
+                draft.addFuncNode(callee, answerTypeOf(committed, callee));
             const gc_node_ref_t anchor = anchorNode(transaction);
             const bool wrote = callWaits ? draft.setSyncPredecessor(call, anchor)
                                          : draft.setSyncPredecessor(anchor, call);
