@@ -1722,7 +1722,13 @@ loop_start: {
 }
 
     // The graph ran out: its return is the walk's value, and `Done` is the answer this tree
-    // gives.
+    // gives. A walk whose ending frame has a fault hands on no value: the return node's slot was
+    // never written, and the fault itself leaves through finishFaultedExit or resume, which do
+    // not adopt this outcome. The gate inside the walk already skips every faulted node for the
+    // same reason.
+    if (currFrame != nullptr && camel::execute::frameHasFaults(*currFrame)) {
+        return WalkOutcome{WalkAnswer::Done, NullSlot};
+    }
     return WalkOutcome{
         WalkAnswer::Done,
         camel::execute::readRuntimeGraphReturn(currRuntimeGraph, currFrame)};
