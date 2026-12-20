@@ -1,0 +1,54 @@
+// Copyright (c) the OpenCML Organization
+// SPDX-License-Identifier: MIT
+
+/*
+ * One entry for the overload resolver: collect the candidates a use site's first name row and
+ * candidate source give, decide which of them the type checker can accept at this stage, and
+ * report the one selection (or why none was made).
+ *
+ * The resolver is pure with respect to the graph: it reads declarations, signatures, literal
+ * conditions and already recorded types. It never builds a graph, binds an argument value or
+ * instantiates a template. Anything that would need the entering/binding stages or a later
+ * evaluator is left undecided; a use site with any undecided candidate selects nothing.
+ */
+
+#pragma once
+
+#include "overload.h"
+
+namespace camel::core::module {
+class Module;
+}
+
+namespace camel::compile {
+namespace name {
+class NameTable;
+}
+} // namespace camel::compile
+
+namespace camel::compile::typecheck {
+
+class OverloadCandidateSource;
+class ConditionOracle;
+class ConstOracle;
+class TypeOracle;
+
+/// What the resolver reads besides the use site itself.
+struct ResolveEnv {
+    const camel::core::module::Module *user      = nullptr;
+    const gct::Tree *tree                        = nullptr;
+    const camel::compile::name::NameTable *names = nullptr;
+    OverloadCandidateSource *candidates          = nullptr;
+    ConditionOracle *conditions                  = nullptr;
+    ConstOracle *constants                       = nullptr;
+    TypeOracle *types                            = nullptr;
+    /// The exit type of a candidate's declaration, supplied on demand by the checker. Null when
+    /// the declaration has no body this stage can read or the exit type cannot be stated.
+    camel::core::type::Type *(*exitTypeOf)(void *context, const Candidate &candidate) = nullptr;
+    void *exitContext                                                                 = nullptr;
+};
+
+/// Resolve one use site against its first name row and candidate source.
+Resolution resolveOverload(const UseSite &site, const ResolveEnv &env);
+
+} // namespace camel::compile::typecheck

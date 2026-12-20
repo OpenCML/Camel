@@ -242,6 +242,13 @@ std::vector<Candidate> OverloadCandidates::nameCandidates(
         return out;
     }
     const Reference reference(name);
+    if (!imported && !builtin) {
+        // The current module's own native entity (a C++ module, or a body-less native function):
+        // the name table's value row does not spell these as declarations.
+        if (const auto entity = user.getNativeEntity(reference); entity.has_value()) {
+            appendEntity(out, &*entity, 0);
+        }
+    }
     if (imported) {
         if (const auto entity = builder_.exports().importedEntity(user, reference);
             entity.has_value()) {

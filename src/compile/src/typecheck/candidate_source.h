@@ -25,16 +25,16 @@ class OverloadCandidateSource {
     /// The candidates an ordinary name has beyond what the name table's row spells:
     ///  - `imported`: the entity the module's imports bring under `name`;
     ///  - `builtin`: the built-in / prelude layer's functions and rules under `name`.
-    /// The caller passes each flag only when the first row holding the name is that layer. The
-    /// current module's own native declarations are in the row's declarations and are not
-    /// repeated here.
+    /// The caller passes each flag only when the first row holding the name is that layer; with
+    /// both false it asks for the current module's own native entity, which the row's ordinary
+    /// declarations do not spell.
     virtual std::vector<Candidate> nameCandidates(
         const camel::core::module::Module &user, const std::string &name, bool imported,
         bool builtin) = 0;
 
-    /// Every operator overload visible at a use in `user`: the program's own and imported bodies,
-    /// the prelude's bodies, and the rules of the merged operator group, in the order the graph
-    /// builder gathers them.
+    /// Operator candidates are not gathered yet: this returns no candidate and the operator path
+    /// stays unwired until its own change wires it. The ordinary call, value and predicate paths
+    /// above do not use it.
     virtual std::vector<Candidate>
     operatorCandidates(const camel::core::module::Module &user, const std::string &group) = 0;
 };
