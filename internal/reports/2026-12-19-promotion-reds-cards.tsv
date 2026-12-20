@@ -31,4 +31,8 @@
 # graph_function/fuse_primitive entry became four back-end entries in batch 37 (169) and is recorded
 # as absent, not red: the 304 red table carries the four passing names.
 tools.facts	facts.inspect_both_libraries	C-1216-229
-modules.graph	stage_module_that_does_not_parse_through_a_module_root	C-1216-272
+# Promotion 305 (2026-12-20 17:11-17:31, tip edea83fb79, 9172 cases, 178 reds + 1 carried
+# unread, 0 new reds): modules.graph/stage_module_that_does_not_parse_through_a_module_root is
+# green through C-1216-272 (the outer path now uses the sink's formatter), and its row was removed
+# here so a later reading does not carry a red on a card whose case is green. C-1216-229's
+# tools.facts/facts.inspect_both_libraries stays carried unread.

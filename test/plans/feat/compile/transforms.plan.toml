@@ -165,6 +165,10 @@ timeout_ms = 20000
 # above: the pair can only be green once both are closed, and it would be red at a commit about
 # orders for a reason that is not one.
 #
+# The construct word in this record is the sentence the tree printed then: a refusal names the
+# kind by `KindFacts::displayName` (`node_kind.h`) now, and keeps the generic sentence only for a
+# kind the table prints no word for.
+#
 # A loop whose body never reads the state's tangent -- `s + 1.0`, where the derivative does not
 # flow through the state at all -- is still lifted: the tangent is carried as zero, and the value is
 # what the loop computes. The pair is the loop's value whether or not anything differentiates it.
@@ -2441,13 +2445,17 @@ timeout_ms = 60000
 # cotangent. Neither fix answers the other, and this entry names both so a run that is green for one
 # of them is not read as green for the step.
 #
+# The construct word in this record is the sentence the tree printed then: a refusal names the
+# kind by `KindFacts::displayName` (`node_kind.h`) now, and keeps the generic sentence only for a
+# kind the table prints no word for.
+#
 # The `function=` field is the lifted name of the spelling used here (the parameters on the ordinary
 # list). The same body with the parameters in one `with` value, read through `grad`, stops at the
 # same `skip=forward construct=a node whose input was not copied uri=- why=an operand of the node is
 # not reachable from the half's exit`; the refusal is neither the struct's nor a spelling's.
 [[tests]]
 name = "transformer_step_gradient_through_the_library"
-desc = "The transformer step of the entry above, asked of the library's `vjp`: the cotangent of `w2` is the engine's `dL/dw2` element for element, digit for digit, and the loss is `165.23036383453388`. The cut used to refuse the body (`skip=forward construct=a node whose input was not copied`) because it copied a node's inputs from a work stack that skipped any input already pushed and not yet copied; the softmax tangent reads its own tangent parameter and a value computed from it"
+desc = "The transformer step of the entry above, asked of the library's `vjp`: the cotangent of `w2` is the engine's `dL/dw2` element for element, digit for digit, and the loss is `165.23036383453388`. The cut refused the body (`skip=forward construct=a node whose input was not copied`) because it copied a node's inputs from a work stack that skipped any input already pushed and not yet copied; the softmax tangent reads its own tangent parameter and a value computed from it. The construct word quoted above is the sentence the tree printed then; a refusal names the kind by `KindFacts::displayName` (`node_kind.h`) now, and keeps the generic sentence only for a kind the table prints no word for."
 kind = "behavior"
 case = "../../../cases/compile/transforms/transformer_step_gradient_through_the_library.cml"
 args = ["${case}", "${backend}"]
@@ -3716,7 +3724,7 @@ timeout_ms = 60000
 
 [[tests]]
 name = "split_node_reads_tangent_then_computed_value"
-desc = "`softmax<0>` over `[0, 0]` through `vjp` with the seed `[1, 0]` answers `[0.25, -0.25]`, the hand value `p * (s - sum(p * s))`. The tangent of softmax is a subtraction whose first operand is the rule's own tangent parameter and whose second is computed from that tangent: the cut copied a node's inputs from a work stack that skipped any input already pushed and not yet copied, so the second operand was copied first and the cut refused (`a node whose input was not copied`); the rule had been written `-(S - dx)` to avoid it"
+desc = "`softmax<0>` over `[0, 0]` through `vjp` with the seed `[1, 0]` answers `[0.25, -0.25]`, the hand value `p * (s - sum(p * s))`. The tangent of softmax is a subtraction whose first operand is the rule's own tangent parameter and whose second is computed from that tangent: the cut copied a node's inputs from a work stack that skipped any input already pushed and not yet copied, so the second operand was copied first and the cut refused (`a node whose input was not copied`); the rule had been written `-(S - dx)` to avoid it. The construct word quoted above is the sentence the tree printed then; a refusal names the kind by `KindFacts::displayName` (`node_kind.h`) now, and keeps the generic sentence only for a kind the table prints no word for."
 kind = "behavior"
 case = "../../../cases/compile/transforms/split_node_reads_tangent_then_computed_value.cml"
 args = ["${case}", "${backend}"]

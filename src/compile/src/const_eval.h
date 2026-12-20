@@ -115,6 +115,12 @@ using EvalCallResolver = std::function<data_ptr_t(
 /// as nothing.
 using EvalSequenceResolver =
     std::function<std::optional<std::vector<int64_t>>(const GCT::node_ptr_t &)>;
+/// The runtime kernel of an operator the evaluator met on a concrete-type value, called with the
+/// constants the call gives. The evaluator holds no runtime context: the builder binds this to the
+/// kernel the operator's resolved identity names, and a call that has no resolved identity does not
+/// use this path. A kernel that cannot run over these constants is refused through `EvalFailure`.
+using EvalKernelInvoker = std::function<data_ptr_t(
+    const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments)>;
 
 /// A known function value the evaluator met while walking a body: a `func` literal or a name bound
 /// to one. It is not a constant kind of its own: the names the closure reads are the environment
@@ -126,12 +132,13 @@ class ClosureData : public Data {
     ClosureData(
         GCT::node_ptr_t func, type_bindings_t vars, std::unordered_map<std::string, data_ptr_t> env,
         std::unordered_map<std::string, Type *> typeEnv, EvalDataResolver dataResolver,
-        EvalCallResolver callResolver, EvalSequenceResolver sequenceResolver, size_t depth)
+        EvalCallResolver callResolver, EvalSequenceResolver sequenceResolver,
+        EvalKernelInvoker kernelInvoker, size_t depth)
         : Data(func != nullptr && func->size() > 0 ? func->at(0)->dataType() : nullptr),
           func(std::move(func)), vars(std::move(vars)), env(std::move(env)),
           typeEnv(std::move(typeEnv)), dataResolver(std::move(dataResolver)),
           callResolver(std::move(callResolver)), sequenceResolver(std::move(sequenceResolver)),
-          depth(depth) {}
+          kernelInvoker(std::move(kernelInvoker)), depth(depth) {}
 
     bool equals(const data_ptr_t &other) const override { return other.get() == this; }
     data_ptr_t clone(bool) const override {
@@ -143,6 +150,7 @@ class ClosureData : public Data {
             dataResolver,
             callResolver,
             sequenceResolver,
+            kernelInvoker,
             depth);
     }
     const std::string toString() const override { return "<closure>"; }
@@ -157,11 +165,16 @@ class ClosureData : public Data {
     EvalDataResolver dataResolver;
     EvalCallResolver callResolver;
     EvalSequenceResolver sequenceResolver;
+    EvalKernelInvoker kernelInvoker;
     size_t depth = 0;
 };
 
 /// The name an operator was written under, without the builtin prefix.
 std::string plainName(const std::string &written);
+/// The resolved operator identity recorded on a use, read from the call node or from the
+/// type-applied operator it calls. Nothing when the use has no resolved operator identity: a
+/// caller must not fall back to the operator's written name.
+const GCT::TypedTree::ResolvedOperator *resolvedOperatorOf(const GCT::node_ptr_t &node);
 data_ptr_t makeBool(bool value);
 bool asBool(const data_ptr_t &data, bool &value);
 /// Whether a value of this type can be a compile-time constant at all: a number, a bool, a
@@ -180,11 +193,6 @@ bool isConstantArrayValue(const data_ptr_t &data);
 /// The exact value of a typed constant, and the text of a string constant.
 std::optional<literal::Value> literalOf(const data_ptr_t &data);
 std::optional<std::string> stringOf(const data_ptr_t &data);
-
-bool isArithmeticOperator(const std::string &name);
-bool isOrderingOperator(const std::string &name);
-/// The operators the evaluator computes itself: a comparison, a logical operator, arithmetic.
-bool isBuiltinOperatorName(const std::string &name);
 
 /// The shapes of a `match type` case that a type has besides struct and tuple: the shape bits of
 /// `GCT::typeCaseBit` for an array, a function, a `T?`, a `T!`, a map and a set (an ordinary tuple
@@ -238,11 +246,12 @@ class ConstantEvaluator {
         const GCT::node_ptr_t &func, const camel::core::type::type_bindings_t &vars,
         const std::vector<data_ptr_t> &args, const std::vector<data_ptr_t> &withArgs,
         EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth) {
+        EvalSequenceResolver sequenceResolver, size_t depth, EvalKernelInvoker kernelInvoker = {}) {
         ConstantEvaluator evaluator(func->at(1), vars);
         evaluator.dataResolver_     = std::move(dataResolver);
         evaluator.callResolver_     = std::move(callResolver);
         evaluator.sequenceResolver_ = std::move(sequenceResolver);
+        evaluator.kernelInvoker_    = std::move(kernelInvoker);
         evaluator.depth_            = depth;
         FunctionType *type          = asFunctionType(func->at(0)->dataType());
         const size_t withCount      = type->withTypesCount();
@@ -287,6 +296,7 @@ class ConstantEvaluator {
         evaluator.dataResolver_     = closure->dataResolver;
         evaluator.callResolver_     = closure->callResolver;
         evaluator.sequenceResolver_ = closure->sequenceResolver;
+        evaluator.kernelInvoker_    = closure->kernelInvoker;
         evaluator.depth_            = closure->depth + 1;
         FunctionType *type          = asFunctionType(closure->func->at(0)->dataType());
         if (type == nullptr) {
@@ -323,21 +333,14 @@ class ConstantEvaluator {
     static data_ptr_t runExpression(
         const GCT::node_ptr_t &expression, const camel::core::type::type_bindings_t &vars,
         EvalDataResolver dataResolver, EvalCallResolver callResolver,
-        EvalSequenceResolver sequenceResolver, size_t depth) {
+        EvalSequenceResolver sequenceResolver, size_t depth, EvalKernelInvoker kernelInvoker = {}) {
         ConstantEvaluator evaluator(expression, vars);
         evaluator.dataResolver_     = std::move(dataResolver);
         evaluator.callResolver_     = std::move(callResolver);
         evaluator.sequenceResolver_ = std::move(sequenceResolver);
+        evaluator.kernelInvoker_    = std::move(kernelInvoker);
         evaluator.depth_            = depth;
         return evaluator.run();
-    }
-
-    /// The value of a built-in operator over constants (an arithmetic operator, a comparison, a
-    /// logical operator): the same computation a body's operator expression gets.
-    static data_ptr_t
-    runBuiltinCall(const std::string &name, const std::vector<data_ptr_t> &arguments) {
-        ConstantEvaluator evaluator(nullptr, {});
-        return evaluator.evalBuiltinCall(name, arguments);
     }
 
     data_ptr_t run() {
@@ -763,6 +766,7 @@ class ConstantEvaluator {
                 dataResolver_,
                 callResolver_,
                 sequenceResolver_,
+                kernelInvoker_,
                 depth_);
         default:
             fail(
@@ -1061,171 +1065,6 @@ class ConstantEvaluator {
             "it branches on a value this build-time evaluation cannot compare");
     }
 
-    data_ptr_t evalBuiltinCall(const std::string &name, const std::vector<data_ptr_t> &args) {
-        if (name == "__eq__" || name == "__ne__" || name == "__neq__") {
-            if (args.size() != 2) {
-                fail(EvalProblem::Construct, name, "a comparison does not have two sides");
-            }
-            const bool equal = args[0] != nullptr && args[1] != nullptr && args[0]->equals(args[1]);
-            return makeBool(name == "__eq__" ? equal : !equal);
-        }
-        if (name == "__not__") {
-            bool value = false;
-            if (args.size() != 1 || !asBool(args[0], value)) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "'!' is applied to something that is not a bool");
-            }
-            return makeBool(!value);
-        }
-        if (name == "__and__" || name == "__or__") {
-            bool left = false, right = false;
-            if (args.size() != 2 || !asBool(args[0], left) || !asBool(args[1], right)) {
-                fail(EvalProblem::Construct, name, "a logical operator is not applied to bools");
-            }
-            return makeBool(name == "__and__" ? left && right : left || right);
-        }
-        if (isOrderingOperator(name)) {
-            if (args.size() != 2) {
-                fail(EvalProblem::Construct, name, "a comparison does not have two sides");
-            }
-            int order        = 0;
-            const auto left  = literalOf(args[0]);
-            const auto right = literalOf(args[1]);
-            if (left.has_value() && right.has_value()) {
-                order = left->compare(*right);
-            } else {
-                const auto leftText  = stringOf(args[0]);
-                const auto rightText = stringOf(args[1]);
-                if (!leftText.has_value() || !rightText.has_value()) {
-                    fail(
-                        EvalProblem::Construct,
-                        name,
-                        "its operands are not values this evaluation can compare");
-                }
-                order = *leftText < *rightText ? -1 : (*leftText > *rightText ? 1 : 0);
-            }
-            const bool value = name == "__lt__"   ? order < 0
-                               : name == "__le__" ? order <= 0
-                               : name == "__gt__" ? order > 0
-                                                  : order >= 0;
-            return makeBool(value);
-        }
-        if (name == "__add__") {
-            const auto left  = stringOf(args[0]);
-            const auto right = stringOf(args[1]);
-            if (left.has_value() && right.has_value()) {
-                return std::make_shared<StringData>(*left + *right);
-            }
-        }
-        if (isArithmeticOperator(name)) {
-            const size_t wanted = name == "__neg__" ? 1 : 2;
-            if (args.size() != wanted) {
-                fail(EvalProblem::Construct, name, "it does not have the operands it needs");
-            }
-            const auto left = literalOf(args[0]);
-            if (!left.has_value()) {
-                fail(EvalProblem::Construct, name, "its operand is not a number");
-            }
-            // The operator over exact values is the component's one dispatch: the folder of
-            // literal expressions and this walk compute with the same operations.
-            std::vector<literal::Value> operands{*left};
-            if (name != "__neg__") {
-                const auto right = literalOf(args[1]);
-                if (!right.has_value()) {
-                    fail(EvalProblem::Construct, name, "its operand is not a number");
-                }
-                operands.push_back(*right);
-            }
-            const std::optional<literal::Value> value = applyExactOperator(name, operands);
-            if (!value.has_value()) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "the operation has no value at build time (a division by zero, a result "
-                    "that runs away)");
-            }
-            Type *type = args[0]->type();
-            if (type == nullptr) {
-                fail(EvalProblem::Construct, name, "its operand has no type");
-            }
-            const auto data = value->toData(type);
-            if (!data.has_value()) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "the result does not fit '" + type->toString() + "'");
-            }
-            return *data;
-        }
-        if (name == "__idx__") {
-            if (args.size() < 2 || args.size() > 3) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "a subscript does not have the operands it needs");
-            }
-            const auto array = std::dynamic_pointer_cast<ArrayData>(args[0]);
-            if (array == nullptr || array->type() == nullptr ||
-                array->type()->code() != TypeCode::Array) {
-                fail(EvalProblem::Construct, name, "it subscripts a value that is not an array");
-            }
-            if (!array->resolved()) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "it subscripts an array whose elements are not resolved");
-            }
-            if (array->isRankZero()) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "a value of rank zero has no positions to index");
-            }
-            const auto *arrayType = asArrayType(array->type());
-            if (args.size() == 3) {
-                const auto axisData = std::dynamic_pointer_cast<PrimaryData<int64_t>>(args[2]);
-                if (axisData == nullptr || axisData->data() != 0) {
-                    fail(
-                        EvalProblem::Construct,
-                        name,
-                        "a subscript along a dimension other than the first is not read at build "
-                        "time");
-                }
-            }
-            if (arrayType == nullptr || arrayType->anyRank() || arrayType->rank() != 1) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    "a subscript of an array of rank greater than one is not read at build time");
-            }
-            int64_t index = 0;
-            if (auto value = std::dynamic_pointer_cast<PrimaryData<int64_t>>(args[1])) {
-                index = value->data();
-            } else if (auto value = std::dynamic_pointer_cast<PrimaryData<int32_t>>(args[1])) {
-                index = value->data();
-            } else {
-                fail(EvalProblem::Construct, name, "its position is not an integer");
-            }
-            const size_t count = array->raw().size();
-            if (index < 0 || static_cast<size_t>(index) >= count) {
-                fail(
-                    EvalProblem::Construct,
-                    name,
-                    std::format(
-                        "its position {} is outside an array of {} elements",
-                        index,
-                        count));
-            }
-            return array->raw()[static_cast<size_t>(index)];
-        }
-        fail(
-            EvalProblem::Construct,
-            name,
-            "it calls an operator this build-time evaluation does not read");
-    }
-
     data_ptr_t evalCall(const GCT::node_ptr_t &node) {
         const GCT::node_ptr_t &callee = node->at(0);
         GCT::node_ptr_t head          = callee;
@@ -1249,8 +1088,16 @@ class ConstantEvaluator {
         for (size_t i = 1; i < node->size(); ++i) {
             args.push_back(eval(node->at(i)));
         }
-        if (!name.empty() && isBuiltinOperatorName(name)) {
-            return evalBuiltinCall(name, args);
+        const GCT::TypedTree::ResolvedOperator *identity = resolvedOperatorOf(node);
+        if (identity != nullptr && identity->native) {
+            if (kernelInvoker_ == nullptr) {
+                fail(
+                    EvalProblem::Construct,
+                    name,
+                    "it calls an operator whose runtime kernel this build-time evaluation cannot "
+                    "reach");
+            }
+            return kernelInvoker_(*identity, args);
         }
         if (closure != nullptr) {
             std::vector<data_ptr_t> withArgs;
@@ -1577,6 +1424,9 @@ class ConstantEvaluator {
     /// when the caller has no builder to ask, and then a sequence is not a sequence the compiler
     /// knows.
     EvalSequenceResolver sequenceResolver_;
+    /// The builder's kernel channel for a resolved operator identity; null when this evaluation
+    /// has no runtime context, and then an operator call is not read.
+    EvalKernelInvoker kernelInvoker_;
     size_t depth_ = 0;
     /// How many EXECs enclose the expression being evaluated: 1 is the body itself, more is a
     /// block nested in it, whose `return` gives the block's value.

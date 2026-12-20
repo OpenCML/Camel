@@ -1256,6 +1256,139 @@ EdgeUsersTestPass::apply(const camel::runtime::Program *program, std::ostream &o
     return next;
 }
 
+const camel::runtime::Program *
+EdgesChainCallsTestPass::apply(const camel::runtime::Program *program, std::ostream &os) {
+    using namespace camel::runtime;
+    if (program == nullptr || program->root() == nullptr) {
+        return program;
+    }
+    const auto calleeOf = [](const Program *in, std::string_view name) {
+        for (const GraphId ref : in->root()->refs()) {
+            const GCGraph *callee = in->graph(ref);
+            if (callee != nullptr && callee != in->root() && callee->name() == name) {
+                return ref;
+            }
+        }
+        return kInvalidGraphId;
+    };
+    // The type a direct call answers: what its callee's exit gives, which is the type the commit
+    // checks the call's value against.
+    const auto answerTypeOf = [](const Program *in, GraphId callee) -> camel::core::type::Type * {
+        const GCGraph *graph = in->graph(callee);
+        const GCNode *exit   = graph != nullptr ? graph->exitNode() : nullptr;
+        return exit != nullptr ? exit->dataType() : camel::core::type::Type::Int32();
+    };
+    // The type a direct call's argument has: the first parameter the callee's entry reads, which is
+    // the type the call's argument port is judged against.
+    const auto argumentTypeOf = [](const Program *in, GraphId callee) -> camel::core::type::Type * {
+        const GCGraph *graph = in->graph(callee);
+        if (graph == nullptr || graph->normPorts().empty()) {
+            return nullptr;
+        }
+        const GCNode *port = graph->node(graph->normPorts().front());
+        return port != nullptr ? port->dataType() : nullptr;
+    };
+    // A call node the commit accepts passes one argument for each parameter the callee declares.
+    const auto linkArgument = [](GraphDraft &draft, camel::core::type::Type *argumentType,
+                                 gc_node_ref_t call) {
+        if (argumentType == nullptr) {
+            return;
+        }
+        const gc_node_ref_t argument = draft.materializeStaticValue(
+            camel::core::rtdata::toSlot<int64_t>(7),
+            argumentType);
+        const auto inputs = draft.normInputsOf(call);
+        std::vector<gc_node_ref_t> arguments(inputs.begin(), inputs.end());
+        arguments.push_back(argument);
+        draft.setNormInputs(call, arguments);
+    };
+    constexpr std::string_view kLabels[] = {"free", "may_fail", "recursive"};
+    // The three calls, added once and committed: what a reader that follows the callee answers
+    // for a direct call, read on the frozen graph with the program its ids resolve in, on the same
+    // graph's kind alone, and on the draft the graph decodes to.
+    const Program *committed = program;
+    {
+        RuntimeGraphDraftSession session(context_, program);
+        auto &transaction = session.edit(program->root());
+        auto &draft       = transaction.edit();
+        std::vector<gc_node_ref_t> added;
+        for (const std::string_view label : kLabels) {
+            const GraphId callee = calleeOf(program, label);
+            if (callee == kInvalidGraphId) {
+                added.push_back(kInvalidNodeRef);
+                continue;
+            }
+            const gc_node_ref_t call = draft.addFuncNode(callee, answerTypeOf(program, callee));
+            linkArgument(draft, argumentTypeOf(program, callee), call);
+            added.push_back(call);
+        }
+        try {
+            // The runtime ref of every draft node, read before the commit, which encodes the
+            // drafts as they are now.
+            const std::vector<gc_node_ref_t> refs = session.committedNodeRefs(program->root());
+            const Program *next                  = session.commit();
+            committed                            = next;
+            for (size_t at = 0; at < added.size(); ++at) {
+                if (added[at] == kInvalidNodeRef) {
+                    os << "CHAIN " << kLabels[at] << " no_callee\n";
+                    continue;
+                }
+                const gc_node_ref_t call = refs[added[at]];
+                os << "CHAIN " << kLabels[at] << " frozen="
+                   << (camel::runtime::graph::is_chain_statement(
+                           *committed->root(), call, committed)
+                           ? 1
+                           : 0)
+                   << " kind="
+                   << (camel::runtime::graph::is_chain_statement(*committed->root(), call, nullptr)
+                           ? 1
+                           : 0);
+                RuntimeGraphDraftSession reading(context_, committed);
+                auto &readingTransaction = reading.edit(committed->root());
+                auto &readingDraft       = readingTransaction.edit();
+                os << " draft=" << (isChainStatement(readingDraft, call) ? 1 : 0)
+                   << " order=" << (carriesOrdering(readingDraft, call) ? 1 : 0) << "\n";
+            }
+        } catch (const std::exception &error) {
+            os << "CHAIN commit refused: " << error.what() << "\n";
+        }
+    }
+    // A sync edge on either side of one call: the call waits for a new statement, and a new
+    // statement waits for the call. Each attempt is its own session from the program the calls
+    // were read on, so a refusal cannot hide the next attempt.
+    for (const std::string_view label : kLabels) {
+        const GraphId callee = calleeOf(committed, label);
+        if (callee == kInvalidGraphId) {
+            continue;
+        }
+        for (const bool callWaits : {true, false}) {
+            const char *side = callWaits ? " waits" : " starts";
+            RuntimeGraphDraftSession session(context_, committed);
+            auto &transaction = session.edit(committed->root());
+            auto &draft       = transaction.edit();
+            const gc_node_ref_t call =
+                draft.addFuncNode(callee, answerTypeOf(committed, callee));
+            linkArgument(draft, argumentTypeOf(committed, callee), call);
+            const gc_node_ref_t anchor = anchorNode(transaction);
+            const bool wrote = callWaits ? draft.setSyncPredecessor(call, anchor)
+                                         : draft.setSyncPredecessor(anchor, call);
+            os << "CALLSYNC " << label << side << " wrote=" << (wrote ? 1 : 0) << "\n";
+            if (!wrote) {
+                continue;
+            }
+            try {
+                (void)session.commit();
+                os << "CALLSYNC " << label << side << " accepted\n";
+            } catch (const std::exception &error) {
+                std::string what = error.what();
+                std::replace(what.begin(), what.end(), '\n', ' ');
+                os << "CALLSYNC " << label << side << " refused: " << what << "\n";
+            }
+        }
+    }
+    return committed;
+}
+
 namespace {
 
 using camel::execute::makePass;
@@ -1285,4 +1418,5 @@ CAMEL_PASS_KERNEL(edgesSyncCycleKernel, kEdgesSyncCycleTestPass, camel::execute:
 CAMEL_PASS_KERNEL(edgesEditOnlyKernel, kEdgesEditOnlyTestPass, camel::execute::makePass<EdgesEditOnlyTestPass>());
 CAMEL_PASS_KERNEL(edgesCommitDifferentialKernel, kEdgesCommitDiffTestPass, camel::execute::makePass<EdgesCommitDifferentialTestPass>());
 CAMEL_PASS_KERNEL(edgesDeliveryCheckKernel, kEdgesDeliveryCheckTestPass, camel::execute::makePass<EdgesDeliveryCheckTestPass>());
+CAMEL_PASS_KERNEL(edgesChainCallsKernel, kEdgesChainCallsTestPass, camel::execute::makePass<EdgesChainCallsTestPass>());
 CAMEL_PASS_KERNEL(edgeUsersKernel, kEdgeUsersTestPass, camel::execute::makePass<EdgeUsersTestPass>());

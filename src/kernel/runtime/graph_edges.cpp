@@ -442,6 +442,14 @@ class EdgeChecker {
         return type->code() == TypeCode::Ref || type->code() == TypeCode::TypeVar;
     }
 
+    /// The question the sync edges of this check ask is whether a node may hold a chain place, not
+    /// whether it does: a graph a builder or a pass leaves behind can name a call whose callee is
+    /// not finished yet, and a later pass folds the chain statements of that callee away, leaving
+    /// an edge whose end is no chain statement by the placement reading. `is_chain_statement` with
+    /// the `Program` (graph_placement.h) is that placement reading -- whether a node occupies a
+    /// chain place -- and it follows a direct call's callee; here a direct call is accepted on
+    /// either side of a sync edge whatever its callee holds, as the builder placed it. The
+    /// placement reading is the one the builder and the passes write by.
     static bool canStartSyncEdge(const GCGraph &graph, gc_node_ref_t ref) {
         if (graph::is_chain_statement(graph, ref)) {
             return true;
@@ -520,6 +528,8 @@ class EdgeChecker {
                    reachesOwnBlockValue(ref);
         }
         if (node->kind == GCNodeKind::Func) {
+            // The same tolerance the start of an edge takes: a direct call may hold a chain place
+            // whichever callee it names (`canStartSyncEdge`).
             return true;
         }
         if (graph::is_chain_statement(graph, ref)) {
@@ -531,6 +541,9 @@ class EdgeChecker {
 
     static bool continuesSyncChain(const GCGraph &graph, gc_node_ref_t ref) {
         const GCNode *node = graph.node(ref);
+        // A direct call is a chain place either way (`canStartSyncEdge`): `is_chain_statement`
+        // here answers the kind-only reading, and a call whose callee holds no chain statement may
+        // still stand where a builder put it.
         return node != nullptr &&
                (!graph.view().successors(ref, camel::graph::EdgeKind::Sync).empty() ||
                 (node->kind != GCNodeKind::Gate && graph::is_chain_statement(graph, ref)));

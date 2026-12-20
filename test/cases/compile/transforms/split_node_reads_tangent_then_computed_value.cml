@@ -4,6 +4,9 @@
 // that node. The cut copied a node's inputs from a work stack that skipped any input already pushed
 // and not yet copied, so the second operand was copied before `dx` and the cut refused with "split
 // does not build this function: a node whose input was not copied".
+// The phrase a refusal used then is the generic sentence; a refusal names the construct by the
+// kind's `displayName` (`node_kind.h`) now, and keeps the generic sentence only for a kind the
+// table prints no word for.
 //
 // By hand: `softmax<0>([0, 0])` is `[0.5, 0.5]`, and the cotangent of the seed `[1, 0]` is
 // `p * (s - sum(p * s)) = [0.5 * 0.5, 0.5 * -0.5] = [0.25, -0.25]`.

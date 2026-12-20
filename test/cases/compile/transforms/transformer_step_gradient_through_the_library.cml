@@ -7,6 +7,9 @@
 // `dL/dw2` that file pins, every element equal to the last digit, and the loss is its `165.23036383453388`.
 // The cut used to refuse this body (`a node whose input was not copied`) because it copied a node's
 // inputs from a work stack that skipped an input already pushed and not yet copied.
+// The phrase a refusal used then is the generic sentence; a refusal names the construct by the
+// kind's `displayName` (`node_kind.h`) now, and keeps the generic sentence only for a kind the
+// table prints no word for.
 //
 //     camel test/cases/compile/transforms/transformer_step_gradient_through_the_library.cml
 import rulesets.jvp

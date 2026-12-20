@@ -2952,6 +2952,10 @@ class Builder {
         GCT::node_ptr_t callee = {};
         bool typeApplied       = false;
         std::string name;
+        /// The operator rule the use selected, when it selected one. `native` says it may run its
+        /// kernel; a program operator's identity has no kernel. Nothing means no operator use, not
+        /// an invitation to guess one from the written name.
+        const GCT::TypedTree::ResolvedOperator *identity = nullptr;
         const std::vector<data_ptr_t> *arguments = nullptr;
         std::vector<data_ptr_t> withArguments;
         const camel::core::type::type_bindings_t *vars = nullptr;
@@ -2982,6 +2986,16 @@ class Builder {
         const std::function<data_ptr_t(const GCT::node_ptr_t &)> &evalArgument,
         FoldRequest &request, FoldedCall &result);
     bool foldBuiltinOperator(const FoldRequest &request, FoldedCall &result);
+    /// Runs the kernel of the operator `identity` resolves to over constants, as the runtime call
+    /// would run it, and returns the result as compile-time data. The arguments are static slots
+    /// in the context's runtime space, and objects the kernel may collect are rooted across it.
+    /// No kernel, no purity, no constant value, or a fault is refused through `EvalFailure`.
+    data_ptr_t invokeOperatorKernel(
+        const GCT::TypedTree::ResolvedOperator &identity, const std::vector<data_ptr_t> &arguments);
+    /// The evaluator's channel to the kernel above, for the calls that read a body's expressions.
+    std::function<
+        data_ptr_t(const GCT::TypedTree::ResolvedOperator &, const std::vector<data_ptr_t> &)>
+    operatorKernelInvoker();
     std::optional<FoldTarget> bindFoldTemplate(
         const generic_template_ptr_t &tmpl, const FoldRequest &request, bool checkTypes,
         std::string &why);
@@ -5261,10 +5275,12 @@ class Builder {
         // and it is not recursive, because a recursion may go deeper than the depth limit and so
         // counts as able to fault (design principles 3.4). Such a callee is one of "the
         // computations the compiler arranges freely", and a call of it is arranged freely too.
+        // The rule itself is not here: it is the shared `ChainStatementWalk`
+        // (`camel/graph/graph_placement.h`), which `callIsChainStatement` and this wrapper both
+        // instantiate with `CompilerChainReader` (`effect_analysis.cpp`) over this analysis's
+        // `freelyArrangedGraphs_`, `freelyArrangedActive_` and `effectfulGraphs_` facts. This entry
+        // stays for the `freelyArranged` cache (`builder_cache.cpp`), which asks the same walk.
         bool calleeIsFreelyArranged(DraftGraphBuilder *callee);
-        // The walk behind `calleeIsFreelyArranged`: one body's nodes, a direct call followed into
-        // the body it names, and nothing else looked at.
-        bool bodyHoldsNoChainStatement(DraftGraphBuilder *graph);
         // Builds the call graph of the bodies the settle walks: a direct call, a call through a
         // value and a higher-order operator's function operand each read the callee's footprint.
         // The graph is indexed in the order the bodies were built and kept for both settles.

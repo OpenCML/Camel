@@ -1918,8 +1918,10 @@ std::vector<gc_node_ref_t> draftRuntimeNodeRefs(const GraphTransaction &transact
 camel::ops::OperShape draftOperationShape(const GraphDraft &draft, gc_node_ref_t id);
 
 /// `isChainStatement` (camel/graph/graph_placement.h) asked of a node of a draft: the operator
-/// from the node's payload, a cast's types from its input, and whether it owns a region from the
-/// draft's own regions.
+/// from the node's payload, a cast's types from its input, whether it owns a region from the
+/// draft's own regions, and for a direct call the callee from the program the draft holds
+/// (`draft.calleeGraphOf`, `draft.program()`). A draft with no program, or a callee the program
+/// does not hold, answers true for a direct call.
 bool isChainStatement(const GraphDraft &draft, gc_node_ref_t id);
 /// Whether `id` occupies a chain position rather than only receiving a chain tail as a block value.
 /// A terminal GATE is a block-value carrier, not a continuation of the chain.
@@ -1933,12 +1935,13 @@ bool isBlockValue(const GraphDraft &draft, gc_node_ref_t id);
 bool nodeMayFault(const GraphDraft &draft, gc_node_ref_t id, bool byShape = false);
 
 /// Whether a node carries the program's order instead of being a value a pass may compute for
-/// itself: a call runs a graph, a branch, join, sync or loop runs (or orders) what it holds, a gate
-/// waits -- for the sync edge the chain of a `sync` block is written as (docs/design/effects/
-/// edges.cn.md 5.3) -- and every other node that is not freely schedulable (an
-/// operator with an effect, one that may fault, one that must run where the program writes it, a
-/// conversion that can fail). The rewrite engine and the generic passes refuse to reorder, drop or
-/// recompute such a node.
+/// itself: a branch, join, sync or loop runs (or orders) what it holds, a gate waits -- for the
+/// sync edge the chain of a `sync` block is written as (docs/design/effects/edges.cn.md 5.3) -- a
+/// direct call carries the order where its callee's declaration names an effect or the callee's
+/// body holds a chain statement (`CarriesOrder::Callee`; a call of a freely arrangeable callee
+/// carries none), and every other node that is not freely schedulable (an operator with an effect,
+/// one that may fault, one that must run where the program writes it, a conversion that can fail).
+/// The rewrite engine and the generic passes refuse to reorder, drop or recompute such a node.
 bool carriesOrdering(const GraphDraft &draft, gc_node_ref_t node);
 
 /// Whether a node is a pure computation that no statement waits for and that waits for none: an
