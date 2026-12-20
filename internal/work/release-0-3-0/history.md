@@ -463,3 +463,6 @@ ativeUri、isOperatorUse 只认符号组/operRefOf；concat 同候选、genericA
 - **C-1216-207 交回**（`4b8b62ce86`；第 3 次 Release 9186=8925/175，175 红集合与 309 表相等 SHA256 `4af5bef62a5c…`，5 新用例全绿，7 条 `-NoBuild` 环境红本次 7/7 pass；AST 5912 0 stale；binary `4211f0eb57e6`）；批 54 中。
 - **R2a 定位**：`Program::holders()` 把 env-table 全 entry 当 holder/pass root；删 env-table holders，改由 `reachableFrom`/closure 沿 by-name 直调 + `retainNamedGraphs` 沿 `calleeOf` 保留；提交 `3d23ce8e81`；24 点名 205=187/3（3 红 309 表基线、`specialize_dim_name_grow.no_instance` PASS）；全快层中。
 - **C-1216-82 加注**：S4 Windows 静态链接读数未验归此卡（`-static` 库名；Linux 已验）。
+- **批 54 落 `2f2fd87cd2`**（C-207：合并 `64503c1342` p2 `4b8b62ce86` + 生成物笔 `a4640a28ea`；6 文件 +1136/−669〔车道 5 文件 +479/−12 + coverage-table 重生成〕；build 96.1 s；guards 292/300、79349/85000；moved 8751→8753 +2；无 exit=3）。**C-1216-207 收**。
+- **C-195 续**：S6 只读审计回（0 改）：被值表示硬挡（V8 不存在、V6a/V6d 未做、5.2 四样未到位），S6 暂停待裁（V8/V6a/V6d 归属报 DM）；S5 未落读数派 `lane-graph-fuse`（190 程序 link-map、逐模块链接报告、编译时间/rt.h 闭包/体积；`load-readings.mjs` 属元层不改）。
+- **C-200/T1 预算裁**：修前 `smoke/core` 全红（prelude 缺 OperatorGroup，已修）按开发构建、不计 Release 读数（同 281 作废节）；T1 仍 2 次读数（定向 1、修红后全量 2）；仍红停报。
