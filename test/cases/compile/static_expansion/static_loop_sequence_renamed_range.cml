@@ -1,9 +1,7 @@
 /**
  * `range` imported under another name is still the prelude's `range`: a `static loop` over it
- * gives integer rounds, as `a..b` does. The graph builder still names the spelling `range` where
- * it reads the sequence, so this baseline program is refused there with
- * `StaticLoopSequenceNotKnown`; the check is recorded type-side and the refusal is pinned here
- * while the builder reads the operand's type.
+ * gives integer rounds, as `a..b` does. Both the checker's round type and the builder's sequence
+ * recognition read the operand's type, not the callee's spelling, so the renamed import runs.
  */
 
 import { range as ints } from prelude

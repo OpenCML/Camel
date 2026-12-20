@@ -623,7 +623,7 @@ timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_custom_range"
-desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings and the loop joins them; the builder already unrolls the call by its value, and the checker must type each round as a string rather than as an integer because the callee is called `range`."
+desc = "A function the program writes as `range` is the program's own function, not the prelude's: the round type of a `static loop` is read from the operand's type. This two-argument `range` returns strings, so the rounds are strings: the loop joins them and `typeof` of a round is `string`, not `int` as the callee's name would suggest."
 kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_custom_range.cml"
 args = ["${case}", "std::fvm"]
@@ -631,20 +631,28 @@ expect_exit = 0
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 verify_script = """
 ({ input, assert }) => {
-assert(input.normalized.stdout.trim() === "ab", `static loop over the program's own range changed: ${input.normalized.stdout}`)
+const want = [
+  "ab",
+  "stringstring",
+].join(String.fromCharCode(10))
+assert(input.normalized.stdout.trim() === want, `static loop over the program's own range changed: ${input.normalized.stdout}`)
 }
 """
 timeout_ms = 8000
 
 [[tests]]
 name = "static_loop_sequence_renamed_range"
-desc = "`range` imported under another name is still the prelude's `range`, so a `static loop` over it gives integer rounds. The builder still names the spelling `range` when it reads the sequence and refuses this program with `StaticLoopSequenceNotKnown`; this entry pins that baseline limitation, and the checker-side integer round is read through the loop counters."
-kind = "negative"
+desc = "`range` imported under another name is still the prelude's `range`, so a `static loop` over it gives integer rounds and adds them. Both the checker's round type and the builder's sequence recognition read the operand's type, so the renamed import runs exactly as the named one does."
+kind = "behavior"
 case = "../../../cases/compile/static_expansion/static_loop_sequence_renamed_range.cml"
-args = ["${case}"]
-expect_exit = 1
-expect_diagnostic_name = "SemanticDiag::StaticLoopSequenceNotKnown"
-normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space", "normalize_paths"]
+args = ["${case}", "std::fvm"]
+expect_exit = 0
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+verify_script = """
+({ input, assert }) => {
+assert(input.normalized.stdout.trim() === "3", `static loop over a renamed range changed: ${input.normalized.stdout}`)
+}
+"""
 timeout_ms = 8000
 
 [[tests]]

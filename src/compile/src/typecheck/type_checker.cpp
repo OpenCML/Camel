@@ -622,6 +622,31 @@ struct TypeChecker::Impl {
         record->type = type;
     }
 
+    /// A type the graph builder reads outside the private overlay. A static loop's sequence is
+    /// the one expression whose type decides how the fold is unrolled; the rest of the fold stays
+    /// private, so only that type is written where the builder looks. A type the normal pass (or
+    /// an instance walk) already wrote is kept.
+    void publishType(const gct::node_ptr_t &node, Type *type) {
+        if (node == nullptr || type == nullptr) {
+            return;
+        }
+        gct::Tree *owner = gct::Tree::of(node);
+        if (owner == nullptr) {
+            return;
+        }
+        const gct::Tree::NodeId id = owner->idOf(node);
+        if (id == gct::Tree::kInvalidNodeId) {
+            return;
+        }
+        gct::TypedTree::TypedNode *record = owner->typed().find(id);
+        if (record == nullptr) {
+            record = &owner->typed().entry(id);
+        }
+        if (record->type == nullptr) {
+            record->type = type;
+        }
+    }
+
     void recordExpected(const gct::node_ptr_t &node, Type *expected) {
         if (node == nullptr || expected == nullptr) {
             return;
@@ -4708,6 +4733,7 @@ struct TypeChecker::Impl {
             if (operand != nullptr && operand->type() != gct::NodeKind::TYPE) {
                 walk(operand, Place{});
                 operandType = typeOfExpression(operand);
+                publishType(operand, operandType);
             }
             if (byIndices) {
                 roundTypes.push_back(Type::Int64());
