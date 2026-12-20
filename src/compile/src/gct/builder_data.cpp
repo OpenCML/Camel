@@ -126,27 +126,29 @@ node_ptr_t Builder::visitLiteral(const AST::node_ptr_t &ast) {
     } break;
     case LiteralType::Integer: {
         // Exact arithmetic. A literal that an int cannot hold does not wrap around
-        // (as `9223372036854775808` or `1e400` would). The value is read by
-        // the same whole-number-token rule an entry argument is (camel/utils/number_text.h):
-        // one grammar, one parser for the two places a number is written as text.
-        int64_t value = 0;
-        switch (camel::utils::parseNumberToken<int64_t>(str, value)) {
-        case camel::utils::NumberTextStatus::Ok:
-            break;
-        case camel::utils::NumberTextStatus::OutOfRange:
-        case camel::utils::NumberTextStatus::OutOfRangeInteger:
-            diags_->of(SemanticDiag::LiteralNotRepresentable)
-                .at(ast->load()->tokenRange())
-                .commit(str, "int", "out of range (-9223372036854775808 to 9223372036854775807)");
-            throw BuildAbortException();
-        default:
+        // (as `9223372036854775808` or `1e400` would). The value is read and kept exactly
+        // (`literal::Value`), so a position that names a wider integer type can take it: a value
+        // above INT64_MAX is held as the `u64` it is, and a position that does not name a type
+        // holding it reports it against the literal's own default type (`int`). A value past the
+        // widest integer type fits none of them and is refused here.
+        exactValue = literal::Value::fromIntegerText(str);
+        if (!exactValue.has_value()) {
             diags_->of(SemanticDiag::InvalidLiteral)
                 .at(ast->load()->tokenRange())
                 .commit("integer", str);
             throw BuildAbortException();
         }
-        data       = makeDataFromLiteral(value);
-        exactValue = literal::Value::fromIntegerText(str);
+        if (const auto value = exactValue->asInt64(); value.has_value()) {
+            data = makeDataFromLiteral(*value);
+        } else if (
+            auto unsignedValue = exactValue->toData(Type::UInt64()); unsignedValue.has_value()) {
+            data = *unsignedValue;
+        } else {
+            diags_->of(SemanticDiag::LiteralNotRepresentable)
+                .at(ast->load()->tokenRange())
+                .commit(str, "int", "out of range (-9223372036854775808 to 9223372036854775807)");
+            throw BuildAbortException();
+        }
     } break;
     case LiteralType::Real: {
         // The double nearest to the number written, read by the same whole-number-token rule an
@@ -1097,6 +1099,7 @@ Builder::visitRankedArrayInto(const AST::node_ptr_t &ast, Type *arrayType, bool 
     const data_ptr_t built = factory.build();
     tree_->setLiteralElements(built, std::move(literalElements));
     node_ptr_t res = tree_->makeData(built);
+    res->setLiteralInPosition();
     // The node is the literal as it was written, not the last element built for it: what the
     // literal is named by, and where a report about it points, is the literal itself.
     setOriginFromAst(context_, res, ast, camel::source::OriginKind::GctNode, "gct.data");
@@ -1155,6 +1158,7 @@ node_ptr_t Builder::visitArrayInto(const AST::node_ptr_t &ast, Type *arrayType, 
     // its own, but it keeps its position, which is where it is reported.
     tree_->setLiteralElements(built, std::move(literalElements));
     node_ptr_t res = tree_->makeData(built);
+    res->setLiteralInPosition();
     // The literal is the value of the type asked for when the two types are the same. When
     // they are not (a named struct type, say), the caller still applies the declared value or
     // the annotation CAST, which attaches that type as it does for any value.

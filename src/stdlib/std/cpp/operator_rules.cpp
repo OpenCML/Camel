@@ -5,6 +5,7 @@
 
 #include "builtin/operators/struct.h"
 #include "camel/core/numeric_convert.h"
+#include "camel/core/operator_names.h"
 #include "camel/core/operator_table.h"
 #include "camel/core/type/bytes.h"
 #include "camel/core/type/composite/array.h"
@@ -553,231 +554,150 @@ Rules buildRules() {
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
     r["std:op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
     r["std:op/stof6"] = halfFromTextRule("rt::F16", "f16");
-    r["std:op/i8toi8"] = identity();
-    r["std:op/i16toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i32toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u16toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u32toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64toi8"] =
-        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f32toi8"] =
-        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64toi8"] =
-        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16toi8"] =
-        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16toi8"] =
-        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtoi8"] = checkedTextConversion(
-        "integerFromText",
-        "int8_t",
-        "i8",
-        "an integer",
-        camel::core::integerRangeReason<int8_t>("i8"));
-    r["std:op/booltoi8"] = cast("int8_t");
-    r["std:op/i8toi16"]  = cast("int16_t");
-    r["std:op/i16toi16"] = identity();
-    r["std:op/i32toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u16toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u32toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64toi16"] =
-        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f32toi16"] =
-        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64toi16"] =
-        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16toi16"] =
-        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16toi16"] =
-        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtoi16"] = checkedTextConversion(
-        "integerFromText",
-        "int16_t",
-        "i16",
-        "an integer",
-        camel::core::integerRangeReason<int16_t>("i16"));
-    r["std:op/booltoi16"] = cast("int16_t");
-    r["std:op/i8toi32"]   = cast("int32_t");
-    r["std:op/i16toi32"]  = cast("int32_t");
-    r["std:op/u8toi32"] =
-        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u16toi32"] =
-        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u32toi32"] =
-        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64toi32"] =
-        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/booltoi32"] = cast("int32_t");
-    r["std:op/i8toi64"]   = cast("int64_t");
-    r["std:op/i16toi64"]  = cast("int64_t");
-    r["std:op/u8toi64"] =
-        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u16toi64"] =
-        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u32toi64"] =
-        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64toi64"] =
-        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/booltoi64"] = cast("int64_t");
-    r["std:op/i8tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i16tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i32tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8tou8"] = identity();
-    r["std:op/u16tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u32tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64tou8"] =
-        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f32tou8"] =
-        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64tou8"] =
-        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16tou8"] =
-        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16tou8"] =
-        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtou8"] = checkedTextConversion(
-        "integerFromText",
-        "uint8_t",
-        "u8",
-        "an integer",
-        camel::core::integerRangeReason<uint8_t>("u8"));
-    r["std:op/booltou8"] = cast("uint8_t");
-    r["std:op/i8tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i16tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i32tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8tou16"]  = cast("uint16_t");
-    r["std:op/u16tou16"] = identity();
-    r["std:op/u32tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u64tou16"] =
-        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f32tou16"] =
-        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64tou16"] =
-        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16tou16"] =
-        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16tou16"] =
-        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtou16"] = checkedTextConversion(
-        "integerFromText",
-        "uint16_t",
-        "u16",
-        "an integer",
-        camel::core::integerRangeReason<uint16_t>("u16"));
-    r["std:op/booltou16"] = cast("uint16_t");
-    r["std:op/i8tou32"] =
-        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i16tou32"] =
-        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i32tou32"] =
-        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64tou32"] =
-        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8tou32"]  = cast("uint32_t");
-    r["std:op/u16tou32"] = cast("uint32_t");
-    r["std:op/u32tou32"] = identity();
-    r["std:op/u64tou32"] =
-        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f32tou32"] =
-        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64tou32"] =
-        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16tou32"] =
-        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16tou32"] =
-        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtou32"] = checkedTextConversion(
-        "integerFromText",
-        "uint32_t",
-        "u32",
-        "an integer",
-        camel::core::integerRangeReason<uint32_t>("u32"));
-    r["std:op/booltou32"] = cast("uint32_t");
-    r["std:op/i8tou64"] =
-        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i16tou64"] =
-        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i32tou64"] =
-        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/i64tou64"] =
-        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/u8tou64"]  = cast("uint64_t");
-    r["std:op/u16tou64"] = cast("uint64_t");
-    r["std:op/u32tou64"] = cast("uint64_t");
-    r["std:op/u64tou64"] = identity();
-    r["std:op/f32tou64"] =
-        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f64tou64"] =
-        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/bf16tou64"] =
-        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/f16tou64"] =
-        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
-    r["std:op/stringtou64"] = checkedTextConversion(
-        "integerFromText",
-        "uint64_t",
-        "u64",
-        "an integer",
-        camel::core::integerRangeReason<uint64_t>("u64"));
-    r["std:op/booltou64"]  = cast("uint64_t");
-    r["std:op/i8tof32"]    = cast("float");
-    r["std:op/i16tof32"]   = cast("float");
-    r["std:op/u8tof32"]    = cast("float");
-    r["std:op/u16tof32"]   = cast("float");
-    r["std:op/u32tof32"]   = cast("float");
-    r["std:op/u64tof32"]   = cast("float");
-    r["std:op/booltof32"]  = cast("float");
-    r["std:op/i8tof64"]    = cast("double");
-    r["std:op/i16tof64"]   = cast("double");
-    r["std:op/u8tof64"]    = cast("double");
-    r["std:op/u16tof64"]   = cast("double");
-    r["std:op/u32tof64"]   = cast("double");
-    r["std:op/u64tof64"]   = cast("double");
-    r["std:op/booltof64"]  = cast("double");
-    r["std:op/i8tobf16"]   = cast("rt::BF16");
-    r["std:op/i16tobf16"]  = cast("rt::BF16");
-    r["std:op/u8tobf16"]   = cast("rt::BF16");
-    r["std:op/u16tobf16"]  = cast("rt::BF16");
-    r["std:op/u32tobf16"]  = cast("rt::BF16");
-    r["std:op/u64tobf16"]  = cast("rt::BF16");
-    r["std:op/booltobf16"] = cast("rt::BF16");
-    r["std:op/f16tobf16"]  = cast("rt::BF16");
-    r["std:op/i8tof16"]    = cast("rt::F16");
-    r["std:op/i16tof16"]   = cast("rt::F16");
-    r["std:op/u8tof16"]    = cast("rt::F16");
-    r["std:op/u16tof16"]   = cast("rt::F16");
-    r["std:op/u32tof16"]   = cast("rt::F16");
-    r["std:op/u64tof16"]   = cast("rt::F16");
-    r["std:op/booltof16"]  = cast("rt::F16");
-    r["std:op/bf16tof16"]  = cast("rt::F16");
+    // Conversions of the integer widths (design `operators/integers` 4): the type name is the
+    // conversion, and the rule of a pair is fixed by what the pair is -- always-succeeding
+    // widening within one sign is a cast, a narrowing or cross-sign conversion is checked against
+    // the target range, a float to an integer truncates and is checked, a text is parsed by its
+    // whole-number rule, and a bool is 0 or 1. The table is written once, from the token of each
+    // type, because the same matrix holds for every width; the eight integer widths, the four
+    // float widths and bool/string as sources are all of it (`i8`..`u64`, `f32`, `f64`, `bf16`,
+    // `f16`). A pair of the older types keeps the rule it had; a pair with a new width, the
+    // cross-half pair and bool to an older number are the rows this table adds.
+    {
+        enum class ScalarKind { Int, Float, String, Bool };
+        struct ScalarToken {
+            const char *uri;
+            const char *cpp;
+            const char *name;
+            ScalarKind kind;
+            int bits;
+            bool isSigned;
+        };
+        const ScalarToken kTargets[] = {
+            {"i8", "int8_t", "i8", ScalarKind::Int, 8, true},
+            {"i16", "int16_t", "i16", ScalarKind::Int, 16, true},
+            {"i32", "int32_t", "i32", ScalarKind::Int, 32, true},
+            {"i64", "int64_t", "int", ScalarKind::Int, 64, true},
+            {"u8", "uint8_t", "u8", ScalarKind::Int, 8, false},
+            {"u16", "uint16_t", "u16", ScalarKind::Int, 16, false},
+            {"u32", "uint32_t", "u32", ScalarKind::Int, 32, false},
+            {"u64", "uint64_t", "u64", ScalarKind::Int, 64, false},
+            {"f32", "float", "f32", ScalarKind::Float, 32, true},
+            {"f64", "double", "float", ScalarKind::Float, 64, true},
+            {"bf16", "rt::BF16", "bf16", ScalarKind::Float, 16, true},
+            {"f16", "rt::F16", "f16", ScalarKind::Float, 16, true},
+        };
+        const ScalarToken kSources[] = {
+            {"i8", "int8_t", "i8", ScalarKind::Int, 8, true},
+            {"i16", "int16_t", "i16", ScalarKind::Int, 16, true},
+            {"i32", "int32_t", "i32", ScalarKind::Int, 32, true},
+            {"i64", "int64_t", "int", ScalarKind::Int, 64, true},
+            {"u8", "uint8_t", "u8", ScalarKind::Int, 8, false},
+            {"u16", "uint16_t", "u16", ScalarKind::Int, 16, false},
+            {"u32", "uint32_t", "u32", ScalarKind::Int, 32, false},
+            {"u64", "uint64_t", "u64", ScalarKind::Int, 64, false},
+            {"f32", "float", "f32", ScalarKind::Float, 32, true},
+            {"f64", "double", "float", ScalarKind::Float, 64, true},
+            {"bf16", "rt::BF16", "bf16", ScalarKind::Float, 16, true},
+            {"f16", "rt::F16", "f16", ScalarKind::Float, 16, true},
+            {"string", nullptr, "string", ScalarKind::String, 0, false},
+            {"bool", "bool", "bool", ScalarKind::Bool, 0, false},
+        };
+        const auto isNewWidth = [](const char *uri) {
+            const std::string_view token(uri);
+            return token == "i8" || token == "i16" || token == "u8" || token == "u16" ||
+                   token == "u32" || token == "u64";
+        };
+        const auto integerRangeReason = [](const ScalarToken &token) -> std::string {
+            if (token.isSigned) {
+                switch (token.bits) {
+                case 8:
+                    return camel::core::integerRangeReason<int8_t>(token.name);
+                case 16:
+                    return camel::core::integerRangeReason<int16_t>(token.name);
+                case 32:
+                    return camel::core::integerRangeReason<int32_t>(token.name);
+                default:
+                    return camel::core::integerRangeReason<int64_t>(token.name);
+                }
+            }
+            switch (token.bits) {
+            case 8:
+                return camel::core::integerRangeReason<uint8_t>(token.name);
+            case 16:
+                return camel::core::integerRangeReason<uint16_t>(token.name);
+            case 32:
+                return camel::core::integerRangeReason<uint32_t>(token.name);
+            default:
+                return camel::core::integerRangeReason<uint64_t>(token.name);
+            }
+        };
+        for (const ScalarToken &target : kTargets) {
+            for (const ScalarToken &source : kSources) {
+                const std::string_view from(source.uri);
+                const std::string_view to(target.uri);
+                const bool crossHalf =
+                    (from == "f16" && to == "bf16") || (from == "bf16" && to == "f16");
+                const bool boolToOlderNumber =
+                    source.kind == ScalarKind::Bool && !isNewWidth(target.uri);
+                if (!isNewWidth(target.uri) && !isNewWidth(source.uri) && !crossHalf &&
+                    !boolToOlderNumber) {
+                    continue;
+                }
+                const std::string uri =
+                    camel::core::coreOperatorUri(std::format("op/{}to{}", source.uri, target.uri));
+                if (from == to) {
+                    r[uri] = identity();
+                } else if (target.kind == ScalarKind::Int) {
+                    if (source.kind == ScalarKind::Int) {
+                        if (source.isSigned == target.isSigned && source.bits < target.bits) {
+                            r[uri] = cast(target.cpp);
+                        } else {
+                            r[uri] = checkedConversion(
+                                "narrow",
+                                target.cpp,
+                                target.name,
+                                RuntimeDiag::ConversionOutOfRange);
+                        }
+                    } else if (source.kind == ScalarKind::Float) {
+                        r[uri] = checkedConversion(
+                            "truncate",
+                            target.cpp,
+                            target.name,
+                            RuntimeDiag::ConversionOutOfRange);
+                    } else if (source.kind == ScalarKind::Bool) {
+                        r[uri] = cast(target.cpp);
+                    } else {
+                        r[uri] = checkedTextConversion(
+                            "integerFromText",
+                            target.cpp,
+                            target.name,
+                            "an integer",
+                            integerRangeReason(target));
+                    }
+                } else {
+                    // A floating target: a number or a bool rounds into it and never faults; a
+                    // text is read as the whole number it writes.
+                    if (source.kind == ScalarKind::String) {
+                        if (to == "bf16" || to == "f16") {
+                            r[uri] = halfFromTextRule(target.cpp, target.name);
+                        } else {
+                            r[uri] = checkedTextConversion(
+                                "floatFromText",
+                                target.cpp,
+                                target.name,
+                                "a number",
+                                target.bits == 32
+                                    ? camel::core::floatRangeReason<float>(target.name)
+                                    : camel::core::floatRangeReason<double>(target.name));
+                        }
+                    } else {
+                        r[uri] = cast(target.cpp);
+                    }
+                }
+            }
+        }
+    }
     // A number to a complex value, and a complex value to the other width (cast.cpp, the c64
     // and c128 groups of globals.cpp): the imaginary part of a number is zero.
     r["std:op/ctoc"] = identity();
@@ -1874,14 +1794,14 @@ Rules buildRules() {
             true,
         };
     }
-    for (const auto &[uri, element] :
-         {std::pair<const char *, const char *>{"std:op/arraytoi8", "int8_t"},
-          {"std:op/arraytoi16", "int16_t"},
-          {"std:op/arraytou8", "uint8_t"},
-          {"std:op/arraytou16", "uint16_t"},
-          {"std:op/arraytou32", "uint32_t"},
-          {"std:op/arraytou64", "uint64_t"}}) {
-        r[uri] = {
+    for (const auto &[token, element] :
+         {std::pair<const char *, const char *>{"i8", "int8_t"},
+          {"i16", "int16_t"},
+          {"u8", "uint8_t"},
+          {"u16", "uint16_t"},
+          {"u32", "uint32_t"},
+          {"u64", "uint64_t"}}) {
+        r[camel::core::coreOperatorUri(std::format("op/arrayto{}", token))] = {
             [element](OperatorCall &c) -> std::optional<std::string> {
                 const ArrayType *value = asArrayType(c.normType(0));
                 if (c.normCount() != 1 || value == nullptr || value->elemType() == nullptr) {

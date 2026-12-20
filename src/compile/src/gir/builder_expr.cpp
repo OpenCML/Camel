@@ -151,6 +151,43 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
     node_handle_t node{};
     TypeCode dataType = data->type()->code();
     if (isComposite(dataType)) {
+        // An integer literal above INT64_MAX is kept as the u64 it is; with no position that
+        // names a type holding it, the literal's own type is the default `int` (design
+        // principles 5.1), so an array of such literals outside a position asking for `u64`
+        // elements is reported at the element where it was written. A declaration or a
+        // parameter of `u64[]` built the literal in that type in the GCT, and an argument or a
+        // return stands in a position the GIR names.
+        if (dataType == TypeCode::Array && !gct->literalInPosition()) {
+            const auto *writtenElements = GCT::Tree::of(gct)->literalElementsOf(data);
+            Type *position              = expectedValueType_;
+            if (Type *recorded = typedExpectedOf(gct); recorded != nullptr) {
+                position = recorded;
+            }
+            const auto *positionArray = position != nullptr && position->code() == TypeCode::Array
+                                            ? tt::as_ptr<ArrayType>(position)
+                                            : nullptr;
+            const bool positionedU64  = positionArray != nullptr &&
+                                        positionArray->elemType() != nullptr &&
+                                        positionArray->elemType()->code() == TypeCode::UInt64;
+            for (size_t i = 0;
+                 writtenElements != nullptr && !positionedU64 && i < writtenElements->size();
+                 ++i) {
+                const auto &element = (*writtenElements)[i];
+                if (!element.value.has_value() || element.value->kind() != literal::Kind::Integer ||
+                    element.value->toData(Type::Int()).has_value()) {
+                    continue;
+                }
+                const auto elementData = element.value->toData(Type::UInt64());
+                if (elementData.has_value()) {
+                    rejectLiteralData(
+                        *elementData,
+                        Type::Int(),
+                        element.origin,
+                        nullptr,
+                        element.origin);
+                }
+            }
+        }
         auto composedData = tt::as_shared<CompositeData>(data);
         if (!composedData->resolved()) {
             const auto &dataType = tt::as_ptr<CompositeType>(data->type());
@@ -375,6 +412,27 @@ node_handle_t Builder::visitDataNode(const GCT::node_ptr_t &gct) {
 
             LEAVE("DATA");
             return node;
+        }
+    }
+
+    // An integer literal above INT64_MAX is kept as the u64 it is, so that a position naming a
+    // type that holds it can take it. With no such position the literal's own type is the
+    // default type of an integer literal, `int` (design principles 5.1): it is reported here,
+    // at the literal, against the type its position names when that type is a numeric one, and
+    // against `int` otherwise.
+    if (dataType == TypeCode::UInt64) {
+        if (const literal::Value *exact = literalValueOfGct(gct);
+            exact != nullptr && exact->kind() == literal::Kind::Integer &&
+            !exact->toData(Type::Int()).has_value()) {
+            Type *position = expectedValueType_;
+            Type *target   = position != nullptr && !containsTypeVar(position) &&
+                                     position->isPrimitive() &&
+                                     camel::core::type::isNumericScalar(position->code())
+                                 ? position
+                                 : Type::Int();
+            if (!exact->toData(target).has_value()) {
+                rejectLiteralValue(*exact, target, gct);
+            }
         }
     }
 
