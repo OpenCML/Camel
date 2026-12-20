@@ -18,6 +18,7 @@
 #include "camel/execute/shaped_operators.h"
 #include "camel/graph/graph_view.h"
 #include "camel/runtime/block_programs.h"
+#include "camel/runtime/exec_plan.h"
 #include "camel/runtime/node_operator.h"
 #include "camel/runtime/storage_reuse.h"
 
@@ -791,6 +792,16 @@ bool FunctionEmitter::lowerNode(
     const auto shape = g->view().kindOf(ref) == camel::graph::NodeKind::Oper
                            ? camel::runtime::shapeOfOperator(operatorId(g, ref))
                            : camel::execute::OperShape::None;
+    if (shape == camel::execute::OperShape::LengthOnly) {
+        const auto inputs = g->view().inputs(ref, PortGroup::Normal);
+        if (inputs.size() == 1) {
+            if (const auto at = frame.collectionLengths.find(inputs.front());
+                at != frame.collectionLengths.end()) {
+                bind(frame, ref, at->second, true, out, "length");
+                return false;
+            }
+        }
+    }
     switch (shape) {
     case camel::execute::OperShape::Conversion:
     case camel::execute::OperShape::Entering:
@@ -1698,6 +1709,66 @@ void FunctionEmitter::lowerLoop(
             frame.values[g->view().regionParameters(parts[0])[j]] = CppValue{name, false};
         }
     }
+    // What each collection slot has to keep, as the plan states it: a slot nobody reads keeps no
+    // round; one whose readers only ask its end keeps one cell; one whose readers only ask its
+    // length keeps a count. The plan reads the frozen graph, so a loop whose value is read as a
+    // whole, or whose round hands out a run, is not marked. A slot the plan marks only for its
+    // length still has a member read for each of its readers; those reads become the count.
+    std::vector<bool> unreadSlot(s, false);
+    std::vector<bool> lastOnlySlot(s, false);
+    std::vector<bool> lengthSlot(s, false);
+    std::vector<std::string> lengthCount(s);
+    if (s != 0) {
+        if (const auto plan = g->execPlan(); plan != nullptr) {
+            const uint32_t topo = loop < plan->topoIndexByRef.size()
+                                      ? plan->topoIndexByRef[loop]
+                                      : camel::runtime::ExecPlan::kNotInPlan;
+            if (topo != camel::runtime::ExecPlan::kNotInPlan) {
+                for (const auto &candidate : plan->loops) {
+                    if (candidate.position != topo) {
+                        continue;
+                    }
+                    if (candidate.layout.stateCount != k || candidate.layout.collectionCount != s) {
+                        break;
+                    }
+                    for (size_t c = 0; c < s && c < 64; ++c) {
+                        unreadSlot[c]   = ((candidate.layout.unreadCollections >> c) & 1u) != 0;
+                        lastOnlySlot[c] = ((candidate.layout.lastOnlyCollections >> c) & 1u) != 0;
+                        lengthSlot[c]   = ((candidate.layout.lengthOnlyCollections >> c) & 1u) != 0;
+                    }
+                    break;
+                }
+            }
+        }
+        const auto &view = g->view();
+        for (size_t c = 0; c < s; ++c) {
+            if (!lengthSlot[c]) {
+                continue;
+            }
+            const std::string count = locals_.unique(std::format("v{}_count", nextValue_++));
+            lengthCount[c]          = count;
+            out.push_back(Stmt::line(std::format("int64_t {} = 0;", count)));
+            for (const PortGroup group : {PortGroup::Normal, PortGroup::Context}) {
+                for (const gc_node_ref_t user : view.users(loop, group)) {
+                    if (view.shapeOf(user) != camel::execute::OperShape::Access) {
+                        continue;
+                    }
+                    const auto keys = view.inputs(user, PortGroup::Context);
+                    if (keys.empty()) {
+                        continue;
+                    }
+                    const auto key = view.constantOf(keys.front());
+                    if (!key.has_value()) {
+                        continue;
+                    }
+                    const int64_t member = camel::core::rtdata::fromSlot<int64_t>(*key);
+                    if (member == static_cast<int64_t>(k + c)) {
+                        frame.collectionLengths.emplace(user, count);
+                    }
+                }
+            }
+        }
+    }
     // A loop whose body collects keeps one array per collection slot, in the order the body's
     // result names them. The arrays are part of the loop's value after the states, as the graph's
     // loop value is the tuple (state..., array...), and a loop with no rounds hands out empty ones.
@@ -1798,6 +1869,25 @@ void FunctionEmitter::lowerLoop(
         for (size_t c = 0; c < s; ++c) {
             const std::string value =
                 std::format("{}.{}", tuple, program_.values.fieldName(type, k + c));
+            if (unreadSlot[c]) {
+                continue;
+            }
+            if (lengthSlot[c]) {
+                round.push_back(Stmt::line(std::format("{} += 1;", lengthCount[c])));
+                continue;
+            }
+            if (lastOnlySlot[c]) {
+                round.push_back(
+                    Stmt::line(
+                        std::format(
+                            "if ({}.size() == 0) {{ {}.push({}); }} else {{ {}.set(0, {}); }}",
+                            collected[c],
+                            collected[c],
+                            value,
+                            collected[c],
+                            value)));
+                continue;
+            }
             if (handsOutARun) {
                 const std::string run = locals_.unique(std::format("v{}_run", nextValue_++));
                 const std::string at  = locals_.unique(std::format("v{}_at", nextValue_++));

@@ -73,11 +73,11 @@ class GraphDraft;
 struct LoopLayout {
     size_t stateCount      = 0; // k
     size_t collectionCount = 0; // s
-    /// The collection slots a mask speaks about: the plan fills both masks below only for a loop
+    /// The collection slots the masks speak about: the plan fills the masks below only for a loop
     /// with at most this many slots (`collectionReaders`, `ExecPlan`), and a loop with more is not
-    /// marked at all -- both masks stay 0, so every round is kept in every slot and the loop is
-    /// correct, only larger. One number, read by the plan that fills the masks and by the driver
-    /// that reads them.
+    /// marked at all -- the masks stay 0, so every round is kept in every slot and the loop is
+    /// correct, only larger. One number, read by the plan that fills the masks and by the readers
+    /// that act on them.
     static constexpr std::size_t kMarkedCollections = 8;
     /// Which collection slots nothing reads: bit `c` is set when the program reads slot `c`'s value
     /// nowhere, so the rounds are not stored and the loop hands out the empty array it started the
@@ -92,11 +92,19 @@ struct LoopLayout {
     /// (`OperShape::LastElement` or `OperShape::Emptiness`). One cell then answers for every round
     /// -- the last round's value -- because the only questions left are "is it empty" and "what is
     /// its last element" (`design/release reference repetition/values` 2.1).
-    /// A slot read with `OperShape::LengthOnly` is NOT marked: its answer is the number of rounds
-    /// the array holds, and one cell would answer 1. A slot whose round hands out a run is not
-    /// marked either (the body region's record says which kind of exit the round makes,
-    /// `GCRegionExit`), and a loop with more than `kMarkedCollections` slots is not marked at all.
+    /// A slot read with `OperShape::LengthOnly` is NOT marked here: its answer is the number of
+    /// rounds the array holds, and one cell would answer 1; it is `lengthOnlyCollections` instead.
+    /// A slot whose round hands out a run is not marked either (the body region's record says which
+    /// kind of exit the round makes, `GCRegionExit`), and a loop with more than
+    /// `kMarkedCollections` slots is not marked at all.
     uint64_t lastOnlyCollections = 0;
+    /// Which collection slots are read only for their length: bit `c` is set when every reader of
+    /// slot `c` asks `OperShape::LengthOnly` and nothing else. The number of rounds answers that
+    /// reader, so a lowering need not keep the rounds at all; a slot whose round hands out a run,
+    /// or a loop with more than `kMarkedCollections` slots, is not marked. The masks state what
+    /// the program reads; a reader that does not use this answer still keeps every round and
+    /// answers the same.
+    uint64_t lengthOnlyCollections = 0;
 
     /// k + s: the number of components of a value that wraps its state.
     size_t valueComponentCount() const { return stateCount + collectionCount; }
