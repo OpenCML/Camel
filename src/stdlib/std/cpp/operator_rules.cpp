@@ -553,6 +553,231 @@ Rules buildRules() {
         checkedConversion("truncate", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
     r["std:op/stobf"] = halfFromTextRule("rt::BF16", "bf16");
     r["std:op/stof6"] = halfFromTextRule("rt::F16", "f16");
+    r["std:op/i8toi8"] = identity();
+    r["std:op/i16toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i32toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u16toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u32toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64toi8"] =
+        checkedConversion("narrow", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f32toi8"] =
+        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64toi8"] =
+        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16toi8"] =
+        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16toi8"] =
+        checkedConversion("truncate", "int8_t", "i8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtoi8"] = checkedTextConversion(
+        "integerFromText",
+        "int8_t",
+        "i8",
+        "an integer",
+        camel::core::integerRangeReason<int8_t>("i8"));
+    r["std:op/booltoi8"] = cast("int8_t");
+    r["std:op/i8toi16"]  = cast("int16_t");
+    r["std:op/i16toi16"] = identity();
+    r["std:op/i32toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u16toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u32toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64toi16"] =
+        checkedConversion("narrow", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f32toi16"] =
+        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64toi16"] =
+        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16toi16"] =
+        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16toi16"] =
+        checkedConversion("truncate", "int16_t", "i16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtoi16"] = checkedTextConversion(
+        "integerFromText",
+        "int16_t",
+        "i16",
+        "an integer",
+        camel::core::integerRangeReason<int16_t>("i16"));
+    r["std:op/booltoi16"] = cast("int16_t");
+    r["std:op/i8toi32"]   = cast("int32_t");
+    r["std:op/i16toi32"]  = cast("int32_t");
+    r["std:op/u8toi32"] =
+        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u16toi32"] =
+        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u32toi32"] =
+        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64toi32"] =
+        checkedConversion("narrow", "int32_t", "i32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/booltoi32"] = cast("int32_t");
+    r["std:op/i8toi64"]   = cast("int64_t");
+    r["std:op/i16toi64"]  = cast("int64_t");
+    r["std:op/u8toi64"] =
+        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u16toi64"] =
+        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u32toi64"] =
+        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64toi64"] =
+        checkedConversion("narrow", "int64_t", "int", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/booltoi64"] = cast("int64_t");
+    r["std:op/i8tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i16tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i32tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8tou8"] = identity();
+    r["std:op/u16tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u32tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64tou8"] =
+        checkedConversion("narrow", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f32tou8"] =
+        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64tou8"] =
+        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16tou8"] =
+        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16tou8"] =
+        checkedConversion("truncate", "uint8_t", "u8", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtou8"] = checkedTextConversion(
+        "integerFromText",
+        "uint8_t",
+        "u8",
+        "an integer",
+        camel::core::integerRangeReason<uint8_t>("u8"));
+    r["std:op/booltou8"] = cast("uint8_t");
+    r["std:op/i8tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i16tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i32tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8tou16"]  = cast("uint16_t");
+    r["std:op/u16tou16"] = identity();
+    r["std:op/u32tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u64tou16"] =
+        checkedConversion("narrow", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f32tou16"] =
+        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64tou16"] =
+        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16tou16"] =
+        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16tou16"] =
+        checkedConversion("truncate", "uint16_t", "u16", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtou16"] = checkedTextConversion(
+        "integerFromText",
+        "uint16_t",
+        "u16",
+        "an integer",
+        camel::core::integerRangeReason<uint16_t>("u16"));
+    r["std:op/booltou16"] = cast("uint16_t");
+    r["std:op/i8tou32"] =
+        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i16tou32"] =
+        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i32tou32"] =
+        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64tou32"] =
+        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8tou32"]  = cast("uint32_t");
+    r["std:op/u16tou32"] = cast("uint32_t");
+    r["std:op/u32tou32"] = identity();
+    r["std:op/u64tou32"] =
+        checkedConversion("narrow", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f32tou32"] =
+        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64tou32"] =
+        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16tou32"] =
+        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16tou32"] =
+        checkedConversion("truncate", "uint32_t", "u32", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtou32"] = checkedTextConversion(
+        "integerFromText",
+        "uint32_t",
+        "u32",
+        "an integer",
+        camel::core::integerRangeReason<uint32_t>("u32"));
+    r["std:op/booltou32"] = cast("uint32_t");
+    r["std:op/i8tou64"] =
+        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i16tou64"] =
+        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i32tou64"] =
+        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/i64tou64"] =
+        checkedConversion("narrow", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/u8tou64"]  = cast("uint64_t");
+    r["std:op/u16tou64"] = cast("uint64_t");
+    r["std:op/u32tou64"] = cast("uint64_t");
+    r["std:op/u64tou64"] = identity();
+    r["std:op/f32tou64"] =
+        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f64tou64"] =
+        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/bf16tou64"] =
+        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/f16tou64"] =
+        checkedConversion("truncate", "uint64_t", "u64", RuntimeDiag::ConversionOutOfRange);
+    r["std:op/stringtou64"] = checkedTextConversion(
+        "integerFromText",
+        "uint64_t",
+        "u64",
+        "an integer",
+        camel::core::integerRangeReason<uint64_t>("u64"));
+    r["std:op/booltou64"]  = cast("uint64_t");
+    r["std:op/i8tof32"]    = cast("float");
+    r["std:op/i16tof32"]   = cast("float");
+    r["std:op/u8tof32"]    = cast("float");
+    r["std:op/u16tof32"]   = cast("float");
+    r["std:op/u32tof32"]   = cast("float");
+    r["std:op/u64tof32"]   = cast("float");
+    r["std:op/booltof32"]  = cast("float");
+    r["std:op/i8tof64"]    = cast("double");
+    r["std:op/i16tof64"]   = cast("double");
+    r["std:op/u8tof64"]    = cast("double");
+    r["std:op/u16tof64"]   = cast("double");
+    r["std:op/u32tof64"]   = cast("double");
+    r["std:op/u64tof64"]   = cast("double");
+    r["std:op/booltof64"]  = cast("double");
+    r["std:op/i8tobf16"]   = cast("rt::BF16");
+    r["std:op/i16tobf16"]  = cast("rt::BF16");
+    r["std:op/u8tobf16"]   = cast("rt::BF16");
+    r["std:op/u16tobf16"]  = cast("rt::BF16");
+    r["std:op/u32tobf16"]  = cast("rt::BF16");
+    r["std:op/u64tobf16"]  = cast("rt::BF16");
+    r["std:op/booltobf16"] = cast("rt::BF16");
+    r["std:op/f16tobf16"]  = cast("rt::BF16");
+    r["std:op/i8tof16"]    = cast("rt::F16");
+    r["std:op/i16tof16"]   = cast("rt::F16");
+    r["std:op/u8tof16"]    = cast("rt::F16");
+    r["std:op/u16tof16"]   = cast("rt::F16");
+    r["std:op/u32tof16"]   = cast("rt::F16");
+    r["std:op/u64tof16"]   = cast("rt::F16");
+    r["std:op/booltof16"]  = cast("rt::F16");
+    r["std:op/bf16tof16"]  = cast("rt::F16");
     // A number to a complex value, and a complex value to the other width (cast.cpp, the c64
     // and c128 groups of globals.cpp): the imaginary part of a number is zero.
     r["std:op/ctoc"] = identity();
@@ -1641,6 +1866,24 @@ Rules buildRules() {
                 // The rank is the value's, not the conversion's: the elements are converted and
                 // the shape stays where it was (rt::convertArray), so a value whose rank is only
                 // known at run time -- `f32[..]` converted by `atof6` -- is carried too.
+                if (c.normCount() != 1 || value == nullptr || value->elemType() == nullptr) {
+                    return std::nullopt;
+                }
+                return std::format("rt::convertArray<{}>({})", element, c.operand(0));
+            },
+            true,
+        };
+    }
+    for (const auto &[uri, element] :
+         {std::pair<const char *, const char *>{"std:op/arraytoi8", "int8_t"},
+          {"std:op/arraytoi16", "int16_t"},
+          {"std:op/arraytou8", "uint8_t"},
+          {"std:op/arraytou16", "uint16_t"},
+          {"std:op/arraytou32", "uint32_t"},
+          {"std:op/arraytou64", "uint64_t"}}) {
+        r[uri] = {
+            [element](OperatorCall &c) -> std::optional<std::string> {
+                const ArrayType *value = asArrayType(c.normType(0));
                 if (c.normCount() != 1 || value == nullptr || value->elemType() == nullptr) {
                     return std::nullopt;
                 }

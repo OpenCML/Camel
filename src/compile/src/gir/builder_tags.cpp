@@ -263,8 +263,14 @@ data_ptr_t emptyRecord() {
 ArgKind kindOfValue(camel::core::type::TypeCode code) {
     using camel::core::type::TypeCode;
     switch (code) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
         return ArgKind::Int;
     case TypeCode::Float32:
     case TypeCode::Float64:

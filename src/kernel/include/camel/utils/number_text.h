@@ -49,10 +49,15 @@ template <typename T> inline constexpr bool is_half_float_v = IsHalfFloat<T>::va
 /// integer's range rather than the float's, which would be a false statement about the text.
 enum class NumberTextStatus { Ok, NotANumber, Underflow, OutOfRange, OutOfRangeInteger };
 
-/// The range of the integer type T as a diagnostic writes it (`-2147483648 to 2147483647`).
-template <std::signed_integral T> std::string integerRangeText() {
-    return std::to_string(std::numeric_limits<T>::min()) + " to " +
-           std::to_string(std::numeric_limits<T>::max());
+/// The range of the integer type T as a diagnostic writes it (`-2147483648 to 2147483647`, and
+/// `0 to 255` for an unsigned type).
+template <std::integral T> std::string integerRangeText() {
+    if constexpr (std::is_signed_v<T>) {
+        return std::to_string(std::numeric_limits<T>::min()) + " to " +
+               std::to_string(std::numeric_limits<T>::max());
+    } else {
+        return "0 to " + std::to_string(std::numeric_limits<T>::max());
+    }
 }
 
 /// The range of the floating-point type T as a diagnostic writes it (`at most about 3.4e38 in
@@ -261,13 +266,21 @@ inline bool realParts(std::string_view body, RealParts &parts) {
 
 /// The value of `digits` in `radix`, read as T; the text is known to be an integer token. A
 /// magnitude the type cannot hold is OutOfRange, never wrapped around (design principles 5.1).
-template <std::signed_integral T>
+template <std::integral T>
 NumberTextStatus integerValue(std::string_view digits, unsigned radix, bool negative, T &out) {
     // The largest magnitude the type holds, as an unsigned value: for a negative number the
-    // magnitude may be one more (the minimum has no positive counterpart).
+    // magnitude may be one more (the minimum has no positive counterpart). An unsigned type
+    // holds no negative value but zero: `-0` is zero and `-1` is out of range, not "not a
+    // number" (design/release/operators/integers, section 4).
     const uint64_t maximum = static_cast<uint64_t>(std::numeric_limits<T>::max());
-    const uint64_t limit   = negative ? maximum + 1 : maximum;
-    uint64_t magnitude     = 0;
+    const uint64_t limit   = [&]() -> uint64_t {
+        if constexpr (std::is_signed_v<T>) {
+            return negative ? maximum + 1 : maximum;
+        } else {
+            return negative ? uint64_t{0} : maximum;
+        }
+    }();
+    uint64_t magnitude = 0;
     for (const char c : digits) {
         const uint64_t digit = digitValue(c);
         if (digit > limit || magnitude > (limit - digit) / radix) {
@@ -275,14 +288,18 @@ NumberTextStatus integerValue(std::string_view digits, unsigned radix, bool nega
         }
         magnitude = magnitude * radix + digit;
     }
-    if (negative) {
-        if (magnitude == maximum + 1) {
-            out = std::numeric_limits<T>::min();
+    if constexpr (std::is_signed_v<T>) {
+        if (negative) {
+            if (magnitude == maximum + 1) {
+                out = std::numeric_limits<T>::min();
+            } else {
+                out = static_cast<T>(-static_cast<int64_t>(magnitude));
+            }
         } else {
-            out = static_cast<T>(-static_cast<int64_t>(magnitude));
+            out = static_cast<T>(magnitude);
         }
     } else {
-        out = static_cast<T>(magnitude);
+        out = static_cast<T>(negative ? 0 : magnitude);
     }
     return NumberTextStatus::Ok;
 }
@@ -355,8 +372,7 @@ inline bool hasLeadingZero(std::string_view text) {
 /// '+'), then decimal digits, and nothing else (no blanks, no digit separators, no base prefix).
 /// The entry reader and a source literal use parseNumberToken, which reads a whole number token
 /// (the language's bases included).
-template <std::signed_integral T>
-NumberTextStatus parseWholeInteger(std::string_view text, T &out) {
+template <std::integral T> NumberTextStatus parseWholeInteger(std::string_view text, T &out) {
     bool negative = false;
     if (!number_text_detail::splitNumberSign(text, negative)) {
         return NumberTextStatus::NotANumber;
@@ -409,7 +425,7 @@ template <std::floating_point T> NumberTextStatus parseWholeFloat(std::string_vi
 /// zero is Underflow and one too large is OutOfRange; neither is a value. For an integer
 /// T only an integer token fits (`12`, `0x10`, `0o77`; `1.5` and `1e3` do not). A leading zero
 /// before another digit (`077`, `077.5`) is no token, here as in source (2.5.2).
-template <std::signed_integral T> NumberTextStatus parseNumberToken(std::string_view text, T &out) {
+template <std::integral T> NumberTextStatus parseNumberToken(std::string_view text, T &out) {
     bool negative = false;
     if (!number_text_detail::splitNumberSign(text, negative)) {
         return NumberTextStatus::NotANumber;
@@ -784,17 +800,23 @@ inline bool splitComplexText(std::string_view text, ComplexTextParts &out) {
     return true;
 }
 
-/// Whether `value`, truncated toward zero, is a value of the signed integer type T. False for
-/// a NaN and for the infinities.
-template <std::signed_integral T, std::floating_point F> bool truncatesInto(F value) {
+/// Whether `value`, truncated toward zero, is a value of the integer type T. False for a NaN and
+/// for the infinities. Both bounds are powers of two, exact in every floating-point type: for a
+/// signed type -(2^(N-1)) is the smallest value that fits and 2^(N-1) the smallest that does not;
+/// for an unsigned type 0 is the smallest and 2^N the smallest that does not.
+template <std::integral T, std::floating_point F> bool truncatesInto(F value) {
     if (!std::isfinite(value)) {
         return false;
     }
-    // Both bounds are powers of two, exact in every floating-point type: -(2^(N-1)) is the
-    // smallest value that fits, 2^(N-1) the smallest that does not.
     const F truncated = std::trunc(value);
-    const F lower     = static_cast<F>(std::numeric_limits<T>::min());
-    return truncated >= lower && truncated < -lower;
+    if constexpr (std::is_signed_v<T>) {
+        const F lower = static_cast<F>(std::numeric_limits<T>::min());
+        return truncated >= lower && truncated < -lower;
+    } else {
+        constexpr int kBits = static_cast<int>(sizeof(T) * 8);
+        const F upper       = std::ldexp(F(1), kBits);
+        return truncated >= F(0) && truncated < upper;
+    }
 }
 
 } // namespace camel::utils

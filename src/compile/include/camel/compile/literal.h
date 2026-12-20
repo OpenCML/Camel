@@ -50,6 +50,9 @@ class Value {
     ~Value();
 
     static Value fromInt64(std::int64_t value);
+    /// The exact value of an unsigned 64-bit integer (`u64`), including the values above
+    /// INT64_MAX.
+    static Value fromUint64(std::uint64_t value);
     /// The exact value of a double, used when a literal is read back from a value.
     static Value fromDouble(double value);
     /// The value of the integer literal `text` (with its sign and its base prefix).

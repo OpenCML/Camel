@@ -42,6 +42,35 @@ using namespace camel::core::type;
 
 namespace {
 
+/// The decimal text of an integer constant of any width: the digits a static key or a sequence
+/// element name reads (`PrimaryData::toString` is the fallback for the rest).
+std::string integerTextOf(const data_ptr_t &data) {
+    switch (data->type()->code()) {
+    case TypeCode::Int8:
+        return std::to_string(
+            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)->data()));
+    case TypeCode::Int16:
+        return std::to_string(
+            static_cast<int>(std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)->data()));
+    case TypeCode::Int32:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
+    case TypeCode::Int64:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
+    case TypeCode::UInt8:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)->data()));
+    case TypeCode::UInt16:
+        return std::to_string(
+            static_cast<unsigned>(std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)->data()));
+    case TypeCode::UInt32:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)->data());
+    case TypeCode::UInt64:
+        return std::to_string(std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)->data());
+    default:
+        return {};
+    }
+}
+
 /// The text a round's value is known by when the body uses it as the key of a `t.[…]`: the
 /// digits of an integer or the characters of a string, the two renderings the static access
 /// reads a key back with. Anything else (a float element, say) is named by its own text, which
@@ -53,13 +82,8 @@ std::string sequenceElementName(const data_ptr_t &data) {
     if (auto text = std::dynamic_pointer_cast<StringData>(data)) {
         return text->data();
     }
-    if (data->type() != nullptr) {
-        if (data->type()->code() == TypeCode::Int64) {
-            return std::to_string(std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
-        }
-        if (data->type()->code() == TypeCode::Int32) {
-            return std::to_string(std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
-        }
+    if (data->type() != nullptr && camel::core::type::isIntegerScalar(data->type()->code())) {
+        return integerTextOf(data);
     }
     return data->toString();
 }
@@ -1807,11 +1831,8 @@ node_handle_t Builder::visitStaticAccessNode(const GCT::node_ptr_t &gct) {
         if (auto text = std::dynamic_pointer_cast<StringData>(data)) {
             return text->data();
         }
-        if (data->type() != nullptr && data->type()->code() == TypeCode::Int64) {
-            return std::to_string(std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
-        }
-        if (data->type() != nullptr && data->type()->code() == TypeCode::Int32) {
-            return std::to_string(std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
+        if (data->type() != nullptr && camel::core::type::isIntegerScalar(data->type()->code())) {
+            return integerTextOf(data);
         }
         return std::nullopt;
     };

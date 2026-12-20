@@ -41,6 +41,7 @@
 #include "camel/core/rtdata/struct.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/tags.h"
+#include "camel/core/type/base.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/composite.h"
 #include "camel/core/type/composite/func.h"
@@ -132,6 +133,12 @@ camel::core::OperId draftOperatorOf(const GraphDraft &draft, gc_node_ref_t id) {
 bool castMayFault(const camel::core::type::Type *target, const camel::core::type::Type *source) {
     if (target == nullptr || source == nullptr) {
         return true;
+    }
+    // One rule for `x as T` and `T(x)`: a scalar conversion pair asks the table the conversion
+    // functions answer by (design/release/operators/integers, sections 4 and 7).
+    if (target->isPrimitive() && source->isPrimitive() &&
+        camel::core::type::isScalarConversionPair(target->code(), source->code())) {
+        return camel::core::type::conversionMayFault(target->code(), source->code());
     }
     return target->castSafetyFrom(const_cast<camel::core::type::Type *>(source)) !=
            camel::core::type::CastSafety::Safe;

@@ -44,3 +44,21 @@ slot_t __atobf__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __atof6__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return convert<TypeCode::Float16>(with, norm, ctx);
 }
+
+// The elementwise conversion into an integer width added for design/release/operators/integers
+// (`i8(xs)`, `u64(xs)`, ...): the target element type is the call's result element type, so one
+// kernel answers for all six, as `__convert_checked__` does for the scalar conversions.
+slot_t __array_to_int__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    const Array *input = norm.get<Array *>(0);
+    const auto *result = dynamic_cast<const ArrayType *>(norm.resultType());
+    if (result == nullptr || result->elemType() == nullptr) {
+        return norm.slot(0);
+    }
+    return toSlot(
+        camel::core::convertArrayElements(
+            input,
+            result->elemType()->code(),
+            camel::core::mm::autoSpace()));
+}

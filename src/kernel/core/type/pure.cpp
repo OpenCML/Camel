@@ -17,8 +17,16 @@ namespace camel::core::type {
 
 namespace {
 
+// A narrow integer is pure data of its own width: one, two or four bytes, not a slot's eight, so
+// an array of it is compact (elementSize is its width) and a value in a slot is its low bytes.
+const DataLayout kInt8{1, 1, false, TypeCode::Int8, 0, nullptr, true, false};
+const DataLayout kInt16{2, 2, false, TypeCode::Int16, 0, nullptr, true, false};
 const DataLayout kInt32{4, 4, false, TypeCode::Int32, 0, nullptr, true, false};
 const DataLayout kInt64{8, 8, false, TypeCode::Int64, 0, nullptr, true, false};
+const DataLayout kUInt8{1, 1, false, TypeCode::UInt8, 0, nullptr, true, false};
+const DataLayout kUInt16{2, 2, false, TypeCode::UInt16, 0, nullptr, true, false};
+const DataLayout kUInt32{4, 4, false, TypeCode::UInt32, 0, nullptr, true, false};
+const DataLayout kUInt64{8, 8, false, TypeCode::UInt64, 0, nullptr, true, false};
 const DataLayout kFloat32{4, 4, false, TypeCode::Float32, 0, nullptr, true, false};
 const DataLayout kFloat64{8, 8, false, TypeCode::Float64, 0, nullptr, true, false};
 const DataLayout kBool{1, 1, false, TypeCode::Bool, 0, nullptr, true, false};
@@ -77,8 +85,14 @@ bool computePure(const Type *type) {
         return false;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
     case TypeCode::Float32:
     case TypeCode::Float64:
     case TypeCode::Bool:
@@ -175,10 +189,22 @@ const DataLayout *computeLayout(const Type *type) {
 
 const DataLayout *scalarDataLayout(TypeCode code) {
     switch (code) {
+    case TypeCode::Int8:
+        return &kInt8;
+    case TypeCode::Int16:
+        return &kInt16;
     case TypeCode::Int32:
         return &kInt32;
     case TypeCode::Int64:
         return &kInt64;
+    case TypeCode::UInt8:
+        return &kUInt8;
+    case TypeCode::UInt16:
+        return &kUInt16;
+    case TypeCode::UInt32:
+        return &kUInt32;
+    case TypeCode::UInt64:
+        return &kUInt64;
     case TypeCode::Float32:
         return &kFloat32;
     case TypeCode::Float64:

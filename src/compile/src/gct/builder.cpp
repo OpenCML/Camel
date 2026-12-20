@@ -121,9 +121,17 @@ Builder::extractData(const node_ptr_t &node, node_ptr_t &execNode, bool &danglin
 
 void Builder::initInnerTypes() {
     typeScope_->clear();
+    // The integer types of design/release/operators/integers, section 1: `i8`..`i64` and
+    // `u8`..`u64`; `int` is the name `i64` is written under.
+    typeScope_->insert(Reference("i8"), Type::Int8());
+    typeScope_->insert(Reference("i16"), Type::Int16());
     typeScope_->insert(Reference("i32"), Type::Int32());
     typeScope_->insert(Reference("i64"), Type::Int64());
     typeScope_->insert(Reference("int"), Type::Int64());
+    typeScope_->insert(Reference("u8"), Type::UInt8());
+    typeScope_->insert(Reference("u16"), Type::UInt16());
+    typeScope_->insert(Reference("u32"), Type::UInt32());
+    typeScope_->insert(Reference("u64"), Type::UInt64());
     typeScope_->insert(Reference("f32"), Type::Float32());
     typeScope_->insert(Reference("f64"), Type::Float64());
     typeScope_->insert(Reference("float"), Type::Float64());

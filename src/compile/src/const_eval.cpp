@@ -133,8 +133,14 @@ bool isConstantArrayElementKind(Type *type) {
         return isConstantKind(type);
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
     case TypeCode::Float32:
     case TypeCode::Float64:
     case TypeCode::Bool:
@@ -154,8 +160,14 @@ bool isConstantKind(Type *type) {
         return false;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
     case TypeCode::Float32:
     case TypeCode::Float64:
     case TypeCode::Bool:
@@ -245,12 +257,30 @@ std::optional<literal::Value> literalOf(const data_ptr_t &data) {
         return std::nullopt;
     }
     switch (data->type()->code()) {
+    case TypeCode::Int8:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<int8_t>>(data)->data());
+    case TypeCode::Int16:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<int16_t>>(data)->data());
     case TypeCode::Int32:
         return literal::Value::fromInt64(
             std::dynamic_pointer_cast<PrimaryData<int32_t>>(data)->data());
     case TypeCode::Int64:
         return literal::Value::fromInt64(
             std::dynamic_pointer_cast<PrimaryData<int64_t>>(data)->data());
+    case TypeCode::UInt8:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<uint8_t>>(data)->data());
+    case TypeCode::UInt16:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<uint16_t>>(data)->data());
+    case TypeCode::UInt32:
+        return literal::Value::fromInt64(
+            std::dynamic_pointer_cast<PrimaryData<uint32_t>>(data)->data());
+    case TypeCode::UInt64:
+        return literal::Value::fromUint64(
+            std::dynamic_pointer_cast<PrimaryData<uint64_t>>(data)->data());
     case TypeCode::Float32:
         return literal::Value::fromDouble(
             static_cast<double>(std::dynamic_pointer_cast<PrimaryData<float>>(data)->data()));

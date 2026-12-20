@@ -6,6 +6,7 @@
 #include "camel/core/error/runtime.h"
 #include "camel/core/numeric_convert.h"
 #include "camel/core/numeric_convert_half.h"
+#include "camel/core/numeric_convert_slot.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/half.h"
 #include "camel/core/type/base.h"
@@ -303,6 +304,182 @@ CAMEL_HALF_TO_INT(Int32, __f6toi__, camel::core::rtdata::Float16)
 CAMEL_HALF_TO_INT(Int64, __f6tol__, camel::core::rtdata::Float16)
 
 #undef CAMEL_HALF_TO_INT
+
+// ---- The integer widths and the scalar conversions (design/release/operators/integers) ----
+//
+// A conversion function (`i8(x)`, `u64(x)`, `f32(x)`, ...) over the eight integer types answers
+// through one of three kernels, chosen by whether the pair can fail (section 4):
+//
+//   - `__same_value__`: the value already has the target type;
+//   - `__convert_safe__`: a pair that always succeeds (an integer or a bool read as a float, an
+//     integer widened to a same-sign wider integer, a float rounding to another float width). It
+//     does the C++ cast itself, so no path in it can raise;
+//   - `__convert_checked__`: a pair that may fail (narrowing or cross-sign integer, a float read
+//     as an integer, a text read as a number). It is the one check of
+//     `camel::core::convertScalarSlot`, which the conversion functions and `x as T` share.
+//
+// The cast of a safe pair is lossless for every pair declared safe, so it is the whole rule of
+// that pair; a pair that is not safe is declared against `__convert_checked__` and never reaches
+// it.
+namespace {
+
+template <typename To> slot_t safeInteger(ArgsView &norm, camel::core::type::TypeCode source) {
+    switch (source) {
+    case camel::core::type::TypeCode::Int8:
+        return toSlot(static_cast<To>(norm.get<int8_t>(0)));
+    case camel::core::type::TypeCode::Int16:
+        return toSlot(static_cast<To>(norm.get<int16_t>(0)));
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(static_cast<To>(norm.get<int32_t>(0)));
+    case camel::core::type::TypeCode::Int64:
+        return toSlot(static_cast<To>(norm.get<int64_t>(0)));
+    case camel::core::type::TypeCode::UInt8:
+        return toSlot(static_cast<To>(norm.get<uint8_t>(0)));
+    case camel::core::type::TypeCode::UInt16:
+        return toSlot(static_cast<To>(norm.get<uint16_t>(0)));
+    case camel::core::type::TypeCode::UInt32:
+        return toSlot(static_cast<To>(norm.get<uint32_t>(0)));
+    case camel::core::type::TypeCode::UInt64:
+        return toSlot(static_cast<To>(norm.get<uint64_t>(0)));
+    case camel::core::type::TypeCode::Bool:
+        return toSlot(static_cast<To>(fromSlot<bool>(norm.slot(0)) ? 1 : 0));
+    default:
+        return norm.slot(0);
+    }
+}
+
+template <typename To> slot_t safeFloat(ArgsView &norm, camel::core::type::TypeCode source) {
+    switch (source) {
+    case camel::core::type::TypeCode::Int8:
+        return toSlot(static_cast<To>(norm.get<int8_t>(0)));
+    case camel::core::type::TypeCode::Int16:
+        return toSlot(static_cast<To>(norm.get<int16_t>(0)));
+    case camel::core::type::TypeCode::Int32:
+        return toSlot(static_cast<To>(norm.get<int32_t>(0)));
+    case camel::core::type::TypeCode::Int64:
+        return toSlot(static_cast<To>(norm.get<int64_t>(0)));
+    case camel::core::type::TypeCode::UInt8:
+        return toSlot(static_cast<To>(norm.get<uint8_t>(0)));
+    case camel::core::type::TypeCode::UInt16:
+        return toSlot(static_cast<To>(norm.get<uint16_t>(0)));
+    case camel::core::type::TypeCode::UInt32:
+        return toSlot(static_cast<To>(norm.get<uint32_t>(0)));
+    case camel::core::type::TypeCode::UInt64:
+        return toSlot(static_cast<To>(norm.get<uint64_t>(0)));
+    case camel::core::type::TypeCode::Bool:
+        return toSlot(static_cast<To>(fromSlot<bool>(norm.slot(0)) ? 1 : 0));
+    case camel::core::type::TypeCode::Float32:
+        return toSlot(static_cast<To>(norm.get<float>(0)));
+    case camel::core::type::TypeCode::Float64:
+        return toSlot(static_cast<To>(norm.get<double>(0)));
+    case camel::core::type::TypeCode::BFloat16:
+        return toSlot(static_cast<To>(halfToFloat<BFloat16>(norm.slot(0))));
+    case camel::core::type::TypeCode::Float16:
+        return toSlot(static_cast<To>(halfToFloat<Float16>(norm.slot(0))));
+    default:
+        return toSlot(static_cast<To>(0));
+    }
+}
+
+template <typename Half> slot_t safeHalf(ArgsView &norm, camel::core::type::TypeCode source) {
+    float value = 0.0f;
+    switch (source) {
+    case camel::core::type::TypeCode::Int8:
+        value = static_cast<float>(norm.get<int8_t>(0));
+        break;
+    case camel::core::type::TypeCode::Int16:
+        value = static_cast<float>(norm.get<int16_t>(0));
+        break;
+    case camel::core::type::TypeCode::Int32:
+        value = static_cast<float>(norm.get<int32_t>(0));
+        break;
+    case camel::core::type::TypeCode::Int64:
+        value = static_cast<float>(norm.get<int64_t>(0));
+        break;
+    case camel::core::type::TypeCode::UInt8:
+        value = static_cast<float>(norm.get<uint8_t>(0));
+        break;
+    case camel::core::type::TypeCode::UInt16:
+        value = static_cast<float>(norm.get<uint16_t>(0));
+        break;
+    case camel::core::type::TypeCode::UInt32:
+        value = static_cast<float>(norm.get<uint32_t>(0));
+        break;
+    case camel::core::type::TypeCode::UInt64:
+        value = static_cast<float>(norm.get<uint64_t>(0));
+        break;
+    case camel::core::type::TypeCode::Bool:
+        value = fromSlot<bool>(norm.slot(0)) ? 1.0f : 0.0f;
+        break;
+    case camel::core::type::TypeCode::Float32:
+        value = norm.get<float>(0);
+        break;
+    case camel::core::type::TypeCode::Float64:
+        value = static_cast<float>(norm.get<double>(0));
+        break;
+    case camel::core::type::TypeCode::BFloat16:
+        value = halfToFloat<BFloat16>(norm.slot(0));
+        break;
+    case camel::core::type::TypeCode::Float16:
+        value = halfToFloat<Float16>(norm.slot(0));
+        break;
+    default:
+        break;
+    }
+    return halfFromFloat<Half>(value);
+}
+
+} // namespace
+
+slot_t __same_value__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    return norm.slot(0);
+}
+
+slot_t __convert_safe__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    const camel::core::type::TypeCode target = norm.resultType()->code();
+    const camel::core::type::TypeCode source = norm.code(0);
+    if (target == source) {
+        return norm.slot(0);
+    }
+    switch (target) {
+    case camel::core::type::TypeCode::Int8:
+        return safeInteger<int8_t>(norm, source);
+    case camel::core::type::TypeCode::Int16:
+        return safeInteger<int16_t>(norm, source);
+    case camel::core::type::TypeCode::Int32:
+        return safeInteger<int32_t>(norm, source);
+    case camel::core::type::TypeCode::Int64:
+        return safeInteger<int64_t>(norm, source);
+    case camel::core::type::TypeCode::UInt8:
+        return safeInteger<uint8_t>(norm, source);
+    case camel::core::type::TypeCode::UInt16:
+        return safeInteger<uint16_t>(norm, source);
+    case camel::core::type::TypeCode::UInt32:
+        return safeInteger<uint32_t>(norm, source);
+    case camel::core::type::TypeCode::UInt64:
+        return safeInteger<uint64_t>(norm, source);
+    case camel::core::type::TypeCode::Float32:
+        return safeFloat<float>(norm, source);
+    case camel::core::type::TypeCode::Float64:
+        return safeFloat<double>(norm, source);
+    case camel::core::type::TypeCode::BFloat16:
+        return safeHalf<BFloat16>(norm, source);
+    case camel::core::type::TypeCode::Float16:
+        return safeHalf<Float16>(norm, source);
+    default:
+        return norm.slot(0);
+    }
+}
+
+slot_t __convert_checked__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    (void)with;
+    (void)ctx;
+    return camel::core::convertScalarSlot(norm.resultType()->code(), norm.code(0), norm.slot(0));
+}
 
 // A conversion as an ordinary operator (`cast::<T, U>` of `lib/std/prelude.cml`; plan 2.3,
 // step 2). The CAST node's two facts were its own type -- the target -- and the type of its one

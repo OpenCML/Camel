@@ -34,10 +34,22 @@ template <typename Fn> decltype(auto) dispatchElementType(type::TypeCode code, F
         return fn.template operator()<float>();
     case type::TypeCode::Float64:
         return fn.template operator()<double>();
+    case type::TypeCode::Int8:
+        return fn.template operator()<int8_t>();
+    case type::TypeCode::Int16:
+        return fn.template operator()<int16_t>();
     case type::TypeCode::Int32:
         return fn.template operator()<int32_t>();
     case type::TypeCode::Int64:
         return fn.template operator()<int64_t>();
+    case type::TypeCode::UInt8:
+        return fn.template operator()<uint8_t>();
+    case type::TypeCode::UInt16:
+        return fn.template operator()<uint16_t>();
+    case type::TypeCode::UInt32:
+        return fn.template operator()<uint32_t>();
+    case type::TypeCode::UInt64:
+        return fn.template operator()<uint64_t>();
     case type::TypeCode::Bool:
         return fn.template operator()<uint8_t>();
     case type::TypeCode::BFloat16:
@@ -51,13 +63,18 @@ template <typename Fn> decltype(auto) dispatchElementType(type::TypeCode code, F
     }
 }
 
-/// `count` elements of type From converted into type To.
+/// `count` elements of type From converted into type To. A `u8` target converts as a number
+/// (`u8(xs)` truncates toward zero); only a bool target reads a value as "not zero".
 template <typename To, typename From>
-void convertElements(const From *in, To *out, uint64_t count) {
+void convertElements(const From *in, To *out, uint64_t count, bool boolTarget) {
     for (uint64_t i = 0; i < count; ++i) {
         if constexpr (std::is_same_v<To, uint8_t>) {
-            out[i] = in[i] != From{} ? 1 : 0;
-        } else if constexpr (rtdata::is_reduced_float_v<To> && rtdata::is_reduced_float_v<From>) {
+            if (boolTarget) {
+                out[i] = in[i] != From{} ? 1 : 0;
+                continue;
+            }
+        }
+        if constexpr (rtdata::is_reduced_float_v<To> && rtdata::is_reduced_float_v<From>) {
             out[i] = To(in[i].toFloat());
         } else {
             out[i] = static_cast<To>(in[i]);
@@ -79,7 +96,11 @@ inline Array *convertArrayElements(
     const uint64_t count = input->numel();
     dispatchElementType(target, [&]<typename To>() {
         dispatchElementType(input->dtype(), [&]<typename From>() {
-            convertElements<To, From>(input->dataAs<From>(), out->dataAs<To>(), count);
+            convertElements<To, From>(
+                input->dataAs<From>(),
+                out->dataAs<To>(),
+                count,
+                target == type::TypeCode::Bool);
         });
     });
     return out;

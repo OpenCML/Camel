@@ -637,10 +637,22 @@ namespace {
 /// The name of the conversion function of a scalar type, or null for a type that has none.
 const char *conversionNameOf(const Type *type) {
     switch (type->code()) {
+    case TypeCode::Int8:
+        return "i8";
+    case TypeCode::Int16:
+        return "i16";
     case TypeCode::Int32:
         return "i32";
     case TypeCode::Int64:
         return "int";
+    case TypeCode::UInt8:
+        return "u8";
+    case TypeCode::UInt16:
+        return "u16";
+    case TypeCode::UInt32:
+        return "u32";
+    case TypeCode::UInt64:
+        return "u64";
     case TypeCode::Float32:
         return "f32";
     case TypeCode::Float64:
@@ -1279,11 +1291,18 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
         Type *targetType       = boundType(written);
         const bool literal =
             !isComposite(data->type()->code()) || tt::as_shared<CompositeData>(data)->resolved();
-        if (literal) {
+        const CastSafety safety = targetType != nullptr ? targetType->castSafetyFrom(data->type())
+                                                        : CastSafety::Forbidden;
+        // A literal whose position is the target type itself (an annotated literal, `let zero:
+        // T = 0`) takes that type exactly, from the value it was written as. A written conversion
+        // (`0 as T`, `5 as float`) is the conversion of section 4 and is built as a CAST below, so
+        // a value the target cannot hold is the run-time fault of section 4, warned about and
+        // left to run time (section 6).
+        if (literal && (gct->annotation() || safety == CastSafety::Safe)) {
             data_ptr_t converted;
-            // A numeric literal takes the type the instantiation gives it, exactly (`let
-            // zero: T = 0` with `T = float` is 0.0), including into a float from an integer
-            // (design principles 5.1).
+            // A numeric literal takes the type the instantiation gives it, exactly (`let zero:
+            // T = 0` with `T = float` is 0.0), including into a float from an integer (design
+            // principles 5.1).
             const literal::Value *exact = literalValueOfGct(operand);
             if (exact != nullptr && targetType != nullptr &&
                 literal::kindEnters(*exact, targetType)) {
@@ -1292,8 +1311,7 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
                     rejectLiteralValue(*exact, targetType, operand);
                 }
                 converted = *data;
-            } else if (
-                gct->annotation() || targetType->castSafetyFrom(data->type()) == CastSafety::Safe) {
+            } else {
                 converted = data->convertTo(targetType);
             }
             if (!converted) {
@@ -1464,9 +1482,11 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
             return entered;
         }
     }
-    // Safe conversions always; an Unsafe one only into a module type or an array, which then
-    // check the value when the conversion runs (Type::castSlotFrom: an array checks its shape).
-    // Primitive conversions that may lose information stay refused.
+    // Safe conversions always; an Unsafe one into a module type or an array, which then check the
+    // value when the conversion runs (Type::castSlotFrom: an array checks its shape), or into a
+    // scalar type by the reviewed conversion table (`T(x)` and `x as T` are one rule:
+    // design/release/operators/integers, section 4), which checks the value when it runs too.
+    // A cast the table forbids (a number to a bool, a complex number by `as`) stays refused.
     //
     // `x as T[]` over a stream of `T` is the conversion that says the positions of the stream are
     // a value here, taken as they come (repetition 2.1, streams 1): no such value exists until the
@@ -1486,7 +1506,8 @@ node_handle_t Builder::visitCastNode(const GCT::node_ptr_t &gct) {
     const CastSafety safety = targetType->castSafetyFrom(sourceType);
     if (safety != CastSafety::Safe &&
         !(safety == CastSafety::Unsafe &&
-          (targetType->isOtherType() || targetType->code() == TypeCode::Array))) {
+          (targetType->isOtherType() || targetType->code() == TypeCode::Array ||
+           camel::core::type::isScalarConversionPair(targetType->code(), sourceType->code())))) {
         // An explicit `as` between struct types whose fields are the same by name but in
         // another order (or between two named types) is a copy, field by field (design
         // principles 5.2). A shape that does not match at all stays refused.

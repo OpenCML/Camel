@@ -31,12 +31,13 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace camel::core {
 
 /// Why a value does not fit the integer type To (`target` is its name in a message): the
 /// reason part of ConversionOutOfRange's message.
-template <std::signed_integral To> std::string integerRangeReason(const char *target) {
+template <std::integral To> std::string integerRangeReason(const char *target) {
     return std::format(
         "the value is outside the range of {} ({})", target, camel::utils::integerRangeText<To>());
 }
@@ -58,7 +59,7 @@ inline std::string floatUnderflowReason(const char *target, std::string_view par
 }
 
 /// `value` truncated toward zero as the integer type To (`target` is its name in a message).
-template <std::signed_integral To, std::floating_point From>
+template <std::integral To, std::floating_point From>
 To checkedTruncate(From value, const char *target) {
     if (!camel::utils::truncatesInto<To, From>(value)) [[unlikely]] {
         error::throwRuntimeFault(
@@ -72,24 +73,33 @@ To checkedTruncate(From value, const char *target) {
     return static_cast<To>(value);
 }
 
-/// `value` as the narrower integer type To.
-template <std::signed_integral To, std::signed_integral From>
-To checkedNarrow(From value, const char *target) {
-    if (value < static_cast<From>(std::numeric_limits<To>::min()) ||
-        value > static_cast<From>(std::numeric_limits<To>::max())) [[unlikely]] {
-        error::throwRuntimeFault(
-            error::RuntimeDiag::ConversionOutOfRange,
-            value,
-            target,
-            integerRangeReason<To>(target));
+/// `value` as the integer type To: the same number when the type holds it, and
+/// ConversionOutOfRange when it does not (a narrowing, or a change of sign). Never wraps
+/// (design/release/operators/integers, section 4).
+template <std::integral To, std::integral From> To checkedNarrow(From value, const char *target) {
+    if (!std::in_range<To>(value)) [[unlikely]] {
+        if constexpr (std::is_signed_v<From>) {
+            error::throwRuntimeFault(
+                error::RuntimeDiag::ConversionOutOfRange,
+                static_cast<std::int64_t>(value),
+                target,
+                integerRangeReason<To>(target));
+        } else {
+            error::throwRuntimeFault(
+                error::RuntimeDiag::ConversionOutOfRange,
+                static_cast<std::uint64_t>(value),
+                target,
+                integerRangeReason<To>(target));
+        }
     }
     return static_cast<To>(value);
 }
 
 /// The integer written in `text`, which must be that integer and nothing else. A text that is
 /// not one integer is InvalidNumberText; one that is an integer outside the range of To is
-/// ConversionOutOfRange, with the range in the message.
-template <std::signed_integral To> To integerFromText(std::string_view text, const char *target) {
+/// ConversionOutOfRange, with the range in the message. A negative text for an unsigned type is
+/// an integer out of range (`u8('-1')`), not a text that is not a number.
+template <std::integral To> To integerFromText(std::string_view text, const char *target) {
     To value{};
     switch (camel::utils::parseWholeInteger<To>(text, value)) {
     case camel::utils::NumberTextStatus::Ok:

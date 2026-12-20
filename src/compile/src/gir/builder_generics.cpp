@@ -141,12 +141,29 @@ data_ptr_t dataOfStaticValue(Type *type, slot_t value) {
     }
     using namespace camel::core::rtdata;
     switch (type->code()) {
+    case TypeCode::Int8:
+        return tt::as_shared<Data>(std::make_shared<PrimaryData<int8_t>>(fromSlot<int8_t>(value)));
+    case TypeCode::Int16:
+        return tt::as_shared<Data>(
+            std::make_shared<PrimaryData<int16_t>>(fromSlot<int16_t>(value)));
     case TypeCode::Int32:
         return tt::as_shared<Data>(
             std::make_shared<PrimaryData<int32_t>>(fromSlot<int32_t>(value)));
     case TypeCode::Int64:
         return tt::as_shared<Data>(
             std::make_shared<PrimaryData<int64_t>>(fromSlot<int64_t>(value)));
+    case TypeCode::UInt8:
+        return tt::as_shared<Data>(
+            std::make_shared<PrimaryData<uint8_t>>(fromSlot<uint8_t>(value)));
+    case TypeCode::UInt16:
+        return tt::as_shared<Data>(
+            std::make_shared<PrimaryData<uint16_t>>(fromSlot<uint16_t>(value)));
+    case TypeCode::UInt32:
+        return tt::as_shared<Data>(
+            std::make_shared<PrimaryData<uint32_t>>(fromSlot<uint32_t>(value)));
+    case TypeCode::UInt64:
+        return tt::as_shared<Data>(
+            std::make_shared<PrimaryData<uint64_t>>(fromSlot<uint64_t>(value)));
     case TypeCode::Float32:
         return tt::as_shared<Data>(std::make_shared<PrimaryData<float>>(fromSlot<float>(value)));
     case TypeCode::Float64:
@@ -167,8 +184,14 @@ bool ruleValueKind(Type *type) {
         return false;
     }
     switch (type->code()) {
+    case TypeCode::Int8:
+    case TypeCode::Int16:
     case TypeCode::Int32:
     case TypeCode::Int64:
+    case TypeCode::UInt8:
+    case TypeCode::UInt16:
+    case TypeCode::UInt32:
+    case TypeCode::UInt64:
     case TypeCode::Float32:
     case TypeCode::Float64:
     case TypeCode::Float16:

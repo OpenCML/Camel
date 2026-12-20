@@ -3371,11 +3371,6 @@ class Builder {
     bool plainOperatorAvailableFor(
         const std::string &group, const std::vector<Argument> &operands,
         const camel::core::type::type_vec_t &normTypes);
-    /// An error at `call` when the conversion `group` (`int`, `i32`, `float`, ...) is given
-    /// a literal that does not fit the type (LiteralNotRepresentable).
-    void rejectLiteralConversion(
-        const std::string &group, FunctionType *funcType, const std::vector<Argument> &operands,
-        const GCT::node_ptr_t &call);
     /// An error at `origin` when `node` still carries `with` arguments no partial
     /// application could be made of (PartialApplicationRefused): the binding is never
     /// dropped without a word.

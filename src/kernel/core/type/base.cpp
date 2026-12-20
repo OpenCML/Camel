@@ -4,6 +4,7 @@
 #include "camel/core/type/base.h"
 #include "camel/core/error/runtime.h"
 #include "camel/core/mm.h"
+#include "camel/core/numeric_convert_slot.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/base.h"
 #include "camel/core/rtdata/string.h"
@@ -66,10 +67,22 @@ std::string sourceTypeSpelling(std::string_view text) {
 
 string typeCodeToString(TypeCode code) {
     switch (code) {
+    case TypeCode::Int8:
+        return "i8";
+    case TypeCode::Int16:
+        return "i16";
     case TypeCode::Int32:
         return "i32";
     case TypeCode::Int64:
         return std::string(kSourceTypeNames[0].second);
+    case TypeCode::UInt8:
+        return "u8";
+    case TypeCode::UInt16:
+        return "u16";
+    case TypeCode::UInt32:
+        return "u32";
+    case TypeCode::UInt64:
+        return "u64";
     case TypeCode::Float32:
         return "f32";
     case TypeCode::Float64:
@@ -130,10 +143,22 @@ std::string Type::mangle() const {
     // (`typeMangle`, `TypeVarType`, `TypeFunctionType`): a plain `Type` holding one is a
     // contradiction, and its case says so.
     switch (code_) {
+    case TypeCode::Int8:
+        return "i8";
+    case TypeCode::Int16:
+        return "i16";
     case TypeCode::Int32:
         return "i32";
     case TypeCode::Int64:
         return "i";
+    case TypeCode::UInt8:
+        return "u8";
+    case TypeCode::UInt16:
+        return "u16";
+    case TypeCode::UInt32:
+        return "u32";
+    case TypeCode::UInt64:
+        return "u64";
     case TypeCode::Float32:
         return "f32";
     case TypeCode::Float64:
@@ -275,6 +300,54 @@ ExtentBinding bindExtents(
     return ExtentBinding::Bound;
 }
 
+bool isScalarConversionPair(TypeCode target, TypeCode source) {
+    if (target == source) {
+        return true;
+    }
+    if (target == TypeCode::String) {
+        // `string(x)`: a number or a bool written as text.
+        return isNumericScalar(source) || source == TypeCode::Bool;
+    }
+    // `T(x)` / `x as T` for a number: from a number, a bool or a text. A complex number is not
+    // read as a number, and a number is not read as a bool.
+    return isNumericScalar(target) &&
+           (isNumericScalar(source) || source == TypeCode::Bool || source == TypeCode::String);
+}
+
+bool conversionMayFault(TypeCode target, TypeCode source) {
+    if (!isScalarConversionPair(target, source) || target == source) {
+        return false;
+    }
+    if (target == TypeCode::String) {
+        return false;
+    }
+    if (source == TypeCode::String) {
+        return true;
+    }
+    if (source == TypeCode::Bool) {
+        return false;
+    }
+    if (isIntegerScalar(source) && isIntegerScalar(target)) {
+        // Same sign and a target at least as wide: the value always fits.
+        if (isUnsignedIntegerScalar(source) != isUnsignedIntegerScalar(target)) {
+            return true;
+        }
+        return integerBitWidth(target) < integerBitWidth(source);
+    }
+    if (isFloatingScalar(source) && isIntegerScalar(target)) {
+        // Truncation may leave the range, and NaN and an infinity have no integer.
+        return true;
+    }
+    if (isIntegerScalar(source) && isFloatingScalar(target)) {
+        // IEEE nearest: an overflow is an infinity, never a fault.
+        return false;
+    }
+    if (isFloatingScalar(source) && isFloatingScalar(target)) {
+        return false;
+    }
+    return true;
+}
+
 CastSafety Type::castSafetyFrom(Type *sourceType) const {
     GUARD(
         !camel::core::type::isComposite(code_),
@@ -297,12 +370,20 @@ CastSafety Type::castSafetyFrom(Type *sourceType) const {
         return CastSafety::Safe;
     }
 
+    // The scalar conversions of the reviewed conversion table (`T(x)` and `x as T`, the same rule
+    // and the same check: design/release/operators/integers, section 4) are checked conversions:
+    // the pair converts, and whether the value fits is asked when it runs (`castSlotFrom`, whose
+    // one check the conversion functions share). `conversionMayFault` is the pair's own answer
+    // for the scheduler; this table says only that the pair is a conversion at all.
+    if (isScalarConversionPair(code_, sourceType->code())) {
+        return CastSafety::Unsafe;
+    }
+
     // Every other conversion between these types is refused (design principles 5.1): `as` is the
-    // checked conversion of module types, shapes and the forms `T?` / `T!`, and never a
-    // conversion between numbers, between a number and a bool or a text, or from a text. A number
-    // of another type is made by the conversion function of the target (`float(n)`, `int(x)`,
-    // `f32(x)`), whose loss rule is the function's own. A literal is not converted either: it
-    // takes the type of its position (`let x: float = 5`).
+    // checked conversion of module types, shapes and the forms `T?` / `T!`; a number is not a
+    // bool, a text is not a bool, and a complex number is not converted by `as` (`c64(x)` and the
+    // explicit parts are the conversions there). A literal is not converted either: it takes the
+    // type of its position (`let x: float = 5`).
     return CastSafety::Forbidden;
 }
 
@@ -364,6 +445,12 @@ slot_t Type::castSlotFrom(slot_t value, Type *sourceType) const {
                 camel::core::error::RuntimeDiag::RuntimeError,
                 "conversion to '" + toString() + "' failed: the array has shape " + actual);
         }
+    }
+    // The scalar conversions (`T(x)` and `x as T`): one check for the two spellings, shared with
+    // the conversion functions (camel/core/numeric_convert_slot.h). A value of the same type is
+    // the safe case above; a pair that does not convert was refused by castSafetyFrom.
+    if (!equals(sourceType) && isScalarConversionPair(code_, sourceType->code())) {
+        return camel::core::convertScalarSlot(code_, sourceType->code(), value);
     }
     GUARD(
         castSafetyFrom(sourceType) == CastSafety::Safe,
@@ -453,6 +540,10 @@ Type *Type::create(TypeCode code) {
         });
 }
 
+Type *Type::Int8() { return Type::create(TypeCode::Int8); }
+
+Type *Type::Int16() { return Type::create(TypeCode::Int16); }
+
 Type *Type::Int32() { return Type::create(TypeCode::Int32); }
 
 Type *Type::Int64() { return Type::create(TypeCode::Int64); }
@@ -479,6 +570,14 @@ Type *Type::Complex128() { return Type::create(TypeCode::Complex128); }
 Type *Type::BFloat16() { return Type::create(TypeCode::BFloat16); }
 
 Type *Type::Float16() { return Type::create(TypeCode::Float16); }
+
+Type *Type::UInt8() { return Type::create(TypeCode::UInt8); }
+
+Type *Type::UInt16() { return Type::create(TypeCode::UInt16); }
+
+Type *Type::UInt32() { return Type::create(TypeCode::UInt32); }
+
+Type *Type::UInt64() { return Type::create(TypeCode::UInt64); }
 
 Type *Type::Ref() { return Type::create(TypeCode::Ref); }
 

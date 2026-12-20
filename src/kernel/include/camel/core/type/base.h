@@ -98,13 +98,23 @@ enum class TypeCode : uint32_t {
     // rule (-stream-type-surface) makes the stream a core type and
     // keeps the two suffix readings apart. GC-traced, like an array: a stream value holds the
     // producer of its elements.
-    Stream   = makeTypeCode(TypeFlag::Composite | TypeFlag::GC_Traced, 0x016),
+    Stream = makeTypeCode(TypeFlag::Composite | TypeFlag::GC_Traced, 0x016),
     // The bottom type `never` (design principles 3.9): the type of an expression that gives the
     // function no value (`fail<...>`, `exit`, a call that never returns) and of no value at all.
     // Auxiliary, like `Ref`: nothing in a graph is ever of this type, and it is assignable to
     // every type.
-    Never    = makeTypeCode(TypeFlag::Primitive | TypeFlag::Auxiliary, 0x017),
-    Other    = makeTypeCode(TypeFlag::OtherType, 0x000),
+    Never = makeTypeCode(TypeFlag::Primitive | TypeFlag::Auxiliary, 0x017),
+    // The narrow and unsigned integer types (design/release/operators/integers, section 1):
+    // `i8`, `i16`, `u8`, `u16`, `u32` and `u64`. Each lives in one slot as its value, like the
+    // two integers above, and has the arithmetic, comparisons and conversions of an integer.
+    // `int` remains the name `i64` is written and printed under.
+    Int8   = makeTypeCode(TypeFlag::Primitive, 0x018),
+    Int16  = makeTypeCode(TypeFlag::Primitive, 0x019),
+    UInt8  = makeTypeCode(TypeFlag::Primitive, 0x01A),
+    UInt16 = makeTypeCode(TypeFlag::Primitive, 0x01B),
+    UInt32 = makeTypeCode(TypeFlag::Primitive, 0x01C),
+    UInt64 = makeTypeCode(TypeFlag::Primitive, 0x01D),
+    Other  = makeTypeCode(TypeFlag::OtherType, 0x000),
 };
 
 inline constexpr bool hasFlag(uint32_t code, TypeFlag flag) {
@@ -151,10 +161,43 @@ template <typename T> inline constexpr bool isFloatingScalar(T code) {
            code == TypeCode::Float16;
 }
 
+/// An integer scalar type: the signed `i8`..`i64` and the unsigned `u8`..`u64` (design/release/
+/// operators/integers, section 1). Every question about the integer family asks this, so a new
+/// width is one entry here and not a search for the pairs that named the old two.
+template <typename T> inline constexpr bool isIntegerScalar(T code) {
+    return code == TypeCode::Int8 || code == TypeCode::Int16 || code == TypeCode::Int32 ||
+           code == TypeCode::Int64 || code == TypeCode::UInt8 || code == TypeCode::UInt16 ||
+           code == TypeCode::UInt32 || code == TypeCode::UInt64;
+}
+
+/// An unsigned integer scalar type: `u8`, `u16`, `u32`, `u64`. The signed members of the family
+/// are `isIntegerScalar(code) && !isUnsignedIntegerScalar(code)`.
+template <typename T> inline constexpr bool isUnsignedIntegerScalar(T code) {
+    return code == TypeCode::UInt8 || code == TypeCode::UInt16 || code == TypeCode::UInt32 ||
+           code == TypeCode::UInt64;
+}
+
 /// A numeric scalar type: an integer or a floating-point one (`isFloatingScalar`), the complex
 /// numbers excluded as `isComplex` excludes them everywhere else.
 template <typename T> inline constexpr bool isNumericScalar(T code) {
-    return code == TypeCode::Int32 || code == TypeCode::Int64 || isFloatingScalar(code);
+    return isIntegerScalar(code) || isFloatingScalar(code);
+}
+
+/// The width in bits of an integer scalar type, or 0 for any other code.
+template <typename T> inline constexpr int integerBitWidth(T code) {
+    if (code == TypeCode::Int8 || code == TypeCode::UInt8) {
+        return 8;
+    }
+    if (code == TypeCode::Int16 || code == TypeCode::UInt16) {
+        return 16;
+    }
+    if (code == TypeCode::Int32 || code == TypeCode::UInt32) {
+        return 32;
+    }
+    if (code == TypeCode::Int64 || code == TypeCode::UInt64) {
+        return 64;
+    }
+    return 0;
 }
 
 enum class CastSafety {
@@ -173,6 +216,20 @@ std::string typeCodeToString(TypeCode code);
 /// text, word by word (`(x: i64) => f64` gives `(x: int) => float`). For signatures written
 /// by hand as text (the type rules of built-in operators); a Type prints itself that way.
 std::string sourceTypeSpelling(std::string_view text);
+
+/// Whether `T(x)` / `x as T` is a conversion of the reviewed scalar conversion table
+/// (design/release/operators/integers, section 4): a number or a bool read as a number, a text
+/// read as a number, a number read as a text, or a number or bool written as text. A number is
+/// not a bool, a text is not a bool, and a complex number is not converted by `as`.
+bool isScalarConversionPair(TypeCode target, TypeCode source);
+
+/// Whether a conversion of the pair `source` -> `target` by `T(x)` / `x as T` can fault: the rule
+/// of the reviewed conversion table (design/release/operators/integers, section 4). Integer to
+/// wider integer of the same sign, integer to float, float to float and bool to number always
+/// succeed and say so in their operator records; integer to narrower or other-sign integer,
+/// float to integer and text to number may fault and declare `panic`. A pair that is not a
+/// conversion answers false (no conversion happens, so none faults).
+bool conversionMayFault(TypeCode target, TypeCode source);
 
 class Type;
 using type_vec_t = std::vector<Type *>;
@@ -342,6 +399,8 @@ class Type {
      * so no dart thrown at a code makes a second object of it.
      */
     static Type *create(TypeCode code);
+    static Type *Int8();
+    static Type *Int16();
     static Type *Int32();
     static Type *Int64();
     static Type *Int();
@@ -358,6 +417,10 @@ class Type {
     static Type *Complex128();
     static Type *BFloat16();
     static Type *Float16();
+    static Type *UInt8();
+    static Type *UInt16();
+    static Type *UInt32();
+    static Type *UInt64();
     static Type *Ref();
 };
 

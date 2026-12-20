@@ -18,3 +18,8 @@ slot_t __atof__(ArgsView &with, ArgsView &norm, camel::core::context::Context &c
 slot_t __atod__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atobf__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __atof6__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+
+/// The same for the six integer widths added for design/release/operators/integers
+/// (`std:op/arraytoi8`, `std:op/arraytoi16`, `std:op/arraytou8`, `std:op/arraytou16`,
+/// `std:op/arraytou32`, `std:op/arraytou64`): the target element type is the result's.
+slot_t __array_to_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
