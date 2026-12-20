@@ -4561,6 +4561,8 @@ fa4ad0c26c957851 ok test/cases/modules/rules/same_module_pass.cml
 63c0f6125bf45721 ok test/cases/modules/rules/saturate_imports_str.cml
 b6609688449ad9be ok test/cases/modules/rules/saturate_loop_unread_state.cml
 d68fc8ad0ccbe86d ok test/cases/modules/rules/saturate_outer_operand.cml
+d6623d2a4d1ff5cf ok test/cases/modules/rules/saturate_rhs_rules.cml
+69fb16da471a4b6c ok test/cases/modules/rules/saturate_rhs_target.cml
 e67550969f23678c ok test/cases/modules/rules/scalar_counts.cml
 53b92c5c3490c334 ok test/cases/modules/rules/schedule_target.cml
 4a11c301f0339d5e ok test/cases/modules/rules/schedulers.cml

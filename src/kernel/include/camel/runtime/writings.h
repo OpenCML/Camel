@@ -235,7 +235,9 @@ GraphWritings graphWritings(
 /// choice is the bottom-up tree cost `extract` has always used; the shared-cost improvement then
 /// visits the values with several writings in canonical order and keeps a change only when the
 /// graph total decreases, so the chosen writings and the graph total are one answer read from one
-/// place, never guessed a second time.
+/// place, never guessed a second time. A writing that reads its own value is never chosen: the
+/// extraction design has a writing cost more than every value it reads, so the writing of a value
+/// does not read that value, and neither the tree cost nor the graph total may take one.
 struct WritingChoice {
     /// Per node slot, the root of the class the node is a writing of (kInvalidNodeRef: no such
     /// node alive).

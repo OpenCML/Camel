@@ -264,6 +264,20 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
         }
     }
     if (!values.empty()) {
+        // A writing that reads its own value is not a candidate: extraction's design has a writing
+        // cost more than every value it reads, so the writing of a value never reads that value
+        // (`docs/design/release/internals/rewrite.cn.md`, extraction). The tree cost above keeps it
+        // (the cost of such a writing includes the value it would replace), and the graph-total
+        // search must not give it up: choosing it would make the extraction fold a class whose
+        // chosen writing reads it back, which leaves that class unfolded.
+        const auto readsOwnValue = [&](gc_node_ref_t member, gc_node_ref_t value) {
+            for (gc_node_ref_t input : choiceInputsOf(draft_, member)) {
+                if (choice.classOf[input] == value) {
+                    return true;
+                }
+            }
+            return false;
+        };
         double currentTotal = selectChoice(choice, false).totalCost;
         for (size_t round = 0; round < slots; ++round) {
             bool changedThisRound = false;
@@ -273,7 +287,7 @@ DraftWritings::choiceByCost(const CostModel &model, camel::core::context::Contex
                 double bestTotal            = currentTotal;
                 gc_node_ref_t bestWriting   = current;
                 for (gc_node_ref_t member : members) {
-                    if (member == current) {
+                    if (member == current || readsOwnValue(member, value)) {
                         continue;
                     }
                     chosen[value]        = member;
@@ -430,6 +444,20 @@ DraftWritings::extract(const CostModel &model, camel::core::context::Context *co
                 for (const auto &[from, to] : moved) {
                     draft_.noteValueMoved(from, to);
                 }
+            }
+        }
+    }
+    // A step the cycle check put back keeps the node and the inputs it read whether or not the
+    // selection reached them: erasing one of those inputs would leave the kept writing with an
+    // input the graph does not have, or with a wait on nothing. Close the kept set over the three
+    // input kinds the selection follows, so the kept part of the graph is whole.
+    for (std::vector<gc_node_ref_t> pending(keptByRollback.begin(), keptByRollback.end());
+         !pending.empty();) {
+        const gc_node_ref_t node = pending.back();
+        pending.pop_back();
+        for (gc_node_ref_t input : choiceInputsOf(draft_, node)) {
+            if (keptByRollback.insert(input).second) {
+                pending.push_back(input);
             }
         }
     }
