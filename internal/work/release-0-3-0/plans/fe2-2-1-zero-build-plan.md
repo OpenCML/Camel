@@ -31,16 +31,16 @@
   - 副本由声明模块 Tree 的 `typedBodySource` 检查器克隆与检查（`type_checker.cpp:1433–1466` 的 `Tree::of(func) != &tree` 检查；GIR 侧 `builder_generics.cpp:3171–3179`）；
   - 跨模块：模板声明在非入口模块、由导入方调用时，副本与记录仍在**声明模块**树/检查器下。
 - ②-2 不再有“等 clone 实现”的前置；Q2 的“只克隆被请求实例、按（模板,实例键）缓存、同一实例只克隆一次”在 ②-1 即可在现有需求路径上读计数（见 §4），②-2 再做“由类型检查发起请求”的切换。
-- 计划页风险 4（第 199 行）的“实例树/模块上下文若 ②-1 不按 Q2=A 会返工”要改写：这两项已在；剩余风险只是**键/表归属**与**typed 记录可见性**（副本类型在检查器私有 overlay，不在 `tree.typed()`，见 §2-G3），不是克隆或上下文切换。
+- 计划页风险 4（第 199 行）的“实例树/模块上下文若 ②-1 不按 Q2=A 会返工”要改写：这两项已在；剩余风险只是**键/表归属**与**记录读取路径**（副本记录按实际写进 `tree.typed()` 的副本 id，②-1 不搬；建图器经 `InstanceTable` 访问器读，见 §2-G3/§5-6），不是克隆或上下文切换。
 
 ### 1.2 P2：`TypedBodySource`/`TypeChecker::instanceFunction` 已在尖上（`f7c46e2908`）
 
 **证据**
 - 接口：`gct/typed_tree.h:196–208`（`TypedBodySource`，注释：实例体副本归检查器所有、builder 读副本）；`tree.h:502–503,550`（`typedBodySource` 存取）；`typecheck/type_checker.h:35,49–54`（类与覆盖的 `instanceFunction`）。
-- 实现：`typecheck/type_checker.cpp:1429–1466`；`:1437` 要求 `Tree::of(func) == &tree`；`:1447` `tree.clone(func)`；`:1440–1442` 按 key 查缓存；`:1451–1458` `PrivateInstanceGuard` + `walkFunctionBody(copy, funcType, …, copy)`；`:1429–1432` 注释（类型留私有 overlay、只把选中的 operator 身份写回副本树记录）、`:545–593`（record 写入）、`:346`（`overlay_`）；`:5140,5145` 构造/析构设/清 `tree.typedBodySource`。
+- 实现：`typecheck/type_checker.cpp:1429–1466`；`:1437` 要求 `Tree::of(func) == &tree`；`:1447` `tree.clone(func)`；`:1440–1442` 按 key 查缓存；`:1451–1458` `PrivateInstanceGuard` + `walkFunctionBody(copy, funcType, …, copy)`；`:1429–1432` 注释称“类型留私有 overlay、只把选中的 operator 身份写回副本树记录”；按实际 `PrivateInstanceGuard` 置 `overlayDepth_=0`、`writableRecord` 写 `tree.typed()`（步 0 探针证）、`:545–593`（record 写入）、`:346`（`overlay_`）；`:5152,5157` 构造/析构设/清 `tree.typedBodySource`。
 - GIR 调用：`builder_generics.cpp:3148–3163` 键、`:3165–3181` 找声明树 source、`:3662–3664` 实例体；`builder_when.cpp:941–944,1914–1916`（when 谓词实例）。
 - 已在 5e：`5e` 的 `typed_tree.h:141,146`、`type_checker.cpp:286,1299,1313`、`builder_generics.cpp:3148–3181`；`f7c46e2908` 为 5e 祖先（退出码 0）。
-- 机制要点：副本**就在声明树里**（不是另一棵树），实例类型留在检查器私有 overlay；GIR 取副本后在自己的图构建上下文（`currGraph_`/module/scope 切换）里降下。**没有“切换检查器上下文”这一步**——选择即 `Tree::of(func)->typedBodySource()`。
+- 机制要点：副本**就在声明树里**（不是另一棵树）；按实际，副本 type/expected/selected 写进 `tree.typed()` 的副本 id（`PrivateInstanceGuard` 置 `overlayDepth_=0`；步 0 探针证），②-1 不搬；GIR 取副本后在自己的图构建上下文（`currGraph_`/module/scope 切换）里降下。**没有“切换检查器上下文”这一步**——选择即 `Tree::of(func)->typedBodySource()`。
 
 **对 ② 分票的影响**
 - ②-1 的 (c) 从“实现实例克隆/上下文”改为“**核对 + 收口**”：
@@ -98,7 +98,7 @@
 - GIR 实例状态：`GenericTemplate::instances`/`openInstances`（`builder_types.h:159,161`；push `builder_generics.cpp:3603`）；`instantiateGeneric` 按 bindings/constas 区间匹配（:3261–3301）；`ProgramState::GenericInstanceRecord`（`builder.h:5353–5372`）与 `genericInstances_`（:5373），填充 `builder_generics.cpp:3578–3600`，读于 `program.cpp:2977–2986,3137–3166`。
 - 清单键：`instanceKeyOf`（`program.cpp:2719–2746`；原 `row.module` 由 `identityOfModule` :3142 / :2886 = `Context::moduleIdentity`，builtin 为 `@builtin/<name>`；`context.cpp:975–`）；字段：`module`、`templateQualifiedName`、`templateSignature`、`templateOverload`、typeArgs、constArgs、`"instance"`，长度前缀。**这是已有的规范键**，`typedInstanceKey` 是唯一异常点。
 - 身份字段来源：`Template` 的模块、限定名（`templateNamespaceOf`/`templateBaseNameOf`/`templateQualifiedNameOf`，`builder_generics.cpp:83–101`）、声明签名（`funcType->toString()`）、重载序号（`overload`，`builder_types.h:132–136`）；typeArgs/constArgs 由 `instanceTypeArgs`/`instanceConstArgs`（`builder_generics.cpp:3340–3357`）按声明顺序取文本；extents 派生、不入键（:3363–3364）。
-- 缺失：声明侧 `InstanceKey`/单编码器；全程序 `InstanceTable`/`InstanceRecord`；`typedInstanceKey` 的指针键；副本类型记录仍在检查器私有 overlay（`type_checker.cpp:346` `overlay_`，按 `(tree,id)` 存），不在 `tree.typed()`——Q2=A 的“记录”在 ②-1 只能先到“表记录 + 检查器查询”，发布进 `tree.typed()` 归 ②-3/②-5。
+- 缺失：声明侧 `InstanceKey`/单编码器；全程序 `InstanceTable`/`InstanceRecord`；`typedInstanceKey` 的指针键；副本记录的读取路径未收口——按实际，副本 type/expected/selected 写在 `tree.typed()` 的副本 id（`PrivateInstanceGuard` 置 `overlayDepth_=0` → `writableRecord` 写树；`overlay_` 只用于 `overlayDepth_>0` 的走法；步 0 探针证）；Q2=A 的“记录”在 ②-1 = 表记录 + 副本自身记录；建图器经 `InstanceTable` 访问器读（Shape A）；迁 overlay/发布归 ②-3/②-5。
 
 **②-1 目标**
 - `InstanceKey`（字段/编码同 `instanceKeyOf`，单一编码函数）；`InstanceRecord`（模板身份/键/绑定/函数型/副本/树/id/状态）；`InstanceTable`（全程序，`find(key)`、`request`、`findByBody(tree,id)`、计数）。类型在 `typecheck/generics.h`，不依赖 `gir::Builder`。
@@ -249,7 +249,7 @@ struct GenericsState {
   - 首次：`tree.clone(func)`（现有 :1447）→ `walkFunctionBody`（现有 :1451–1458）→ 写记录（`body/tree/id/instanceType/bindings/state=Checked`）、`clone++`；命中：`cache_hit++`、返已有副本；`Tree::idOf(body)` 由检查器在克隆后填；
   - 键规范化后，同一声明模块下跨入口调用同一（模板,实参）命中同一副本；当前指针键在单次构建内等价，缓存命中集合不变（验收比计数）。
 - `TypedBodySource::instanceFunction` 签名（`typed_tree.h:196–208`、`type_checker.h:49–54`）在 ②-1 **保持不变**（key 内容变规范）；结构化 constas/extents/请求者如模型需要，②-2 再加 `InstanceRequest`；这样 GIR 的 3 处调用（`builder_generics.cpp:3662–3664`、`builder_when.cpp:941–944,1914–1916`）只改键的生成，不改接口。
-- 模块上下文：不改；核对（见 §3.1/§4）。副本类型仍在检查器私有 overlay（`type_checker.cpp:346`，按 `(tree,id)`），`tree.typed()` 只有选中的 operator 身份；**不在 ②-1 把副本类型发布进 `tree.typed()`**（走 `tree.typed()` 的 GIR 读点是 ②-5 的对象）；`InstanceRecord` 提供 `body/tree/id` 与检查器查询（`instanceTyped(record, node)` 或按 `findByBody` + 检查器 overlay 读取）。
+- 模块上下文：不改；核对（见 §3.1/§4）。副本记录按实际写在 `tree.typed()` 的副本 id（type/expected/selected）；**②-1 不搬记录位置（不搬 overlay）**；建图器经 `InstanceRecord`/`InstanceTable` 访问器读该副本记录（D-1220-96 ②、Lead Shape A；D-1220-72 四条计划探针绿）；`InstanceRecord` 提供 `body/tree/id` 与访问器（`instanceTyped(record, node)`；②-1 读副本树，②-3/②-5 搬 overlay/发布时只换访问器实现、调用点不动）。
 - GIR `GenericInstanceRecord`/`genericInstances_`/`instanceKeyOf` 调用（`program.cpp:3137–3166`）在 ②-1 保留；但 `instanceKeyOf` 与类型检查表共用编码器；验收比对同一次构建里清单 `row.key` 与表键一致。
 - 文件：`typecheck/generics.h/.cpp`（新）、`type_checker.h/.cpp`、`typed_tree.h`（只读核对/若需注释）、`tree.h/.cpp`（不改）、`module_source.cpp`、`builder.h`（`ProgramState`、访问器、`typedInstanceKey` 声明注释）、`builder_generics.cpp`（键）、`program.cpp`（键编码共享）、`gir/builder_types.h`（`GenericTemplate::decl` 来自步 1）。
 
@@ -280,6 +280,7 @@ struct GenericsState {
   - `test/plans/feat/compile/generics.plan.toml`、`generics_rank_zero`、`generic_head`、`generic_join`；
   - `test/plans/feat/consistency/generic_values.plan.toml`；
   - 模板导出/读取受影响：`feat/compile/module_imports`、`module_operators`、`module_root`、`module_load`、`module_cache_readback`、`modules_213`、`operators`、`when`、`when_import`、`when_overloads`、`when_arity`、`with_arguments`、`with_defaults`、`with_overloads`、`rest_params`、`rulesets`、`rules_angle_args`、`namespace_rules`、`feat/consistency/operator_overloads`；
+  - 身份到达建图器（D-1220-72）四条计划必须绿并在 §4.2 点名：`feat/compile/when`（`when.when.user_predicate_has_field`、`…_has_field_false`）与 `feat/compile/static_expansion`（`static_call_generic.fvm`、`static_accumulate`）；
   - 门槛：整个 `feat` fast 层（与基线同口径）。
 - 判据：快照**无差异**；0 新红、0 崩溃、0 超时；已知红保持原编号（计划页基线读数口径）。
 
@@ -296,6 +297,7 @@ struct GenericsState {
 | 键一致 | 同一次构建：实例表键与 GIR 清单 `InstanceRow.key` 逐条相等；清单键与 ②-1 前构建**字节相同**（两次不同工作目录/进程构建键集合相同，验证无指针/构建顺序） |
 | 候选去重 | 名字行与新源对同一泛型声明：`sameCandidate` 去重后每个声明恰 1 个候选（计数比对） |
 | 模板映射 | 顶层每个 `Template` 有对应 GIR `GenericTemplate`/桥项；嵌套模板桥项数 = 嵌套注册数；`Template` 字段与 GIR 注册时计算值一致（不一致计数，期望 0） |
+| `gir.instances.table_reads` / D-1220-72 四条计划 | 实例体读点的记录读取经 `InstanceTable` 访问器 > 0；非实例体读点仍走树、计数不变；四条身份计划探针绿 |
 
 ### 4.3 结构/卫生/构建
 - 1 次 Release；构建日志按既有读法；`out` 工作树 `porcelain 0`（构建后无未跟踪/改动产物）。
@@ -308,8 +310,8 @@ struct GenericsState {
 - 条件① 只克隆被请求实例：读数“无请求不克隆”“请求数=克隆数”。
 - 条件② 按（模板,实例键）缓存：`InstanceTable` 主键；旧 `instanceFunctions_` 删除，无双缓存。
 - 条件③ 同一实例只克隆一次：同键第二次命中；跨模块由 `find` 先查。
-- **不**在 ②-1 实现：由类型检查发起实例（②-2）、失败缓存/调用链/诊断（②-3）、GIR 读表与清单改声明侧（②-5）。
-- **不在 ②-1 完成**：副本类型记录进 `tree.typed()`（仍在检查器 overlay；②-3/②-5 决定发布；见 §5 待裁点 6）。
+- **不**在 ②-1 实现：由类型检查发起实例（②-2）、失败缓存/调用链/诊断（②-3）、GIR 改读表类型/清单改声明侧（②-5）；**②-1 做**：建图器经 `InstanceTable` 访问器读实例记录（Shape A，D-1220-72 四条计划探针绿）。
+- **不在 ②-1 完成**：副本记录的搬迁/重新发布（②-1 不搬：记录留在 `tree.typed()` 副本 id；②-3/②-5 决定是否迁 overlay/发布；见 §5 待裁点 6）。
 
 ---
 
@@ -322,7 +324,7 @@ struct GenericsState {
 | 3 | 候选源 ②-1 是否连**普通导入 Camel 函数/原生/算子**一起切出 GIR？ | **否，只切泛型函数**；其余经组合归现有适配器/T3，计数、明列 | Q3 明写“至少泛型函数；原语/算子仍按 T3”；普通函数候选要从行声明+`funcNode`+退出型重建，属 T2/T3 候选契约，超出 ②-1；若 Lead 要，需另裁并加票。 |
 | 4 | `InstanceTable` 放哪？ | **`ProgramState` 暂持 `unique_ptr<typecheck::GenericsState>`（含 `InstanceTable` + 模板按节点查）**，型归 typecheck；②-5 随声明侧程序表迁走 | 不能给 kernel `Context` 加字段（内核不为一个库加字段）；静态全局不可。 |
 | 5 | ②-1 是否**替换** `TypeChecker::instanceFunctions_` 并**共用**清单键编码器？ | **是**：删旧缓存、表接管；`encodeInstanceKey` 同供清单/实例表；清单键字节不变 | 避免两份副本缓存与两套键；`instanceKeyOf` 已正确，搬成共享函数风险小。 |
-| 6 | 副本类型记录（Q2=A 的“记录”）②-1 是否要进 `tree.typed()`？ | **否**：留在检查器私有 overlay；记录给 `body/tree/id` + 函数型，检查器按 `(tree,id)` 查询；发布进 `tree.typed()` 归 ②-3/②-5 | 进 `tree.typed()` 会碰 GIR 读旁表的口径与 overlay/树双写不变量（计划页 Q2 的“一个节点一处记录”），属 ②-3/②-5；②-1 做会把风险提前且无消费者。 |
+| 6 | 副本记录的读取路径（Q2=A 的“记录”）②-1 怎么定？ | **Shape A（Lead 裁）**：②-1 不搬记录——按实际在 `tree.typed()` 副本 id（步 0 探针证）；`InstanceRecord` 给 `body/tree/id` + 访问器；3 个实例入口由表取记录设“当前实例”，3 个读口经表访问器读；非实例体照旧；D-1220-72 四条计划探针绿；迁 overlay/发布归 ②-3/②-5（只换访问器、调用点不动） | 旧表述“留 overlay”与代码不符（探针证）；计划页 L66 同改。B 方案（②-1 就搬 overlay）再 +150–350 行、const_eval/静态路径风险，不值当；“可留”是许可不是必须。 |
 | 7 | 键的模块字段用 `Context::moduleIdentity`（构建主机路径）还是机器无关身份？ | **沿用现有清单口径**（`identityOfModule`/`moduleIdentity`；builtin `@builtin/<name>`） | ②-1 不改缓存/模块身份语义；跨机器缓存可移植性是更大的缓存/模块身份决定，不属 ②-1（计划页风险 5 的“无指针/顺序”已满足）。若决策者要求机器无关，需另裁。 |
 
 > 以上各有“问题+默认+备选”；未裁前按默认写票与验收，裁后只改对应步，不影响步 1 的两处写入点与步 3 的键字段。
@@ -338,13 +340,13 @@ struct GenericsState {
 | R3 | `Template` 配对（DECL↔FUNC、序号）与 GIR 注册不一致，模板身份/键漂移 | 同一扫描规则/工厂；`overload`/`qualifiedName`/`funcType` 一致性计数；配对失败不诊断但计数；验收对顶层全部模板比 |
 | R4 | 键规范化改变副本命中集/数量 | 现存指针键只在单次构建内有效；新键同（模板,实参）跨入口/跨模块复用；比 `.clone`/`.cache_hit` 与快照；若出现行为差异，按 Q2 目的归因并记录，不掩 |
 | R5 | 克隆元数据不变量随时间/新元数据漂移（clone 由别人维护） | ②-1 核对项列明所依赖元数据；后续若给节点加元数据需同步 clone（测试/评审项）；不因 ②-1 改 clone |
-| R6 | 检查器私有 overlay 与 `tree.typed()` 的可见性：GIR 若在 ②-1 之后读副本类型，只能经检查器；消费方（②-5）没接好会读不到 | ②-1 记录只承诺 `body/tree/id` + 函数型；在 §5-6 明确发布归 ②-3/②-5；验收只读现有 GIR 路径（不读表类型） |
+| R6 | 副本记录读取路径（D-1220-96 ②、Lead Shape A）：建图器必须经 `InstanceTable`/`InstanceRecord` 访问器读；②-1 访问器读实际所在的 `tree.typed()` 副本 id；非实例体仍直读树 | ②-1 记录给 `body/tree/id` + 访问器；3 个实例入口设“当前实例”；**验收=经表访问器读 + D-1220-72 四条计划探针绿**；迁 overlay/发布归 ②-3/②-5（只换访问器） |
 | R7 | T3 并行：候选接口/`ResolveEnv`/算子路径改动冲突 | 只加 `templateDecl` 与 `ResolveEnv` 模板查询；不改编排/算子；组合而非重构；与 T3 对表合 |
 | R8 | 表/记录的模块/树寿命（模块卸载而程序存活） | 现状模块前端/树随 Context 存活（`module_source.cpp:77–96`）；`ProgramState` 与程序同寿；验收做跨模块用例；若存在卸载路径，②-2 起把记录改弱引用/键查找 |
 | R9 | 规则/事实模板被误切（若某规则侧名字进了导出载荷） | 核对导出写入点只有两处；若有规则侧 `Template` 载荷落入，桥仍可读但**不切**其规则表/候选；明列归 ④-2；读点 grep 确认 |
 | R10 | 嵌套泛型模板的 `Template` 字段不全（`outerBindings`/限定名） | ②-1 仅在注册时建最小字段；不用于导出/候选；②-2 需时补；一致性计数监控 |
 
-**估算**：②-1 仍为 1 票、1 次 Release。代码量粗估 800–1200 行（新头/候选源/表约 400–600，改点约 400–600），跨约 12–16 个文件；core 预计 0 改。若实施中发现步 3 的表接线超出 1 票预算，**优先保步 1+2 与键编码（表接口+记录骨架），把“表接管副本缓存”的切换留到 ②-2**（届时 ②-2 已自带实例请求，切换更自然）；但 `typedInstanceKey` 指针键必须在 ②-1 换掉，不能把指针键带进 ②-2。② 票数不变（≤6）；②-5 多一项“拆桥 + 清单改读表”。
+**估算**：②-1 仍为 1 票、1 次 Release。代码量粗估 900–1400 行（Shape A，含上下文/访问器/探针；Lead 成交）（新头/候选源/表约 400–600，改点约 400–600），跨约 12–16 个文件；core 预计 0 改。若实施中发现步 3 的表接线超出 1 票预算，**优先保步 1+2 与键编码（表接口+记录骨架），把“表接管副本缓存”的切换留到 ②-2**（届时 ②-2 已自带实例请求，切换更自然）；但 `typedInstanceKey` 指针键必须在 ②-1 换掉，不能把指针键带进 ②-2。② 票数不变（≤6）；②-5 多一项“拆桥 + 清单改读表”。
 
 ---
 
@@ -356,5 +358,5 @@ struct GenericsState {
 4. **§4 表 ②-3 行（第 110 行）**：“按声明模块上下文检查每个实例体”改为“声明模块检查器已在；②-3 补诊断/失败缓存/报告点与已检退出型/旁表发布”。
 5. **§2.2 第 68 行**：引证从 `module_source.cpp:398–404` 改为“写入 `builder_modules.cpp:1687–1697`、`builder_operators.cpp:1037–1050`；core 只认标记（`module_source.cpp:398–404`、`definitions.cpp:448`）”。
 6. **§2.2 第 69 行**：“`appendTemplate`/`appendGraph` 依赖 GIR…”改为“泛型函数候选 ②-1 迁到声明侧 `DeclarationCandidates`；普通图/原生/算子候选经组合留现有适配器/T3（计数、明列）；`appendTemplate` 的 name 路关闭、operator 路归 T3”。
-7. **§7 风险 4（第 199 行）**：“实例树/模块上下文/缓存键”中实例树/模块上下文已在；风险改为“键/表归属、副本类型记录未进 `tree.typed()`（overlay）”须在 ②-1 对齐，否则 ②-3/②-5 返工。
-8. **§2.2 第 66 行**：补一句“②-1 副本类型仍在检查器 overlay，`tree.typed()` 发布归 ②-3/②-5”。
+7. **§7 风险 4（第 199 行）**：“实例树/模块上下文/缓存键”中实例树/模块上下文已在；风险改为“键/表归属、副本记录的读取路径（实际在 `tree.typed()` 副本 id，②-1 不搬；建图器经 InstanceTable 访问器读）”须在 ②-1 对齐，否则 ②-3/②-5 返工。
+8. **§2.2 第 66 行**：补一句“②-1 副本记录按实际在 `tree.typed()` 的副本 id（步 0 探针证），不搬位置；建图器经 `InstanceTable` 访问器读（D-1220-96 ②）；迁 overlay/发布归 ②-3/②-5”。

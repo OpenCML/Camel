@@ -1,9 +1,9 @@
 # FE-2 S3-4 零构建设计（B/R1 口径）：正常走到捕获 / D5 / D3 两条 / #17 复核
 
-> 只读设计页。**不构建、不跑测试、不提交、不建枝、不改任何跟踪文件**；本页在 `D:\Temp`。
+> 只读设计页。**不构建、不跑测试、不提交、不建枝、不改任何跟踪文件**；本页 R1 版已入库，草稿留在 `D:\Temp`。
 > 复点：`origin/integration` = **`6db4e7abbaf27dc744c0dd448b34469e0d0ed563`**（2026-12-20 19:03 复核；docs）。`src/`、`test/` 与 `fe66868a36` 相同；**S4-1/批 49 尚未落点**，落点后重取全部锚点。`type_checker.cpp` blob `a4d7292d9cba10086287344ce9d52a80230666eb`、`captures.cpp` `acaca407656fd0fc43cfa6f47afb7c1dbb6da210`、`typed_tree.h` `00322e133df4b69803545517615ecf3cfee49399`（按 `fe668`，同 `83f6`）；以下源码锚点按这组 blob。
 > **本页是 D-1220-100 后的 R1 版**：S3-4 只做**正常走到**的全部形态 + D5 + 计数 + 点名计划；**未走体/实例体、按需捕获通道、GIR 诊断汇接入一律不做，归 ②**（原则 5.5：泛型函数体在实例化时检查；② Q2：每实例克隆子树及记录；C-1216-280 验收）。旧 D-1220-97 / Lead 批准的 2-Release 方案已被 D-1220-100 覆盖，本页不执行；B 的剩余部分不留成 S3-4 待办。
-> 仓库内 `internal/work/release-0-3-0/plans/fe2-s3-4-zero-build-plan.md` 在 `6db4e7abba` 仍是 full B（524 行）；本 R1 版待下一 docs 批替换（本车道不碰仓库内页）。
+> 仓库内 `internal/work/release-0-3-0/plans/fe2-s3-4-zero-build-plan.md` 在 `6db4e7abba` 时为 full B（524 行）；自 `5de3e0596f` 起仓库内为本 R1 版（505 行）。
 > 本页只做设计与报价；**1 票 1 Release** 的报价待决策者认后才开工。
 
 ## 结论（给决策者先看）
@@ -24,7 +24,7 @@
 | 检查项 | 实测 | 对 S3-4/R1 的含义 |
 |---|---|---|
 | 当前尖 | `6db4e7abba`（19:03 复核；docs）；`src/test` 与 `fe66868a36` 相同；S4-1/批 49 尚未落点 | 代码锚点仍按 `fe668` blob；49 落点后先重取锚点 |
-| 仓库内页 | `internal/work/.../plans/fe2-s3-4-zero-build-plan.md` 在 `6db4e7abba` 是 full B（524 行，与本页旧版同 blob `73bc524189...`） | 本页 R1 版待下一 docs 批替换；本车道不改仓库内页 |
+| 仓库内页 | `6db4e7abba` 时是 full B（524 行，与本页旧版同 blob `73bc524189...`）；R1 版 505 行已入库（`5de3e0596f`） | 本页=仓库内 R1 版；旧 B 页作废 |
 | S3-3 落地 | 类型/绑定/循环/解包/窄化记录已有；`src/compile/src/typecheck/capture_analysis.*` 不存在 | S3-4 新建捕获分析；不复用 builder 的捕获表 |
 | 检查器 D3 | `type_checker.cpp` 仅 `:754` 一处 `SemanticDiag::`（`TupleUnpackingCountMismatch`）；D3 0 | R1 是 D3 第一次由检查器报（仅正常走到） |
 | D5 字段 | `gct/typed_tree.h:83-98`，`BindingRef::captured` 及注释“A use of the declaration from inside a nested function body (S3-4 fills this)”；无写入者、无读者 | R1 填正常走到的该字段；不加字段、不改记录型 |
@@ -499,7 +499,7 @@ D-1220-57 允许多错数量/顺序不同，但不允许单错程序从旧诊断
 
 ## 附：来源与复核
 
-- 决策依据：**D-1220-100**（S3-4 只做 R1；1 票 / 1 次 Release；未走体/实例体与按需捕获、GIR 诊断汇接入归 ②；常驻用例只留 4 个正常走到；S4 前提是 R1 + ②；D4 20 条/#17 不动、D5 只填字段）。旧的 D-1220-97 与 Lead 的 2-Release 批准已被覆盖。D-1220-57 允许多错数量/顺序差异；原则 5.5（`docs/design-principles.cn.md:445`）；② Q2（D-1220-55 Q2=A，`internal/work/release-0-3-0/plans/fe2-2-zero-build-plan.md:25`）；C-1216-280 验收（实例体/未走体捕获检查归 ②）。Lead 的验收修正：`compile/escapes` 是词法、保留；加 `compile/stream` + `compile/state_escape` + `compile/stream_capture`。
+- 决策依据：**D-1220-100**（S3-4 只做 R1；1 票 / 1 次 Release；未走体/实例体与按需捕获、GIR 诊断汇接入归 ②；常驻用例只留 4 个正常走到；S4 前提是 R1 + ②；D4 20 条/#17 不动、D5 只填字段）。旧的 D-1220-97 与 Lead 的 2-Release 批准已被覆盖。D-1220-57 允许多错数量/顺序差异；原则 5.5（`docs/design-principles.cn.md:445`）；② Q2（D-1220-55 Q2=A，`internal/work/release-0-3-0/plans/fe2-2-zero-build-plan.md:25`）；C-1216-280 验收 + ②-3/②-4（实例体/未走体捕获检查归 ②-3/②-4；S4 前提=R1+②-3+②-4 捕获项）。Lead 的验收修正：`compile/escapes` 是词法、保留；加 `compile/stream` + `compile/state_escape` + `compile/stream_capture`。
 - 输入/参照：`D:\Temp\fe2-s3-zero-build-plan.md`（S3 基线，D3/D5 原设计）；`D:\Temp\fe2-s4-review.md`；`D:\Temp\fe2-s4-zero-build-summary.md`；`D:\Temp\c1216-218-d4-table.md`；`D:\Temp\notes-1000-batch.md`；S3-3 落地 `6d46342c58` / develop `55b9d13ce4`；S4-1 实测。
-- 代码复核 @`6db4e7abba`（docs；`src/test` 与 `fe66868a36` 相同）：`type_checker.cpp` blob `a4d7292d9c...`；`captures.cpp` `acaca407...`；`typed_tree.h` `00322e13...`；`capture_analysis.*` 不存在；检查器 `SemanticDiag::` 唯一 `:754`（#17）。仓库内 S3-4 页在 `6db4e7abba` 是 full B（524 行）；本页为 R1 修订，待下一 docs 批替换。
+- 代码复核 @`6db4e7abba`（docs；`src/test` 与 `fe66868a36` 相同）：`type_checker.cpp` blob `a4d7292d9c...`；`captures.cpp` `acaca407...`；`typed_tree.h` `00322e13...`；`capture_analysis.*` 不存在；检查器 `SemanticDiag::` 唯一 `:754`（#17）。仓库内 S3-4 页自 `5de3e0596f` 起为本 R1 版（505 行）；`6db4e7abba` 时为 full B（524 行）。
 - 工作树：`D:\Projects\Camel-wt\fn-values` 是 S4-1 车道；S3-4 新树 `D:\Projects\Camel-wt\s3-4-capture` 等 49 落点后建。未构建、未跑测试、未提交、未建枝、未修改任何跟踪文件；本页仅写 `D:\Temp\fe2-s3-4-zero-build-plan.md`。
