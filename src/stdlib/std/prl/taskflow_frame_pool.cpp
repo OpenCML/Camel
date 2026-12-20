@@ -388,10 +388,7 @@ void TaskflowFramePool::allocateChunk(GraphArena &arena, size_t minFrameCount) {
         auto *frame =
             new (slot) Frame(arena.runtimeLayout, arena.staticArea, arena.runtimeDataType);
 #ifndef NDEBUG
-        std::fill_n(
-            frame->slotBase(),
-            arena.runtimeDataType->size(),
-            camel::core::mm::kDebugUninitializedSlot);
+        frame->fillUninitializedSlotsForDebug();
 #endif
         clearGcSlots(frame);
         arena.freeFrames.push_back(frame);
@@ -445,12 +442,10 @@ Frame *TaskflowFramePool::acquire(const camel::runtime::FrameLayout *layout) {
                 static_cast<const void *>(frame->frameLayout()),
                 static_cast<const void *>(layout)));
 #ifndef NDEBUG
-        std::fill_n(
-            frame->slotBase(),
-            local.arena->runtimeDataType->size(),
-            camel::core::mm::kDebugUninitializedSlot);
+        frame->fillUninitializedSlotsForDebug();
 #endif
         clearGcSlots(frame);
+        frame->initializeLoopRounds();
         setActive(frame, true);
         // The mark above is not under the arena's lock, and the drop's scan is: a mark that lands
         // after that scan would leave the arena dropped with this frame -- and the graph the frame
