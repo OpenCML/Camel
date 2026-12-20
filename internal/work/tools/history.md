@@ -1083,3 +1083,7 @@ branches 从 `lane/D-1207-628-spelling-after-protocol-prefix` 改成 `fsh-dev`�
 ## 2026-12-16 16:35 协调者：从 backlog 收第二批工具卡
 
 `C-1204-160`、`C-1204-162`、`C-1204-165`、`C-1204-191`、`C-1204-211`、`C-1204-213`、`C-1204-217` 移入 [worklist-from-backlog.md](worklist-from-backlog.md)。核对：`moved-entries.json` 仍指向已删的 `test/plans/probe/` 计划，14 条改名仍未登记；红表比对仍不按该表归一化；`[SUMMARY]` 的求和式未写进 `docs/test-plans.md`；`ShapePositionConst` 仍不在 `docs/diagnostics.md`；`-Wswitch-enum` 的站点仍在。移入时原日期、来源、内容与判据原样保留。
+
+## 2026-12-21 03:14 协调者：C-1216-305 修复归位（决策者）
+
+`$StackTrace`（PowerShell 自动变量=最近一次错误的栈）与开关 `-StackTrace` 同名：运行里捕获过一次错误后 `if ($StackTrace)` 成真，晋级与普通读数被悄悄建成诊断构型（`CAMEL_STACK_TRACE=1`、options `eefbbca0ff79`）——311/312/313 的 promotion、C-302 的 Release、C-301/C-303 的 Debug 均中。决策者修在 fsh-dev `963a2574a4`（开关拼写不变、`-StackTrace` 为别名；变量改 `$DiagnosticStackTrace`；三处读法跟着改；本机同形状探针验过 catch 后不传=False/传=True）。随批 62 带进 integration；批 62 后下一趟晋级为 plain Release，交回须核 build-info options 不再 `CAMEL_STACK_TRACE=1` 并报 hostname。进 integration 前各车道起构建仍须先核 run.sh `CAMEL_STACK_TRACE='0'`。
