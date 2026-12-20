@@ -66,7 +66,7 @@ slot_t __process_user_name__(ArgsView &with, ArgsView &norm, Context &ctx) {
 #endif
     return makeOkAt(
         std::source_location::current(),
-        toSlot(checkedString(username, mm::autoSpace(), "process.user_name")),
+        toSlot(checkedString(username, camel::rt::detail::valueAllocator(), "process.user_name")),
         resultType);
 }
 

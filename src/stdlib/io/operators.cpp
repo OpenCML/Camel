@@ -221,7 +221,8 @@ slot_t __io_input__(ArgsView &with, ArgsView &norm, Context &) {
     camel::utils::writeStdout(norm.get<String *>(0)->view(), true);
     std::string line;
     std::getline(std::cin, line);
-    return toSlot(camel::core::rtdata::checkedString(line, mm::autoSpace(), "input"));
+    return toSlot(
+        camel::core::rtdata::checkedString(line, camel::rt::detail::valueAllocator(), "input"));
 }
 
 slot_t __io_has_input__(ArgsView &with, ArgsView &norm, Context &) {
@@ -239,7 +240,7 @@ slot_t __io_get_chars__(ArgsView &with, ArgsView &norm, Context &) {
     }
     return toSlot(checkedString(
         Terminal::readInput(static_cast<int>(maxChars)),
-        mm::autoSpace(),
+        camel::rt::detail::valueAllocator(),
         "io.get_chars"));
 }
 

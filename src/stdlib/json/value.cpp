@@ -101,47 +101,78 @@ JsonValue *JsonValue::create(Kind kind, slot_t payload, mm::IAllocator &allocato
 }
 
 JsonValue *JsonValue::fromJson(const nlohmann::json &document) {
-    mm::IAllocator &space = mm::autoSpace();
+    mm::IAllocator &space = camel::rt::detail::valueAllocator();
     if (document.is_null()) {
-        return create(Kind::Null, NullSlot, space);
+        return createAt(std::source_location::current(), Kind::Null, NullSlot, space);
     }
     if (document.is_boolean()) {
-        return create(Kind::Bool, toSlot<Bool>(document.get<bool>()), space);
+        return createAt(
+            std::source_location::current(),
+            Kind::Bool,
+            toSlot<Bool>(document.get<bool>()),
+            space);
     }
     if (document.is_number_unsigned() && document.get<uint64_t>() > INT64_MAX) {
-        return create(Kind::Float, toSlot<Float64>(document.get<Float64>()), space);
+        return createAt(
+            std::source_location::current(),
+            Kind::Float,
+            toSlot<Float64>(document.get<Float64>()),
+            space);
     }
     if (document.is_number_integer()) {
-        return create(Kind::Int, toSlot<Int64>(document.get<Int64>()), space);
+        return createAt(
+            std::source_location::current(),
+            Kind::Int,
+            toSlot<Int64>(document.get<Int64>()),
+            space);
     }
     if (document.is_number()) {
-        return create(Kind::Float, toSlot<Float64>(document.get<Float64>()), space);
+        return createAt(
+            std::source_location::current(),
+            Kind::Float,
+            toSlot<Float64>(document.get<Float64>()),
+            space);
     }
     if (document.is_string()) {
-        return create(Kind::String, toSlot(String::from(document.get<std::string>(), space)), space);
+        return createAt(
+            std::source_location::current(),
+            Kind::String,
+            toSlot(
+                String::fromAt(
+                    std::source_location::current(),
+                    document.get<std::string>(),
+                    space)),
+            space);
     }
     if (document.is_array()) {
         // Every object here is created in this call: typed stores, no safepoint in between.
-        Array *elements = Array::create(space, document.size());
+        Array *elements = Array::createAt(std::source_location::current(), space, document.size());
         for (size_t i = 0; i < document.size(); ++i) {
             elements->set<Object *>(i, fromJson(document[i]), jsonArrayType());
         }
-        return create(Kind::Array, toSlot(elements), space);
+        return createAt(std::source_location::current(), Kind::Array, toSlot(elements), space);
     }
     // An object: its members as the items of a Map<string, Json>, built the way `as` builds
     // a map (one sort; of two equal keys the later one is kept).
     MapType *objectType   = jsonObjectType();
     TupleType *itemType   = objectType->itemType();
     ArrayType *sourceType = objectType->sourceArrayType();
-    Array *items          = Array::create(space, document.size());
+    Array *items = Array::createAt(std::source_location::current(), space, document.size());
     size_t index          = 0;
     for (const auto &[name, member] : document.items()) {
-        ::Tuple *item = ::Tuple::create(2, space);
-        item->set<Object *>(0, String::from(name, space), itemType);
+        ::Tuple *item = ::Tuple::createAt(std::source_location::current(), 2, space);
+        item->set<Object *>(
+            0,
+            String::fromAt(std::source_location::current(), name, space),
+            itemType);
         item->set<Object *>(1, fromJson(member), itemType);
         items->set<Object *>(index++, item, sourceType);
     }
-    return create(Kind::Object, toSlot(table::fromArray(items, objectType)), space);
+    return createAt(
+        std::source_location::current(),
+        Kind::Object,
+        toSlot(table::fromArray(items, objectType)),
+        space);
 }
 
 nlohmann::json JsonValue::toJson() const {
@@ -235,7 +266,7 @@ Object *JsonValue::clone(mm::IAllocator &allocator, const Type *type, bool deep)
     if (deep && payloadType != nullptr && payloadType->isGCTraced()) {
         payload = toSlot(Object::clone(fromSlot<Object *>(payload_), allocator, payloadType, true));
     }
-    return create(kind_, payload, allocator);
+    return createAt(std::source_location::current(), kind_, payload, allocator);
 }
 
 namespace {

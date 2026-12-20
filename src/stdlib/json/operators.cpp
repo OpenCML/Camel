@@ -301,13 +301,20 @@ bool jsonToTyped(const json &j, Type *type, const std::string &path, slot_t &out
     case TypeCode::String:
         if (!j.is_string())
             return mismatch("a string");
-        out = toSlot(String::from(j.get<std::string>(), mm::autoSpace()));
+        out = toSlot(
+            String::fromAt(
+                std::source_location::current(),
+                j.get<std::string>(),
+                camel::rt::detail::valueAllocator()));
         return true;
     case TypeCode::Array: {
         if (!j.is_array())
             return mismatch("an array");
         auto *arrayType = static_cast<ArrayType *>(type);
-        Array *arr      = Array::create(mm::autoSpace(), j.size());
+        Array *arr      = Array::createAt(
+            std::source_location::current(),
+            camel::rt::detail::valueAllocator(),
+            j.size());
         for (size_t i = 0; i < j.size(); ++i) {
             slot_t elem = NullSlot;
             if (!jsonToTyped(j[i], arrayType->elemType(), path + "[" + std::to_string(i) + "]", elem, error))
@@ -334,7 +341,10 @@ bool jsonToTyped(const json &j, Type *type, const std::string &path, slot_t &out
             break;
         if (!j.is_array() || j.size() != tupleType->size())
             return mismatch("an array of " + std::to_string(tupleType->size()) + " element(s)");
-        Tuple *tuple = Tuple::create(tupleType->size(), mm::autoSpace());
+        Tuple *tuple = Tuple::createAt(
+            std::source_location::current(),
+            tupleType->size(),
+            camel::rt::detail::valueAllocator());
         for (size_t i = 0; i < tupleType->size(); ++i) {
             slot_t elem = NullSlot;
             if (!jsonToTyped(j[i], tupleType->typeAt(i), path + "[" + std::to_string(i) + "]", elem, error))
@@ -348,7 +358,10 @@ bool jsonToTyped(const json &j, Type *type, const std::string &path, slot_t &out
         auto *structType = static_cast<StructType *>(type);
         if (!j.is_object())
             return mismatch("an object");
-        Struct *st = Struct::create(structType->size(), mm::autoSpace());
+        Struct *st = Struct::createAt(
+            std::source_location::current(),
+            structType->size(),
+            camel::rt::detail::valueAllocator());
         for (size_t i = 0; i < structType->size(); ++i) {
             const std::string name(structType->fieldName(i));
             const auto member = j.find(name);
@@ -394,14 +407,26 @@ bool jsonToTyped(const json &j, Type *type, const std::string &path, slot_t &out
                 return mismatch("an object");
             const auto *mapType  = static_cast<const MapType *>(coll);
             TupleType *itemType  = mapType->itemType();
-            Array *entries       = Array::create(mm::autoSpace(), j.size());
+            Array *entries       = Array::createAt(
+                std::source_location::current(),
+                camel::rt::detail::valueAllocator(),
+                j.size());
             size_t index         = 0;
             for (auto &[name, value] : j.items()) {
                 slot_t decoded = NullSlot;
                 if (!jsonToTyped(value, mapType->valueType(), path + "." + name, decoded, error))
                     return false;
-                Tuple *entry = Tuple::create(2, mm::autoSpace());
-                entry->set<Object *>(0, String::from(name, mm::autoSpace()), itemType);
+                Tuple *entry = Tuple::createAt(
+                    std::source_location::current(),
+                    2,
+                    camel::rt::detail::valueAllocator());
+                entry->set<Object *>(
+                    0,
+                    String::fromAt(
+                        std::source_location::current(),
+                        name,
+                        camel::rt::detail::valueAllocator()),
+                    itemType);
                 entry->set<slot_t>(1, decoded, itemType);
                 entries->set<Object *>(index++, entry, sourceType);
             }
@@ -444,7 +469,8 @@ slot_t __json_encode__(ArgsView &with, ArgsView &norm, Context &ctx) {
         }
     }
     std::string out = indent >= 0 ? opt->dump(indent, ' ') : opt->dump();
-    return toSlot(String::from(out, mm::autoSpace()));
+    return toSlot(
+        String::fromAt(std::source_location::current(), out, camel::rt::detail::valueAllocator()));
 }
 
 // decode(text): a `Json!`. Text that is not JSON is an error value `JsonParseError`, and a
@@ -655,7 +681,11 @@ slot_t __json_kind__(ArgsView &, ArgsView &norm, Context &) {
             args,
             runtimeDiagMessage(RuntimeDiag::InvalidArgument, args));
     }
-    return toSlot(String::from(JsonValue::kindName(value->kind()), mm::autoSpace()));
+    return toSlot(
+        String::fromAt(
+            std::source_location::current(),
+            JsonValue::kindName(value->kind()),
+            camel::rt::detail::valueAllocator()));
 }
 
 slot_t __json_as_bool__(ArgsView &, ArgsView &norm, Context &) {

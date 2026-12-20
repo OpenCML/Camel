@@ -33,7 +33,7 @@ slot_t __env_get_env__(ArgsView &with, ArgsView &norm, Context &ctx) {
         return NullSlot;
     return makeSomeAt(
         std::source_location::current(),
-        toSlot(checkedString(*val, mm::autoSpace(), "env.get_env")),
+        toSlot(checkedString(*val, camel::rt::detail::valueAllocator(), "env.get_env")),
         resultType);
 }
 
@@ -52,7 +52,10 @@ slot_t __env_get_cwd__(ArgsView &with, ArgsView &norm, Context &ctx) {
     }
     return makeOkAt(
         std::source_location::current(),
-        toSlot(checkedString(camel::utils::pathToUtf8(cwd), mm::autoSpace(), "env.get_cwd")),
+        toSlot(checkedString(
+            camel::utils::pathToUtf8(cwd),
+            camel::rt::detail::valueAllocator(),
+            "env.get_cwd")),
         resultType);
 }
 
