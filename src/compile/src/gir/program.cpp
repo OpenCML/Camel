@@ -3150,6 +3150,15 @@ void Builder::fillUnitManifest(ModuleUnit &unit) {
             row.requesters.push_back(row.ownerModule);
         }
         row.key = manifestInstanceKeyOf(row);
+        // Key consistency: the manifest row's key is the declaration side's key, and the instance
+        // table holds the checked copy's record under exactly this text. A row with no record
+        // under its key would mean the two sides spell one instance differently.
+        if (camel::compile::typecheck::GenericsState *state = generics(); state != nullptr) {
+            camel::utils::phase::count(
+                state->table.find(row.key) != nullptr ? "gir.instances.key_match"
+                                                      : "gir.instances.key_missing",
+                1);
+        }
         manifest.instanceRows.push_back(row);
     }
 
