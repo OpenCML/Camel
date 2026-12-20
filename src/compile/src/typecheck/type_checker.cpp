@@ -3629,8 +3629,9 @@ struct TypeChecker::Impl {
         }
 
         // The round's element types, from the sequence's type. A tuple space gives one element per
-        // sequence component; one name over that space reads the tuple of elements. A range and a
-        // custom `__iter__` are left undecided (the lead's ruling), so the element stays empty.
+        // sequence component; one name over that space reads the tuple of elements. A Range's
+        // element is its integer position, read by the same query as an array's; a custom
+        // `__iter__` is left undecided, so that element stays empty.
         std::vector<Type *> elements(elementCount, nullptr);
         bool tupleSpace      = false;
         Type *spaceTupleType = nullptr;

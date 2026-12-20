@@ -27,9 +27,10 @@ using camel::core::type::Type;
 bool isRangeType(const Type *type);
 
 /// The element type of a sequence the checker can decide without a graph or a kernel: an array's
-/// element, a string's element, or a stream's element. A range is decided only where the caller
-/// asks (`rangeRounds`); a custom `__iter__` is not decided here.
-std::optional<Type *> sequenceElement(const Type *type, bool rangeRounds = false);
+/// element, a string's code point, a stream's element, or a Range's integer position. A Range is
+/// recognized by the type's own shape (isRangeType), not by how a loop is written; a custom
+/// `__iter__` is not decided here.
+std::optional<Type *> sequenceElement(const Type *type);
 
 /// The component types of a tuple space (`tupleComponentCounts`' type-side). Empty for a type
 /// that is not a tuple.

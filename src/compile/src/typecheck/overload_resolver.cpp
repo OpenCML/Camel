@@ -1640,6 +1640,34 @@ Resolution resolveStage(
         }
     }
 
+    // A condition the checker cannot decide (or an argument whose type it does not yet know)
+    // leaves a candidate undecided, not applicable. When no candidate applies and every
+    // undecided candidate's result type is already fixed and the same, the call's result type is
+    // still known; the candidate choice stays for the builder. This is a result type, not a
+    // selection: the builder still decides which candidate the arguments and conditions name.
+    Type *provisionalResult = nullptr;
+    bool provisional        = false;
+    if (applicable.empty() && !resolution.undecided.empty() &&
+        (effectiveSite.kind == UseSiteKind::Call ||
+         effectiveSite.kind == UseSiteKind::ExplicitTypeApplication)) {
+        bool agreed = true;
+        for (size_t index : resolution.undecided) {
+            Type *result =
+                selectedResultType(effectiveSite, resolution.candidates[index], fits[index], env);
+            if (result == nullptr || !isConcrete(result)) {
+                agreed = false;
+                break;
+            }
+            if (provisionalResult == nullptr) {
+                provisionalResult = result;
+            } else if (!provisionalResult->equals(result)) {
+                agreed = false;
+                break;
+            }
+        }
+        provisional = agreed && provisionalResult != nullptr;
+    }
+
     if (!resolution.unmetConditions.empty() && applicable.empty() && resolution.undecided.empty()) {
         resolution.status = Resolution::Status::UnmetCondition;
     }
@@ -1775,7 +1803,10 @@ Resolution resolveStage(
             resolution.resolvedOperator = identity;
         }
     } else {
-        resolution.pending = anyGenericUndecided;
+        resolution.pending = anyGenericUndecided || provisional;
+        if (provisional) {
+            resolution.resultType = provisionalResult;
+        }
     }
     return resolution;
 }
