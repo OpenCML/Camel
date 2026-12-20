@@ -31,3 +31,4 @@
 # graph_function/fuse_primitive entry became four back-end entries in batch 37 (169) and is recorded
 # as absent, not red: the 304 red table carries the four passing names.
 tools.facts	facts.inspect_both_libraries	C-1216-229
+modules.graph	stage_module_that_does_not_parse_through_a_module_root	C-1216-272
