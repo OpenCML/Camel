@@ -1,0 +1,11 @@
+// The shifted width decides the accepted shift counts. A count at the width of a u16 is outside
+// 0..15 and is an InvalidArgument, as it is for the original widths.
+
+import { shl } from math
+
+func main() sync {
+    let x: u16 = 1
+    let n: int = 16
+    println('before')
+    println(x->shl<n>)
+}

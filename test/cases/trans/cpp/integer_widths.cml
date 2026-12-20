@@ -1,0 +1,29 @@
+// The eight integer widths through the standalone C++ backend: arithmetic, truncating division
+// and remainder, power, bit operations, shifts, the floor pair, absolute value, sign, minimum,
+// maximum, conversions to wider unsigned types, and non-u8 arrays.
+
+import { abs, bit_and, bit_or, bit_xor, floor_div, floor_mod, max, min, shl, shr, sign } from math
+
+func main() sync {
+    let min8: i8 = -128
+    let minus8: i8 = -1
+    let two8: i8 = 2
+    let seven8: i8 = 7
+    let max8: u8 = 255
+    let max16: u16 = 65535
+    let max32: u32 = 4294967295
+    let max64: u64 = 18446744073709551615
+
+    println(min8 / minus8, min8 % minus8, max8 + u8(1), max16 * u16(2), max32 - u32(1), max64 / u64(2))
+    println(two8 ^ seven8, i8(-2) ^ i8(3), two8 ^ minus8)
+    println(bit_and(u8(12), u8(10)), bit_or(u16(12), u16(10)), bit_xor(u64(12), u64(10)), ~u8(0), ~i8(0))
+    println(i8(-8)->shr<1>, u8(255)->shl<1>, i32(-1)->shr<1>, u64(18446744073709551615)->shr<63>)
+    println(floor_div(i8(-7), i8(2)), floor_mod(i16(-7), i16(-2)))
+    println(abs(i8(-128)), abs(u8(5)), sign(u8(0)), sign(u32(9)), min(i8(-5), i8(3)), max(u16(5), u16(65535)))
+    println(i16(u8(255)), u32(u16(65535)))
+
+    let xs: i16[3] = [-1, 32767, 0]
+    let ys: u64[3] = [18446744073709551615, 1, 2]
+    let zs: i8[3] = [-128, 127, 0]
+    println(xs, ys, zs)
+}

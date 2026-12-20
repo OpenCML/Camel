@@ -1,0 +1,8 @@
+// A constant zero raised to a negative exponent is not folded: the fold warns that the constant
+// expression faults whenever it is evaluated and leaves it to the run, where it is a DivisionByZero
+// at the operator.
+
+func main() sync {
+    let x = 0 ^ -1
+    println(x)
+}

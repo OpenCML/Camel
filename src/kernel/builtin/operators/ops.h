@@ -32,6 +32,18 @@ slot_t __builtin__assn_div_d__(ArgsView &with, ArgsView &norm, camel::core::cont
 
 slot_t __builtin__assn_mod_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn_mod_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_add_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_sub_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_mul_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_div_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_mod_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t
+__builtin__assn_pow_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn_pow_i__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn_pow_l__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__assn_pow_f__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
@@ -81,6 +93,7 @@ slot_t __builtin__or__(ArgsView &with, ArgsView &norm, camel::core::context::Con
 
 slot_t __builtin__add_ii__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__add_ll__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __builtin__add_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__add_ff__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__add_dd__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__add_ss__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
@@ -89,6 +102,7 @@ slot_t __builtin__add_zz__(ArgsView &with, ArgsView &norm, camel::core::context:
 
 slot_t __builtin__sub_ii__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__sub_ll__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
+slot_t __builtin__sub_int__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__sub_ff__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__sub_dd__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);
 slot_t __builtin__sub_cc__(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx);

@@ -113,16 +113,34 @@ export native func operator -(x: float, y: float) => float from 'std:op/sub_d'
 
 // The remaining element types of `+` and `-`, one declaration per type: the sum of two integers is
 // `+` at those two types, the sum of two strings is `+` too, and `-` is the difference at every
-// numeric type. The two tokens end up as **ten** declarations for `+` (every one of them at two
-// operands) and **sixteen** for `-`: eight differences at two operands and eight negations at one.
-// One token, one operator, and the overloads are the element types -- the number of operands is what
-// tells a negation apart from a difference.
+// numeric type. The two tokens end up as **sixteen** declarations for `+` (every one of them at two
+// operands) and **twenty-eight** for `-`: fourteen differences at two operands and fourteen
+// negations at one. One token, one operator, and the overloads are the element types -- the number
+// of operands is what tells a negation apart from a difference.
 
 /// The sum of two 32-bit integers.
 export native func operator +(x: i32, y: i32) => i32 from 'std:op/add_i'
 
 /// The sum of two 64-bit integers.
 export native func operator +(x: int, y: int) => int from 'std:op/add_l'
+
+/// The sum of two 8-bit integers, wrapping at the width.
+export native func operator +(x: i8, y: i8) => i8 from 'std:op/add_i8'
+
+/// The sum of two 16-bit integers, wrapping at the width.
+export native func operator +(x: i16, y: i16) => i16 from 'std:op/add_i16'
+
+/// The sum of two unsigned 8-bit integers, wrapping at the width.
+export native func operator +(x: u8, y: u8) => u8 from 'std:op/add_u8'
+
+/// The sum of two unsigned 16-bit integers, wrapping at the width.
+export native func operator +(x: u16, y: u16) => u16 from 'std:op/add_u16'
+
+/// The sum of two unsigned 32-bit integers, wrapping at the width.
+export native func operator +(x: u32, y: u32) => u32 from 'std:op/add_u32'
+
+/// The sum of two unsigned 64-bit integers, wrapping at the width.
+export native func operator +(x: u64, y: u64) => u64 from 'std:op/add_u64'
 
 /// The sum of two 16-bit floats.
 export native func operator +(x: f16, y: f16) => f16 from 'std:op/add_f6'
@@ -148,6 +166,24 @@ export native func operator -(x: i32, y: i32) => i32 from 'std:op/sub_i'
 /// The difference of two 64-bit integers.
 export native func operator -(x: int, y: int) => int from 'std:op/sub_l'
 
+/// The difference of two 8-bit integers, wrapping at the width.
+export native func operator -(x: i8, y: i8) => i8 from 'std:op/sub_i8'
+
+/// The difference of two 16-bit integers, wrapping at the width.
+export native func operator -(x: i16, y: i16) => i16 from 'std:op/sub_i16'
+
+/// The difference of two unsigned 8-bit integers, wrapping at the width.
+export native func operator -(x: u8, y: u8) => u8 from 'std:op/sub_u8'
+
+/// The difference of two unsigned 16-bit integers, wrapping at the width.
+export native func operator -(x: u16, y: u16) => u16 from 'std:op/sub_u16'
+
+/// The difference of two unsigned 32-bit integers, wrapping at the width.
+export native func operator -(x: u32, y: u32) => u32 from 'std:op/sub_u32'
+
+/// The difference of two unsigned 64-bit integers, wrapping at the width.
+export native func operator -(x: u64, y: u64) => u64 from 'std:op/sub_u64'
+
 /// The difference of two 16-bit floats.
 export native func operator -(x: f16, y: f16) => f16 from 'std:op/sub_f6'
 
@@ -162,8 +198,9 @@ export native func operator -(x: c128, y: c128) => c128 from 'std:op/sub_z'
 
 // The rest of the scalar arithmetic, one declaration per element type: a token's meaning at a type
 // is what the type's operator is, and the declaration below is that meaning written down. `*`, `/`
-// and unary `-` are one name with eight types each, so the eight are the overloads of one operator,
-// not eight operators: `a * b` is a call of whichever of these the operands' type selects.
+// and unary `-` are one name with fourteen types each, so the fourteen are the overloads of one
+// operator, not fourteen operators: `a * b` is a call of whichever of these the operands' type
+// selects.
 //
 // A unary `-` is the same token as the binary one above (`-x` and `x - y` are two calls of one
 // operator), so the two spellings are told apart by how many operands they take.
@@ -179,6 +216,24 @@ export native func operator *(x: i32, y: i32) => i32 from 'std:op/mul_i'
 
 /// The product of two 64-bit integers.
 export native func operator *(x: int, y: int) => int from 'std:op/mul_l'
+
+/// The product of two 8-bit integers, wrapping at the width.
+export native func operator *(x: i8, y: i8) => i8 from 'std:op/mul_i8'
+
+/// The product of two 16-bit integers, wrapping at the width.
+export native func operator *(x: i16, y: i16) => i16 from 'std:op/mul_i16'
+
+/// The product of two unsigned 8-bit integers, wrapping at the width.
+export native func operator *(x: u8, y: u8) => u8 from 'std:op/mul_u8'
+
+/// The product of two unsigned 16-bit integers, wrapping at the width.
+export native func operator *(x: u16, y: u16) => u16 from 'std:op/mul_u16'
+
+/// The product of two unsigned 32-bit integers, wrapping at the width.
+export native func operator *(x: u32, y: u32) => u32 from 'std:op/mul_u32'
+
+/// The product of two unsigned 64-bit integers, wrapping at the width.
+export native func operator *(x: u64, y: u64) => u64 from 'std:op/mul_u64'
 
 /// The product of two 16-bit floats.
 export native func operator *(x: f16, y: f16) => f16 from 'std:op/mul_f6'
@@ -204,6 +259,24 @@ export native func operator /(x: i32, y: i32) => i32 panic from 'std:op/div_i'
 /// The truncated quotient of two 64-bit integers.
 export native func operator /(x: int, y: int) => int panic from 'std:op/div_l'
 
+/// The truncated quotient of two 8-bit integers; a zero divisor is a fault.
+export native func operator /(x: i8, y: i8) => i8 panic from 'std:op/div_i8'
+
+/// The truncated quotient of two 16-bit integers; a zero divisor is a fault.
+export native func operator /(x: i16, y: i16) => i16 panic from 'std:op/div_i16'
+
+/// The truncated quotient of two unsigned 8-bit integers; a zero divisor is a fault.
+export native func operator /(x: u8, y: u8) => u8 panic from 'std:op/div_u8'
+
+/// The truncated quotient of two unsigned 16-bit integers; a zero divisor is a fault.
+export native func operator /(x: u16, y: u16) => u16 panic from 'std:op/div_u16'
+
+/// The truncated quotient of two unsigned 32-bit integers; a zero divisor is a fault.
+export native func operator /(x: u32, y: u32) => u32 panic from 'std:op/div_u32'
+
+/// The truncated quotient of two unsigned 64-bit integers; a zero divisor is a fault.
+export native func operator /(x: u64, y: u64) => u64 panic from 'std:op/div_u64'
+
 /// The quotient of two 16-bit floats.
 export native func operator /(x: f16, y: f16) => f16 from 'std:op/div_f6'
 
@@ -227,6 +300,24 @@ export native func operator -(x: i32) => i32 from 'std:op/neg_i'
 
 /// The negation of a 64-bit integer.
 export native func operator -(x: int) => int from 'std:op/neg_l'
+
+/// The negation of an 8-bit integer, wrapping at the width.
+export native func operator -(x: i8) => i8 from 'std:op/neg_i8'
+
+/// The negation of a 16-bit integer, wrapping at the width.
+export native func operator -(x: i16) => i16 from 'std:op/neg_i16'
+
+/// The negation of an unsigned 8-bit integer, wrapping at the width.
+export native func operator -(x: u8) => u8 from 'std:op/neg_u8'
+
+/// The negation of an unsigned 16-bit integer, wrapping at the width.
+export native func operator -(x: u16) => u16 from 'std:op/neg_u16'
+
+/// The negation of an unsigned 32-bit integer, wrapping at the width.
+export native func operator -(x: u32) => u32 from 'std:op/neg_u32'
+
+/// The negation of an unsigned 64-bit integer, wrapping at the width.
+export native func operator -(x: u64) => u64 from 'std:op/neg_u64'
 
 /// The negation of a 16-bit float.
 export native func operator -(x: f16) => f16 from 'std:op/neg_f6'
@@ -279,6 +370,24 @@ export native func operator ~(x: i32) => i32 from 'std:op/inv_i'
 /// @example ~0    // -1
 export native func operator ~(x: int) => int from 'std:op/inv_l'
 
+/// The bitwise complement of an 8-bit integer.
+export native func operator ~(x: i8) => i8 from 'std:op/inv_i8'
+
+/// The bitwise complement of a 16-bit integer.
+export native func operator ~(x: i16) => i16 from 'std:op/inv_i16'
+
+/// The bitwise complement of an unsigned 8-bit integer.
+export native func operator ~(x: u8) => u8 from 'std:op/inv_u8'
+
+/// The bitwise complement of an unsigned 16-bit integer.
+export native func operator ~(x: u16) => u16 from 'std:op/inv_u16'
+
+/// The bitwise complement of an unsigned 32-bit integer.
+export native func operator ~(x: u32) => u32 from 'std:op/inv_u32'
+
+/// The bitwise complement of an unsigned 64-bit integer.
+export native func operator ~(x: u64) => u64 from 'std:op/inv_u64'
+
 /// The negation of a boolean.
 /// @example !true    // false
 export native func operator !(x: bool) => bool from 'std:op/not'
@@ -292,6 +401,24 @@ export native func operator %(x: i32, y: i32) => i32 panic from 'std:op/mod_i'
 /// The remainder of dividing the first 64-bit integer by the second.
 /// @example 7 % 2    // 1
 export native func operator %(x: int, y: int) => int panic from 'std:op/mod_l'
+
+/// The remainder of dividing the first 8-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: i8, y: i8) => i8 panic from 'std:op/mod_i8'
+
+/// The remainder of dividing the first 16-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: i16, y: i16) => i16 panic from 'std:op/mod_i16'
+
+/// The remainder of dividing the first unsigned 8-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: u8, y: u8) => u8 panic from 'std:op/mod_u8'
+
+/// The remainder of dividing the first unsigned 16-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: u16, y: u16) => u16 panic from 'std:op/mod_u16'
+
+/// The remainder of dividing the first unsigned 32-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: u32, y: u32) => u32 panic from 'std:op/mod_u32'
+
+/// The remainder of dividing the first unsigned 64-bit integer by the second; a zero divisor is a fault.
+export native func operator %(x: u64, y: u64) => u64 panic from 'std:op/mod_u64'
 
 /// The conjunction of two booleans.
 /// @example true & false    // false
@@ -324,6 +451,24 @@ export native func operator ==(x: i32, y: i32) => bool from 'std:op/eq_i'
 /// Whether two 64-bit integers are equal.
 /// @example 3 == 3    // true
 export native func operator ==(x: int, y: int) => bool from 'std:op/eq_l'
+
+/// Whether two 8-bit integers are equal.
+export native func operator ==(x: i8, y: i8) => bool from 'std:op/eq_i8'
+
+/// Whether two 16-bit integers are equal.
+export native func operator ==(x: i16, y: i16) => bool from 'std:op/eq_i16'
+
+/// Whether two unsigned 8-bit integers are equal.
+export native func operator ==(x: u8, y: u8) => bool from 'std:op/eq_u8'
+
+/// Whether two unsigned 16-bit integers are equal.
+export native func operator ==(x: u16, y: u16) => bool from 'std:op/eq_u16'
+
+/// Whether two unsigned 32-bit integers are equal.
+export native func operator ==(x: u32, y: u32) => bool from 'std:op/eq_u32'
+
+/// Whether two unsigned 64-bit integers are equal.
+export native func operator ==(x: u64, y: u64) => bool from 'std:op/eq_u64'
 
 /// Whether two half floats are equal.
 /// @example f16(0.5) == f16(0.5)    // true
@@ -367,6 +512,24 @@ export native func operator <(x: i32, y: i32) => bool from 'std:op/lt_i'
 /// Whether the first of two 64-bit integers is less than the second.
 export native func operator <(x: int, y: int) => bool from 'std:op/lt_l'
 
+/// Whether the first of two 8-bit integers is less than the second.
+export native func operator <(x: i8, y: i8) => bool from 'std:op/lt_i8'
+
+/// Whether the first of two 16-bit integers is less than the second.
+export native func operator <(x: i16, y: i16) => bool from 'std:op/lt_i16'
+
+/// Whether the first of two unsigned 8-bit integers is less than the second.
+export native func operator <(x: u8, y: u8) => bool from 'std:op/lt_u8'
+
+/// Whether the first of two unsigned 16-bit integers is less than the second.
+export native func operator <(x: u16, y: u16) => bool from 'std:op/lt_u16'
+
+/// Whether the first of two unsigned 32-bit integers is less than the second.
+export native func operator <(x: u32, y: u32) => bool from 'std:op/lt_u32'
+
+/// Whether the first of two unsigned 64-bit integers is less than the second.
+export native func operator <(x: u64, y: u64) => bool from 'std:op/lt_u64'
+
 /// Whether the first of two half floats is less than the second.
 export native func operator <(x: f16, y: f16) => bool from 'std:op/lt_f6'
 
@@ -390,6 +553,24 @@ export native func operator <=(x: i32, y: i32) => bool from 'std:op/le_i'
 
 /// Whether the first 64-bit integer is less than or equal to the second.
 export native func operator <=(x: int, y: int) => bool from 'std:op/le_l'
+
+/// Whether the first 8-bit integer is less than or equal to the second.
+export native func operator <=(x: i8, y: i8) => bool from 'std:op/le_i8'
+
+/// Whether the first 16-bit integer is less than or equal to the second.
+export native func operator <=(x: i16, y: i16) => bool from 'std:op/le_i16'
+
+/// Whether the first unsigned 8-bit integer is less than or equal to the second.
+export native func operator <=(x: u8, y: u8) => bool from 'std:op/le_u8'
+
+/// Whether the first unsigned 16-bit integer is less than or equal to the second.
+export native func operator <=(x: u16, y: u16) => bool from 'std:op/le_u16'
+
+/// Whether the first unsigned 32-bit integer is less than or equal to the second.
+export native func operator <=(x: u32, y: u32) => bool from 'std:op/le_u32'
+
+/// Whether the first unsigned 64-bit integer is less than or equal to the second.
+export native func operator <=(x: u64, y: u64) => bool from 'std:op/le_u64'
 
 /// Whether the first half float is less than or equal to the second.
 export native func operator <=(x: f16, y: f16) => bool from 'std:op/le_f6'
@@ -415,6 +596,24 @@ export native func operator >(x: i32, y: i32) => bool from 'std:op/gt_i'
 /// Whether the first of two 64-bit integers is greater than the second.
 export native func operator >(x: int, y: int) => bool from 'std:op/gt_l'
 
+/// Whether the first of two 8-bit integers is greater than the second.
+export native func operator >(x: i8, y: i8) => bool from 'std:op/gt_i8'
+
+/// Whether the first of two 16-bit integers is greater than the second.
+export native func operator >(x: i16, y: i16) => bool from 'std:op/gt_i16'
+
+/// Whether the first of two unsigned 8-bit integers is greater than the second.
+export native func operator >(x: u8, y: u8) => bool from 'std:op/gt_u8'
+
+/// Whether the first of two unsigned 16-bit integers is greater than the second.
+export native func operator >(x: u16, y: u16) => bool from 'std:op/gt_u16'
+
+/// Whether the first of two unsigned 32-bit integers is greater than the second.
+export native func operator >(x: u32, y: u32) => bool from 'std:op/gt_u32'
+
+/// Whether the first of two unsigned 64-bit integers is greater than the second.
+export native func operator >(x: u64, y: u64) => bool from 'std:op/gt_u64'
+
 /// Whether the first of two half floats is greater than the second.
 export native func operator >(x: f16, y: f16) => bool from 'std:op/gt_f6'
 
@@ -439,6 +638,24 @@ export native func operator >=(x: i32, y: i32) => bool from 'std:op/ge_i'
 /// Whether the first of two 64-bit integers is greater than or equal to the second.
 export native func operator >=(x: int, y: int) => bool from 'std:op/ge_l'
 
+/// Whether the first of two 8-bit integers is greater than or equal to the second.
+export native func operator >=(x: i8, y: i8) => bool from 'std:op/ge_i8'
+
+/// Whether the first of two 16-bit integers is greater than or equal to the second.
+export native func operator >=(x: i16, y: i16) => bool from 'std:op/ge_i16'
+
+/// Whether the first of two unsigned 8-bit integers is greater than or equal to the second.
+export native func operator >=(x: u8, y: u8) => bool from 'std:op/ge_u8'
+
+/// Whether the first of two unsigned 16-bit integers is greater than or equal to the second.
+export native func operator >=(x: u16, y: u16) => bool from 'std:op/ge_u16'
+
+/// Whether the first of two unsigned 32-bit integers is greater than or equal to the second.
+export native func operator >=(x: u32, y: u32) => bool from 'std:op/ge_u32'
+
+/// Whether the first of two unsigned 64-bit integers is greater than or equal to the second.
+export native func operator >=(x: u64, y: u64) => bool from 'std:op/ge_u64'
+
 /// Whether the first of two half floats is greater than or equal to the second.
 export native func operator >=(x: f16, y: f16) => bool from 'std:op/ge_f6'
 
@@ -458,11 +675,33 @@ export native func operator ^(x: float, y: float) => float from 'std:op/pow_d'
 /// @example f32(2.0) ^ f32(3.0)    // 8.0
 export native func operator ^(x: f32, y: f32) => f32 from 'std:op/pow_f'
 
-/// The 32-bit integer raised to the power of the second.
-export native func operator ^(x: i32, y: i32) => i32 from 'std:op/pow_i'
+/// The 32-bit integer raised to the power of the second, wrapping at the width; a negative
+/// exponent is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+export native func operator ^(x: i32, y: i32) => i32 panic from 'std:op/pow_i'
 
-/// The 64-bit integer raised to the power of the second.
-export native func operator ^(x: int, y: int) => int from 'std:op/pow_l'
+/// The 64-bit integer raised to the power of the second, wrapping at the width; a negative
+/// exponent is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+export native func operator ^(x: int, y: int) => int panic from 'std:op/pow_l'
+
+/// The 8-bit integer raised to the power of the second, wrapping at the width; a negative exponent
+/// is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+export native func operator ^(x: i8, y: i8) => i8 panic from 'std:op/pow_i8'
+
+/// The 16-bit integer raised to the power of the second, wrapping at the width; a negative exponent
+/// is the truncated quotient of 1 by the positive power, and `0 ^ -n` is a fault.
+export native func operator ^(x: i16, y: i16) => i16 panic from 'std:op/pow_i16'
+
+/// The unsigned 8-bit integer raised to the power of the second, wrapping at the width.
+export native func operator ^(x: u8, y: u8) => u8 panic from 'std:op/pow_u8'
+
+/// The unsigned 16-bit integer raised to the power of the second, wrapping at the width.
+export native func operator ^(x: u16, y: u16) => u16 panic from 'std:op/pow_u16'
+
+/// The unsigned 32-bit integer raised to the power of the second, wrapping at the width.
+export native func operator ^(x: u32, y: u32) => u32 panic from 'std:op/pow_u32'
+
+/// The unsigned 64-bit integer raised to the power of the second, wrapping at the width.
+export native func operator ^(x: u64, y: u64) => u64 panic from 'std:op/pow_u64'
 
 /// The half float raised to the power of the second.
 export native func operator ^(x: f16, y: f16) => f16 from 'std:op/pow_f6'

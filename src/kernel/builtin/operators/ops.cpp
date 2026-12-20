@@ -29,6 +29,7 @@
 #include <cmath>
 #include <complex>
 #include <limits>
+#include <optional>
 
 #include "camel/core/error/runtime.h"
 
@@ -64,6 +65,130 @@ slot_t shareForSecondName(slot_t value, const Type *valueType) {
     Array *second = array->shareForSecondName(mm::autoSpace());
     return second == array ? value : rtdata::toSlot(second);
 }
+
+// ---- The eight integer widths -------------------------------------------------------------
+//
+// One arm per integer type for the arithmetic that is the same at every width: the wrap, the
+// truncating quotient and remainder, and the repeated-multiplication power (operators/integers 2).
+// The dispatch is on the operand type; the arithmetic itself is camel::utils's one copy.
+
+template <typename T> slot_t integerAdd(ArgsView &norm) {
+    return toSlot(camel::utils::wrapAdd(norm.get<T>(0), norm.get<T>(1)));
+}
+
+template <typename T> slot_t integerSub(ArgsView &norm) {
+    return toSlot(camel::utils::wrapSub(norm.get<T>(0), norm.get<T>(1)));
+}
+
+template <typename T> slot_t integerMul(ArgsView &norm) {
+    return toSlot(camel::utils::wrapMul(norm.get<T>(0), norm.get<T>(1)));
+}
+
+template <typename T> slot_t integerQuotient(ArgsView &norm) {
+    T rhs = norm.get<T>(1);
+    if (rhs == T{0}) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    return toSlot(camel::utils::quotient(norm.get<T>(0), rhs));
+}
+
+template <typename T> slot_t integerRemainder(ArgsView &norm) {
+    T rhs = norm.get<T>(1);
+    if (rhs == T{0}) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    return toSlot(camel::utils::remainder(norm.get<T>(0), rhs));
+}
+
+template <typename T> slot_t integerPower(ArgsView &norm) {
+    const std::optional<T> result = camel::utils::intPow(norm.get<T>(0), norm.get<T>(1));
+    if (!result.has_value()) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    return toSlot(*result);
+}
+
+template <typename T> slot_t integerNeg(ArgsView &norm) {
+    return toSlot(camel::utils::wrapNeg(norm.get<T>(0)));
+}
+
+template <typename T> slot_t integerInv(ArgsView &norm) {
+    return toSlot(static_cast<T>(~norm.get<T>(0)));
+}
+
+#define CAMEL_INTEGER_CASE(CODE, FN)                                                               \
+    case TypeCode::CODE:                                                                           \
+        return FN<CODE>(norm);
+#define CAMEL_INTEGER_CASES(FN)                                                                    \
+    CAMEL_INTEGER_CASE(Int8, FN)                                                                   \
+    CAMEL_INTEGER_CASE(Int16, FN)                                                                  \
+    CAMEL_INTEGER_CASE(Int32, FN)                                                                  \
+    CAMEL_INTEGER_CASE(Int64, FN)                                                                  \
+    CAMEL_INTEGER_CASE(UInt8, FN)                                                                  \
+    CAMEL_INTEGER_CASE(UInt16, FN)                                                                 \
+    CAMEL_INTEGER_CASE(UInt32, FN)                                                                 \
+    CAMEL_INTEGER_CASE(UInt64, FN)
+
+// A compound assignment on a small integer width: the arithmetic is the plain operator's, stored
+// back into the variable's cell. The cell's element type is the operand type (`norm.code(1)`).
+template <typename T> slot_t assignIntegerAdd(ArgsView &norm) {
+    Tuple *cell = variableOf(norm);
+    cell->set(0, camel::utils::wrapAdd(cell->get<T>(0), norm.get<T>(1)));
+    return toSlot(cell);
+}
+
+template <typename T> slot_t assignIntegerSub(ArgsView &norm) {
+    Tuple *cell = variableOf(norm);
+    cell->set(0, camel::utils::wrapSub(cell->get<T>(0), norm.get<T>(1)));
+    return toSlot(cell);
+}
+
+template <typename T> slot_t assignIntegerMul(ArgsView &norm) {
+    Tuple *cell = variableOf(norm);
+    cell->set(0, camel::utils::wrapMul(cell->get<T>(0), norm.get<T>(1)));
+    return toSlot(cell);
+}
+
+template <typename T> slot_t assignIntegerDiv(ArgsView &norm) {
+    Tuple *cell = variableOf(norm);
+    T rhs       = norm.get<T>(1);
+    if (rhs == T{0}) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    cell->set(0, camel::utils::quotient(cell->get<T>(0), rhs));
+    return toSlot(cell);
+}
+
+template <typename T> slot_t assignIntegerMod(ArgsView &norm) {
+    Tuple *cell = variableOf(norm);
+    T rhs       = norm.get<T>(1);
+    if (rhs == T{0}) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    cell->set(0, camel::utils::remainder(cell->get<T>(0), rhs));
+    return toSlot(cell);
+}
+
+template <typename T> slot_t assignIntegerPow(ArgsView &norm) {
+    Tuple *cell                   = variableOf(norm);
+    const std::optional<T> result = camel::utils::intPow(cell->get<T>(0), norm.get<T>(1));
+    if (!result.has_value()) {
+        throwRuntimeFault(RuntimeDiag::DivisionByZero);
+    }
+    cell->set(0, *result);
+    return toSlot(cell);
+}
+
+#define CAMEL_SMALL_INTEGER_DISPATCH(FN)                                                           \
+    switch (norm.code(1)) {                                                                        \
+        CAMEL_INTEGER_CASES(FN)                                                                    \
+    default:                                                                                       \
+        throwRuntimeFault(                                                                         \
+            RuntimeDiag::OperandTypeUnsupported,                                                   \
+            "integer arithmetic",                                                                  \
+            typeCodeToString(norm.code(1)),                                                        \
+            "an integer");                                                                         \
+    }
 
 // ---- Complex numbers (c64, c128) ---------------------------------------------------------
 //
@@ -391,10 +516,40 @@ slot_t __builtin__assn_mod_l__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return assignMod<Int64>(norm);
 }
 
-// `^=` on the four numeric types: what `^` gives (__builtin__pow__), stored back.
+slot_t __builtin__assn_add_int__(ArgsView &with, ArgsView &norm, Context &ctx){
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerAdd)}
+
+slot_t __builtin__assn_sub_int__(ArgsView &with, ArgsView &norm, Context &ctx){
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerSub)}
+
+slot_t __builtin__assn_mul_int__(ArgsView &with, ArgsView &norm, Context &ctx){
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerMul)}
+
+slot_t __builtin__assn_div_int__(ArgsView &with, ArgsView &norm, Context &ctx){
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerDiv)}
+
+slot_t __builtin__assn_mod_int__(ArgsView &with, ArgsView &norm, Context &ctx){
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerMod)}
+
+slot_t __builtin__assn_pow_int__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    CAMEL_SMALL_INTEGER_DISPATCH(assignIntegerPow)
+}
+
+// `^=` on the numeric types: what `^` gives (__builtin__pow__), stored back. The integer forms
+// follow the integer power of operators/integers 2: wrap on the positive powers, and `0 ^ -n`
+// is DivisionByZero.
 template <typename T> static slot_t assignPow(ArgsView &norm) {
     Tuple *cell = variableOf(norm);
-    T lhs       = static_cast<T>(std::pow(cell->get<T>(0), norm.get<T>(1)));
+    T lhs;
+    if constexpr (std::integral<T>) {
+        const std::optional<T> result = camel::utils::intPow(cell->get<T>(0), norm.get<T>(1));
+        if (!result.has_value()) {
+            throwRuntimeFault(RuntimeDiag::DivisionByZero);
+        }
+        lhs = *result;
+    } else {
+        lhs = static_cast<T>(std::pow(cell->get<T>(0), norm.get<T>(1)));
+    }
     cell->set(0, lhs);
     return toSlot(cell);
 }
@@ -499,6 +654,18 @@ slot_t __builtin__add_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot(camel::utils::wrapAdd(left, right));
 }
 
+slot_t __builtin__add_int__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    switch (norm.code(0)) {
+        CAMEL_INTEGER_CASES(integerAdd)
+    default:
+        throwRuntimeFault(
+            RuntimeDiag::OperandTypeUnsupported,
+            "+",
+            typeCodeToString(norm.code(0)),
+            "an integer");
+    }
+}
+
 slot_t __builtin__add_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 left  = norm.get<Float32>(0);
     Float32 right = norm.get<Float32>(1);
@@ -531,6 +698,18 @@ slot_t __builtin__sub_ll__(ArgsView &with, ArgsView &norm, Context &ctx) {
     return toSlot(camel::utils::wrapSub(lhs, rhs));
 }
 
+slot_t __builtin__sub_int__(ArgsView &with, ArgsView &norm, Context &ctx) {
+    switch (norm.code(0)) {
+        CAMEL_INTEGER_CASES(integerSub)
+    default:
+        throwRuntimeFault(
+            RuntimeDiag::OperandTypeUnsupported,
+            "-",
+            typeCodeToString(norm.code(0)),
+            "an integer");
+    }
+}
+
 slot_t __builtin__sub_ff__(ArgsView &with, ArgsView &norm, Context &ctx) {
     Float32 lhs = norm.get<Float32>(0);
     Float32 rhs = norm.get<Float32>(1);
@@ -547,17 +726,7 @@ slot_t __builtin__mul__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
 
     switch (lhsType) {
-    case TypeCode::Int32: {
-        Int32 lhs = norm.get<Int32>(0);
-        Int32 rhs = norm.get<Int32>(1);
-        return toSlot(camel::utils::wrapMul(lhs, rhs));
-    }
-
-    case TypeCode::Int64: {
-        Int64 lhs = norm.get<Int64>(0);
-        Int64 rhs = norm.get<Int64>(1);
-        return toSlot(camel::utils::wrapMul(lhs, rhs));
-    }
+        CAMEL_INTEGER_CASES(integerMul)
 
     case TypeCode::Float32: {
         Float32 lhs = norm.get<Float32>(0);
@@ -600,23 +769,7 @@ slot_t __builtin__div_d__(ArgsView &, ArgsView &norm, Context &) {
 slot_t __builtin__div__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
     switch (lhsType) {
-    case TypeCode::Int32: {
-        Int32 lhs = norm.get<Int32>(0);
-        Int32 rhs = norm.get<Int32>(1);
-        if (rhs == 0) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
-        return toSlot(camel::utils::quotient(lhs, rhs));
-    }
-
-    case TypeCode::Int64: {
-        Int64 lhs = norm.get<Int64>(0);
-        Int64 rhs = norm.get<Int64>(1);
-        if (rhs == 0) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
-        return toSlot(camel::utils::quotient(lhs, rhs));
-    }
+        CAMEL_INTEGER_CASES(integerQuotient)
 
     case TypeCode::Float32: {
         Float32 lhs = norm.get<Float32>(0);
@@ -648,24 +801,7 @@ slot_t __builtin__div__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__mod__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
     switch (lhsType) {
-    case TypeCode::Int32: {
-        Int32 lhs = norm.get<Int32>(0);
-        Int32 rhs = norm.get<Int32>(1);
-        if (rhs == 0) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
-        return toSlot(camel::utils::remainder(lhs, rhs));
-    }
-
-    case TypeCode::Int64: {
-        Int64 lhs = norm.get<Int64>(0);
-        Int64 rhs = norm.get<Int64>(1);
-        if (rhs == 0) {
-            throwRuntimeFault(RuntimeDiag::DivisionByZero);
-        }
-        return toSlot(camel::utils::remainder(lhs, rhs));
-    }
-
+        CAMEL_INTEGER_CASES(integerRemainder)
     default:
         throwRuntimeFault(
             RuntimeDiag::OperandTypeUnsupported,
@@ -679,37 +815,10 @@ slot_t __builtin__mod__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__pow__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode lhsType = norm.code(0);
     switch (lhsType) {
-    // An integer power is a repeated product (design principles 5.1): there is no integer for a
-    // negative exponent, and `std::pow` would answer one silently -- `2 ^ -1` is 0.5, cast to 0,
-    // and `0 ^ -1` is infinite, cast to whatever the conversion leaves. So a negative exponent is
-    // a fault rather than a rounded answer nobody asked for.
-    case TypeCode::Int32: {
-        Int32 base = norm.get<Int32>(0);
-        Int32 exp  = norm.get<Int32>(1);
-        if (exp < 0) {
-            throwRuntimeFault(
-                RuntimeDiag::InvalidArgument,
-                "**",
-                "the exponent " + std::to_string(exp) +
-                    " is negative: an integer power is a repeated product, and no integer is "
-                    "the power of a negative one");
-        }
-        return toSlot(static_cast<Int32>(std::pow(base, exp)));
-    }
-
-    case TypeCode::Int64: {
-        Int64 base = norm.get<Int64>(0);
-        Int64 exp  = norm.get<Int64>(1);
-        if (exp < 0) {
-            throwRuntimeFault(
-                RuntimeDiag::InvalidArgument,
-                "**",
-                "the exponent " + std::to_string(exp) +
-                    " is negative: an integer power is a repeated product, and no integer is "
-                    "the power of a negative one");
-        }
-        return toSlot(static_cast<Int64>(std::pow(base, exp)));
-    }
+        // An integer power is a repeated product wrapping at the width; a negative exponent is the
+        // truncated quotient of 1 by the positive power, and `0 ^ -n` is DivisionByZero
+        // (operators/integers 2). The float powers are std::pow.
+        CAMEL_INTEGER_CASES(integerPower)
 
     case TypeCode::Float32: {
         Float32 base = norm.get<Float32>(0);
@@ -808,15 +917,7 @@ slot_t __builtin__not__(ArgsView &with, ArgsView &norm, Context &) {
 slot_t __builtin__neg__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode t = norm.code(0);
     switch (t) {
-    case TypeCode::Int32: {
-        Int32 v = norm.get<Int32>(0);
-        return toSlot(camel::utils::wrapNeg(v));
-    }
-
-    case TypeCode::Int64: {
-        Int64 v = norm.get<Int64>(0);
-        return toSlot(camel::utils::wrapNeg(v));
-    }
+        CAMEL_INTEGER_CASES(integerNeg)
 
     case TypeCode::Float32: {
         Float32 v = norm.get<Float32>(0);
@@ -854,15 +955,7 @@ slot_t __builtin__neg__(ArgsView &with, ArgsView &norm, Context &ctx) {
 slot_t __builtin__inv__(ArgsView &with, ArgsView &norm, Context &ctx) {
     TypeCode t = norm.code(0);
     switch (t) {
-    case TypeCode::Int32: {
-        Int32 v = norm.get<Int32>(0);
-        return toSlot(~v);
-    }
-
-    case TypeCode::Int64: {
-        Int64 v = norm.get<Int64>(0);
-        return toSlot(~v);
-    }
+        CAMEL_INTEGER_CASES(integerInv)
 
     default:
         throwRuntimeFault(

@@ -925,3 +925,21 @@ expect_exit = 1
 expect_stderr_contains = ["std::cpp has no spelling for a stream type"]
 normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
 timeout_ms = 10000
+
+[[tests]]
+name = "integer_widths_agree"
+# One program, so this stays in the fast layer: the eight integer widths are translated to their
+# C++ types and operations, built with the system's compiler, and run; each line must print what
+# std::fvm prints and exit with its code. The program uses no u8 array or Bytes value, which the
+# standalone C++ backend does not yet distinguish.
+desc = "The eight integer widths through std::cpp: arithmetic, truncating division and remainder, power, bit operations, shifts, floor_div/floor_mod, abs, sign, min and max, conversions to wider unsigned types, and non-u8 arrays, compiled and run and compared with std::fvm."
+kind = "behavior"
+tool = "python"
+case = "../../../tools/cppexec/run.py"
+args = ["${case}", "--expect", "test/tools/cppexec/integer_widths_expect.txt"]
+skip_unless = ["${python}", "test/tools/cppexec/run.py", "--have-compiler"]
+expect_exit = 0
+expect_stdout_contains = ["PASS"]
+expect_output_not_contains = ["FAIL"]
+normalizers = ["strip_ansi", "normalize_newlines", "trim_trailing_space"]
+timeout_ms = 180000

@@ -48,7 +48,8 @@ using camel::core::OperatorTable;
 using namespace camel::core::sem;
 using camel::core::type::TypeCode;
 
-/// The four numeric suffixes of the typed `:op/` operators and their types.
+/// The numeric suffixes of the typed `:op/` operators and their types: the eight integer widths
+/// (`operators/integers` section 1) and the two scalar float widths.
 struct NumericType {
     const char *suffix = nullptr;
     TypeCode type      = TypeCode::Int32;
@@ -56,8 +57,14 @@ struct NumericType {
     bool isComplex     = false;
 };
 constexpr NumericType kNumericTypes[] = {
+    {"i8", TypeCode::Int8, false},
+    {"i16", TypeCode::Int16, false},
     {"i", TypeCode::Int32, false},
     {"l", TypeCode::Int64, false},
+    {"u8", TypeCode::UInt8, false},
+    {"u16", TypeCode::UInt16, false},
+    {"u32", TypeCode::UInt32, false},
+    {"u64", TypeCode::UInt64, false},
     {"f", TypeCode::Float32, true},
     {"d", TypeCode::Float64, true},
 };
@@ -403,10 +410,9 @@ void declareBuiltinOperatorFaults() {
         {"std:op/eq_s", false},
         {"std:op/eq_c", false},
         {"std:op/eq_z", false},
-        // `pow` of the scalar and complex types is the library call of the same name, which
-        // returns inf or NaN outside its domain.
-        {"std:op/pow_i", false},
-        {"std:op/pow_l", false},
+        // `pow` of the float and complex types is the library call of the same name, which
+        // returns inf or NaN outside its domain. The integer powers follow operators/integers 2
+        // and are stated in the faulting list: `0 ^ -n` is DivisionByZero.
         {"std:op/pow_f", false},
         {"std:op/pow_d", false},
         {"std:op/pow_c", false},
@@ -551,6 +557,63 @@ void declareBuiltinOperatorFaults() {
         {"std:op/ctoz", false},
         {"std:op/ztoz", false},
         {"std:op/atos", false},
+        // The six added integer widths: wrapping arithmetic, negation and comparisons never fault
+        // (operators/integers section 2); their division, power and compound assignments that can
+        // fault are stated in the faulting list below.
+        {"std:op/add_i8", false},
+        {"std:op/add_i16", false},
+        {"std:op/add_u8", false},
+        {"std:op/add_u16", false},
+        {"std:op/add_u32", false},
+        {"std:op/add_u64", false},
+        {"std:op/sub_i8", false},
+        {"std:op/sub_i16", false},
+        {"std:op/sub_u8", false},
+        {"std:op/sub_u16", false},
+        {"std:op/sub_u32", false},
+        {"std:op/sub_u64", false},
+        {"std:op/mul_i8", false},
+        {"std:op/mul_i16", false},
+        {"std:op/mul_u8", false},
+        {"std:op/mul_u16", false},
+        {"std:op/mul_u32", false},
+        {"std:op/mul_u64", false},
+        {"std:op/neg_i8", false},
+        {"std:op/neg_i16", false},
+        {"std:op/neg_u8", false},
+        {"std:op/neg_u16", false},
+        {"std:op/neg_u32", false},
+        {"std:op/neg_u64", false},
+        {"std:op/eq_i8", false},
+        {"std:op/eq_i16", false},
+        {"std:op/eq_u8", false},
+        {"std:op/eq_u16", false},
+        {"std:op/eq_u32", false},
+        {"std:op/eq_u64", false},
+        {"std:op/lt_i8", false},
+        {"std:op/lt_i16", false},
+        {"std:op/lt_u8", false},
+        {"std:op/lt_u16", false},
+        {"std:op/lt_u32", false},
+        {"std:op/lt_u64", false},
+        {"std:op/le_i8", false},
+        {"std:op/le_i16", false},
+        {"std:op/le_u8", false},
+        {"std:op/le_u16", false},
+        {"std:op/le_u32", false},
+        {"std:op/le_u64", false},
+        {"std:op/gt_i8", false},
+        {"std:op/gt_i16", false},
+        {"std:op/gt_u8", false},
+        {"std:op/gt_u16", false},
+        {"std:op/gt_u32", false},
+        {"std:op/gt_u64", false},
+        {"std:op/ge_i8", false},
+        {"std:op/ge_i16", false},
+        {"std:op/ge_u8", false},
+        {"std:op/ge_u16", false},
+        {"std:op/ge_u32", false},
+        {"std:op/ge_u64", false},
     };
     for (const CppPanicStatement &statement : kCppPanicStatements) {
         // The table the passes read and the record's `panic`: the same answer, written once.
@@ -610,8 +673,38 @@ void declareBuiltinOperatorFaults() {
         // never-faulting in the list above, a zero divisor there being the IEEE infinity or NaN.
         {"std:op/assn_div_i", true},
         {"std:op/assn_div_l", true},
+        {"std:op/assn_div_i8", true},
+        {"std:op/assn_div_i16", true},
+        {"std:op/assn_div_u8", true},
+        {"std:op/assn_div_u16", true},
+        {"std:op/assn_div_u32", true},
+        {"std:op/assn_div_u64", true},
         {"std:op/assn_mod_i", true},
         {"std:op/assn_mod_l", true},
+        {"std:op/assn_mod_i8", true},
+        {"std:op/assn_mod_i16", true},
+        {"std:op/assn_mod_u8", true},
+        {"std:op/assn_mod_u16", true},
+        {"std:op/assn_mod_u32", true},
+        {"std:op/assn_mod_u64", true},
+        // A power on an integer width can fault at `0 ^ -n` (operators/integers section 2); the
+        // compound form follows the power it is written as.
+        {"std:op/pow_i", true},
+        {"std:op/pow_l", true},
+        {"std:op/pow_i8", true},
+        {"std:op/pow_i16", true},
+        {"std:op/pow_u8", true},
+        {"std:op/pow_u16", true},
+        {"std:op/pow_u32", true},
+        {"std:op/pow_u64", true},
+        {"std:op/assn_pow_i", true},
+        {"std:op/assn_pow_l", true},
+        {"std:op/assn_pow_i8", true},
+        {"std:op/assn_pow_i16", true},
+        {"std:op/assn_pow_u8", true},
+        {"std:op/assn_pow_u16", true},
+        {"std:op/assn_pow_u32", true},
+        {"std:op/assn_pow_u64", true},
         // The generic forms the compiler emits before the numeric type is known.
         {"std:op/div", true},
         {"std:op/mod", true},
