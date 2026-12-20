@@ -2862,6 +2862,133 @@ struct TaskflowExecSchedPass::LinearNodeBodyPolicy {
     }
 };
 
+struct TaskflowExecSchedPass::PreparedPolicy {
+    TaskflowExecSchedPass &pass;
+    const camel::runtime::ExecPlan *resolvedPlan;
+    GCGraph *graph;
+    const GCNode *node;
+    gc_node_ref_t nodeRef;
+    uint32_t position;
+    Frame *frame;
+    tf::Subflow &sf;
+    camel::execute::OperShape shape = camel::execute::OperShape::None;
+    slot_t result                   = NullSlot;
+
+    PreparedPolicy(
+        TaskflowExecSchedPass &p, const camel::runtime::ExecPlan *resolved, GCGraph *g,
+        const GCNode *n, gc_node_ref_t ref, uint32_t pos, Frame *f, tf::Subflow &subflow,
+        camel::execute::OperShape s)
+        : pass(p), resolvedPlan(resolved), graph(g), node(n), nodeRef(ref), position(pos), frame(f),
+          sf(subflow), shape(s) {}
+
+    NodeOutcome onBind() {
+        result = camel::execute::runBind(pass.programs_.of(graph), *graph, nodeRef, *frame);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onShaped() {
+        // The shaped operators run through their own fast path; this scheduler reads no node kind
+        // for them (camel/execute/shaped_operators.h). The failure model of a conversion stays
+        // here, as it does on the linear path.
+        result = camel::execute::callOperator(
+            camel::execute::siteOfNode(graph, *frame, nodeRef, position),
+            [&]() -> slot_t {
+                if (shape == camel::execute::OperShape::Conversion) {
+                    // A checked conversion (`x as T` into a module type) that fails is an error
+                    // of the program, reported at the conversion like the fault of an operator.
+                    try {
+                        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+                    } catch (const RuntimeFault &fault) {
+                        pass.raiseFault(fault, graph, nodeRef);
+                    }
+                }
+                return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
+            });
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchHead() {
+        // The prepared branch head is the PICK selector in the task graph, not a node body; a
+        // PICK that reaches here answers no value.
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onBranchMerge() {
+        // `runtimeBranchOf` is taken before dispatch (the early merge), so a merge that reaches
+        // the body has none of its own; a PICK that reaches here answers NullSlot.
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onCall() {
+        const auto withInputs = graph->withInputsOf(nodeRef);
+        GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
+        Function *func    = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
+        auto *targetGraph = func ? pass.programs_.graphOf(func) : nullptr;
+        GUARD(targetGraph != nullptr, "Taskflow CALL target graph is null.");
+        Frame *calleeFrame =
+            pass.acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
+        result = pass.runPreparedSubgraph(sf, targetGraph, calleeFrame);
+        frame->set(node->dataIndex, result);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onFunc() {
+        auto *targetGraph = pass.programs_.of(graph).calleeOf(*graph, nodeRef);
+        GUARD(targetGraph != nullptr, "Taskflow FUNC target graph is null.");
+        Frame *calleeFrame =
+            pass.acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
+        result = pass.runPreparedSubgraph(sf, targetGraph, calleeFrame);
+        frame->set(node->dataIndex, result);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onOper() {
+        const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
+        if (!OperatorTable::instance().isMarked(body->oper)) {
+            result = pass.executePreparedOperator(
+                graph,
+                nodeRef,
+                position,
+                frame,
+                nullptr,
+                resolvedPlan);
+            return NodeOutcome::Continue;
+        }
+        // A marked operator on the prepared path is the linear form, which runs it through the one
+        // hook (camel/execute/operator_call.h) and so counts it like every other operator call. No
+        // program reaches this branch today -- its three callers cannot reach an Oper, and the only
+        // task graph that is built is the one std::tfdump prints -- and it is written this way so
+        // that a path that did have a trigger could not reach the count by a second route.
+        result = pass.executeLinearMarkedOperator(graph, nodeRef, position, frame, resolvedPlan);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onLoop() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onEach() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onData() {
+        result = node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onPort() { return onData(); }
+    NodeOutcome onGate() {
+        const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
+        if (node->dataIndex != 0) {
+            frame->set(node->dataIndex, value);
+        }
+        result = value;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onJoin() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+    NodeOutcome onUnsupported() {
+        result = NullSlot;
+        return NodeOutcome::Continue;
+    }
+};
+
 void TaskflowExecSchedPass::runLinearBody(
     GraphPlan &plan, Frame *frame, std::atomic<uint32_t> &tailNode,
     std::atomic<uint32_t> &tailPosition, TaskflowGcRegion &region, size_t from,
@@ -4934,101 +5061,22 @@ slot_t TaskflowExecSchedPass::executePreparedNodeBody(
     }
     const camel::runtime::ExecPlan &plan = *resolvedPlan;
 
-    if (node->kind == GCNodeKind::Bind) {
-        return camel::execute::runBind(programs_.of(graph), *graph, nodeRef, *frame);
-    }
-
-    // The shaped operators run through their own fast path; this scheduler reads no node kind
-    // for them (camel/execute/shaped_operators.h). The failure model of a conversion
-    // stays here, as it does on the linear path.
-    if (const camel::execute::OperShape shape = camel::runtime::inlineShapeOf(*graph, nodeRef);
-        shape != camel::execute::OperShape::None) {
-        if (shape == camel::execute::OperShape::Conversion) {
-            try {
-                return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-            } catch (const RuntimeFault &fault) {
-                raiseFault(fault, graph, nodeRef);
-            }
-        }
-        return camel::execute::runShapedOperator(*graph, nodeRef, *frame);
-    }
-
     if (const camel::runtime::ExecBranch *merge = camel::execute::runtimeBranchOf(plan, nodeRef)) {
         return camel::execute::mergeRuntimeBranch(*graph, *merge, *node, *frame);
     }
 
-    switch (node->kind) {
-    case GCNodeKind::Data:
-    case GCNodeKind::Port:
-        return node->dataIndex == 0 ? NullSlot : frame->get<slot_t>(node->dataIndex);
-
-    case GCNodeKind::Gate: {
-        const slot_t value = readForwardedRuntimeValue(graph, nodeRef, frame);
-        if (node->dataIndex != 0) {
-            frame->set(node->dataIndex, value);
-        }
-        return value;
-    }
-
-    case GCNodeKind::Func: {
-        auto *targetGraph = programs_.of(graph).calleeOf(*graph, nodeRef);
-        GUARD(targetGraph != nullptr, "Taskflow FUNC target graph is null.");
-        Frame *calleeFrame = acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
-        slot_t result      = runPreparedSubgraph(sf, targetGraph, calleeFrame);
-        frame->set(node->dataIndex, result);
-        return result;
-    }
-
-    case GCNodeKind::Call: {
-        const auto withInputs = graph->withInputsOf(nodeRef);
-        GUARD(!withInputs.empty(), "Taskflow CALL node must have function input.");
-        Function *func    = frame->get<Function *>(dataIndexOf(graph, withInputs.front()));
-        auto *targetGraph = func ? programs_.graphOf(func) : nullptr;
-        GUARD(targetGraph != nullptr, "Taskflow CALL target graph is null.");
-        Frame *calleeFrame = acquirePreparedRuntimeCallFrame(targetGraph, nodeRef, position, frame);
-        slot_t result      = runPreparedSubgraph(sf, targetGraph, calleeFrame);
-        frame->set(node->dataIndex, result);
-        return result;
-    }
-
-    case GCNodeKind::Oper: {
-        const auto *body = graph->nodeBodyAs<GCOperBody>(nodeRef);
-        if (!OperatorTable::instance().isMarked(body->oper)) {
-            return executePreparedOperator(graph, nodeRef, position, frame, nullptr, &plan);
-        }
-        // A marked operator on the prepared path is the linear form, which runs it through the one
-        // hook (camel/execute/operator_call.h) and so counts it like every other operator call. No
-        // program reaches this branch today -- its three callers cannot reach an Oper, and the only
-        // task graph that is built is the one std::tfdump prints -- and it is written this way so
-        // that a path that did have a trigger could not reach the count by a second route.
-        return executeLinearMarkedOperator(graph, nodeRef, position, frame, &plan);
-    }
-
-    case GCNodeKind::Pick: {
-        const size_t jumpIdx = camel::execute::selectRuntimeBranchArm(graph, nodeRef, frame);
-        frame->set(
-            camel::execute::runtimeBranchOf(plan, nodeRef)->choiceSlot,
-            static_cast<Int32>(jumpIdx));
-        return executePreparedBranchArm(graph, nodeRef, jumpIdx, frame, sf, buildInfo, &plan);
-    }
-
-    case GCNodeKind::Bind:
-        // A bind writes the arguments its patch names into the frame; the node has no value of its
-        // own to hand back here.
-        return NullSlot;
-
-    case GCNodeKind::Loop:
-    case GCNodeKind::Each:
-    case GCNodeKind::Join:
-        // A loop's rounds and an each's rounds are the instructions of the plan's events, and a
-        // join's segments are run by the consumption a pull opens, so none runs a body of its own
-        // here.
-        return NullSlot;
-
-    case GCNodeKind::Dead:
-        // A node a rewrite removed is not in the flow.
-        return NullSlot;
-    }
+    // The classifier takes an ExecNode, the shape is an ExecNode fact. The prepared path reaches
+    // the body with the plan's step but not its node records, so it builds the one record the
+    // classifier reads; the rows belong to `executePreparedNode`, not to this body.
+    camel::runtime::ExecNode fallbackNode;
+    fallbackNode.ref        = nodeRef;
+    fallbackNode.node       = node;
+    fallbackNode.shape      = camel::runtime::inlineShapeOf(*graph, nodeRef);
+    const NodeAction action = nodeActionOf(*graph, fallbackNode, plan.step[position]);
+    PreparedPolicy
+        policy(*this, resolvedPlan, graph, node, nodeRef, position, frame, sf, fallbackNode.shape);
+    (void)dispatchNode(action, policy);
+    return policy.result;
 }
 
 template <typename FlowT>
