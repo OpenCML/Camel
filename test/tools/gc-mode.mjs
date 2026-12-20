@@ -430,16 +430,17 @@ export function aggregateGcReports(records, selected) {
             }
 
             const perSite = new Map()
+            let unknownSitePremature = 0
+            let unknownSiteLeak = 0
             let sawUnknownSite = false
             for (const row of report.sites) {
                 if (row.site === 'unknown') {
-                    if (!sawUnknownSite) {
-                        sawUnknownSite = true
-                        bump(unknownSite, test, row.premature, row.leak)
-                    } else {
-                        unknownSite.maxPremature = Math.max(unknownSite.maxPremature, row.premature)
-                        unknownSite.maxLeak = Math.max(unknownSite.maxLeak, row.leak)
-                    }
+                    // A site row carries its kind and no numbers; the count of rows of each kind is
+                    // this report's unknown-site total. Reading a number off the row made the
+                    // aggregate's maximum NaN, which a reader cannot compare with zero.
+                    sawUnknownSite = true
+                    if (row.kind === 'premature') unknownSitePremature += 1
+                    else if (row.kind === 'leak') unknownSiteLeak += 1
                     continue
                 }
                 const key = `${row.site}\u0000${row.directory}\u0000${row.kindId}`
@@ -448,6 +449,7 @@ export function aggregateGcReports(records, selected) {
                 }
                 perSite.get(key)[row.kind] += 1
             }
+            if (sawUnknownSite) bump(unknownSite, test, unknownSitePremature, unknownSiteLeak)
             for (const row of perSite.values()) {
                 const key = `${row.site}\u0000${row.directory}\u0000${row.kindId}`
                 if (!sites.has(key)) {

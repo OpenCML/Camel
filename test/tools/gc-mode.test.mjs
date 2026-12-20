@@ -277,6 +277,30 @@ test('truncation and unknown names are read as printed', () => {
     assert.equal(reports[0].directories[0].directory, 'unknown')
 })
 
+test('an unknown site row is counted from its kind, not read as a number', () => {
+    const reports = parseGcCountsReports(
+        [
+            '[camel] GC counts leak: site=unknown directory=unknown kind=6 object=0x1 thread=0',
+            '[camel] GC counts leak: site=unknown directory=unknown kind=6 object=0x2 thread=0',
+            '[camel] GC counts premature: site=unknown directory=unknown kind=1 object=0x3 thread=0',
+            '[camel] GC counts: premature=1 leak=2',
+            '[camel] GC counts directory unknown: premature=1 leak=2',
+        ].join('\n'),
+    )
+    assert.equal(reports[0].sites.length, 3)
+    const lines = formatGcAttribution({
+        mode: 'counts',
+        selected: 1,
+        injected: 1,
+        buildSkipped: 0,
+        records: [{ test: 'p/a', reports }],
+    })
+    assert.ok(
+        lines.includes('[gc-attribution] unknown-site: tests=1 reports=1 max_premature=1 max_leak=2'),
+    )
+    assert.ok(!lines.some((line) => line.includes('NaN')))
+})
+
 test('the aggregate keeps the largest report, counts re-runs, and does not turn an absent report into zero', () => {
     const directory = { directory: 'src/a.cpp', premature: 2, leak: 1 }
     const site = {
