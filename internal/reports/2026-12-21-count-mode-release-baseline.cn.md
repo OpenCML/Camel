@@ -18,7 +18,7 @@ run `20261221_004553_25836_b255`；reading `0db3a58b3d`；binary built `2026-12-
 - 989 对 311 表：**123 仍红；52 not selected（默认 fvm 读数不选其 nvm/jit/prl 副本）；0 旧红转绿；866 新红**。
 - 866 新红分类：613 GIR builder SIGABRT（`GenerationalAllocatorWithGC::free` 顶，建图/编译栈，用户程序未跑）；50 NVM SIGSEGV；48 FVM SIGSEGV；38 FVM SIGABRT；28 NVM SIGABRT；6 GC collector/runtime SIGSEGV；5 其它 SIGSEGV；3 GC collector/runtime SIGABRT；2 PRL SIGSEGV；39 exit mismatch；16 output mismatch；7 differential mismatch；4 verification；2 snapshot mismatch；5 timeout。（793 signal + 5 timeout + 68 非 signal = 866）
 - 逐名：`2026-12-21-count-mode-release-baseline-reds.tsv`（989 行 + 表头；列 plan, test, in_311, failure_class, stage_group, signal, top_frame, no_scheduler_pass, reason, stack_top3, command）。
-- **no-scheduler-pass 单列（待决策者裁，D-1221-7③）**：271 新红（265 signal、6 非 signal）命令带显式 pass、无调度后端；255 为 GIR builder SIGABRT；按 TSV `no_scheduler_pass` 列筛。**暂不并入计数相关单调降主列**；是否单开卡/归 V6/V7 待裁。
+- **no-scheduler-pass 271 条（D-1221-13② 已裁）**：271 新红（265 signal、6 非 signal）命令带显式 pass、无调度后端；255 为 GIR builder SIGABRT。**编译期常量也是值、Count 模式下未按计数持有 → 归 V6d 的 compile 部分（D8），并入燃尽主列、记 V6d-compile 名下，不单开卡**；按 TSV `no_scheduler_pass` 列筛（`no_scheduler_pass=1` 即该组）。
 - 无 `[gc-attribution]`（count 模式无 counts 报告；不是 0、不适用）。
 - 排除账：Release 514（counts-check=3, tool=244, kind=66, sweep=false=8, known_fail=3, build=35, not-run=155）。
 
@@ -42,5 +42,5 @@ run `20261220_235543_28620_pd16`；reading `5a1177a083`；binary built `2026-12-
 
 ## 用于燃尽
 
-- 主列 = **signal 类红名**（逐名对 TSV 的 `signal` 列，排除 `no_scheduler_pass=1` 的 271 条，除非决策者另裁）；每步重跑对 311 表 + 本 TSV，旧红允许在，**新增 signal 必须 0**、既有 signal 逐名减、`V7` 收口为 0（或只剩带卡旧红）。
+- 主列 = **全部 signal 类红名**（逐名对 TSV 的 `signal` 列；`no_scheduler_pass=1` 的 271 条记在 **V6d-compile** 名下，不单列）；每步重跑对 311 表 + 本 TSV，旧红允许在，**新增 signal 必须 0**、既有 signal 逐名减、`V7` 收口为 0（或只剩带卡旧红）。
 - 311 红表：`internal/reports/2026-12-21-promotion-311-reds.tsv`。
