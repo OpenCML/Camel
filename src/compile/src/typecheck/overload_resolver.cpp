@@ -232,7 +232,18 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
         }
         if (candidate.declaration != nullptr || candidate.nativeRule != nullptr ||
             candidate.node != nullptr) {
-            for (const Candidate &seen : out) {
+            for (Candidate &seen : out) {
+                // A written declaration of an operator and its native function are the same
+                // declaration reached by two paths: the row carries the written signature, the
+                // native candidate the URI the declaration names. They are one candidate, with
+                // both facts; the written one keeps the form its call resolves through.
+                if (seen.node != nullptr && candidate.node != nullptr &&
+                    seen.node == candidate.node) {
+                    if (seen.nativeUri.empty()) {
+                        seen.nativeUri = candidate.nativeUri;
+                    }
+                    return;
+                }
                 if (sameCandidate(seen, candidate)) {
                     return;
                 }

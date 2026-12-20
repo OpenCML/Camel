@@ -3092,6 +3092,23 @@ struct TypeChecker::Impl {
         }
     }
 
+    /// The prelude's named `Range`: the type every interval `a..b` is, whether or not the module
+    /// imported the name (design principles 4.2, 5.4). The interval's type is the library's, never
+    /// a name the module may shadow or import in its place.
+    Type *preludeRangeType() {
+        const auto &context = module.context();
+        if (context == nullptr) {
+            return nullptr;
+        }
+        const auto prelude = context->preludeModule();
+        if (prelude == nullptr) {
+            return nullptr;
+        }
+        prelude->declareTypes();
+        const auto range = prelude->getExportedType(Reference("Range"));
+        return range.has_value() ? *range : nullptr;
+    }
+
     /// A name read (`Builder::visitDRefNode`): the type the name stands for where it is written.
     /// The compiler's own reads -- an operator by id, a built-in operator's name, an operator
     /// group's name, a DREF that states type arguments -- and the names this coverage cannot type
@@ -3141,9 +3158,9 @@ struct TypeChecker::Impl {
             // `a..b` is the interval value (design principles 4.2, 5.4): its type is the library's
             // named `Range`, never an array or a fabricated integer range. The bounds were walked
             // above; the node's type is the only place the rounds are read from.
-            if (const auto range = module.getImportedType(Reference("Range")); range.has_value()) {
-                recordType(node, *range);
-                publishType(node, *range);
+            if (Type *range = preludeRangeType(); range != nullptr) {
+                recordType(node, range);
+                publishType(node, range);
             }
             return;
         }
@@ -3863,6 +3880,17 @@ struct TypeChecker::Impl {
                 }
                 return false;
             };
+            // The value an expression hands on when its operands are evaluated before it: an
+            // operand block (the computed elements of an array literal, an operand of a call)
+            // hands on its last child, and that child is where its type is recorded.
+            const auto valueUnderOperands = [](const gct::node_ptr_t &expression) {
+                gct::node_ptr_t value = expression;
+                while (value != nullptr && value->type() == gct::NodeKind::EXEC &&
+                       value->size() > 0) {
+                    value = value->back();
+                }
+                return value;
+            };
             // The type an `append` round value hands on: the record names the native declaration
             // the call selected, and the element the call takes gives the array's element type.
             // This is what that declaration's result type is for a state that starts empty; the
@@ -3884,7 +3912,7 @@ struct TypeChecker::Impl {
                     moduleLevelName(receiver->name()) != node->loopStateName(state)) {
                     return nullptr;
                 }
-                Type *elementType = typeOfExpression(expression->back());
+                Type *elementType = typeOfExpression(valueUnderOperands(expression->back()));
                 if (elementType == nullptr || elementType->code() == TypeCode::Void ||
                     !isConcrete(elementType)) {
                     return nullptr;
@@ -3911,17 +3939,17 @@ struct TypeChecker::Impl {
                 }
                 Type *element = nullptr;
                 for (size_t i = 1; i < expression->size(); ++i) {
-                    const gct::node_ptr_t &argument = expression->at(i);
-                    if (namedLoopState(argument)) {
+                    const gct::node_ptr_t valueArgument = valueUnderOperands(expression->at(i));
+                    if (namedLoopState(valueArgument)) {
                         continue;
                     }
-                    Type *argumentType = typeOfExpression(argument);
+                    Type *argumentType = typeOfExpression(valueArgument);
                     if (argumentType != nullptr && argumentType->code() == TypeCode::Array &&
                         camel::core::type::isUntypedArrayType(argumentType) &&
-                        argument->type() == gct::NodeKind::DATA) {
+                        valueArgument->type() == gct::NodeKind::DATA) {
                         // The call's position may have pinned an empty-array argument to its
                         // untyped form; the argument's own items are still what it carries.
-                        argumentType = computedCompositeType(argument, nullptr);
+                        argumentType = computedCompositeType(valueArgument, nullptr);
                     }
                     if (argumentType == nullptr || argumentType->code() != TypeCode::Array) {
                         continue;
