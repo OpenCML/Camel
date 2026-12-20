@@ -1,4 +1,4 @@
-# 184 failed in this layer; 5 taken in as known; 181 left in this table, 2 not read here and carried from the baseline
+# 182 failed in this layer; 5 taken in as known; 179 left in this table, 2 not read here and carried from the baseline
 # plan	test	class	evidence
 arrangeable_families	arrangeable_families.loops_and_branches	assertion	verification exited 1
 compile.literal_context	context.loop_state.fvm	exit	expected exit 0, got exit 1
@@ -65,7 +65,6 @@ loop_gradient	loop_gradient.two_tangent_states.fvm	exit	expected exit 0, got exi
 loop_gradient	loop_gradient.two_tangent_states.nvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.fvm	exit	expected exit 0, got exit 1
 loop_gradient	loop_gradient.while_condition.nvm	exit	expected exit 0, got exit 1
-mm.writings	rules.from_functions	assertion	stdout does not contain 'RULES budget publishes=544 declares=688'
 modules.autodiff	loop_grad_closure_in_body.fvm	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_closure_in_body.jit	exit	expected exit 0, got exit 1
 modules.autodiff	loop_grad_closure_in_body.nvm	exit	expected exit 0, got exit 1
@@ -152,7 +151,6 @@ runtime.block_scheduler	runtime.block_scheduler.the_block_answers_through_a_sche
 runtime.graph_draft_ledger	runtime.graph_draft_ledger.never_rises	exit	expected exit 0, got exit 1
 runtime.held_graphs	runtime.held_graphs.the_commit_retracts_no_body_the_program_holds	assertion	verification exited 1
 runtime.held_graphs	runtime.held_graphs.the_four_bodies_the_program_holds	assertion	verification exited 1
-runtime.range_function_value	range_function_value.element	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.fvm	exit	expected exit 0, got exit 1
 runtime.range_rounds	range_rounds.values.nvm	exit	expected exit 0, got exit 1
 tools.facts	facts.inspect_both_libraries	unread	the baseline held this as a red; this reading did not read it, so it stays a red until a reading finds it green
