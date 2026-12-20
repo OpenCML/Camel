@@ -24,6 +24,7 @@
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/operator_call.h"
 
+#include <source_location>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -149,7 +150,12 @@ inline slot_t constructOf(camel::core::context::Frame &frame, const Bytecode &bc
     for (const data_idx_t arg : bc.wargs()) {
         fillValues.push_back(frame.get<slot_t>(arg));
     }
-    camel::core::rtdata::writeRuntimeFillSlots(target, type, *fillSlots, fillValues);
+    camel::core::rtdata::writeRuntimeFillSlots(
+        target,
+        type,
+        *fillSlots,
+        fillValues,
+        std::source_location::current());
     return reinterpret_cast<slot_t>(target);
 }
 

@@ -825,13 +825,16 @@ slot_t driverInfo(std::string (*read)(), const char *uri) {
     // word is read as the tag, which is neither "a value" nor "failed".
     static const TupleType *resultType = TupleType::fallible(Type::String());
     try {
-        return td::makeOk(td::toSlot(::String::from(read(), core::mm::autoSpace())), resultType);
+        return td::makeOkAt(
+            std::source_location::current(),
+            td::toSlot(::String::from(read(), core::mm::autoSpace())),
+            resultType);
     } catch (const BackendUnavailable &e) {
         // This build or this machine having no device is not a broken run: the call answers an
         // error value of kind `DeviceUnavailable` and the caller decides how to report it. An
         // ordinal the run named with `--devices` and that is not there is the other shape of
         // this: it is refused at start-up, before any graph runs, and stays a fault.
-        return td::makeError("DeviceUnavailable", e.what(), uri);
+        return td::makeErrorAt(std::source_location::current(), "DeviceUnavailable", e.what(), uri);
     }
 }
 slot_t deviceKernel(ArgsView &, ArgsView &, Context &) {

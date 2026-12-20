@@ -252,7 +252,8 @@ void refuseInSaturateAction(const Handle *node, const char *site, const char *op
 slot_t functionOf(TxnState &state, const Program *program, const TupleType *resultType) {
     const auto *graph = program->root();
     if (graph == nullptr || state.function == nullptr) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "GraphInvalid",
             "the committed program has no root function",
             "<graph::commit>");
@@ -268,7 +269,7 @@ slot_t functionOf(TxnState &state, const Program *program, const TupleType *resu
     auto *function =
         static_cast<::Function *>(state.function->clone(mm::autoSpace(), committedType, false));
     function->rebind(program, graph->id());
-    return makeOk(toSlot(function), resultType);
+    return makeOkAt(std::source_location::current(), toSlot(function), resultType);
 }
 
 /// `open(f)`: a draft over a function and the graphs it reaches. The draft commits to a program of
@@ -607,7 +608,8 @@ slot_t evalKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     // The node exists in the draft and nowhere else, so the handle that names it names the
     // transaction holding it: a program-backed handle here would claim a published node that
     // does not exist yet.
-    return makeSome(
+    return makeSomeAt(
+        std::source_location::current(),
         toSlot(
             Handle::createInTransaction(transaction, value, nodeHandle->draft(), mm::autoSpace())),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
@@ -1313,7 +1315,8 @@ slot_t fuseKernel(ArgsView &, ArgsView &norm, Context &) {
         named.dismiss();
         return NullSlot;
     }
-    return makeSome(
+    return makeSomeAt(
+        std::source_location::current(),
         toSlot(
             Handle::createInTransaction(transaction, *fused, consumer->draft(), mm::autoSpace())),
         TupleType::nullable(HandleType::get(HandleKind::Node)));
@@ -1450,7 +1453,8 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
     if (draft->draft() != nullptr) {
         auto *wrapper = static_cast<ForeignResourceObject *>(draft->draft());
         if (wrapper->disposed()) {
-            return makeError(
+            return makeErrorAt(
+                std::source_location::current(),
                 "TxnUsed",
                 "the draft was committed or aborted already",
                 "<graph::commit>");
@@ -1484,7 +1488,10 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                 // was given.
                 state->done = true;
                 wrapper->dispose();
-                return makeOk(toSlot(state->function), resultType);
+                return makeOkAt(
+                    std::source_location::current(),
+                    toSlot(state->function),
+                    resultType);
             }
             const Program *committed = state->session.commit(declaration, declarationStated);
             const auto *published = committed != nullptr ? committed->root()->funcType() : nullptr;
@@ -1500,7 +1507,8 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
                 // diagnostic words it: a stored run-time diagnostic would end the run before the
                 // program could read the value (design `graph-editing` 6.4: the block's value is
                 // the error value).
-                result = makeError(
+                result = makeErrorAt(
+                    std::source_location::current(),
                     "GraphInvalid",
                     camel::runtime::commitViolationMessage(
                         "graph::commit",
@@ -1522,18 +1530,24 @@ slot_t commitKernel(ArgsView &, ArgsView &norm, Context &ctx) {
             // promises answers an error value, and the program decides what to do with it (design
             // `graph-editing` 6.4). It is worded as the reading words it, so a commit in a pass and
             // one in a block say one thing.
-            result = makeError(
+            result = makeErrorAt(
+                std::source_location::current(),
                 "GraphInvalid",
                 camel::runtime::commitViolationMessage("graph::commit", refused.violation()),
                 "<graph::commit>");
         } catch (const std::exception &failure) {
-            result = makeError("GraphInvalid", failure.what(), "<graph::commit>");
+            result = makeErrorAt(
+                std::source_location::current(),
+                "GraphInvalid",
+                failure.what(),
+                "<graph::commit>");
         }
         state->done = true;
         wrapper->dispose();
         return result;
     }
-    return makeError(
+    return makeErrorAt(
+        std::source_location::current(),
         "GraphInvalid",
         "the graph is no draft: only `open` makes one",
         "<graph::commit>");

@@ -46,16 +46,19 @@ slot_t encodeKernel(ArgsView &, ArgsView &norm, Context &) {
 slot_t decodeKernel(ArgsView &, ArgsView &norm, Context &) {
     const std::string bytes(norm.get<BytesObject *>(0)->view());
     if (const auto bad = invalidUtf8Offset(bytes))
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "EncodingError",
             "invalid UTF-8 at byte " + std::to_string(*bad),
             "<bytes::decode>");
     if (bytes.size() > std::numeric_limits<uint32_t>::max())
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "EncodingError",
             "decoded text exceeds the string size limit",
             "<bytes::decode>");
-    return makeOk(
+    return makeOkAt(
+        std::source_location::current(),
         toSlot(::String::from(bytes, mm::autoSpace())),
         TupleType::fallible(Type::String()));
 }

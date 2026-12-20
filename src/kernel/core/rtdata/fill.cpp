@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/fill.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/array.h"
 #include "camel/core/rtdata/array_handoff.h"
 #include "camel/core/rtdata/func.h"
@@ -22,7 +23,7 @@ namespace camel::core::rtdata {
 
 void writeRuntimeFillSlots(
     Object *target, type::Type *targetType, std::span<const int32_t> slots,
-    std::span<const slot_t> values) {
+    std::span<const slot_t> values, const std::source_location &site) {
     GUARD(target != nullptr, "Runtime construction target object is null.");
     GUARD(targetType != nullptr, "Runtime construction target type is null.");
 
@@ -73,10 +74,11 @@ void writeRuntimeFillSlots(
             CAMEL_ASSERT_NOT_VIEW(values[i], captureType, "a closure capture");
             slot_t capture = values[i];
             if (captureType->code() == type::TypeCode::Array) {
-                capture = shareArrayForSecondName(
+                capture = shareArrayForSecondNameAt(
+                    site,
                     captureType->code(),
                     capture,
-                    camel::core::mm::autoSpace());
+                    camel::rt::detail::valueAllocator());
             }
             closureData->set<slot_t>(slots[i], capture, tupleType);
         }

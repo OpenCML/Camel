@@ -65,7 +65,9 @@ class CollectionType : public OtherType {
     bool equals(Type *type) const override;
     bool castEntersFrom(Type *sourceType) const override;
     CastSafety castSafetyFrom(Type *sourceType) const override;
-    slot_t castSlotFrom(slot_t value, Type *sourceType) const override;
+    slot_t castSlotFrom(
+        slot_t value, Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const override;
     bool assignableFrom(Type *sourceType) const override;
     Type *
     cloneWithArguments(std::span<const TypeArgument> arguments, std::string &error) const override;

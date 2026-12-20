@@ -158,7 +158,7 @@ class TryStreamActivity final : public camel::core::exec::StreamActivity {
             GUARD(
                 fallible != nullptr && fallible->isFallible(),
                 "A stream fault boundary over a plain element names a fallible target type.");
-            value = camel::core::rtdata::makeOk(value, fallible);
+            value = camel::core::rtdata::makeOkAt(std::source_location::current(), value, fallible);
         }
         element_ = value;
         pending_ = true;

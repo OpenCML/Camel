@@ -560,7 +560,8 @@ CastSafety StructType::castSafetyFrom(Type *sourceType) const {
 }
 
 // Every conversion castSafetyFrom admits keeps the value.
-slot_t StructType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t
+StructType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &) const {
     GUARD(
         castSafetyFrom(sourceType) == CastSafety::Safe,
         "castSlotFrom only allowed when castSafetyFrom returns Safe");

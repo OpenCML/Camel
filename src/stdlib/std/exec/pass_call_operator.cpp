@@ -192,7 +192,10 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
         ASSERT(
             fallible != nullptr && fallible->isFallible(),
             "A pass call is written as fallible.");
-        return camel::core::rtdata::makeOk(camel::core::rtdata::toSlot(result), fallible);
+        return camel::core::rtdata::makeOkAt(
+            std::source_location::current(),
+            camel::core::rtdata::toSlot(result),
+            fallible);
     }
     if (run.program == nullptr) {
         // The pass reported why: its diagnostics are recorded, and the call has no function value
@@ -224,7 +227,10 @@ applyPassToFunctionValue(ArgsView &with, ArgsView &norm, camel::core::context::C
     // tagged tuple, and the caller reads it field by field.
     const auto *fallible = static_cast<const camel::core::type::TupleType *>(norm.resultType());
     ASSERT(fallible != nullptr && fallible->isFallible(), "A pass call is written as fallible.");
-    return camel::core::rtdata::makeOk(camel::core::rtdata::toSlot(result), fallible);
+    return camel::core::rtdata::makeOkAt(
+        std::source_location::current(),
+        camel::core::rtdata::toSlot(result),
+        fallible);
 }
 
 slot_t passCallOperator(ArgsView &with, ArgsView &norm, camel::core::context::Context &ctx) {

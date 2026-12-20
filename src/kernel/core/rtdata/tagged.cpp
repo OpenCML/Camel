@@ -7,6 +7,7 @@
 
 #include "camel/core/rtdata/tagged.h"
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata.h"
 #include "camel/core/type/composite/struct.h"
 
@@ -50,7 +51,7 @@ slot_t makeSome(slot_t value, const type::TupleType *nullableType) {
 slot_t
 makeSomeAt(const std::source_location &site, slot_t value, const type::TupleType *nullableType) {
     GUARD(nullableType && nullableType->isNullable(), "makeSome needs a nullable type, and the type it was handed is not one: the value would be tagged as present on a type that has no absent form");
-    ::Tuple *box = ::Tuple::createAt(site, 1, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, 1, camel::rt::detail::valueAllocator());
     box->set<slot_t>(kValueSlot, value, nullableType);
     return toSlot(box);
 }
@@ -75,7 +76,7 @@ slot_t makeOk(slot_t value, const type::TupleType *fallibleType) {
 slot_t
 makeOkAt(const std::source_location &site, slot_t value, const type::TupleType *fallibleType) {
     GUARD(fallibleType && fallibleType->isFallible(), "makeOk needs a fallible type, and the type it was handed is not one: an Ok would be tagged on a type with no Error arm");
-    ::Tuple *box = ::Tuple::createAt(site, 2, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, 2, camel::rt::detail::valueAllocator());
     box->set<slot_t>(kValueSlot, value, fallibleType);
     return toSlot(box);
 }
@@ -87,7 +88,7 @@ slot_t makeFailedAt(const std::source_location &site, slot_t error) {
     // The payload slot stays the zero slot whatever its type; only the error slot is a
     // reference, and every fallible type declares it as one.
     static const type::TupleType *anyFallible = type::TupleType::fallible(type::Type::Void());
-    ::Tuple *box                              = ::Tuple::createAt(site, 2, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, 2, camel::rt::detail::valueAllocator());
     box->set<slot_t>(kErrorSlot, error, anyFallible);
     return toSlot(box);
 }
@@ -101,9 +102,10 @@ slot_t makeErrorInfoAt(
     const std::source_location &site, std::string_view kind, std::string_view message,
     std::string_view location) {
     const type::StructType *errorType = type::errorType();
-    ::Struct *info = ::Struct::createAt(site, errorType->size(), mm::autoSpace());
+    ::Struct *info =
+        ::Struct::createAt(site, errorType->size(), camel::rt::detail::valueAllocator());
     const auto put = [&](std::string_view field, std::string_view text) {
-        ::String *str = ::String::fromAt(site, text, mm::autoSpace());
+        ::String *str = ::String::fromAt(site, text, camel::rt::detail::valueAllocator());
         info->set<::String *>(type::errorFieldIndex(field), str, errorType);
     };
     put("kind", kind);

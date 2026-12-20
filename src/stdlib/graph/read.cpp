@@ -629,7 +629,10 @@ slot_t bitPatternKernel(ArgsView &, ArgsView &norm, Context &) {
         code == camel::core::type::TypeCode::BFloat16) {
         bits &= 0xFFFFULL;
     }
-    return makeSome(toSlot<Int64>(static_cast<Int64>(bits)), nullableOf(answer->payloadType()));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot<Int64>(static_cast<Int64>(bits)),
+        nullableOf(answer->payloadType()));
 }
 
 slot_t usersKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -704,7 +707,10 @@ slot_t opKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     Handle *op =
         Handle::create(HandleKind::Op, nullptr, GraphId::Invalid, oper, nullptr, mm::autoSpace());
-    return makeSome(toSlot(op), nullableOf(HandleType::get(HandleKind::Op)));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(op),
+        nullableOf(HandleType::get(HandleKind::Op)));
 }
 
 slot_t opNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -891,7 +897,10 @@ slot_t typeOfKernel(ArgsView &, ArgsView &norm, Context &) {
     }
     Handle *ref =
         Handle::create(HandleKind::TypeRef, nullptr, GraphId::Invalid, 0, type, mm::autoSpace());
-    return makeSome(toSlot(ref), nullableOf(HandleType::get(HandleKind::TypeRef)));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(ref),
+        nullableOf(HandleType::get(HandleKind::TypeRef)));
 }
 
 slot_t typeNameKernel(ArgsView &, ArgsView &norm, Context &) {
@@ -959,7 +968,8 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
         if (program == nullptr || !isValid(callee) || program->graph(callee) == nullptr) {
             return NullSlot;
         }
-        return makeSome(
+        return makeSomeAt(
+            std::source_location::current(),
             toSlot(graphHandle(program, callee)),
             nullableOf(HandleType::get(HandleKind::Graph)));
     }
@@ -973,7 +983,8 @@ slot_t calleeKernel(ArgsView &, ArgsView &norm, Context &) {
     if (!isValid(callee) || handle->program()->graph(callee) == nullptr) {
         return NullSlot;
     }
-    return makeSome(
+    return makeSomeAt(
+        std::source_location::current(),
         toSlot(graphHandle(handle->program(), callee)),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
@@ -1122,7 +1133,8 @@ slot_t ruleOfKernel(ArgsView &, ArgsView &norm, Context &) {
         handle->program()->graph(*found) == nullptr) {
         return NullSlot;
     }
-    return makeSome(
+    return makeSomeAt(
+        std::source_location::current(),
         toSlot(graphHandle(handle->program(), *found)),
         nullableOf(HandleType::get(HandleKind::Graph)));
 }
@@ -1405,13 +1417,16 @@ slot_t constantKernel(ArgsView &, ArgsView &norm, Context &) {
         if (static_cast<size_t>(index) >= slots.size()) {
             return NullSlot;
         }
-        return makeSome(slots[index], nullableOf(wanted));
+        return makeSomeAt(std::source_location::current(), slots[index], nullableOf(wanted));
     }
     const GCGraph &graph = graphOf(handle, "graph.constant");
     if (static_cast<size_t>(index) >= graph.staticSlots().size()) {
         return NullSlot;
     }
-    return makeSome(graph.staticSlots()[index], nullableOf(wanted));
+    return makeSomeAt(
+        std::source_location::current(),
+        graph.staticSlots()[index],
+        nullableOf(wanted));
 }
 
 // ---- regions ----
@@ -1519,7 +1534,10 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
             handle->draft(),
             region.parent,
             mm::autoSpace());
-        return makeSome(toSlot(parent), nullableOf(HandleType::get(HandleKind::Region)));
+        return makeSomeAt(
+            std::source_location::current(),
+            toSlot(parent),
+            nullableOf(HandleType::get(HandleKind::Region)));
     }
     const GCGraph &graph = graphOf(handle, "graph.region_parent");
     if (graph.region(region.parent) == nullptr) {
@@ -1532,7 +1550,10 @@ slot_t regionParentKernel(ArgsView &, ArgsView &norm, Context &) {
         region.parent,
         nullptr,
         mm::autoSpace());
-    return makeSome(toSlot(parent), nullableOf(HandleType::get(HandleKind::Region)));
+    return makeSomeAt(
+        std::source_location::current(),
+        toSlot(parent),
+        nullableOf(HandleType::get(HandleKind::Region)));
 }
 
 slot_t showKernel(ArgsView &, ArgsView &norm, Context &) {

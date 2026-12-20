@@ -121,7 +121,8 @@ slot_t __time_strptime__(ArgsView &with, ArgsView &norm, Context &ctx) {
     String *fmt_obj = with.get<String *>(0);
     std::tm tm{};
     if (!myStrptime(str_obj->toString(), fmt_obj->toString(), tm)) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "ParseError",
             std::format(
                 "the text '{}' does not have the format '{}'",
@@ -136,12 +137,13 @@ slot_t __time_strptime__(ArgsView &with, ArgsView &norm, Context &ctx) {
 #endif
     // -1 is also the last second of 1969; the fields say which it is.
     if (utc == static_cast<std::time_t>(-1) && tm.tm_year != 69) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "ParseError",
             std::format(
                 "the time read from '{}' cannot be represented as a timestamp",
                 str_obj->toString()),
             "<time::strptime>");
     }
-    return makeOk(toSlot(static_cast<double>(utc)), resultType);
+    return makeOkAt(std::source_location::current(), toSlot(static_cast<double>(utc)), resultType);
 }

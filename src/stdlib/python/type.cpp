@@ -44,7 +44,8 @@ CastSafety PyObjectType::castSafetyFrom(Type *sourceType) const {
     return sourceType && sourceType->code() == code_ ? CastSafety::Safe : CastSafety::Forbidden;
 }
 
-slot_t PyObjectType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t
+PyObjectType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &) const {
     (void)sourceType;
     return value;
 }

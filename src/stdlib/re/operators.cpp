@@ -245,7 +245,10 @@ slot_t __re_find__(ArgsView &with, ArgsView &norm, Context &) {
         const int64_t to   = spans[2 * (i + 1) + 1];
         slot_t element     = NullSlot;
         if (from >= 0) {
-            element = makeSome(stringSlot(cut(text, from, to)), elemType);
+            element = makeSomeAt(
+                std::source_location::current(),
+                stringSlot(cut(text, from, to)),
+                elemType);
         }
         groups->set<slot_t>(i, element, groupsType);
     }
@@ -254,7 +257,7 @@ slot_t __re_find__(ArgsView &with, ArgsView &norm, Context &) {
     match->set<int64_t>(1, spans[1], matchType);
     match->set<slot_t>(2, stringSlot(cut(text, spans[0], spans[1])), matchType);
     match->set<Array *>(3, groups, matchType);
-    return makeSome(toSlot(match), nullable);
+    return makeSomeAt(std::source_location::current(), toSlot(match), nullable);
 }
 
 slot_t __re_validate__(ArgsView &, ArgsView &norm, Context &) {
@@ -264,12 +267,16 @@ slot_t __re_validate__(ArgsView &, ArgsView &norm, Context &) {
         camel::utf8::isAscii(view) ? compiled<std::regex>(view).error
                                    : compiled<std::wregex>(view).error;
     if (!reason.empty()) {
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "RegexInvalid",
             "'" + std::string(view) + "' is not a valid regular expression: " + reason,
             "<re::validate>");
     }
-    return makeOk(toSlot(pattern), TupleType::fallible(Type::String()));
+    return makeOkAt(
+        std::source_location::current(),
+        toSlot(pattern),
+        TupleType::fallible(Type::String()));
 }
 
 std::unordered_map<std::string, operator_t> getReOpsMap() {

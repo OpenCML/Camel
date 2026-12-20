@@ -4,6 +4,7 @@
 #include "camel/core/rtdata/view.h"
 
 #include "camel/core/mm.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/aggregate.h"
 #include "camel/core/rtdata/complex.h"
 #include "camel/core/rtdata/struct.h"
@@ -123,16 +124,22 @@ slot_t materializeIfViewAt(const std::source_location &site, slot_t value, const
         if (object == nullptr || !object->isView()) {
             return value;
         }
-        return toSlot(
-            materializeAggregateAt(site, object->viewData()->bytes, type, mm::autoSpace()));
+        return toSlot(materializeAggregateAt(
+            site,
+            object->viewData()->bytes,
+            type,
+            camel::rt::detail::valueAllocator()));
     }
     if (type->code() == type::TypeCode::Tuple) {
         Tuple *object = fromSlot<Tuple *>(value);
         if (object == nullptr || !object->isView()) {
             return value;
         }
-        return toSlot(
-            materializeAggregateAt(site, object->viewData()->bytes, type, mm::autoSpace()));
+        return toSlot(materializeAggregateAt(
+            site,
+            object->viewData()->bytes,
+            type,
+            camel::rt::detail::valueAllocator()));
     }
     return value;
 }
@@ -154,7 +161,11 @@ slot_t readPureComplexAt(
 }
 
 slot_t readPureComplex(const std::byte *bytes, type::TypeCode code) {
-    return readPureComplexAt(std::source_location{}, bytes, code, mm::autoSpace());
+    return readPureComplexAt(
+        std::source_location{},
+        bytes,
+        code,
+        camel::rt::detail::valueAllocator());
 }
 
 bool isViewSlot(slot_t slot, const type::Type *type) {

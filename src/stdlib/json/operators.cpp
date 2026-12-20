@@ -327,7 +327,7 @@ bool jsonToTyped(const json &j, Type *type, const std::string &path, slot_t &out
             slot_t payload = NullSlot;
             if (!jsonToTyped(j, tupleType->payloadType(), path, payload, error))
                 return false;
-            out = makeSome(payload, tupleType);
+            out = makeSomeAt(std::source_location::current(), payload, tupleType);
             return true;
         }
         if (tupleType->isTagged() || tupleType->isCell())
@@ -456,10 +456,17 @@ slot_t __json_decode__(ArgsView &, ArgsView &norm, Context &) {
     const std::string_view text    = str ? str->view() : std::string_view();
     size_t line = 0, column = 0;
     if (const size_t limit = kJsonMaxDepth; jsonTooDeep(text, limit, line, column)) {
-        return makeError("JsonTooDeep", jsonTooDeepMessage(limit, line, column), "<json::decode>");
+        return makeErrorAt(
+            std::source_location::current(),
+            "JsonTooDeep",
+            jsonTooDeepMessage(limit, line, column),
+            "<json::decode>");
     }
     try {
-        return makeOk(toSlot(JsonValue::fromJson(json::parse(text.begin(), text.end()))), result);
+        return makeOkAt(
+            std::source_location::current(),
+            toSlot(JsonValue::fromJson(json::parse(text.begin(), text.end()))),
+            result);
     } catch (const json::exception &e) {
         // nlohmann's text is "[json.exception.parse_error.101] parse error at line 1, column
         // 2: ...": the bracketed id is the library's, the rest says where and what.
@@ -477,7 +484,8 @@ slot_t __json_decode__(ArgsView &, ArgsView &norm, Context &) {
             }
         }
         // The line and column are positions in the decoded text, not in the program.
-        return makeError(
+        return makeErrorAt(
+            std::source_location::current(),
             "JsonParseError",
             std::format(
                 "the text is not valid JSON ({}); the text begins: '{}{}'",
@@ -521,7 +529,11 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
         const std::string_view text = str ? str->view() : std::string_view();
         size_t line = 0, column = 0;
         if (const size_t limit = kJsonMaxDepth; jsonTooDeep(text, limit, line, column)) {
-            return makeError("JsonTooDeep", jsonTooDeepMessage(limit, line, column), kWhere);
+            return makeErrorAt(
+                std::source_location::current(),
+                "JsonTooDeep",
+                jsonTooDeepMessage(limit, line, column),
+                kWhere);
         }
         try {
             document = json::parse(text);
@@ -531,15 +543,15 @@ slot_t __json_decode_as__(ArgsView &with, ArgsView &norm, Context &ctx) {
                 what.starts_with("[") && close != std::string::npos) {
                 what = what.substr(close + 2);
             }
-            return makeError("JsonParseError", what, kWhere);
+            return makeErrorAt(std::source_location::current(), "JsonParseError", what, kWhere);
         }
     }
     slot_t value = NullSlot;
     std::string error;
     if (!jsonToTyped(document, target, "$", value, error)) {
-        return makeError("JsonTypeError", error, kWhere);
+        return makeErrorAt(std::source_location::current(), "JsonTypeError", error, kWhere);
     }
-    return makeOk(value, result);
+    return makeOkAt(std::source_location::current(), value, result);
 }
 
 // ---- looking into a Json (value.h) ----
@@ -593,17 +605,21 @@ JsonAccessorArg jsonAccessorArg(ArgsView &norm, size_t i) {
 /// argument had the `Json!` layer.
 slot_t jsonAccessorResult(const JsonAccessorArg &arg, Type *result, slot_t value) {
     if (arg.failed != NullSlot) {
-        return makeSome(arg.failed, TupleType::nullable(TupleType::fallible(result)));
+        return makeSomeAt(
+            std::source_location::current(),
+            arg.failed,
+            TupleType::nullable(TupleType::fallible(result)));
     }
     if (value == NullSlot) {
         return NullSlot;
     }
     if (arg.fallible) {
-        return makeSome(
-            makeOk(value, TupleType::fallible(result)),
+        return makeSomeAt(
+            std::source_location::current(),
+            makeOkAt(std::source_location::current(), value, TupleType::fallible(result)),
             TupleType::nullable(TupleType::fallible(result)));
     }
-    return makeSome(value, TupleType::nullable(result));
+    return makeSomeAt(std::source_location::current(), value, TupleType::nullable(result));
 }
 
 /// The payload of the Json argument when it is of `kind`, null otherwise.

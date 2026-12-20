@@ -192,7 +192,9 @@ class EnumType final : public OtherType {
     /// fills (`Option<_>` to `Option<int>`), is the same tagged value, and the step moves nothing.
     bool castEntersFrom(Type *sourceType) const override;
     /// The value itself: an enum value does not depend on the arguments it holds no data of.
-    slot_t castSlotFrom(slot_t value, Type *sourceType) const override;
+    slot_t castSlotFrom(
+        slot_t value, Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const override;
 
   private:
     EnumType(EnumDecl *decl, std::span<Type *const> args);

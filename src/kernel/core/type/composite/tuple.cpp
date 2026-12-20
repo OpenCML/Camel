@@ -5,6 +5,7 @@
 #include "camel/core/error/diagnostics.h"
 #include "camel/core/mm.h"
 #include "camel/core/mm/alloc/allocator.h"
+#include "camel/core/rt/make.h"
 #include "camel/core/rtdata/tuple.h"
 #include "camel/core/type/composite/array.h"
 #include "camel/core/type/composite/func.h"
@@ -385,7 +386,8 @@ bool TupleType::castEntersFrom(Type *sourceType) const {
     return from != nullptr && from->tag_ == tag_ && isFallible() && from->isFallible();
 }
 
-slot_t TupleType::castSlotFrom(slot_t value, Type *sourceType) const {
+slot_t
+TupleType::castSlotFrom(slot_t value, Type *sourceType, const std::source_location &site) const {
     if (sourceType == nullptr) {
         return Type::castSlotFrom(value, sourceType);
     }
@@ -406,7 +408,7 @@ slot_t TupleType::castSlotFrom(slot_t value, Type *sourceType) const {
         // A failed value retyped (see castSafetyFrom): the same object.
         return value;
     }
-    ::Tuple *box = ::Tuple::create(size_, mm::autoSpace());
+    ::Tuple *box = ::Tuple::createAt(site, size_, camel::rt::detail::valueAllocator());
     box->set<slot_t>(0, value, this);
     return camel::core::rtdata::toSlot(box);
 }

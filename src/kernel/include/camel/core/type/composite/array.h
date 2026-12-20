@@ -199,7 +199,9 @@ class ArrayType : public CompositeType {
     /// writes (`as`), not an entering, and `T[..]` read as `T` is a shape check
     /// (`:op/refine_extent`), not one either.
     virtual bool castEntersFrom(Type *sourceType) const override;
-    virtual slot_t castSlotFrom(slot_t value, Type *sourceType) const override;
+    virtual slot_t castSlotFrom(
+        slot_t value, Type *sourceType,
+        const std::source_location &site = std::source_location::current()) const override;
     virtual bool assignableFrom(Type *sourceType) const override;
     /// Widens every element type and keeps the shape's rank, forgetting every dimension value
     /// (they are `?`); what `var` bindings hold. A named pack is dropped.
