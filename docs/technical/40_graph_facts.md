@@ -140,11 +140,25 @@ such as Tiles keeps its own compile cache, keyed as design 10.6 says.
   (`test/cases/tools/facts/tensors_and_loops.cml`.)
 - `test/plans/feat/modules/graph_facts.plan.toml`: the registry and store rules
   (`test::facts`), facts across `std::cxx::inline` and `std::opt` (`test::facts_seed`, `test::facts_check`), the persistence round trip (`test::facts_persist`),
-  and `inspect --facts`. The check pass prints the declaration epoch and the graph revisions it
-  finds (`FACTS epoch check=`, `FACTS check revision`), a per-kind tally per graph (`FACTS graph
-  kind <graph> <kind>`), and `FACTS after recompute valid=... stale=... gone=...`: after the stale
-  facts are computed again no fact a consumer can read is stale. The test passes are named in the
-  pipeline; no environment variable gates them.
+  and `inspect --facts`. The seed pass records the facts it leaves -- the kinds it computes and the
+  kinds computing them keeps -- and prints their counts (`FACTS seeded <kind> <n>`, `FACTS seeded
+  graph <graph> <n>`), the declaration epoch (`FACTS epoch seed=`) and the graph revisions (`FACTS
+  seed revision`). The check pass prints the declaration epoch and the graph revisions it finds
+  (`FACTS epoch check=`, `FACTS check revision`) and asks about those seeded facts, not about
+  every fact the store holds: the store is one per program and keeps the facts of graph objects a
+  pass has replaced and the facts a pass stored itself, and a rewritten graph is a new object
+  whose revision may read the same number as the old one's. It tallies the seeded facts per graph
+  and per kind in four buckets (`FACTS graph <graph>`, `FACTS graph kind <graph> <kind>`):
+  `valid`; `revalidated` (a `Cone` fact whose cone hash still matches); `stale` (the store holds a
+  fact for the anchor the program has now and its stamp no longer matches); and `gone` (there is no
+  fact a consumer can read for that anchor: its graph is gone, the current graph has no node at
+  the anchor's index, or the kind holds no fact for the node -- `FACTS gone <n>` is the sum). It
+  then computes every seeded fact the program can still answer and prints `FACTS after recompute
+  valid=... stale=... gone=...`: after the recompute no fact a consumer can read is stale, and what
+  is still `gone` is what the program cannot answer (`FACTS after gone <graph> <kind> <node>` names
+  each one whose node is still there). `FACTS verify equal=... differ=...` compares the seeded
+  facts the check can compare with a fresh computation; `differ=0`. The test passes are named in
+  the pipeline; no environment variable gates them.
 
 ## 7. Operators that read graphs
 
