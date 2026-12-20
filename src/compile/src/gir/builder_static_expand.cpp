@@ -306,7 +306,6 @@ node_handle_t Builder::expandStaticCall(
             std::vector<const std::vector<Reference> *> usingFrames;
             StaticBodyScope *staticBody;
             size_t staticDepth;
-            GCT::node_ptr_t expansionCall;
             RestBody *restBody;
             std::vector<RestBinding> restBindings;
             std::vector<std::vector<StaticValueBinding>> staticValues;
@@ -322,7 +321,6 @@ node_handle_t Builder::expandStaticCall(
                   module(b.module_), namespacePath(b.namespacePath_), usingFrames(b.usingFrames_),
                   staticBody(std::exchange(b.activeStaticBody_, nullptr)),
                   staticDepth(std::exchange(b.staticDepth_, 0)),
-                  expansionCall(b.staticExpansionCall_),
                   restBody(std::exchange(b.activeRestBody_, nullptr)),
                   restBindings(std::move(b.restBindings_)),
                   staticValues(std::move(b.staticValueScopes_)) {
@@ -356,18 +354,18 @@ node_handle_t Builder::expandStaticCall(
                 self.usingFrames_          = std::move(usingFrames);
                 self.activeStaticBody_     = staticBody;
                 self.staticDepth_          = staticDepth;
-                self.staticExpansionCall_  = expansionCall;
                 self.activeRestBody_       = restBody;
                 self.restBindings_         = std::move(restBindings);
                 self.staticValueScopes_    = std::move(staticValues);
             }
         } state(*this);
+        // The body is built where the marked call stands: the known parts of the body are the
+        // marked call's own computations (design principles 6.5). The scope gives this expansion
+        // its call and restores the enclosing expansion, if there is one, on every exit.
+        StaticExpansionScope expansionScope(*this, call);
         instantiationDepth_ = outerDepth + 1;
         AttrScope attrs(currentAttrs_, body.attrs);
         currGraph_ = callerGraph;
-        // The body is built where the marked call stands: the known parts of the body are the
-        // marked call's own computations (design principles 6.5).
-        staticExpansionCall_  = call;
         module_               = body.module;
         namespacePath_        = body.namespacePath;
         usingFrames_          = body.usingFrames;
