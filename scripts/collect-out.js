@@ -436,6 +436,56 @@ function waitForReadersOfInstall(outRoot) {
     }
 }
 
+/**
+ * Remove the build machine from the RUNPATH of the copied install.
+ *
+ * Every target that links libcamel carries an absolute entry CMake added for the build tree and,
+ * for a target linked against a package, the package's link directory. collect copies those files
+ * as they are, so an install made this way loads libraries and modules from the build slot that
+ * produced it; another build reusing that slot can make those paths resolve to different code, and
+ * removing the slot makes the same install fail to load. The installed layout already names what
+ * it needs with `$ORIGIN`: tools and modules sit next to `libs/`, so `$ORIGIN` and
+ * `$ORIGIN/../libs` are the whole story. The wheel path drops the absolute entries from its own
+ * copy for the same reason; the install copy needs the same treatment.
+ *
+ * The rewrite edits the install copy in place and leaves the build tree runnable. Only ELF files
+ * on Linux have a RUNPATH; Windows has none and macOS wheels are sanitized by delocate. The
+ * follow-up check makes the rewrite a precondition of the stamp, so an install that still carries
+ * an absolute entry is never stamped or copied into a retained install.
+ *
+ * @param {string} outRoot - the install being collected
+ */
+function stripInstallBuildRpath(outRoot) {
+    if (process.platform !== 'linux') {
+        return
+    }
+    const python = String(process.env.PYTHON || 'python3').trim() || 'python3'
+    const script = path.join(BASEDIR, 'scripts', 'strip_build_rpath.py')
+    const run = (args) => spawnSync(python, [script, ...args], { cwd: BASEDIR, encoding: 'utf8' })
+    const rewrite = run([outRoot])
+    if (rewrite.error || rewrite.status !== 0) {
+        const detail =
+            rewrite.error?.message ||
+            `${rewrite.stderr || ''}${rewrite.stdout || ''}`.trim() ||
+            `exit ${rewrite.status}`
+        throw new Error(`could not strip the install's absolute RUNPATHs with ${python}: ${detail}`)
+    }
+    if (rewrite.stdout.trim()) {
+        console.log(rewrite.stdout.trimEnd())
+    }
+    const check = run(['--check', outRoot])
+    if (check.error || check.status !== 0) {
+        const detail =
+            check.error?.message ||
+            `${check.stderr || ''}${check.stdout || ''}`.trim() ||
+            `exit ${check.status}`
+        throw new Error(`the install still has an absolute RUNPATH after stripping: ${detail}`)
+    }
+    if (check.stdout.trim()) {
+        logStep(check.stdout.trim())
+    }
+}
+
 function collect(config, tag) {
     const outRoot = outArtifactRoot(tag)
     waitForReadersOfInstall(outRoot)
@@ -791,6 +841,17 @@ function collect(config, tag) {
                 fs.copyFileSync(path.join(bridgeDir, f), path.join(libsDir, f))
             }
         }
+    }
+
+    try {
+        stripInstallBuildRpath(outRoot)
+    } catch (err) {
+        // A half-rewritten install is not an install: remove it rather than leave it for the next
+        // reader as `out/latest` with the stamp absent, and let the build fail without a retained
+        // copy. The mirror step below is never reached.
+        logFail(err.message)
+        fs.rmSync(outRoot, { recursive: true, force: true })
+        process.exit(1)
     }
 
     logDone(`Artifacts collected to out/${tag}/`)
