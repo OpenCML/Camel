@@ -1258,6 +1258,12 @@ struct NodeVMSchedPass::NodePolicy {
         return NodeOutcome::Continue;
     }
 
+    CAMEL_ALWAYS_INLINE NodeOutcome onData() { return NodeOutcome::Continue; }
+
+    CAMEL_ALWAYS_INLINE NodeOutcome onPort() { return NodeOutcome::Continue; }
+
+    CAMEL_ALWAYS_INLINE NodeOutcome onGate() { return NodeOutcome::Continue; }
+
     CAMEL_ALWAYS_INLINE NodeOutcome onUnsupported() {
         GUARD(
             false,
@@ -1267,6 +1273,10 @@ struct NodeVMSchedPass::NodePolicy {
                 static_cast<int>(n->kind)));
         return NodeOutcome::Continue;
     }
+
+    // A JOIN carries no node instruction; the walk handles its recipe before dispatch. Keep the
+    // refusal for one that reaches here.
+    CAMEL_ALWAYS_INLINE NodeOutcome onJoin() { return onUnsupported(); }
 };
 
 NodeVMSchedPass::WalkOutcome NodeVMSchedPass::run(NodeWalk &walk) {
