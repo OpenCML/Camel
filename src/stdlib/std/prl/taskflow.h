@@ -10,6 +10,7 @@
 #include "camel/core/operator.h"
 #include "camel/execute/graph_runtime_support.h"
 #include "camel/execute/limits.h"
+#include "camel/execute/node_dispatch.h"
 #include "camel/execute/pass/runtime_sched.h"
 #include "camel/profile/build_mode.h"
 #include "camel/profile/counters.h"
@@ -572,30 +573,31 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         bool arrivesLater = false;
     };
     static constexpr size_t kNoBytecode = std::numeric_limits<size_t>::max();
-    /// What the linear walk does at a node, worked out once when the plan is built: the node's kind
-    /// and, for an operator, the two declarations that decide how it is run (`isMarked`,
-    /// `callsGraphs`) are facts of the graph version, not of the round. Filled beside `opers` in
-    /// buildGraphPlan, from the same `ExecPlan` snapshot, and rebuilt with the plan when a graph
-    /// version changes.
-    enum class LinearAction : uint8_t {
-        Skip,            // Data, Port, Loop: the value is in its slot already
-        Call,            // Func, Call
-        MarkedOper,      // the scheduler runs the element calls itself (`:mark/...`)
-        CallsGraphsOper, // the operator calls graphs: it owns the region around the call
-        LinearOper,      // an operator whose function is a plain pointer: executePreparedOperator
-        LinearNode, // any other node kind the walk dispatches on (a merge, a GATE, a conversion)
-        Pick,       // the walk selects an arm here
+    /// How an operator's declaration says it is run, cached beside the operator facts: a plain
+    /// kernel the prepared call owns, a marked operator whose element calls the scheduler runs
+    /// itself (`:mark/...`), or one that calls graphs and owns the region around the call. These
+    /// are the two declarations `isMarked` and `callsGraphs`; the cache is a fact of the graph
+    /// version, not a second kind table.
+    enum class LinearOperMode : uint8_t {
+        Plain,
+        Marked,
+        CallsGraphs,
     };
     /// One topo index, prepared: what the walk does there and everything the call needs, read
     /// from the graph version once when the plan is built rather than once per node per round.
-    /// A data node is `Skip` and its step is left empty; the walk still meets it in `topo` (the
-    /// arms' till/skip bookkeeping counts positions), so there is one step a topo index.
+    /// `action` is the shared classifier's answer (`nodeActionOf`), so the linear paths dispatch
+    /// through `dispatchNode` rather than a kind switch of their own. A data node is `Data` and
+    /// its step is left empty; the walk still meets it in `topo` (the arms' till/skip bookkeeping
+    /// counts positions), so there is one step a topo index.
     ///
     /// What the operator call would otherwise re-derive per call, per round: the data slot the
     /// result is published in (`dataIndexOf`), the two argument spans (`plan.opers`), the result
     /// type and the node's attributes (two `GCGraph` chunk lookups), the operator's id
     /// (`setCallOperator`), whether the operator calls graphs (a table lookup -- a fact of the
-    /// version) and whether its position has rows to apply (two plan vectors).
+    /// version) and whether its position has rows to apply (two plan vectors). `operMode` keeps
+    /// the marked/callsGraphs classification the old linear action table carried; the range path
+    /// still reads it for a `Shaped` operator, which it runs by its declarations, while the whole
+    /// walk and the node body run the shape fast path.
     struct LinearStep {
         camel::core::type::Type *resultType = nullptr; // setResultType, from the graph version
         uint32_t resultSlot                 = 0;       // where the call's value is published
@@ -604,7 +606,8 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         uint32_t end                        = 0;
         uint32_t attrs                      = 0; // the node's attributes, as read then
         camel::core::OperId oper            = camel::core::kNoOper;
-        uint8_t action                      = static_cast<uint8_t>(LinearAction::Skip);
+        camel::execute::NodeAction action   = camel::execute::NodeAction::Data;
+        LinearOperMode operMode             = LinearOperMode::Plain;
         bool hasRows                        = false; // refActionsAt its position is not empty
         // Its declaration says the kernel may run outside the GC region
         // (`sem::OperatorSemantics::outsideRegionKernel`), read once with the rest of the facts.
@@ -650,6 +653,12 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
         /// runNodesInRange). One step a topo index, filled in buildGraphPlan: the action, and
         /// everything the operator's call needs read from the same graph version.
         std::vector<LinearStep> linearSteps;
+        /// The `ExecNode` records the shared classifier reads, by topo index, built once with the
+        /// plan instead of once per node: the linear and range paths take their action from
+        /// `linearSteps`, and the node body reads the record here instead of rebuilding it per
+        /// task. They borrow the graph and this plan's shared arrays, which the plan holds for as
+        /// long as it lives.
+        std::vector<camel::runtime::ExecNode> execNodes;
         /// The function of each operator node, by node reference, resolved the first time the node
         /// runs: null until then. A plan is a value and keeps no table a back end writes in place,
         /// so the table a run fills in is the run's, kept with the graph version it belongs to.
@@ -973,12 +982,13 @@ class TaskflowExecSchedPass : public RuntimeGraphSchedulePass {
     /// the way the whole walk takes it, and a repetition in it is refused (the caller has checked).
     void runNodesInRange(
         GraphPlan &plan, ctx::Frame *frame, TaskflowGcRegion &region, size_t from, size_t to);
-    /// What the linear walk does at `ref`: its kind, and for an operator the two declarations that
-    /// decide how it runs. Worked out once per plan (buildGraphPlan) and read from
-    /// GraphPlan::linearSteps, so a round of an `each` does not look either up again.
-    static LinearAction linearActionOf(
-        camel::runtime::GCGraph *graph, camel::runtime::gc_node_ref_t ref,
-        camel::runtime::ExecStep step);
+    /// The three policies `dispatchNode` hands the shared classifier's action to, defined in
+    /// taskflow.cpp: the whole linear walk, a range an `each` runs, and the body of one node run
+    /// on its own or as a task. They keep the walks' region and plan state here so the walks
+    /// themselves keep no node-kind switch.
+    struct LinearWalkPolicy;
+    struct LinearRangePolicy;
+    struct LinearNodeBodyPolicy;
     /// The whole work of an operator node that is neither marked nor calls graphs: the function
     /// the plan resolved it to, called with the argument spans the plan prepared, its rows
     /// applied, and its value published in the slot the step names. Falls back to
