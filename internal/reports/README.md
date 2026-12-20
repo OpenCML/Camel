@@ -5,15 +5,11 @@
 >
 > 加了一页之后跑一次同一条命令；`--check` 只比较、不写，用来发现有人手改过这一页。
 
-## 索引：8 页（`<日期>-<主题>.cn.md`）
+## 索引：4 页（`<日期>-<主题>.cn.md`）
 
 | 日期 | 主题 |
 | --- | --- |
 | 2026-12-20 | [`2026-12-20-coordinator.cn`](2026-12-20-coordinator.cn.md) — 2026-12-20 协调者报点（06:00 落笔、10:00 续写、10:10 补记；覆盖 00:00 之后：294–300 发布、批 11–28、239 救回落、222 B、C3/A、P1 R1、FE、census） |
-| 2026-12-19 | [`2026-12-19-coordinator.cn`](2026-12-19-coordinator.cn.md) — 2026-12-19 协调者报点（覆盖 02:00 之后：停摆复工 → 批 4/5 → 294 起；20:15 与 21:10 两次落笔） |
-| 2026-12-19 | [`2026-12-19-early-coordinator.cn`](2026-12-19-early-coordinator.cn.md) — 2026-12-19 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-18 22:00 之后的这一段） |
-| 2026-12-18 | [`2026-12-18-afternoon-coordinator.cn`](2026-12-18-afternoon-coordinator.cn.md) — 2026-12-18 午后协调者报点（北京时间 18:00 落笔；覆盖 14:00 之后的这一段） |
-| 2026-12-18 | [`2026-12-18-early-coordinator.cn`](2026-12-18-early-coordinator.cn.md) — 2026-12-18 凌晨协调者报点（北京时间 02:00 落笔；覆盖 12-17 22:00 之后的这一段） |
 | 2026-12-16 | [`2026-12-16-test-corpus-audit.cn`](2026-12-16-test-corpus-audit.cn.md) — 测试语料审计（2026-12-16） |
 | 2026-12-12 | [`2026-12-12-loop-value-shapes.cn`](2026-12-12-loop-value-shapes.cn.md) — `loop` 的值：形状四格，与 204 红表对账 |
 | 2026-12-08 | [`2026-12-08-array-reduction-counts-replacement.cn`](2026-12-08-array-reduction-counts-replacement.cn.md) — `array_reduction_kernels` 的 50 / 1：测的是什么，删 `:mark/*_arr` 之后从哪读 |

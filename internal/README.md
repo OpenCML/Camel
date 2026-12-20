@@ -202,3 +202,17 @@
 - **291 不在这里删**：record 落点 `2eca0a5adb` 已把 291 两文件改名为 294 两文件；fsh-dev 的 `03b2bed3c9` 在改名之前删了 291+292，与落点成 rename/delete 冲突，**不整笔合**；它的设计页两笔（`d4fc9e136e`、`2609b0de59`）由本笔落（291 已随改名不在树）。
 - **不再靠清报点页腾地方**：本页上一节（四份 12-18 报点页）是当日的权宜；新规则下记录落点本身就让出 1845 行。
 - **数**：`internal/` 从 296 文件 / 84801 行降到 292 文件 / 约 82970 行（含本节；cap 300 / 85000）；`reports/README.md` 索引重生成；`check-doc-links` 无断。
+
+## 2026-12-20 internal 留存清理（三）：为 FE-2 计划页搬进仓库让位
+
+决策者 D-1220-97 要求把 FE-2 的计划页从 `D:\Temp` 搬进仓库 `internal/work/release-0-3-0/plans/`。本批搬 6 份（②、②-1、S3、S3-4、S4 复核、④ = 2107 行 / 6 文件）；`fe2-s4-zero-build-summary.md`（206 行）与 `fe2-s4-d4-draft.md`（51 行）是工作稿，仍留 `D:\Temp`，等下次让位再搬。加完 302 文件 / 86341 行，过帽 300 / 85000；按「留存」表清（均先复制到 `D:\Projects\Camel-Archive` 同路径、SHA256 核对一致后删）：
+
+| 文件 | 行 | 判定 | 内容所在 |
+|---|---|---|---|
+| `reports/2026-12-15-promotion-reds-cards.tsv`、`reports/2026-12-17-promotion-reds-cards.tsv`、`reports/2026-12-19-promotion-reds-cards.tsv` | 444 | 删（卡表按天留最新一份，只留 12-20；12-20（二）节同规则） | `Camel-Archive/internal/reports/` + 提交历史 |
+| `reports/2026-12-18-afternoon-coordinator.cn.md`、`reports/2026-12-18-early-coordinator.cn.md`、`reports/2026-12-19-coordinator.cn.md`、`reports/2026-12-19-early-coordinator.cn.md` | 254 | 删（报点页只当轮看；12-20 12-18 四份先例） | 提交历史 |
+| `plans/2026-12-04.cn.md` | 397 | 删（按日期写的计划页，16 天前；内容由 `release-0-3-0-plan.cn.md` 接替） | `Camel-Archive/internal/plans/` + 提交历史 |
+| `work/release-0-3-0/on-place-construction-list.cn.md`（C-1210-964 施工清单） | 267 | 删（不再被当前计划引用的工作页；全树只在 history 一处点名） | `Camel-Archive/internal/work/release-0-3-0/` + 提交历史 |
+| `work/release-0-3-0/cost-model.cn.md` | 88 | 删（不再被当前计划引用的工作页；全树只在 README 清理记录里点名） | 同上 |
+
+**数**：`internal/` 从 296 文件 / 84234 行 → 292 文件 / 约 84840 行（含 6 份计划页与本节；cap 300 / 85000）；`internal/reports/README.md` 索引重生成；`check-doc-links` 无断。余 8 文件 / 约 160 行的余量；S4 两份工作稿仍在 `D:\Temp`，下次让位再搬。
