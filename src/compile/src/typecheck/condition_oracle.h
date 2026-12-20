@@ -6,14 +6,15 @@
  * without building a graph, and what it leaves undecided.
  *
  * S2 answers conditions over known constants -- a bool/int/string literal, a `constas` value a
- * call fixed, the logical connectives the earlier literal reading recognized, and a literal
- * branch. A predicate call, a generic instantiation, a comparison, an operator condition without
- * a resolved identity, a condition that needs a folded call or a `static` value is Unknown; this
+ * call fixed, the logical connectives a resolved operator identity names, and a literal branch.
+ * A predicate call, a generic instantiation, a comparison, an operator condition without a
+ * resolved identity, a condition that needs a folded call or a `static` value is Unknown; this
  * stage does not run a second evaluator. The graph builder's own reading is the one that decides
  * diagnostics for everything else.
  *
- * An operator condition is still matched by its literal operator name; deciding it by the
- * operator identity that overload resolution selects is a known gap, not a settled reading.
+ * An operator condition reads the identity overload resolution selected (`ResolvedOperator`), not
+ * the operator's written name. The built-in logical operators are named by the rule URI the type
+ * layer interns; a program operator or an operator with no recorded identity is Unknown.
  *
  * The interface was declared first with no caller; the ordinary call and predicate path now asks
  * it. The type-layer questions belong to the type oracle, whose caller is wired separately.
@@ -26,6 +27,11 @@
 namespace camel::compile::typecheck {
 
 enum class OracleAnswer : std::uint8_t { Unknown, Holds, Fails };
+
+/// The identity resolution recorded for a condition's operator node, or null when the condition
+/// has no selected operator (the reading then leaves the condition Unknown).
+using OperatorIdentityLookup = const gct::TypedTree::ResolvedOperator *(*)(void *context,
+                                                                           const gct::Node *node);
 
 class ConditionOracle {
   public:
@@ -42,19 +48,28 @@ class ConditionOracle {
         const ConstantBindings *known = nullptr) = 0;
 };
 
-/// The S2 reading: known scalar constants and the logical connectives the earlier literal reading
-/// recognized. Everything else is Unknown; no graph builder is asked.
+/// The S2 reading: known scalar constants and the logical connectives a resolved built-in
+/// operator identity names. Everything else is Unknown; no graph builder is asked.
 OracleAnswer literalCondition(
     const gct::Node *condition, const Candidate *candidate = nullptr,
-    const ConstantBindings *known = nullptr);
+    const ConstantBindings *known = nullptr, OperatorIdentityLookup identityLookup = nullptr,
+    void *identityContext = nullptr);
 
 class LiteralConditionOracle final : public ConditionOracle {
   public:
+    LiteralConditionOracle() = default;
+    LiteralConditionOracle(OperatorIdentityLookup identityLookup, void *identityContext)
+        : identityLookup_(identityLookup), identityContext_(identityContext) {}
+
     OracleAnswer condition(
         const gct::Node *condition, const Candidate *candidate = nullptr,
         const ConstantBindings *known = nullptr) override {
-        return literalCondition(condition, candidate, known);
+        return literalCondition(condition, candidate, known, identityLookup_, identityContext_);
     }
+
+  private:
+    OperatorIdentityLookup identityLookup_ = nullptr;
+    void *identityContext_                 = nullptr;
 };
 
 /// Whether `node` is a DATA literal this stage can read as a constant. Only a DATA node is known.

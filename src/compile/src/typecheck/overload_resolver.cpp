@@ -12,6 +12,8 @@
 #include "camel/compile/gct/tree.h"
 #include "camel/compile/gct/types.h"
 #include "camel/core/module/module.h"
+#include "camel/core/operator_names.h"
+#include "camel/core/operator_table.h"
 #include "camel/core/type/base.h"
 #include "camel/core/type/composite/func.h"
 #include "camel/core/type/resolver.h"
@@ -191,8 +193,9 @@ candidateFromDeclaration(const Declaration &declaration, const ResolveEnv &env, 
 std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &env) {
     std::vector<Candidate> out;
     const auto add = [&](Candidate candidate) {
-        if (candidate.form == Candidate::Form::OperatorRule ||
-            candidate.form == Candidate::Form::OperatorGroup) {
+        if (site.kind != UseSiteKind::Operator && !site.operatorSite &&
+            (candidate.form == Candidate::Form::OperatorRule ||
+             candidate.form == Candidate::Form::OperatorGroup)) {
             // Operator candidates are the Operator use site's business; the ordinary paths never
             // take one.
             return;
@@ -211,6 +214,21 @@ std::vector<Candidate> collectCandidates(const UseSite &site, const ResolveEnv &
         }
         out.push_back(std::move(candidate));
     };
+
+    if (site.kind == UseSiteKind::Operator || site.operatorSite) {
+        // Operators gather every layer of their group, not the first row that holds the name.
+        // Local operator declarations (when the checker found any) and the declaration/entity
+        // source's own, imported and prelude candidates form one set.
+        for (const gct::Node *node : site.localCandidates) {
+            add(candidateFromNode(node, env, 0));
+        }
+        if (env.candidates != nullptr && env.user != nullptr) {
+            for (Candidate &candidate : env.candidates->operatorCandidates(*env.user, site.name)) {
+                add(std::move(candidate));
+            }
+        }
+        return out;
+    }
 
     if (!site.localCandidates.empty()) {
         for (const gct::Node *node : site.localCandidates) {
@@ -250,6 +268,10 @@ struct Fit {
     bool conditionFailed  = false;
     bool conditionUnknown = false;
     std::string conditionText;
+    /// A native operator rule whose result the rule computed from the argument types (no fixed
+    /// signature): the resolved signature and its exit type, when the rule stated them.
+    FunctionType *nativeSignature = nullptr;
+    Type *nativeResult            = nullptr;
 };
 
 enum class ConditionAnswer : std::uint8_t { Holds, Fails, Unknown };
@@ -432,8 +454,9 @@ bool valueFitsParameter(Type *parameter, Type *actual) {
 Fit fitCall(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
     Fit fit;
     fit.generic = candidate.isGeneric();
-    if (candidate.decorated || candidate.form == Candidate::Form::OperatorRule ||
-        candidate.form == Candidate::Form::OperatorGroup) {
+    if (candidate.decorated || candidate.form == Candidate::Form::OperatorGroup ||
+        (candidate.form == Candidate::Form::OperatorRule && site.kind != UseSiteKind::Operator &&
+         !site.operatorSite)) {
         return fit;
     }
     FunctionType *signature = signatureOf(candidate);
@@ -630,6 +653,72 @@ bool exactFunctionType(const FunctionType *signature, const FunctionType *expect
     return signature->exitType()->equals(expected->exitType());
 }
 
+/// Stage-0 applicability of an operator candidate. A program operator is an ordinary function
+/// or generic template and follows the call path. A native rule with a fixed signature follows
+/// that path as well; a rule whose result the type layer computes is asked directly with the
+/// concrete argument types, and only when it answers does it apply.
+Fit fitOperator(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
+    if (candidate.form != Candidate::Form::OperatorRule) {
+        return fitCall(site, candidate, env);
+    }
+    if (candidate.nativeRule == nullptr || candidate.operGroup == nullptr) {
+        return Fit{};
+    }
+    if (signatureOf(candidate) != nullptr) {
+        return fitCall(site, candidate, env);
+    }
+    Fit fit;
+    if (candidate.decorated || site.explicitTypes.named || !site.explicitTypes.withTypes.empty()) {
+        fit.state = Fit::State::Undecided;
+        return fit;
+    }
+    for (const ArgView &arg : site.normArgs) {
+        if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+    }
+    for (const ArgView &arg : site.withArgs) {
+        if (arg.name.has_value() || arg.left || arg.missing || !isConcrete(arg.type)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+    }
+    type_vec_t withActual;
+    for (const ArgView &arg : site.withArgs) {
+        withActual.push_back(arg.type);
+    }
+    type_vec_t normActual;
+    for (const ArgView &arg : site.normArgs) {
+        normActual.push_back(arg.type);
+    }
+    type_vec_t explicitTypes;
+    for (Type *written : site.explicitTypes.types) {
+        Type *resolved =
+            env.types != nullptr ? env.types->resolveType(written, site.callee) : written;
+        if (!isConcrete(resolved)) {
+            fit.state = Fit::State::Undecided;
+            return fit;
+        }
+        explicitTypes.push_back(resolved);
+    }
+    const auto *resolver =
+        static_cast<const camel::core::type::FuncTypeResolver *>(candidate.nativeRule);
+    const auto resolved = resolver->resolveForCall(
+        explicitTypes,
+        site.expected,
+        withActual,
+        normActual,
+        camel::core::type::static_args_t{});
+    if (!resolved.has_value() || *resolved == nullptr) {
+        return fit;
+    }
+    fit.state           = Fit::State::Yes;
+    fit.nativeSignature = *resolved;
+    fit.nativeResult    = (*resolved)->hasExitType() ? (*resolved)->exitType() : nullptr;
+    return fit;
+}
+
 Fit fitValue(const UseSite &site, const Candidate &candidate, const ResolveEnv &env) {
     Fit fit;
     fit.generic = candidate.isGeneric();
@@ -813,6 +902,13 @@ Fit fitPredicate(const UseSite &site, const Candidate &candidate, const ResolveE
 
 bool resultTypeKnown(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
+    if (isConcrete(fit.nativeResult)) {
+        return true;
+    }
+    if (fit.nativeSignature != nullptr && fit.nativeSignature->hasExitType() &&
+        isConcrete(fit.nativeSignature->exitType())) {
+        return true;
+    }
     FunctionType *signature = signatureOf(candidate);
     if (signature == nullptr) {
         return false;
@@ -835,6 +931,13 @@ Type *selectedResultType(
     const UseSite &site, const Candidate &candidate, const Fit &fit, const ResolveEnv &env) {
     if (site.kind == UseSiteKind::Value) {
         return site.expected != nullptr && isConcrete(site.expected) ? site.expected : nullptr;
+    }
+    if (isConcrete(fit.nativeResult)) {
+        return fit.nativeResult;
+    }
+    if (fit.nativeSignature != nullptr && fit.nativeSignature->hasExitType() &&
+        isConcrete(fit.nativeSignature->exitType())) {
+        return fit.nativeSignature->exitType();
     }
     FunctionType *signature = signatureOf(candidate);
     if (site.kind == UseSiteKind::ExplicitTypeApplication) {
@@ -865,22 +968,31 @@ Type *selectedResultType(
 
 Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     Resolution resolution;
-    resolution.candidates = collectCandidates(site, env);
+    // `x != y` is `x == y` followed by `!` on the result; selection names the equality operator
+    // and records that the call negates its result. The condition oracle reads that flag and
+    // never decides a negated operator from the written group name.
+    UseSite effectiveSite = site;
+    bool negated          = false;
+    if (site.kind == UseSiteKind::Operator && camel::core::isInequalityOperatorGroup(site.name)) {
+        effectiveSite.name = std::string(camel::core::equalityOperatorGroup());
+        negated            = true;
+    }
+    resolution.candidates = collectCandidates(effectiveSite, env);
 
     std::vector<Fit> fits;
     fits.reserve(resolution.candidates.size());
     for (const Candidate &candidate : resolution.candidates) {
         Fit fit;
-        if (site.kind == UseSiteKind::Value) {
-            fit = fitValue(site, candidate, env);
-        } else if (site.kind == UseSiteKind::ExplicitTypeApplication) {
-            fit = fitTypeApplication(site, candidate, env);
-        } else if (site.kind == UseSiteKind::Predicate) {
-            fit = fitPredicate(site, candidate, env);
-        } else if (site.kind == UseSiteKind::Operator) {
-            // Operator rules are resolved by the operator path.
+        if (effectiveSite.kind == UseSiteKind::Value) {
+            fit = fitValue(effectiveSite, candidate, env);
+        } else if (effectiveSite.kind == UseSiteKind::ExplicitTypeApplication) {
+            fit = fitTypeApplication(effectiveSite, candidate, env);
+        } else if (effectiveSite.kind == UseSiteKind::Predicate) {
+            fit = fitPredicate(effectiveSite, candidate, env);
+        } else if (effectiveSite.kind == UseSiteKind::Operator) {
+            fit = fitOperator(effectiveSite, candidate, env);
         } else {
-            fit = fitCall(site, candidate, env);
+            fit = fitCall(effectiveSite, candidate, env);
         }
         if (fit.conditionFailed) {
             resolution.unmetConditions.push_back(
@@ -909,24 +1021,84 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
     if (!resolution.undecided.empty()) {
         resolution.status = Resolution::Status::Undecided;
     }
-    if (applicable.size() > 1) {
-        resolution.status = Resolution::Status::Ambiguous;
-        for (size_t index : applicable) {
-            const Candidate &candidate = resolution.candidates[index];
-            resolution.ambiguity.push_back(
-                candidate.signature != nullptr
-                    ? std::string(candidate.moduleName) + "::" + candidate.ruleUri
-                    : candidate.ruleUri);
+    // An operator group's rules are one candidate to the call: a built-in or C++ group answers
+    // with one rule, and the rules of all such groups are merged into one set (Builder::
+    // operatorOverloadsOf). A program overload exactly matching the arguments wins over a built-in
+    // or generic one when no built-in rule is exact, and a built-in exact rule is not displaced
+    // (Builder::chooseOperatorOverload). This only sharpens which declaration a record names; a
+    // choice the rules above leave unclear stays ambiguous or undecided.
+    const auto exactForSignature = [&](const FunctionType *signature) {
+        if (signature == nullptr || signature->normTypesCount() != effectiveSite.normArgs.size()) {
+            return false;
         }
-    } else if (applicable.size() == 1 && resolution.undecided.empty()) {
+        for (size_t i = 0; i < effectiveSite.normArgs.size(); ++i) {
+            if (signature->normTypeAt(i) != effectiveSite.normArgs[i].type) {
+                return false;
+            }
+        }
+        return true;
+    };
+    std::vector<size_t> logical = applicable;
+    if (effectiveSite.kind == UseSiteKind::Operator && applicable.size() > 1) {
+        std::vector<size_t> rules;
+        std::vector<size_t> others;
+        for (size_t index : applicable) {
+            if (resolution.candidates[index].form == Candidate::Form::OperatorRule) {
+                rules.push_back(index);
+            } else {
+                others.push_back(index);
+            }
+        }
+        if (!rules.empty()) {
+            bool builtinExact = false;
+            for (size_t index : rules) {
+                const Candidate &candidate = resolution.candidates[index];
+                if (candidate.signature != nullptr && exactForSignature(candidate.signature)) {
+                    builtinExact = true;
+                }
+            }
+            logical = others;
+            logical.push_back(rules.front());
+            std::ranges::sort(logical);
+            if (!builtinExact) {
+                std::vector<size_t> exact;
+                for (size_t index : logical) {
+                    const Candidate &candidate = resolution.candidates[index];
+                    if (candidate.form != Candidate::Form::OperatorRule && !candidate.isGeneric() &&
+                        exactForSignature(candidate.signature)) {
+                        exact.push_back(index);
+                    }
+                }
+                if (exact.size() == 1) {
+                    logical = std::move(exact);
+                }
+            }
+        }
+    }
+    if (logical.size() > 1) {
+        resolution.status = Resolution::Status::Ambiguous;
+        for (size_t index : logical) {
+            const Candidate &candidate = resolution.candidates[index];
+            std::string label          = candidate.ruleUri;
+            if (label.empty() && candidate.declaration != nullptr) {
+                label = candidate.declaration->name;
+            } else if (label.empty() && candidate.node != nullptr) {
+                label = candidate.node->name();
+            }
+            if (!candidate.moduleName.empty() && !label.empty()) {
+                label = candidate.moduleName + "::" + label;
+            }
+            resolution.ambiguity.push_back(std::move(label));
+        }
+    } else if (logical.size() == 1 && resolution.undecided.empty()) {
         resolution.status   = Resolution::Status::Selected;
-        resolution.selected = static_cast<int>(applicable.front());
-    } else if (applicable.size() == 1 && !resolution.undecided.empty()) {
+        resolution.selected = static_cast<int>(logical.front());
+    } else if (logical.size() == 1 && !resolution.undecided.empty()) {
         resolution.status = Resolution::Status::Undecided;
     } else if (
-        applicable.empty() && resolution.undecided.empty() && resolution.unmetConditions.empty()) {
+        logical.empty() && resolution.undecided.empty() && resolution.unmetConditions.empty()) {
         resolution.status = Resolution::Status::NoMatch;
-    } else if (applicable.empty() && !resolution.unmetConditions.empty()) {
+    } else if (logical.empty() && !resolution.unmetConditions.empty()) {
         resolution.status = Resolution::Status::UnmetCondition;
     }
 
@@ -943,12 +1115,36 @@ Resolution resolveOverload(const UseSite &site, const ResolveEnv &env) {
                     missingBinding = true;
                 }
             }
-            const bool missingResult = !resultTypeKnown(site, candidate, fit, env);
+            const bool missingResult = !resultTypeKnown(effectiveSite, candidate, fit, env);
             resolution.pending       = missingBinding || missingResult;
         } else {
             resolution.pending = false;
         }
-        resolution.resultType = selectedResultType(site, candidate, fit, env);
+        resolution.resultType = selectedResultType(effectiveSite, candidate, fit, env);
+        if (effectiveSite.kind == UseSiteKind::Operator) {
+            gct::TypedTree::ResolvedOperator identity;
+            identity.group     = candidate.operGroup;
+            identity.ruleIndex = candidate.ruleIndex;
+            identity.uri       = candidate.ruleUri;
+            identity.oper      = candidate.operGroup != nullptr
+                                     ? candidate.operGroup->operAt(candidate.ruleIndex)
+                                     : camel::core::kNoOper;
+            identity.funcType =
+                fit.nativeSignature != nullptr ? fit.nativeSignature : signatureOf(candidate);
+            if (fit.generic && identity.funcType != nullptr) {
+                FunctionType *bound = substituteFunctionType(
+                    const_cast<FunctionType *>(identity.funcType),
+                    fit.bindings);
+                if (bound != nullptr) {
+                    identity.funcType = bound;
+                }
+            }
+            identity.ruleEntity         = candidate.nativeRule;
+            identity.declaration        = candidate.declaration;
+            identity.native             = candidate.form == Candidate::Form::OperatorRule;
+            identity.negated            = negated;
+            resolution.resolvedOperator = identity;
+        }
     } else {
         resolution.pending = anyGenericUndecided;
     }
