@@ -4457,7 +4457,8 @@ fields are different, `i32` and `int` are different.
 is_integer: () => bool
 ```
 
-True when `T` is an integer type (`int` is 64-bit, `i32` is 32-bit).
+True when `T` is an integer type: the signed and unsigned widths `i8`, `i16`, `i32`, `i64`
+(spelled `int`), `u8`, `u16`, `u32` and `u64`.
 
 - Written in Camel: a subgraph, pure when the functions passed to it are.
 - Example: `is_integer::<int>()` gives `true`
@@ -5583,8 +5584,9 @@ x held between lo and hi: lo when x is below, hi when above. A NaN x stays NaN.
 abs: (x: T) => T when is_real::<T>()
 ```
 
-The absolute value of an integer or a float. The sign of a zero is cleared, a NaN stays a NaN,
-and the smallest integer is its own absolute value (negation wraps, as it does in `-x`).
+The absolute value of an integer or a float. An unsigned integer's absolute value is itself;
+for a signed one the smallest integer is its own absolute value (negation wraps, as it does in
+`-x`). The sign of a zero is cleared and a NaN stays a NaN.
 
 On a float this is `max(x, -x)`, so a differentiated `abs` reaches `math:max_d` and not
 `math:abs_d`: the law that answers it is the one `max` carries. `vjp` reads that law
@@ -5619,7 +5621,8 @@ The modulus of a double-precision complex number.
 sign: (x: T) => T when is_real::<T>()
 ```
 
--1, 0 or 1 by the sign of x, in the type of x. A zero and a NaN are returned as they are.
+-1, 0 or 1 by the sign of x, in the type of x. An unsigned integer's sign is 1 or 0; a zero and
+a NaN are returned as they are.
 
 - Example: `sign(-2.5)` gives `-1`
 
@@ -5726,6 +5729,12 @@ that runs differs; the name and the signature are one generic.
 ```camel
 bit_and: (a: T, b: T) => T when is_same::<T, i32>()
 bit_and: (a: T, b: T) => T when is_same::<T, int>()
+bit_and: (a: T, b: T) => T when is_same::<T, i8>()
+bit_and: (a: T, b: T) => T when is_same::<T, i16>()
+bit_and: (a: T, b: T) => T when is_same::<T, u8>()
+bit_and: (a: T, b: T) => T when is_same::<T, u16>()
+bit_and: (a: T, b: T) => T when is_same::<T, u32>()
+bit_and: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in both a and b.
@@ -5737,6 +5746,12 @@ The bits set in both a and b.
 ```camel
 bit_or: (a: T, b: T) => T when is_same::<T, i32>()
 bit_or: (a: T, b: T) => T when is_same::<T, int>()
+bit_or: (a: T, b: T) => T when is_same::<T, i8>()
+bit_or: (a: T, b: T) => T when is_same::<T, i16>()
+bit_or: (a: T, b: T) => T when is_same::<T, u8>()
+bit_or: (a: T, b: T) => T when is_same::<T, u16>()
+bit_or: (a: T, b: T) => T when is_same::<T, u32>()
+bit_or: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in a or in b.
@@ -5748,6 +5763,12 @@ The bits set in a or in b.
 ```camel
 bit_xor: (a: T, b: T) => T when is_same::<T, i32>()
 bit_xor: (a: T, b: T) => T when is_same::<T, int>()
+bit_xor: (a: T, b: T) => T when is_same::<T, i8>()
+bit_xor: (a: T, b: T) => T when is_same::<T, i16>()
+bit_xor: (a: T, b: T) => T when is_same::<T, u8>()
+bit_xor: (a: T, b: T) => T when is_same::<T, u16>()
+bit_xor: (a: T, b: T) => T when is_same::<T, u32>()
+bit_xor: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The bits set in exactly one of a and b.
@@ -5759,12 +5780,18 @@ The bits set in exactly one of a and b.
 ```camel
 shl: <count: int> (x: T) => T when is_same::<T, i32>()
 shl: <count: int> (x: T) => T when is_same::<T, int>()
+shl: <count: int> (x: T) => T when is_same::<T, i8>()
+shl: <count: int> (x: T) => T when is_same::<T, i16>()
+shl: <count: int> (x: T) => T when is_same::<T, u8>()
+shl: <count: int> (x: T) => T when is_same::<T, u16>()
+shl: <count: int> (x: T) => T when is_same::<T, u32>()
+shl: <count: int> (x: T) => T when is_same::<T, u64>()
 ```
 
 x shifted left by count bits: bits shifted out are lost and zeros come in, so the sign may
 change.
 
-- Failure: fault `InvalidArgument` when count is negative or not below the width of x (64 for int, 32 for i32).
+- Failure: fault `InvalidArgument` when count is negative or not below the width of x.
 - Example: `1->shl<4>` gives `16`
 
 #### `shr`
@@ -5772,9 +5799,16 @@ change.
 ```camel
 shr: <count: int> (x: T) => T when is_same::<T, i32>()
 shr: <count: int> (x: T) => T when is_same::<T, int>()
+shr: <count: int> (x: T) => T when is_same::<T, i8>()
+shr: <count: int> (x: T) => T when is_same::<T, i16>()
+shr: <count: int> (x: T) => T when is_same::<T, u8>()
+shr: <count: int> (x: T) => T when is_same::<T, u16>()
+shr: <count: int> (x: T) => T when is_same::<T, u32>()
+shr: <count: int> (x: T) => T when is_same::<T, u64>()
 ```
 
-x shifted right by count bits, keeping the sign (an arithmetic shift): `-8->shr<1>` is -4.
+x shifted right by count bits: a signed x keeps its sign (an arithmetic shift, so
+`-8->shr<1>` is -4), an unsigned x shifts in zeros (a logical shift).
 
 - Failure: fault `InvalidArgument` when count is negative or not below the width of x.
 - Example: `256->shr<4>` gives `16`
@@ -5784,6 +5818,12 @@ x shifted right by count bits, keeping the sign (an arithmetic shift): `-8->shr<
 ```camel
 floor_div: (a: T, b: T) => T when is_same::<T, i32>()
 floor_div: (a: T, b: T) => T when is_same::<T, int>()
+floor_div: (a: T, b: T) => T when is_same::<T, i8>()
+floor_div: (a: T, b: T) => T when is_same::<T, i16>()
+floor_div: (a: T, b: T) => T when is_same::<T, u8>()
+floor_div: (a: T, b: T) => T when is_same::<T, u16>()
+floor_div: (a: T, b: T) => T when is_same::<T, u32>()
+floor_div: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 a divided by b, rounded towards negative infinity: the quotient whose remainder carries b's
@@ -5797,6 +5837,12 @@ sign, so -7 floor_div 2 is -4, while `/` rounds towards zero.
 ```camel
 floor_mod: (a: T, b: T) => T when is_same::<T, i32>()
 floor_mod: (a: T, b: T) => T when is_same::<T, int>()
+floor_mod: (a: T, b: T) => T when is_same::<T, i8>()
+floor_mod: (a: T, b: T) => T when is_same::<T, i16>()
+floor_mod: (a: T, b: T) => T when is_same::<T, u8>()
+floor_mod: (a: T, b: T) => T when is_same::<T, u16>()
+floor_mod: (a: T, b: T) => T when is_same::<T, u32>()
+floor_mod: (a: T, b: T) => T when is_same::<T, u64>()
 ```
 
 The remainder that goes with `floor_div`: a - floor_div(a, b) * b, which carries b's sign, so
