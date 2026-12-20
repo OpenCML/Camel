@@ -112,6 +112,14 @@ func main() sync {
     println(one(7))
 }
 `
+// The same entry with one semantic error of its own: its diagnostic carries the unified text and
+// JSON form while the imported unit falls back from its refused body.
+const ARITY_DIAG_MAIN = `import { one } from arity_lib
+
+func main() sync {
+    println(one(7) + not_here)
+}
+`
 const ARITY_STDOUT = '12\n'
 
 function writeCase() {
@@ -123,6 +131,7 @@ function writeCase() {
     fs.writeFileSync(path.join(work, 'rule_main.cml'), RULE_MAIN)
     fs.writeFileSync(path.join(work, 'arity_lib.cml'), ARITY_LIB)
     fs.writeFileSync(path.join(work, 'arity_main.cml'), ARITY_MAIN)
+    fs.writeFileSync(path.join(work, 'arity_diag_main.cml'), ARITY_DIAG_MAIN)
 }
 writeCase()
 
@@ -636,7 +645,12 @@ check(
     `exit ${badTypeEntry.status}, stdout ${JSON.stringify(badTypeEntry.stdout)}, rows ${describe(cacheRows(badTypeEntry.stderr))}, stderr ${JSON.stringify(badTypeEntry.stderr.slice(-400))}`
 )
 
-// --- a body that passes every check made without the program can fail while it is loaded -------
+// --- a cached body that cannot be loaded: the trial refusal falls back to a cold compile --------
+// The trial load refuses a body the hit would later fail to bind; the run succeeds, the entry is
+// replaced by the cold compile, and only `--time-phases` and `-v` say the entry was refused. The
+// unified diagnostic form is asserted on the entry's own typecheck error, produced while the
+// imported unit falls back; a refused cache entry leaves the CLI's outer diagnostic handler no
+// diagnostic to report.
 
 clearCache()
 const arityCold = run(['--time-phases'], 'arity_main.cml')
@@ -653,63 +667,170 @@ check(
     `exit ${arityCold.status}/${arityWarm.status}, stdout ${JSON.stringify(arityCold.stdout)}/${JSON.stringify(arityWarm.stdout)}, rows ${describe(cacheRows(arityWarm.stderr))}, stderr ${JSON.stringify(arityWarm.stderr.slice(-400))}`
 )
 if (fs.existsSync(cacheFile('arity_lib'))) {
-    const before = bodyGraphsOf(readCache('arity_lib'))
-    const mutant = withFirstCalleeCallingItsOwnGraph(readCache('arity_lib'))
+    const good = readCache('arity_lib')
+    const before = bodyGraphsOf(good)
+    const mutant = withFirstCalleeCallingItsOwnGraph(good)
     putNamedCache('arity_lib', mutant)
-    const secondLayer = run(['--time-phases'], 'arity_main.cml')
+    const secondLayer = run([], 'arity_main.cml')
     check(
-        'a cached body that fails after the preflight reports SemanticDiag::CacheBodyLoadFailed, not an internal error',
-        secondLayer.status === 1 &&
-            secondLayer.stdout === '' &&
-            !secondLayer.stderr.includes('internal error') &&
-            secondLayer.stderr.startsWith(
-                'error[SemanticDiag::CacheBodyLoadFailed]: '
-            ) &&
-            !secondLayer.stderr.includes('Uncaught diagnostic:') &&
-            !secondLayer.stderr.includes('():?:?:') &&
-            secondLayer.stderr.includes('arity_lib') &&
-            secondLayer.stderr.includes('arity_main.cml') &&
-            secondLayer.stderr.includes('which takes 1') &&
-            secondLayer.stderr.includes('--no-cache'),
-        `exit ${secondLayer.status}, signal ${secondLayer.signal}, stdout ${JSON.stringify(secondLayer.stdout)}, graphs ${JSON.stringify(before)} -> ${JSON.stringify(bodyGraphsOf(mutant))}, rows ${describe(cacheRows(secondLayer.stderr))}, stderr ${JSON.stringify(secondLayer.stderr)}`
+        'a cached body whose callee is redirected is refused by the trial load and the unit compiles from source',
+        secondLayer.status === 0 &&
+            secondLayer.stdout === ARITY_STDOUT &&
+            secondLayer.stderr === '' &&
+            !secondLayer.stderr.includes('CacheBodyLoadFailed') &&
+            !secondLayer.stderr.includes('internal error'),
+        `exit ${secondLayer.status}, signal ${secondLayer.signal}, stdout ${JSON.stringify(secondLayer.stdout)}, graphs ${JSON.stringify(before)} -> ${JSON.stringify(bodyGraphsOf(mutant))}, stderr ${JSON.stringify(secondLayer.stderr)}`
     )
-    const secondLayerJson = run(['--diag-format', 'json'], 'arity_main.cml')
-    let parsedJson = null
-    let jsonParseWhy = ''
+    check(
+        'the cold compile after the trial refusal overwrites the redirected entry with the body the source makes',
+        readCache('arity_lib') === good &&
+            JSON.stringify(bodyGraphsOf(readCache('arity_lib'))) === JSON.stringify(before),
+        `entry bytes equal ${readCache('arity_lib') === good}, graphs ${JSON.stringify(bodyGraphsOf(readCache('arity_lib')))} vs ${JSON.stringify(before)}`
+    )
+    putNamedCache('arity_lib', mutant)
+    const secondLayerPhases = run(['--time-phases'], 'arity_main.cml')
+    const invalidRow = cacheRows(secondLayerPhases.stderr).find(
+        (row) => row.name === 'cache.keymismatch' && row.detail.includes('arity_lib')
+    )
+    check(
+        'the trial refusal is a cache.keymismatch row saying the cached body cannot be loaded and why',
+        secondLayerPhases.status === 0 &&
+            secondLayerPhases.stdout === ARITY_STDOUT &&
+            invalidRow !== undefined &&
+            invalidRow.detail.includes('the cached body cannot be loaded:') &&
+            invalidRow.detail.includes('which takes 1') &&
+            !cacheRows(secondLayerPhases.stderr).some(
+                (row) => row.name === 'cache.hit' && row.detail.startsWith('arity_lib')
+            ),
+        `exit ${secondLayerPhases.status}, rows ${describe(cacheRows(secondLayerPhases.stderr))}`
+    )
+    putNamedCache('arity_lib', mutant)
+    const quiet = run([], 'arity_main.cml')
+    putNamedCache('arity_lib', mutant)
+    const loud = run(['-v'], 'arity_main.cml')
+    check(
+        'a default run does not warn about the refused entry; -v does, in the module log',
+        quiet.status === 0 &&
+            quiet.stderr === '' &&
+            loud.status === 0 &&
+            loud.stdout === ARITY_STDOUT &&
+            loud.stderr.includes("Module 'arity_lib' cache entry cannot be loaded (") &&
+            loud.stderr.includes('which takes 1') &&
+            loud.stderr.includes('); compiling from source.') &&
+            !loud.stderr.includes('Uncaught diagnostic:') &&
+            !loud.stderr.includes('error['),
+        `quiet exit ${quiet.status} stderr ${JSON.stringify(quiet.stderr)}, loud exit ${loud.status} stderr ${JSON.stringify(loud.stderr)}`
+    )
+    // The unified diagnostic form: a semantic diagnostic is one report, with the rich location
+    // and one JSON array. The cache refusal produces no cache diagnostic, so the form is read on
+    // the entry's typecheck error while the imported unit falls back; the refusal's own trace is
+    // the `cache.keymismatch` row and the `-v` warning above.
+    putNamedCache('arity_lib', mutant)
+    const unifiedText = run([], 'arity_diag_main.cml')
+    check(
+        'the entry diagnostic reported while the imported unit falls back has the unified rich form, no outer frame and no empty location',
+        unifiedText.status === 1 &&
+            unifiedText.stdout === '' &&
+            unifiedText.stderr.startsWith('error[SemanticDiag::') &&
+            !unifiedText.stderr.includes('Uncaught diagnostic:') &&
+            !unifiedText.stderr.includes('():?:?:') &&
+            unifiedText.stderr.includes('arity_diag_main.cml:'),
+        `exit ${unifiedText.status}, stderr ${JSON.stringify(unifiedText.stderr)}`
+    )
+    putNamedCache('arity_lib', mutant)
+    const unifiedJson = run(['--diag-format', 'json'], 'arity_diag_main.cml')
+    let parsedUnified = null
+    let unifiedWhy = ''
     try {
-        parsedJson = JSON.parse(secondLayerJson.stderr)
+        parsedUnified = JSON.parse(unifiedJson.stderr)
     } catch (error) {
-        jsonParseWhy = error instanceof Error ? error.message : String(error)
+        unifiedWhy = error instanceof Error ? error.message : String(error)
     }
-    const jsonFound = Array.isArray(parsedJson)
-        ? parsedJson.find((d) => d?.data?.name === 'SemanticDiag::CacheBodyLoadFailed')
+    const unifiedFound = Array.isArray(parsedUnified)
+        ? parsedUnified.find((d) => d?.data?.name === 'SemanticDiag::UnresolvedReference')
         : undefined
     check(
-        'the same second-layer failure is one valid JSON diagnostic array with SemanticDiag::CacheBodyLoadFailed',
-        secondLayerJson.status === 1 &&
-            secondLayerJson.stdout === '' &&
-            !secondLayerJson.stderr.includes('internal error') &&
-            !secondLayerJson.stderr.includes('Uncaught diagnostic:') &&
-            !secondLayerJson.stderr.includes('():?:?:') &&
-            jsonFound !== undefined &&
-            jsonFound.data?.stage === 'typecheck' &&
-            jsonFound.data?.moduleName === 'arity_main' &&
-            String(jsonFound.data?.modulePath).endsWith('arity_main.cml') &&
-            String(jsonFound.message).includes('arity_lib') &&
-            String(jsonFound.message).includes('which takes 1') &&
-            String(jsonFound.data?.suggestion).includes('--no-cache'),
-        `exit ${secondLayerJson.status}, stdout ${JSON.stringify(secondLayerJson.stdout)}, json ${jsonParseWhy || 'ok'}, stderr ${JSON.stringify(secondLayerJson.stderr)}`
+        'the same entry diagnostic is one valid JSON array in the unified form, at the caller',
+        unifiedJson.status === 1 &&
+            unifiedJson.stdout === '' &&
+            !unifiedJson.stderr.includes('Uncaught diagnostic:') &&
+            !unifiedJson.stderr.includes('():?:?:') &&
+            unifiedFound !== undefined &&
+            unifiedFound.data?.stage === 'typecheck' &&
+            unifiedFound.data?.moduleName === 'arity_diag_main' &&
+            String(unifiedFound.data?.modulePath).endsWith('arity_diag_main.cml') &&
+            String(unifiedFound.message).includes('not_here') &&
+            String(unifiedFound.data?.suggestion).length > 0,
+        `exit ${unifiedJson.status}, stdout ${JSON.stringify(unifiedJson.stdout)}, json ${unifiedWhy || 'ok'}, stderr ${JSON.stringify(unifiedJson.stderr)}`
     )
     const opening = (text) => text.split('\n').slice(0, 2).join('\n')
-    process.stdout.write(`second-layer text opening:\n${opening(secondLayer.stderr)}\n`)
-    process.stdout.write(`second-layer json opening:\n${opening(secondLayerJson.stderr)}\n`)
+    process.stdout.write(`fallback cache rows:\n${describe(cacheRows(secondLayerPhases.stderr))}\n`)
+    process.stdout.write(
+        `fallback -v warning:\n${loud.stderr.split('\n').filter((line) => line.includes('cache entry cannot be loaded')).slice(0, 1).join('\n')}\n`
+    )
+    process.stdout.write(`unified text opening:\n${opening(unifiedText.stderr)}\n`)
+    process.stdout.write(`unified json opening:\n${opening(unifiedJson.stderr)}\n`)
 } else {
     check(
-        'a cached body that fails after the preflight reports SemanticDiag::CacheBodyLoadFailed, not an internal error',
+        'a cached body whose callee is redirected is refused by the trial load and the unit compiles from source',
         false,
         `the cold run wrote no ${cacheFile('arity_lib')}`
     )
 }
+clearCache()
+
+// --- hit, invalidated and cold form one answer, and one canonical graph -------------------------
+
+clearCache()
+const formCold = run([], 'arity_main.cml')
+const formGood = readCache('arity_lib')
+const formHit = run([], 'arity_main.cml')
+const formHitRow = cacheRows(run(['--time-phases'], 'arity_main.cml').stderr)
+putNamedCache('arity_lib', withFirstCalleeCallingItsOwnGraph(formGood))
+const formInvalid = run([], 'arity_main.cml')
+const formOverwritten = readCache('arity_lib') === formGood
+const formRerun = run(['--time-phases'], 'arity_main.cml')
+const formRerunRows = cacheRows(formRerun.stderr)
+check(
+    'a hit, an invalidated entry and a cold compile print the same stdout, stderr and exit byte for byte',
+    formCold.status === 0 &&
+        formHit.status === 0 &&
+        formInvalid.status === 0 &&
+        formCold.stdout === ARITY_STDOUT &&
+        formCold.stderr === '' &&
+        formHit.stdout === formCold.stdout &&
+        formHit.stderr === formCold.stderr &&
+        formInvalid.stdout === formCold.stdout &&
+        formInvalid.stderr === formCold.stderr &&
+        formHitRow.some((row) => row.name === 'cache.hit' && row.detail.startsWith('arity_lib')) &&
+        formHitRow.some(
+            (row) => row.name === 'cache.miss' && row.detail.startsWith('arity_main')
+        ),
+    `exit ${formCold.status}/${formHit.status}/${formInvalid.status}, stdout ${JSON.stringify(formCold.stdout)}/${JSON.stringify(formHit.stdout)}/${JSON.stringify(formInvalid.stdout)}, stderr ${JSON.stringify(formCold.stderr)}/${JSON.stringify(formHit.stderr)}/${JSON.stringify(formInvalid.stderr)}, hit rows ${describe(formHitRow)}`
+)
+check(
+    'the invalidated entry is overwritten by the cold compile, and the rerun hits the new body',
+    formOverwritten &&
+        formRerun.status === 0 &&
+        formRerun.stdout === ARITY_STDOUT &&
+        formRerunRows.some(
+            (row) => row.name === 'cache.hit' && row.detail.startsWith('arity_lib')
+        ) &&
+        !formRerunRows.some((row) => row.name === 'cache.keymismatch'),
+    `entry overwritten ${formOverwritten}, rerun exit ${formRerun.status}, rows ${describe(formRerunRows)}`
+)
+
+clearCache()
+const formColdGraph = runGraph([], 'arity_main.cml')
+putNamedCache('arity_lib', withFirstCalleeCallingItsOwnGraph(readCache('arity_lib')))
+const formFallbackGraph = runGraph([], 'arity_main.cml')
+check(
+    'the graph a fallback cold compile reaches is the graph a cold run reaches, byte for byte',
+    formColdGraph.status === 0 &&
+        formFallbackGraph.status === 0 &&
+        formColdGraph.stdout === formFallbackGraph.stdout,
+    `exit ${formColdGraph.status}/${formFallbackGraph.status}, ${formColdGraph.stdout.length}/${formFallbackGraph.stdout.length} bytes, ${firstDifference(formColdGraph.stdout, formFallbackGraph.stdout)}`
+)
 clearCache()
 
 putCache(withHeader({ size: BigInt(realFields.size) + 1n, digest: '-' }))

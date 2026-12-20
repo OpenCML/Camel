@@ -29,7 +29,9 @@
  *
  * Failure leaves the target program as it was before this call started, apart from graphs this
  * call already bound: `Program` has no unbind operation. A caller that treats a failed load as a
- * miss therefore discards the program it was loading into.
+ * miss therefore discards the program it was loading into. A trial load (see the last parameter
+ * of `loadUnitBodyIntoProgram`) is the exception the caller can undo: it clears those slots itself
+ * with `Program::bind(id, nullptr)` and reuses the program the context reserved for it.
  */
 
 #pragma once
@@ -64,8 +66,10 @@ struct UnitBodyLoadResult {
 /// Loads every graph of `body` into `program`, numbering the unit's graphs from `firstGraphId`:
 /// graph `localId` takes `firstGraphId + localId`. `firstGraphId` must be a valid graph number and
 /// the body's local ids must be 0..count-1 in order (the canonical form `decodeUnitBody` produces).
-/// `unitRoot`, when valid, must already be a graph of `program`; the graphs the body owns through
-/// the unit root are linked to it. `kInvalidGraphId` leaves that owner invalid.
+/// `unitRoot`, when valid, must already be a graph of `program` -- unless this is a trial load
+/// (`requireUnitRootInProgram` false), which only records the root number as the owner token; the
+/// graphs the body owns through the unit root are linked to it. `kInvalidGraphId` leaves that
+/// owner invalid.
 ///
 /// `resolvedCallees`, when non-empty, holds one target list per graph, in the body's order, as
 /// `resolveUnitBody` produces it. It is what lets a callee of another unit be loaded: the target's
@@ -87,11 +91,19 @@ struct UnitBodyLoadResult {
 /// `originIds` binds each node's and region's body-origin index to the id here; a load of a body
 /// with an origin table and no ids refuses a graph whose origins name a record. A body with no
 /// origins can be loaded with no ids as before.
+///
+/// `requireUnitRootInProgram` true is the load a hit uses: the root the caller names is a graph of
+/// the program it is loading into, as the paragraphs above say. False is a trial load before the
+/// program the hit will use exists: the root number is only the owner token the body's blocks
+/// carry, and the checks these loads run do not read it, so the caller may try a body before it
+/// binds its root. A trial load's target must still be a context-reserved program (see the file
+/// comment). A failed trial leaves its graphs in the slots it bound; the caller clears them and
+/// keeps the program.
 UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, camel::runtime::GraphId firstGraphId, camel::runtime::Program &program,
     camel::runtime::GraphId unitRoot = camel::runtime::kInvalidGraphId,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees = {},
     const camel::core::type::StableTypeContext *typeContext            = nullptr,
-    std::span<const std::uint32_t> originIds                           = {});
+    std::span<const std::uint32_t> originIds = {}, bool requireUnitRootInProgram = true);
 
 } // namespace camel::compile::cache

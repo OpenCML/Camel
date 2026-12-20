@@ -98,72 +98,6 @@ std::string exitMangleOf(const camel::core::type::FunctionType *type) {
     return type->exitType()->mangle();
 }
 
-/// Reads a cached body's type table and decodes every block without binding anything: the same
-/// reader a hit will later use, so a body this process cannot rebuild is refused before it is
-/// accepted. The graphs the block names are given local stand-in numbers here; a hit that passes
-/// this step will bind the real ones when the program's numbering is final.
-bool preflightCachedBody(
-    const camel::compile::cache::UnitBody &body,
-    const camel::core::type::StableTypeContext &typeContext, std::string &why) {
-    std::vector<camel::core::type::TypeId> typeIds;
-    typeIds.reserve(body.typeTable.size() + 1);
-    typeIds.push_back(0);
-    for (std::size_t i = 0; i < body.typeTable.size(); ++i) {
-        camel::core::type::TypeId id = 0;
-        std::string detail;
-        if (!camel::core::type::internStableType(body.typeTable[i], id, detail, &typeContext) ||
-            id == 0) {
-            why = "type table entry " + std::to_string(i + 1) +
-                  " cannot be read: " + (detail.empty() ? "the description names no type" : detail);
-            return false;
-        }
-        typeIds.push_back(id);
-    }
-    const std::uint64_t first = 2;
-    const std::size_t count   = body.graphs.size();
-    auto resolveLocal         = [first, count](std::uint32_t local) -> camel::runtime::GraphId {
-        if (local >= count) {
-            return camel::runtime::kInvalidGraphId;
-        }
-        return static_cast<camel::runtime::GraphId>(first + local);
-    };
-    camel::runtime::Program scratch;
-    // Preflight binds no graph, so the body's origin indices are checked for shape and range
-    // only: every named table index has a stand-in id here. The real ids are materialized from
-    // the source origins after the hit is accepted.
-    std::vector<std::uint32_t> preflightOriginIds(body.origins.size() + 1, 1);
-    preflightOriginIds[0] = 0;
-    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
-        const camel::compile::cache::UnitBodyGraph &graph = body.graphs[i];
-        std::vector<camel::runtime::GraphId> refs;
-        refs.reserve(graph.callees.size());
-        for (std::size_t j = 0; j < graph.callees.size(); ++j) {
-            refs.push_back(static_cast<camel::runtime::GraphId>(first + j));
-        }
-        camel::runtime::GraphBlockLoadContext context;
-        context.program      = &scratch;
-        context.id           = static_cast<camel::runtime::GraphId>(1);
-        context.refs         = std::span<const camel::runtime::GraphId>(refs.data(), refs.size());
-        context.resolveLocal = resolveLocal;
-        context.unitRoot     = static_cast<camel::runtime::GraphId>(first + count);
-        context.typeTable =
-            std::span<const camel::core::type::TypeId>(typeIds.data(), typeIds.size());
-        context.preflightOnly = true;
-        context.originsFromBody = true;
-        context.originIds =
-            std::span<const std::uint32_t>(preflightOriginIds.data(), preflightOriginIds.size());
-        context.nodeOrigins   = graph.nodeOrigins;
-        context.regionOrigins = graph.regionOrigins;
-        const camel::runtime::GraphBlockLoad checked =
-            camel::runtime::loadGraphBlock(graph.block, context);
-        if (!checked.loaded) {
-            why = "graph " + std::to_string(i) + ": " + checked.detail;
-            return false;
-        }
-    }
-    return true;
-}
-
 /// One declared graph's post-body state, decoded and checked against the declaration before
 /// anything is applied to the graph.
 struct PreparedGraphEffect {
@@ -319,6 +253,45 @@ bool Builder::cachedOriginSource(
 bool Builder::cacheAppliesToThisBuilder() const {
     return cacheProgram_ && context_ != nullptr && program_ != nullptr &&
            program_->exports_ != nullptr && program_->exports_ == &context_->programExports();
+}
+
+bool Builder::trialLoadCachedBody(
+    const camel::compile::cache::UnitBody &body, camel::runtime::GraphId firstGraphId,
+    camel::runtime::GraphId unitRoot, std::string &why) {
+    camel::runtime::Program *trial = trialProgram_;
+    if (trial == nullptr) {
+        // The context reserves one program for this builder's trials and owns it; a trial binds
+        // only graphs the context's manager will collect once they are unbound below.
+        trial         = context_->reserveProgram();
+        trialProgram_ = trial;
+    }
+    // The trial's origin ids are stand-ins: the graphs only check that a body origin index names
+    // a table entry, and the real ids are materialized after the hit is accepted.
+    std::vector<std::uint32_t> originIds(body.origins.size() + 1, 1);
+    originIds[0]                                           = 0;
+    const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+    const camel::compile::cache::UnitBodyLoadResult loaded =
+        camel::compile::cache::loadUnitBodyIntoProgram(
+            body,
+            firstGraphId,
+            *trial,
+            unitRoot,
+            {},
+            &typeContext,
+            std::span<const std::uint32_t>(originIds.data(), originIds.size()),
+            false);
+    // Whether the trial passed or was refused, the scratch keeps no graph: every slot the body
+    // could have bound is cleared and the graphs become unreachable to the manager, which frees
+    // them when it next collects.
+    const std::uint64_t first = camel::runtime::toValue(firstGraphId);
+    for (std::size_t i = 0; i < body.graphs.size(); ++i) {
+        trial->bind(static_cast<camel::runtime::GraphId>(first + i), nullptr);
+    }
+    if (!loaded.loaded) {
+        why = loaded.detail;
+        return false;
+    }
+    return true;
 }
 
 camel::core::type::StableTypeContext Builder::stableTypeContext() const {
@@ -663,6 +636,8 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
         } else if (
             reading.record.declaredInterfaceFingerprint != info.declaredInterfaceFingerprint) {
             why = "the cached declaration interface is not the interface this source declares";
+        } else if (context_->sourceContext() == nullptr) {
+            why = "the cached body's source origins need the program's source context";
         } else {
             camel::compile::cache::UnitInterface cachedIface;
             std::string ifaceDetail;
@@ -680,10 +655,34 @@ bool Builder::readUnitFromTheCache(ModuleUnit &unit) {
                     }
                 }
                 if (why.empty()) {
-                    const camel::core::type::StableTypeContext typeContext = stableTypeContext();
+                    // The body is tried into the context's reserved program with the same loader
+                    // the hit will later use, at the numbers the unit's declarations already
+                    // have. A body that cannot be loaded is not a hit: the unit compiles from
+                    // source and the writer replaces the entry. The trial targets the reserved
+                    // program (empty, with no root yet), resolves callees within the unit and uses
+                    // stand-in origin ids; the target program's own link checks and the
+                    // materialized origins remain the load's to make.
+                    const camel::runtime::GraphId unitRoot = program_->rootGraph_ != nullptr
+                                                                 ? program_->rootGraph_->graphId()
+                                                                 : camel::runtime::kInvalidGraphId;
                     std::string preflightWhy;
-                    if (!preflightCachedBody(reading.body, typeContext, preflightWhy)) {
-                        why = "the cached body cannot be read in this program: " + preflightWhy;
+                    const bool trialAccepted =
+                        camel::runtime::isValid(unitRoot) &&
+                        trialLoadCachedBody(reading.body, declared.front(), unitRoot, preflightWhy);
+                    if (!trialAccepted) {
+                        if (preflightWhy.empty()) {
+                            preflightWhy = "the program has no root graph for the cached body";
+                        }
+                        why = preflightWhy;
+                        // A default run prints nothing extra: the warning threshold is fatal
+                        // unless the command asks for warnings (-v). The `--time-phases` cache
+                        // row carries the same detail.
+                        CAMEL_LOG_WARN_S(
+                            "Module",
+                            "Module '{}' cache entry cannot be loaded ({}); compiling from "
+                            "source.",
+                            unit.module->name(),
+                            preflightWhy);
                     }
                 }
                 if (why.empty()) {

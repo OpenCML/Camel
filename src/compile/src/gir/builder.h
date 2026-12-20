@@ -38,12 +38,13 @@ namespace camel::compile::gir {
 
 class OverloadCandidates;
 
-/// A body the hit accepted could not be bound after the program was encoded. The preflight in
-/// `readUnitFromTheCache` reads every block and the type table before the hit; this names the
-/// remaining failure -- a cross-graph validation that only the bound program can run -- and keeps
-/// the unit, graph and field the link reported. It is not a cache miss the source can replace
-/// after the program exists: the loader reports it as a compile diagnostic instead of letting it
-/// reach the CLI as a failure the compiler has no answer for.
+/// A body the hit accepted could not be bound after the program was encoded. The trial load in
+/// `readUnitFromTheCache` decodes, binds and validates every block before the hit; this names the
+/// remaining failure -- a check the target program's own state makes, or an origin input the
+/// materialized source table only has after encoding -- and keeps the unit, graph and field the
+/// link reported. It is not a cache miss the source can replace after the program exists: the
+/// loader reports it as a compile diagnostic instead of letting it reach the CLI as a failure the
+/// compiler has no answer for.
 class CacheBodyLoadFailure : public std::runtime_error {
   public:
     CacheBodyLoadFailure(std::string unit, const std::string &why)
@@ -56,8 +57,8 @@ class CacheBodyLoadFailure : public std::runtime_error {
 };
 
 /// Reports `failure` on `diagnostics` as a compile diagnostic and throws that diagnostic. The
-/// cache entry passed every check made without the program, so the source cannot replace it
-/// after the program exists; the report names the unit and the link's own detail.
+/// cache entry passed the trial load, so the source cannot replace it after the program exists;
+/// the report names the unit and the link's own detail.
 [[noreturn]] void reportCacheBodyLoadFailure(
     const CacheBodyLoadFailure &failure, camel::core::error::Diagnostics &diagnostics);
 
@@ -415,6 +416,13 @@ class Builder {
     bool cachedOriginSource(
         std::string_view identity, std::string &path, std::string &content,
         std::string &detail) const;
+    /// Tries a cached body in the context-reserved program this builder keeps, at the graph
+    /// numbers its declarations gave it. The body is decoded, bound and validated by the same
+    /// `loadUnitBodyIntoProgram` a hit uses; a refusal is not a hit. The trial leaves no graph
+    /// bound in the scratch program.
+    bool trialLoadCachedBody(
+        const camel::compile::cache::UnitBody &body, camel::runtime::GraphId firstGraphId,
+        camel::runtime::GraphId unitRoot, std::string &why);
     /// Resolves the named struct and enum declarations a cached body's type table describes
     /// against the modules of this program.
     camel::core::type::StableTypeContext stableTypeContext() const;
@@ -1076,6 +1084,9 @@ class Builder {
     std::unordered_map<std::string, std::vector<compile_graph_ptr_t>> preRegisteredGraphs_;
 
     camel::core::context::context_ptr_t context_;
+    /// The context's reserved program this builder tries a cached body in before accepting a hit
+    /// (see trialLoadCachedBody); made on first use and kept for the builder's life.
+    camel::runtime::Program *trialProgram_ = nullptr;
     /// The program-level state this builder reads and writes: the one it made, for a builder of a
     /// program, or the program's, for a builder of one of its units. Its definition is at the end
     /// of this class, where the types it holds (the top-level values, the kernel and rule tables)

@@ -38,7 +38,7 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     const UnitBody &body, GraphId firstGraphId, Program &program, GraphId unitRoot,
     std::span<const std::vector<UnitBodyCalleeTarget>> resolvedCallees,
     const camel::core::type::StableTypeContext *typeContext,
-    std::span<const std::uint32_t> originIds) {
+    std::span<const std::uint32_t> originIds, bool requireUnitRootInProgram) {
     if (!camel::runtime::isValid(firstGraphId)) {
         return refuse("no first graph number was given");
     }
@@ -53,7 +53,8 @@ UnitBodyLoadResult loadUnitBodyIntoProgram(
     if (body.graphs.empty()) {
         return refuse("the body holds no graphs");
     }
-    if (camel::runtime::isValid(unitRoot) && program.graph(unitRoot) == nullptr) {
+    if (requireUnitRootInProgram && camel::runtime::isValid(unitRoot) &&
+        program.graph(unitRoot) == nullptr) {
         return refuse(
             std::format(
                 "the unit root {} is not a graph of the target program",
