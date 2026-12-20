@@ -1,4 +1,4 @@
-# 2026-12-20 协调者报点（06:00 落笔；覆盖 00:00 之后：294/295/296 发布、批 11–17、239 收口、222 B、C3/A、P1 R1、FE）
+# 2026-12-20 协调者报点（06:00 落笔、10:00 续写；覆盖 00:00 之后：294–300 发布、批 11–27、239 救回落、222 B、C3/A、P1 R1、FE、census）
 
 上一页是 21:10 落笔的 `2026-12-19-coordinator.cn.md`。本页覆盖 12-20 00:00 之后到 06:00：三趟发布（294/295/296）、批 11–17（FE-1、FE-2 S1 两片、240、241 A/B、242、243、244、245、C3、A）、297 的判词（2 新红）、239 的末次收口、222 B 两刀、C3/A 落点核对、P1 R1 起手、FE-3 与 FE-2 S1 第三段零构建清单、每日 `check-node-kind-switch` 改工具。读数与判词原样引 history 块（02:30–02:45、02:45–03:30、03:15–03:50、03:50–04:15、04:15–06:00）。
 
@@ -117,3 +117,90 @@ integration    `daa32ce2262f`（批 18 落点；Merge `3efcfb29b93f`：p1 `9db51
 - **工具卡（D-1220-38，归决策者）**：`C-1216-250` `-DryRun` 任何分支不许起构建（守卫只在磁盘 reclaim 分支）；`C-1216-251` 晋级安装留最近两次、新晋级不覆盖上一次、fe-snapshot 记基线指纹按指纹取；两卡 owner=decision-maker，10:00 backlog 批已入。
 - **待决策者**：222 B（C-1216-220）票尽+68 新红：给票/范围续做，或停手/收口。
 - **收工**：GitHub Actions on develop；读数进 merge description；新红进 backlog；新工具日检（D-1220-30 全树读数）；面板核对；清理先撤已合树再删已合枝并清 `item.toml` branches。
+
+（以下为 **10:00 续写**：06:00–10:00 的发布、批 18–27、R1/S1-3/S2、222 B、census、卡与收口、派工；§一–§十三 是 06:00 落笔时的状态，不回改。）
+
+## 十四、位置（10:00）
+
+- **develop `e946f2f610`**（promotion/300，08:29 发布）；**integration `9679651285`**（批 27 = T2 单车落点：merge `6118d5fabb` p1 `5b827141c0` p2 `ef2a649c96`，生成 `383baa4d16`；**fsh-dev 未落**，见 §十六）。
+- **在跑**：`lane-prl-each`（`lane/release-0-3-0-fe-s2`，树 `arity-limit`：T3 WIP 8 文件、本地语法 EXIT=0；T2 落点已给，换底提交后 Release + 点名计划 + 整层 fast + 快照）；`lane-exec-unify`（222 B 票 6，树 `tangent-flat` @ `187addddea` clean）。
+- **待命**：`lane-fmt`（census ② 原样重跑脚本已上宿主，等批 28 落点；8 outside 逐站清单已交）；`lane-moved-witness`（FE-2 ② / D4 删侧按 D-1220-55 改完，未进仓库）；`lane-stream-s3-fuse`（S3 计划定稿，等 T3 落点复点行号）；`lane-loop-delivery`（T2 只读复核已交）；`lane-kernel-tidy`（C-1216-254 备忘已补条，FE-2 ① 后实施）；`merge-seat-1`（批 27 收尾、批 28 待命）。
+- **不在**：`lane-rule-engine-b`（宿主 3 连败后 inactive；222 B 票 6 已交 `lane-exec-unify`，不派）；`lane/release-0-3-0-const-array`（旧 239 枝 `eccec9539c` 未合，留给收工清）。主检出 `D:\Projects\Camel` 仍 dirty（非车道/协调者，不动）。
+- **下一趟**：批 28 = 222 B（票 6 到）+ 修好 header 的 fsh-dev；**批 28 落定后起 promotion 301**（`start --publish`，从尖上跑，工具不 stale）。
+
+## 十五、发布：297、298、299、300
+
+- **297**（`--publish`，job `20261219-203706-0552cbe8` 对 `0552cbe88aa7`，批 17 落点；04:37 起）：**9148 总 / 8873 pass / 180 红 / 90 skip / known 5**；`new_reds 2`（`tools.unitcache/body_bytes_survive_a_write_and_a_read` → C-1216-246；`compile.tags/place.values` → C-1216-248）、`new_crashes 0`、`unread 2`；**develop `0552cbe88aa7`、tag `promotion/297`**。
+- **298**（06:14:24）：job `20261219-215318-db4d4d25`，`[SUMMARY] total 9150, pass 8876, fail 179, skip 90, skipped by build 62, known 5, re-run 1 passed`；`new_reds 1`（`mm.writings/rules.from_functions` → C-1216-252）、`new_crashes 0`、`vanished_reds 2`（297 两红：246/248 修绿）、`unread_reds 2`（`gpu.block_residency/adam_three_rounds_cuda`、`tools.facts/facts.inspect_both_libraries`）；**develop `db4d4d25d6`、tag `promotion/298`、record 枝 `record/promotion-298-db4d4d25d6a0` @ `85ae2f7175`（记录笔 `6593649d8a`）、integration `94879db4e1`**（p1 `57e4b7c236`、p2 记录笔；2 文件）；KEEP 297+298。
+- **299**（`publish --job 20261219-225008-ffc673be`，07:24）：**develop `ffc673bea5`、tag `promotion/299`、record 枝 `record/promotion-299-ffc673bea5aa`（`0ca5835365`）、record `2de83e8233`、cards_read_at `1db3ccced4`、known_by_card C-1216-255、unowned []**；integration `bdd9851f9c`。
+- **300**（`start --publish`，job `20261220-001547-e946f2f6`；08:15:47 起，08:29:39 发布；verdict no new red）：**`9166 total, pass 8894, fail 177, skip 90, skipped by build 62, known 5, re-run 1 passed`**；`177 red, 0 new, 0 new crash`；对 299：`new_reds 0, new_crashes 0, vanished_reds 1 = compile.fold_calls/fold_calls.not_evaluable`（255 修绿）、`unread_reds 2`（adam_three_rounds_cuda、tools.facts）、`known_by_card []`、`unowned []`；红表 `2026-12-20-promotion-300-reds.tsv`（header：`182 failed in this layer; 5 taken in as known; 179 left in this table, 2 not read here and carried from the baseline`；179 数据行 = 177 红 + 2 携带未读；plans：autodiff×19、autodiff_library_reverse×18、transforms×17、loop_gradient×16）；**develop `e946f2f610`、tag `promotion/300`、record 枝 `record/promotion-300-e946f2f610ab` @ `b7231259e7`（记录笔 `47a174c02f`）、integration `5b827141c0`**（p1 `e946f2f610`、p2 记录笔；2 文件）；KEEP 299+300（dropped 298）；moved 8740→8740。**批 25+26 进 develop**。
+
+## 十六、批 18–27
+
+- **批 18** `daa32ce226`（merge `3efcfb29b9` p2 `f62fdfcc75`；C-1216-246 test-only：unitcache 期望 hash/desc v3→v4，2 文件 +4/−4；0 build）。
+- **批 19** `225fed8d51`（fsh-dev：retention 文案，2 文件；0 build）。
+- **批 20** `c0844c4c35`（merge `02c0161d09`；node-kind 自检 11→12 臂，C-1216-249；原提交消息带流程字样被 trace 检查拒→只改消息）。
+- **批 21** `db4d4d25d6`（05:45:29；merge `a6b5302338` C3 清单，p1 `c0844c4c35` p2 `c234e8f937`；seal `2120578d2e`；15 文件 +1463/−749；build 129.3 s / total 440 s；moved +2 → 8725；248 修进尖；第一次起批被 skip：`2351d299cb` 只改 AST 生成物，s3-fuse 折回成 `c234e8f937`）。
+- **批 22** `63523c25dd`（239 救回；merge `48b7379530` p1 `94879db4e1` p2 `668c79fdbf`；seal `3db6972893`；33 文件 +3146/−887；build 457.9 s / total 764.5 s；moved 8725→8736；guards 295/300·83894/85000；**C-1216-247 收口**；`static_map_closure`、`rules_static_array_gc` 两红绿）。
+- **批 23** `ea25939eb2`（C-1216-252 修；merge `154a0b4f01` p1 `63523c25dd` p2 `ab6a5b4275`；seal `434f3a204a`；2 文件 +3/−3；0 build / total 172.3 s；`rules-budget` 枝收）。
+- **批 24** `ffc673bea5`（06:45；fsh merge `3c8c3ecf67` p2 `a79e170f76` 含 `c4fabb5cf9` fe-snapshot `--no-cache`、`609e54d049` camel-remote `-DryRun`；S1-3 merge `0b42db4a0b` p1 `3c8c3ecf67` p2 `34852d2d9a`；seal `68133e08a6`；9 文件 +874/−353；build 238.7 s / total 520.8 s；moved 8736→8736；guards 295/300·83898/85000；**C-1216-250、253 修绿**）。
+- **批 25** `7661e9f293`（base `32ce802a50`；R1 merge `600dac90400f` p2 `1718b31d65`、255 merge `98193ca03125` p2 `73c737d6f6`、T1 v2 merge `d6f7353ca2b3` p2 `f9afe2d738`；seal `6d3b45fcd12d`；build 581.0 s / total 882.4 s；base..tip 36 文件 +4472/−899；guards 295/300·83925/85000；moved 8736→8740；**C-1216-255 修绿**）。
+- **批 26** `e946f2f610`（base `7661e9f293`；range-function-order merge p2 `b4b451ca5d`，test-only 1 文件 +50/−11；无 seal、0 build；`merged 1, total 95.2 s`；**C-1216-256 结**）。
+- **批 27** `9679651285`（base `5b827141c0`；T2 单车；merge `6118d5fabb` p1 `5b827141c0` p2 `ef2a649c96`；生成 `383baa4d16`；**首次两车合成（T2 + fsh-dev）推宿主被 pre-push 拒**：`scripts/lib/shell-words.mjs: missing the two-line header (there is no copyright line)`、`guard-count: headers 1` → `nothing was pushed`；拆车道后 T2 单独落、fsh-dev 单独重试仍被同门拒（不落坏树）；已验 `is-ancestor ef2a649c96 9679651285` rc=0、merge 第二父 = 枝尖）。
+- **批 28（待起）**：222 B（票 6 到）+ 修好 header 的 fsh-dev（决策者 `node scripts/headers.mjs --fix --paths -` 新提交）。
+
+## 十七、P1 R1、FE S1-3、FE-2 S2（T1 v2 / T2 / T3）、S3 与 FE-2 ②/④
+
+- **P1 R1**（`lane/release-0-3-0-p1-r1`，`lane-loop-delivery`，#47）：D-1220-40 键改三裁（模块身份 A 带根前缀、when 声明序号、键面记 C3 缺陷）；第 2 次 Release run `20261220_064801_8944_5mgu`（基 ea25939eb2）**182 红**：共有 179 + 3（`module_manifest/rows.cold`、`cache.rows`、`range_function_value.element`）；第 3 次 run `20261220_072830_65560_13f8`（尖 `19a11479e5`）**181 红**（179 + `range_function_value`；`cache.rows` 红=R1 测试期望漏 `pure`、实现正确）→ 第 6 笔改期望（不 amend）新尖 `1718b31d65` 重跑（票 3/3）；**第 4 次读数**（07:44，`1718b31d65`，基 `ffc673bea5`）：180 红（299 表 179 + `range_function_value`）、`module_manifest/cache.rows` 绿、无 vanished、无崩、`tools.facts` 携带未读；**落批 25**。
+- **FE S1-3**（`lane/release-0-3-0-fe-s1-3` @ `34852d2d9a`，2 笔，基 `ea25939eb2`，6 文件 +862/−349）：读数 run `20261220_055339_14680_o8cg`（基 `64ef794a28`）9150 行 8884/180/81/5；180 红 = 178 old + adam + `mm.writings`；对 297 表 0 新红/0 崩/vanished 2/added 2（C3）；fe-snapshot 三份修前拍（0552 等价 fp `17b25eeb6e4a`、C3 fp `f2cfd2db9509`、尖 fp `a48b69fc9417`；2539 cases；C3→尖 0 差）；**落批 24**。
+- **FE-2 S2**（`lane-prl-each`，D-1220-37 七裁 + 3 票；后加 T1 v2 第 4 票）：**T1 v1** `5c3315533e`（基 `ffc673bea5`，Release run `20261220_071030_40084_jmyq` 11 点名计划）；**T1 v2** `f9afe2d738`（7 文件 +209/−73；复核 `D:\Temp\fe2-s2-t1-review2.md` 41 行“可入批 25”；**落批 25**）；**T2** `ef2a649c96`（基 `e946f2f610`，12 文件 +1935/−80；`overload_resolver.{h,cpp}` 新 958 行、`const_oracle.{h,cpp}` 新等）；复核 `D:\Temp\fe2-s2-t2-review.md` 49 行（`lane-loop-delivery`，只读 0 构建）：**可入批（记录型；无诊断/图/程序输出改动）**，无 must-fix；T3 提醒五项（`ConditionOracle` 无 identity 入口、`operatorCandidates` 空、R1/R2/R3 记录级小修、T1 notes 更正、B5 只覆盖已选声明候选）；**落批 27**（T2 落点 `9679651285`）。
+- **T3**（`lane-prl-each`，票 4/4；WIP 8 文件未提交，本地 clang 语法 EXIT=0）：已做——oracle 去 `__not__/__and__/__or__` 名字比较、LINK 按 `ResolvedOperator` 身份（`native && !negated`，`uri::Not/And/Or`）；`operatorCandidates` 四层（own functions/generics、own native、`importedOperatorOverloads`、prelude `exportedOperatorOverloads`）+ 缓存；算子 LINK/TAPP/下标读/复合写、`!=`（equality+negated）、`ResolvedOperator` 填 group/ruleIndex/uri/oper/funcType/ruleEntity/declaration/native/negated；算子 group 规则视作一个候选；`typeof` 复合递归；enum 构造/匹配（own/imported、Unit/Tuple/Struct、generic 由字段+位置推断）；R1 row.own false、R2 单循环、R3 ambiguity 标签。仍留：operator DREF 值、enum 导入/泛型别名/显式类型参数、`expandTypePacks`/match type 守卫、候选 when 节点未 walk、B5 口径。T2 落点已告；换底提交后 Release + 点名 + 整层 fast + 快照，对 promotion 300 红表逐名比。
+- **S3**（`lane-stream-s3-fuse`，零构建计划 `D:\Temp\fe2-s3-zero-build-plan.md` 558 行）：4 票/4 Releases（S3-1 进入 stage 与数据复合；S3-2 绑定；S3-3 循环/EACH/解包/SSA/窄化；S3-4 捕获/D5/收敛），第 5 票先报，报告先；5 裁按默认执行并已 ack（① 初配归 T3、S3 只做失败后 literal/range/form 重试；② 绑定唯一，S3 补 named/default/with/rest；③ T3 未写全 `ResolvedOperator`/oracle 未按身份则 S3 停报；④ D2/D5 记录型形状按批；⑤ #17 = S3 报类型检查侧 + 解包记录）；D4 与 §7.3 接受（单错例 0 差、多错首报/条数可不同、每票点名前后 fe-snapshot）；**等 T3 落点复点行号后开工**。
+- **FE-2 ② / ④ / D4 删侧**（`lane-moved-witness`，零构建）：D-1220-50 裁 D4 表（表认；**“S4 对 20 条 0 删”只是“现在不删”、非终态**；目标层=类型检查；20 条逐条挂点：类型检查 11、名字层 4、③ 2、FE-5 1、模块装载 1、前端/GCT 深度限 1）；D4 v2 355 行 + FE-3 v3 交回；FE-2 ② 计划 + D4 删侧交回；**D-1220-55 七裁**（Q1 立 ④ 3 票、② 6 + ④ 3 ≤9、顺序 T2→T3→S3→S4→②→④；Q2 A+条件：只克隆实际被请求实例、按（模板,实例键）缓存、同一实例只克隆一次；Q3 模板导出/候选源 ②-1；Q4 rule/fact 模板现归 ④-2；Q5 函数型/资源/SCC → ④-1；Q6 声明模块归属+程序唯一键；Q7 **无永久双层**：行 10 GCT 4 处由 ④-3 接住后删、GIR 2 处等 T3 接 `!=`；行 19 `using` 搬名字层后删；5/6/21 实测后定；20 行现在不删）；两文件已按 55 改（`D:\Temp\fe2-2-zero-build-plan.md`、`D:\Temp\c1216-218-d4-deletion-side.md`），不落仓库。
+
+## 十八、222 B（C-1216-222）
+
+- **D-1220-39/41/44/45 新法**：旧刀 1/2 WIP 存档 `stage/release-0-3-0-tangent-tuple` @ `3c173606a1`（本地）；新枝 `lane/release-0-3-0-tangent-flat` 基 `94879db4e1`，树 `tangent-flat`；`Jvp<F,m>` / `JvpTangent<F,T,m>` 两参常量 m（缺省 0；m=0 稳定字节/哈希/打印/golden 不变）；核心一笔（通用“名义应用=类型函数+类型实参+常量实参”+constas+value evaluator+A 片提取）+ transforms 一笔；格式变升 `kBodyVersion 5` 并同步 unitcache；第 4 票给。
+- **票账**：build1=1/4、build2=2/4、票 3=3/4（5 点名计划：3 目标 + e3 + d2，`call_arity` 2/2、`unitcache` 新 sha、`loop_gradient` 16 旧红不变、build2 整层 fast 对 298 表 0 新红/0 崩）；**票 5**（D-1220-52/53）：`liftTangentOf(value)` 单一定义（`lift_shape.cpp`；`liftSignature` 写它、`liftedParametersOf` 只比它、`valuePortsOf`/`splitHalvesWith`/`tangentArgumentsOf`/`liftedShapeOf`/`liftedMemberOf` 同读）交回 `6823559d07`→`46a56f6ce5`（5 文件 +132/−123；`split_branch_author_vjp.fvm` 期望 callee 名改 `jvp_tangent_of_laws::mul_tangent<float>_0`，trace 报实际节点）；**票 6**（最后一票）：第一次尝试因 5 个 `.cml` 改过而 `ast_hashes` 未重录（会新红 `frontend.ast_record_changed`）**取消**（run `20261220_082813_66096_kmdu`，`-Cancel`，build 280.2 s、plan 未开始、exit 10；**不是读数、不占票**）；裁：新起一笔重录 AST（不 amend）→ `187addddea`（`tangent-flat` clean）→ 票 6 单趟：build + 整层 fast `-Backends all` 对 **promotion 300 红表**（178 旧红全在 = 179−`fold_calls`；`fold_calls.not_evaluable` vanished；新红 0、崩 0；无额外 vanished；2 携带未读注明；m=0 字节/hash/打印/golden 证据；unitcache 账）；run `47132-20261220083953`（`lane-exec-unify` 接手；原 `lane-rule-engine-b` 宿主 3 连败）。
+- **交回即批 28**（与修好 header 的 fsh-dev 同批）。
+
+## 十九、census 与 8 个 new outside（D-1220-30 / D-1220-56）
+
+- **census 交回**（`lane-fmt`，`D:\Temp\c1216-218-b17\handback.md` 149 行，树 `0552cbe88a`，宿主拷贝树 `/home/zjwei/camel-work/.tmp/kind-switch-b17`，clang 23.1.2；**未改仓库/工具/表**）：**② 整树 as-is exit 2**——243/2469 unit 不可读（81 文件×3；工具丢树外 include：nlohmann 150、cuda 60、pybind 12、Python 6、fmt 6、ZEN/httplib/clipp 各 3）；**夹具化（只在拷贝树加 `-I`/改引号）exit 0**：2469 unit（2460 读 + 9 prefiltered；0 unreadable/0 not in tree）、comparable 21 switch/152 arm/10 文件、raw 22/153/11 文件、2 known-outside + 8 new outside、home exceptions 2 文件/5 处、`guard-count 152`/`guard-count-raw 153`；as-is 2667 s、夹具首次 ~12 min、缓存热 512 s。**③ `--changed-since 1fa97f84…` exit 0**：137 文件 → 1968 unit touched/read/0 unreadable、11 行全到达、`guard-count-changed 152`/`-raw 153`、764 s。**④ 旧 `f1633111ae` vs 新 `0552` 10 unit**：四趟 exit 0；full 与 changed-since 行 9=9 字节相同、guard-count 88=88（raw 89=89）、totals 同；旧 432 s vs 新 179 s（`--jobs 1`）。
+- **8 个 new outside 逐站点清单**（`D:\Temp\c1216-218-b17-new-outside-sites.md` 150 行）：8 文件 = 19 switch/136 臂（`builder_diagnostics` 2/8、`effect_analysis` 6/28、`nodekind` 1/12、`plan_regions` 1/12、`taskflow` 5/60、`tiles/compiler` 1/8、`shape_metadata` 1/4 死代码、`split_internal` 2/4）；**没有一处能原样调 home 访问器把 switch 删掉**；`effect` 列可对齐 4 站（`effect_analysis` 1828/2347/2440、`plan_regions` 879）；倾向 **7 文件入表 + `shape_metadata.cpp:79` 删死尾**（删后预期 new 7 行/18 switch/132 臂、全树 10/21/149、comparable 20/148、`guard-count 148`/raw 149）。清单已列决策者（D-1220-56 ①）。
+- **D-1220-56**：候选卡 **258/259/260 不开**——决策者已修于 fsh-dev `f92d1beb70`（树外 include 本机存在即保留；`command` 按 shell 规则拆词，新 `scripts/lib/shell-words.mjs`；`--sample` 配 `--compile-commands` 用该单元自己的条目）；8 outside 归属逐条判 → **C-1216-261**（owner 决策者）；判前不增删、守卫不改表。**② 原样重跑**：等批 28 落点（含修好 header 的 fsh-dev）；`lane-fmt` 已备 `/home/zjwei/camel-work/.tmp/b17-tools/rerun-raw.sh`：从拷贝树 materialize 完整 0552 checkout → 原 CC（只重定位 slot 前缀）→ 覆盖批 28 的 `check-node-kind-switch.mjs`+`scripts/lib/`（`home-ownership.json` 仍 0552 的）→ `--changed-since 1fa97f84… --jobs 32`（无夹具、不跑全树）→ 报 hostname=`tangshan88`、不可读、1968/1968、152/153、11 行。
+- **工具卡 250/251**：250 修 `609e54d049` 随批 24 落（收口）；251（晋级留最近两次/fe-snapshot 按指纹取）在批 24 fsh-dev 里未见修，仍等决策者。
+
+## 二十、卡与收口（10:00 批；§十 是 06:00 批的状态）
+
+- **收口**：~~C-1216-239~~（批 22 救回落 `63523c25dd`）、~~C-1216-247~~（批 22 两红绿）、~~C-1216-248~~（批 23）、~~C-1216-249~~（批 20）、~~C-1216-250~~（批 24）、~~C-1216-252~~（批 23，期望 552/696 随修入）、~~C-1216-253~~（批 24 `--no-cache`）、~~C-1216-255~~（批 25，D-1220-48 闭包折叠+真负例）、~~C-1216-256~~（批 26，D-1220-51 每轮多重集）、~~C-1216-246~~（批 18 落、298 转绿）。
+- **在办**：C-1216-218（FE；S1-3 落、S2 T1 v2/T2 落、T3 在跑、S3/②/④ 计划定稿）、C-1216-222（222 B 票 6）、C-1216-254（`const_eval` 按名自算算子 → 按身份取内核；owner `lane-kernel-tidy`，FE-2 ① 后；D-1220-47 六默认 + 边界 `isFoldedOperator`/`compareExact` 不动；D-1220-54 并入 oracle/按名跳过，验收“oracle 不比较算子名字”）、C-1216-257（原则 5.5 行 217 “map/filter require pure” 与 `5b158c89e2` 冲突；owner 负责人；待裁）、C-1216-261（8 outside 归属；owner 决策者；待判）、C-1216-251（owner 决策者）。
+- **新开**：C-1216-253（fe-snapshot 槽树写 `__cmc__/`；决策者修 `c4fabb5cf9` 批 24；收口）、C-1216-254、C-1216-256（prl 乱序=each 语义；D-1220-51）、C-1216-257、C-1216-261。**258/259/260 不开**（D-1220-56）。
+- **卡表** `internal/reports/2026-12-19-promotion-reds-cards.tsv`：300 后**清剩 1 行**——`tools.facts	facts.inspect_both_libraries	C-1216-229`（292 起携带未读）；其余 30 行（229 另 16、225、240、244、245、246、248、252、255、256）在 300 已绿，行删；沿革写进表头注释。**注意**：300 记录的 `known_by_card=[]`（cards_read_at=`e946f2f610`，表在尖上未含当时未推的文档笔），5 known 是读数分类数，不是卡；301 起的读表以本版为准。
+- **`item.toml`**：`branches` 只留在跑/树占——`dm/review-multi-resource`、12 条 `evidence/*`、`lane/release-0-3-0-fe-s2`、`lane/release-0-3-0-tangent-flat`；去已合 6 条（`const-array-12`、`p1-r1`、`fe-s1-3`、`fold-function-value`、`range-function-order`、`rules-budget`）。
+- **backlog**：+C-1216-253/254/256/257/261 行；+10:00 注/收口（218、222、239、247、248、249、250、251、252、255）。本批完成后行 5570–5584 = 新卡与注（+15 行）。
+- **`history.md`**：`### 2026-12-20 06:00–10:00（协调者）` 段已补：批 18–27、298/299/300、R1、S1-3/S2、222 B、工具卡与抽查卡、census、D-1220-39..56、10:00 docs 批。
+
+## 二十一、决策者派工（06:00 之后；回执见通道）
+
+- D-1220-35、36：06:0x 回执（内容见通道；本页不重抄）。
+- **D-1220-37**：FE-2 S2 七裁 + 3 票（T1 D8+接口/旁表、T2 调用族+谓词、T3 运算符+枚举/typeof+收敛 + 整层 fast；第 6 车道 `lane-prl-each`）。
+- **D-1220-38**：批 22（239 救回）/批 23（252 加期望）落批认；**工具卡 250/251（owner 决策者）**；fe-snapshot 基线按指纹取；`-DryRun` 白票不算 lane-fmt 票；R1 边界/键按 D-1220-40。
+- **D-1220-39/40/41**：222 B 新法（存档旧刀、新枝 `tangent-flat`、`JvpTangent<F,T>` 两参、LastCtrlInput 删、线格式 3.0、16 位上限/CallTooManyArguments 删、17 参接受；≤3 票）；R1 键改三裁；`jvpValueCountOf` 共享定义。
+- **D-1220-42/43**：开 C-1216-254（const_eval 按名自算→按身份取内核）；C-1216-253 已修（`--no-cache`）收口。
+- **D-1220-44/45**：撞硬约束报裁 → 取 1、第 4 票给；`Jvp<F,m>` 通用名义应用+常量实参、m=0 不变、格式变升版同步 unitcache、核心一笔/transforms 一笔。
+- **D-1220-47**：254 六默认认、边界 `isFoldedOperator`/`compareExact` 不动；实施在 FE-2 ① 后。
+- **D-1220-48**：255 改判——求值器对已知函数值调用按闭包折叠（`first_of_list()→2`、`t.[2]=30`），旧用例转正例 + 新真负例。
+- **D-1220-49/50/51**：R1 第 3 次 Release 认；256 开卡（若乱序=确定性缺陷）；D4 表裁（“现在不删、非终态”，目标层=类型检查）→ **51 撤回 49 对 256 的适用**：map/filter 是 `each`（负责人 12-09 `5b158c89e2`、原则 3.6:219），prl 乱序打印语言允许，**不修 prl**、修测试（每轮多重集）；原则 5.5:217 冲突开 C-1216-257 报负责人。
+- **D-1220-52/53**：222 B 票 5、票 6 批（先只读、报再花）；根因认、修法收成 `liftTangentOf` 单一定义。
+- **D-1220-54**：① 批 25 抽查不返工，S2 T1 `ConditionOracle` 按名认 `__not__/__and__/__or__` 并入 C-1216-254/T3/S4，验收“oracle 不比较算子名字”、`walkLink`/`walkTApp`/`walkDRef` 按名跳过同项；② 零构建分派：FE-2 ② + D4 删侧 → moved-witness，S3 scope → stream-s3-fuse。
+- **D-1220-55**：FE-2 ② 七问（Q1 立 ④ 3 票、②+④ ≤9；Q2 A+条件；Q4 rule/fact → ④-2；Q7 无永久双层：行 10 GCT 4 处由 ④-3 接住后删、行 19 `using` 搬名字层、5/6/21 实测后定、20 行现在不删；交付=两文件已改）。
+- **D-1220-56**：258/259/260 不开（决策者修 fsh-dev `f92d1beb70`）；8 new outside 交逐站清单（file:line、kind、做什么）再逐条判；判前不增删表；批 28 落定后 lane-fmt 原样重跑并报 hostname+0 不可读。
+
+## 二十二、下一步（10:00）
+
+- **批 27 已落** `9679651285`（T2）；**批 28 = 222 B（票 6 交回即起）+ 修好 header 的 fsh-dev**（决策者补 header 新提交后告诉我/直接给枝尖；`f92d1beb70` 作废前一笔）。
+- **批 28 落定后**：起 **promotion 301**（`start --publish`，尖上跑）；给 `lane-fmt` 批 28 落点 → 它在宿主原样重跑 census ②（`--changed-since 1fa97f84…`，无夹具）报 1968/1968、152/153、11 行；T3 读数照 `9679651285` 基报（若批 28 先落，不必再换底）。
+- **T3 落点后**：S3 复点行号后开工（4 票，第 5 票先报）；`lane-moved-witness` 的 FE-2 ②/④ 计划按 D-1220-55 交决策者审；C-1216-254 实施在 FE-2 ① 之后；C-1216-257 待负责人裁。
+- **待决策者**：fsh-dev header 修（新提交）；C-1216-251 保留安装修；8 outside 逐条判（C-1216-261）；D-1220-55 的 ④ 3 票与 ② 计划审。
+- **收工**：GitHub Actions on develop；每日 `check-node-kind-switch`（等 ② 原样重跑后）；清理先撤已合树再删已合枝（`const-array`/`const-array-12`/`fe-s1-3`/`fold-function-value`/`p1-r1`/`range-function-order`/`rules-budget`/`fold-calls-message` 等；先撤 `fn-values`/`arity-limit`/`tangent-flat` 之外的已完工树），再清 `item.toml` branches；面板核对。
