@@ -66,7 +66,7 @@ template <typename Fn> decltype(auto) dispatchElementType(type::TypeCode code, F
 /// `count` elements of type From converted into type To. A `u8` target converts as a number
 /// (`u8(xs)` truncates toward zero); only a bool target reads a value as "not zero".
 template <typename To, typename From>
-void convertElements(const From *in, To *out, uint64_t count, bool boolTarget) {
+void convertElements(const From *in, To *out, uint64_t count, bool boolTarget = false) {
     for (uint64_t i = 0; i < count; ++i) {
         if constexpr (std::is_same_v<To, uint8_t>) {
             if (boolTarget) {
